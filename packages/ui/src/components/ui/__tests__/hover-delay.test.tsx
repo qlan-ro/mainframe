@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import { StrictMode, type ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Button } from '../button';
 import { Hint } from '../hint';
@@ -65,4 +65,28 @@ it('restores the delay on a disabled button after leaving the group', async () =
   expect(screen.queryByRole('tooltip')).toBeNull();
   await advance(1);
   expect(screen.getByRole('tooltip')).toHaveTextContent('Choose a project');
+});
+
+it.each([
+  ['point at', (button: HTMLElement) => fireEvent.pointerMove(button, { pointerType: 'mouse' })],
+  ['focus', (button: HTMLElement) => act(() => button.focus())],
+])('opens for the first %s when React mounts everything twice, and not again after it is left', async (_, reach) => {
+  vi.useFakeTimers();
+  render(
+    <TooltipProvider>
+      <Hint label="Create file">
+        <button>New</button>
+      </Hint>
+    </TooltipProvider>,
+    { wrapper: StrictMode },
+  );
+  const button = screen.getByText('New');
+  reach(button);
+  await advance(500);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Create file');
+  fireEvent.pointerDown(button);
+  fireEvent.pointerLeave(button, { pointerType: 'mouse' });
+  act(() => button.blur());
+  await advance(1000);
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });

@@ -33,7 +33,8 @@ const isTouchMove = (name: HandlerName, event: React.SyntheticEvent) =>
 interface Link {
   element: HTMLButtonElement | null;
   handlers: Handlers | null;
-  waiting: [HandlerName, React.SyntheticEvent][];
+  /** What reached the trigger since it was last left. */
+  events: [HandlerName, React.SyntheticEvent][];
 }
 
 export function useLazyTooltip(props: RootProps, defaults: TooltipDefaults): Lazy {
@@ -42,22 +43,22 @@ export function useLazyTooltip(props: RootProps, defaults: TooltipDefaults): Laz
   const [instant, setInstant] = React.useState(false);
   const [state, setState] = React.useState('closed');
   const [described, setDescribed] = React.useState<string>();
-  const link = React.useRef<Link>({ element: null, handlers: null, waiting: [] });
+  const link = React.useRef<Link>({ element: null, handlers: null, events: [] });
   if (!reached && (props.open || props.defaultOpen)) setReached(true);
 
   const attach = React.useCallback((element: HTMLButtonElement | null) => {
     link.current.element = element;
   }, []);
   const send = (name: HandlerName, event: React.SyntheticEvent) => {
-    const { handlers, waiting } = link.current;
+    const { handlers, events } = link.current;
+    if (CLOSES.has(name)) link.current.events = [];
     if (name === 'onPointerMoveCapture') {
       const next = isInstant?.() ?? false;
       // Radix starts its timer on pointermove in the bubble phase. Only this trigger needs the new delay.
       if (next !== instant) flushSync(() => setInstant(next));
     } else if (handlers) handlers[name]?.(event as never);
-    else if (CLOSES.has(name)) link.current.waiting = [];
-    else if (!isTouchMove(name, event)) {
-      waiting.push([name, event]);
+    else if (!CLOSES.has(name) && !isTouchMove(name, event)) {
+      events.push([name, event]);
       setReached(true);
     }
   };
@@ -85,9 +86,10 @@ function StandIn({ link, setState, setDescribed, ref, ...props }: StandInProps) 
   });
   React.useLayoutEffect(() => {
     const current = link.current;
-    for (const [name, event] of current.waiting) current.handlers?.[name]?.(event as never);
-    current.waiting = [];
+    for (const [name, event] of current.events) current.handlers?.[name]?.(event as never);
     return () => {
+      // StrictMode mounts twice, and Radix drops its timer in between: leave, so that the events count again.
+      for (const [, event] of current.events) current.handlers?.onPointerLeave?.(event as never);
       current.handlers = null;
     };
   }, [link]);
