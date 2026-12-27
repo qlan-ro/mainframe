@@ -42,6 +42,16 @@ it('opens each session ancestor directly', () => {
   expect(fake.project).toHaveBeenCalledWith('p');
 });
 
+it('names the project as one in the menu of a narrow column, where the path is hidden', async () => {
+  fake.project.mockClear();
+  const shown = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(20);
+  show();
+  fireEvent.contextMenu(screen.getByTestId('chat-header-title'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Open project “Project”' }));
+  expect(fake.project).toHaveBeenCalledWith('p');
+  shown.mockRestore();
+});
+
 it('copies the session ID from the title’s menu', async () => {
   const writeText = vi.fn();
   vi.stubGlobal('navigator', { platform: navigator.platform, clipboard: { writeText } });

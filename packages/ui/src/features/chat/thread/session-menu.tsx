@@ -56,7 +56,7 @@ export function SessionMenuExtras({ parent, projectName, project, sideChat }: Se
       {projectName && (
         <ContextMenuItem data-testid="session-menu-project" onSelect={project}>
           <Folder />
-          {projectName}
+          <FadeLabel className="max-w-60">{`Open project “${projectName}”`}</FadeLabel>
         </ContextMenuItem>
       )}
       {parent && (
