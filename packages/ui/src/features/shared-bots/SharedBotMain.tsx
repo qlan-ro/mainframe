@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { loadOnOpen } from '@/lib/load-on-open';
 import { closeSharedBot, useOpenBot, type OpenBot } from './api';
-import { OpenedBot } from './OpenedBot';
+
+export const OpenedBot = loadOnOpen(() => import('./OpenedBot').then((m) => m.OpenedBot), closeSharedBot);
 
 function Shown({ open }: { open: OpenBot }) {
   const thread = useAuiState((s) => s.threads.mainThreadId);

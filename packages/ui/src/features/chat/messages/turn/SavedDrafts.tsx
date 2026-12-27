@@ -5,13 +5,19 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { AppWindow } from 'lucide-react';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { DraftReader } from '@/features/artifact-library/DraftReader';
+import { loadOnOpen } from '@/lib/load-on-open';
 import type { TurnDraft } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useOwnChatState } from '../../runtime/own-chat-state';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { isTouchTranscript } from '../../transcript-density';
 import { RowDisclosure } from './RowDisclosure';
 import { useTurnSelector } from './turn-context';
+
+/** Not preloaded: only the phone opens it. */
+const DraftReader = loadOnOpen(
+  () => import('@/features/artifact-library/DraftReader').then((m) => m.DraftReader),
+  ({ close }) => close(),
+);
 
 /** Opens a draft in the chat's own project, so a result can only open a draft of the project it belongs to. */
 export function useOpenDraft(draft: TurnDraft | null, testId: string): { press?: ReactElement; opened: ReactNode } {

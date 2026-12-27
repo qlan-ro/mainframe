@@ -1,11 +1,11 @@
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage } from '@assistant-ui/react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { GuestHeaderSlot } from '../../chat/thread/GuestHeader';
 import { closeSharedBot, openSharedSession } from '../api';
-import { SharedBotMain } from '../SharedBotMain';
+import { OpenedBot, SharedBotMain } from '../SharedBotMain';
 
 vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [{ id: 'p1', name: 'Garden' }] }) }));
 vi.mock('../bots', () => ({
@@ -42,6 +42,8 @@ function Window({ session }: { session: string }) {
     </DaemonPortProvider>
   );
 }
+
+beforeAll(async () => void (await OpenedBot.load()));
 
 afterEach(() => {
   cleanup();
