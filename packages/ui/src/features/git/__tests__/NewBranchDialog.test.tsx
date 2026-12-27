@@ -23,7 +23,7 @@ it.each([
   ['-starts-with-dash', 'A branch name starts with a letter or a number.'],
   ['/starts-with-slash', 'A branch name starts with a letter or a number.'],
   ['has space', undefined],
-  ['has~tilde', 'A branch name can only have letters, numbers and\u00a0-\u00a0_\u00a0.\u00a0/'],
+  ['has~tilde', 'Use only letters, numbers and - _ . /'],
   ['main', 'A branch with this name already exists.'],
   ['a1_b', undefined],
   ['1.0.0', undefined],
