@@ -16,7 +16,7 @@ import { useIsConnected } from '@/app/ConnectionStatusContext';
  * `ThreadPrimitive.ViewportFooter`, whose height aui would count as "at bottom"
  * for the scroll-to-bottom button (see `ChatThreadViewport`).
  */
-import { useCallback, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { ComposerPrimitive, useAuiState } from '@assistant-ui/react';
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
 import { cn } from '@/lib/utils';
@@ -51,6 +51,13 @@ import {
   useVoiceField,
 } from '@/features/voice/ComposerVoice';
 
+const RecipientAsk = createContext<string | undefined>(undefined);
+
+/** Every project and worker change passes through here at boot, so only the text it ends in reaches the card. */
+function RecipientAskProvider({ children }: { children: ReactNode }) {
+  return <RecipientAsk value={useRecipient()?.ask}>{children}</RecipientAsk>;
+}
+
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
   const isRunning = useAuiState((s) => s.thread.isRunning);
@@ -58,13 +65,13 @@ function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
   const enter = useEnterMode();
   const canSteer = useCanSteer();
   const waiting = useWaitsOnAnswer();
-  const recipient = useRecipient();
+  const ask = useContext(RecipientAsk);
   if (side && !waiting && !isRunning)
     return started ? 'Reply in the side chat…' : 'Ask on the side, @ to mention, / for actions';
   if (hasLiveQuote) return 'Add a message…';
   if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
-  if (recipient) return recipient.ask;
+  if (ask) return ask;
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
@@ -79,7 +86,9 @@ export function Composer({
       <div data-testid="chat-composer-frame" className="@container/composer flex min-h-0 min-w-0 flex-col">
         <OfflineWorker />
         {variant === 'side' ? <ComputerStrip /> : <TopStrip />}
-        <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
+        <RecipientAskProvider>
+          <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
+        </RecipientAskProvider>
       </div>
     </ComposerCardProvider>
   );
