@@ -1,6 +1,6 @@
 /** Every sidebar "Create project" opens the one name-first dialog, which never outlives the worker it was opened on. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -21,6 +21,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [], archivedThreadIds } }),
 }));
 
+import { CreateProjectOnOpen } from '../CreateProjectOnOpen';
 import { readPlacement, usePlacement } from '../placement/placement-store';
 import { SessionsSection } from '@/features/sessions/SessionsSection';
 
@@ -55,6 +56,8 @@ async function createNorthwind() {
   fireEvent.click(screen.getByTestId('project-create'));
   await waitFor(() => expect(createNamedProject).toHaveBeenCalledWith(42000, 'Northwind', []));
 }
+
+beforeAll(async () => void (await CreateProjectOnOpen.load()));
 
 beforeEach(() => {
   archivedThreadIds = [];

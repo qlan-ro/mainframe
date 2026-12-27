@@ -7,7 +7,7 @@ import { SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from 
 import { useProjectsStore } from '@/store/projects';
 import { SharedBotRows, useSharedBots } from '../shared-bots';
 import { useBotDirectory, useOpenBot } from './bot-directory';
-import { NewBotDialog } from './NewBotDialog';
+import { NewBotOnOpen } from './NewBotOnOpen';
 import { useRemoteBots } from './placement/mac-bots';
 import type { RemoteBot } from './placement/placement-store';
 import { RemoteBotRows } from './placement/RemoteBotRows';
@@ -131,7 +131,7 @@ export function BotList({ id, close }: { id: string; close: () => void }) {
   if (!known) return null;
   return (
     <SidebarContent data-testid="project-bots" className="max-h-80 gap-0">
-      {creating && <NewBotDialog id={id} close={() => setCreating(false)} />}
+      {creating && <NewBotOnOpen id={id} close={() => setCreating(false)} />}
       <Heading>Your bots</Heading>
       <CoordinatorRow id={id} close={close} />
       <YourBots id={id} remote={remote} close={close} />
