@@ -10,6 +10,7 @@ export function HoverDelayGroup({ children, skip }: { children: ReactNode; skip:
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [instant, setInstant] = useState(false);
   const current = useRef(false);
+  const mounted = useRef(true);
   const isInstant = useCallback(() => current.current, []);
   const update = useCallback((next: boolean) => {
     current.current = next;
@@ -19,12 +20,20 @@ export function HoverDelayGroup({ children, skip }: { children: ReactNode; skip:
     (delta: number) => {
       count.current += delta;
       clearTimeout(timer.current);
+      if (!mounted.current) return;
       if (count.current > 0) update(true);
       else timer.current = setTimeout(() => update(false), skip);
     },
     [skip, update],
   );
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      // React cleans up the group before its open tooltips, which each report that they closed.
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
   const group = useMemo(() => ({ instant: isInstant, change }), [isInstant, change]);
   return (
     <HoverGroup.Provider value={group}>

@@ -90,3 +90,20 @@ it.each([
   await advance(1000);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
+
+it('leaves no timer behind when the page goes away with a tooltip open', async () => {
+  vi.useFakeTimers();
+  const { unmount } = render(
+    <TooltipProvider skipDelayDuration={1234}>
+      <Hint label="Create file">
+        <button>New</button>
+      </Hint>
+    </TooltipProvider>,
+    { wrapper: StrictMode },
+  );
+  act(() => screen.getByText('New').focus());
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  const started = vi.spyOn(globalThis, 'setTimeout');
+  unmount();
+  expect(started.mock.calls.filter(([, delay]) => delay === 1234)).toEqual([]);
+});
