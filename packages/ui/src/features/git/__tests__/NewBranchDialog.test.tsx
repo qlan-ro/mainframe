@@ -34,7 +34,7 @@ it.each([
   fireEvent.change(field('name'), { target: { value: name } });
   expect(field('create').hasAttribute('aria-disabled')).toBe(name === '');
   fireEvent.submit(field('name').closest('form')!);
-  expect(screen.queryByText(/required|starts with|can only|exists/)?.textContent).toBe(error);
+  expect(screen.queryByText(/required|starts with|Use only|exists/)?.textContent).toBe(error);
   expect(onCreate.mock.calls).toEqual(error ? [] : [[name.replace(/\s+/g, '-'), 'main']]);
 });
 
