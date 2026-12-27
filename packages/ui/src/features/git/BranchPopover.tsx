@@ -1,21 +1,26 @@
 import { confirmSwitch } from './confirm-switch';
 import { useBranchSessions } from './use-branch-sessions';
 import { useBranchRefresh } from './use-branch-refresh';
-import { MergePreview } from './MergePreview';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
+import { loadOnOpen, usePreload } from '@/lib/load-on-open';
 import { useBranchActions } from './use-branch-actions';
 import { useBranchDialog } from './use-branch-dialog';
 import { useMenuView } from './use-menu-view';
 import { newBranchRefusal } from './new-branch-refusal';
 import { useNewSessionAction } from './use-new-session-action';
-import { BranchListView } from './BranchListView';
-import { ConflictDialog } from './ConflictDialog';
-import { NewBranchDialog } from './NewBranchDialog';
-import { RenameBranchDialog } from './RenameBranchDialog';
 import type { BranchRowActions } from './BranchSubmenu';
+
+const BranchListView = loadOnOpen(
+  () => import('./BranchListView').then((m) => m.BranchListView),
+  () => undefined,
+);
+export const BranchDialogs = loadOnOpen(
+  () => import('./BranchDialogs').then((m) => m.BranchDialogs),
+  () => undefined,
+);
 
 export interface BranchPopoverProps {
   port: number;
@@ -164,11 +169,16 @@ function ScopedPopover({
     busy,
   };
 
+  usePreload(BranchListView);
+  usePreload(BranchDialogs);
+  const listReady = BranchListView.useReady(open, closeMenu);
+  const dialogsReady = BranchDialogs.useReady(open, closeMenu);
+
   const trigger = children ? <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger> : null;
 
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenu open={open && listReady} onOpenChange={onOpenChange}>
         {trigger && (triggerLabel ? <Hint label={triggerLabel}>{trigger}</Hint> : trigger)}
         <DropdownMenuContent
           data-testid="git-branch-popover"
@@ -191,52 +201,29 @@ function ScopedPopover({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <NewBranchDialog
-        open={dialog?.kind === 'new-branch'}
-        onOpenChange={(o) => {
-          if (!o) setDialog(null);
-        }}
-        localBranches={localBranches.map((b) => b.name)}
-        remoteBranches={remoteNames}
-        currentBranch={currentBranch}
-        sessionsHere={sessions.here}
-        startFrom={dialog?.kind === 'new-branch' ? dialog.startFrom : undefined}
-        initialName={search}
-        onCreate={handleCreate}
-      />
-
-      <RenameBranchDialog
-        open={dialog?.kind === 'rename'}
-        onOpenChange={(o) => {
-          if (!o) setDialog(null);
-        }}
-        target={dialog?.kind === 'rename' ? dialog.target : ''}
-        onSubmit={async (next) => {
-          if (dialog?.kind === 'rename') await handleRenameSubmit(dialog.target, next);
-        }}
-        busy={busy}
-      />
-
-      {trial && (
-        <MergePreview
-          {...trial}
-          current={currentBranch}
-          agentComposer={agentComposer}
-          close={() => setTrial(null)}
-          resolve={() => {
+      {dialogsReady && (
+        <BranchDialogs
+          dialog={dialog}
+          setDialog={setDialog}
+          branches={branches}
+          sessionsHere={sessions.here}
+          search={search}
+          busy={busy}
+          create={handleCreate}
+          rename={handleRenameSubmit}
+          trial={trial}
+          closeTrial={() => setTrial(null)}
+          resolveTrial={(branch) => {
             setTrial(null);
-            void handleMerge(trial.branch).then(() => onBranchChanged?.());
+            void handleMerge(branch).then(() => onBranchChanged?.());
           }}
+          conflictOpen={conflictOpen}
+          closeConflicts={closeConflicts}
+          conflictFiles={conflictFiles}
+          agentComposer={agentComposer}
+          abort={handleAbort}
         />
       )}
-      <ConflictDialog
-        open={conflictOpen}
-        close={closeConflicts}
-        branches={branches}
-        conflictFiles={conflictFiles}
-        agentComposer={agentComposer}
-        onAbort={handleAbort}
-      />
     </>
   );
 }

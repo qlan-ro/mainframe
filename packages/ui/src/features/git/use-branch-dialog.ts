@@ -2,7 +2,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { mfToast } from '@/lib/toast';
 
-type BranchDialog = { kind: 'new-branch'; startFrom?: string } | { kind: 'rename'; target: string } | null;
+export type BranchDialog = { kind: 'new-branch'; startFrom?: string } | { kind: 'rename'; target: string } | null;
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
