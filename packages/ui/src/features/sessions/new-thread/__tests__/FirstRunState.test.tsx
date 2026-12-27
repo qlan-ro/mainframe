@@ -1,6 +1,6 @@
 /** The zero-projects hero, next to another reader of the same real project list. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const { api, selectProject } = vi.hoisted(() => ({
   api: { getProjects: vi.fn(), createNamedProject: vi.fn() },
@@ -13,6 +13,7 @@ vi.mock('@/lib/api/projects', () => api);
 vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => null }));
 vi.mock('../use-select-draft-project', () => ({ useSelectDraftProject: () => selectProject }));
 
+import { CreateProjectOnOpen } from '@/features/projects/CreateProjectOnOpen';
 import { resetProjectsStore } from '@/store/projects';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { useProjects } from '../../use-projects';
@@ -30,6 +31,8 @@ async function show() {
   );
   await act(async () => {});
 }
+
+beforeAll(async () => void (await CreateProjectOnOpen.load()));
 
 beforeEach(() => {
   vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');

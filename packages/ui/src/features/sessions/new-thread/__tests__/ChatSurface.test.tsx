@@ -1,7 +1,7 @@
 /** What the right pane shows for the active thread, over the real draft, readiness and filter stores. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
@@ -77,7 +77,7 @@ vi.stubGlobal(
 
 import { makeShare } from '@/features/shared-sessions/__tests__/fixtures';
 import { followShare } from '@/features/branch-view/navigation';
-import { openSharedSession } from '@/features/shared-bots';
+import { OpenedBot, openSharedSession } from '@/features/shared-bots';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
@@ -108,6 +108,8 @@ const unseeded = () => {
 };
 const sentChat = () => (fake.thread = { id: 'chat-123', remoteId: 'chat-123', status: 'regular', messages: 4 });
 const column = () => document.querySelector<HTMLElement>('[data-chat-column]')!;
+
+beforeAll(async () => void (await OpenedBot.load()));
 
 beforeEach(() => {
   fake.thread = { id: DRAFT, remoteId: undefined, status: 'new', messages: 0 };
