@@ -12,10 +12,10 @@ What was measured, what was tried, and what worked. Read it before speed work, s
 | 26 Nov | How long does a 149 MB chat take to open? | `deade407` | Cold 1,180 ms, history restore 710 ms | Cold number was inflated by the method. [report](../research/2026-11-26-session-open-benchmark/REPORT.md), [analysis](../research/2026-11-26-session-open-benchmark/ANALYSIS.md) |
 | 26 Nov | Did #969 help? | `deade407`, `c7815b4a` | History 710 to 242 ms, bytes read 890 to 149 MB | Yes for the daemon. [report](2026-11-26-session-open-main/REPORT.md), [tables](2026-11-26-session-open-main/HARNESS.md) |
 | 26 Nov | Same, timed inside the page, plus Codex and WKWebView | `c7815b4a` | Claude cold 696 ms, cached restart 476; Codex 940 | The baseline to quote for this date. [report](2026-11-26-session-open-corrected/REPORT.md) |
-| 26 Nov | Can the transcript drop its virtualizer? | Four list variants | Plain list with its own scroll owner passes scroll tests; mounting is slower | Shipped as #461. [report](../research/2026-11-26-transcript-list-rig.md) |
+| 26 Nov | Can the transcript drop its virtualizer? | Four list variants | Plain list with its own scroll owner passes scroll tests; mounting is slower | Shipped in #1007. [report](../research/2026-11-26-transcript-list-rig.md) |
 | 28 Nov | What holds the daemon's memory? | `874cdfd0e` | Four copies of each open chat, about 60% images | Led to #1018 and #1020. [report](2026-11-28-daemon-memory/REPORT.md) |
 | 28 Nov | Do #1014 and #1015 shorten cold opens? | `main`, both PRs | Claude 714 to 608 ms, Codex 1,233 to 626 | Yes. [report](cold-open-bench-2026-11-28/REPORT.md) |
-| 28 Nov | Baseline for a history index (#490) | `874cdfd0e` | Cold 588 ms, cached 551: an index can save little on open | Index not built. [report](2026-11-28-history-index-baseline/REPORT.md) |
+| 28 Nov | Baseline for a history index (todo 490) | `874cdfd0e` | Cold 588 ms, cached 551: an index can save little on open | Index not built. [report](2026-11-28-history-index-baseline/REPORT.md) |
 | 28 Nov | What did the transcript batch change? | `c7815b4a`, `acf84635b` | Sub-agent tab 571 to 147 ms; most page loads slower | Mixed; the boot cover caused the loss. [report](2026-11-28-transcript-batch/REPORT.md) |
 | 29 Nov | Private comparison | | | Not published |
 | 30 Nov | Do daemon turn rows slow the desktop? (3b) | `09f043827`, `3b164ba63` | No case slower | No speedup claimed. [report](2026-11-30-turn-rows/REPORT.md) |
@@ -66,7 +66,7 @@ Also shipped before these runs, to keep streaming smooth: client identity caches
 
 ## Open ideas, not built
 
-- A positions-only history index in place of the JSON caches (#490). Planned at 36 to 47 engineer-days; only the baseline and a Codex spike exist. After sharing and idle release, its extra memory gain is small.
+- A positions-only history index in place of the JSON caches (todo 490). Planned at 36 to 47 engineer-days; only the baseline and a Codex spike exist. After sharing and idle release, its extra memory gain is small.
 - Rebuild only the changed part of a turn. A 450-call turn would cost about what a 50-call one does (estimate).
 - Share one copy of each item across raw messages, display list and encoded items. Perhaps a third to half of live memory (estimate).
 - Skip rewriting a stored chat tail that did not change.
