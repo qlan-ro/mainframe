@@ -84,6 +84,7 @@ export function addProjectPage(area: CaptureArea) {
         setup: async ({ page }) => {
           await page.getByTestId('project-clone').click();
           await stub(page, /\/api\/filesystem\/browse\?/, {
+            path: '/studio',
             entries: ['checkout', 'checkout-tests', 'invoices'].map((name) => ({
               name,
               path: '/studio/' + name,

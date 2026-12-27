@@ -207,6 +207,7 @@ export const groups: CaptureArea['groups'] = [
         crop: [390, 130, 660, 640],
         setup: async ({ page }) => {
           await stub(page, /\/api\/filesystem\/browse\?/, {
+            path: '/studio',
             entries: [
               { name: 'Code', path: '/studio/Code', type: 'directory' },
               { name: 'Documents', path: '/studio/Documents', type: 'directory' },

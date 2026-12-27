@@ -100,6 +100,7 @@ const dialogs: CaptureState[] = [
   dialog('dlg-directory-picker', 'Pick a directory', 'directory-picker', async (p) => {
     await escape(p);
     await stub(p, /\/api\/filesystem\/browse\?/, {
+      path: '/studio',
       entries: [{ name: 'Code', path: '/studio/Code', type: 'directory' }],
     });
     await pickFolder(p);
@@ -134,7 +135,7 @@ const more: CaptureState[] = [
         if (state === 'loading') return;
         if (state === 'error')
           return route.fulfill({ status: 500, json: { success: false, error: 'Directory unavailable' } });
-        await route.fulfill({ json: { success: true, data: { entries: [] } } });
+        await route.fulfill({ json: { success: true, data: { path: '/studio', entries: [] } } });
       });
       await pickFolder(p);
       const browse = p.getByTestId('directory-picker-browse');

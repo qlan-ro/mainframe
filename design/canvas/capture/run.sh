@@ -15,12 +15,14 @@ if [ "$AREA" = all ]; then
   STAGE=$(mktemp -d)
   trap 'rm -rf "$STAGE"' EXIT
   unset CAPTURE_SKIP_BUILD MF_E2E_SKIP_BUILD
+  FAILED=
   for recipe in areas/*.mts; do
     name=$(basename "$recipe" .mts)
-    CAPTURE_OUTPUT="${CAPTURE_OUTPUT:-$STAGE}" bash run.sh "$name"
+    CAPTURE_OUTPUT="${CAPTURE_OUTPUT:-$STAGE}" bash run.sh "$name" || { FAILED+=" $name"; continue; }
     cp ".work/$name.json" "$STAGE/"
     export CAPTURE_SKIP_BUILD=1
   done
+  [ -z "$FAILED" ] || { echo "Areas that failed:$FAILED" >&2; exit 1; }
   [ "$(node ../../tools/instances.mjs)" = "$CAPTURE_SOURCE" ] || { echo "UI changed during capture" >&2; exit 1; }
   if [ -z "${CAPTURE_OUTPUT:-}" ]; then
     cp "$STAGE"/*.json .work/
