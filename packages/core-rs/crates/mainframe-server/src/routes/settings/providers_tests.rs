@@ -62,3 +62,63 @@ async fn saving_an_executable_path_checks_the_provider_again_and_announces_the_v
             .unwrap_or_else(|_| panic!("no {expected:?} for {path:?}"));
     }
 }
+
+/// A CLI that reports its version only once the other one has started too.
+fn waiting_cli(dir: &std::path::Path, own: &str, other: &str) -> String {
+    let cli = dir.join(own);
+    let body = format!(
+        "#!/bin/sh\ncd '{}'\ntouch {own}.started\nfor _ in $(seq 100); do\n[ -e {other}.started ] && echo 1.2.3 && exit 0\nsleep 0.02\ndone\nexit 1\n",
+        dir.display()
+    );
+    std::fs::write(&cli, body).unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    cli.to_string_lossy().into_owned()
+}
+
+/// One slow CLI must not hold up the others, on the settings page or at boot.
+#[tokio::test]
+async fn every_provider_is_probed_at_the_same_time() {
+    use mainframe_adapter_mock::MockCliAdapter;
+
+    let ctx = AppCtx::test_ctx();
+    let registry = &ctx.core.adapter_registry;
+    registry.register(Arc::new(MockCliAdapter::default()));
+    registry.register(Arc::new(
+        MockCliAdapter::default().with_identity("mock-cli-b", "Mock B"),
+    ));
+    registry.seed_static_snapshots();
+    let dir = tempfile::tempdir().unwrap();
+    let set = |id: &'static str, cli: String| {
+        let db = ctx.core.db.clone();
+        async move {
+            db.call(move |db| {
+                db.settings
+                    .set("provider", &format!("{id}.executablePath"), &cli)
+            })
+            .await
+            .unwrap();
+        }
+    };
+    set("mock-cli", waiting_cli(dir.path(), "a", "b")).await;
+    set("mock-cli-b", waiting_cli(dir.path(), "b", "a")).await;
+
+    let client = RouteClient::start(Arc::clone(&ctx)).await;
+    let providers = client.data("GET /api/settings/providers", "").await;
+    for id in ["mock-cli", "mock-cli-b"] {
+        assert_eq!(providers[id]["resolvedExecutable"]["version"], "1.2.3");
+    }
+
+    for name in ["a.started", "b.started"] {
+        std::fs::remove_file(dir.path().join(name)).unwrap();
+    }
+    registry.configure_refresh(Arc::new(DaemonRefreshDeps {
+        db: ctx.core.db.clone(),
+        broadcast: ctx.core.broadcast.clone(),
+        resolved_path: ctx.core.resolved_path.clone(),
+    }));
+    registry.allow_refresh();
+    registry.refresh_all().await;
+    for adapter in registry.get_snapshots() {
+        assert_eq!(adapter.version.as_deref(), Some("1.2.3"), "{}", adapter.id);
+    }
+}

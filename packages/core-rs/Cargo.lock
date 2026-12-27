@@ -1897,6 +1897,7 @@ name = "mainframe-adapter-api"
 version = "0.0.0"
 dependencies = [
  "dashmap",
+ "futures-util",
  "mainframe-adapter-api",
  "mainframe-display",
  "mainframe-runtime",
