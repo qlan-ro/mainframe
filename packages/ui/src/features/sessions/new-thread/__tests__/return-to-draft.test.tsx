@@ -1,4 +1,5 @@
 import {
+  chatList,
   client,
   flush,
   switchTo,
@@ -92,4 +93,24 @@ it('saves text written before picking a project', async () => {
   await act(async () => client.composer.setText('choose later'));
   act(() => void saveRestartDrafts());
   expect(readAll()).toMatchObject([{ draft: { text: 'choose later' } }]);
+});
+
+it('keeps what was written before a project was picked, and in each chat, while others are open', async () => {
+  chatList.mockResolvedValue(['chat-8', 'chat-9'].map((id) => ({ id, title: id, projectId: 'p1' }) as never));
+  mount();
+  await flush();
+  const write = (text: string) => act(async () => client.composer.setText(text));
+  await act(async () => void (await client.threads.switchToNewThread()));
+  await flush();
+  await write('no project yet');
+  await openSession('chat-8');
+  expect(client.composer.getState().text).toBe('');
+  await write('in the first');
+  await openSession('chat-9');
+  expect(client.composer.getState().text).toBe('');
+  await openSession('chat-8');
+  expect(client.composer.getState().text).toBe('in the first');
+  await act(async () => void (await client.threads.switchToNewThread()));
+  await flush();
+  expect(client.composer.getState().text).toBe('no project yet');
 });

@@ -248,10 +248,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   test('reveal in Finder is enabled against the local test daemon', async () => {
     const { page } = app;
-    // The e2e daemon target is `kind: 'local'` (useDaemonIsLocal() === true), so
-    // Reveal in Finder is enabled here — assert presence + enabled state only,
-    // never click (it shells out to the OS file manager; Tauri-native, not
-    // exercisable in browser mode).
+    // Never click it: it opens the OS file manager, which browser mode can't exercise.
     await page.getByTestId('file-tree-row-index.ts').click({ button: 'right' });
     const reveal = page.getByTestId('file-tree-reveal');
     await expect(reveal).toBeVisible({ timeout: 5_000 });
@@ -267,11 +264,15 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await workspace(page).openFilePicker();
     const dialog = page.getByTestId('file-picker-dialog');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
-    await expect(dialog.getByTestId('file-picker-input')).toHaveAttribute('placeholder', 'Search project files…');
+    await expect(dialog.getByPlaceholder(`Search files in ${path.basename(project.projectPath)}…`)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5_000 });
   });
 
   test('the file picker searches by name, supports arrow-key navigation, and opens the selected file with Enter', async () => {
     const { page } = app;
+    await ensureWorkspaceOn(page);
+    await workspace(page).openFilePicker();
     const input = page.getByTestId('file-picker-input');
     await input.fill('CLAUDE');
     const row = page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: 'CLAUDE.md' });
@@ -287,6 +288,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   test('the file picker shows a no-match empty state for an unmatched query', async () => {
     const { page } = app;
+    await ensureWorkspaceOn(page);
     await workspace(page).openFilePicker();
     const input = page.getByTestId('file-picker-input');
     await input.fill('zzz-does-not-exist');

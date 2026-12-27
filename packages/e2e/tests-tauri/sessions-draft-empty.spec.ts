@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { composer } from '../helpers/tauri/page-objects.js';
@@ -23,11 +23,18 @@ test.describe('§sessions-draft — empty state', () => {
     await closeTauriApp(app);
   });
 
+  async function openPickedDraft(page: Page): Promise<void> {
+    if (await page.getByTestId('sessions-welcome-tasks').isVisible()) return;
+    await openUnpickedDraft(page);
+    await pickProjectFromWelcome(page, project.projectId);
+    await expect(page.getByTestId('sessions-welcome-tasks')).toBeVisible({ timeout: 10_000 });
+  }
+
   test('asks for a project when there is none, and is about the one that is picked', async () => {
     const { page } = app;
     await openUnpickedDraft(page);
     const welcome = page.getByTestId('sessions-welcome');
-    await expect(welcome).toContainText('Choose a project to get started.', { timeout: 10_000 });
+    await expect(welcome).toContainText('Choose a project. You can write first.', { timeout: 10_000 });
     await expect(page.getByTestId('sessions-welcome-projects')).toBeVisible();
     await expect(page.getByTestId('sessions-welcome-tasks')).toHaveCount(0);
 
@@ -43,6 +50,7 @@ test.describe('§sessions-draft — empty state', () => {
 
   test('follows the branch picker', async () => {
     const { page } = app;
+    await openPickedDraft(page);
     await page.getByTestId('composer-branch-picker').click();
     await page.getByTestId('composer-branch-new-worktree').click();
     await page.keyboard.press('Escape');
@@ -51,6 +59,7 @@ test.describe('§sessions-draft — empty state', () => {
 
   test('linking a task keeps the draft intact', async () => {
     const { page } = app;
+    await openPickedDraft(page);
     const input = composer(page).input();
     await input.fill('Careful with the cache');
     const task = page.getByTestId('sessions-welcome-task-1');

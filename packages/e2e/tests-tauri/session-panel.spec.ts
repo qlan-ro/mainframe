@@ -562,8 +562,9 @@ test.describe('§session-panel — context percentage (composer)', () => {
     await sendMessage(page, 'Explain what TypeScript generics are in two sentences.');
     await waitForIdle(page, 60_000);
 
-    await expect(percentage).toHaveAccessibleName(/^Context \d+% used/, { timeout: 15_000 });
-    const value = Number.parseInt((await percentage.getAttribute('aria-label'))?.replace(/\D+/g, '') ?? '', 10);
+    const used = /^Context (\d+)% used/;
+    await expect(percentage).toHaveAccessibleName(used, { timeout: 15_000 });
+    const value = Number((await percentage.getAttribute('aria-label'))?.match(used)?.[1]);
     expect(value).toBeGreaterThan(0);
     expect(value).toBeLessThanOrEqual(100);
   });

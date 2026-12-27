@@ -99,13 +99,15 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-board')).toHaveCount(0, { timeout: 5_000 });
   }
 
-  test('the board says there are no tasks yet, and the Tasks card offers New task', async () => {
+  test('an empty board has no cards and offers New task, and so does the Tasks card', async () => {
     const { page } = app;
 
     await openBoard(page);
-    const emptyBoard = page.getByTestId('tasks-board-empty');
-    await expect(emptyBoard).toBeVisible({ timeout: 10_000 });
-    await expect(emptyBoard).toContainText('No tasks yet');
+    const board = page.getByTestId('tasks-board');
+    await expect(board.getByTestId('tasks-column-in_progress-empty')).toHaveText('Nothing here', { timeout: 10_000 });
+    await expect(board.getByTestId('tasks-column-done-empty')).toHaveText('Nothing here');
+    await expect(board.getByTestId('tasks-column-open').getByTestId('tasks-new-row')).toBeVisible();
+    await expect(board.locator('[data-testid^="tasks-card-"]')).toHaveCount(0);
     await closeBoard(page);
 
     // The Tasks card replaced the left-sidebar section; a project is active, so

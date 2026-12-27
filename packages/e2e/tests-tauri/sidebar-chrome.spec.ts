@@ -46,8 +46,8 @@ test.describe('§sidebar-chrome', () => {
     const { page } = app;
     await page.getByTestId('title-bar-more').click();
     await expect(page.getByTestId('title-bar-more-menu').getByRole('menuitem')).toHaveText([
-      /^Automations\s*Run work on a schedule or event$/,
-      /^Setup Advisor\s*Check your tools and configuration$/,
+      /^Automations\s*Agent runs that start on their own$/,
+      /^Setup Advisor\s*Suggests skills and plugins for a project$/,
       /^Keyboard shortcuts\s*See the keys for each action/,
     ]);
     await page.getByTestId('title-bar-more-automations').click();

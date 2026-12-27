@@ -160,10 +160,11 @@ test.describe('§settings', () => {
     await page.getByTestId('named-tunnel-open').click();
     const save = page.getByTestId('named-tunnel-save');
     await expect(save).toBeDisabled();
-    await expect(save).toHaveAccessibleDescription('Enter the address first');
+    await expect(save).toHaveAccessibleDescription('Paste the token first');
 
     await page.getByTestId('named-tunnel-token-input').fill('cf-connector-token-e2e');
     await expect(save).toBeDisabled();
+    await expect(save).toHaveAccessibleDescription('Enter the address first');
 
     await page.getByTestId('named-tunnel-url-input').fill('https://mainframe-e2e.example.com');
     await expect(save).toBeEnabled();
