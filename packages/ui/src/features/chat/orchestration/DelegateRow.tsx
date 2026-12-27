@@ -183,7 +183,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
   const running = status === 'running';
-  const timing = parsed ? taskTiming(parsed, facts.timing, task, running) : facts.timing;
+  const timing = parsed ? taskTiming(parsed, child?.custom.delegation, facts.timing, task, running) : facts.timing;
   const duration = useStepDuration({ timing, running });
   const asked = parsed ? undefined : computerWords(part, facts.status);
   const row = asked ?? { verb: 'Delegated', target: title };

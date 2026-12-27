@@ -110,9 +110,10 @@ function row(
   );
 }
 
+const LISTED = { taskId: 'task_kid', role: 'review' } as const;
 const listed = (status: TaskStatus, over: Partial<SessionCustom> = {}): Partial<SessionCustom> => ({
   parentChatId: 'parent',
-  delegation: { taskId: 'task_kid', role: 'review', status },
+  delegation: { ...LISTED, status },
   ...over,
 });
 /** The session list: the parent, and the child as `custom` says, if it is listed. */
@@ -196,7 +197,13 @@ it.each<[string, Partial<SessionCustom> | undefined, object, string]>([
     { status: 'completed', createdAt: ago(8), completedAt: ago(5) },
     'completed · 3m 00s',
   ],
-  ['nothing for one that finished later', listed('completed'), { createdAt: ago(5) }, 'completed'],
+  [
+    'one that finished later by when its chat says it ended',
+    listed('completed', { delegation: { ...LISTED, status: 'completed', completedAt: ago(1) } }),
+    { createdAt: ago(5) },
+    'completed · 4m 00s',
+  ],
+  ['nothing for one with no end on record', listed('completed'), { createdAt: ago(5) }, 'completed'],
   [
     'nothing for one resumed after it finished',
     listed('completed', { isRunning: true }),

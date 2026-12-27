@@ -4,7 +4,7 @@
  * call returned. Pure. A delivered result is the last word; the list can lag
  * behind it or not hold the chat at all.
  */
-import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
+import { isTerminalTaskStatus, type ChatDelegation, type TaskStatus } from '@qlan-ro/mainframe-types';
 import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { DelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import type { RowStatus } from '../messages/turn/tool-icons';
@@ -32,11 +32,12 @@ export function resumed(status: TaskStatus, chatRunning: boolean): boolean {
 }
 
 /**
- * When the task began and ended, as far as its call's return says. One that finished later has no end here (its result
- * can wait for a busy parent), and one going again after its end has no start of its own: neither gets a time.
+ * When the task began and ended. Its call's return holds the end only if the call waited; its chat's row (`listed`) holds
+ * it for one that finished later. One going again after its end has no start of its own, so it gets no time.
  */
 export function taskTiming(
   { createdAt, completedAt }: DelegateResult,
+  listed: ChatDelegation | undefined,
   call: ToolTiming | undefined,
   task: TaskStatus | undefined,
   running: boolean,
@@ -44,7 +45,8 @@ export function taskTiming(
   const startedAt = createdAt ?? call?.startedAt;
   if (startedAt === undefined) return undefined;
   if (task === undefined || !isTerminalTaskStatus(task)) return { startedAt };
-  return running || completedAt === undefined ? undefined : { startedAt, completedAt };
+  const endedAt = completedAt ?? (listed?.completedAt ? Date.parse(listed.completedAt) : undefined);
+  return running || endedAt === undefined ? undefined : { startedAt, completedAt: endedAt };
 }
 
 export const TASK_ROW_STATUS: Record<TaskStatus, RowStatus> = {
