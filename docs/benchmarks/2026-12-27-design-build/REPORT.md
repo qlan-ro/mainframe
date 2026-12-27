@@ -33,7 +33,7 @@ WKWebView, the same frozen Claude chat, release daemons, production UI. Median m
 
 - It is in the UI, not the daemon. Main's UI on the design build's daemon reloads in 346 ms against main's 352: -7 [-22, +9], 36 trials each.
 - It is spread out. The shell shows 19 ms later and the chat enters the page 30 ms later. In a WebKit sample the page is busy for 362 ms per reload against 300, and about 50 of the 62 ms extra is script. No single function stands out. That was one session per version, so treat it as a pointer.
-- The entry script is 133 KB larger than main's (802,914 against 670,143 bytes). This was not changed or tested.
+- The entry script is 133 KB larger than main's (802,914 against 670,143 bytes). Checked later: `main` loads the same code from another chunk, so this isn't extra work.
 
 Two fixes were tried and taken out. The patch for both is [`rejected-label-and-draft.patch`](rejected-label-and-draft.patch).
 

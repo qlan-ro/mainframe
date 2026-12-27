@@ -70,7 +70,7 @@ Also shipped before these runs, to keep streaming smooth: client identity caches
 - Rebuild only the changed part of a turn. A 450-call turn would cost about what a 50-call one does (estimate).
 - Share one copy of each item across raw messages, display list and encoded items. Perhaps a third to half of live memory (estimate).
 - Skip rewriting a stored chat tail that did not change.
-- Explain the design build's 40 ms slower reload. Its 133 KB larger entry script was never tested.
+- Explain the design build's 40 ms slower reload. Its 133 KB larger entry script isn't the cause: `main` loads the same code from another chunk.
 - Find why `main`'s switch back went from 90 to 127 ms since the 30 November version.
 - Settle whether switching in from a small chat is slower on the design build. 12 trials did not.
 - Mount a large older page across several frames. No merged change for this was found.
