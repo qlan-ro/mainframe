@@ -72,9 +72,11 @@ const details = [
   }),
   shot('quick-project', 'Choose another project without closing Quick task', async (p) => {
     await click(p, 'quick-change-project');
-    await p.getByTestId('tasks-quick-project-pick').waitFor();
+    await p.getByRole('listbox').waitFor();
   }),
   shot('no-matches', 'No matching tasks', async (p) => {
+    await p.keyboard.press('Escape');
+    await p.getByRole('listbox').waitFor({ state: 'detached' });
     await escape(p);
     await p.getByTestId('tasks-filter-search').fill('deployment');
   }),
