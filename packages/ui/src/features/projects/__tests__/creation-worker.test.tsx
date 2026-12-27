@@ -90,6 +90,7 @@ it('drops folders on worker change, says which project already links a match and
     if (hostname !== 'studio.example' && pathname.endsWith('/recent-folders'))
       return result({ folders: [{ path: '/local/notes', lastUsedAt: '2026-01-03T00:00:00Z' }] });
     if (hostname !== 'studio.example') return result([]);
+    if (pathname.endsWith('/recent-folders')) return result({ folders: [] });
     if (pathname.endsWith('/projects'))
       return result([
         { id: 'library', name: 'Library', path: '/code/library' },

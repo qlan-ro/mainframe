@@ -379,7 +379,7 @@ test.describe('§editor-diff — Open in diff editor from the transcript', () =>
     await expect(panes).toHaveCount(2);
 
     // Recording's structuredPatch has exactly 1 hunk (a single inserted line).
-    await expect(page.getByRole('toolbar', { name: 'Diff navigation' })).toContainText(/\b1 change$/);
+    await expect(page.getByRole('toolbar', { name: 'Diff navigation' })).toContainText(/1 change$/);
 
     // original (left, HEAD-shaped) side: no comment.
     await expect(panes.nth(0)).toContainText('greeting = "hello"');

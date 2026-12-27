@@ -5,7 +5,7 @@ export interface RecentFolder {
   lastUsedAt: string;
 }
 
-/** `GET /api/filesystem/recent-folders`, newest first. Only the worker's own computer may ask; others get 403. */
+/** `GET /api/filesystem/recent-folders`, newest first, for the worker's own computer and its paired devices. */
 export interface RecentFoldersResponse {
   folders: RecentFolder[];
 }

@@ -1,9 +1,12 @@
-use reqwest::StatusCode;
+use mainframe_runtime::auth::generate_token;
 
 use super::*;
-use crate::routes::route_test_support::{RouteClient, create_chat, create_project, new_chat};
+use crate::routes::route_test_support::{
+    RouteClient, answer as answer_of, create_chat, create_project, new_chat,
+};
 
 const ROUTE: &str = "GET /api/filesystem/recent-folders";
+const AUTH: &str = "recent-folders-secret-at-least-32-chars";
 
 fn used(path: &Path, day: u8) -> RecentFolder {
     RecentFolder {
@@ -13,8 +16,12 @@ fn used(path: &Path, day: u8) -> RecentFolder {
 }
 
 #[tokio::test]
-async fn only_the_same_computer_sees_the_folders_its_chats_ran_in() {
-    let client = RouteClient::start(AppCtx::test_ctx()).await;
+async fn this_computer_and_its_paired_devices_see_the_folders_its_chats_ran_in() {
+    let mut ctx = AppCtx::test_ctx();
+    Arc::get_mut(&mut ctx).unwrap().core.auth_secret = Some(AUTH.into());
+    let paired = ctx.core.db.call(|db| db.devices.add("laptop", "Laptop"));
+    paired.await.unwrap();
+    let client = RouteClient::start(ctx).await;
     let project = create_project(&client.ctx, "recent").await;
     let chat = create_chat(&client.ctx, new_chat(&project.id)).await;
     let gone = create_project(&client.ctx, "gone").await;
@@ -25,14 +32,21 @@ async fn only_the_same_computer_sees_the_folders_its_chats_ran_in() {
     let expected = json!([{ "path": project.path, "lastUsedAt": chat.updated_at }]);
     assert_eq!(answer["folders"], expected);
 
-    let remote = client
-        .request(ROUTE)
-        .header("x-forwarded-for", "203.0.113.7");
-    let status = remote.send().await.unwrap().status();
-    assert!(
-        matches!(status, StatusCode::FORBIDDEN | StatusCode::UNAUTHORIZED),
-        "{status}"
+    let remote = || {
+        client
+            .request(ROUTE)
+            .header("x-forwarded-for", "203.0.113.7")
+    };
+    let token = generate_token(AUTH, "laptop", Some(0));
+    let (status, body) = answer_of(remote().bearer_auth(token)).await;
+    assert_eq!(
+        (status.as_u16(), &body["data"]["folders"]),
+        (200, &expected)
     );
+    let stranger = generate_token(AUTH, "stranger", Some(0));
+    for request in [remote(), remote().bearer_auth(stranger)] {
+        assert_eq!(answer_of(request).await.0.as_u16(), 401);
+    }
 }
 
 #[test]

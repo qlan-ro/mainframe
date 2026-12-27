@@ -2,7 +2,7 @@
 import { get } from './picker-fixture';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import type { Project } from '@qlan-ro/mainframe-types';
+import type { Project, RecentFolder } from '@qlan-ro/mainframe-types';
 import { useProjectsStore } from '@/store/projects';
 import { useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
 import { DirectoryPickerModal } from '../DirectoryPickerModal';
@@ -24,9 +24,11 @@ const PROJECTS = ['one', 'two', 'three'].map(named);
 let waiting: Map<string, (folders: string[] | null) => void>;
 let asked: string[];
 let browsed: number;
+/** The folders used with Claude Code or Codex, by host. */
+let recents: Record<string, RecentFolder[]>;
 
 beforeEach(() => {
-  [waiting, asked, browsed] = [new Map(), [], 0];
+  [waiting, asked, browsed, recents] = [new Map(), [], 0, {}];
   useProjectsStore.setState({ projects: PROJECTS });
   vi.stubGlobal('fetch', async (url: string) => {
     const { hostname, pathname } = new URL(url);
@@ -40,7 +42,7 @@ beforeEach(() => {
     }
     if (pathname.endsWith('/browse')) browsed += 1;
     if (pathname.endsWith('/browse')) return data({ path: '/code', entries: [] });
-    if (pathname.endsWith('/recent-folders')) return data({ folders: [] });
+    if (pathname.endsWith('/recent-folders')) return data({ folders: recents[hostname] ?? [] });
     return data(PROJECTS);
   });
 });
@@ -134,4 +136,24 @@ it('keeps each worker’s answers apart, and has them when that worker is chosen
   rerender({ worker: 'local' });
   expect(result.current.matches).toEqual(['/lib/quota-here']);
   expect(asked.filter((read) => read.startsWith('local'))).toEqual(['local one']);
+});
+
+it('lists the folders used with Claude Code or Codex on the chosen worker, not on this one', async () => {
+  useProjectsStore.setState({ projects: [] });
+  recents = {
+    'studio.example': [{ path: '/srv/ledger', lastUsedAt: '2026-01-02T00:00:00.000Z' }],
+    '127.0.0.1': [{ path: '/code/here', lastUsedAt: '2026-01-03T00:00:00.000Z' }],
+  };
+  const usePick = ({ worker }: { worker: string }) => {
+    useRemoteDaemons();
+    return useFolderSuggestions(worker, '');
+  };
+  const { result, rerender } = renderHook(usePick, { initialProps: { worker: 'local' } });
+  const used = () => result.current.groups.find((g) => g.title?.startsWith('Used with'))?.items.map((i) => i.path);
+  await settle();
+  expect(used()).toEqual(['/code/here']);
+  rerender({ worker: 'studio' });
+  expect(used()).toBeUndefined();
+  await settle();
+  expect(used()).toEqual(['/srv/ledger']);
 });

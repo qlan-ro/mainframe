@@ -20,14 +20,14 @@ const parentsOf = (paths: string[]) => [
 export function useFolderSuggestions(workerId: string, query: string, enabled = true) {
   const localProjects = useProjectsStore((s) => s.projects);
   const recent = useRecentDirectories((s) => (workerId === 'local' ? s.paths : s.workers[workerId]));
-  const [history, setHistory] = useState<RecentFolder[]>([]);
+  const [history, setHistory] = useState<{ id: string; folders: RecentFolder[] }>();
   useEffect(() => {
-    if (!enabled || workerId !== 'local') return;
+    if (!enabled) return;
     let live = true;
     void workerApi(workerId)
       .then((api) => api.recentFolders())
       .then(({ folders }) => {
-        if (live) setHistory(folders);
+        if (live) setHistory({ id: workerId, folders });
       })
       .catch(() => undefined);
     return () => {
@@ -50,7 +50,7 @@ export function useFolderSuggestions(workerId: string, query: string, enabled = 
     };
   }, [enabled, here, workerId]);
   const projects = here ? localProjects : remote?.id === workerId ? remote.projects : [];
-  const used = workerId === 'local' ? history : [];
+  const used = history?.id === workerId ? history.folders : [];
   const projectPaths = [...new Set(projects.map((p) => p.path).filter(Boolean))];
   const paths = [...new Set([...used.map((f) => f.path), ...(recent ?? []), ...projectPaths])];
   const searching = enabled && !!query.trim();

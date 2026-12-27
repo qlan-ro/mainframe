@@ -1,15 +1,13 @@
 //! `GET /api/filesystem/recent-folders`: where sessions ran lately, in this
-//! app or in a provider's own. The paths may name work outside every project,
-//! so only the computer they are on may ask.
+//! app or in a provider's own. Paired devices may ask too: they can already
+//! browse every folder here.
 
 use std::collections::HashSet;
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::State;
 use axum::response::Response;
 use axum::routing::get;
 use mainframe_adapter_api::MAX_RECENT_FOLDERS;
@@ -17,20 +15,11 @@ use mainframe_types::recent_folder::RecentFolder;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
-use crate::net::is_loopback_request;
 use crate::respond::{ApiError, ok};
 
 const MAX_FOLDERS: usize = 30;
 
-async fn recent_folders(
-    State(ctx): State<Arc<AppCtx>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-) -> Result<Response, ApiError> {
-    if !is_loopback_request(peer, &headers) {
-        let text = "Recent folders are only shown on the computer they are on.";
-        return Err(ApiError::new(StatusCode::FORBIDDEN, text));
-    }
+async fn recent_folders(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
     let chats = |db: &mainframe_db::DatabaseManager| db.chats.recent_folders(MAX_RECENT_FOLDERS);
     let mut found = ctx.core.db.call(chats).await?;
     for adapter in ctx.core.adapter_registry.get_all() {
