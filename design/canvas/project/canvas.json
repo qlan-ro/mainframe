@@ -27,7 +27,7 @@
       "y": 1820
     },
     "Chat-ThreadAgentPrompts.dc.html": {
-      "h": 666,
+      "h": 665,
       "page": "transcript",
       "title": "Prompts from other sessions",
       "w": 900,
@@ -43,7 +43,7 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 541,
+      "h": 552,
       "page": "transcript",
       "title": "Transcript dividers",
       "w": 900,
@@ -141,7 +141,7 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 5578,
+      "h": 5525,
       "page": "composer",
       "title": "Chat — composer",
       "w": 2772,
@@ -513,7 +513,7 @@
       "y": 4820
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1860,
+      "h": 1827,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
