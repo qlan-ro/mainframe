@@ -154,7 +154,7 @@ pub struct DisplayPresentationSources {
 
 impl DisplayPresentationSources {
     pub fn from_value(value: &serde_json::Value) -> Option<Self> {
-        let parsed: Self = serde_json::from_value(value.clone()).ok()?;
+        let parsed = Self::deserialize(value).ok()?;
         (parsed.version == 1
             && parsed
                 .sources
