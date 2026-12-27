@@ -1,6 +1,6 @@
 # Benchmark harness
 
-The scripts behind the [27 December 2026 measurements](../2026-12-27-design-build/REPORT.md), with machine paths and chat ids turned into environment variables. The unused Chromium, sub-agent and Node-timed branches were cut and two files were renamed or reshaped for that, and this copy has not been run end to end since. Treat the first run as a check of the harness too.
+The scripts behind the [27 December 2026 measurements](../2026-12-27-design-build/REPORT.md), with machine paths and chat ids turned into environment variables. Unused Chromium, sub-agent and Node-timed branches were cut from `driver.cjs` and `inpage.js`, and this copy has not been run end to end since. Treat the first run as a check of the harness too.
 
 Both parts run macOS only, start their own daemons inside `sandbox-exec` with outbound TCP denied, and never touch the installed app or `~/.mainframe`. Put binaries, bundles, data and results in a working folder outside the repository, named by `BENCH_DIR`. This repository is public, so never commit that folder.
 
