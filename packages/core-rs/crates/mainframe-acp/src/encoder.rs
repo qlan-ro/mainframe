@@ -81,9 +81,10 @@ impl Container<'_> {
 }
 
 fn wrap_meta(meta: ItemMeta) -> Option<Value> {
-    serde_json::to_value(meta)
-        .ok()
-        .map(|value| json!({ MAINFRAME_META_NAMESPACE: value }))
+    let value = serde_json::to_value(meta).ok()?;
+    let mut wrapped = serde_json::Map::new();
+    wrapped.insert(MAINFRAME_META_NAMESPACE.to_string(), value);
+    Some(Value::Object(wrapped))
 }
 
 /// A message clients must not see yet: a queued turn (rendered from the
