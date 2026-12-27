@@ -11,7 +11,7 @@ describe('DiffHeader', () => {
     const onPrev = vi.fn();
     const onNext = vi.fn();
     const { rerender } = render(<DiffHeader fileName="file.ts" changeCount={1} onPrev={onPrev} onNext={onNext} />);
-    expect(screen.getByText('1 changes')).toBeTruthy();
+    expect(screen.getByText('1 change')).toBeTruthy();
     await user.click(screen.getByTestId('diff-prev-change'));
     expect(onPrev).toHaveBeenCalledOnce();
     expect(onNext).not.toHaveBeenCalled();

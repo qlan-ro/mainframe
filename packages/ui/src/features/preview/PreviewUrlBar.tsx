@@ -7,6 +7,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { usePreviewAddress } from './use-preview-address';
 import { normalizePreviewUrl } from './normalize-url';
 import { useHost } from '@/lib/host';
+import { cn } from '@/lib/utils';
 import type { PreviewHandle } from '@qlan-ro/mainframe-types';
 
 interface PreviewUrlBarProps {
@@ -82,8 +83,9 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
   }
 
   return (
-    <InputGroup className="ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
-      <InputGroupAddon className="gap-1">
+    <InputGroup className="@container/url ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
+      {/* In a narrow bar a wrong address and its warning take the room of the buttons, which have no page to act on. */}
+      <InputGroupAddon className={cn('gap-1', invalid && '@max-xs/url:hidden')}>
         <Hint label="Back">
           <InputGroupButton
             data-testid="preview-url-back"
@@ -161,6 +163,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
         {invalid && <FieldMessage error={/\s/.test(draft.trim()) ? 'Can’t have spaces' : 'Not a web address'} />}
         <Hint label="Open in browser">
           <InputGroupButton
+            className={invalid ? '@max-xs/url:hidden' : undefined}
             data-testid="preview-url-open-browser"
             size="icon-xs"
             aria-label="Open in browser"

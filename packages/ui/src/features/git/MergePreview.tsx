@@ -2,7 +2,14 @@ import { useRef } from 'react';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { ConflictFileName } from './ConflictFileName';
 import type { BranchPopoverProps } from './BranchPopover';
 
@@ -40,12 +47,14 @@ export function MergePreview({ branch, current, files, close, resolve, agentComp
           agentComposer?.focus();
         }}
       >
-        <DialogTitle className="break-words">Merge this branch into {current}?</DialogTitle>
-        <FadeLabel className="font-medium">{branch}</FadeLabel>
-        <DialogDescription>
-          Git can’t merge {files.length} {files.length === 1 ? 'file' : 'files'} by itself. Nothing has changed yet.
-        </DialogDescription>
-        <div className="max-h-48 space-y-1 overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="break-words">Merge this branch into {current}?</DialogTitle>
+          <FadeLabel className="font-medium">{branch}</FadeLabel>
+          <DialogDescription>
+            Git can’t merge {files.length} {files.length === 1 ? 'file' : 'files'} by itself. Nothing has changed yet.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="max-h-48 space-y-2.5 overflow-y-auto">
           {files.map((file) => (
             <div key={file.path} className="flex items-center gap-2">
               <ConflictFileName file={file} branches={{ from: branch, into: current }} />

@@ -84,7 +84,7 @@ export function useMergeAction(props: MergeActionProps) {
         const result = await gitMerge(port, projectId, branch, scope);
         if (result.status !== 'conflict') {
           const { insertions, deletions } = result.summary;
-          const detail = insertions || deletions ? `+${insertions} -${deletions}` : undefined;
+          const detail = insertions || deletions ? `+${insertions} −${deletions}` : undefined;
           mfToast.success(`Merged ${branch}${detail ? ` (${detail})` : ''}`);
         } else if (menu?.() === 'gone') toastConflicts('Merge', branch);
         await loadBranches();

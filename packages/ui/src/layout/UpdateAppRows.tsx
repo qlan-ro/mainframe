@@ -152,7 +152,11 @@ function rowOf(app: UpdateStatus, installed?: string) {
         end: 'Restart',
       };
     case 'error':
-      return { icon: <TriangleAlert className="text-fail!" />, detail: updateFailure(app.message), end: 'Try again' };
+      return {
+        icon: <TriangleAlert className="text-fail!" />,
+        detail: <span className="text-fail">{updateFailure(app.message)}</span>,
+        end: 'Try again',
+      };
     default:
       return null;
   }

@@ -61,7 +61,9 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
         <span className="text-xs font-semibold text-mf-diff-del-text tabular-nums">−{deletions}</span>
       )}
       {additions === undefined && deletions === undefined && (
-        <span className="text-meta text-muted-foreground tabular-nums">{changeCount} changes</span>
+        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+          {changeCount} {changeCount === 1 ? 'change' : 'changes'}
+        </span>
       )}
 
       <GitBranch className="ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden />

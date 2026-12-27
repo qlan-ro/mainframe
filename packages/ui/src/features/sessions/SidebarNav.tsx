@@ -27,7 +27,7 @@ function NavRow({ icon: Icon, label, trailing, action, ...props }: NavRowProps) 
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className="gap-2.5 pr-2 text-body data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
+        className="gap-2.5 pr-2 text-body group-hover/menu-item:bg-sidebar-accent data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
         {...props}
       >
         <Icon className="text-ink-secondary" />
@@ -102,7 +102,7 @@ export function SidebarNav({ draft, projectName }: { draft?: DraftRowState; proj
         onClick={openTasks}
         trailing={<NavKeys id="app.tasks" />}
         action={
-          <Hint label={<QuickTaskLabel />}>
+          <Hint label={<QuickTaskLabel />} side="bottom">
             <SidebarMenuAction
               aria-label="Quick task"
               data-testid="sidebar-quick-task"

@@ -205,7 +205,7 @@ export function AccountButton({ selected }: { selected: boolean }) {
           variant="ghost"
           data-testid="account-attention"
           onClick={issue.fix}
-          className="order-first w-full justify-start text-xs"
+          className="order-first w-full justify-start text-body font-normal"
         >
           {issue.offline ? <CloudOff className="text-muted-foreground" /> : <CircleAlert className="text-warning" />}
           <FadeLabel tooltip={label}>{issue.text}</FadeLabel>

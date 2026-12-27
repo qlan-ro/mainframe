@@ -28,14 +28,16 @@ export function RestoreSession({ chatId }: { chatId: string }) {
 export function RestoreLine({ state, restore }: { state: RestoreState; restore: () => Promise<void> }) {
   if (state === 'failed')
     return (
-      <div className="mx-auto w-full max-w-md border-t px-3 py-2">
-        <StateRow
-          state="failed"
-          message="Not restored"
-          reason="The worker didn’t answer"
-          onRetry={restore}
-          testId="restore-session-btn"
-        />
+      <div className="border-t px-3 py-2">
+        <div className="mx-auto max-w-md">
+          <StateRow
+            state="failed"
+            message="Not restored"
+            reason="The worker didn’t answer"
+            onRetry={restore}
+            testId="restore-session-btn"
+          />
+        </div>
       </div>
     );
   return (

@@ -46,7 +46,7 @@ export interface NewBranchDialogProps {
 function validate(name: string, localBranches: string[]): string | null {
   if (!name.trim()) return 'Branch name is required';
   if (!/^[a-zA-Z0-9]/.test(name)) return 'A branch name starts with a letter or a number.';
-  if (!BRANCH_NAME_RE.test(name)) return 'A branch name can only have letters, numbers and - _ . /';
+  if (!BRANCH_NAME_RE.test(name)) return 'A branch name can only have letters, numbers and\u00a0-\u00a0_\u00a0.\u00a0/';
   if (localBranches.includes(name)) return 'A branch with this name already exists.';
   return null;
 }

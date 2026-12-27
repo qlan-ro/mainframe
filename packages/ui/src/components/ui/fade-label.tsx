@@ -1,10 +1,11 @@
 import * as React from 'react';
+import { useComposedRefs } from 'radix-ui/internal';
 import { Tooltip, TooltipTrigger, TooltipContent } from './tooltip';
 import { HintReasonContext } from './button-reason';
 import { useIsTruncated } from '@/lib/ui/use-is-truncated';
 import { cn } from '@/lib/utils';
 
-interface FadeLabelProps extends React.ComponentPropsWithoutRef<'span'> {
+interface FadeLabelProps extends React.ComponentProps<'span'> {
   tooltipSide?: React.ComponentProps<typeof TooltipContent>['side'];
   /** `null` opens no label: the full name shows in a card that the row opens itself. */
   tooltip?: React.ReactNode;
@@ -89,9 +90,11 @@ export function FadeLabel({
   contentClassName,
   disableHoverableContent,
   fadeStart = false,
+  ref: outerRef,
   ...props
 }: FadeLabelProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
+  const attach = useComposedRefs(outerRef, ref);
   const clipped = useIsTruncated(ref, children);
   const enabled = tooltip !== null && (clipped || (tooltip !== undefined && tooltip !== children));
   const addCutName = React.use(HintReasonContext)?.addCutName;
@@ -113,7 +116,7 @@ export function FadeLabel({
     >
       <TooltipTrigger asChild>
         <span
-          ref={ref}
+          ref={attach}
           data-slot="fade-label"
           data-truncated={clipped || undefined}
           tabIndex={enabled && !nested ? 0 : undefined}

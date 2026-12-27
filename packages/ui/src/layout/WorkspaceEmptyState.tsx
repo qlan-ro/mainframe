@@ -91,13 +91,15 @@ function FileRows() {
           onClick={() => emitSurfaceIntent({ type: 'open-file', path })}
         />
       ))}
-      <PickerRow
-        testid="workspace-picker-view-changes"
-        icon={<GitCompare className="text-muted-foreground" />}
-        label="View changes…"
-        shortcut={chordHint('app.review')}
-        onClick={() => emitSurfaceIntent({ type: 'open-review' })}
-      />
+      {files.length > 0 && (
+        <PickerRow
+          testid="workspace-picker-view-changes"
+          icon={<GitCompare className="text-muted-foreground" />}
+          label="View changes…"
+          shortcut={chordHint('app.review')}
+          onClick={() => emitSurfaceIntent({ type: 'open-review' })}
+        />
+      )}
     </>
   );
 }
@@ -241,7 +243,7 @@ export function WorkspaceEmptyState() {
         <div className="flex min-h-0 flex-col overflow-y-auto">
           <h3 className="mb-2 ml-2 text-label font-medium text-muted-foreground">Open in the workspace</h3>
           <RunRows />
-          <Separator className="my-1" />
+          <Separator className="my-1 last:hidden" />
           <FileRows />
           {reopen && (
             <PickerRow

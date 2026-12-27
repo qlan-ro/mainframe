@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -54,4 +55,13 @@ it.each([
   await user.hover(screen.getByText(name));
   await screen.findAllByRole('tooltip');
   expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toEqual([text]);
+});
+
+it('fades a cut-off name inside a part that passes its own ref, as a dialog description does', () => {
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  const outer = createRef<HTMLSpanElement>();
+  render(<FadeLabel ref={outer}>fix/checkout-totals</FadeLabel>);
+  expect(outer.current).toBe(screen.getByText('fix/checkout-totals'));
+  expect(outer.current).toHaveAttribute('data-truncated');
 });

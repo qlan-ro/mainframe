@@ -18,6 +18,7 @@ import { openSettings } from '@/features/settings/open-settings';
 import { restartLosses } from '@/features/chat/runtime/restart-losses';
 import { updateProviderCli } from '@/lib/api/cli-update';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { cn } from '@/lib/utils';
 import { TitleBarButton } from './TitleBarButton';
 import { UpdateAppRows, DownloadRing, type Restart } from './UpdateAppRows';
 
@@ -103,11 +104,8 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
   const action = running ? '' : settings ? (manual ? 'See how' : 'See why') : error ? 'Try again' : 'Update';
   let detail = (cli.installedVersion ?? '?') + ' → ' + (cli.latestVersion ?? '?');
   if (!cli.canUpdate) detail += ' · update manually';
-  if (error) detail = 'Failed: the update didn’t start';
-  if (failed)
-    detail = cli.update?.permissionDenied
-      ? 'Failed: needs an administrator'
-      : 'Failed: the installer reported an error';
+  if (error) detail = 'Failed: didn’t start';
+  if (failed) detail = cli.update?.permissionDenied ? 'Failed: needs an administrator' : 'Failed';
   if (running) detail = 'Updating…';
   function select(event: Event) {
     if (settings) return providerSettings(cli.adapterId);
@@ -135,9 +133,11 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
       )}
       <span className="min-w-0 flex-1">
         <FadeLabel>{name} CLI</FadeLabel>
-        <FadeLabel className="text-xs text-muted-foreground">{detail}</FadeLabel>
+        <FadeLabel className={cn('text-xs', !running && (failed || error) ? 'text-fail' : 'text-muted-foreground')}>
+          {detail}
+        </FadeLabel>
       </span>
-      <span className="text-xs text-primary">{action}</span>
+      <span className="text-xs text-accent-ink">{action}</span>
     </DropdownMenuItem>
   );
 }
