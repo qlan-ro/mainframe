@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use super::SessionStream;
@@ -10,6 +11,16 @@ pub(super) struct WindowStream {
     /// The floor and container ordinals count a partial list (a first window read from adapter
     /// pages) until the stream is rebased onto the whole transcript (`rebase_window`).
     pub partial: bool,
+}
+
+impl WindowStream {
+    /// Whether `delta` only touches containers after the floor's, so the
+    /// window holds everything in it.
+    fn is_past_floor(&self, delta: &EncodedDelta) -> bool {
+        self.floor.as_ref().is_some_and(|(floor, _)| {
+            !delta.full && delta.len > *floor && delta.changes.iter().all(|(pos, _)| pos > floor)
+        })
+    }
 }
 
 impl SessionStream {
@@ -171,11 +182,11 @@ impl SessionStream {
 
     /// A revision reaching a window that still counts a partial list rebases it first, onto the
     /// whole transcript the revision belongs to; the containers it rewrites may differ.
-    pub(super) fn window_delta(
+    pub(super) fn window_delta<'d>(
         &mut self,
-        delta: &EncodedDelta,
+        delta: &'d EncodedDelta,
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
-    ) -> Result<EncodedDelta, Option<String>> {
+    ) -> Result<Cow<'d, EncodedDelta>, Option<String>> {
         if !self.rebase_pending() {
             return self.windowed_delta(delta, full);
         }
@@ -190,23 +201,26 @@ impl SessionStream {
         self.windowed_delta(delta, move || canonical)
     }
 
-    fn windowed_delta(
+    fn windowed_delta<'d>(
         &mut self,
-        delta: &EncodedDelta,
+        delta: &'d EncodedDelta,
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
-    ) -> Result<EncodedDelta, Option<String>> {
+    ) -> Result<Cow<'d, EncodedDelta>, Option<String>> {
         let Some(window) = &mut self.window else {
-            return Ok(delta.clone());
+            return Ok(Cow::Borrowed(delta));
         };
         if window.blocked {
             return Err(None);
+        }
+        if window.is_past_floor(delta) {
+            return Ok(Cow::Borrowed(delta));
         }
         let mut delta = delta.clone();
         if window.floor.is_none() {
             initialize_floor(window, &mut delta, full);
         }
         let Some((floor, id)) = &window.floor else {
-            return Ok(delta);
+            return Ok(Cow::Owned(delta));
         };
         let mismatched = delta.len <= *floor
             || delta
@@ -235,7 +249,7 @@ impl SessionStream {
             delta.full = false;
             self.state.seed_containers(&vec![Vec::new(); delta.len]);
         }
-        Ok(delta)
+        Ok(Cow::Owned(delta))
     }
 }
 

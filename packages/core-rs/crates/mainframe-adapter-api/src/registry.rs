@@ -167,15 +167,16 @@ impl AdapterRegistry {
         self.get_snapshots()
     }
 
-    /// Refresh every adapter in turn. Idempotent: an adapter whose live
+    /// Refresh every adapter, all at once. Idempotent: an adapter whose live
     /// catalog already loaded is skipped.
     pub async fn refresh_all(&self) {
         let ids: Vec<String> = self.adapters.iter().map(|e| e.key().clone()).collect();
-        for id in ids {
-            if let Err(err) = self.refresh_adapter(&id).await {
+        futures_util::future::join_all(ids.iter().map(async |id| {
+            if let Err(err) = self.refresh_adapter(id).await {
                 tracing::warn!(adapter_id = id, error = %err, "adapter refresh failed");
             }
-        }
+        }))
+        .await;
     }
 
     /// Re-probe one adapter past the once-per-lifetime gate, after its CLI

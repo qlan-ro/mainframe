@@ -66,7 +66,7 @@ fn tool_call_sources(content: &[DisplayContent]) -> HashMap<&str, ToolCallSource
     sources
 }
 
-fn display_content_to_part(c: &DisplayContent) -> PartEntry {
+fn display_content_to_part(c: &DisplayContent) -> PartEntry<'_> {
     match c {
         DisplayContent::Node(DisplayNode::ToolCall {
             id,
@@ -78,7 +78,7 @@ fn display_content_to_part(c: &DisplayContent) -> PartEntry {
         }) => PartEntry::ToolCall {
             tool_call_id: id.clone(),
             tool_name: name.clone(),
-            args: input.clone(),
+            args: input,
             category: Some(*category),
             parent_tool_use_id: with_parent_id(parent_tool_use_id),
         },
@@ -86,11 +86,11 @@ fn display_content_to_part(c: &DisplayContent) -> PartEntry {
             text,
             parent_tool_use_id,
         }) => PartEntry::Text {
-            text: text.clone(),
+            text: text.as_str().into(),
             parent_tool_use_id: with_parent_id(parent_tool_use_id),
         },
         other => PartEntry::Passthrough {
-            content: Box::new(other.clone()),
+            content: other,
             parent_tool_use_id: with_parent_id(display_content_parent_id(other)),
         },
     }
@@ -155,12 +155,12 @@ impl Converter<'_> {
     /// top-level tool call or empty text.
     fn child(&self, part: &PartEntry) -> DisplayContent {
         match part {
-            PartEntry::Passthrough { content, .. } => content.as_ref().clone(),
+            PartEntry::Passthrough { content, .. } => (*content).clone(),
             PartEntry::Text {
                 text,
                 parent_tool_use_id,
             } => DisplayContent::Leaf(LeafContent::Text {
-                text: text.clone(),
+                text: text.to_string(),
                 parent_tool_use_id: with_parent_id(parent_tool_use_id),
             }),
             PartEntry::ToolCall {
@@ -212,7 +212,7 @@ impl Converter<'_> {
         self.tool_call(
             &item.tool_call_id,
             &item.tool_name,
-            &item.args,
+            item.args,
             &item.parent_tool_use_id,
         )
     }

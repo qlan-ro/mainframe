@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(super) fn convert_assistant_with_sources(
     grouped: &GroupedMessage,
+    raw_sources: &[DisplayPresentationSource],
     categories: Option<&ToolCategories>,
     decoders: &dyn crate::ToolResultDecoders,
 ) -> (Vec<DisplayContent>, Vec<DisplayPresentationSource>) {
@@ -25,13 +26,9 @@ pub(super) fn convert_assistant_with_sources(
             _ => None,
         })
         .collect::<HashMap<_, _>>();
-    let raw_sources = super::presentation_grouping::sources(grouped.base.metadata.as_ref());
-    let mut source_map: HashMap<Vec<usize>, Vec<DisplayPresentationSource>> = HashMap::new();
-    for source in raw_sources.into_iter().flat_map(|s| s.sources) {
-        source_map
-            .entry(source.path.clone())
-            .or_default()
-            .push(source);
+    let mut source_map: HashMap<&[usize], Vec<&DisplayPresentationSource>> = HashMap::new();
+    for source in raw_sources {
+        source_map.entry(&source.path).or_default().push(source);
     }
     let mut content = Vec::new();
     let mut sources = Vec::new();
@@ -48,9 +45,11 @@ pub(super) fn convert_assistant_with_sources(
             _ => None,
         };
         if let Some(display) = display {
-            for mut entry in source_map.remove(&vec![index]).unwrap_or_default() {
-                entry.path = vec![content.len()];
-                sources.push(entry);
+            for entry in source_map.remove([index].as_slice()).unwrap_or_default() {
+                sources.push(DisplayPresentationSource {
+                    identity: entry.identity.clone(),
+                    path: vec![content.len()],
+                });
             }
             content.push(display);
         }
@@ -136,5 +135,11 @@ pub fn convert_assistant_content(
     grouped: &GroupedMessage,
     categories: Option<&ToolCategories>,
 ) -> Vec<DisplayContent> {
-    convert_assistant_with_sources(grouped, categories, &crate::decoders::MainframeDecoders).0
+    convert_assistant_with_sources(
+        grouped,
+        &[],
+        categories,
+        &crate::decoders::MainframeDecoders,
+    )
+    .0
 }

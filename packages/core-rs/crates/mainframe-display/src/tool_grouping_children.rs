@@ -2,8 +2,8 @@ use super::*;
 
 /// Slot in the partition pass: either a top-level part kept in place, or a marker
 /// for a `_task_group` whose children are still being gathered into `groups`.
-enum Slot {
-    Part(Box<PartEntry>),
+enum Slot<'a> {
+    Part(Box<PartEntry<'a>>),
     Group(String),
 }
 
@@ -14,12 +14,12 @@ enum Slot {
 /// stay top-level in order. A tag matching no Task in this turn is subagent
 /// content whose parent is not visible here (nested-Task grandchildren) — it is
 /// dropped, never rendered in the main flow. Categories are adapter-declared.
-pub(crate) fn group_task_children(
-    parts: &[PartEntry],
+pub(crate) fn group_task_children<'a>(
+    parts: &[PartEntry<'a>],
     categories: &ToolCategories,
-) -> Vec<PartEntry> {
+) -> Vec<PartEntry<'a>> {
     let mut groups = initial_groups(parts, categories);
-    let mut slots: Vec<Slot> = Vec::new();
+    let mut slots: Vec<Slot<'a>> = Vec::new();
     for part in parts {
         if let Some(tc) = part.as_tool_call()
             && with_parent_id(tc.parent_tool_use_id).is_none()
@@ -50,11 +50,11 @@ pub(crate) fn group_task_children(
         .collect()
 }
 
-fn initial_groups(
-    parts: &[PartEntry],
+fn initial_groups<'a>(
+    parts: &[PartEntry<'a>],
     categories: &ToolCategories,
-) -> HashMap<String, TaskGroupEntry> {
-    let mut groups: HashMap<String, TaskGroupEntry> = HashMap::new();
+) -> HashMap<String, TaskGroupEntry<'a>> {
+    let mut groups: HashMap<String, TaskGroupEntry<'a>> = HashMap::new();
     let parents: std::collections::HashSet<_> = parts
         .iter()
         .filter_map(PartEntry::parent_tool_use_id)
@@ -69,7 +69,7 @@ fn initial_groups(
                 tc.tool_call_id.to_string(),
                 TaskGroupEntry {
                     tool_call_id: tc.tool_call_id.to_string(),
-                    task_args: tc.args.clone(),
+                    task_args: tc.args,
                     children: Vec::new(),
                 },
             );

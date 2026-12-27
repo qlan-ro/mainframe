@@ -178,3 +178,20 @@ fn add_result_accumulates_on_the_active_segment_and_delete_cascades() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn adapters_used_follows_a_switch_and_forgets_a_deleted_chat() {
+    let (_dir, db, pid) = open();
+    let chat = chat_on(&db, &pid, "claude");
+    set_session(&db, &chat.id, "c-sess");
+    let used = || db.segments.adapters_used(&chat.id).unwrap();
+    assert_eq!(used(), ["claude"]);
+
+    db.segments
+        .commit_switch(&switch_to_codex(&db, &chat.id))
+        .unwrap();
+    assert_eq!(used(), ["claude", "codex"]);
+
+    assert!(db.chats.mark_deleted(&chat.id).unwrap());
+    assert!(used().is_empty());
+}
