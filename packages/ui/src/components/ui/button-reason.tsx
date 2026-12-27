@@ -20,7 +20,7 @@ const EVENTS = {
 type Handlers = { [Name in keyof typeof EVENTS]?: (event: Event) => void };
 
 /** Stands in for the button as the tooltip's trigger, so a reason comes and goes without remounting the button. */
-function ButtonTrigger({
+export function ButtonTrigger({
   button,
   ref,
   ...handlers
