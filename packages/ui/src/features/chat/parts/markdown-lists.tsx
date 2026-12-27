@@ -1,13 +1,13 @@
-import { OrderedList, QuoteListItem, useQuotableItem } from './QuoteListItem';
 /**
  * Markdown list rendering: native markers, and a task-list checkbox that reads
  * as a state rather than as a disabled control (T1b).
  *
  * Registered into markdownComponents' `ul`/`ol`/`li`/`input` slots.
  */
-import type { ComponentProps } from 'react';
+import { useContext, type ComponentProps } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { OrderedList, QUOTE_LIST_ITEM, ReplyList, useQuoteList } from './QuoteListItem';
 
 export function MarkdownUl({ className, ...props }: ComponentProps<'ul'>) {
   return (
@@ -24,15 +24,27 @@ export function MarkdownUl({ className, ...props }: ComponentProps<'ul'>) {
 }
 
 export function MarkdownOl({ className, ...props }: ComponentProps<'ol'>) {
+  const List = useContext(ReplyList) ? QuotableOl : 'ol';
   return (
     <OrderedList value>
-      <ol className={cn('group/points aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />
+      <List className={cn('group/points aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />
     </OrderedList>
   );
 }
 
+function QuotableOl(props: ComponentProps<'ol'>) {
+  const { handlers, hints } = useQuoteList();
+  return (
+    <>
+      <ol {...props} {...handlers} />
+      {hints}
+    </>
+  );
+}
+
 export function MarkdownLi({ className, children, ...props }: ComponentProps<'li'>) {
-  const quotable = useQuotableItem();
+  const ordered = useContext(OrderedList);
+  const quotable = useContext(ReplyList) && ordered;
   return (
     <li
       className={cn(
@@ -47,7 +59,7 @@ export function MarkdownLi({ className, children, ...props }: ComponentProps<'li
       {...props}
     >
       {children}
-      {quotable && <QuoteListItem />}
+      {quotable && QUOTE_LIST_ITEM}
     </li>
   );
 }

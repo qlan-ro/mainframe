@@ -30,10 +30,7 @@ function useTook(): { totalMs?: number; cost?: number } {
   return { totalMs: turn?.durationMs, cost: turn?.costUsd };
 }
 
-export function MessageTime({ user = false }: { user?: boolean }) {
-  const createdAt = useMessageSelector((message) => message.createdAt as Date | undefined);
-  const { totalMs, cost } = useTook();
-  if (!createdAt) return null;
+function TimeDetail({ createdAt, totalMs, cost }: { createdAt: Date; totalMs?: number; cost?: number }) {
   const date = createdAt.toLocaleString([], {
     weekday: 'short',
     day: 'numeric',
@@ -42,6 +39,19 @@ export function MessageTime({ user = false }: { user?: boolean }) {
     hour: 'numeric',
     minute: '2-digit',
   });
+  return (
+    <>
+      <span>{date}</span>
+      {totalMs !== undefined && totalMs > 0 && <span>Took {formatTurnDuration(totalMs)}</span>}
+      {cost !== undefined && <span>Cost {formatCostUsd(cost)}</span>}
+    </>
+  );
+}
+
+export function MessageTime({ user = false }: { user?: boolean }) {
+  const createdAt = useMessageSelector((message) => message.createdAt as Date | undefined);
+  const { totalMs, cost } = useTook();
+  if (!createdAt) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -59,9 +69,7 @@ export function MessageTime({ user = false }: { user?: boolean }) {
         </time>
       </TooltipTrigger>
       <TooltipContent data-testid="chat-message-time-detail" className="flex-col items-start gap-0.5">
-        <span>{date}</span>
-        {totalMs !== undefined && totalMs > 0 && <span>Took {formatTurnDuration(totalMs)}</span>}
-        {cost !== undefined && <span>Cost {formatCostUsd(cost)}</span>}
+        <TimeDetail createdAt={createdAt} totalMs={totalMs} cost={cost} />
       </TooltipContent>
     </Tooltip>
   );
