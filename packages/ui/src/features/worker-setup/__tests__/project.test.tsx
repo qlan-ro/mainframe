@@ -19,9 +19,9 @@ import { options } from '../../settings/panes/shared/select-test';
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject } from '../../cloud/workspace';
 import { useOwnedProjects } from '../owned-projects';
-import { SetupWizard } from '../WorkerSetupHost';
+import { AddRemoteDialog, SetupWizard } from '../WorkerSetupHost';
 
-beforeAll(async () => void (await SetupWizard.load()));
+beforeAll(async () => void (await Promise.all([SetupWizard.load(), AddRemoteDialog.load()])));
 
 const session = vi.hoisted(() => ({ open: vi.fn(async (_: unknown) => {}) }));
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
