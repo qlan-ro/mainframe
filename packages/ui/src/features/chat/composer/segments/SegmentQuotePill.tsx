@@ -8,6 +8,7 @@
  */
 import { FadeLabel } from '@/components/ui/fade-label';
 import { findMainChat } from '@/features/side-chat/main-chat-quote';
+import { plainReply } from '../../messages/plain-reply';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -16,13 +17,16 @@ export function SegmentQuotePill({
   segmentId,
   quote,
   source,
+  markdown,
   onDismiss,
 }: {
   segmentId: string;
   quote: string;
   source?: string;
+  markdown?: boolean;
   onDismiss: () => void;
 }) {
+  const shown = (markdown && plainReply(quote)) || quote;
   return (
     <div
       data-testid="composer-quote-preview"
@@ -38,12 +42,12 @@ export function SegmentQuotePill({
               className="block min-w-0 text-left text-control/[19px] focus-visible:focus-line"
             >
               <FadeLabel contentClassName="max-h-[40vh] overflow-y-auto whitespace-pre-wrap">
-                {findMainChat(quote)?.title ?? quote}
+                {findMainChat(quote)?.title ?? shown}
               </FadeLabel>
             </button>
           </PopoverTrigger>
           <PopoverContent className="max-h-[40vh] overflow-auto wrap-anywhere whitespace-pre-wrap">
-            {quote}
+            {shown}
           </PopoverContent>
         </Popover>
         {source && <FadeLabel className="shrink-0 text-caption/[19px]">{source}</FadeLabel>}

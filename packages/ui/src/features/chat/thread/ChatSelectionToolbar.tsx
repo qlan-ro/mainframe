@@ -8,6 +8,7 @@ import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-n
 import { useChatExtras } from '../runtime/chat-extras';
 import { useAppendQuoteSegment } from '../composer/segments/use-append-quote-segment';
 import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
+import { useLinkRightClick } from './use-link-right-click';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
@@ -18,6 +19,7 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
   const projectId = config?.projectId;
   const side = useSideChatScope();
   const inScope = useSelectionInScope(scopeRef);
+  useLinkRightClick();
 
   const handleQuote = () => {
     const text = window.getSelection()?.toString().trim();

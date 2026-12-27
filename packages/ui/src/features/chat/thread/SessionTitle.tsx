@@ -3,6 +3,7 @@ import { useAui } from '@assistant-ui/react';
 import { ChevronDown, Ellipsis, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import { cn } from '@/lib/utils';
 import { FadeName } from '../parts/FadeName';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { TitleBarButton } from '@/layout/TitleBarButton';
@@ -16,11 +17,21 @@ import { ConversationTitleButton } from './ConversationTitleButton';
 import { openSearch, SessionMenuExtras, showMenu, useSessionMenu } from './session-menu';
 import type { ConversationTitle } from './use-conversation-title';
 
-type PathProps = { title: ConversationTitle; parent: ReturnType<typeof useChatHeaderParentLink>; project: () => void };
+type PathProps = {
+  title: ConversationTitle;
+  parent: ReturnType<typeof useChatHeaderParentLink>;
+  project: () => void;
+  className?: string;
+};
 
-function PathLinks({ title, parent, project }: PathProps) {
+function PathLinks({ title, parent, project, className }: PathProps) {
   return (
-    <div className="flex min-w-0 shrink items-center text-muted-foreground empty:hidden @max-[26rem]/trailing:hidden">
+    <div
+      className={cn(
+        'flex min-w-0 shrink items-center text-muted-foreground empty:hidden @max-[26rem]/trailing:hidden',
+        className,
+      )}
+    >
       {title.projectName && (
         <>
           <Hint label="Open the project page">
@@ -81,8 +92,9 @@ function NamedSession({ title, item }: { title: ConversationTitle; item: Session
   if (renaming)
     return (
       <div className="flex min-w-0 flex-1 items-center">
-        <PathLinks {...path} />
+        <PathLinks {...path} className="shrink-0" />
         <SessionRowRename
+          className="ml-1 h-6 max-w-72 rounded-md text-body font-medium"
           initialTitle={title.name}
           onCancel={() => setRenaming(false)}
           onCommit={(name) => {

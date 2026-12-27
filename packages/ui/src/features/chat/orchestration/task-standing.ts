@@ -5,6 +5,8 @@
  * behind it or not hold the chat at all.
  */
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
+import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { DelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import type { RowStatus } from '../messages/turn/tool-icons';
 
 export interface TaskSources {
@@ -27,6 +29,22 @@ export function taskStatusOf({ delivered, listed, launched }: TaskSources): Task
  */
 export function resumed(status: TaskStatus, chatRunning: boolean): boolean {
   return chatRunning && (status === 'completed' || status === 'interrupted');
+}
+
+/**
+ * When the task began and ended, as far as its call's return says. One that finished later has no end here (its result
+ * can wait for a busy parent), and one going again after its end has no start of its own: neither gets a time.
+ */
+export function taskTiming(
+  { createdAt, completedAt }: DelegateResult,
+  call: ToolTiming | undefined,
+  task: TaskStatus | undefined,
+  running: boolean,
+): ToolTiming | undefined {
+  const startedAt = createdAt ?? call?.startedAt;
+  if (startedAt === undefined) return undefined;
+  if (task === undefined || !isTerminalTaskStatus(task)) return { startedAt };
+  return running || completedAt === undefined ? undefined : { startedAt, completedAt };
 }
 
 export const TASK_ROW_STATUS: Record<TaskStatus, RowStatus> = {

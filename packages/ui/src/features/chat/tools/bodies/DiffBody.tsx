@@ -193,7 +193,7 @@ export function DiffBody({
   const { wrap, toggle } = useWrap(id);
   const touch = isTouchTranscript();
   const actions = (
-    <CodeBlockActions>
+    <CodeBlockActions className="[[data-slot=code-block]>&]:group-hover/output-row:opacity-100 [[data-slot=code-block]>&]:group-focus-within/output-row:opacity-100">
       <WrapToggle wrap={wrap} onToggle={toggle} testId={`${testId}-wrap`} />
       {touch && onOpenDiff && (
         <CodeAction desktopOnly label="Open in the diff editor" testId={`${testId}-open-diff`} onClick={onOpenDiff}>

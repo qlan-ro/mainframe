@@ -1,4 +1,4 @@
-import { EventRun, groupedEvent, watchedMonitors } from './EventRun';
+import { EventRun, eventRunFrom, foldsAway, watchedMonitors } from './EventRun';
 import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
@@ -174,12 +174,14 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const opener = openerOf(slice);
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
+  const joined = new Set<Step>();
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i]!;
-    if (!running && groupedEvent(step) && groupedEvent(steps[i + 1]) && groupedEvent(steps[i + 2])) {
-      const start = i;
-      while (groupedEvent(steps[i + 1])) i++;
-      entries.push(<EventRun key={step.key} steps={steps.slice(start, i + 1)} />);
+    if (joined.has(step)) continue;
+    const run = running ? [] : eventRunFrom(steps, i, (other) => !open && foldsAway(slice, watched, other));
+    if (run.length) {
+      entries.push(<EventRun key={step.key} steps={run} />);
+      for (const event of run) joined.add(event);
       continue;
     }
     if (agentCall(step) && steps[i + 1] && agentCall(steps[i + 1]!)) {

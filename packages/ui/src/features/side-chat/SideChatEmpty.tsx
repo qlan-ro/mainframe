@@ -10,7 +10,7 @@ export function SideChatEmpty({ chatId }: { chatId: string }) {
     <p data-testid="side-chat-empty" className="mx-auto max-w-80 py-8 text-center text-sm text-muted-foreground">
       {knows
         ? 'Ask something on the side. It knows the main chat so far, and replies stay here until you quote them there.'
-        : 'Ask something on the side. It works in the same folder but does not see the main chat.'}
+        : 'Ask something on the side.'}
     </p>
   );
 }

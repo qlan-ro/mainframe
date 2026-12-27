@@ -6,7 +6,7 @@ import { findSessionMentions } from '../session-references/session-mention';
 import { fileOf } from '../composer/attachment-adapter';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { readLiveComposerState, type LiveReadableComposer } from '../composer/read-live-composer-state';
-import { mintSegmentId, type Composition, type Segment } from '../composer/segments/segment-model';
+import { mintSegmentId, originOf, type Composition, type Segment } from '../composer/segments/segment-model';
 import { useComposerSegments } from '../composer/segments/segment-store';
 import { useSessionReferences } from '../composer/sessions/session-reference-store';
 import type { SubmittedDraft } from './record';
@@ -46,7 +46,7 @@ export function asCommitted({ committed: before, liveQuote }: Composition, text:
   if (!liveQuote && text.trim() === '') return before;
   return [
     ...before,
-    { id: liveQuote?.id ?? mintSegmentId(), quote: liveQuote?.text ?? null, source: liveQuote?.source, text },
+    { id: liveQuote?.id ?? mintSegmentId(), quote: liveQuote?.text ?? null, ...originOf(liveQuote), text },
   ];
 }
 

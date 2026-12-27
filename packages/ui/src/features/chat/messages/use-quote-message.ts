@@ -10,17 +10,17 @@ export const TranscriptQuoteContext = createContext<((text: string) => void) | n
  * Quotes a whole message into the composer of the chat it is in, with where it is from. Inside a message
  * the aui context's `composer` is that message's edit composer, so it is reached through `thread`.
  */
-export function useQuoteMessage(): (quote: string, source?: string) => void {
+export function useQuoteMessage(): (quote: string, source?: string, markdown?: boolean) => void {
   const nativeQuote = useContext(TranscriptQuoteContext);
   const aui = useAui();
   const threadId = useActiveThreadId();
   const append = useComposerSegments((s) => s.append);
   return (
     nativeQuote ??
-    ((quote, source) => {
+    ((quote, source, markdown) => {
       if (threadId == null) return;
       const composer = aui.thread.composer();
-      append(threadId, { quote, liveText: readLiveComposerState(composer).text, source });
+      append(threadId, { quote, liveText: readLiveComposerState(composer).text, source, markdown });
       composer.setText('');
     })
   );
