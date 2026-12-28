@@ -132,7 +132,8 @@ export async function serialise(input: {
         if (verdict === 'pin') (copyChild as Text).data = ZWSP + liveChild.data;
       } else if (liveChild instanceof Element) {
         const hidden =
-          liveChild instanceof HTMLElement && liveChild.matches('[hidden], .mf-scrollbar:not([data-visible])');
+          liveChild instanceof HTMLElement &&
+          liveChild.matches('[hidden], [data-kept-chat="hidden"], .mf-scrollbar:not([data-visible])');
         if (hidden) {
           doomed.push(copyChild);
           continue;
