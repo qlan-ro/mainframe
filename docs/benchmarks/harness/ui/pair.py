@@ -10,6 +10,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = Path(os.environ['BENCH_DIR']).resolve()
 CHAT = os.environ['BENCH_CHAT']
+# A second long chat for `mem`, when the fixture has one.
+LONG2 = os.environ.get('BENCH_CHAT2', 'bench-long2')
 # A UI bundle has its daemon port built in, so each name keeps one port.
 ALL_PORTS = dict(main=45236, build=45237, nov=45238, after=45239, keep=45240, fix=45241, mix=45243)
 PORTS = {b: ALL_PORTS[b] for b in os.environ.get('BENCH_ARMS', 'main,build,after').split(',')}
@@ -41,7 +43,7 @@ def stop(b, p):
 
 
 def browse(b, mode, data, case=None):
-    env = dict(os.environ, BENCH_SCOPE='[data-kept="on"] ' if b == 'keep' else '',
+    env = dict(os.environ, BENCH_CHAT2=LONG2, BENCH_SCOPE='[data-kept-chat="open"] ' if b != 'main' else '',
                BENCH_LIST='plain' if b == 'nov' else 'virtual', BENCH_MODE=mode, BENCH_CASE=case or mode, BENCH_COUNT='1',
                BENCH_TRIAL=f'{b}-{time.time():.0f}', BENCH_DATA=str(data / f'{b}.jsonl'),
                BENCH_UI=UI[b], BENCH_PORT=str(PORTS[b]), BENCH_WK=str(OUT / 'bin/wkbench'))
@@ -51,11 +53,11 @@ def browse(b, mode, data, case=None):
 
 
 def set_dates(b, small_newest):
-    """The sidebar folds chats with no recent activity, so both chats get today's date. The newest one opens at boot."""
+    """The sidebar folds chats with no recent activity, so they get today's date. The newest one opens at boot."""
     now = time.time()
     iso = lambda t: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(t))
     db = sqlite3.connect(run_dir(b) / 'instance/mainframe.db')
-    for cid, age in ((CHAT, 7200 if small_newest else 3600), ('bench-small', 3600 if small_newest else 7200)):
+    for cid, age in ((CHAT, 7200 if small_newest else 3600), ('bench-small', 3600 if small_newest else 7200), (LONG2, 5400)):
         db.execute('update chats set updated_at=?, created_at=? where id=?', (iso(now - age), iso(now - age - 60), cid))
     db.commit()
     db.close()

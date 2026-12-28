@@ -38,27 +38,29 @@ def transcript(i, cwd):
                 put('user', dict(role='user', content=[dict(type='tool_result', tool_use_id='toolu_' + key, content=body if kind != 'Edit' else 'The file has been updated.')]), toolUseResult=res)
             say(f'msg_{i}_{t}_end', dict(type='text', text=md()), 'end_turn')
     return path, t
-if sys.argv[2] == 'files':
-    for d in ('instance', 'tmp', 'home/.claude', 'home/.codex'): (run / d).mkdir(parents=True, exist_ok=True)
-    for i in range(PROJECTS):
-        p = project(i); (p / 'src').mkdir(parents=True)
-        for k in range(400): (p / f'src/file{k}.ts').write_text(words(80) + '\n')
-        g = ['git', '-C', str(p), '-c', 'user.name=x', '-c', 'user.email=x@example.com']
-        subprocess.run(['git', 'init', '-q', '-b', 'main', str(p)], check=True); subprocess.run(g + ['add', '.'], check=True); subprocess.run(g + ['commit', '-qm', 'first'], check=True)
-        for k in range(12): (p / f'src/file{k}.ts').write_text(words(90) + '\n')
-    for i in range(CHATS): path, t = transcript(i, project(i % PROJECTS)); i in (0, 1, 2) and print('chat', i, path.stat().st_size >> 20, 'MB', t, 'turns')
-else:
-    db = sqlite3.connect(run / 'instance/mainframe.db')
-    def insert(table, **row):
-        cols = {r[1]: r for r in db.execute(f'pragma table_info({table})')}
-        row = {k: v for k, v in row.items() if k in cols}
-        missing = [c for c, r in cols.items() if r[3] and r[4] is None and c not in row]
-        if missing: sys.exit(f'{table} needs {missing}')
-        db.execute(f"insert into {table} ({','.join(row)}) values ({','.join('?' * len(row))})", list(row.values()))
-    for i in range(PROJECTS): insert('projects', id=f'p{i}', name=f'Project {i}', path=str(project(i)), created_at=ts(0), last_opened_at=ts(i))
-    for i in range(CHATS):
-        cwd = project(i % PROJECTS); path = folder(cwd) / (sid(i) + '.jsonl'); when = (datetime.datetime(2026, 12, 26) - datetime.timedelta(minutes=17 * i)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
-        insert('chats', id=f'c{i}', adapter_id='claude', project_id=f'p{i % PROJECTS}', title=words(5), claude_session_id=sid(i), status='active' if i < 400 else 'archived', created_at=when, updated_at=when, model='claude-opus-5-6', session_file_path=str(path), total_cost=1.0, total_tokens_input=1, total_tokens_output=1)
-        insert('chat_native_sessions', id=f'n{i}', chat_id=f'c{i}', adapter_id='claude', native_session_id=sid(i), session_file_path=str(path), created_at=when, updated_at=when)
-        insert('chat_segments', id=f's{i}', chat_id=f'c{i}', ordinal=0, native_session_ref=f'n{i}', kind='initial', created_at=when, updated_at=when)
-    db.commit(); print('rows', db.execute('select count(*) from chats').fetchone()[0])
+def insert(db, table, **row):
+    cols = {r[1]: r for r in db.execute(f'pragma table_info({table})')}
+    row = {k: v for k, v in row.items() if k in cols}
+    missing = [c for c, r in cols.items() if r[3] and r[4] is None and c not in row]
+    if missing: sys.exit(f'{table} needs {missing}')
+    db.execute(f"insert into {table} ({','.join(row)}) values ({','.join('?' * len(row))})", list(row.values()))
+def main():
+    if sys.argv[2] == 'files':
+        for d in ('instance', 'tmp', 'home/.claude', 'home/.codex'): (run / d).mkdir(parents=True, exist_ok=True)
+        for i in range(PROJECTS):
+            p = project(i); (p / 'src').mkdir(parents=True)
+            for k in range(400): (p / f'src/file{k}.ts').write_text(words(80) + '\n')
+            g = ['git', '-C', str(p), '-c', 'user.name=x', '-c', 'user.email=x@example.com']
+            subprocess.run(['git', 'init', '-q', '-b', 'main', str(p)], check=True); subprocess.run(g + ['add', '.'], check=True); subprocess.run(g + ['commit', '-qm', 'first'], check=True)
+            for k in range(12): (p / f'src/file{k}.ts').write_text(words(90) + '\n')
+        for i in range(CHATS): path, t = transcript(i, project(i % PROJECTS)); i in (0, 1, 2) and print('chat', i, path.stat().st_size >> 20, 'MB', t, 'turns')
+    else:
+        db = sqlite3.connect(run / 'instance/mainframe.db')
+        for i in range(PROJECTS): insert(db, 'projects', id=f'p{i}', name=f'Project {i}', path=str(project(i)), created_at=ts(0), last_opened_at=ts(i))
+        for i in range(CHATS):
+            cwd = project(i % PROJECTS); path = folder(cwd) / (sid(i) + '.jsonl'); when = (datetime.datetime(2026, 12, 26) - datetime.timedelta(minutes=17 * i)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+            insert(db, 'chats', id=f'c{i}', adapter_id='claude', project_id=f'p{i % PROJECTS}', title=words(5), claude_session_id=sid(i), status='active' if i < 400 else 'archived', created_at=when, updated_at=when, model='claude-opus-5-6', session_file_path=str(path), total_cost=1.0, total_tokens_input=1, total_tokens_output=1)
+            insert(db, 'chat_native_sessions', id=f'n{i}', chat_id=f'c{i}', adapter_id='claude', native_session_id=sid(i), session_file_path=str(path), created_at=when, updated_at=when)
+            insert(db, 'chat_segments', id=f's{i}', chat_id=f'c{i}', ordinal=0, native_session_ref=f'n{i}', kind='initial', created_at=when, updated_at=when)
+        db.commit(); print('rows', db.execute('select count(*) from chats').fetchone()[0])
+if __name__ == '__main__': main()

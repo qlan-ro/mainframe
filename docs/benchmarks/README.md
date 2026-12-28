@@ -23,6 +23,7 @@ What was measured, what was tried, and what worked. Read it before speed work, s
 | 9 Dec | What is slow outside session open? | `3e5acf42e` | Session list 106 to 51 ms with a prototype | Shipped as #1252. [report](../audit/2026-12/perf.md) (it still says the PR is open) |
 | 27 Dec | Is the design build as fast as `main`? | `35c27052e`, `d025db33a`, `8e1c3060c` | Switching matches, reload 40 ms slower, older page 16 ms faster | [UI report](2026-12-27-design-build/REPORT.md) |
 | 27 Dec | Daemon cost of the design build | `30c1816bb`, `a79c197bb` | Tool-call turns 2.2 to 2.9 times fewer instructions | [daemon report](2026-12-27-design-build/DAEMON.md) |
+| 28 Dec | What does keeping the last two chats ready gain once it works properly? | `394afe26f`, #1389 | Switch back 140 to 101 ms by mouse, 128 to 106 by keyboard; away 8 to 34 ms slower | Not merged. [report](2026-12-28-keep-chats/REPORT.md) |
 
 ## Tried and rejected, or not proven
 
@@ -30,7 +31,8 @@ What was measured, what was tried, and what worked. Read it before speed work, s
 |---|---|---|---|
 | Measure all shortened labels in one pass | First run 18 ms faster, longer run 390 vs 388 ms | No gain | [patch](2026-12-27-design-build/rejected-label-and-draft.patch) |
 | Skip the welcome screen while the boot cover hides it | -2 ms [-12, +10], 72 trials | No gain | Same patch |
-| Keep the last two chats mounted and hidden | Switch back -54 ms [-76, -41], switch away +33 [+4, +54], about +26 MB | A trade, and scroll, focus and live chats were never checked | [patch](2026-12-27-design-build/keep-chats-experiment.patch) |
+| Keep the last two chats laid out and hidden | Finished: back -39 ms by mouse, -22 by keyboard; away +8 and +34; about +27 MB. The first experiment read -54 back, partly because it never restored focus | Too small a gain for the complexity; a round trip by keyboard gets slower | #1389, closed. [report](2026-12-28-keep-chats/REPORT.md), [patch](2026-12-28-keep-chats/keep-chats.patch), [first experiment](2026-12-27-design-build/keep-chats-experiment.patch) |
+| Keep them out of the document instead | Back -8 to -18 ms, away +11 to +22 | WebKit lays each one out again on return | [report](2026-12-28-keep-chats/REPORT.md) |
 | Load some windows later to shrink the first script | Reload -10 ms [-22, +4] | Not proven; it stayed on the design branch | `8e1c3060c` |
 | Turn off the label truncation check | 1 to 8 ms, within noise | Forced layout only moved elsewhere | Throwaway bundle |
 | Drop idle chats' raw history and re-read it on return | Predicted 525 MiB freed | Review kept finding lost data. #1020 keeps the raw list and frees 141 of 520 MiB | #1019, closed |
@@ -60,7 +62,7 @@ Numbers come from the PR or the run that measured it.
 | Oniguruma highlighter, paint the tail first | Newest messages painted at 953 ms, from 1,755 | #1331 |
 | Early boot transcript over Tauri IPC | Largest contentful paint 1,059 to 533 ms | #1333 |
 | One shared history list, fewer snapshot rewrites | Peak 750 to 448 MiB on a 200 MB chat | #1367 |
-| Daemon work per tool call (design build) | 2.2 to 2.9 times fewer instructions | #1386, **open**, not on `main` |
+| Daemon work per tool call (design build) | 2.2 to 2.9 times fewer instructions | #1386 |
 
 Also shipped before these runs, to keep streaming smooth: client identity caches (#761), replay previews and compressed batches (#762), history snapshot for cold opens (#763).
 

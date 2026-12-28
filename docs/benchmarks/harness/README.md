@@ -19,6 +19,8 @@ The numbers come from a real long chat, which cannot be shared. Point `BENCH_FIX
 
 The long chat needs more than ten turns, or there is no older page to load.
 
+To run without a real chat, `python3 ui/gen.py "$BENCH_FIXTURE"` makes a fixture: `bench-long`, `bench-long2` and `bench-small`. It needs `daemon-main` in place first. Set `BENCH_CHAT=bench-long`.
+
 ### Run
 
 ```sh
@@ -38,13 +40,13 @@ python3 ui/ci.py f1 main,after
 
 Build `packages/types` first (`pnpm --filter @qlan-ro/mainframe-types build`). Each arm name has a fixed port, listed in `ui/pair.py`, because the bundle has the port built in: `main` 45236, `build` 45237, `after` 45239, `keep` 45240.
 
-The `keep` arm is for the [keep-chats experiment](../2026-12-27-design-build/keep-chats-experiment.patch): it only counts the chat marked visible. `reload`, `mem` and `loop` are the other groups. `BENCH_SAMPLE=<file>` with `reload` or `loop` records a macOS `sample` of the web process.
+A build that keeps other chats in the page marks the open one with `data-kept-chat="open"`, and every arm but `main` counts only that one. An arm without the mark needs its own scope in `browse` (`ui/pair.py`). `reload`, `mem` and `loop` are the other groups. `mem` ends with the small chat open after two long ones, and needs `bench-long2` or another chat named in `BENCH_CHAT2`. `BENCH_PRESS=1` takes focus off the message box before each click, as a mouse press does. `BENCH_SAMPLE=<file>` with `reload` or `loop` records a macOS `sample` of the web process.
 
 To wait for a quiet Mac, set `BENCH_LOAD` (default 5) and `BENCH_GATE_END`, the Unix time after which rounds stop waiting. Without `BENCH_GATE_END` nothing waits.
 
 ### Profiling
 
-To name the cause of a slowdown, build an unminified bundle with React's profiler from `<worktree>/packages/ui` with `node .../ui/build_profile.mjs <outDir>`, keep daemons up with `pair.py hold`, and run `ui/profile.cjs <arm> <outDir>` with `PW` set to the path of `@playwright/test`. It runs in Chromium, so use it to find causes, never for headline numbers.
+To name the cause of a slowdown, build an unminified bundle with React's profiler from `<worktree>/packages/ui` with `node .../ui/build_profile.mjs <outDir>`, keep daemons up with `pair.py hold`, and run `ui/profile.cjs <arm> <outDir>` (`PROFILE_LEG=away` for leaving the long chat) with `PW` set to the path of `@playwright/test`. It runs in Chromium, so use it to find causes, never for headline numbers.
 
 ## Daemon: CPU instructions, wakeups, memory
 

@@ -1,4 +1,4 @@
-// Return leg in Chromium on the profiling bundles: renders and self time per component, plus a CPU profile.
+// One leg (the return by default) in Chromium on the profiling bundles: renders and self time per component, plus a CPU profile.
 // Prints component and function names, counts and ms only.
 // PW=<@playwright/test> BENCH_DIR=... BENCH_CHAT=... node profile.cjs <arm> <uiDir> [legs], while `pair.py hold` runs.
 const fs = require('fs'),
@@ -8,6 +8,8 @@ const { chromium } = require(process.env.PW);
 const [arm, ui, legs] = [process.argv[2], path.resolve(process.argv[3]), +process.argv[4] || 10];
 const chat = process.env.BENCH_CHAT,
   small = 'bench-small';
+// PROFILE_LEG=away profiles leaving the long chat instead of coming back to it.
+const [from, to] = process.env.PROFILE_LEG === 'away' ? [chat, small] : [small, chat];
 const hook = () => {
   const R = (window.__rend = { on: false, c: {}, commits: 0, total: 0 });
   const nm = (f) => {
@@ -107,13 +109,13 @@ const hook = () => {
     incl = {};
   let dom;
   for (let i = 0; i < legs; i++) {
-    await click(small);
+    await click(from);
     await p.waitForTimeout(600);
     await p.evaluate(() => {
       __rend.on = true;
     });
     await cdp.send('Profiler.start');
-    await click(chat);
+    await click(to);
     await p.waitForTimeout(500);
     const { profile } = await cdp.send('Profiler.stop');
     await p.evaluate(() => {
