@@ -142,7 +142,7 @@ function PlacedNotes() {
 /**
  * The strip itself. `empty:hidden` and the margin sit on the SAME element so an
  * empty strip costs no space. Past four rows it
- * scrolls, with the fifth showing.
+ * scrolls, with the fifth showing. Lines being written about get more room.
  */
 export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
   const threadId = useActiveThreadId();
@@ -152,7 +152,8 @@ export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPas
     <div
       ref={ref}
       data-testid="composer-attachments"
-      className="mb-2 flex max-h-53 flex-wrap gap-2 overflow-y-auto empty:hidden"
+      data-editing={editing !== undefined || undefined}
+      className="mb-2 flex max-h-53 data-editing:max-h-[min(24rem,45vh)] flex-wrap gap-2 overflow-y-auto empty:hidden"
     >
       {threadId && <DraftTask threadId={threadId} />}
       <ComposerPrimitive.Attachments>

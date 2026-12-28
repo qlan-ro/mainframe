@@ -50,7 +50,7 @@ export function SegmentQuotePill({
             {shown}
           </PopoverContent>
         </Popover>
-        {source && <FadeLabel className="shrink-0 text-caption/[19px]">{source}</FadeLabel>}
+        {source && <FadeLabel className="max-w-1/2 shrink-0 text-caption/[19px]">{source}</FadeLabel>}
       </span>
       <Button
         type="button"

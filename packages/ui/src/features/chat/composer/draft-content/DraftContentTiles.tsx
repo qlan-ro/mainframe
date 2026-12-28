@@ -19,6 +19,7 @@ import { Button, RowActions } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { AttachmentTrigger } from '@/components/ui/attachment';
+import { CodeLines, lineRange } from './CodeLines';
 import { NoteInput, NoteTile, type NoteActions } from './NoteTile';
 
 function captureDetail(capture: DraftCapture, label: string): string {
@@ -48,13 +49,13 @@ function CaptureTile({
 }
 
 function CodeTile({ annotation, ...actions }: { annotation: DraftCodeNote } & Omit<NoteActions, 'note'>) {
-  const { filePath, startLine, endLine, note } = annotation;
+  const { filePath, note } = annotation;
   const file = filePath.split(/[\\/]/).pop() ?? filePath;
-  const lines = startLine === endLine ? `${startLine}` : `${startLine}–${endLine}`;
+  const lines = lineRange(annotation);
   return (
     <NoteTile
       testId="composer-code-tile"
-      preview={<CodeLines item={annotation} />}
+      preview={<CodeLines item={annotation} onFold={actions.selection ? () => actions.setEditing(false) : undefined} />}
       excerpt={annotation.lineContent}
       lead={<ExtensionLead name={file} />}
       subject={`${file}:${lines}`}
@@ -63,19 +64,6 @@ function CodeTile({ annotation, ...actions }: { annotation: DraftCodeNote } & Om
       note={note}
       {...actions}
     />
-  );
-}
-
-function CodeLines({ item }: { item: DraftCodeNote }) {
-  return (
-    <pre aria-label="Selected lines" className="max-h-32 overflow-auto text-xs">
-      {item.lineContent.split('\n').map((line, i) => (
-        <div key={i}>
-          <span className="mr-2 text-muted-foreground">{item.startLine + i}</span>
-          {line}
-        </div>
-      ))}
-    </pre>
   );
 }
 
@@ -99,7 +87,7 @@ function removeGroup(threadId: string, items: DraftCodeNote[], name: string) {
 function GroupNote({ item, threadId }: { item: DraftCodeNote; threadId: string }) {
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLButtonElement>(null);
-  const lines = item.startLine === item.endLine ? `${item.startLine}` : `${item.startLine}–${item.endLine}`;
+  const lines = lineRange(item);
   const close = () => {
     setOpen(false);
     row.current?.focus();

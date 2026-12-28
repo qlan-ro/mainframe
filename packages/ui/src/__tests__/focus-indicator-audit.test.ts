@@ -106,6 +106,11 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the composer card’s or the edit card’s line while its contenteditable is focused',
     frame: 'features/chat/composer/Composer.tsx',
   },
+  'features/chat/composer/draft-content/NoteTile.tsx': {
+    count: 1,
+    shownBy: 'the composer card’s `focus-within` line',
+    frame: 'features/chat/composer/Composer.tsx',
+  },
   'features/chat/composer/segments/ComposerSegments.tsx': {
     count: 1,
     shownBy: 'the composer card’s `focus-within` line',

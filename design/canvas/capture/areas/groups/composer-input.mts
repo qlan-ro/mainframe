@@ -121,17 +121,17 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'draft-code',
-        caption: '**A code annotation** from the editor: its lines, and a note edited from the tile (C14).',
+        caption:
+          '**A code annotation** from the editor: its numbered lines stay open while the note is written, then fold to one (C14).',
         crop: around(24),
         setup: async ({ page }) => {
           await openWorkspaceFiles(page, ['index.ts']);
           await page.getByTestId('editor-code').locator('.cm-line').first().click();
           await page.getByTestId('editor-code').locator('.cm-line').first().click({ button: 'right' });
           await page.getByTestId('editor-context-menu-add-context').click();
-          await page.getByTestId('composer-note-input').fill('Keep the greeting');
-          await page.getByTestId('composer-note-input').press('Enter');
           await page.getByTestId('surface-rail-workspace').click();
-          await page.getByTestId('composer-code-tile').hover();
+          await page.getByTestId('composer-note-input').fill('Keep the greeting');
+          await parkPointer(page);
         },
         wait: 600,
       },
