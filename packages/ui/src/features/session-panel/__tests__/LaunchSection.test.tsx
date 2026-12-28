@@ -77,7 +77,7 @@ it('lists every configuration in order, with its state and what a click does', a
     'Stop api',
   ]);
   expect(rows[1]).toContainElement(screen.getByTestId(/launch-spinner/));
-  expect(rows[3]).toHaveTextContent('Failed');
+  expect(rows[3]).toHaveTextContent('failed');
   fireEvent.click(row('worker'));
   expect(tabs()).toMatchObject([{ kind: 'console', config: 'worker' }]);
   expect(start).not.toHaveBeenCalled();
