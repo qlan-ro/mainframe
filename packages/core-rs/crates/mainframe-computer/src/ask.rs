@@ -13,7 +13,7 @@ use crate::protocol::{Action, FromHelper, Observation, Outcome, OutcomeStatus, R
 use crate::rows;
 use crate::service::ComputerUse;
 use crate::session::{Grant, Session};
-use crate::view::{Acted, Look, Seen, is_valid};
+use crate::view::{Acted, Look, Seen, broken_limit};
 
 impl ComputerUse {
     /// The approved app's window as it is now. Unless `wants_image`, an image
@@ -39,8 +39,13 @@ impl ComputerUse {
             Ok(FromHelper::Observed { observation, .. }) => observation,
             other => return Err(not_observed(&other)),
         };
-        if !is_valid(&observation) || observation.since.is_some() {
-            tracing::warn!(chat_id, "the computer helper broke the observation limits");
+        let since = observation.since.is_some().then_some("since");
+        if let Some(limit) = broken_limit(&observation).or(since) {
+            tracing::warn!(
+                chat_id,
+                limit,
+                "the computer helper broke the observation limits"
+            );
             return Err(ComputerError::NotObserved);
         }
         running.keep(Look::of(&observation))?;
@@ -163,11 +168,13 @@ fn view(reply: &mut Result<FromHelper, NoReply>) -> Result<Observation, Reason> 
             no_view,
             ..
         }) => match observation.take() {
-            Some(view) if is_valid(&view) => Ok(view),
-            Some(_) => {
-                tracing::warn!("the computer helper broke the observation limits");
-                Err(Reason::Other)
-            }
+            Some(view) => match broken_limit(&view) {
+                None => Ok(view),
+                Some(limit) => {
+                    tracing::warn!(limit, "the computer helper broke the observation limits");
+                    Err(Reason::Other)
+                }
+            },
             None => Err(no_view.unwrap_or(Reason::Other)),
         },
         Ok(FromHelper::Failed { reason, .. }) | Err(NoReply::Unseen(reason)) => Err(*reason),

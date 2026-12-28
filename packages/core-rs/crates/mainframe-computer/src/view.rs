@@ -163,18 +163,30 @@ fn is_refused_shortcut(key: &str, modifiers: &[Modifier]) -> bool {
         && ["c", "x", "v", "o", "s", "p", "q", "tab", "space"].contains(&key.as_str())
 }
 
-/// Whether the helper kept the protocol's limits.
-pub(crate) fn is_valid(observation: &Observation) -> bool {
+/// The first of the protocol's limits the helper broke, by a name that is safe to log.
+pub(crate) fn broken_limit(observation: &Observation) -> Option<&'static str> {
+    let elements = &observation.elements;
     let mut ids = HashSet::new();
-    is_id(&observation.observation_id)
-        && observation.image.as_ref().is_none_or(is_valid_image)
-        && observation.removed.len() <= MAX_ELEMENTS
-        && observation.removed.iter().all(|id| is_id(id))
-        && observation.elements.len() <= MAX_ELEMENTS
-        && observation
-            .elements
-            .iter()
-            .all(|element| is_valid_element(element) && ids.insert(element.id.as_str()))
+    [
+        ("observationId", is_id(&observation.observation_id)),
+        (
+            "image",
+            observation.image.as_ref().is_none_or(is_valid_image),
+        ),
+        (
+            "removed",
+            observation.removed.len() <= MAX_ELEMENTS
+                && observation.removed.iter().all(|id| is_id(id)),
+        ),
+        ("elementCount", elements.len() <= MAX_ELEMENTS),
+        ("element", elements.iter().all(is_valid_element)),
+        (
+            "repeatedElementId",
+            elements.iter().all(|element| ids.insert(&element.id)),
+        ),
+    ]
+    .into_iter()
+    .find_map(|(limit, is_kept)| (!is_kept).then_some(limit))
 }
 
 pub(crate) fn is_id(id: &str) -> bool {
