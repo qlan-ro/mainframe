@@ -1,0 +1,14 @@
+import { boot, HERE, RUN } from './lib.mjs';
+import { execFileSync } from 'node:child_process';
+const bin = process.argv[2] ?? 'before';
+let d = await boot(bin);
+console.log('empty boot ready ms', d.ready.toFixed(0));
+await d.stop();
+console.log(execFileSync('python3', [`${HERE}/gen.py`, RUN, 'rows'], { encoding: 'utf8' }));
+d = await boot(bin);
+console.log('ready', d.ready.toFixed(0));
+const s = await d.put('/api/settings/providers/claude', { executablePath: `${HERE}/fake-claude.cjs` });
+console.log('exe', s.status, JSON.stringify(s.json).slice(0, 200));
+const l = await d.get('/api/chats?recent=100');
+console.log(l.status, l.bytes, JSON.stringify(l.json).slice(0, 300));
+await d.stop();
