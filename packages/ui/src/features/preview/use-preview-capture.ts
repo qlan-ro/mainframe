@@ -1,174 +1,134 @@
-import { useState, useCallback, useEffect } from 'react';
-import type { InspectResult, Region, PreviewHandle, RegionSelectResult } from '@qlan-ro/mainframe-types';
-import { useSandboxStore } from '@/store/sandbox';
+import { useEffect, useState } from 'react';
+import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
+import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
+import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { mfToast } from '@/lib/toast';
 
-function bytesToDataUrl(bytes: Uint8Array): string {
+function bytesToDataUrl(bytes: Uint8Array) {
   let binary = '';
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
-  return `data:image/png;base64,${btoa(binary)}`;
+  return 'data:image/png;base64,' + btoa(binary);
 }
 
-const PAD = 20;
+function padded(rect: Region, w: number, h: number) {
+  const x = Math.max(0, rect.x - 20),
+    y = Math.max(0, rect.y - 20);
+  return { x, y, w: Math.min(w, rect.x + rect.w + 20) - x, h: Math.min(h, rect.y + rect.h + 20) - y };
+}
 
-export function usePreviewCapture(handle: PreviewHandle | null, setOverlayMounted: (v: boolean) => void) {
-  const [regionSelectActive, setRegionSelectActive] = useState(false);
-  const [annotationPopoverOpen, setAnnotationPopoverOpen] = useState(false);
-  const [annotationBackdrop, setAnnotationBackdrop] = useState<string | null>(null);
-  const [inspectActive, setInspectActive] = useState(false);
-  const pendingCaptures = useSandboxStore((s) => s.captures);
-  const addToDraft = useAddToDraft();
-  // Nothing left to annotate: a project switch took the captures (`bound-content.ts`).
-  const annotating = annotationPopoverOpen && pendingCaptures.length > 0;
+/** Nobody points at a page this soon after picking starts, but its scripts can answer at once. */
+const SOONEST_PICK_MS = 400;
 
-  const openAnnotation = useCallback(async () => {
-    if (handle?.compositesAboveDom) {
-      try {
-        const bytes = await handle.capture();
-        setAnnotationBackdrop(bytesToDataUrl(bytes));
-      } catch (e: unknown) {
-        console.warn('[preview] backdrop capture failed', e);
-        setAnnotationBackdrop(null);
+/** Lets one result through each time picking is armed. The page itself reports the picks, so it could send any number. */
+function createPickGate(install: () => void) {
+  let armedAt: number | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function arm() {
+    armedAt = Date.now();
+    install();
+  }
+  function admits(): boolean {
+    if (armedAt === null) return false;
+    const soon = Date.now() - armedAt < SOONEST_PICK_MS;
+    armedAt = null;
+    if (soon) timer = setTimeout(arm, SOONEST_PICK_MS);
+    return !soon;
+  }
+  function close() {
+    armedAt = null;
+    clearTimeout(timer);
+  }
+  return { arm, admits, close };
+}
+
+async function captureItem(handle: PreviewHandle, region?: Region, selector?: string) {
+  const imageDataUrl = bytesToDataUrl(await handle.capture(region));
+  const item = selector
+    ? { type: 'element' as const, selector }
+    : { type: 'screenshot' as const, region: region && { w: region.w, h: region.h } };
+  return { kind: 'capture' as const, note: '', imageDataUrl, ...item };
+}
+
+const isOnPickButton = ({ target }: KeyboardEvent) =>
+  target instanceof HTMLElement && target.closest('[data-testid="preview-toolbar-inspect"]') !== null;
+
+function listenForKeys(stop: () => void, take: () => Promise<void>) {
+  function key(event: KeyboardEvent) {
+    if (event.key === 'Escape') stop();
+    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
+    event.preventDefault();
+    void take();
+  }
+  window.addEventListener('keydown', key);
+  return () => window.removeEventListener('keydown', key);
+}
+
+function startPicking(
+  thread: string | undefined,
+  handle: PreviewHandle,
+  add: ReturnType<typeof useAddToDraft>,
+  stop: () => void,
+): () => void {
+  let alive = true;
+  let busy = false;
+  function fail() {
+    if (!alive) return;
+    stop();
+    mfToast.error('Couldn’t capture the page', { description: 'Try again.' });
+  }
+  const gate = createPickGate(() => void handle.startInspect().catch(fail));
+  async function take(region?: Region, selector?: string) {
+    if (busy) return;
+    busy = true;
+    gate.close();
+    try {
+      const generation = draftGeneration(thread ?? '');
+      const item = await captureItem(handle, region, selector);
+      if (!alive) return;
+      if (generation !== draftGeneration(thread ?? '')) {
+        mfToast.warning('The session changed during the capture', { description: 'Capture the page again.' });
+        return stop();
       }
+      if (!add([item])) return stop();
+      emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
+      gate.arm();
+    } catch {
+      fail();
+    } finally {
+      busy = false;
     }
-    setAnnotationPopoverOpen(true);
-  }, [handle]);
-
-  useEffect(() => {
-    if (!handle) return;
-    const handleInspectResult = (result: InspectResult) => {
-      // Any result ends the pick — the child-side picker self-removes on both
-      // click and Escape, so the toolbar button must not stay lit.
-      setInspectActive(false);
-      if (result.selector === null) return;
-      const { rect, viewport } = result;
-      if (!rect || !viewport) return;
-      const x = Math.max(0, rect.x - PAD);
-      const y = Math.max(0, rect.y - PAD);
-      const right = Math.min(viewport.w, rect.x + rect.w + PAD);
-      const bottom = Math.min(viewport.h, rect.y + rect.h + PAD);
-      const region: Region = { x, y, w: right - x, h: bottom - y };
-      handle
-        .capture(region)
-        .then((bytes) => {
-          useSandboxStore.getState().addCapture({
-            type: 'element',
-            imageDataUrl: bytesToDataUrl(bytes),
-            selector: result.selector ?? undefined,
-          });
-          void openAnnotation();
-        })
-        .catch((e: unknown) => console.warn('[preview] capture failed', e));
-    };
-    const handleRegionResult = (result: RegionSelectResult) => {
-      setRegionSelectActive(false);
-      if (!result.region) return;
-      const { w, h } = result.region;
-      handle
-        .capture(result.region)
-        .then((bytes) => {
-          useSandboxStore
-            .getState()
-            .addCapture({ type: 'screenshot', imageDataUrl: bytesToDataUrl(bytes), region: { w, h } });
-          void openAnnotation();
-        })
-        .catch((e: unknown) => console.warn('[preview] capture failed', e));
-    };
-    const unsubInspect = handle.onInspect(handleInspectResult);
-    const unsubRegion = handle.onRegionSelect(handleRegionResult);
-    return () => {
-      unsubInspect();
-      unsubRegion();
-    };
-  }, [handle, openAnnotation]);
-
-  useEffect(() => {
-    setOverlayMounted(annotating);
-  }, [annotating, setOverlayMounted]);
-
-  const onCaptureClick = useCallback(() => {
-    handle
-      ?.capture()
-      .then((bytes) => {
-        useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: bytesToDataUrl(bytes) });
-        void openAnnotation();
-      })
-      .catch((e: unknown) => console.warn('[preview] capture failed', e));
-  }, [handle, openAnnotation]);
-
-  // Inspect and region are mutually exclusive toggles: at most one is active,
-  // selecting one cancels the other, and clicking the active one turns it off.
-  const onInspectClick = useCallback(() => {
-    if (inspectActive) {
-      setInspectActive(false);
-      handle?.cancelInspect?.().catch((e: unknown) => console.warn('[preview] inspect cancel failed', e));
-      return;
-    }
-    if (regionSelectActive) {
-      setRegionSelectActive(false);
-      handle?.cancelRegionSelect?.().catch((e: unknown) => console.warn('[preview] region cancel failed', e));
-    }
-    setInspectActive(true);
-    handle?.startInspect().catch((e: unknown) => {
-      setInspectActive(false);
-      console.warn('[preview] inspect failed', e);
-    });
-  }, [handle, inspectActive, regionSelectActive]);
-
-  const onRegionClick = useCallback(() => {
-    if (!handle) return;
-    if (regionSelectActive) {
-      setRegionSelectActive(false);
-      handle.cancelRegionSelect?.().catch((e: unknown) => console.warn('[preview] region cancel failed', e));
-      return;
-    }
-    if (inspectActive) {
-      setInspectActive(false);
-      handle.cancelInspect?.().catch((e: unknown) => console.warn('[preview] inspect cancel failed', e));
-    }
-    setRegionSelectActive(true);
-    handle.startRegionSelect().catch((e: unknown) => {
-      setRegionSelectActive(false);
-      console.warn('[preview] region select failed', e);
-    });
-  }, [handle, inspectActive, regionSelectActive]);
-
-  const onAnnotationChange = useCallback((id: string, annotation: string) => {
-    useSandboxStore.getState().annotateCapture(id, annotation);
-  }, []);
-
-  const onAnnotationSubmit = useCallback(() => {
-    const added = addToDraft(
-      pendingCaptures.map(({ id: _id, annotation, ...capture }) => ({
-        kind: 'capture' as const,
-        ...capture,
-        note: annotation ?? '',
-      })),
-    );
-    // With no message to add to, the captures and their notes stay here.
-    if (!added) return;
-    useSandboxStore.getState().clearCaptures();
-    setAnnotationPopoverOpen(false);
-    setAnnotationBackdrop(null);
-  }, [pendingCaptures, addToDraft]);
-
-  const onAnnotationCancel = useCallback(() => {
-    useSandboxStore.getState().clearCaptures();
-    setAnnotationPopoverOpen(false);
-    setAnnotationBackdrop(null);
-  }, []);
-
-  return {
-    pendingCaptures,
-    regionSelectActive,
-    annotationPopoverOpen: annotating,
-    annotationBackdrop: annotating ? annotationBackdrop : null,
-    inspectActive,
-    onCaptureClick,
-    onRegionClick,
-    onInspectClick,
-    onAnnotationChange,
-    onAnnotationSubmit,
-    onAnnotationCancel,
+  }
+  const inspect = handle.onInspect(({ selector, rect, viewport }) => {
+    if (!selector || !rect || !viewport) stop();
+    else if (gate.admits()) void take(padded(rect, viewport.w, viewport.h), selector);
+  });
+  const region = handle.onRegionSelect(({ region }) => {
+    if (!region) stop();
+    else if (gate.admits()) void take(region);
+  });
+  const unlisten = listenForKeys(stop, take);
+  gate.arm();
+  return () => {
+    alive = false;
+    gate.close();
+    inspect();
+    region();
+    unlisten();
+    void handle.cancelInspect?.().catch(() => undefined);
   };
+}
+
+export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean) {
+  const thread = useActiveThreadId();
+  const add = useAddToDraft();
+  const [owner, setOwner] = useState<typeof add | null>(null);
+  const active = owner === add;
+  const setActive = (value: boolean) => setOwner(value ? () => add : null);
+  useEffect(() => {
+    if (handle && visible && active) return startPicking(thread, handle, add, () => setOwner(null));
+    setOwner(null);
+  }, [handle, visible, active, add, thread]);
+  return { inspectActive: active, onInspectClick: () => setActive(!active) };
 }

@@ -183,6 +183,21 @@ it('reads the configs again after the chat worked, and leaves a closed tab and a
   expect(useSandboxStore.getState().logsOutput).toEqual([]);
 });
 
+it('leaves the closed tab of a running server closed for every later reader, until the server has stopped', async () => {
+  useLayoutStore.getState().setActiveSession('chat-1');
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' } }));
+  await launch();
+  const { panes } = useLayoutStore.getState().run!;
+  act(() => useLayoutStore.getState().closeRunTab(panes[0]!.id, tabs()[0]!.id));
+
+  await launch();
+  expect(tabs()).toEqual([]);
+
+  act(() => useSandboxStore.getState().setProcessStatus(SCOPE, 'dev', 'stopped'));
+  await launch();
+  expect(tabs()).toMatchObject([{ config: 'dev' }]);
+});
+
 it('opens the tab of a running server once its configs can be read, and leaves a cleared console alone', async () => {
   const work = chatWork();
   const outputBuffer = { dev: [{ stream: 'stdout', data: 'ready\n' }] };

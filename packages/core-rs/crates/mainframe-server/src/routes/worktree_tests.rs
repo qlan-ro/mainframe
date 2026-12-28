@@ -175,3 +175,30 @@ mod hidden_loss;
 
 #[path = "worktree_delete_target_tests.rs"]
 mod delete_target;
+
+#[tokio::test]
+async fn archive_check_reports_shared_dirty_and_clean_without_removing() {
+    let (ctx, _, id, path, other, _repo) = shared_project::shared_through_project("").await;
+    let check = || async {
+        let response = archive_check::check(State(ctx.clone()), Path(id.clone()))
+            .await
+            .unwrap();
+        read(response).await.unwrap().1["data"].clone()
+    };
+    assert_eq!(check().await["reason"], "another open session uses it");
+    ctx.chat.chat_manager.archive_chat(&other, false).await;
+    let file = std::path::Path::new(&path).join("untracked");
+    std::fs::write(&file, "keep").unwrap();
+    assert!(
+        check().await["reason"]
+            .as_str()
+            .unwrap()
+            .contains("uncommitted")
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
+    std::fs::remove_file(file).unwrap();
+    let clean = check().await;
+    assert_eq!(clean["path"], path);
+    assert!(clean["reason"].is_null());
+    assert!(std::path::Path::new(&path).exists());
+}

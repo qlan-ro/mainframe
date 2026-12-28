@@ -1,43 +1,116 @@
 'use client';
 
-/** A first message that did not go out, above the field of every composer of its thread. */
-import { useRef } from 'react';
-import { useAui } from '@assistant-ui/react';
-import { CircleAlert } from 'lucide-react';
-import { useShallow } from 'zustand/react/shallow';
+/** A message that did not go out, above the field of every composer of its thread. */
+import { sendErrorMessage } from '@/features/chat/controller/describe-send-error';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { CircleAlert, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { sayRemoved } from '@/features/sessions/new-thread/move-draft';
-import { samePlace } from '@/features/sessions/new-thread/draft-place';
-import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { Hint } from '@/components/ui/hint';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isDraftSessionId } from '@/store/layout-persist';
 import { mfToast } from '@/lib/toast';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
+import type { OutboxRecord } from '../../outbox/record';
+import { MISSING_AFTER_MOVE } from '../../outbox/report-unsent';
+import { useShownRecords } from '../../outbox/use-bring-back';
 import { useChatExtras } from '../../runtime/chat-extras';
-import { useActiveThreadId } from '../../runtime/use-active-thread-id';
+import { focusVisibleComposer } from '../focus-composer';
 import { serializeComposition } from '../segments/serialize-composition';
-import { unsentTitle } from './report-unsent';
-import { restoreDraft } from './restore-draft';
-import { dropUnsent, getUnsent, useUnsentMessages, type SubmittedDraft, type UnsentMessage } from './unsent-store';
 
-function textOf({ text, composition }: SubmittedDraft): string {
-  return serializeComposition(composition?.committed ?? [], { quote: composition?.liveQuote?.text ?? null, text });
+function textOf({ draft, message }: OutboxRecord): string {
+  const sent = visibleMessageText(message?.text ?? '');
+  if (!draft) return sent;
+  const { text, composition } = draft;
+  const typed = serializeComposition(composition?.committed ?? [], {
+    quote: composition?.liveQuote?.text ?? null,
+    text,
+  });
+  // Comments alone have no typed text.
+  return typed || sent || draft.items.map(({ note }) => note).join('\n\n');
 }
 
-function Notice({
-  entry,
-  onRestore,
-  onDiscard,
-}: {
-  entry: UnsentMessage;
-  onRestore: () => void;
+const lostNote = (names: readonly string[], box?: boolean) =>
+  box
+    ? `Add the missing files again or remove their names. ${names.join(', ')}`
+    : `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} not uploaded before Mainframe closed. Edit the message to add ${names.length === 1 ? 'it' : 'them'} again.`;
+
+export const UNSAVED = 'This message could not be saved. It is lost when Mainframe closes.';
+
+interface NoticeProps {
+  entry: OutboxRecord;
+  namesOnly?: boolean;
+  onRestore?: () => void;
+  onRetry?: () => void;
+  unarchive?: boolean;
   onDiscard: () => void;
-}) {
-  const failure = entry.failure!;
-  const text = textOf(entry.draft);
+}
+
+function actions({ namesOnly, onRestore, onRetry, unarchive, onDiscard }: NoticeProps, text: string) {
   const copy = async () => {
     if (await writeToClipboard(text)) mfToast.success('Copied');
-    else mfToast.error('Could not copy the text');
+    else mfToast.error('Couldn’t copy the text');
   };
+  const remove = namesOnly ? 'Remove names' : 'Remove';
+  return (
+    <span className="ml-auto flex flex-wrap items-center gap-1">
+      {onRetry && (
+        <Button type="button" variant="link" size="xs" data-testid="composer-unsent-retry" onClick={onRetry}>
+          {unarchive ? 'Unarchive and send' : 'Send now'}
+        </Button>
+      )}
+      {onRestore && (
+        <Hint label="Edit">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Edit"
+            data-testid="composer-unsent-restore"
+            onClick={onRestore}
+          >
+            <Pencil />
+          </Button>
+        </Hint>
+      )}
+      {!onRestore && text !== '' && (
+        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-copy" onClick={() => void copy()}>
+          Copy text
+        </Button>
+      )}
+      <Hint label={remove}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={remove}
+          data-testid="composer-unsent-discard"
+          onClick={onDiscard}
+        >
+          <X />
+        </Button>
+      </Hint>
+    </span>
+  );
+}
+
+function explanation({ lost, reason }: OutboxRecord, namesOnly?: boolean) {
+  if (!lost?.length) return reason;
+  if (!namesOnly && reason === MISSING_AFTER_MOVE) return [reason, ...lost].join(' ');
+  return lostNote(lost, namesOnly);
+}
+
+const standing = ({ state }: OutboxRecord, namesOnly?: boolean) =>
+  namesOnly ? 'Missing files' : state === 'uncertain' ? 'May not have been sent' : 'Not sent';
+
+/** A reason follows "Not sent:", so its first word is no longer the start of a sentence. */
+const continued = (reason: string) =>
+  reason.replace(/^(The|This|Its|Your|Could|Couldn’t)\b/, (word) => word.toLowerCase());
+
+function Notice(props: NoticeProps) {
+  const { entry, namesOnly } = props;
+  const text = namesOnly ? '' : textOf(entry);
+  const why = explanation(entry, namesOnly);
   return (
     <div
       role="alert"
@@ -46,78 +119,78 @@ function Notice({
     >
       <CircleAlert className="size-4 shrink-0 text-fail" aria-hidden />
       <span className="flex min-w-40 flex-1 flex-col">
-        <span className="font-medium">{unsentTitle(failure)}</span>
-        <span data-testid="composer-unsent-reason" className="text-xs wrap-anywhere text-muted-foreground">
-          {failure.reason}
+        {text && <FadeLabel>{text}</FadeLabel>}
+        <span className="text-xs wrap-anywhere text-fail">
+          {standing(entry, namesOnly)}
+          {why && ': '}
+          <span data-testid="composer-unsent-reason">{why && continued(why)}</span>
         </span>
-      </span>
-      <span className="ml-auto flex shrink-0 items-center gap-1">
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-restore" onClick={onRestore}>
-          Restore
-        </Button>
-        {text !== '' && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            data-testid="composer-unsent-copy"
-            onClick={() => void copy()}
-          >
-            Copy text
-          </Button>
+        {entry.unsaved && (
+          <span data-testid="composer-unsent-unsaved" className="text-xs wrap-anywhere text-muted-foreground">
+            {UNSAVED}
+          </span>
         )}
-        <Button type="button" variant="ghost" size="xs" data-testid="composer-unsent-discard" onClick={onDiscard}>
-          Discard
-        </Button>
       </span>
+      {actions(props, text)}
     </div>
   );
 }
 
-export function UnsentNotices() {
-  const aui = useAui();
-  const threadId = useActiveThreadId();
-  const extras = useChatExtras();
-  // The session's id once the draft became one, which the composer's item id may not be yet.
-  const ownerId = extras?.state.chatId ?? threadId;
-  const entries = useUnsentMessages(
-    useShallow((s) =>
-      s.entries.filter((e) => e.failure && e.threadId === ownerId && e.daemonId === getActiveDaemon().id),
-    ),
-  );
-  const ref = useRef<HTMLDivElement>(null);
-  if (threadId == null || entries.length === 0) return null;
+const LEFT: readonly OutboxRecord['state'][] = ['failed', 'uncertain', 'returned', 'placed'];
 
-  const settle = (entry: UnsentMessage): boolean => {
-    // A press on a notice a Retry has just taken over, or another composer has settled.
-    if (!getUnsent(entry.id)?.failure) return false;
-    dropUnsent(entry.id);
-    extras?.dropFailedMessage(entry.id);
-    ref.current
-      ?.closest('[data-testid="chat-composer"]')
-      ?.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
-      ?.focus();
-    return true;
-  };
-
-  const restore = (entry: UnsentMessage) => {
-    if (!settle(entry)) return;
-    const here = getDraftConfig(threadId);
-    const { draft, setup } = entry;
-    if (!setup || !here || samePlace(setup, here)) {
-      restoreDraft(threadId, aui.composer, draft);
-      return;
-    }
-    // The draft runs elsewhere now: what belongs to the old place stays there, as when it moved.
-    restoreDraft(threadId, aui.composer, { ...draft, items: [], references: {} });
-    sayRemoved(threadId, { items: draft.items, references: draft.references, waiting: [] }, setup);
-  };
-
+/** What was never sent to a chat that takes no messages any more: there is no box to put it in, so only to copy. */
+export function LeftMessages({ chatId }: { chatId: string }) {
+  const entries = useRecordsOf(chatId).filter(({ state }) => LEFT.includes(state));
+  if (entries.length === 0) return null;
   return (
-    <div ref={ref} className="mb-2 flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 pt-2">
       {entries.map((entry) => (
-        <Notice key={entry.id} entry={entry} onRestore={() => restore(entry)} onDiscard={() => settle(entry)} />
+        <Notice key={entry.id} entry={entry} onDiscard={() => drop(entry.id, LEFT)} />
       ))}
+    </div>
+  );
+}
+
+export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
+  const extras = useChatExtras();
+  const entries = useShownRecords().filter(({ state, queued, lost }) =>
+    state === 'placed' ? !!lost?.length : !queued && (state === 'failed' || state === 'uncertain'),
+  );
+  if (entries.length === 0) return null;
+  return (
+    <div className="mb-2 flex flex-col gap-1.5">
+      {entries.map((entry) => {
+        const { id, remedy, message, lost } = entry;
+        if (entry.state === 'placed')
+          return (
+            <Notice
+              namesOnly
+              key={id}
+              entry={entry}
+              onDiscard={() => change(id, ['placed'], () => ({ lost: undefined, changed: true }))}
+            />
+          );
+        const retry = () => {
+          extras
+            ?.retryMessage(id, remedy)
+            .catch((error: unknown) =>
+              mfToast.error('Couldn’t send the message', { description: sendErrorMessage(error) }),
+            );
+        };
+        return (
+          <Notice
+            unarchive={remedy === 'unarchive_native_session'}
+            onRetry={extras && message && !lost?.length && !isDraftSessionId(entry.chat) ? retry : undefined}
+            key={id}
+            entry={entry}
+            onRestore={() => onEdit(id)}
+            onDiscard={() => {
+              drop(id, REMOVABLE);
+              focusVisibleComposer();
+            }}
+          />
+        );
+      })}
     </div>
   );
 }

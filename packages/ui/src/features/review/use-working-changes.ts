@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { GitOperation } from '@qlan-ro/mainframe-types';
 import { getBranchDiffs, getGitBranch, getGitWorkingTree, getWorkingStat, type GitScope } from '@/lib/api/git';
 import { getSessionFiles } from '@/lib/api/files';
+import { errorMessage } from '@/lib/error-message';
 import { gitStatusKind } from '@/lib/git-status-kind';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { gitStatusToFiles, type ReviewFile } from './git-status-to-files';
@@ -56,6 +57,8 @@ export interface WorkingChanges extends ChangesPayload {
   /** The files are not known yet: no read of this scope has succeeded, and none has just failed. */
   pending: boolean;
   error: boolean;
+  /** Why the last read failed. */
+  errorReason?: string;
   refetch: () => void;
 }
 
@@ -165,7 +168,8 @@ export function useWorkingChanges({
   const [loaded, setLoaded] = useState<Loaded>({ place, payload: EMPTY, answered: false });
   const payload = loaded.place === place ? loaded.payload : EMPTY;
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorReason, setErrorReason] = useState<string>();
+  const error = errorReason !== undefined;
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refetch = useCallback(() => setRefreshKey((key) => key + 1), []);
@@ -181,12 +185,12 @@ export function useWorkingChanges({
     if (!canFetch) {
       setLoaded({ place, payload: EMPTY, answered: false });
       setLoading(false);
-      setError(false);
+      setErrorReason(undefined);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    setError(false);
+    setErrorReason(undefined);
     const checkout = draftFolder ? { folder: draftFolder } : chatId;
     const request =
       scope === 'session'
@@ -204,7 +208,7 @@ export function useWorkingChanges({
         if (cancelled) return;
         console.warn('[use-working-changes] failed to load changes', scope, projectId, err);
         setLoaded({ place, payload: EMPTY, answered: false });
-        setError(true);
+        setErrorReason(errorMessage(err));
         setLoading(false);
       });
     return () => {
@@ -214,5 +218,8 @@ export function useWorkingChanges({
 
   useTreeSignals({ active: canFetch, reading: loading, chatId, refetch });
 
-  return useMemo(() => ({ ...payload, pending, error, refetch }), [payload, pending, error, refetch]);
+  return useMemo(
+    () => ({ ...payload, pending, error, errorReason, refetch }),
+    [payload, pending, error, errorReason, refetch],
+  );
 }

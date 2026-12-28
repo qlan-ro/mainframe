@@ -11,6 +11,7 @@ const controller = new Proxy(
 );
 
 export const chatControllerRegistry = {
+  subscribe: () => () => undefined,
   get: () => undefined,
   getOrCreate: () => controller,
   adopt: () => undefined,

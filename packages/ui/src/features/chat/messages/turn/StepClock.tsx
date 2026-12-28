@@ -8,10 +8,16 @@ export interface StepTiming {
   timing?: ToolTiming;
   running: boolean;
   reportedDurationMs?: number;
+  minimumMs?: number;
 }
 
 /** A step's duration: ticking in whole seconds while it runs. */
-export function useStepDuration({ timing, running, reportedDurationMs }: StepTiming): string | undefined {
+export function useStepDuration({
+  timing,
+  running,
+  reportedDurationMs,
+  minimumMs = 0,
+}: StepTiming): string | undefined {
   // The clock is state, not a render-time `Date.now()`: the React Compiler would
   // cache that read alongside `elapsed` and the timer would stop moving.
   const [now, setNow] = useState(() => Date.now());
@@ -25,7 +31,6 @@ export function useStepDuration({ timing, running, reportedDurationMs }: StepTim
     return () => clearInterval(interval);
   }, [ticking, startedAt]);
   const elapsed = stepElapsedMs(timing, running, now, reportedDurationMs);
-  // Under a tenth of a second there is nothing to say.
-  if (elapsed === undefined || (!running && elapsed < 100)) return undefined;
+  if (elapsed === undefined || elapsed < minimumMs || (!running && elapsed < 100)) return undefined;
   return running ? formatElapsedSeconds(elapsed / 1000) : formatStepDuration(elapsed);
 }

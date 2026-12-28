@@ -54,6 +54,7 @@ impl ChatManager {
     /// tracker and the workflow-run store, and notifies the chat-surface
     /// `ChatEnded`.
     pub(super) fn forget_live_chat(&self, chat: &Chat) {
+        self.shared.search_files.delete(&chat.id);
         self.lifecycle.orchestration().revoke(&chat.id);
         self.teardown.clear(&chat.id, TeardownMode::Discard);
         self.shared.deps.tracker_remove_chat(&chat.id);
@@ -110,6 +111,24 @@ impl ChatManager {
         if side_chat && let Some(parent_id) = chat.parent_chat_id.clone().flatten() {
             self.sync_parent_side_chat_id(&parent_id, None);
         }
+        Ok(())
+    }
+
+    /// Removes a chat whose first prompt was refused. Nothing ran in it, so its folder's processes and launches are
+    /// somebody else's and keep running, and its worktree stays. A chat that was used after all is kept.
+    pub async fn discard_unsent_chat(&self, chat_id: &str) -> Result<(), DiscardError> {
+        let _closing = self.lifecycle.claim_closing(&[chat_id]).await;
+        let Some(chat) = self.shared.deps.chats_get(chat_id)? else {
+            return Ok(());
+        };
+        if self.session_is_spawned(chat_id) || chat.vendor_session_id.is_some() {
+            return Ok(());
+        }
+        self.forget_live_chat(&chat);
+        self.shared.deps.chats_delete(chat_id)?;
+        self.shared.deps.emit_event(DaemonEvent::ChatEnded {
+            chat_id: chat_id.to_string(),
+        });
         Ok(())
     }
 

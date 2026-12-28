@@ -9,6 +9,7 @@
  * guards (tab store, aui fetch) recognize the id before the next `chat.updated`
  * reload closes the gap (UI rule 1).
  */
+import { errorMessage } from '@/lib/error-message';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { openSideChat } from '@/lib/api/chats';
@@ -17,26 +18,39 @@ import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLayoutStore } from '@/store/layout';
 import { registerSideChat } from './side-chat-ids';
+import { prepareSideChat } from './side-chat-context';
 import { claimFirstOpen } from './side-chat-tab-store';
 import { openAutomaticSideChatTab, openSideChatTab } from './use-side-chat-tab';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** `activateParent` false opens it in the session on screen, whoever the parent is. */
-export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean) => Promise<void>;
+export type OpenSideChatFn = (
+  parentChatId: string,
+  activateParent?: boolean,
+  selection?: string,
+  source?: string,
+) => Promise<void>;
 
 export function useOpenSideChat(): OpenSideChatFn {
   const port = useDaemonPort();
   const aui = useAui();
 
   return useCallback(
-    async (parentChatId: string, activateParent = true) => {
+    async (parentChatId: string, activateParent = true, selection?: string, source?: string) => {
       const { mainThreadId } = aui.threads.getState();
       const switching = activateParent && mainThreadId !== parentChatId;
+      if (switching) takeTurn();
       const switched = switching ? aui.threads.switchToThread(parentChatId) : undefined;
       const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
       try {
         // A failed switch shows its own error, and the side chat still opens in its parent's workspace.
         const arrived = Promise.resolve(switched).catch(() => undefined);
-        const request = openSideChat(port, parentChatId).then(async (opened) => (await arrived, opened));
+        const request = prepareSideChat(parentChatId, selection, source).then(async (attach) => {
+          const opened = await openSideChat(port, parentChatId);
+          attach(opened.id);
+          await arrived;
+          return opened;
+        });
         const beside = activateParent ? parentChatId : mainThreadId;
         const { chat: sideChat, takesFocus } = await openLateChat(aui.threads, beside, request);
         registerSideChat(sideChat.id, parentChatId);
@@ -45,7 +59,7 @@ export function useOpenSideChat(): OpenSideChatFn {
         if (sessionId == null || takesFocus) openSideChatTab(sideChat.id, sessionId);
         else openAutomaticSideChatTab(sideChat.id, sessionId);
       } catch (err) {
-        mfToast.error(err instanceof Error ? err.message : 'Could not open side chat');
+        mfToast.error('Couldn’t open the side chat', { description: errorMessage(err) });
       }
     },
     [port, aui],

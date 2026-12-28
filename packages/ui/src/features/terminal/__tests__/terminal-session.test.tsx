@@ -16,6 +16,10 @@ vi.mock('@xterm/xterm', () => ({
     dispose = vi.fn();
     loadAddon = vi.fn();
     attachCustomKeyEventHandler = vi.fn();
+    buffer = { active: { viewportY: 0, baseY: 0 } };
+    getSelection = () => '';
+    onSelectionChange = vi.fn(() => ({ dispose: vi.fn() }));
+    onScroll = vi.fn(() => ({ dispose: vi.fn() }));
     onData = vi.fn(() => ({ dispose: vi.fn() }));
     onResize = vi.fn(() => ({ dispose: vi.fn() }));
   },

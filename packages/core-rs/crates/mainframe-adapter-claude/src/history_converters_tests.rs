@@ -15,6 +15,18 @@ fn queued(fields: Value) -> Value {
     json!({"type": "attachment", "uuid": "e1", "timestamp": "2026-07-04T00:00:01Z", "attachment": attachment})
 }
 
+/// Its `timestamp` is when it was read, which find would show as when it was said.
+#[test]
+fn only_a_record_without_a_time_says_so() {
+    let ask = json!({"type": "user", "uuid": "u", "message": {"role": "user", "content": "Hi"}});
+    let mut dated = ask.clone();
+    dated["timestamp"] = json!("2026-07-04T00:00:00Z");
+    for (entry, unknown) in [(ask, true), (dated, false)] {
+        let metadata = convert(&entry).unwrap().metadata.unwrap_or_default();
+        assert_eq!(metadata.contains_key("timeUnknown"), unknown, "{entry}");
+    }
+}
+
 #[test]
 fn a_queued_command_is_a_steered_user_message() {
     let recorded = include_str!("__fixtures__/queued-command-attachment.jsonl");

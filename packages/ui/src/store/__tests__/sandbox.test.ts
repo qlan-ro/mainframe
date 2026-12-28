@@ -5,7 +5,6 @@ const sandbox = () => useSandboxStore.getState();
 
 beforeEach(() => {
   useSandboxStore.setState({
-    captures: [],
     processStatuses: {},
     logsOutput: [],
     selectedConfigByScope: {},
@@ -13,16 +12,6 @@ beforeEach(() => {
     tunnelUrls: {},
     tunnelErrors: {},
   });
-});
-
-it('keeps the newest 500 captures and removes one by id', () => {
-  for (let i = 0; i < 510; i++) sandbox().addCapture({ type: 'screenshot', imageDataUrl: `d${i}` });
-  expect(sandbox().captures).toHaveLength(500);
-  expect(sandbox().captures[0]!.imageDataUrl).toBe('d10');
-  expect(sandbox().captures[499]!.imageDataUrl).toBe('d509');
-  sandbox().removeCapture(sandbox().captures[0]!.id);
-  expect(sandbox().captures).toHaveLength(499);
-  expect(sandbox().captures[0]!.imageDataUrl).toBe('d11');
 });
 
 it('keeps the newest 500 log lines and clears only one process’s lines in one scope', () => {
@@ -38,6 +27,12 @@ it('keeps the newest 500 log lines and clears only one process’s lines in one 
   sandbox().appendLog('proj:/b', 'dev', 'b-dev', 'stdout');
   sandbox().clearLogsForProcess('proj:/a', 'dev');
   expect(sandbox().logsOutput.map((l) => l.data)).toEqual(['a-api', 'b-dev']);
+});
+
+it('retains a quiet launch while a different one fills its buffer', () => {
+  sandbox().appendLog('proj:/p', 'api', 'quiet', 'stdout');
+  for (let i = 0; i < 510; i++) sandbox().appendLog('proj:/p', 'dev', String(i), 'stdout');
+  expect(sandbox().logsOutput.map((entry) => entry.data)).toContain('quiet');
 });
 
 it('keys process status and the selected config by scope', () => {

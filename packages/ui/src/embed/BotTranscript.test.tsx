@@ -19,6 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  vi.unstubAllGlobals();
   cleanup();
   document.body.innerHTML = '';
   publish.mockReset();
@@ -80,4 +81,24 @@ it('hands an answer’s Markdown to the phone for its own actions', async () => 
 it('refuses rows it cannot read', async () => {
   await show({ rows: [{ id: 'x', role: 'system', text: '', complete: true }] });
   expect(publish.mock.lastCall![0]).toMatchObject({ type: 'result', ok: false });
+});
+
+it('keeps Copy and Read aloud beside More when the WebView lacks both APIs', async () => {
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: undefined } }));
+  vi.stubGlobal('speechSynthesis', undefined);
+  await show({});
+  const tap = (name: string) => screen.getAllByRole('button', { name })[1]!.click();
+  tap('Copy message');
+  expect(publish.mock.lastCall?.[0]).toMatchObject({
+    type: 'message-actions',
+    action: 'copy',
+    chatId: 'shared-bot',
+    text: expect.stringContaining('Run pnpm build'),
+  });
+  tap('Read aloud');
+  expect(publish.mock.lastCall?.[0]).toMatchObject({
+    type: 'message-actions',
+    action: 'read',
+    markdown: rows[1]!.text,
+  });
 });

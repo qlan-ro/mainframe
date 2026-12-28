@@ -131,6 +131,22 @@ it('knows nothing until the first read answers, and reads again when asked after
   expect(data.list).toHaveBeenCalledTimes(2);
 });
 
+it('replaces a stalled activity read and ignores the older response', async () => {
+  let finish!: (tasks: BackgroundTask[]) => void;
+  data.list
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockResolvedValueOnce([]);
+  const view = await mount();
+  await act(async () => view.result.current.retry());
+  expect(view.result.current.known).toBe(true);
+  await act(async () => finish([agent('old', 'task-1')]));
+  expect(view.result.current.entries).toEqual([]);
+});
+
 it('ends what the agent scheduled once the chat moved', async () => {
   const cron = {
     ...call('cron-1'),

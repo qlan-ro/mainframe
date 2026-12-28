@@ -50,6 +50,7 @@ export interface GrantHolder {
 
 /** Who has a grant: the bot, or the one chat of a project it was given to. */
 export function grantHolder({ grantee, chatId }: CredentialGrant, names: Grantees): GrantHolder {
+  if (grantee.kind === 'every_session') return { id: grantee.id, name: 'Every session', chat: false };
   if (grantee.kind === 'project' && chatId)
     return { id: chatId, name: names.get(chatId) ?? 'Unknown chat', chat: true };
   return { id: grantee.id, name: names.get(grantee.id) ?? 'Unknown bot', chat: false };
@@ -58,6 +59,7 @@ export function grantHolder({ grantee, chatId }: CredentialGrant, names: Grantee
 /** What a grant covers, after the name of who has it. */
 export function grantScope({ grantee, duration, access, chatId }: CredentialGrant, names: Grantees): string {
   const what = access === 'read' ? 'Read only' : 'Read and write';
+  if (grantee.kind === 'every_session') return what;
   if (duration === 'always') return `${what} in every chat`;
   const much = duration === 'once' ? `${what}, one request` : what;
   if (grantee.kind === 'bot') return `${much} in “${names.get(chatId ?? '') ?? 'Unknown chat'}”`;

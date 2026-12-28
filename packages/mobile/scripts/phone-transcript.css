@@ -1,0 +1,21 @@
+[data-transcript-density='touch'] [data-chat-gate] [data-gate-answers] > button[data-permission-kind='allow_once'] {
+  order: 1;
+  flex-basis: 100%;
+}
+
+[data-transcript-density='touch'] [data-chat-gate] [data-gate-answers] > button[data-permission-kind='allow_always'] {
+  flex-basis: calc((100% - 0.5rem) / 2);
+}
+
+/* A settled group includes its failure count in the title. */
+[data-transcript-density='touch']
+  [data-slot='trace-collapsible-trigger'][aria-expanded='false']:not([data-activity-group])
+  [data-slot='trace-title']:not([data-activity-group] *) {
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, black calc(100% - 1rem), transparent);
+}
+
+[data-transcript-density='touch'] [data-chat-gate] button[data-permission-kind='allow_always'] > code {
+  display: none;
+}

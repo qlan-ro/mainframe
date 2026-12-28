@@ -23,4 +23,10 @@ impl mainframe_adapter_api::ExternalSessions for Provider {
             .await
         })
     }
+
+    fn recent_folders(&self) -> BoxFuture<'_, Vec<mainframe_types::recent_folder::RecentFolder>> {
+        Box::pin(async {
+            crate::recent_folders::recent_folders(&crate::transcript::claude_projects_root()).await
+        })
+    }
 }

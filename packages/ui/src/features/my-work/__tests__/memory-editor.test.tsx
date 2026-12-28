@@ -20,7 +20,7 @@ it('opens a longer memory from before whole, and saves it once it is short enoug
   const field = screen.getByTestId('my-work-memory-input');
   expect(field).toHaveValue(before);
   expect(screen.getByTestId('my-work-memory-budget')).toHaveTextContent('Remove about 1,667 characters.');
-  expect(screen.getByTestId('my-work-memory-save')).toBeDisabled();
+  expect(screen.getByTestId('my-work-memory-save')).toHaveAttribute('aria-disabled', 'true');
 
   fireEvent.change(field, { target: { value: '記'.repeat(1200) } });
   expect(screen.getByTestId('my-work-memory-budget')).toHaveTextContent('90% of the space is used.');

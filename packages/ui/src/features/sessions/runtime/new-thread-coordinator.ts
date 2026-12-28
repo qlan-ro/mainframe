@@ -1,3 +1,6 @@
+import { movePendingNotes } from '@/features/editor/inline-comments/pending-notes-store';
+import { watchOwner, requireOwner } from '../../chat/outbox/scope';
+import { moveDraft, scope } from '../../chat/outbox/outbox';
 import { archiveChat, discardChat } from '../../../lib/api/chats';
 import { pendingCheckout } from '../../git/pending-checkouts';
 import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
@@ -13,6 +16,7 @@ import {
 } from './new-thread-creation-settings';
 
 interface CreateWorkflow {
+  current: () => boolean;
   cfg: InitializedDraft;
   port: number;
   chatId?: string;
@@ -42,7 +46,7 @@ export function isCreatePending(localId: string): boolean {
 }
 
 function archiveAbandonedWorkflow(workflow: CreateWorkflow): void {
-  if (!workflow.chatId || workflow.applyingWorktree || workflow.archiveRequested) return;
+  if (!workflow.current() || !workflow.chatId || workflow.applyingWorktree || workflow.archiveRequested) return;
   workflow.archiveRequested = true;
   const chatId = workflow.chatId;
   const createdWorktree = workflow.cfg.pendingWorktree != null && workflow.cfg.worktreePath === undefined;
@@ -72,6 +76,7 @@ export function isCreateInFlight(localId: string): boolean {
 }
 
 function requireOwnedWorkflow(localId: string, workflow: CreateWorkflow): void {
+  requireOwner(workflow.current);
   if (!workflow.abandoned && workflows.get(localId) === workflow) return;
   archiveAbandonedWorkflow(workflow);
   throw new Error('The new session was closed before it started.');
@@ -85,6 +90,7 @@ function branchSwitch(cfg: InitializedDraft): Promise<boolean> | undefined {
 
 async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{ remoteId: string }> {
   const { cfg, port } = workflow;
+  requireOwnedWorkflow(localId, workflow);
   const switching = branchSwitch(cfg);
   if (switching) {
     const switched = await switching;
@@ -106,6 +112,7 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
   requireOwnedWorkflow(localId, workflow);
   await applyDraftTuning(port, workflow.chatId, cfg);
   requireOwnedWorkflow(localId, workflow);
+  movePendingNotes(localId, cfg);
   clearDraftConfig(localId);
   useNewThreadReady.getState().clearReady(localId);
   // Both first-send callers converge here, including native adapter.initialize.
@@ -113,12 +120,17 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
   return { remoteId: workflow.chatId };
 }
 
-function newWorkflow(localId: string, port: number): CreateWorkflow {
+function newWorkflow(localId: string, port: number, taskKey: TaskLink): CreateWorkflow {
   const stored = getDraftConfig(localId);
   if (!stored) throw new Error(`new-thread-coordinator: no draft config for ${localId}`);
   const cfg = requireInitializedDraft(localId, stored);
   return {
-    cfg: { ...cfg, ...(cfg.pendingWorktree ? { pendingWorktree: { ...cfg.pendingWorktree } } : {}) },
+    current: watchOwner(),
+    cfg: {
+      ...cfg,
+      ...(taskKey && { taskKey }),
+      ...(cfg.pendingWorktree ? { pendingWorktree: { ...cfg.pendingWorktree } } : {}),
+    },
     port,
     applyingWorktree: false,
     worktreeApplied: false,
@@ -127,19 +139,26 @@ function newWorkflow(localId: string, port: number): CreateWorkflow {
   };
 }
 
-export function createForLocal(localId: string, port: number): Promise<{ remoteId: string }> {
+type TaskLink = InitializedDraft['taskKey'];
+
+/** `taskKey`: of the message that starts the session, whatever the draft was given since. */
+export function createForLocal(localId: string, port: number, taskKey?: TaskLink): Promise<{ remoteId: string }> {
+  if (workflows.get(localId)?.current() === false) workflows.delete(localId);
   const existing = workflows.get(localId);
   if (existing?.promise) return existing.promise;
   let workflow: CreateWorkflow;
   try {
-    workflow = existing ?? newWorkflow(localId, port);
+    workflow = existing ?? newWorkflow(localId, port, taskKey);
   } catch (error) {
     return Promise.reject(error);
   }
   workflows.set(localId, workflow);
+  const place = scope(localId, port);
   const promise = runWorkflow(localId, workflow).then(
     (result) => {
+      requireOwner(workflow.current);
       if (workflows.get(localId) === workflow) workflows.delete(localId);
+      moveDraft(localId, result.remoteId, place);
       publishLifecycle();
       return result;
     },

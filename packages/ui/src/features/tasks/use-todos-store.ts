@@ -9,7 +9,9 @@
  * 2026-10 redesign — there is no `view` field any more.)
  *
  * Mutations call lib/api/todos then refresh (refetch-on-mutation;
- * single-window, no WS event for todos).
+ * single-window, no WS event for todos). A task the daemon starts with a
+ * chat's first message is read again on that chat's `chat.updated`
+ * (task-start-subscriber.ts).
  *
  * The `port` and `projectId` are passed into load/mutation actions —
  * not held as store state — so the caller threads them from its own scope.
@@ -55,6 +57,20 @@ const _loadSeq = new Map<string, number>();
 
 export const projectTodosKey = (projectId: string, daemonId = getActiveDaemon().id): string =>
   JSON.stringify([daemonId, projectId]);
+
+/** A field left blank is sent as `undefined`, which an update reads as "leave it as it is". */
+const orBlank = (value: unknown) => value ?? '';
+
+/** A repeated request gets the task its first attempt made, so what was edited since is saved on it. */
+async function createAsSent(port: number, input: CreateTodoInput): Promise<Todo> {
+  const todo = await createTodo(port, input);
+  const { requestId, projectId: _, ...fields } = input;
+  const sent = Object.entries(fields).map(([key, value]) => [key, orBlank(value)] as const);
+  const saved = sent.every(
+    ([key, value]) => JSON.stringify(orBlank(todo[key as keyof Todo])) === JSON.stringify(value),
+  );
+  return !requestId || saved ? todo : updateTodo(port, todo.id, Object.fromEntries(sent));
+}
 
 interface TodosState {
   entries: Record<string, TodosEntry>;
@@ -130,14 +146,14 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       patch({
         ...current(),
         loading: false,
-        error: err instanceof Error ? err.message : 'Failed to load tasks',
+        error: err instanceof Error ? err.message : 'Couldn’t load tasks',
       });
     }
   },
 
   create: async (port, input, projectId) => {
     const key = projectTodosKey(projectId);
-    const todo = await createTodo(port, { ...input, projectId });
+    const todo = await createAsSent(port, { ...input, projectId });
     if (key === projectTodosKey(projectId)) await get().load(port, projectId);
     return todo;
   },

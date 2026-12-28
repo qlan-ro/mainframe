@@ -14,6 +14,8 @@ export interface SharedRow {
   role: 'user' | 'assistant' | 'tool';
   text: string;
   complete: boolean;
+  /** Of a step. Missing from an older worker: unknown. */
+  failed?: boolean;
 }
 
 export interface SharedFrame {

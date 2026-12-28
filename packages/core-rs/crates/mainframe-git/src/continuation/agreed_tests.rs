@@ -5,7 +5,7 @@ use super::*;
 /// What `mac` would send now, compared with what was agreed to before.
 async fn offer(fx: &Fixture, agreed: Option<&AgreedContent>) -> PreparedOffer {
     let advert = advertise_destination(&fx.server).await.unwrap();
-    prepare_offer(&fx.mac, &advert, agreed).await.unwrap()
+    prepare_offer(&fx.mac, &advert, None, agreed).await.unwrap()
 }
 
 fn items(listing: &Listing<String>) -> Vec<&str> {
@@ -100,4 +100,29 @@ async fn the_agreement_survives_being_stored() {
     let first = offer(&fx, None).await.agreeing;
     let json = serde_json::to_string(&first).unwrap();
     assert_eq!(serde_json::from_str::<AgreedContent>(&json).unwrap(), first);
+}
+
+#[tokio::test]
+async fn a_file_kept_back_at_the_offer_stays_behind_until_git_tracks_it() {
+    let fx = Fixture::new().await;
+    let keys = ["app/.env".to_owned()];
+    write(&fx.mac, "app/.env", "TOKEN=1").await;
+    let advert = advertise_destination(&fx.server).await.unwrap();
+    let first = prepare_offer(&fx.mac, &advert, Some(&keys), None).await;
+    let first = first.unwrap();
+    assert_eq!(items(&first.prepared.review.left_out), keys);
+
+    write(&fx.mac, "app/.env", "TOKEN=2").await;
+    write(&fx.mac, "fine.txt", "ordinary").await;
+    let later = offer(&fx, Some(&first.agreeing)).await;
+    assert!(later.unseen.is_empty(), "{:?}", later.unseen);
+    assert_eq!(items(&later.prepared.review.left_out), keys);
+    assert!(later.prepared.review.secrets.items.is_empty());
+
+    git(&fx.mac, &["add", "."]).await;
+    let tracked = offer(&fx, Some(&later.agreeing)).await;
+    assert_eq!(items(&tracked.unseen.excluded), keys);
+    assert_eq!(tracked.prepared.review.left_out.total, 0);
+    let again = offer(&fx, Some(&tracked.agreeing)).await;
+    assert!(again.unseen.is_empty(), "confirming it settles it");
 }

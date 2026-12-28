@@ -1,8 +1,10 @@
+import { StateRow } from '@/features/shared/StateRow';
+import { useForkFolded } from './ForkHistory';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { ConversationStart } from '@/features/side-chat/SideChatStart';
 import { ArrowUpIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { useChatExtras } from '../runtime/chat-extras';
 import { listenForPageGesture } from './transcript-gestures';
 import { useTranscriptScroll } from './transcript-scroll-context';
@@ -11,9 +13,13 @@ import { usePrependAnchor } from './use-prepend-anchor';
 import { LOADING_MIN_VISIBLE_MS, useDelayedVisible } from '@/lib/use-delayed-visible';
 export { HISTORY_PREPEND_EVENT } from './use-prepend-anchor';
 
+/** One page is asked for at a time, and a lost connection ends the wait with its own Retry. */
+const LOADING_EARLIER = 'Loading earlier messages…';
+
 export function EarlierMessages() {
   const extras = useChatExtras();
   const scroll = useTranscriptScroll();
+  const forkFolded = useForkFolded();
   const firstId = useThreadMessagesSelector((messages) => messages[0]?.id);
   const history = extras?.state.historyWindow;
   const anchoring = usePrependAnchor(firstId, extras?.state.chatId, history?.floorItemId);
@@ -31,6 +37,7 @@ export function EarlierMessages() {
       />
     );
   }
+  const load = () => void extras?.loadEarlier?.().catch(() => undefined);
   return (
     <div
       data-testid="chat-history-boundary"
@@ -39,22 +46,22 @@ export function EarlierMessages() {
       aria-busy={loading}
     >
       {loading ? (
-        <span>Loading earlier messages...</span>
+        <StateRow state="loading" message={LOADING_EARLIER} onRetry={null} />
+      ) : history?.error ? (
+        <StateRow
+          state="failed"
+          message="Couldn’t load the earlier messages"
+          reason={history.error}
+          onRetry={load}
+          testId="chat-load-earlier-retry"
+        />
       ) : history?.hasMore ? (
-        <Button
-          data-testid={history.error ? 'chat-load-earlier-retry' : 'chat-load-earlier'}
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            void extras?.loadEarlier?.().catch(() => undefined);
-          }}
-        >
-          {history.error ? 'Retry' : 'Earlier messages'}
+        <Button data-testid="chat-load-earlier" variant="ghost" onClick={load}>
+          Earlier messages
         </Button>
       ) : (
-        <span>Beginning of conversation</span>
+        !forkFolded && <span>Beginning of conversation</span>
       )}
-      {history?.error && <span role="alert">{history.error}</span>}
     </div>
   );
 }
@@ -79,6 +86,7 @@ function OwnedBoundary({
   load: ((target?: string) => Promise<boolean>) | undefined;
 }) {
   const scroll = useTranscriptScroll();
+  const forkFolded = useForkFolded();
   const tail = scroll?.tailPending;
   const rowsPending = useSyncExternalStore(
     tail?.subscribe ?? NO_SUBSCRIBE,
@@ -98,31 +106,32 @@ function OwnedBoundary({
       ref={box}
       tabIndex={-1}
       data-testid="chat-history-boundary"
+      aria-busy={loading}
       data-state={state}
       className="flex h-12 items-center justify-center gap-2 text-xs text-muted-foreground outline-none focus-visible:focus-line"
-      aria-live="polite"
+      aria-live={state === 'error' ? undefined : 'polite'}
     >
       {state === 'loading' && (
-        <>
-          <Spinner data-testid="chat-history-spinner" aria-hidden role="presentation" className="size-3.5" />
-          <span>Loading earlier messages</span>
-        </>
+        <div data-testid="chat-history-spinner">
+          <StateRow state="loading" message={LOADING_EARLIER} onRetry={null} />
+        </div>
       )}
       {state === 'error' && (
-        <>
-          <span className="truncate">{error}</span>
-          <Button data-testid="chat-load-earlier-retry" variant="ghost" size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </>
+        <StateRow
+          state="failed"
+          message="Couldn’t load the earlier messages"
+          reason={error ?? ''}
+          onRetry={retry}
+          testId="chat-load-earlier-retry"
+        />
       )}
       {state === 'more' && (
-        <Button data-testid="chat-load-earlier" variant="ghost" size="sm" onClick={retry}>
+        <Button data-testid="chat-load-earlier" variant="ghost" onClick={retry}>
           <ArrowUpIcon />
           Earlier messages
         </Button>
       )}
-      {state === 'start' && <span>Beginning of conversation</span>}
+      {state === 'start' && !forkFolded && <ConversationStart />}
     </div>
   );
 }

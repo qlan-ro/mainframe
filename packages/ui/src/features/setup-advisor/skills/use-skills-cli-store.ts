@@ -15,6 +15,7 @@ import { create } from 'zustand';
 import type { SkillsCliEntry, SkillsCliProbe, SkillsCliScope } from '@qlan-ro/mainframe-types';
 import { getSkillsCliManifest, probeSkillsSource, installSkills, uninstallSkills } from '@/lib/api/skills-cli';
 import { bumpSkillsRevalidation } from '@/features/skills/use-skills-revalidation';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 
 let _loadSeq = 0;
@@ -58,7 +59,13 @@ interface SkillsCliState {
     scope: SkillsCliScope,
     adapterId?: string,
   ) => Promise<boolean>;
-  uninstall: (projectId: string, skills: string[], scope: SkillsCliScope, adapterId?: string) => Promise<boolean>;
+  uninstall: (
+    projectId: string,
+    skills: string[],
+    scope: SkillsCliScope,
+    adapterId?: string,
+    inline?: boolean,
+  ) => Promise<boolean>;
   reset: () => void;
 }
 
@@ -102,7 +109,7 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
       set({
         status: 'error',
         loaded: true,
-        error: err instanceof Error ? err.message : 'Could not read the skills manifest',
+        error: err instanceof Error ? err.message : 'Couldn’t read the skills manifest',
       });
     }
   },
@@ -133,14 +140,15 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
     } catch (err) {
       const failure = toFailure(err);
       set({ failure });
-      mfToast.error('Install failed', { description: failure.message });
+      mfToast.error('Couldn’t install the skill', { description: failure.message });
     }
     set({ installing: false, ...(ok ? { probe: null, probeError: null } : {}) });
     await get().loadManifest(projectId, adapterId);
     return ok;
   },
 
-  uninstall: async (projectId, skills, scope, adapterId) => {
+  uninstall: async (projectId, skills, scope, adapterId, inline) => {
+    const here = sameWorkerCheck();
     set({ uninstallingKey: skillKey(scope, skills[0] ?? ''), failure: null });
     let ok = false;
     try {
@@ -150,11 +158,13 @@ export const useSkillsCliStore = create<SkillsCliState>((set, get) => ({
       ok = true;
     } catch (err) {
       const failure = toFailure(err);
+      if (inline) throw new Error(failure.message);
       set({ failure });
-      mfToast.error('Uninstall failed', { description: failure.message });
+      mfToast.error('Couldn’t remove the skill', { description: failure.message });
+    } finally {
+      set({ uninstallingKey: null });
+      if (here()) await get().loadManifest(projectId, adapterId);
     }
-    set({ uninstallingKey: null });
-    await get().loadManifest(projectId, adapterId);
     return ok;
   },
 

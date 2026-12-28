@@ -211,6 +211,12 @@ async function step(entry: Entry, side: LoadSide, request: RequestPage, preserve
   return apply(entry, landed);
 }
 
+/** Lets go of a request that doesn't answer, so the page can be asked for again. */
+export function abandonSubagentPage(key: string) {
+  const entry = current(key);
+  if (entry?.loading) save(key, { ...entry, loading: false, error: true });
+}
+
 /**
  * Loads the newest page on open (or again after an error), or one page above or below the held
  * window. At most `SUBAGENT_PAGES_KEPT` pages are held: the page furthest from the one that

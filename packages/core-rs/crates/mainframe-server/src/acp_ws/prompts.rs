@@ -5,8 +5,7 @@
 //! every such prompt the session holds, from every connection, and stop its
 //! work. A withdrawn prompt nobody waits on any more (its sender's socket
 //! closed) is parked in the queue instead, for the user, and a retry of its
-//! key takes it back. Attempts that share an idempotency key share one
-//! submission, from any connection.
+//! key, from any connection, takes it back: one key makes one submission.
 
 use std::sync::{Arc, Mutex};
 
@@ -287,6 +286,10 @@ mod stop_tests;
 #[cfg(test)]
 #[path = "prompts_tests_codex_stop.rs"]
 mod codex_stop_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_tasks.rs"]
+mod task_tests;
 
 #[cfg(test)]
 #[path = "prompts_tests_steer.rs"]

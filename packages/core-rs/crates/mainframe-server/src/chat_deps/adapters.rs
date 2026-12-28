@@ -3,15 +3,17 @@ use mainframe_types::private_fork::{IMPORTED_HISTORY_ADAPTER_ID, IMPORTED_HISTOR
 
 impl AdapterPort for DaemonChatDeps {
     fn get_tool_categories(&self, chat_id: &str) -> Option<ToolCategories> {
-        let chat = match self.chats_get(chat_id) {
-            Ok(chat) => chat?,
+        let id = chat_id.to_string();
+        let adapters = match self
+            .db
+            .call_blocking(move |db| db.segments.adapters_used(&id))
+        {
+            Ok(adapters) => adapters,
             Err(error) => {
-                self.emit_storage_error(chat_id, error);
+                self.emit_storage_error(chat_id, SeamError::new(error));
                 return None;
             }
         };
-        let layout = mainframe_chat::segments::SegmentStore::layout(self, chat_id);
-        let adapters = segment_adapters(&chat.adapter_id, layout.as_ref());
         union_categories(adapters.iter().filter_map(|adapter_id| {
             self.adapters
                 .get(adapter_id)

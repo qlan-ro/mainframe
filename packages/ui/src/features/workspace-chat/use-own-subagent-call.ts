@@ -47,7 +47,7 @@ function useRefetchVersion(
   state: ChatThreadState,
   taskKey: string | null,
   active: boolean,
-): number {
+): [number, () => void] {
   const [version, bump] = useReducer((n: number) => n + 1, 0);
   const running = sessionRuns(state);
   const generation = controller.historyGeneration;
@@ -64,7 +64,7 @@ function useRefetchVersion(
     const shown = !before.active && active;
     if (turnEnded || compacted || reloaded || taskMoved || shown) bump();
   }, [running, compactionCount, generation, taskKey, active]);
-  return version;
+  return [version, bump];
 }
 
 export function useOwnSubagentCall(options: {
@@ -76,7 +76,7 @@ export function useOwnSubagentCall(options: {
   /** The daemon's tasks for this call as one comparable string; null until the daemon has listed any. */
   taskKey: string | null;
   active: boolean;
-}): OwnCall {
+}): { own: OwnCall; retry: () => void } {
   const { controller, state, toolCallId, enabled, taskKey, active } = options;
   const [held, setHeld] = useState<OwnCall>(PENDING);
   // Entering or leaving the window drops the copy: one kept past that is older than the live one.
@@ -85,7 +85,7 @@ export function useOwnSubagentCall(options: {
     setWasEnabled(enabled);
     setHeld(PENDING);
   }
-  const version = useRefetchVersion(controller, state, taskKey, active);
+  const [version, refetch] = useRefetchVersion(controller, state, taskKey, active);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -110,7 +110,7 @@ export function useOwnSubagentCall(options: {
         setHeld((current) =>
           current.kind === 'call'
             ? current
-            : { kind: 'error', message: cause instanceof Error ? cause.message : 'Could not load the sub-agent' },
+            : { kind: 'error', message: cause instanceof Error ? cause.message : 'The worker didn’t answer' },
         );
       },
     );
@@ -119,5 +119,9 @@ export function useOwnSubagentCall(options: {
     };
   }, [controller, toolCallId, enabled, version]);
 
-  return enabled ? held : PENDING;
+  const retry = () => {
+    setHeld((current) => (current.kind === 'call' ? current : PENDING));
+    refetch();
+  };
+  return { own: enabled ? held : PENDING, retry };
 }

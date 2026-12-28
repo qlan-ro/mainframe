@@ -6,21 +6,29 @@ import type { AutomationEventName, AutomationTrigger, SchedulePattern } from '..
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function summarizeSchedule(schedule: SchedulePattern): string {
+/** How the reader's app writes a saved `HH:MM` and `YYYY-MM-DD`. */
+export interface TriggerClock {
+  time: (at: string) => string;
+  date: (day: string) => string;
+}
+
+const AS_SAVED: TriggerClock = { time: (at) => at, date: (day) => day };
+
+function summarizeSchedule(schedule: SchedulePattern, { time, date }: TriggerClock): string {
   switch (schedule.type) {
     case 'daily':
-      return `Every day at ${schedule.at}`;
+      return `Every day at ${time(schedule.at)}`;
     case 'weekdays':
-      return `Weekdays at ${schedule.at}`;
+      return `Weekdays at ${time(schedule.at)}`;
     case 'weekly': {
       const days = schedule.days.map((d) => WEEKDAY_NAMES[d] ?? String(d)).join(', ');
-      return `Every ${days} at ${schedule.at}`;
+      return `Every ${days} at ${time(schedule.at)}`;
     }
     case 'every_n_hours':
       return `Every ${schedule.n} hour${schedule.n === 1 ? '' : 's'}`;
     case 'once': {
-      const [date, time] = schedule.at.split('T');
-      return `Once on ${date} at ${time}`;
+      const [day = '', at = ''] = schedule.at.split('T');
+      return `Once on ${date(day)} at ${time(at)}`;
     }
   }
 }
@@ -31,10 +39,10 @@ const EVENT_SUMMARY: Record<AutomationEventName, string> = {
   'automation.failed': 'When another automation fails',
 };
 
-export function summarizeTrigger(trigger: AutomationTrigger): string {
+export function summarizeTrigger(trigger: AutomationTrigger, clock = AS_SAVED): string {
   switch (trigger.kind) {
     case 'schedule':
-      return summarizeSchedule(trigger.schedule);
+      return summarizeSchedule(trigger.schedule, clock);
     case 'event':
       return EVENT_SUMMARY[trigger.event];
     case 'webhook':

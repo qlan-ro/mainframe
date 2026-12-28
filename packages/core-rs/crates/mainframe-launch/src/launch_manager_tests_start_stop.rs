@@ -138,9 +138,10 @@ async fn running_waits_for_the_port_and_survives_a_caller_that_stops_waiting() {
         port_timings(Duration::from_millis(400)),
     );
     let config = cfg("server", "sleep 100", Some(closed_port()));
-    let dropped = tokio::time::timeout(Duration::from_millis(100), manager.start(&config)).await;
-    assert!(dropped.is_err(), "start should still be awaiting the port");
-    assert_eq!(manager.get_status("server"), LaunchProcessStatus::Starting);
+    tokio::select! {
+        ended = manager.start(&config) => panic!("start should still be awaiting the port: {ended:?}"),
+        () = wait_until(|| manager.get_status("server") == LaunchProcessStatus::Starting) => {}
+    }
 
     wait_until(|| manager.get_status("server") == LaunchProcessStatus::Running).await;
     manager.stop_all().await;
@@ -201,13 +202,21 @@ async fn a_restart_waits_for_the_stopped_server_to_let_go_of_its_port() {
     let port = closed_port();
     let config = cfg("web", "sleep 100", Some(port));
     manager.start(&config).await.unwrap();
-    let still_held = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+    // Another process holds the port: a listener of this one could be inherited by a program another test starts.
+    let holder = web_server(port);
+    let mut holder = std::process::Command::new(holder.runtime_executable)
+        .args(holder.runtime_args)
+        .spawn()
+        .unwrap();
+    let address = u16::try_from(port).unwrap();
+    wait_until(|| std::net::TcpStream::connect(("127.0.0.1", address)).is_ok()).await;
     manager.stop("web").await;
 
     let mut restart = Box::pin(manager.start(&config));
     let early = tokio::time::timeout(Duration::from_millis(200), &mut restart).await;
     assert!(early.is_err(), "the port is still held: {early:?}");
-    drop(still_held);
+    holder.kill().unwrap();
+    holder.wait().unwrap();
     restart.await.unwrap();
 
     assert_eq!(manager.get_status("web"), LaunchProcessStatus::Running);

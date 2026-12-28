@@ -8,9 +8,11 @@ import type { AutomationRunSummary, AutomationSummary } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import type { AutomationsGateway } from '../../data/gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
-import { useAutomationsNav } from '../../data/use-automations-nav';
+import { resetAutomationsNav, useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { AutomationsHeaderSlot } from '../../header-slot';
+import { RunHistory } from '../RunHistory';
+import { runsForAutomation } from '../../data/library-cache';
 import { AutomationDetails } from '../AutomationDetails';
 
 vi.mock('@/features/sessions/use-projects', () => ({
@@ -55,11 +57,22 @@ function seed(automation: AutomationSummary, runs: AutomationRunSummary[] = []) 
 function open(gateway: Partial<AutomationsGateway> = {}) {
   useAutomationsStore.setState({ gateway: createFakeGateway(gateway) });
   function View() {
+    const libraries = useAutomationsStore((s) => s.libraries);
+    const library = libraries.all;
+    const selected = useAutomationsNav((s) => s.selectedRunId);
     const [slot, setSlot] = useState<HTMLElement | null>(null);
     return (
       <>
         <div data-testid="automations-header-slot" ref={setSlot} />
         <AutomationsHeaderSlot.Provider value={slot}>
+          <RunHistory
+            runs={runsForAutomation(libraries, 'auto-1')}
+            runsUnknown={!!library?.runsUnknown.includes('auto-1')}
+            loadError={library?.error ?? null}
+            onRetry={() => void useAutomationsStore.getState().loadLibrary(null)}
+            selectedRunId={selected}
+            onSelect={nav().selectRun}
+          />
           <AutomationDetails />
         </AutomationsHeaderSlot.Provider>
       </>
@@ -69,7 +82,8 @@ function open(gateway: Partial<AutomationsGateway> = {}) {
 }
 
 beforeEach(() => {
-  useAutomationsNav.setState({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: null });
+  resetAutomationsNav();
+  nav().openDetails('auto-1');
   useAutomationsStore.setState({ catalog: [], scopeProjectId: null });
   seed(AUTOMATION);
   vi.mocked(requestConfirm).mockReset();
@@ -103,10 +117,10 @@ it('offers Retry for an automation the list could not load, and for a run histor
   open({ listAutomations, listRuns });
   expect(screen.getByTestId('automations-details-loading')).toBeInTheDocument();
   await act(() => useAutomationsStore.getState().loadLibrary(null));
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this automation.down');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this automation · down');
 
   await click('details-retry');
-  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Couldn’t load the runs.locked');
+  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Couldn’t load the runs · locked');
   expect(screen.queryByTestId('automations-runs-empty')).not.toBeInTheDocument();
 
   await click('runs-retry');
@@ -125,15 +139,16 @@ it('Edit opens the editor on top of details, keeping the automation and run to c
   });
 });
 
-it('"Run now" starts a run of this automation and selects it in the column', async () => {
+it('"Run now" starts a run of this automation and selects it in recent runs', async () => {
   open({ startRun: async (id) => run('run-new', Date.now(), id) });
   await click('details-run');
   expect(await screen.findByTestId('automations-runs-row-run-new')).toHaveAttribute('aria-pressed', 'true');
 });
 
 // The answer to "Run now" is a snapshot from before the run's first step.
-it('a run that already stopped to ask stays "Waiting" when the answer to "Run now" lands after its update', async () => {
+it('a run that already stopped to ask stays "Question" when the answer to "Run now" lands after its update', async () => {
   const waiting = { ...run('run-new', Date.now()), status: 'waiting' as const, finishedAt: null };
+  useAutomationsStore.setState({ interactions: [{ id: 'i1', runId: 'run-new', status: 'pending' } as never] });
   open({
     startRun: async () => {
       useAutomationsStore.getState().patchRun(waiting);
@@ -143,7 +158,7 @@ it('a run that already stopped to ask stays "Waiting" when the answer to "Run no
   await click('details-run');
   const row = await screen.findByTestId('automations-runs-row-run-new');
   await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
-  expect(row).toHaveTextContent('Waiting');
+  expect(row).toHaveTextContent('Question');
 });
 
 it('the switch disables an enabled automation', async () => {
@@ -157,7 +172,9 @@ it('Delete asks first: cancelling keeps the automation open, confirming deletes 
   const deleteAutomation = vi.fn(async () => {});
   open({ deleteAutomation });
 
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  vi.mocked(requestConfirm)
+    .mockResolvedValueOnce(false)
+    .mockImplementationOnce(async ({ action }) => action!().then(() => true));
   await click('details-delete');
   expect(requestConfirm).toHaveBeenCalledOnce();
   expect(deleteAutomation).not.toHaveBeenCalled();
@@ -169,7 +186,7 @@ it('Delete asks first: cancelling keeps the automation open, confirming deletes 
   expect(screen.queryByTestId(/^automations-details/)).not.toBeInTheDocument();
 });
 
-it('opens the latest run expanded, an older run collapsed, and stays on Overview when a new run arrives', async () => {
+it('opens finished steps folded on recent and older runs, and stays on Overview when a new run arrives', async () => {
   const runs = [run('r-old', 500), run('r-new', 1500)];
   useAutomationsStore.setState({
     libraries: {
@@ -184,7 +201,10 @@ it('opens the latest run expanded, an older run collapsed, and stays on Overview
   });
   expect(runRows()).toEqual(['r-new', 'r-old']);
   expect(screen.getByTestId('automations-runs-row-r-new')).toHaveAttribute('aria-pressed', 'true');
-  expect(await screen.findByTestId('automations-run-step-s1-output')).toBeInTheDocument();
+  const summary = await screen.findByTestId('automations-run-step-s1-toggle');
+  expect(summary).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(summary);
+  expect(screen.getByTestId('automations-run-step-s1-output')).toHaveTextContent('hi');
 
   await click('runs-row-r-old');
   expect(await screen.findByTestId('automations-run-step-s1')).toBeInTheDocument();
@@ -199,10 +219,18 @@ it('opens the latest run expanded, an older run collapsed, and stays on Overview
 it('shows a webhook that was just saved on the overview, not the latest run', async () => {
   const hook = { id: 'w1', kind: 'webhook' as const, hookId: 'hook-1' };
   seed({ ...AUTOMATION, definition: { triggers: [hook], steps: [] } }, [run('r1', 500)]);
-  useAutomationsNav.setState({ webhooksToConnect: ['w1'] });
+  nav().closeEditorToConnect('auto-1', ['w1']);
   open({ registerWebhook: async () => ({ hookId: 'hook-1', url: 'http://127.0.0.1/hook-1', lastDeliveryAt: null }) });
   expect(await screen.findByTestId('automations-webhook-w1-url')).toHaveTextContent('http://127.0.0.1/hook-1');
   expect(nav().selectedRunId).toBeNull();
+});
+
+it('shows the latest run while a webhook of another automation still has to connect', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
+  nav().closeEditorToConnect('auto-2', ['w1']);
+  nav().openDetails('auto-1');
+  open();
+  await waitFor(() => expect(screen.getByTestId('automations-runs-row-r1')).toHaveAttribute('aria-pressed', 'true'));
 });
 
 describe('run status in words', () => {
@@ -221,24 +249,18 @@ describe('run status in words', () => {
       'a failed run',
       NOW - 3 * MINUTE,
       { status: 'failed', finishedAt: NOW - 3 * MINUTE + 22_000 },
-      '3m agoFailed · 22s',
-      '· failed 2m ago',
+      '3m agoFailed',
+      'failed 2m ago',
     ],
     [
       'a run still going',
       NOW - 3 * MINUTE,
       { status: 'running', finishedAt: null },
-      '3m agoRunning',
-      '· running, started 3m ago',
+      '3m ago',
+      'running, started 3m ago',
     ],
-    [
-      "yesterday's run",
-      YESTERDAY,
-      {},
-      `yesterday, ${clock(YESTERDAY)}Done · 5s`,
-      `· done yesterday, ${clock(YESTERDAY)}`,
-    ],
-    ['an old run', LAST_MONTH, {}, `Jul 3, ${clock(LAST_MONTH)}Done · 5s`, `· done Jul 3, ${clock(LAST_MONTH)}`],
+    ["yesterday's run", YESTERDAY, {}, `yesterday ${clock(YESTERDAY)}Done`, `done yesterday ${clock(YESTERDAY)}`],
+    ['an old run', LAST_MONTH, {}, `Jul 3 ${clock(LAST_MONTH)}Done`, `done Jul 3 ${clock(LAST_MONTH)}`],
   ])('%s', (_name, startedAt, ending, row, header) => {
     seed(AUTOMATION, [{ ...run('r1', startedAt), ...ending }]);
     open();

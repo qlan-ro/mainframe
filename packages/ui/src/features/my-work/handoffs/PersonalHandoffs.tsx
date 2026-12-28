@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { AssistantHandoff, ConsultDraft, HandoffMode } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import { Segmented } from '@/components/ui/segmented';
 import { BotMentionProvider, ConsultRefused, type BotMention } from '@/features/chat/composer/bot-mentions';
 import { openSessionById } from '@/lib/session-nav';
@@ -66,9 +66,13 @@ export function PersonalHandoffs({ conversation, children }: { conversation: str
       sending={MODES.find((m) => m.value === mode)?.sending}
     >
       {failed && (
-        <Button data-testid="handoff-reload" variant="ghost" onClick={retry}>
-          Couldn’t load project handoffs. Try again
-        </Button>
+        <StateRow
+          state="failed"
+          message="Couldn’t load project handoffs"
+          reason="The worker didn’t answer"
+          onRetry={retry}
+          testId="handoff-reload"
+        />
       )}
       {current && <ConsultReceipt key={current.chatId} consult={current} history={history} select={setSelected} />}
       {children}

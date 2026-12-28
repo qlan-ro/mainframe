@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,7 @@ function useJoin({ api, link: opened = '', close, onJoined }: JoinProjectDialogP
   return { url, edit, preview, busy, error, check, join, decline };
 }
 
-function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' | 'busy' | 'edit'>) {
+function LinkField({ url, busy, error, edit }: ReturnType<typeof useJoin>) {
   return (
     <Label className="grid gap-2">
       Invitation link
@@ -83,6 +84,8 @@ function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' |
         value={url}
         disabled={busy}
         className="font-mono"
+        help="It starts with mainframe://invite"
+        error={error || undefined}
         onChange={(event) => edit(event.target.value)}
         data-testid="cloud-team-join-link"
       />
@@ -91,7 +94,7 @@ function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' |
 }
 
 function JoinActions({ url, preview, busy, decline, close }: ReturnType<typeof useJoin> & { close: () => void }) {
-  const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
+  const action = preview ? 'Join project' : 'Continue';
   return (
     <DialogFooter>
       {preview && (
@@ -109,7 +112,12 @@ function JoinActions({ url, preview, busy, decline, close }: ReturnType<typeof u
       <Button type="button" variant="outline" disabled={busy} onClick={close} data-testid="cloud-team-join-cancel">
         {preview ? 'Not now' : 'Cancel'}
       </Button>
-      <Button type="submit" disabled={busy || !url.trim()} data-testid="cloud-team-join-submit">
+      <Button
+        type="submit"
+        busy={busy}
+        disabledReason={url.trim() ? undefined : 'Paste the invitation link first'}
+        data-testid="cloud-team-join-submit"
+      >
         {action}
       </Button>
     </DialogFooter>
@@ -123,9 +131,10 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.close()}>
       <DialogContent
+        showCloseButton={false}
         data-testid="cloud-team-join-dialog"
         onOpenAutoFocus={(event) => {
-          // The field is busy while an opened link is checked, which would leave focus on Close.
+          // The field is busy while an opened link is checked, which would leave focus on Cancel.
           if (!props.link) return;
           event.preventDefault();
           (event.currentTarget as HTMLElement).focus();
@@ -154,10 +163,10 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
           ) : (
             <LinkField {...joining} />
           )}
-          {error && (
-            <p role="alert" className="text-sm text-fail" data-testid="cloud-team-join-error">
-              {error}
-            </p>
+          {preview && error && (
+            <div data-testid="cloud-team-join-error">
+              <FieldMessage error={error} />
+            </div>
           )}
           <JoinActions {...joining} close={props.close} />
         </form>

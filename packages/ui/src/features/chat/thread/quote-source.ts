@@ -16,8 +16,16 @@ function when(date: Date, now: Date): string {
 type QuotedMessage = Pick<TranscriptMessage, 'role'> & { createdAt?: Date };
 
 export function quoteSource({ role, createdAt }: QuotedMessage, now: Date = new Date()): string {
-  const from = role === 'user' ? 'From your message' : 'From the reply';
-  return createdAt ? `${from}${when(createdAt, now)}` : from;
+  return sourceAt(role === 'user' ? 'From your message' : 'From the reply', createdAt, now);
+}
+
+/** "From the side chat at 11:42 AM". */
+export const sourceAt = (from: string, at: Date | undefined, now: Date = new Date()): string =>
+  at ? `${from}${when(at, now)}` : from;
+
+/** For text picked in a launch or a terminal, which carries no time of its own. */
+export function outputSource(name: string, now: Date = new Date()): string {
+  return `From the output of ${name}${when(now, now)}`;
 }
 
 /** The message a selection starts in. */

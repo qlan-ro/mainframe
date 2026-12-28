@@ -1,113 +1,56 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
 import { saveWorkerChange, workerChangeError, type WorkerChange, type WorkerView } from './worker-state';
 
 interface WorkerChangeDialogProps {
   api: CloudWorkersApi;
   change: WorkerChange;
+  anchor?: HTMLElement;
   onClose: () => void;
   onSaved: (worker: CloudWorker) => void;
   onInvalidated: (view: WorkerView) => void;
 }
 
-function useWorkerConfirmation({ api, change, onSaved, onInvalidated }: WorkerChangeDialogProps) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
+  const { api, change, anchor, onClose, onSaved, onInvalidated } = props;
+  const uncertain = useRef(false);
+  const copy = changeCopy(change);
 
-  async function confirm() {
-    setBusy(true);
-    setError(false);
+  async function save() {
     try {
       onSaved(await saveWorkerChange(api, change));
     } catch (err) {
       const invalid = workerChangeError(err);
-      if (invalid) {
-        onInvalidated(invalid);
-      } else {
-        setError(true);
-        setBusy(false);
-      }
+      if (invalid) return onInvalidated(invalid);
+      uncertain.current = true;
+      throw new Error('Couldn’t confirm the change. Try again to check or complete it.');
     }
   }
 
-  return { busy, error, confirm };
-}
-
-export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
-  const { change, onClose, onInvalidated } = props;
-  const { busy, error, confirm } = useWorkerConfirmation(props);
-  const copy = changeCopy(change);
-
-  function close(open: boolean) {
-    if (open || busy) return;
-    if (error) {
-      onInvalidated({ kind: 'error', message: 'It isn’t clear whether the change was saved. Retry to check.' });
+  function cancel() {
+    if (uncertain.current) {
+      onInvalidated({ kind: 'error', message: 'it isn’t clear whether the change was saved' });
     } else {
       onClose();
     }
   }
 
   return (
-    <AlertDialog open onOpenChange={close}>
-      <AlertDialogContent className="wrap-anywhere" data-testid="project-workers-confirmation">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{copy.title}</AlertDialogTitle>
-          <AlertDialogDescription>{copy.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-fail">
-            Couldn’t confirm the change. Retry to check or complete it.
-          </p>
-        )}
-        <ConfirmationButtons
-          busy={busy}
-          destructive={change.kind !== 'grant'}
-          label={error ? 'Retry' : copy.label}
-          confirm={confirm}
-        />
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function ConfirmationButtons({
-  busy,
-  destructive,
-  label,
-  confirm,
-}: {
-  busy: boolean;
-  destructive: boolean;
-  label: string;
-  confirm: () => Promise<void>;
-}) {
-  return (
-    <AlertDialogFooter>
-      <AlertDialogCancel disabled={busy} data-testid="project-workers-cancel">
-        Cancel
-      </AlertDialogCancel>
-      <AlertDialogAction
-        variant={destructive ? 'destructive' : 'default'}
-        disabled={busy}
-        data-testid="project-workers-confirm"
-        onClick={(event) => {
-          event.preventDefault();
-          void confirm();
-        }}
-      >
-        {busy ? 'Saving…' : label}
-      </AlertDialogAction>
-    </AlertDialogFooter>
+    <ConfirmDialog
+      open
+      anchor={anchor}
+      title={copy.title}
+      name={copy.name}
+      body={copy.description}
+      action={save}
+      destructive={change.kind !== 'grant'}
+      confirmLabel={copy.label}
+      pendingLabel="Saving…"
+      testid="project-workers"
+      onConfirm={() => undefined}
+      onCancel={cancel}
+    />
   );
 }
 
@@ -115,7 +58,8 @@ function changeCopy(change: WorkerChange) {
   const worker = change.worker.name;
   if (change.kind === 'retire') {
     return {
-      title: `Remove ${worker} from this project?`,
+      title: 'Remove worker from this project?',
+      name: worker,
       description:
         'Everyone loses access to this worker, including its sessions, drafts, files and shared links. Running work may finish. Published project material stays available.',
       label: 'Remove worker',
@@ -124,14 +68,16 @@ function changeCopy(change: WorkerChange) {
   const member = change.member.name;
   if (change.kind === 'revoke') {
     return {
-      title: `Remove ${member}’s access to ${worker}?`,
-      description: `${member} loses access to this worker immediately. Shared links they created on it close, and they lose access through links others shared with them. Running work may finish. Project membership and published material stay available.`,
+      title: 'Remove access to this worker?',
+      name: member,
+      description: `${member} loses access to ${worker} immediately. Shared links they created on it close, and they lose access through links others shared with them. Running work may finish. Project membership and published material stay available.`,
       label: 'Remove access',
     };
   }
   return {
-    title: `Allow ${member} to use ${worker}?`,
-    description: `${member} gets a private workspace on this worker. Whoever runs the server has to start it there before ${member} can use it. Shared links closed earlier stay closed.`,
+    title: 'Allow use of this worker?',
+    name: member,
+    description: `${member} gets a private workspace on ${worker}. Whoever runs the server has to start it there before ${member} can use it. Shared links closed earlier stay closed.`,
     label: 'Allow',
   };
 }

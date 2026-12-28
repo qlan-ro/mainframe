@@ -26,7 +26,7 @@
  *   search-palette-input                    — text field
  *   search-palette-mode-chip                — mode chip, only rendered for `>`/`@`/`#`
  *   search-palette-empty / -loading         — CommandEmpty, keyed by load state
- *   search-palette-footer                   — ↑↓/⏎/esc hint row
+ *   search-palette-footer                   — mode buttons
  *   search-palette-file-row-<path>          — default-mode file result
  *   search-palette-session-row-<remoteId>   — default-mode session result
  *   search-palette-command-row-<id>         — `>` command result (ids:
@@ -184,14 +184,14 @@ test.describe('§spotlight', () => {
   // animating its width to 0 with `overflow-hidden` and keeps the full-width content
   // mounted inside the clip, so `sidebar-action-new-thread` still has a bounding box
   // and Playwright would never call it hidden.
-  test('`>` command mode runs a command (Toggle sidebar)', async () => {
+  test('`>` command mode runs a command (Show or hide the sidebar)', async () => {
     const { page } = app;
     await openPalette(page);
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Commands');
 
     const commandRow = page.getByTestId('search-palette-command-row-sidebar');
-    await expect(commandRow).toContainText('Toggle sidebar');
+    await expect(commandRow).toContainText('Show or hide the sidebar');
     await commandRow.click();
 
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
@@ -228,7 +228,7 @@ test.describe('§spotlight', () => {
     const { page } = app;
     await openPalette(page);
     await page.getByTestId('search-palette-input').fill('#notes');
-    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Changes');
+    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Files');
 
     const row = page.getByTestId(`search-palette-change-row-${DIRTY_FILE}`);
     await expect(row).toBeVisible({ timeout: 10_000 });

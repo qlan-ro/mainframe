@@ -8,10 +8,11 @@ interface Options {
   /** What is lost, in one sentence. */
   body: string;
   onClose: () => void;
+  onDiscard?: () => void;
 }
 
 /** Closes an unchanged form at once and asks before a changed one is lost. */
-export function useDiscardGuard({ changed, saving, body, onClose }: Options) {
+export function useDiscardGuard({ changed, saving, body, onClose, onDiscard }: Options) {
   function leave(next: () => void = onClose): void {
     if (saving) return;
     if (!changed) {
@@ -19,7 +20,9 @@ export function useDiscardGuard({ changed, saving, body, onClose }: Options) {
       return;
     }
     void requestDiscard({ body, testid: 'discard-confirm' }).then((discard) => {
-      if (discard) next();
+      if (!discard) return;
+      onDiscard?.();
+      next();
     });
   }
 

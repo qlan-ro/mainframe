@@ -1,4 +1,5 @@
 /** The one submit path: what makes a draft sendable, the body it becomes, and what is left of it after. */
+import { outboxMetadata, useOutbox } from '@/features/chat/outbox/outbox';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
@@ -18,16 +19,12 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: THREAD_ID }, composer }),
 }));
 
+import { setDraftConfig, clearDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useComposerSegments } from '../segment-store';
 import type { Composition } from '../segment-model';
-import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
+import { useHasDraft, useSendBlock, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
-import {
-  draftItemsOf,
-  restoreSentCapture,
-  useDraftContent,
-  type NewDraftItem,
-} from '../../draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent, type NewDraftItem } from '../../draft-content/draft-content-store';
 
 const CAPTURE: NewDraftItem = {
   kind: 'capture',
@@ -89,6 +86,7 @@ it('sends the draft whole, as it was before the reset, and leaves nothing of it'
     ],
     attachments: [{ ...FILE, status: { type: 'complete' } }],
     runConfig: RUN_CONFIG,
+    metadata: outboxMetadata(useOutbox.getState().records.slice(-1)[0]!.id),
   });
   expect(reset).toHaveBeenCalledOnce();
   expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
@@ -139,7 +137,10 @@ it.each<[string, () => void, string | null, boolean]>([
   ['a failed upload alone', () => (composer.attachments = [upload('incomplete')]), null, true],
 ])('a draft with %s: Send, submit() and the Stop slot agree', (_name, arrange, body, present) => {
   arrange();
-  expect(renderHook(() => [useCanSubmit(), useHasDraft()]).result.current).toEqual([body !== null, present]);
+  expect(renderHook(() => [useSendBlock() === undefined, useHasDraft()]).result.current).toEqual([
+    body !== null,
+    present,
+  ]);
   submit();
   expect(append.mock.calls.map(([message]) => message.content[0].text)).toEqual(body === null ? [] : [body]);
   expect(reset).toHaveBeenCalledTimes(body === null ? 0 : 1);
@@ -211,7 +212,7 @@ describe('the body', () => {
   });
 });
 
-it('sends captures ahead of the files, and gives them back when the send fails', () => {
+it('sends captures ahead of the files, and keeps the draft whole until they are in', () => {
   addItem(CAPTURE);
   const [capture] = draftItemsOf(THREAD_ID);
   composer.text = 'Fix it';
@@ -221,8 +222,17 @@ it('sends captures ahead of the files, and gives them back when the send fails',
   expect(sent().content[0]!.text).toContain('> - `element1` — selector `.btn` — "wide"\n\nFix it');
   expect(draftItemsOf(THREAD_ID)).toEqual([]);
 
-  expect(restoreSentCapture(capture!.id)).toBe(true);
-  expect(draftItemsOf(THREAD_ID)).toEqual([capture]);
+  expect(useOutbox.getState().records.slice(-1)[0]?.draft).toMatchObject({ text: 'Fix it', items: [capture] });
+});
+
+it.each<[string, string, unknown[], string | undefined]>([
+  ['an empty box', '', [], 'Write a message first'],
+  ['a file still being read, even beside text', 'typed', [upload('running')], 'Wait until the file is read'],
+  ['a file that failed', 'typed', [upload('incomplete')], 'Remove the file that couldn’t be read'],
+  ['a draft that can go', 'typed', [], undefined],
+])('names what is missing for %s', (_name, text, attachments, reason) => {
+  Object.assign(composer, { text, attachments });
+  expect(renderHook(() => useSendBlock()).result.current).toBe(reason);
 });
 
 it('never sends a project knowledge command with a private file or drops the draft', () => {
@@ -232,4 +242,26 @@ it('never sends a project knowledge command with a private file or drops the dra
   expect(append).not.toHaveBeenCalled();
   expect(composer.text).toBe('Save to project knowledge: Use navy.');
   expect(composer.attachments).toEqual([FILE]);
+});
+
+it('sends an attached task with the typed draft once and retains its full description', () => {
+  const prompt = 'Work on task #3: Clock\nHandle daylight saving time.';
+  setDraftConfig(THREAD_ID, {
+    projectId: 'project',
+    adapterId: 'claude',
+    taskKey: 'todo:t3',
+    task: { title: 'Clock', prompt },
+  });
+  try {
+    expect(renderHook(() => useSendBlock()).result.current).toBeUndefined();
+    composer.text = 'Keep the existing tests';
+    submit();
+    submit();
+    expect(append).toHaveBeenCalledOnce();
+    expect(sent().content[0]?.text).toBe(
+      'Keep the existing tests\n\nWork on task #3: Clock\nHandle daylight saving time.',
+    );
+  } finally {
+    act(() => clearDraftConfig(THREAD_ID));
+  }
 });

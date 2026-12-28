@@ -26,7 +26,6 @@
 import { File } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Hint } from '@/components/ui/hint';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { ViewerShell } from './ViewerShell';
 import { useNativeFileAction } from './viewer-file-path';
@@ -68,18 +67,14 @@ export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
           </div>
 
           <div className="flex gap-2">
-            <Hint label={openFile.disabledReason ?? undefined}>
-              <Button
-                data-testid="viewer-unsupported-open"
-                size="sm"
-                onClick={() => void openFile.run()}
-                disabled={openFile.disabledReason !== null}
-                aria-disabled={openFile.disabledReason !== null}
-              >
-                Open externally
-              </Button>
-            </Hint>
-            <Button data-testid="viewer-unsupported-reveal" variant="outline" size="sm" onClick={handleReveal}>
+            <Button
+              data-testid="viewer-unsupported-open"
+              onClick={() => void openFile.run()}
+              disabledReason={openFile.disabledReason ?? undefined}
+            >
+              Open externally
+            </Button>
+            <Button data-testid="viewer-unsupported-reveal" variant="outline" onClick={handleReveal}>
               Reveal in tree
             </Button>
           </div>

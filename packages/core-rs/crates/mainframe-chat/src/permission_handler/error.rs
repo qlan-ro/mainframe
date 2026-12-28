@@ -14,6 +14,9 @@ pub enum PermissionError {
     /// and open again if it fails.
     #[error("Chat {0} is stopping; answer again if the request stays open")]
     Stopping(String),
+    /// Another client's answer is on its way and may still fail.
+    #[error("Another answer to this request is already being sent")]
+    AlreadyAnswering,
     /// Clearing the context ends the session that runs this work.
     #[error(
         "{0} is still running background agents or commands, and clearing the context would end them. \

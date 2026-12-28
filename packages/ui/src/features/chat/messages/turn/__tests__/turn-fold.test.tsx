@@ -144,6 +144,7 @@ it('holds no row of a turn that ran on screen once it folds, only the ones left 
   expect(agents()).toEqual([]);
 
   fireEvent.click(record());
+  fireEvent.click(screen.getByTestId('chat-agent-batch-one-toggle'));
   expect(agents()).toEqual(['chat-row-one', 'chat-row-two']);
   fireEvent.click(screen.getByTestId('chat-row-two-toggle'));
   const body = screen.getByTestId('chat-row-two-body');

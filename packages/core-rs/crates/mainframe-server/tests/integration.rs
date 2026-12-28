@@ -141,6 +141,8 @@ mod launch_port_in_use;
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
+#[path = "removed_project_launch.rs"]
+mod removed_project_launch;
 mod routes_artifact_drafts;
 mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]
@@ -171,6 +173,8 @@ mod routes_git_chat;
 mod routes_git_checkout;
 #[path = "routes_git_commit.rs"]
 mod routes_git_commit;
+#[path = "routes_git_diff.rs"]
+mod routes_git_diff;
 #[path = "routes_git_diff_submodule.rs"]
 mod routes_git_diff_submodule;
 #[path = "routes_git_folders.rs"]

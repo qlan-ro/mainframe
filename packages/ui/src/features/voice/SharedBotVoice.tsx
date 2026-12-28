@@ -42,8 +42,14 @@ export function SharedBotVoicePanel({ voice: { subject } }: { voice: SharedBotVo
 
 /** Beside Send. */
 export function SharedBotVoiceButton({ voice: { subject, off } }: { voice: SharedBotVoice }) {
-  if (useVoiceIsHere(subject.key)) return null;
+  const here = useVoiceIsHere(subject.key);
   return (
-    <VoiceButton name={subject.name} testId="shared-bot-voice" off={off} start={() => void askForVoice(subject)} />
+    <VoiceButton
+      dictate
+      name={subject.name}
+      testId="shared-bot-voice"
+      off={here ? 'Voice is already on' : off}
+      start={() => void askForVoice(subject)}
+    />
   );
 }

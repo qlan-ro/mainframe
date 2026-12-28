@@ -11,7 +11,7 @@ import { usePlacement } from '../placement/placement-store';
 const { projectBots, openSessionById, openSessionOn, aui, switchTo, workerApi } = vi.hoisted(() => ({
   projectBots: { list: vi.fn(), open: vi.fn(), create: vi.fn() },
   openSessionById: vi.fn(() => true),
-  openSessionOn: vi.fn(),
+  openSessionOn: vi.fn(async () => true),
   aui: { remoteId: undefined as string | undefined },
   switchTo: vi.fn(),
   workerApi: vi.fn(),
@@ -67,7 +67,10 @@ it('opens the personal assistant, and the same one again', async () => {
     [MY_WORK, 'assistant'],
     [MY_WORK, 'assistant'],
   ]);
-  expect(openSessionById.mock.calls).toEqual([['chat-assistant'], ['chat-assistant']]);
+  expect(openSessionById.mock.calls).toEqual([
+    ['chat-assistant', expect.any(Function)],
+    ['chat-assistant', expect.any(Function)],
+  ]);
 });
 
 it.each([
@@ -86,7 +89,7 @@ it('goes to the person’s own worker from a shared one, asking the shared one f
   const { result } = renderHook(useHome);
   await act(() => result.current.open());
   expect(switchTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'local' }), undefined);
-  expect(openSessionOn).toHaveBeenCalledWith('local', 'chat-assistant');
+  expect(openSessionOn).toHaveBeenCalledWith('local', 'chat-assistant', expect.any(Function));
   expect(projectBots.open).not.toHaveBeenCalled();
   expect(projectBots.list.mock.calls.filter(([port]) => port !== 31415)).toEqual([]);
   expect(workerApi.mock.calls.every(([id]) => id === 'local')).toBe(true);

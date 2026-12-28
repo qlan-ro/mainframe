@@ -25,7 +25,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest';
 import { MarkdownBody } from '@/features/chat/parts/markdown-text';
 import { SmartLink } from '@/features/chat/smart-actions/SmartLink';
-import { FilePickerDialog } from '@/features/files/FilePickerDialog';
+import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
@@ -39,8 +39,8 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   const { rerender } = render(show(false));
   expect(fetchFile).not.toHaveBeenCalled();
   rerender(show());
-  expect(native()).toBeDisabled();
-  expect(screen.getByRole('status')).toBeVisible();
+  expect(native()).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getAllByRole('status')[0]).toBeVisible();
   const frame = await loaded(markup);
   expect(frame.getAttribute('sandbox')).toBe('');
   expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
@@ -65,8 +65,8 @@ it.each([
   open();
   render(show());
   await loaded(markup);
-  expect(native()).toBeDisabled();
-  await waitFor(() => expect(native()).toHaveAttribute('aria-description', expect.stringMatching(/home/i)));
+  expect(native()).toHaveAttribute('aria-disabled', 'true');
+  await waitFor(() => expect(native()).toHaveAccessibleDescription(/home/i));
   fireEvent.click(native());
   expect(openPath).not.toHaveBeenCalled();
 });
@@ -76,7 +76,7 @@ it('shows a native browser launch failure and keeps the preview available', asyn
   open();
   render(show());
   const frame = await loaded(markup);
-  await waitFor(() => expect(native()).toBeEnabled());
+  await waitFor(() => expect(native()).not.toHaveAttribute('aria-disabled'));
   fireEvent.click(native());
   expect(await screen.findByTestId('toast-description')).toHaveTextContent('No default browser');
   expect(frame).toBeVisible();
@@ -87,7 +87,7 @@ it('clears a failed reload, names the file, and retries in the same remote tab',
   open();
   render(show());
   await loaded(markup);
-  expect(native()).toBeDisabled();
+  expect(native()).toHaveAttribute('aria-disabled', 'true');
   const id = pane().active;
   fetchFile.mockReturnValueOnce(Response.json({ success: false, error: 'Access denied' }, { status: 403 }));
   reload();
@@ -126,7 +126,7 @@ it('opens one permanent preview from the tree, picker, reply path and Open file 
   useWorkspaceFilesPanel.getState().setOpen(true);
   render(
     <TooltipProvider>
-      <FilePickerDialog />
+      <SpotlightPalette />
       <MarkdownBody text={'/repo/wt/' + file} />
       {show()}
     </TooltipProvider>,

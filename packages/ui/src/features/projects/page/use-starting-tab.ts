@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { useViewTabs } from '@/store/view-tabs';
 
 interface Contents {
-  /** Tasks and artifacts found so far. */
   found: number;
   loading: boolean;
   failed: boolean;

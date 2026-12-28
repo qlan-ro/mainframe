@@ -15,8 +15,9 @@ type Workers = {
 };
 const NONE = { usable: [], overSsh: [] };
 
-function useWorkers(scope: Scope | undefined): Workers {
+function useWorkers(scope: Scope | undefined): Workers & { retry: () => void } {
   const [workers, setWorkers] = useState<Workers>({ status: 'loading', ...NONE });
+  const [attempt, setAttempt] = useState(0);
   const { account, project } = scope ?? {};
   useEffect(() => {
     if (!account || !project) return;
@@ -35,8 +36,12 @@ function useWorkers(scope: Scope | undefined): Workers {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a poll brings the same project as a new object
-  }, [account, project?.id, project?.membershipId]);
-  return workers;
+  }, [account, project?.id, project?.membershipId, attempt]);
+  const retry = () => {
+    setWorkers({ status: 'loading', ...NONE });
+    setAttempt((n) => n + 1);
+  };
+  return { ...workers, retry };
 }
 
 /** Says why a worker the owner expects isn't offered. */
@@ -51,7 +56,7 @@ export function useSharedCreation(localId: string) {
   const work = useSharedWork(localId);
   // An outage must not turn a bot for everyone into a private one while its form is open.
   const scope = work?.openProject?.role === 'owner' ? { account: work.account, project: work.openProject } : undefined;
-  const { status, usable, overSsh } = useWorkers(scope);
+  const { status, usable, overSsh, retry } = useWorkers(scope);
   const [picked, pick] = useState<string>();
   const attempt = useRef({ body: '', requestId: '' });
   const worker = usable.find((w) => w.id === picked) ?? usable[0];
@@ -70,6 +75,6 @@ export function useSharedCreation(localId: string) {
   }
 
   if (!scope) return;
-  return { scope, status, workers: usable, worker, pick, notOffered: overSshReason(overSsh), create };
+  return { scope, status, retry, workers: usable, worker, pick, notOffered: overSshReason(overSsh), create };
 }
 export type SharedCreation = NonNullable<ReturnType<typeof useSharedCreation>>;

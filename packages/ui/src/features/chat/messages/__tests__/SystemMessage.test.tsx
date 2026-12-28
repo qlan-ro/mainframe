@@ -96,7 +96,9 @@ it.each([
 
 it('keeps the ordinary compaction’s own label', () => {
   show({ isCompacted: true });
-  expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(screen.getByTestId('chat-compaction-pill'));
+  expect(screen.getByRole('separator', { name: 'Context compacted · the agent continues from a summary' })).toBe(
+    screen.getByTestId('chat-compaction-pill'),
+  );
   expect(screen.queryByText('Compacted while idle')).toBeNull();
 });
 
@@ -111,10 +113,10 @@ it('draws both compactions in one style', () => {
 
 it.each<[Partial<ProviderSwitchMarker>, string]>([
   [{}, 'Switched to Codex · context hands off with your next message'],
-  [{ handoff: handoff(12, 3) }, 'Switched to Codex · context handed off (12 items, 3 omitted)'],
+  [{ handoff: handoff(12, 3) }, 'Switched to Codex · it has the conversation so far, with 3 items left out'],
   [{ resumed: true }, 'Back to Codex · resumes its earlier session with your next message'],
-  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up (1 item)'],
-  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · context handed off (4 items)'],
+  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up'],
+  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · it has the conversation so far'],
   [{ kind: 'context_reset', toAdapterName: 'Claude' }, 'New Claude session · earlier context cleared'],
 ])('marks a provider switch %o as “%s”', (overrides, label) => {
   show(switched(overrides));
@@ -149,6 +151,11 @@ it.each([
     'a worker it never saw, with nothing but the conversation',
     { worker: 'worker:b2', commits: 0, files: [], fileCount: 0 },
     'Moved from another worker',
+  ],
+  [
+    'a worker that kept files back',
+    { worker: 'worker:b2', commits: 0, files: [], fileCount: 0, leftOut: ['.env', 'a.pem', 'b.pem', 'c.pem', 'd.pem'] },
+    'Moved from another worker.env, a.pem, b.pem and 2 more files stayed there.',
   ],
   [
     'another person',

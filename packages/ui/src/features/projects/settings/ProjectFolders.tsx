@@ -1,3 +1,15 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
+import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { renameProject } from '@/lib/api/projects';
+import { getFileTree } from '@/lib/api/files';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { refreshCloud } from '../../cloud/workspace';
+import type { ProjectAccess } from '../../cloud/project-knowledge';
+import { useFollowsShared } from '../shared-copy';
+import { useProjectSettings } from '../project-settings-store';
+import { InlineEdit } from './InlineEdit';
+import { putDraft, saveDraft, useInlineDraft } from './inline-drafts';
 import { Fragment, useEffect, useState } from 'react';
 import { FolderPlusIcon, XIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -7,7 +19,6 @@ import { getProjectFolders, setProjectFolders } from '@/lib/api/projects';
 import { reloadProjects } from '@/store/projects';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
-import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { folderName } from '../folder-name';
 
 function useFolders(projectId: string) {
@@ -92,7 +103,7 @@ interface FolderListProps {
 }
 
 function FolderList({ paths, busy, change }: FolderListProps) {
-  if (!paths.length) return <p className="text-sm text-muted-foreground">No folders connected.</p>;
+  if (!paths.length) return null;
   return (
     <div className="divide-y divide-border">
       {paths.map((path, index) => (
@@ -112,27 +123,30 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   const { paths, busy, error, change, retry } = useFolders(projectId);
   const pick = useDirectoryPicker((s) => s.pickDirectory);
   async function add() {
-    const path = await pick({ mode: 'directory' });
+    const path = await pick({
+      mode: 'directory',
+      scope: 'project:' + projectId,
+      existing: paths,
+      onMultiple: (added) => void change([...(paths ?? []), ...added]),
+    });
     if (paths && path && !paths.includes(path)) await change([...paths, path]);
   }
   return (
     <>
       {!paths && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading folders…
-        </p>
+        <StateRow state="loading" message="Loading folders…" onRetry={retry} testId="project-folders-loading-retry" />
       )}
       {paths && <FolderList paths={paths} busy={busy} change={change} />}
-      {error && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-fail">
-          {error}
-          {!paths && (
-            <Button variant="outline" size="xs" data-testid="project-folders-retry" onClick={retry}>
-              Retry
-            </Button>
-          )}
-        </p>
+      {error && !paths && (
+        <StateRow
+          state="failed"
+          message="Couldn’t load the folders"
+          reason={error}
+          onRetry={retry}
+          testId="project-folders-retry"
+        />
       )}
+      {paths && <FieldMessage error={error} />}
       {paths && (
         <Button
           size="sm"
@@ -150,19 +164,102 @@ function LinkedFolders({ projectId }: { projectId: string }) {
   );
 }
 
-export function ProjectFolders({ project }: { project: Project }) {
-  const linked = project.kind === 'named';
+function ProjectName(props: { projectId: string; name: string; save: (name: string) => Promise<void> }) {
+  const { projectId, name, save } = props;
+  const key = 'name:' + projectId;
+  const draft = useInlineDraft(key);
   return (
-    <SettingsSection
-      title="Folders"
-      testId="project-folders"
-      description={
-        linked
-          ? 'Where new sessions in this project can work. Detaching a folder leaves its files in place.'
-          : 'Sessions in this project work here. It was added from this folder, so the folder can’t change.'
-      }
-    >
-      {linked ? <LinkedFolders projectId={project.id} /> : <FolderRow path={project.path} />}
-    </SettingsSection>
+    <InlineEdit
+      label="Project name"
+      testId="project-name"
+      value={name}
+      text={draft?.text ?? name}
+      change={(text) => putDraft(key, text === name ? undefined : { text, base: name })}
+      cancel={() => putDraft(key)}
+      save={(text) => saveDraft(key, () => save(text))}
+    />
+  );
+}
+
+interface Props {
+  project: Project;
+  access: ProjectAccess | null;
+  waiting: boolean;
+}
+export function ProjectFolders({ project, access, waiting }: Props) {
+  const port = useDaemonPort();
+  const follows = useFollowsShared(project.id);
+  const editable = !waiting && (access ? access.project.role === 'owner' : !follows);
+  const name = access?.project.name ?? project.name;
+  async function save(next: string) {
+    if (access) await createCloudApi(access.account.transport).renameProject(access.project.id, next);
+    await renameProject(port, project.id, next);
+    await reloadProjects(port);
+    if (access) await refreshCloud();
+  }
+  return (
+    <section aria-label="Name and folder" data-testid="project-folders" className="divide-y divide-border pb-2">
+      <SettingRow label="Name" description="Shown in Mainframe. The folder keeps its name.">
+        {editable ? (
+          <ProjectName projectId={project.id} name={name} save={save} />
+        ) : (
+          <span className="wrap-anywhere">{name}</span>
+        )}
+      </SettingRow>
+      {project.kind === 'named' ? (
+        <div className="grid grid-cols-1 gap-3 pb-3">
+          <LinkedFolders projectId={project.id} />
+        </div>
+      ) : (
+        <SettingRow label="Folder" description={<FolderPath path={project.path} />} />
+      )}
+    </section>
+  );
+}
+
+export function RuleFiles({ project }: Pick<Props, 'project'>) {
+  const port = useDaemonPort();
+  const [files, set] = useState<string[]>([]);
+  const close = useProjectSettings((state) => state.close);
+  useEffect(() => {
+    let live = true;
+    set([]);
+    getFileTree(port, project.id)
+      .then((rows) => {
+        if (live)
+          set(
+            rows
+              .filter((row) => row.type === 'file' && ['AGENTS.md', 'CLAUDE.md'].includes(row.name))
+              .map((row) => row.name),
+          );
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [project.id, project.path, port]);
+  if (!files.length) return null;
+  return (
+    <div className="divide-y divide-border border-t">
+      {files.map((name) => (
+        <SettingRow
+          label={name}
+          key={name}
+          description="A file in the folder. Bots and your own sessions follow it too."
+        >
+          <Button
+            size="xs"
+            variant="outline"
+            data-testid={'project-rule-' + name}
+            onClick={() => {
+              close();
+              emitSurfaceIntent({ type: 'open-file', path: project.path + '/' + name, mode: 'permanent' });
+            }}
+          >
+            Open
+          </Button>
+        </SettingRow>
+      ))}
+    </div>
   );
 }

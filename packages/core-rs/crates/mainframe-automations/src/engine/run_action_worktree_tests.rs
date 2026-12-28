@@ -89,7 +89,7 @@ async fn worktree_folder(
             Ok(cwd.rsplit('/').next().unwrap().to_string())
         }
         StepOutcome::Failed { error } => Err(error),
-        StepOutcome::Wait { .. } => panic!("a command never waits"),
+        other => panic!("a command never waits: {other:?}"),
     }
 }
 

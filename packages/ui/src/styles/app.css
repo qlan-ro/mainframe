@@ -16,6 +16,10 @@
    styles/); the v2 sheet points at its own tree, this points at the rest. */
 @source "../";
 
+html .mf-prose {
+  @apply text-transcript;
+}
+
 ::selection {
   background: var(--text-selection);
 }

@@ -23,6 +23,7 @@ function isAutomationEvent(event: DaemonEvent): boolean {
 
 export function createHttpGateway(): AutomationsGateway {
   return {
+    previewSchedule: api.previewSchedule,
     listAutomations: api.listAutomations,
     createAutomation: api.createAutomation,
     getAutomation: api.getAutomation,
@@ -35,6 +36,7 @@ export function createHttpGateway(): AutomationsGateway {
     listRuns: api.listAutomationRuns,
     getRun: async (runId) => (await api.getAutomationRun(runId)).run,
     getRunTimeline: async (runId) => (await api.getAutomationRun(runId)).timeline,
+    getStepOutput: async (runId, stepRef) => (await api.getAutomationStepOutput(runId, stepRef)).output,
     cancelRun: api.cancelAutomationRun,
 
     listInteractions: api.listAutomationInteractions,

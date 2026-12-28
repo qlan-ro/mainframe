@@ -31,9 +31,11 @@ export function addNotices(area: CaptureArea) {
   register(area, 'Chat-RequestToasts', 'Pending requests', 'toasts', 460, [
     {
       id: 'separate',
-      caption: 'Separate requests',
+      caption: 'A permission request with two more waiting',
       setup: async ({ page }) => {
-        await page.getByTestId('request-toast-deny').waitFor();
+        await page.getByTestId('request-toast-waiting').click();
+        await page.locator('[data-testid^="request-toast-pick-"]').last().click();
+        await parkPointer(page);
       },
       wait: 1100,
     },
@@ -41,14 +43,14 @@ export function addNotices(area: CaptureArea) {
   register(area, 'Chat-RequestToastsGrouped', 'Requests from one session', 'group', 460, [
     {
       id: 'summary',
-      caption: 'Folded',
-      setup: ({ page }) => page.getByTestId('request-toast-session-group').waitFor(),
+      caption: 'One request open, three more waiting',
+      setup: ({ page }) => page.getByTestId('request-toast-waiting').waitFor(),
       wait: 1000,
     },
     {
       id: 'requests',
-      caption: 'Expanded',
-      setup: ({ page }) => page.getByTestId('request-toast-session-group').click(),
+      caption: 'Choose which request to answer next',
+      setup: ({ page }) => page.getByTestId('request-toast-waiting').click(),
       wait: 1000,
     },
   ]);

@@ -10,12 +10,22 @@ import type { CompleteAttachment } from '@assistant-ui/react';
 import { formatReviews, type LineCommentInput } from '@/lib/editor/format-line-comment';
 import { formatCaptures } from '@/features/run/format-captures';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { prependSessionReferences } from '../../session-references/reference-line';
+import { expandSessionMentions } from '../../session-references/session-mention';
 import type { DraftCapture, DraftCodeNote, DraftItem } from './draft-content-store';
 
+const notices = {
+  here: '',
+  changed: '\n\n(This code has changed since the comment was written. The quote is the old code.)',
+  gone: '\n\n(This code is no longer in the file.)',
+};
 function withCodeNotes(body: string, notes: readonly DraftCodeNote[]): string {
   const byFile = new Map<string, LineCommentInput[]>();
-  for (const { filePath, startLine, endLine, lineContent, note } of notes) {
-    byFile.set(filePath, [...(byFile.get(filePath) ?? []), { startLine, endLine, lineContent, comment: note }]);
+  for (const { filePath, startLine, endLine, lineContent, note, locationState } of notes) {
+    byFile.set(filePath, [
+      ...(byFile.get(filePath) ?? []),
+      { startLine, endLine, lineContent, comment: note + notices[locationState ?? 'here'] },
+    ]);
   }
   return formatReviews(
     [...byFile].map(([filePath, items]) => ({ filePath, items })),
@@ -33,7 +43,7 @@ function withCaptures(body: string, markdown: string): string {
   return `${markdown}\n\n${body}`;
 }
 
-const isCapture = (item: DraftItem): item is DraftCapture => item.kind === 'capture';
+export const isCapture = (item: DraftItem): item is DraftCapture => item.kind === 'capture';
 const isCodeNote = (item: DraftItem): item is DraftCodeNote => item.kind === 'code';
 
 export interface ComposedMessage {
@@ -60,4 +70,17 @@ export function composeMessage(text: string, items: readonly DraftItem[]): Compo
     })),
     captures,
   };
+}
+
+/** All of a draft as it goes out: `prose` is its text with its quotes. */
+export function composeDraft(
+  prose: string,
+  references: ReadonlyMap<string, string>,
+  items: readonly DraftItem[],
+  prompt?: string,
+): ComposedMessage {
+  const wireText = expandSessionMentions(prose, [...references.keys()]);
+  // Captures and code annotations go in last: their block must open the
+  // message, and a label inside quoted code is not a session mention.
+  return composeMessage([prependSessionReferences(wireText, references), prompt].filter(Boolean).join('\n\n'), items);
 }

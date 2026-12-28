@@ -91,7 +91,7 @@ it('opens a new fork straight away, and offers it again the next time', async ()
   expect(await screen.findByText(/Shared by James/)).toBeVisible();
   expect(screen.queryByTestId('shared-session-forked')).toBeNull();
   await user.click(screen.getByTestId('shared-session-fork'));
-  await waitFor(() => expect(open).toHaveBeenCalledWith('my-fork'));
+  await waitFor(() => expect(open).toHaveBeenCalledWith('my-fork', undefined));
   expect(screen.queryByTestId('shared-session')).toBeNull();
 
   world.threads = [{ id: 'my-fork', remoteId: 'my-fork', status: 'regular', title: 'Launch copy', custom: {} }];

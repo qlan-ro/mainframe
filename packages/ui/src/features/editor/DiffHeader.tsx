@@ -13,6 +13,7 @@
  *   diff-next-change  — navigate to the next diff chunk
  *   diff-reveal       — reveal file in tree
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { ChevronDown, ChevronUp, Crosshair, GitBranch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -35,7 +36,7 @@ interface DiffHeaderProps {
 }
 
 export function DiffHeader({ fileName, changeCount, additions, deletions, filePath, onPrev, onNext }: DiffHeaderProps) {
-  const disabled = changeCount === 0;
+  const none = changeCount === 0 ? 'No changes in this file' : undefined;
   const directory = filePath?.slice(0, Math.max(0, filePath.lastIndexOf('/')));
 
   function handleReveal() {
@@ -50,14 +51,8 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
       aria-label="Diff navigation"
       className="flex h-8 shrink-0 items-center gap-1.5 border-b border-border pr-1.5 pl-3.5 text-meta/[1.45]"
     >
-      <span className="min-w-0 max-w-1/2 truncate font-medium text-ink-secondary" title={fileName}>
-        {fileName}
-      </span>
-      {directory && (
-        <span className="min-w-0 truncate text-muted-foreground" title={directory}>
-          {directory}
-        </span>
-      )}
+      <FadeLabel className="max-w-1/2 font-medium text-ink-secondary">{fileName}</FadeLabel>
+      {directory && <FadeLabel className="text-muted-foreground">{directory}</FadeLabel>}
 
       {additions !== undefined && (
         <span className="text-xs font-semibold text-mf-diff-add-text tabular-nums">+{additions}</span>
@@ -66,7 +61,9 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
         <span className="text-xs font-semibold text-mf-diff-del-text tabular-nums">−{deletions}</span>
       )}
       {additions === undefined && deletions === undefined && (
-        <span className="text-meta text-muted-foreground tabular-nums">{changeCount} changes</span>
+        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
+          {changeCount} {changeCount === 1 ? 'change' : 'changes'}
+        </span>
       )}
 
       <GitBranch className="ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -74,7 +71,7 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
         data-testid="diff-prev-change"
         variant="ghost"
         size="icon-xs"
-        disabled={disabled}
+        disabledReason={none}
         onClick={onPrev}
         aria-label="Previous change"
       >
@@ -84,7 +81,7 @@ export function DiffHeader({ fileName, changeCount, additions, deletions, filePa
         data-testid="diff-next-change"
         variant="ghost"
         size="icon-xs"
-        disabled={disabled}
+        disabledReason={none}
         onClick={onNext}
         aria-label="Next change"
       >

@@ -1,3 +1,6 @@
+import { archiveStopsWork } from '@qlan-ro/mainframe-client-core/sessions/view-model/archive-decision';
+import { archiveIdle } from './idle-archive';
+import { confirmDiscardSession } from './confirm-discard-session';
 /** What a sidebar row changes about a session on another worker. Each goes to that worker, and the row follows its answer. */
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
@@ -35,15 +38,16 @@ export async function setWorkerSessionTags(workerId: string, chatId: string, nam
   patchWorkerItem(workerId, chatId, (item) => ({ ...item, custom: { ...item.custom, tags } }));
 }
 
-/** Whether the session is gone: the person can still cancel over its worktree. */
-async function remove(workerId: string, { id, custom }: SessionItem): Promise<boolean> {
+/** Whether the session is gone: the person can still cancel the question. */
+async function remove(workerId: string, item: SessionItem): Promise<boolean> {
+  const { id, custom, title } = item;
   if (custom.temporary) {
+    if (!(await confirmDiscardSession(item, workerId))) return false;
     await (await workerApi(workerId)).sessions.discard(id);
     return true;
   }
-  const choice = custom.worktreePath
-    ? await requestWorktreeArchiveChoice(`${workerId}:${id}`, custom.worktreePath, workerId)
-    : { deleteWorktree: false };
+  const busy = archiveStopsWork(item);
+  const choice = await requestWorktreeArchiveChoice(id, custom.worktreePath, workerId, title, busy);
   if (choice === 'cancel') return false;
   const { worktree } = await (await workerApi(workerId)).sessions.archive(id, choice.deleteWorktree);
   const notice = worktreeRemovalNotice(worktree);
@@ -58,7 +62,11 @@ export async function archiveWorkerSession(workerId: string, item: SessionItem):
   leaving.add(key);
   const failure = item.custom.temporary ? 'Could not discard the chat' : 'Could not archive the chat';
   await attempt(failure, async () => {
-    if (await remove(workerId, item)) patchWorkerItem(workerId, item.id, () => null);
+    if (!item.custom.temporary && !item.custom.worktreePath && !archiveStopsWork(item)) {
+      await archiveIdle(workerId, item);
+    } else if (await remove(workerId, item)) {
+      patchWorkerItem(workerId, item.id, () => null);
+    }
   });
   leaving.delete(key);
 }

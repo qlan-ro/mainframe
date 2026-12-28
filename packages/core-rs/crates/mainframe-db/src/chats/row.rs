@@ -66,6 +66,9 @@ chat_row! {
     worktree_path: Option<String> = "worktree_path",
     branch_name: Option<String> = "branch_name",
     base_branch: Option<String> = "base_branch",
+    failed_at: Option<String> = "failed_at",
+    failure_reason: Option<String> = "failure_reason",
+    last_answer: Option<String> = "last_answer",
     process_state: Option<String> = "process_state",
     transcript_missing: Option<i64> = "transcript_missing",
     todos: Option<String> = "todos",
@@ -81,6 +84,8 @@ chat_row! {
     vendor_session_ephemeral: Option<i64> = "vendor_session_ephemeral",
     scratch_path: Option<String> = "scratch_path",
     parent_chat_id: Option<String> = "parent_chat_id",
+    task_key: Option<String> = "task_key",
+    task_started_at: Option<String> = "task_started_at",
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
         WHERE s.parent_chat_id = chats.id AND s.temporary = 1 AND s.deleted_at IS NULL)",
     created_by_chat_id: Option<String> = "created_by_chat_id",
@@ -88,6 +93,7 @@ chat_row! {
         JOIN chats a ON a.id = r.home_chat_id WHERE r.chat_id = chats.id \
         AND a.project_id = chats.project_id AND a.deleted_at IS NULL)",
     delegation: Option<String> = "(SELECT t.id || ' ' || t.role || ' ' || t.status \
+        || COALESCE(' ' || t.completed_at, '') \
         FROM delegated_tasks t WHERE t.child_chat_id = chats.id)",
     active_child_ids: Option<String> = concat!(
         "(WITH RECURSIVE open_tasks(child) AS ( \
@@ -101,6 +107,8 @@ chat_row! {
     ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
+    owed_result: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
+        WHERE t.parent_chat_id = chats.id AND t.delivery = 'owed')",
     moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
     arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
         WHERE m.chat_id = chats.id)",
@@ -114,6 +122,7 @@ impl ChatRow {
             self.delegation.take(),
             self.active_child_ids.take(),
             self.has_running_delegated_task,
+            self.owed_result,
         )
     }
 
@@ -132,14 +141,25 @@ impl ChatRow {
         Some(MovedTo { to, chat_id })
     }
 
+    fn take_last_turn(&mut self) -> Chat {
+        Chat {
+            failed_at: self.failed_at.take(),
+            failure_reason: self.failure_reason.take(),
+            last_answer: self.last_answer.take(),
+            process_state: Some(parse_process_state(self.process_state.take())),
+            ..Chat::default()
+        }
+    }
+
     pub(super) fn into_chat(mut self) -> Chat {
         let moved = self.take_moved();
         let orchestration = self.take_orchestration();
         let tuning = self.take_tuning();
-        let no_project = self.project_id == NO_PROJECT_ID;
+        let last_turn = self.take_last_turn();
         Chat {
             id: self.id,
             adapter_id: self.adapter_id,
+            no_project: self.project_id == NO_PROJECT_ID,
             project_id: self.project_id,
             title: self.title,
             vendor_session_id: self.vendor_session_id,
@@ -163,7 +183,6 @@ impl ChatRow {
             worktree_path: self.worktree_path.filter(|s| !s.is_empty()),
             branch_name: self.branch_name.filter(|s| !s.is_empty()),
             base_branch: self.base_branch,
-            process_state: Some(parse_process_state(self.process_state)),
             transcript_missing: Some(self.transcript_missing.is_some_and(|n| n != 0)),
             todos: JsonCol::or_default("todos", self.todos, None),
             pinned: Some(self.pinned.is_some_and(|n| n != 0)),
@@ -171,17 +190,16 @@ impl ChatRow {
             detected_prs: Some(parse_json_array("detected_prs", self.detected_prs)),
             automation_run_id: self.automation_run_id,
             temporary: self.temporary != 0,
-            no_project,
             context_lost_at: self.context_lost_at,
-            effective_permission_mode: None,
-            session_effort: None,
             vendor_session_ephemeral: self.vendor_session_ephemeral.is_some_and(|n| n != 0),
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
+            task_key: self.task_key,
+            task_started_at: self.task_started_at,
             side_chat_id: self.side_chat_id,
             moved,
             orchestration,
-            ..Chat::default()
+            ..last_turn
         }
     }
 }

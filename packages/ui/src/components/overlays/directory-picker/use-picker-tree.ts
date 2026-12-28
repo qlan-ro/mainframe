@@ -8,6 +8,9 @@
  * picked. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { rememberHome } from '@/features/projects/home-folder';
+import { workerApi } from '@/features/projects/placement/worker-client';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { browseFilesystem, openFolder } from '@/lib/api/files';
 import type { PickRequest } from '@/features/files/use-directory-picker';
 import { type FlatNode, type FlatTree, EMPTY_TREE, buildTree } from './picker-tree-model';
@@ -23,6 +26,7 @@ export interface PickerTree {
   loading: boolean;
   navigate: (path: string) => void;
   toggle: (node: FlatNode) => void;
+  retry: (node: FlatNode) => void;
   select: (node: FlatNode) => void;
 }
 
@@ -34,16 +38,19 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
   const [rootError, setRootError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const children = useRef(new Map<string, symbol>());
   const seqRef = useRef(0);
   const treeRef = useRef(tree);
   treeRef.current = tree;
 
   const includeFiles = pending?.mode === 'file';
 
+  const workerId = pending?.workerId;
   const navigate = useCallback(
     (target: string) => {
       const trimmed = target.trim();
       if (!trimmed) return;
+      children.current.clear();
       const seq = ++seqRef.current;
       setRootPath(trimmed);
       setTree(EMPTY_TREE);
@@ -51,10 +58,14 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       setSelectedType(null);
       setLoading(true);
       setRootError(null);
-      openFolder(port, trimmed, { includeFiles })
+      const listing = workerId
+        ? workerApi(workerId).then(({ folders }) => folders.openFolder(0, trimmed, { includeFiles }))
+        : openFolder(port, trimmed, { includeFiles });
+      listing
         .then(({ path, entries }) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
+          if (trimmed === HOME_PATH && !includeFiles) rememberHome(workerId ?? getActiveDaemon().id, path);
           if (!includeFiles) {
             // The daemon's path, not the typed one: a project stored as `~/code` cannot be opened.
             setSelectedPath(path);
@@ -69,7 +80,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
           setRootError(`Couldn't open "${trimmed}". Check the path and try again.`);
         });
     },
-    [port, includeFiles],
+    [port, includeFiles, workerId],
   );
 
   // Seed on open; reset on close. Bumping seqRef invalidates any in-flight browse.
@@ -89,27 +100,24 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     setSelectedType(node.entry.type);
   }, []);
 
-  const toggle = useCallback(
-    (node: FlatNode) => {
-      const path = node.entry.path;
+  const patch = useCallback((path: string, change: (node: FlatNode) => Partial<FlatNode>) => {
+    setTree((prev) => {
+      const existing = prev.nodes.get(path);
+      if (!existing) return prev;
+      const next = new Map(prev.nodes);
+      next.set(path, { ...existing, ...change(existing) });
+      return { ...prev, nodes: next };
+    });
+  }, []);
 
-      // Optimistically flip the expanded flag (O(1) patch).
-      setTree((prev) => {
-        const existing = prev.nodes.get(path);
-        if (!existing) return prev;
-        const next = new Map(prev.nodes);
-        next.set(path, { ...existing, expanded: !existing.expanded });
-        return { ...prev, nodes: next };
-      });
-
-      // Lazy-load children on first expand (children not yet fetched).
-      const current = treeRef.current.nodes.get(path);
-      if (!current || current.expanded || current.childrenPaths !== null) return;
-
+  const loadChildren = useCallback(
+    (path: string) => {
       const seq = seqRef.current;
+      const request = Symbol();
+      children.current.set(path, request);
       browseFilesystem(port, path, { includeFiles })
         .then((entries) => {
-          if (seq !== seqRef.current) return;
+          if (seq !== seqRef.current || children.current.get(path) !== request) return;
           setTree((prev) => {
             const target = prev.nodes.get(path);
             if (!target) return prev;
@@ -129,19 +137,30 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
           });
         })
         .catch((err) => {
-          if (seq !== seqRef.current) return;
+          if (seq !== seqRef.current || children.current.get(path) !== request) return;
           console.warn('[directory-picker] child browse failed', err);
-          setTree((prev) => {
-            const target = prev.nodes.get(path);
-            if (!target) return prev;
-            const next = new Map(prev.nodes);
-            next.set(path, { ...target, childrenPaths: [], loadError: true });
-            return { ...prev, nodes: next };
-          });
+          patch(path, () => ({ childrenPaths: [], loadError: true }));
         });
     },
-    [port, includeFiles],
+    [port, includeFiles, patch],
   );
 
-  return { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select };
+  const toggle = useCallback(
+    ({ entry: { path } }: FlatNode) => {
+      patch(path, (node) => ({ expanded: !node.expanded }));
+      const current = treeRef.current.nodes.get(path);
+      if (current && !current.expanded && current.childrenPaths === null) loadChildren(path);
+    },
+    [patch, loadChildren],
+  );
+
+  const retry = useCallback(
+    ({ entry: { path } }: FlatNode) => {
+      patch(path, () => ({ childrenPaths: null, loadError: false }));
+      loadChildren(path);
+    },
+    [patch, loadChildren],
+  );
+
+  return { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, retry, select };
 }

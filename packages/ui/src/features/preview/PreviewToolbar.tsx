@@ -1,5 +1,4 @@
 import type { LaunchProcessStatus, PreviewHandle } from '@qlan-ro/mainframe-types';
-import { PreviewRunControl } from './PreviewRunControl';
 import { PreviewUrlBar } from './PreviewUrlBar';
 import { PreviewDeviceToggle } from './PreviewDeviceToggle';
 import { PreviewCaptureCluster } from './PreviewCaptureCluster';
@@ -10,14 +9,8 @@ interface PreviewToolbarProps {
   status: LaunchProcessStatus | null;
   device: 'desktop' | 'mobile';
   onDeviceChange: (d: 'desktop' | 'mobile') => void;
-  onRun: () => void;
-  onStop: () => void;
-  onRestart: () => void;
-  onCaptureClick: () => void;
-  onRegionClick: () => void;
   onInspectClick: () => void;
   inspectActive: boolean;
-  regionActive?: boolean;
   handle?: PreviewHandle | null;
 }
 
@@ -26,14 +19,8 @@ export function PreviewToolbar({
   status,
   device,
   onDeviceChange,
-  onRun,
-  onStop,
-  onRestart,
-  onCaptureClick,
-  onRegionClick,
   onInspectClick,
   inspectActive,
-  regionActive = false,
   handle = null,
 }: PreviewToolbarProps) {
   const isRunning = status === 'running';
@@ -43,17 +30,9 @@ export function PreviewToolbar({
       data-testid="preview-toolbar"
       className="flex h-10 shrink-0 items-center gap-0.5 border-b border-border bg-background px-2"
     >
-      <PreviewRunControl status={status} onRun={onRun} onStop={onStop} onRestart={onRestart} />
       <PreviewUrlBar handle={handle} seedUrl={seedUrl} enabled={isRunning} />
       <PreviewDeviceToggle device={device} onChange={onDeviceChange} />
-      <PreviewCaptureCluster
-        isRunning={isRunning}
-        inspectActive={inspectActive}
-        regionActive={regionActive}
-        onCaptureClick={onCaptureClick}
-        onRegionClick={onRegionClick}
-        onInspectClick={onInspectClick}
-      />
+      <PreviewCaptureCluster isRunning={isRunning} inspectActive={inspectActive} onInspectClick={onInspectClick} />
     </div>
   );
 }

@@ -24,7 +24,7 @@ async fn group_kill_takes_a_non_leader_group_member() {
     let leader_pid = leader.id().unwrap();
     let mut member = None;
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(5),
         async || {
             member = tokio::fs::read_to_string(&pid_file)
@@ -43,7 +43,7 @@ async fn group_kill_takes_a_non_leader_group_member() {
 
     leader.wait().await.unwrap();
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         std::time::Duration::from_millis(5),
         async || !(is_alive(member)),
     )

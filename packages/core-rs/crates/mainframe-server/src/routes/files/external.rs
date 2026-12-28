@@ -49,7 +49,7 @@ pub(crate) fn document_error(error: ReadError, limit: u64, external: bool) -> Ap
             StatusCode::PAYLOAD_TOO_LARGE,
             format!("File too large (max {}MB)", limit / MIB),
         ),
-        ReadError::NotRegular if external => ApiError::BadRequest("Path is not a file".into()),
+        ReadError::NotRegular => ApiError::BadRequest("Path is not a file".into()),
         ReadError::Io(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
             ApiError::new(StatusCode::FORBIDDEN, "Access denied")
         }

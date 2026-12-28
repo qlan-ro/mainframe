@@ -1,15 +1,7 @@
-/**
- * CmEditorWithComments — CmEditor + the inline comment gutter + React portals.
- *
- * A thin composition over `useCommentGutter` (which owns the editor-agnostic
- * comment concern: data model, gutter extension, portals, submit/send). This
- * component only binds that concern to a code `CmEditor`:
- * - the gutter extensions are merged into the editor via `extraExtensions`.
- * - the live EditorView is forwarded via `onViewReady` (also passed through to
- *   the parent for context-menu use).
- *
- * The diff viewer shares the same hook via CmDiffEditorWithComments.
- */
+import { useEffect } from 'react';
+import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { locateNote } from '@/features/review/locate-note';
 import { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import type { CmEditorProps } from '../CmEditor';
@@ -23,11 +15,10 @@ type CmEditorWithCommentsProps = Omit<CmEditorProps, 'extraExtensions' | 'onView
   extraExtensions?: Extension[];
   /** Called with the live EditorView once mounted; forwarded to parent for context-menu use. */
   onViewReady?: (view: EditorView) => void;
-  /**
-   * Absolute or repo-relative path to the file being edited.
-   * Required for review send; if absent, submit is a no-op with a console warning.
-   */
+
   filePath?: string;
+  /** What the editor holds now, when `value` is only the text it was opened with. */
+  liveText?: string;
   /** A note set owned above this editor (markdown/CSV/SVG Source mode); see useCommentGutter. */
   model?: UseFileNotesResult;
 };
@@ -38,9 +29,20 @@ export function CmEditorWithComments({
   onViewReady,
   filePath,
   model,
+  liveText,
   ...editorProps
 }: CmEditorWithCommentsProps) {
-  const { commentExtensions, handleViewReady, submitBar, portals } = useCommentGutter({
+  const thread = useActiveThreadId();
+  const source = liveText ?? editorProps.value;
+  useEffect(() => {
+    if (!enableComments || !thread || !filePath) return;
+    for (const item of draftItemsOf(thread)) {
+      if (item.kind === 'code' && item.anchor && item.filePath === filePath)
+        useDraftContent.getState().locate(thread, item.id, locateNote(item.anchor, source));
+    }
+  }, [thread, filePath, source, enableComments]);
+  const { commentExtensions, handleViewReady, commentsBar, portals } = useCommentGutter({
+    source,
     enableComments,
     extraExtensions,
     onViewReady,
@@ -50,9 +52,9 @@ export function CmEditorWithComments({
 
   return (
     <>
-      {submitBar}
       <CmEditor {...editorProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
+      {commentsBar}
     </>
   );
 }

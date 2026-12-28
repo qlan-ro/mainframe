@@ -39,6 +39,7 @@ export function useChatStanding(chat: Chat | undefined) {
   const offer = useChatOffer(ready ? id : undefined, resumed);
   return {
     readOnly: standing.readOnly ?? (offer?.resting ? offer.note : undefined) ?? (chat && missingFolder(chat)),
+    shared: !!standing.readers,
     notice: (chat && missingInputs(chat)) ?? standing.readers,
     bots: standing.bots,
     offer: standing.readOnly ? undefined : offer,

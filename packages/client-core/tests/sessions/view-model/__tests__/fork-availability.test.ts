@@ -66,14 +66,14 @@ describe('forkAvailability', () => {
   it('reason 5: a running main turn', () => {
     expect(forkAvailability({ ...BASE, isRunning: true })).toEqual({
       enabled: false,
-      reason: 'Wait for the current turn to finish or interrupt it',
+      reason: 'When this turn ends',
     });
   });
 
   it('reason 5: a pending permission or question (waiting), even when not running', () => {
     expect(forkAvailability({ ...BASE, hasPending: true })).toEqual({
       enabled: false,
-      reason: 'Wait for the current turn to finish or interrupt it',
+      reason: 'When this turn ends',
     });
   });
 

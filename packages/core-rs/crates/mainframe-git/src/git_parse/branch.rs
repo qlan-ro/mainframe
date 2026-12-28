@@ -123,13 +123,6 @@ pub(crate) struct BranchTracking {
     pub behind: i64,
 }
 
-impl BranchTracking {
-    /// Whether the upstream is another local branch rather than a remote's.
-    pub fn tracks_local_branch(&self) -> bool {
-        self.remote == "."
-    }
-}
-
 /// Parses `git for-each-ref refs/heads` output in [`TRACKING_FORMAT`] into one
 /// entry per branch with a live upstream. Branches without an upstream, or
 /// whose upstream ref no longer exists (`gone`), are omitted.

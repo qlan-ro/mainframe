@@ -9,6 +9,9 @@ import { VOICE_DEFAULTS, useVoicePrefs } from '@/features/voice/voice-prefs';
 import { voiceEngine } from '@/features/voice/voice-session';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { VoicePane } from '../VoicePane';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 const STUDIO: DaemonMeta = { id: 'studio', kind: 'remote', label: 'Studio', host: 'studio.example' };
 const LAN: DaemonMeta = { id: 'lan', kind: 'remote', label: 'Lab', host: '192.168.1.5:31500', scheme: 'http' };
@@ -231,13 +234,6 @@ it('opens the connection of an idle SSH worker only when asked to', async () => 
   expect(reconnect).not.toHaveBeenCalled();
   await userEvent.click(screen.getByTestId('voice-key-ssh:build-check'));
   await waitFor(() => expect(row('ssh:build')).toHaveTextContent(/unreachable|again/));
-});
-
-it('keeps the defaults a conversation starts with', async () => {
-  await show();
-  await userEvent.click(screen.getByTestId('voice-default-exact'));
-  await userEvent.click(screen.getByTestId('voice-shared-mode-live'));
-  expect(useVoicePrefs.getState()).toMatchObject({ mode: 'exact', sharedMode: 'live' });
 });
 
 it('lists the person’s own languages first, and plays the chosen voice at the chosen speed', async () => {

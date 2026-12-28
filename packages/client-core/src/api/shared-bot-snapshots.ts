@@ -23,6 +23,8 @@ function flag(value: unknown) {
 function summary(value: unknown): BotSessionSummary {
   const item = record(value);
   const kind = text(item.kind);
+  const reason = item.waitingReason;
+  if (reason !== undefined && reason !== 'permission' && reason !== 'question' && reason !== 'plan') invalid();
   if (!KINDS.has(kind) || !text(item.id) || !text(item.membershipId)) invalid();
   return {
     id: item.id as string,
@@ -31,6 +33,7 @@ function summary(value: unknown): BotSessionSummary {
     title: item.title === undefined ? undefined : text(item.title),
     running: flag(item.running),
     waiting: flag(item.waiting),
+    waitingReason: reason,
     updatedAt: text(item.updatedAt),
   };
 }

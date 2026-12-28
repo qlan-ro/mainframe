@@ -87,17 +87,18 @@ pub(super) async fn get_providers(State(ctx): State<Arc<AppCtx>>) -> Response {
         }
     }
     let settings = MemorySettings::with_category(PROVIDER, raw);
+    let resolver = ResolverDeps {
+        settings: &settings,
+        run: &ctx.core.resolved_path,
+        path: &ctx.core.resolved_path,
+    };
+    let resolved = futures_util::future::join_all(
+        ids.iter()
+            .map(|id| resolve_adapter_executable(id, &resolver)),
+    )
+    .await;
     let mut out: Map<String, Value> = Map::new();
-    for id in ids {
-        let resolved = resolve_adapter_executable(
-            &id,
-            &ResolverDeps {
-                settings: &settings,
-                run: &ctx.core.resolved_path,
-                path: &ctx.core.resolved_path,
-            },
-        )
-        .await;
+    for (id, resolved) in ids.into_iter().zip(resolved) {
         let mut entry = match providers.get(&id) {
             Some(Value::Object(obj)) => obj.clone(),
             _ => Map::new(),
@@ -108,8 +109,7 @@ pub(super) async fn get_providers(State(ctx): State<Arc<AppCtx>>) -> Response {
         );
         out.insert(id, Value::Object(entry));
     }
-    // PERF: resolution runs live per request (a `PATH` scan per unconfigured
-    // adapter) with no memo, on an endpoint the UI polls.
+    // PERF: every request starts each CLI for its version, with no memo.
     ok(Value::Object(out))
 }
 

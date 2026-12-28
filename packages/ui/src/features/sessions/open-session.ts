@@ -13,7 +13,7 @@ export type { SessionRef } from './navigation-turn';
 export async function openSession(
   { workerId, projectId, chatId }: SessionRef,
   switchToWorker: SwitchToWorker,
-  isCurrent: () => boolean = () => true,
+  isCurrent: () => boolean,
 ) {
   const chat = await (await workerApi(workerId)).chat(chatId);
   if (chat.id !== chatId || !inProject(chat, projectId))
@@ -23,7 +23,7 @@ export async function openSession(
   if (!isCurrent()) return;
   if (getActiveDaemon().id !== workerId)
     throw new WorkerUnavailable(`Couldn’t switch to ${workerInSentence(workerLabel(workerId))}.`);
-  openSessionOn(workerId, chatId);
+  void openSessionOn(workerId, chatId, isCurrent);
 }
 
 /** Rejects with a message to show when the session can't be opened, unless the person has picked something else since. */

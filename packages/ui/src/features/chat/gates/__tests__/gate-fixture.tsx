@@ -3,11 +3,15 @@
  * fake time. jsdom lays nothing out, so `gate-layout` gives it a 300 px slot.
  */
 import { afterEach, beforeEach, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ControlUpdate, PermissionOption } from '@qlan-ro/mainframe-types';
 
 vi.mock('../use-gate-queue', () => ({ useGateQueue: vi.fn() }));
+/** Whether the message box holds anything. */
+const composerDraft = vi.hoisted(() => ({ written: false }));
+vi.mock('../../composer/segments/use-submit-composition', () => ({ useHasDraft: () => composerDraft.written }));
 vi.mock('../DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));
 import { useGateQueue, type GateSource, type PendingGate } from '../use-gate-queue';
 import { ChatGateMount } from '../ChatGateMount';
@@ -83,14 +87,16 @@ export function gate(
 export const arm = () => act(() => vi.advanceTimersByTime(GATE_ARM_MS));
 
 /** Shows a gate, armed. `next` puts another in its place, not armed yet. */
-export function show(front: PendingGate | undefined, more = 0) {
+export function show(front: PendingGate | undefined, more = 0, around = (chat: ReactNode) => chat) {
   const ui = (gate: PendingGate | undefined) => {
     vi.mocked(useGateQueue).mockReturnValue({ front: gate, more, waitingCalls: new Set() });
     return (
       <TooltipProvider>
-        <div data-testid="chat-thread">
-          <ChatGateMount />
-        </div>
+        {around(
+          <div data-testid="chat-thread">
+            <ChatGateMount />
+          </div>,
+        )}
       </TooltipProvider>
     );
   };
@@ -157,3 +163,5 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+export { composerDraft };

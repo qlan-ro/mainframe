@@ -25,7 +25,8 @@ struct Listed {
     #[serde(flatten)]
     session: SharedSession,
     running: bool,
-    waiting: bool,
+    #[serde(flatten)]
+    waiting: control::Waiting,
 }
 
 #[derive(Serialize)]
@@ -33,7 +34,8 @@ struct Detail {
     #[serde(flatten)]
     session: SharedSession,
     running: bool,
-    waiting: bool,
+    #[serde(flatten)]
+    waiting: control::Waiting,
     #[serde(skip_serializing_if = "Option::is_none")]
     permission: Option<Ask>,
     rows: Vec<Row>,
@@ -71,9 +73,14 @@ pub(super) async fn list(
     let listed: Vec<Listed> = sessions
         .into_iter()
         .map(|(session, chat_id)| Listed {
+            waiting: control::pending(
+                &ctx,
+                &chat_id,
+                session.membership_id == access.membership_id,
+            )
+            .0,
             session,
             running: is_running(&ctx, &chat_id),
-            waiting: control::pending(&ctx, &chat_id, false).0,
         })
         .collect();
     Ok(ok(listed))

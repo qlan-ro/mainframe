@@ -150,11 +150,13 @@ it('names a file link’s full path in its tooltip, and copies it from there', a
     <TooltipProvider>
       <SmartLink href="/repo/src/a.ts">original</SmartLink>
       <SmartLink href="src/a.ts">copy</SmartLink>
+      <SmartLink href="/repo/.worktrees/x/src/a.ts:42">/repo/.worktrees/x/src/a.ts:42</SmartLink>
     </TooltipProvider>,
   );
   for (const [name, path] of [
     ['original', '/repo/src/a.ts'],
     ['copy', '/repo/.worktrees/x/src/a.ts'],
+    ['src/a.ts:42', '/repo/.worktrees/x/src/a.ts'],
   ] as const) {
     const link = screen.getByRole('link', { name });
     fireEvent.focus(link);

@@ -38,7 +38,7 @@ it.each<[string, Partial<CredentialStatus>, string]>([
   worker.status = { ...worker.status, ...status };
   show();
   expect(await screen.findByTestId(notice)).toBeVisible();
-  expect(screen.getByTestId('credentials-add')).toBeDisabled();
+  expect(screen.getByTestId('credentials-add')).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('saves in a file without encryption only once that is chosen, and then says so', async () => {

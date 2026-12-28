@@ -91,7 +91,7 @@ it('counts what waits on every worker it can reach, on Home and in a folded proj
   den.update({ id: 'c1', displayStatus: 'waiting' });
   show();
   await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('2 waiting'));
-  expect(screen.getByTestId('project-status-p-local')).toHaveTextContent('2 waiting');
+  expect(screen.getByTestId('project-status-p-local')).toHaveAccessibleName(/^2 waiting in /);
 
   act(() => studio.goOffline());
   await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('1 waiting'));
@@ -269,13 +269,14 @@ it('keeps what was typed in every session and in a new one until the person is b
 
 it.each([
   ['pin', 'PATCH /api/chats/c1/pinned {"pinned":true}'],
-  ['archive', 'POST /api/chats/c1/archive?'],
+  ['archive', 'POST /api/chats/c1/archive-idle'],
 ])('sends %s to the worker that has the session', async (action, request) => {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   await ready();
   fireEvent.contextMenu(await rowOf('den', 'c1'));
   await user.click(await screen.findByTestId(`worker-session-ctx-${action}`));
-  await waitFor(() => expect(den.changes).toEqual([request.replace('?', '')]));
+  if (action === 'archive') await pass(6100);
+  await waitFor(() => expect(den.changes).toEqual([expect.stringContaining(request)]));
   expect([...local.changes, ...studio.changes]).toEqual([]);
   if (action === 'archive') await waitFor(() => expect(titles()).not.toContain('Den research'));
   expect(titles()).toContain('Studio landing page');

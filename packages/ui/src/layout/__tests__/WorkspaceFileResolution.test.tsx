@@ -97,7 +97,7 @@ it('retries a deleted project file in place beside a same-named external file', 
   await select(main);
   disk.delete(main);
   await act(async () => click('directory-picker-confirm'));
-  expect(await screen.findByText('File not found')).toBeVisible();
+  expect(await screen.findByText('· File not found')).toBeVisible();
   expect(await screen.findByText(/File not found .*src\/a\.ts/)).toBeVisible();
   const missingId = first().active;
   disk.set(main, 'Recovered');

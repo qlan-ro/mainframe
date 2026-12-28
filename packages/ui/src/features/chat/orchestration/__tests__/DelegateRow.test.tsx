@@ -37,6 +37,7 @@ vi.mock('../../messages/turn/AgentSteps', () => ({
 vi.mock('../TaskChatSteps', async (original) => {
   const { TaskChatSteps } = await original<typeof import('../TaskChatSteps')>();
   return {
+    RunningTaskPreview: ({ chatId }: { chatId: string }) => <div data-testid="running-preview">{chatId}</div>,
     TaskChatSteps: (props: React.ComponentProps<typeof TaskChatSteps>) =>
       props.fullTranscript ? (
         <TaskChatSteps {...props} />
@@ -87,7 +88,7 @@ const delivered = (status: TaskStatus, body: string) =>
 let rows = 0;
 let key = '';
 function row(
-  props: Partial<Pick<ToolPart, 'toolName' | 'args' | 'result' | 'isError'>> = { result: returned() },
+  props: Partial<Pick<ToolPart, 'toolName' | 'args' | 'result' | 'isError' | 'timing'>> = { result: returned() },
   live = true,
 ) {
   const part = {
@@ -109,9 +110,10 @@ function row(
   );
 }
 
+const LISTED = { taskId: 'task_kid', role: 'review' } as const;
 const listed = (status: TaskStatus, over: Partial<SessionCustom> = {}): Partial<SessionCustom> => ({
   parentChatId: 'parent',
-  delegation: { taskId: 'task_kid', role: 'review', status },
+  delegation: { ...LISTED, status },
   ...over,
 });
 /** The session list: the parent, and the child as `custom` says, if it is listed. */
@@ -184,23 +186,54 @@ it.each<[string, Case]>([
   expect(screen.queryAllByRole('button', { name: 'Stop Race review' })).toHaveLength(stop ? 1 : 0);
 });
 
+const MINUTE = 60_000;
+const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE).toISOString();
+it.each<[string, Partial<SessionCustom> | undefined, object, string]>([
+  ['a running task since it was created', listed('running'), { createdAt: ago(5) }, 'running · 5m 00s'],
+  ['one whose return has no start since the call', listed('running'), {}, 'running · 9m 00s'],
+  [
+    'what a call that waited says it took',
+    listed('completed'),
+    { status: 'completed', createdAt: ago(8), completedAt: ago(5) },
+    'completed · 3m 00s',
+  ],
+  [
+    'one that finished later by when its chat says it ended',
+    listed('completed', { delegation: { ...LISTED, status: 'completed', completedAt: ago(1) } }),
+    { createdAt: ago(5) },
+    'completed · 4m 00s',
+  ],
+  ['nothing for one with no end on record', listed('completed'), { createdAt: ago(5) }, 'completed'],
+  [
+    'nothing for one resumed after it finished',
+    listed('completed', { isRunning: true }),
+    { createdAt: ago(5) },
+    'running',
+  ],
+])('times %s, never the call that started it', (_what, child, result, words) => {
+  list(child);
+  const startedAt = Date.now() - 9 * MINUTE;
+  render(row({ result: returned(result), timing: { startedAt, completedAt: startedAt + 400 } }));
+  expect(screen.getByTestId('chat-tool-delegate-task-card-receipt')).toHaveTextContent(new RegExp(`^${words}$`));
+});
+
 it.each([
-  ['a listed task', 'regular', 'Open Race review in the workspace', 0],
-  ['an archived one, restoring it', 'archived', 'Restore Race review and open it in the workspace', 1],
-] as const)('opens %s beside the parent, which stays the conversation', async (_what, status, label, restored) => {
+  ['a listed task', 'regular'],
+  ['an archived one, without restoring it,', 'archived'],
+] as const)('opens %s beside the parent, which stays the conversation', async (_what, status) => {
   list(listed('running'), status);
   render(row());
   expect(card()).toHaveTextContent('Delegated');
   expect(card()).toHaveTextContent('Race review');
   expect(card()).toHaveAttribute('data-activity-id', 'tu-1');
-  expect(openButton()).toHaveAccessibleName(label);
+  expect(openButton()).toHaveAccessibleName('Open Race review in the workspace');
   expect(openButton()).toHaveAttribute('data-transcript-desktop-action');
   await userEvent.click(openButton());
   expect(workspaceTabs()).toEqual([
     { id: 'chat-kid', kind: 'chat', title: 'Race review', chatId: 'kid', role: 'task' },
   ]);
   expect(switchToThread).not.toHaveBeenCalled();
-  expect(f.unarchive).toHaveBeenCalledTimes(restored);
+  expect(f.unarchive).not.toHaveBeenCalled();
 });
 
 it('opens a task the list does not hold by its id, on its whole transcript', async () => {

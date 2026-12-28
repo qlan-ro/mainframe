@@ -15,21 +15,20 @@ afterEach(() => {
 it.each([
   ['a chat', { chatId: 'chat-1' }, 'chat-1'],
   ['the folder picked before the first message', { draftFolder: '/wt' }, { folder: '/wt' }],
-])('runs a stopped config, and stops or restarts a running one, in %s', async (_place, place, scope) => {
+])('runs a stopped config, and restarts a running one, in %s', async (_place, place, scope) => {
   mocks.place = place;
   const call = [31415, 'proj', 'web', scope];
   renderPreview();
   expect(query('run-stop')).not.toBeInTheDocument();
-  fireEvent.click(get('run-start'));
+  fireEvent.click(get('body-cta'));
   expect(mocks.start).toHaveBeenCalledExactlyOnceWith(...call);
 
   await setStatus('running');
   expect(query('run-start')).not.toBeInTheDocument();
-  fireEvent.click(get('run-stop'));
-  expect(mocks.stop).toHaveBeenCalledExactlyOnceWith(...call);
-  fireEvent.click(get('run-restart'));
+  expect(query('run-stop')).toBeNull();
+  fireEvent.click(screen.getByTestId('run-console-restart'));
   await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
-  expect(mocks.stop).toHaveBeenCalledTimes(2);
+  expect(mocks.stop).toHaveBeenCalledExactlyOnceWith(...call);
 });
 
 it('keeps a webview up only while its own process runs, re-anchored when the device frame changes', async () => {
@@ -46,7 +45,7 @@ it('keeps a webview up only while its own process runs, re-anchored when the dev
   });
   const desktopFrame = mount.mock.calls[0]![0];
   expect(get('body-running')).toContainElement(desktopFrame);
-  fireEvent.mouseDown(get('device-mobile'));
+  fireEvent.click(get('device-mobile'));
   expect(native.handle.reanchor).toHaveBeenCalledTimes(1);
   const phoneFrame = native.handle.reanchor.mock.calls[0]![0];
   expect(phoneFrame).not.toBe(desktopFrame);
@@ -81,7 +80,7 @@ it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new 
   await setStatus('running');
   renderPreview();
   expect(get('tunnel-pending')).toBeInTheDocument();
-  expect(get('url-open-browser')).toBeDisabled();
+  expect(get('url-open-browser')).toHaveAttribute('aria-disabled', 'true');
   expect(mount).not.toHaveBeenCalled();
 
   await act(async () => sandbox().setTunnelUrl(SCOPE, 'web', TUNNEL));
@@ -100,8 +99,8 @@ it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new 
 });
 
 it.each([
-  ['cloudflared missing', 'cloudflared missing', 0],
-  ['timed out', null, 20_000],
+  ['Cloudflare Tunnel isn’t installed on the worker.', 'cloudflared missing', 0],
+  ['It took too long.', null, 20_000],
 ])('shows a tunnel that failed (%s) over a console drawer, and toasts once', async (reason, error, after) => {
   vi.useFakeTimers();
   mocks.isLocal = false;
@@ -110,13 +109,15 @@ it.each([
   renderPreview();
   await act(() => vi.advanceTimersByTimeAsync(after));
   expect(get('body-tunnel-failed').textContent).toBe(
-    `Preview tunnel unavailable${error ?? ''}Process logs are in the console below`,
+    `Couldn’t open the tunnel to this page · ${error ?? 'It took too long'}RetryRetry restarts the server. Its output is in the console below.`,
   );
   expect(query('body-running')).not.toBeInTheDocument();
   expect(mount).not.toHaveBeenCalled();
   expect(screen.getByTestId('run-console-drawer')).toBeInTheDocument();
   expect(screen.queryByTestId('run-console-pane')).not.toBeInTheDocument();
-  expect(mocks.toastError.mock.calls).toEqual([[`Preview tunnel unavailable — ${reason}`]]);
+  expect(mocks.toastError.mock.calls).toEqual([
+    ['Couldn’t open the tunnel to this page', { description: reason, details: error ?? undefined }],
+  ]);
 });
 
 it('refits the webview when the window resizes, until it unmounts', async () => {

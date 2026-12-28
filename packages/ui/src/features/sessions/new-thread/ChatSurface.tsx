@@ -1,32 +1,5 @@
-/**
- * ChatSurface — chooses what the right pane shows for the active thread.
- *
- * - Zero projects on any worker, once the daemon has said so → the first-run hero (no
- *   ChatThread, no composer) — there is nowhere to send a message yet. Gated on
- *   `listed` so neither a cold boot nor a failed request (after a daemon switch,
- *   say) takes a draft's composer away.
- * - A brand-new local thread (__LOCALID_* / status 'new' / no messages) whose
- *   draft already resolved a project (explicitly scoped by a project action or
- *   picked in the welcome picker) shows the ChatThread with the Welcome
- *   empty-state in its message column; the composer stays live so the first send
- *   still flows through onNew → coordinator → ONE `session/new` (no chat is
- *   created until the first send, D3).
- * - A new local thread with NO project resolved shows the same Welcome
- *   empty-state in its choose-project form: the welcome screen owns the
- *   project picker (the old anchored "NEW SESSION IN…" popover is gone), and
- *   ChatThread hides the composer until a project is picked — the first send
- *   needs one to create the chat in.
- * - Everything else (a sent local thread or a pre-existing chat) shows the
- *   plain ChatThread.
- *
- * Always ONE conversation: every secondary chat opens as a workspace tab (W9).
- *
- * The session panel DOCKS beside the thread column in the last two cases (or
- * overlays it when the column is too narrow to share). Its state machine
- * lives here because the column is the width the panel follows — it needs the
- * column's TOTAL width, before the panel takes its own, which the panel
- * measuring its own box would never see.
- */
+import { CenteredState } from '@/features/shared/CenteredState';
+import { errorMessage } from '@/lib/error-message';
 import { useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
@@ -38,13 +11,14 @@ import { conversationProps } from '@/lib/conversation-focus';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
 import { flushSync } from 'react-dom';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
 import { useFollowedShare } from '@/features/branch-view/navigation';
-import { SharedBotMain } from '@/features/shared-bots';
-import { OfflineWorker } from '@/features/daemon/OfflineWorker';
+import { OpenedBot, SharedBotMain } from '@/features/shared-bots';
+import { usePreload } from '@/lib/load-on-open';
 import { cn } from '@/lib/utils';
 import { useAwaySession } from './away-session';
 import { AwaySession } from './AwaySession';
@@ -56,10 +30,8 @@ import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { BotEmptyState } from './BotEmptyState';
 import { ChatEmptyState } from './ChatEmptyState';
-import { useProjects } from '../use-projects';
+import { useNoProjects } from './use-no-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
-import { elsewhere, useWorkerSessions } from '../runtime/worker-sessions';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
@@ -84,8 +56,7 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   const itemStatus = useAuiState((s) => s.threadListItem?.status);
   const messageCount = useAuiState((s) => s.thread.messages.length);
   const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
-  const { projects, listed } = useProjects();
-  const projectsElsewhere = useWorkerSessions((s) => elsewhere(s, getActiveDaemon().id, 'projects'));
+  const noProjects = useNoProjects();
   const switchPending = useIsNewThreadSwitchPending();
   const initialization = useNewThreadReady((s) =>
     mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
@@ -97,44 +68,21 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   const isInitializing = switchPending || initialization.status === 'initializing';
   const initializationFailed = initialization.status === 'error';
   const waiting = isNewLocal && (isInitializing || initializationFailed);
-  const firstRun =
-    isNewLocal &&
-    listed &&
-    projects.length === 0 &&
-    !projectsElsewhere &&
-    draftCfg?.projectId !== null &&
-    !isInitializing &&
-    !initializationFailed;
+  const firstRun = isNewLocal && noProjects && draftCfg?.projectId == null && !isInitializing && !initializationFailed;
   return { firstRun, waiting, initialization, isNewLocal };
 }
 
 function DraftInitializationView({ initialization }: Pick<ReturnType<typeof useDraftSurface>, 'initialization'>) {
+  if (initialization.status !== 'error')
+    return <CenteredState state="loading" message="Starting the session…" onRetry={null} />;
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6">
-        <p>{initialization.status !== 'error' ? 'Initializing session…' : 'Couldn’t initialize session'}</p>
-        {initialization.status === 'error' && (
-          <button
-            type="button"
-            data-testid="new-session-initialization-retry"
-            className="rounded-md border px-3 py-1.5 text-sm"
-            onClick={() => void initialization.retry?.().catch(() => undefined)}
-          >
-            Retry
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function FirstRunChat() {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
-        <ChatEmptyState variant="firstrun" />
-      </div>
-    </div>
+    <CenteredState
+      state="failed"
+      message="Couldn’t start the session"
+      reason={errorMessage(initialization.error)}
+      onRetry={async () => initialization.retry?.()}
+      testId="new-session-initialization-retry"
+    />
   );
 }
 
@@ -154,13 +102,19 @@ function ColumnGuest() {
 /** The main column. The open session stays mounted behind a guest: its draft, find and place in the transcript wait there. */
 export function ChatSurface() {
   useChatBindings();
-  const hasGuest = useColumnGuest() != null;
+  usePreload(OpenedBot);
+  const guest = useColumnGuest();
+  const hasGuest = guest != null;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className={cn('flex min-h-0 flex-1 flex-col', hasGuest && 'invisible')} inert={hasGuest}>
         <OpenSession />
       </div>
-      {hasGuest && <ColumnGuest />}
+      {hasGuest && (
+        <MfErrorBoundary part="the chat" resetKey={guest.row}>
+          <ColumnGuest />
+        </MfErrorBoundary>
+      )}
     </div>
   );
 }
@@ -177,22 +131,26 @@ function OpenSession() {
     useFindInChatStore.getState().close();
   }, [mainThreadId]);
   const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
-  if (firstRun) return <FirstRunChat />;
+
   if (waiting) return <DraftInitializationView initialization={initialization} />;
-  const empty = isNewLocal ? <ChatEmptyState variant="welcome" /> : <BotEmptyState />;
+  const empty = isNewLocal ? (
+    <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
+  ) : (
+    <BotEmptyState />
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        ref={panelState.hostRef}
+        ref={firstRun ? undefined : panelState.hostRef}
         data-chat-column
         {...conversationProps(conversation)}
         className="relative flex min-h-0 flex-1 overflow-hidden"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
-            <BotWorkspace conversation={conversation}>
-              <OfflineWorker>
+            <MfErrorBoundary part="the chat" resetKey={conversation}>
+              <BotWorkspace conversation={conversation}>
                 <ChatThread
                   emptyState={empty}
                   header={
@@ -202,11 +160,15 @@ function OpenSession() {
                     </>
                   }
                 />
-              </OfflineWorker>
-            </BotWorkspace>
+              </BotWorkspace>
+            </MfErrorBoundary>
           </PanelColumnContext.Provider>
         </div>
-        <SessionPanel state={panelState} />
+        {!firstRun && (
+          <MfErrorBoundary part="the session panel" resetKey={conversation}>
+            <SessionPanel state={panelState} />
+          </MfErrorBoundary>
+        )}
       </div>
     </div>
   );

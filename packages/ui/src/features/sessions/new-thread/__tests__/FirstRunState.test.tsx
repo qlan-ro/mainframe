@@ -1,6 +1,6 @@
 /** The zero-projects hero, next to another reader of the same real project list. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const { api, selectProject } = vi.hoisted(() => ({
   api: { getProjects: vi.fn(), createNamedProject: vi.fn() },
@@ -10,8 +10,10 @@ const { open, list, navigate } = vi.hoisted(() => ({ open: vi.fn(), list: vi.fn(
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: { open, list } }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: navigate }));
 vi.mock('@/lib/api/projects', () => api);
+vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => null }));
 vi.mock('../use-select-draft-project', () => ({ useSelectDraftProject: () => selectProject }));
 
+import { CreateProjectOnOpen } from '@/features/projects/CreateProjectOnOpen';
 import { resetProjectsStore } from '@/store/projects';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { useProjects } from '../../use-projects';
@@ -30,6 +32,8 @@ async function show() {
   await act(async () => {});
 }
 
+beforeAll(async () => void (await CreateProjectOnOpen.load()));
+
 beforeEach(() => {
   vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');
   vi.resetAllMocks();
@@ -39,10 +43,9 @@ beforeEach(() => {
 
 const ATLAS = { id: 'p1', name: 'atlas' };
 
-it('welcomes, and starts without a project', async () => {
+it('starts without a project and explains where the agent works', async () => {
   await show();
-  expect(screen.getByRole('heading')).toHaveTextContent('Welcome to Mainframe');
-  fireEvent.click(screen.getByRole('button', { name: 'Start with no project' }));
+  expect(screen.getByText('No project: the agent works without a repository')).toBeVisible();
   expect(selectProject).toHaveBeenCalledExactlyOnceWith(null);
 });
 
@@ -59,10 +62,10 @@ it('opens the project coordinator after creating a project by name alone', async
   list.mockResolvedValue({ bots: [{ id: 'home', coordinator: true, adapterId: 'codex' }] });
   open.mockResolvedValue({ id: 'atlas-home' });
   fireEvent.click(screen.getByRole('button', { name: 'Create project…' }));
-  expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Create' })).toHaveAttribute('aria-disabled', 'true');
   fireEvent.change(screen.getByLabelText('Project name'), { target: { value: ' atlas ' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create' })));
   expect(api.createNamedProject).toHaveBeenCalledExactlyOnceWith(31415, 'atlas', []);
   expect(screen.getByTestId('sidebar')).toHaveTextContent('atlas');
-  expect(navigate).toHaveBeenCalledExactlyOnceWith('atlas-home');
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('atlas-home', expect.any(Function));
 });

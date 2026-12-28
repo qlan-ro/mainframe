@@ -1,3 +1,4 @@
+import { resolveToolStatus } from './tool-status';
 /** A message's visible parts as units; identity is kept per message (`TurnCache`). */
 import { searchItemId } from '../../find/search-item';
 import { partStatusOf } from '../part-status';
@@ -41,6 +42,11 @@ export function messageUnits(message: TranscriptMessage, scope: TurnScope): read
   });
 }
 
-export const isMarkerUnit = (unit: TurnUnit): boolean =>
-  unit.part.type === 'tool-call' && isMarkerTool(unit.part.toolName);
+const noRequests = new Set<string>();
+export function isMarkerUnit({ part }: TurnUnit): boolean {
+  if (part.type !== 'tool-call' || !isMarkerTool(part.toolName)) return false;
+  return (
+    !['Skill', 'CronDelete', 'Monitor'].includes(part.toolName) || resolveToolStatus(part, noRequests) !== 'success'
+  );
+}
 export const isTextUnit = (unit: TurnUnit): boolean => unit.part.type === 'text' || unit.part.type === 'image';

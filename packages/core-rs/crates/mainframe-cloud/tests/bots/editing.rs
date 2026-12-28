@@ -17,7 +17,7 @@ struct Bot {
 }
 
 fn edit(revision: i64) -> Value {
-    json!({"revision":revision, "name":"Brand Designer", "instructions":"Check the logo.",
+    json!({"revision":revision, "name":"Brand Designer","purpose":"Review designs", "instructions":"Check the logo.",
         "model":"opus", "audience":"project"})
 }
 
@@ -95,6 +95,7 @@ async fn the_owner_edits_a_bot_and_an_open_ticket_already_sees_the_change() {
         )
     );
     let listed = &b.t.olivia.list(BOTS).await[0];
+    assert_eq!(listed["purpose"], "Review designs");
     assert_eq!(listed["name"], "Brand Designer");
     assert!(listed.get("instructions").is_none());
 

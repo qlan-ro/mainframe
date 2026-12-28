@@ -50,6 +50,7 @@ mod release_forks;
 mod side_chats;
 #[path = "tags.rs"]
 mod tags;
+mod task_links;
 #[path = "turn_bookmarks.rs"]
 mod turn_bookmarks;
 

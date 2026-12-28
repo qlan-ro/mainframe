@@ -1,4 +1,3 @@
-/** The ⌘K palette end to end: what each mode lists, and what picking a row does. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { StoreApi } from 'zustand';
@@ -13,6 +12,8 @@ const { getGitStatus, listChats, searchFiles, emit, switchToThread, openBot, lsp
   openBot: vi.fn(),
   lsp: { hasClient: vi.fn(), ensureClient: vi.fn(), getWorkspaceSymbols: vi.fn(), holdFolder: () => () => {} },
 }));
+const { request } = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('@/lib/api/http', async (importOriginal) => ({ ...(await importOriginal<object>()), request }));
 vi.mock('@/lib/api/chats', () => ({ listChats }));
 vi.mock('@/lib/api/files', () => ({ searchFiles }));
 vi.mock('@/lib/api/git', () => ({
@@ -44,7 +45,7 @@ vi.mock('@/features/sessions/use-projects', () => ({
 }));
 const session = (id: string, title: string, custom: object) => ({ id, remoteId: id, title, status: 'regular', custom });
 const threadItems = [
-  session('c1', 'Build palette', { projectId: 'p' }),
+  session('c1', 'Build palette', { projectId: 'p', vendorSessionId: 'provider-1' }),
   session('c2', 'Fix the editor', { projectId: 'unknown' }),
   session('c3', 'Build a scratch chat', { projectId: 'mainframe-no-project', noProject: true }),
 ];
@@ -66,11 +67,18 @@ const type = (value: string) => fireEvent.change(get('input'), { target: { value
 const rows = () => screen.queryAllByTestId(/^search-palette-\w+-row-/).map((row) => row.textContent);
 
 const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
+const openArchived = (chats: object[]) => {
+  fireEvent.keyDown(get('input'), { key: 'Escape' });
+  listChats.mockResolvedValueOnce(chats);
+  act(() => useOverlaysStore.getState().setPaletteOpen(true, 'archived'));
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
+  request.mockResolvedValue({ hits: [], skipped: 0, elapsedMs: 1 });
   workIn({ chatId: 'c1' });
-  listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, projectId: 'p', status: 'active' })));
+  const chat = { projectId: 'p', adapterId: 'claude', status: 'active' };
+  listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, ...chat })));
   getGitStatus.mockResolvedValue([
     { path: 'src/a.ts', status: 'M' },
     { path: 'docs/b.md', status: '??' },
@@ -86,10 +94,7 @@ beforeEach(() => {
 });
 
 it('opens on the sessions with the open one last, then the projects, and closes on Escape or on switching to one', () => {
-  expect(get('input')).toHaveAttribute(
-    'placeholder',
-    'Search sessions, projects, bots, files…  · > commands  @ symbols  # changes',
-  );
+  expect(get('input')).toHaveAttribute('placeholder', 'Search sessions, projects, bots, files, commands…');
   expect(rows()).toEqual(['Fix the editor', 'Build a scratch chatNo project', 'Build paletteAlpha', 'Alpha', 'Beta']);
   fireEvent.keyDown(get('input'), { key: 'Escape' });
   expect(useOverlaysStore.getState().paletteOpen).toBe(false);
@@ -102,7 +107,7 @@ it('opens on the sessions with the open one last, then the projects, and closes 
 });
 
 it.each([
-  ['> sett ', 'Commands', 'Run a command…', ['Open settings…⌘,'], { type: 'open-settings' }],
+  ['> sett ', 'Commands', 'Run a command…', ['Settings…⌘,'], { type: 'open-settings' }],
   [
     '@ Foo',
     'Symbols',
@@ -110,9 +115,10 @@ it.each([
     ['Foosrc/Foo.tsfn'],
     { type: 'open-file', path: 'src/Foo.ts', line: 4, character: 0 },
   ],
-  ['#', 'Changes', 'Filter changed files…', ['a.tssrcM', 'b.mddocsA'], { type: 'open-diff', path: 'src/a.ts' }],
-  ['# B.md', 'Changes', 'Filter changed files…', ['b.mddocsA'], { type: 'open-diff', path: 'docs/b.md' }],
+  ['#', 'Files', 'Search project files…', ['a.tssrcM', 'b.mddocsA'], { type: 'open-diff', path: 'src/a.ts' }],
+  ['# B.md', 'Files', 'Search project files…', ['b.mddocsA'], { type: 'open-diff', path: 'docs/b.md' }],
 ])('typing "%s" lists %s and opens the one picked', async (query, chip, placeholder, listed, intent) => {
+  if (query.startsWith('#')) searchFiles.mockResolvedValue([]);
   type(query);
   expect(get('mode-chip')).toHaveTextContent(chip);
   expect(get('input')).toHaveAttribute('placeholder', placeholder);
@@ -129,7 +135,7 @@ it('searches files by default, says so while it waits, and lists what the daemon
   expect(await screen.findByTestId('search-palette-loading')).toBeInTheDocument();
   await waitFor(() => expect(searchFiles).toHaveBeenCalledExactlyOnceWith(1, 'p', 'zzz', 'c1'));
   await act(async () => found([]));
-  expect(get('empty')).toHaveTextContent('No matches');
+  expect(await screen.findByTestId('search-palette-empty')).toHaveTextContent('No matches');
 
   type('PALETTE');
   await waitFor(() => expect(rows()).toEqual(['Build paletteAlpha', 'z.tssrc']));
@@ -141,12 +147,13 @@ it.each<[string, string, () => void]>([
   ['@', 'Type a symbol name', () => {}],
   ['#', 'No changed files', () => getGitStatus.mockResolvedValue([])],
   ['#zzz', 'No matches', () => {}],
-  ['#', 'Search failed', () => getGitStatus.mockRejectedValue(new Error('offline'))],
-  ['@Foo', 'Search failed', () => lsp.getWorkspaceSymbols.mockRejectedValue(new Error('no server'))],
-  ['zzz', 'Search failed', () => searchFiles.mockRejectedValue(new Error('offline'))],
+  ['#', 'Couldn’t search', () => getGitStatus.mockRejectedValue(new Error('offline'))],
+  ['@Foo', 'Couldn’t search', () => lsp.getWorkspaceSymbols.mockRejectedValue(new Error('no server'))],
+  ['zzz', 'Couldn’t search', () => searchFiles.mockRejectedValue(new Error('offline'))],
 ])('typing "%s" with nothing to list says "%s"', async (query, text, arrange) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   arrange();
+  if (query.startsWith('#')) searchFiles.mockResolvedValue([]);
   type(query);
   expect(await screen.findByText(text)).toBeInTheDocument();
   expect(rows()).toEqual([]);
@@ -162,12 +169,6 @@ it.each([
   read.mockReturnValue(new Promise(() => {}));
   act(() => workIn({ draftFolder: '/src/api' }));
   expect(rows()).toEqual([]);
-});
-
-it('draws every command icon as an outline', () => {
-  type('>');
-  const icons = screen.getAllByTestId(/^search-palette-command-row-/).map((row) => row.querySelector('svg')!);
-  for (const icon of icons) expect(icon).toHaveAttribute('fill', 'none');
 });
 
 it('asks the TypeScript server for symbols once one is named', async () => {
@@ -220,4 +221,80 @@ it.each([
   expect(openBot).toHaveBeenCalledExactlyOnceWith(...opened);
   expect(useUiPrefs.getState().sidebarView).toBe('chats');
   expect(useOverlaysStore.getState().paletteOpen).toBe(false);
+});
+
+it('marks an archived title and opens it', async () => {
+  listChats.mockResolvedValueOnce([{ id: 'old', title: 'Release notes', projectId: 'p', status: 'archived' }]);
+  type('release');
+  const row = await screen.findByTestId('search-palette-session-row-old');
+  expect(row).toHaveTextContent('Archived');
+  fireEvent.click(row);
+  expect(switchToThread).toHaveBeenCalledExactlyOnceWith('old');
+});
+
+it('gives a matching command first place without a prefix', async () => {
+  type('new');
+  await waitFor(() => expect(rows()[0]).toContain('New session'));
+});
+
+it('opens Find at the last match when a conversation snippet is chosen', async () => {
+  const { useFindInChatStore } = await import('@/features/chat/find/find-in-chat-store');
+  request.mockResolvedValue({
+    hits: [{ id: 'c1', role: 'assistant', snippet: 'Retry after a timeout' }],
+    skipped: 0,
+    elapsedMs: 7,
+  });
+  type('timeout');
+  const row = await screen.findByTestId(/^search-palette-conversation-row-/);
+  expect(row).toHaveTextContent('Claude: Retry after a timeout');
+  fireEvent.click(row);
+  expect(useFindInChatStore.getState()).toMatchObject({
+    query: 'timeout',
+    isOpen: true,
+    pendingPosition: Number.MAX_SAFE_INTEGER,
+  });
+});
+
+it('shows only archived sessions and filters them by project', async () => {
+  openArchived([
+    { id: 'old', title: 'Prior', status: 'archived', projectId: 'q' },
+    { id: 'active', title: 'Beta', status: 'active', projectId: 'q' },
+  ]);
+  type('Beta');
+  await waitFor(() => expect(rows()).toEqual(['PriorBeta']));
+});
+
+it('lists a changed file once before other file matches and opens its diff', async () => {
+  searchFiles.mockResolvedValue(['src/a.ts', 'test/a.ts'].map((path) => ({ path, name: 'a.ts' })));
+  fireEvent.click(screen.getByRole('button', { name: /Files/ }));
+  type('#a.ts');
+  await screen.findByTestId('search-palette-file-row-test/a.ts');
+  expect(rows()).toEqual(['a.tssrcM', 'a.tstest']);
+  fireEvent.keyDown(get('input'), { key: 'Enter' });
+  expect(emit).toHaveBeenCalledWith({ type: 'open-diff', path: 'src/a.ts' });
+});
+
+it('copies the provider session ID and omits the command before one exists', () => {
+  const writeText = vi.fn();
+  const old = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  try {
+    type('>copy session');
+    fireEvent.click(get('command-row-copy-session-id'));
+    expect(writeText).toHaveBeenCalledWith('provider-1');
+    act(() => workIn({ chatId: 'c2' }));
+    open();
+    type('>copy session');
+    expect(rows()).toEqual([]);
+  } finally {
+    if (old) Object.defineProperty(navigator, 'clipboard', old);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+});
+
+it('limits archived results and invites a narrower search', async () => {
+  const archived = { status: 'archived', projectId: 'p' };
+  openArchived(Array.from({ length: 101 }, (_, i) => ({ ...archived, id: String(i), title: 'Archived ' + i })));
+  await screen.findByText(/narrow/i);
+  expect(rows()).toHaveLength(100);
 });

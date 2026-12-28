@@ -1,22 +1,24 @@
 /** The Mac app a chat uses or asks for, first in the strip above the composer and never folded away. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { MousePointerClick } from 'lucide-react';
 import { approveText, type ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
 import type { ComputerMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useChatComputer, type ChatComputer } from '@/features/computer-use/use-computer';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
-import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import { useWorkerLabel } from '@/features/projects/placement/use-worker-label';
+import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { RowStatus, StopAction } from './ActivityRow';
 import { STRIP_ACTION, STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
 
 const MODES: Record<ComputerMode, string> = { seeOnly: 'see only', seeAndControl: 'see and control' };
 
-function useWhose(): string {
+function useWhose() {
   const worker = useActiveWorkerId();
-  return worker === LOCAL_WORKER ? 'this Mac’s' : `${workerLabel(worker)}’s`;
+  const label = useWorkerLabel(worker);
+  return { worker, whose: worker === LOCAL_WORKER ? 'this Mac’s' : `${label}’s` };
 }
 
 function noticeText(notice: ComputerNotice, whose: string): string {
@@ -25,9 +27,24 @@ function noticeText(notice: ComputerNotice, whose: string): string {
   return approveText(notice.question, whose, notice.app);
 }
 
+function DismissComputer({ dismiss }: Pick<ChatComputer, 'dismiss'>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      data-testid="composer-computer-dismiss"
+      onClick={dismiss}
+      className={cn(STRIP_ACTION, 'col-span-2 justify-self-end text-ink-secondary')}
+    >
+      Dismiss
+    </Button>
+  );
+}
+
 export function ComputerRow({ chatId, computer }: { chatId: string; computer: ChatComputer }) {
   const { notice, stop, dismiss } = computer;
-  const whose = useWhose();
+  const { whose, worker } = useWhose();
   if (!notice) return null;
   const ended = notice.kind === 'ended';
   return (
@@ -43,29 +60,20 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
         role="status"
         className={cn(
           'min-w-0',
-          notice.kind === 'active' ? 'truncate' : 'py-1 text-balance wrap-anywhere',
+          notice.kind !== 'active' && 'py-1 text-balance wrap-anywhere',
           !ended && 'text-foreground',
         )}
       >
-        {noticeText(notice, whose)}
+        {notice.kind === 'active' ? <FadeLabel>{noticeText(notice, whose)}</FadeLabel> : noticeText(notice, whose)}
       </span>
       {ended ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          data-testid="composer-computer-dismiss"
-          onClick={dismiss}
-          className={cn(STRIP_ACTION, 'col-span-2 justify-self-end text-ink-secondary')}
-        >
-          Dismiss
-        </Button>
+        <DismissComputer dismiss={dismiss} />
       ) : (
         <>
           <StopAction
             title="Computer Use"
             request={stop}
-            work={JSON.stringify([getActiveDaemon().id, chatId, 'computer'])}
+            work={JSON.stringify([worker, chatId, 'computer'])}
             testId="composer-computer-stop"
           />
           <RowStatus needsYou={notice.kind === 'waiting'}>

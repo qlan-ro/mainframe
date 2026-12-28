@@ -59,7 +59,7 @@ function open(
   useAutomationsNav.setState({
     editorTarget: mode === 'edit' ? { mode, automationId: 'auto-1' } : { mode, draft: input },
     detailsAutomationId: null,
-    webhooksToConnect: [],
+    webhooksToConnect: {},
     parkedEditor: null,
     editorDirty: false,
   });
@@ -82,7 +82,7 @@ it('lists every missing part of a new automation and blocks Create until all are
     'Notify me: Write the message to send.',
     'If … otherwise: Add a condition.',
   ]);
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   await follow('Ask agent: Write what the agent should do.');
   await userEvent.keyboard('Triage');
@@ -96,8 +96,8 @@ it('lists every missing part of a new automation and blocks Create until all are
   expect(document.activeElement).toHaveAccessibleDescription('Pick a date and time for the one-off run.');
   fireEvent.change(document.activeElement!, { target: { value: '2027-01-01T09:00' } });
 
-  expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
-  expect(save()).toBeEnabled();
+  expect(await screen.findByText('Looks good · ready to create')).toBeInTheDocument();
+  expect(save()).not.toHaveAttribute('aria-disabled');
 });
 
 it.each<[string, AutomationStep, string, string]>([
@@ -157,6 +157,21 @@ it('a choice an action needs starts with the option it shows, and an older step 
   expect(sent[0]!.definition.steps[1]).toMatchObject({ params: { script: ['pwd'], runIn: ['project root'] } });
 });
 
+it.each<[string, AutomationStep, string]>([
+  ['a timer', { id: 's', kind: 'wait', seconds: 0 }, 'Wait'],
+  ['a form', { id: 's', kind: 'ask_me', title: 'Pick one', fields: [] }, 'Pick one'],
+  ['a condition', { ...NO_CONDITION, id: 's' }, 'If … otherwise1 step'],
+  [
+    'a loop',
+    { id: 's', kind: 'loop', mode: 'until', match: 'all', conditions: [], maxIterations: 5, steps: [notify('n1')] },
+    'Repeat while / untilat most 5 times · 1 step',
+  ],
+])('says once what %s still needs, not also in its summary', (_name, step, heading) => {
+  open('edit', [step]);
+  expect(screen.getByTestId('automations-step-issues-s')).toBeInTheDocument();
+  expect(screen.getByTestId('automations-step-setup-s').textContent).toBe(heading);
+});
+
 it('an automation saved with empty steps warns about them and still saves another change', async () => {
   const sent = open('edit', [NO_PROMPT, NO_CONDITION]);
   expect(screen.getByText('2 to check · ready to save')).toBeInTheDocument();
@@ -174,7 +189,7 @@ it('an empty step that is added to a saved automation blocks Save, and the old o
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
   expect(screen.getByText('1 to fix')).toBeInTheDocument();
-  expect(save()).toBeDisabled();
+  expect(save()).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('automations-step-issues-a1')).toHaveAttribute('data-level', 'warning');
 });
 
@@ -198,8 +213,8 @@ it("puts the daemon's complaint about a trigger on that trigger", async () => {
 });
 
 it.each([
-  ['Create opens a new automation whose webhook has to connect', 'new' as const, ['w1']],
-  ['Save leaves a webhook alone that was saved before', 'edit' as const, []],
+  ['Create opens a new automation whose webhook has to connect', 'new' as const, { 'auto-1': ['w1'] }],
+  ['Save leaves a webhook alone that was saved before', 'edit' as const, {}],
 ])('%s', async (_name, mode, webhooksToConnect) => {
   open(mode, [notify('n1')], { triggers: [HOOK], gateway: { getAutomation: async () => ({}) as never } });
   await userEvent.click(save());
@@ -216,6 +231,6 @@ it('Save connects a webhook added to a saved automation', async () => {
   await click('automations-when-add');
   await click('automations-when-add-webhook');
   await userEvent.click(save());
-  await waitFor(() => expect(useAutomationsNav.getState().webhooksToConnect).toHaveLength(1));
+  await waitFor(() => expect(useAutomationsNav.getState().webhooksToConnect['auto-1']).toHaveLength(1));
   expect(useAutomationsNav.getState()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1' });
 });

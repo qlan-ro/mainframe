@@ -27,6 +27,20 @@ it.each([
   expect(getDraftConfig('__LOCALID_x')?.cliModel).toBe(cliModel);
 });
 
+it.each([
+  ['another folder', { boundProjectPath: '/docs' }, false],
+  ['more folders', { inputFolders: ['/docs'] }, false],
+  ['a temporary session', { temporary: true }, false],
+  ['another model', { model: 'opus' }, true],
+])('finds the session an earlier attempt made unless the draft now asks for %s', (_change, patch, same) => {
+  const draft = { projectId: 'p1', adapterId: 'codex', boundProjectPath: '/api', requestId: 'r1' };
+  setDraftConfig('__LOCALID_x', draft);
+  patchDraftConfig('__LOCALID_x', patch);
+  const requestId = getDraftConfig('__LOCALID_x')?.requestId;
+  expect(requestId).toEqual(expect.any(String));
+  expect(requestId === 'r1').toBe(same);
+});
+
 // A fresh value on every read re-rendered ChatSurface until React threw #185.
 it('keeps the identity of an idle initialization and of an unchanged ready set', () => {
   const ready = useNewThreadReady.getState;

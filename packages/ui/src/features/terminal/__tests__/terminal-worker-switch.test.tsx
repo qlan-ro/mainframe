@@ -12,6 +12,8 @@ import {
   visibleTab,
   type Pty,
 } from './terminal-switch-fixture';
+import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { getCachedTerminal } from '../terminal-cache-lifecycle';
 import { act, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { useLayoutStore } from '@/store/layout';
@@ -123,7 +125,20 @@ it('ends the terminals of a removed worker’s sessions, which nothing leads to 
   await press('remove studio');
   await waitFor(() => expect(remote.alive).toBe(false));
   expect(server.alive).toBe(true);
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('local:'));
+  await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent('local:'));
   await open('s');
   await visibleTab(server);
+});
+
+it('quotes a selection into the current draft without typing anything into the terminal', async () => {
+  const server = await startServer();
+  const term = getCachedTerminal(server.id)!.term;
+  act(() => term.select(0, 0, 14));
+  await screen.findByTestId('terminal-quote');
+  await press('Quote');
+  const quotes = Object.values(useComposerSegments.getState().byThread).map((draft) => draft.liveQuote);
+  const source = expect.stringMatching(/^From the output of Terminal at \d/);
+  expect(quotes).toContainEqual(expect.objectContaining({ text: 'ready on :3000', source }));
+  expect(server.typed).toBe('');
+  expect(term.hasSelection()).toBe(false);
 });

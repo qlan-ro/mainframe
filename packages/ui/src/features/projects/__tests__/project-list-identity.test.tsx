@@ -2,10 +2,16 @@
 /** Rows own state (an open context menu, an inline rename), and it must follow the chat when activity reorders the list. */
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { chatToSessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
-vi.mock('../bot-directory', () => ({ useOpenBot: () => vi.fn(), useDirectoryEntries: () => new Map() }));
+vi.mock('../bot-directory', () => ({
+  useDirectBot: () => undefined,
+  useOpenBot: () => vi.fn(),
+  useDirectoryEntries: () => new Map(),
+}));
 
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import { listed, show } from './project-list-harness';
@@ -25,11 +31,39 @@ it('archives the session its menu was opened on, after activity moved it up the 
   fireEvent.contextMenu(row('gamma')!);
   await screen.findByTestId('sessions-ctx-archive');
 
-  await update({ chats: GAMMA_MOVED_UP });
+  const current = {
+    id: 'gamma',
+    title: 'gamma',
+    projectId: 'web',
+    adapterId: 'claude',
+    status: 'active',
+    temporary: false,
+    noProject: false,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date().toISOString(),
+  } as Chat;
+  const archived: unknown[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const target = new URL(url);
+    if (init.method === 'POST') archived.push([target.pathname, JSON.parse(init.body as string)]);
+    return Response.json({ success: true, data: init.method === 'POST' ? {} : current });
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  await update({ chats: { ...GAMMA_MOVED_UP, gamma: chatToSessionItem(current).custom } });
   expect(listed()).toEqual(['gamma', 'alpha', 'beta']);
-  await userEvent.click(screen.getByTestId('sessions-ctx-archive'));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByTestId('sessions-ctx-archive'));
+    await act(async () => vi.advanceTimersByTimeAsync(6100));
+  } finally {
+    vi.useRealTimers();
+  }
 
-  await waitFor(() => expect(list.archived).toEqual(['gamma']));
+  expect(archived).toEqual([
+    ['/api/chats/gamma/archive-idle', { expectedUpdatedAt: current.updatedAt, sideChat: null, keepWorktree: null }],
+  ]);
 });
 
 it('keeps a rename, its text and its focus on its session as it moves up the list', async () => {

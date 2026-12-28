@@ -50,9 +50,9 @@ describe('todos plugin routes', () => {
     {
       ...plugin,
       name: 'startTodoSession',
-      call: () => startTodoSession(PORT, 'todo-xyz', 'proj-abc'),
+      call: () => startTodoSession(PORT, 'todo-xyz', 'proj-abc', 'start-1'),
       url: `${T}/todo-xyz/start-session`,
-      init: send('POST', { projectId: 'proj-abc' }),
+      init: send('POST', { projectId: 'proj-abc', requestId: 'start-1' }),
       data: { chatId: 'chat-new', initialMessage: 'Work on it' },
     },
     {

@@ -1,17 +1,8 @@
+import { activity } from './composer-activity.mts';
 import { daemonFetch } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { escape, openWorkspaceFiles, parkPointer } from '../../seed.mts';
 import type { CaptureGroup } from '../../types.mts';
-import {
-  field,
-  around,
-  stubActivity,
-  before,
-  seed,
-  seedTasks,
-  CAPSULE_PNG,
-  turn,
-  narrow,
-} from './composer-fixtures.mts';
+import { field, around, before, seed, seedTasks, CAPSULE_PNG, turn, narrow } from './composer-fixtures.mts';
 
 export const groups: CaptureGroup[] = [
   // ── New session: the empty state, and the strip with the project and where it runs ──
@@ -25,12 +16,20 @@ export const groups: CaptureGroup[] = [
     },
     states: [
       {
-        id: 'empty-no-project',
-        caption: '**No project chosen.** The empty state asks for one (K11).',
-        crop: around(200),
+        id: 'unassigned',
+        caption: '**Choose a project.** The field is ready before a destination is chosen.',
         setup: async ({ page }) => {
           await page.getByTestId('sidebar-action-new-thread').click();
           await page.getByTestId('sessions-welcome').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'empty-no-project',
+        caption: '**No project.** The agent works without a repository.',
+        crop: around(200),
+        setup: async ({ page }) => {
           await page.getByTestId('welcome-project').click();
           await page.getByTestId('welcome-project-picker-no-project').click();
           await page.getByText('No project: the agent works without a repository').waitFor();
@@ -40,8 +39,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'empty',
-        caption:
-          '**A new session is about its project** (K11): where it will run, recent sessions to continue, open tasks to start from.',
+        caption: '**A new session is about its project** (K11): where it will run and open tasks to start from.',
         crop: around(420),
         setup: async ({ page, vars }) => {
           await page.getByTestId('welcome-project').click();
@@ -65,7 +63,10 @@ export const groups: CaptureGroup[] = [
         id: 'new-session-typed',
         caption: '**Ready to send.** Send turns into a filled ↑; the field draws the card’s focus line (C3, C8).',
         crop: around(40),
-        setup: async ({ page }) => field(page).fill('Fix the quota reset after the machine sleeps'),
+        setup: async ({ page }) => {
+          await page.locator('[data-testid^="sessions-welcome-task-"]').first().click();
+          await field(page).fill('Fix the quota reset after the machine sleeps');
+        },
       },
       {
         id: 'new-worktree',
@@ -127,7 +128,6 @@ export const groups: CaptureGroup[] = [
           await page.getByTestId('editor-code').locator('.cm-line').first().click();
           await page.getByTestId('editor-code').locator('.cm-line').first().click({ button: 'right' });
           await page.getByTestId('editor-context-menu-add-context').click();
-          await page.getByTestId('composer-note-add').click();
           await page.getByTestId('composer-note-input').fill('Keep the greeting');
           await page.getByTestId('composer-note-input').press('Enter');
           await page.getByTestId('surface-rail-workspace').click();
@@ -164,7 +164,7 @@ export const groups: CaptureGroup[] = [
       {
         id: 'idle',
         caption:
-          '**Idle.** `+` and permissions on the left; context ring, model with its effort, then Send on the right (C4). Where it runs below (K8).',
+          '**Idle.** `+` and permissions on the left; context ring, model with its effort, then dictation and Live on the right (C4). Where it runs below (K8).',
         crop: around(40),
         setup: async ({ page }) => parkPointer(page),
       },
@@ -205,13 +205,26 @@ export const groups: CaptureGroup[] = [
         },
       },
       {
+        id: 'context-details',
+        caption: '**Context usage.** Click the percentage to see what fills the conversation.',
+        crop: around(420),
+        setup: async ({ page }) => {
+          await page.getByTestId('composer-context-percent').click();
+          await page.getByTestId('composer-context-header').waitFor();
+        },
+      },
+      {
         id: 'unattended',
         caption: '**Unattended** shows only here: warning ink on a tinted chip (C13).',
         crop: around(16),
         setup: async ({ page }) => {
+          await escape(page);
           await page.getByTestId('composer-permission-mode-select').click();
           await page.getByTestId('composer-permission-mode-select-option-yolo').click();
           await page.getByTestId('composer-unattended-confirm-confirm').click();
+          await page.getByTestId('composer-unattended-confirm').waitFor({ state: 'detached' });
+          await field(page).click();
+          await page.getByTestId('composer-permission-mode-select-option-yolo').waitFor({ state: 'hidden' });
           await parkPointer(page);
         },
       },
@@ -220,70 +233,5 @@ export const groups: CaptureGroup[] = [
       narrow(300, '**Under 320 px** the chip is the permission alone; the controls wrap only when they no longer fit.'),
     ],
   },
-  // ── The activity strip ───────────────────────────────────────────────────
-  {
-    board: 'Chat-Composer',
-    launch: { recordingKey: 'composer-running', mockMaxDelayMs: 3_600_000 },
-    before: async (page) => {
-      await before(page);
-      await stubActivity(page);
-    },
-    seed: async (ctx) => {
-      await seed(ctx);
-      await turn(ctx.page, 'Where does the quota reset?');
-    },
-    states: [
-      {
-        id: 'activity',
-        caption: '**Ongoing work**, one row each, in a drawer tucked behind the card (K2, K4).',
-        crop: around(16),
-        setup: async ({ page }) => {
-          await page.getByTestId('composer-activity-strip').waitFor();
-          await parkPointer(page);
-        },
-      },
-      {
-        id: 'activity-folded',
-        caption: '**Folded** to the first row and how many more there are (K5).',
-        crop: around(16),
-        setup: async ({ page }) => {
-          await page.getByTestId('composer-activity-toggle').click();
-          await parkPointer(page);
-        },
-      },
-    ],
-  },
-  // ── Delegated work: rows with their own Stop, and needs you ──────────────
-  {
-    board: 'Chat-Composer',
-    launch: { recordingKey: 'delegate-gate', mockMaxDelayMs: 2_500 },
-    before,
-    seed: async (ctx) => {
-      await seed(ctx);
-      await turn(ctx.page, 'Have another agent check the migration');
-    },
-    states: [
-      {
-        id: 'delegated-waiting',
-        caption: '**A request shows above**, so the strip steps back: the row being answered is left out (K10).',
-        crop: around(16),
-        setup: async ({ page }) => {
-          await page.getByText('1 more waiting').waitFor();
-          await page.getByTestId('composer-activity-summary').waitFor();
-          await parkPointer(page);
-        },
-        wait: 600,
-      },
-      {
-        id: 'delegated-expanded',
-        caption: '**Unfolded while it waits**: the rest of the ongoing work, each row with its own Stop.',
-        crop: around(16),
-        setup: async ({ page }) => {
-          await page.getByTestId('composer-activity-gate-toggle').click();
-          await parkPointer(page);
-        },
-      },
-    ],
-  },
-  // ── Menus ────────────────────────────────────────────────────────────────
+  ...activity,
 ];

@@ -19,14 +19,10 @@ export function WebhookTriggerCard({ trigger, automationId, testId }: WebhookTri
 
   if (!automationId || !persisted) {
     return (
-      <p data-testid={`${testId}-webhook`} className="mt-1 text-xs text-muted-foreground">
+      <p data-testid={`${testId}-webhook`} className="text-xs text-muted-foreground">
         You get its address and secret when you {automationId ? 'save' : 'create'} this automation.
       </p>
     );
   }
-  return (
-    <div className="mt-2">
-      <WebhookConnection automationId={automationId} triggerId={trigger.id} testId={`${testId}-webhook`} />
-    </div>
-  );
+  return <WebhookConnection automationId={automationId} triggerId={trigger.id} testId={`${testId}-webhook`} />;
 }

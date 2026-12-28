@@ -29,6 +29,20 @@ type Shared = {
 };
 const initial: Shared = { account: null, failed: false };
 const useShared = create<Shared>(() => initial);
+const bindingListeners = new Set<() => void>();
+export function subscribeProjectLinks(listener: () => void) {
+  const account = useCloudAccount.subscribe(listener);
+  const projects = useShared.subscribe(listener);
+  bindingListeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    account();
+    projects();
+    bindingListeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+
 let request = 0;
 let loading = false;
 let askedAt = 0;
@@ -150,6 +164,7 @@ export function boundProject(account: Person, project: Binding, workerId?: strin
 export function bindLocalProject(account: Account, project: Binding, localId: string, workerId?: string) {
   account.signal.throwIfAborted();
   localStorage.setItem(bindingKey(account, project, workerId), localId);
+  bindingListeners.forEach((listener) => listener());
 }
 
 /** Opens an issue in its project's list, or closes the open one. */
@@ -184,6 +199,12 @@ export function projectAccess(localId: string, workerId?: string) {
   if (current.account !== account || !current.snapshot) return undefined;
   const project = current.snapshot.projects.find((p) => boundProject(account, p, workerId) === localId);
   return project ? { account, project } : null;
+}
+
+/** This person's seat in a shared project, as Cloud last said. */
+export function seatIn(account: Account, projectId: string) {
+  const { account: current, draftMemberships } = useShared.getState();
+  return current === account ? draftMemberships?.find((p) => p.id === projectId)?.membershipId : undefined;
 }
 
 /** Cloud last said that this person still has this seat in a shared project. */

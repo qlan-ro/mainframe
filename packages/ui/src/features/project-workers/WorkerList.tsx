@@ -1,3 +1,4 @@
+import { askBeside } from '@/features/settings/panes/shared/ask-beside';
 import { useState } from 'react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
@@ -35,10 +36,13 @@ const unlisted = (setups: readonly WorkerSetup[], workers: CloudWorker[]) =>
 export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }: WorkerListProps) {
   const { workers, members } = view;
   const [accessId, showAccess] = useState<string>();
-  const [asked, ask] = useState<WorkerChange>();
+  const [asked, setAsked] = useState<{ change: WorkerChange; anchor: HTMLElement }>();
+  const ask = (what: WorkerChange, anchor: HTMLElement) => setAsked({ change: what, anchor });
+  const answered = () => setAsked(undefined);
   const open = workers.find((worker) => worker.id === accessId);
   const manages = (worker: CloudWorker) => owner && worker.grantedMembershipIds !== undefined;
-  const remove = (worker: CloudWorker) => () => ask({ worker, requestId: crypto.randomUUID(), kind: 'retire' });
+  const remove = (worker: CloudWorker) => (event: Event) =>
+    ask({ worker, requestId: crypto.randomUUID(), kind: 'retire' }, askBeside(event));
   return (
     <SettingGroup title="Project workers">
       {workers.map((worker) => {
@@ -63,19 +67,19 @@ export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }:
           worker={open}
           members={members}
           membershipId={membershipId}
-          ask={(kind, member) => ask(change(open, kind, member))}
+          ask={(kind, member, anchor) => ask(change(open, kind, member), anchor)}
           close={() => showAccess(undefined)}
         />
       )}
       {asked && (
         <WorkerChangeDialog
           api={api}
-          change={asked}
-          onClose={() => ask(undefined)}
+          {...asked}
+          onClose={answered}
           onInvalidated={onUpdate}
           onSaved={(saved) => {
             onUpdate(withSaved(view, saved));
-            ask(undefined);
+            answered();
           }}
         />
       )}

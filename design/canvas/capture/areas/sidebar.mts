@@ -12,7 +12,6 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 type Over = Record<string, unknown>;
-type Vars = CaptureContext['vars'];
 
 /** Title, project, age, and what the mock daemon has no source for (statuses, PRs, lineage, ages). */
 const LIST: [title: string, project: 'atlas' | 'ledger', ago: number, over: Over][] = [
@@ -37,7 +36,7 @@ const LIST: [title: string, project: 'atlas' | 'ledger', ago: number, over: Over
     'ledger',
     7 * MINUTE,
     {
-      worktreePath: '/Users/dev/Code/ledger-api/.worktrees/refunds',
+      worktreePath: '/studio/ledger-api/.worktrees/refunds',
       branchName: 'feat/refunds',
       tags: ['bug', 'urgent'],
       detectedPrs: [
@@ -151,19 +150,10 @@ async function card(page: Page, title: string): Promise<void> {
   await page.getByTestId('sessions-meta-card-title').filter({ hasText: title }).waitFor();
 }
 
-const head = (page: Page, vars: Vars) =>
-  page.locator('[data-project-head]').filter({ has: page.getByTestId(`project-home-${vars['atlas']}`) });
-
 /** The first project's name, with the row under it. */
 async function headerCrop(page: Page): Promise<Crop> {
   const box = (await page.locator('[data-project-head]').first().boundingBox())!;
   return [0, Math.floor(box.y), 316, 68];
-}
-
-async function choose(page: Page, select: 'sessions-status-filter' | 'sessions-sort', id: string): Promise<void> {
-  await page.getByTestId(select).click();
-  await page.getByTestId(`${select}-${id}`).click();
-  await page.getByTestId(`${select}-${id}`).waitFor({ state: 'detached' });
 }
 
 function shows(id: 'running' | 'needs-you', caption: string): CaptureState {
@@ -173,7 +163,8 @@ function shows(id: 'running' | 'needs-you', caption: string): CaptureState {
     crop: PANEL,
     setup: async ({ page }) => {
       await openViewMenu(page);
-      await choose(page, 'sessions-status-filter', id);
+      if (id === 'needs-you') await page.getByTestId('sessions-tag-filter-clear').click();
+      await page.getByTestId('sessions-status-filter-' + id).click();
       await escape(page);
     },
   };
@@ -291,7 +282,7 @@ const area: CaptureArea = {
           setup: async ({ page }) => {
             await escape(page);
             await openViewMenu(page);
-            await choose(page, 'sessions-status-filter', 'needs-you');
+            await page.getByTestId('sessions-status-filter-needs-you').click();
             await escape(page);
           },
         },
@@ -381,25 +372,26 @@ const area: CaptureArea = {
           id: 'filter-active',
           caption: '**Filter in use.** The button turns blue; “Clear filters” drops it all.',
           crop: BESIDE,
-          setup: async ({ page }) => choose(page, 'sessions-status-filter', 'needs-you'),
+          setup: async ({ page }) => page.getByTestId('sessions-status-filter-needs-you').click(),
         },
         {
           id: 'sort-open',
-          caption: '**Sort by.** “Status” puts what needs you first.',
+          caption: '**Group by.** Choose project, status or day.',
           crop: BESIDE,
           setup: async ({ page }) => {
             await page.getByTestId('sessions-tag-filter-clear').click();
-            await page.getByTestId('sessions-sort').click();
+            await page.getByTestId('sessions-group').click();
           },
         },
         {
           id: 'project-menu',
-          caption: '**Project menu.** Right-click a project’s name.',
+          caption: '**Project menu.** Open the menu beside the project name.',
           crop: BESIDE,
           setup: async ({ page, vars }) => {
             await page.keyboard.press('Escape');
             await escape(page);
-            await head(page, vars).click({ button: 'right' });
+            await page.getByTestId('project-home-' + vars.atlas).hover();
+            await page.getByTestId('project-more-' + vars.atlas).click();
           },
         },
         {

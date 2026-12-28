@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { forgetProject, rememberMembers, type KnownMember } from '../cloud/known';
+import { pendingCopies } from './invitation-links';
 import { formatCloudError } from './cloud-errors';
 import type { TeamAction } from './TeamActionDialog';
 
@@ -8,28 +9,42 @@ interface Roster {
   status: 'loading' | 'ready' | 'error';
   members: KnownMember[];
   links: CloudInvitation[];
+  copies: Map<string, string>;
   error: string;
 }
 
 export function useRoster(api: CloudApi | null, project: CloudProject, revision: number) {
-  const [roster, setRoster] = useState<Roster>({ status: 'loading', members: [], links: [], error: '' });
+  const [roster, setRoster] = useState<Roster>({
+    status: 'loading',
+    members: [],
+    links: [],
+    copies: new Map(),
+    error: '',
+  });
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   useEffect(() => {
     if (!api) return;
     let active = true;
+    const requested = Date.now();
     const pending = project.role === 'owner' ? api.pending(project.id) : Promise.resolve([]);
     void Promise.all([api.members(project.id), pending]).then(
-      ([members, links]) => {
+      async ([members, pending]) => {
         if (!active) return;
-        setRoster({ status: 'ready', members, links, error: '' });
+        const links = pending
+          .filter((l) => Date.parse(l.expiresAt) > Date.now())
+          .sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
+        const copies =
+          project.role === 'owner' ? await pendingCopies(project, links, requested) : new Map<string, string>();
+        if (!active) return;
+        setRoster({ status: 'ready', members, links, copies, error: '' });
         rememberMembers(project.membershipId, members);
       },
       (err) => {
         if (!active) return;
         const error = formatCloudError(err, 'Couldn’t load project members.');
-        setRoster({ status: 'error', members: [], links: [], error });
+        setRoster({ status: 'error', members: [], links: [], copies: new Map(), error });
       },
     );
     return () => {
@@ -37,6 +52,12 @@ export function useRoster(api: CloudApi | null, project: CloudProject, revision:
     };
   }, [api, project, attempt, revision]);
 
+  useEffect(() => {
+    if (!api || !roster.links.length) return;
+    const delay = Math.min(...roster.links.map((l) => Date.parse(l.expiresAt))) - Date.now();
+    const timer = setTimeout(reload, Math.max(delay, 0));
+    return () => clearTimeout(timer);
+  }, [api, roster.links, reload]);
   return { roster, reload };
 }
 
@@ -64,6 +85,7 @@ export function useTeamAction(api: CloudApi | null, project: CloudProject, chang
 
   function ask(next: TeamAction | null) {
     setError('');
+    if (!next && action?.kind === 'leave' && action.transferred) changed();
     setAction(next);
   }
 
@@ -72,7 +94,13 @@ export function useTeamAction(api: CloudApi | null, project: CloudProject, chang
     setBusy(true);
     setError('');
     try {
+      if (action.kind === 'leave' && action.successor && !action.transferred) {
+        await api.transfer(project.id, action.successor.membershipId);
+        setAction({ ...action, transferred: true });
+        void pendingCopies(project, [], Infinity);
+      }
       await run(api, project, action);
+      if (action.kind !== 'withdraw' && action.kind !== 'leave') await pendingCopies(project, [], Infinity);
       if (action.kind === 'leave') forgetProject(project.membershipId, 'left');
       if (action.kind === 'delete') forgetProject(project.membershipId, 'deleted');
       changed();

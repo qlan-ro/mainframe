@@ -47,6 +47,8 @@ export const MovedFromSchema = z.object({
   fileCount: z.number(),
   /** The branch it got here, where that isn't the name it had. */
   branch: z.string().optional(),
+  /** New files that stayed on the worker it left, by choice. */
+  leftOut: z.array(z.string()).optional(),
 });
 export type MovedFrom = z.infer<typeof MovedFromSchema>;
 
@@ -110,10 +112,8 @@ export const SwitchProviderBodySchema = z
   .strict();
 export type SwitchProviderBody = z.infer<typeof SwitchProviderBodySchema>;
 
-/** "3 items" / "1 item, 2 omitted" — the omitted part is dropped at zero. */
-export function handoffCounts(items: number, omitted: number): string {
-  const noun = items === 1 ? 'item' : 'items';
-  return omitted === 0 ? `${items} ${noun}` : `${items} ${noun}, ${omitted} omitted`;
+function itemsLeftOut(omitted: number): string {
+  return omitted === 0 ? '' : `, with ${omitted} ${omitted === 1 ? 'item' : 'items'} left out`;
 }
 
 /** `worker`: the name of the worker it left, where the client knows it. */
@@ -134,8 +134,8 @@ export function providerSwitchLabel(marker: ProviderSwitchMarker): string {
       ? `Back to ${to} · resumes its earlier session with your next message`
       : `Switched to ${to} · context hands off with your next message`;
   }
-  const counts = handoffCounts(handoff.itemCount, handoff.omittedCount);
-  if (handoff.fellBackToFresh) return `Back to ${to} · new session · context handed off (${counts})`;
-  if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up (${counts})`;
-  return `Switched to ${to} · context handed off (${counts})`;
+  const leftOut = itemsLeftOut(handoff.omittedCount);
+  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has the conversation so far${leftOut}`;
+  if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up${leftOut}`;
+  return `Switched to ${to} · it has the conversation so far${leftOut}`;
 }

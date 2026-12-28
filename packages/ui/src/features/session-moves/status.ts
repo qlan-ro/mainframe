@@ -7,7 +7,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { createSessionMovesApi, type MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { moveRecords } from './recovery';
 
 export const sourceMoves = () => createSessionMovesApi({ apiBase, request }, 0);
 
@@ -32,17 +31,12 @@ export function rememberMove(chatId: string, link: MoveLink | null, workerId?: s
   for (const listener of listeners) listener();
 }
 
-export async function readMoveStatus(chatId: string): Promise<MoveLink | null> {
+async function readMoveStatus(chatId: string): Promise<MoveLink | null> {
   const worker = getActiveDaemon().id;
   const link = await sourceMoves().status(chatId);
   if (getActiveDaemon().id !== worker) throw new Error('The active worker changed. Reopen this session.');
   rememberMove(chatId, link);
   return link;
-}
-
-/** True only for a session the source worker confirmed as moved. */
-export async function isMoved(chatId: string): Promise<boolean> {
-  return (await readMoveStatus(chatId)) != null;
 }
 
 export function useMoveStatus(chatId: string | undefined): MoveLink | null | undefined {
@@ -51,8 +45,4 @@ export function useMoveStatus(chatId: string | undefined): MoveLink | null | und
     if (chatId) void readMoveStatus(chatId).catch(() => undefined);
   }, [chatId]);
   return link;
-}
-
-export function pendingMoves(chatId: string) {
-  return moveRecords.of(getActiveDaemon().id, chatId);
 }

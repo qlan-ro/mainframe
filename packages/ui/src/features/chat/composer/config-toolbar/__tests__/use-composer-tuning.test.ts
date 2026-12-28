@@ -29,8 +29,10 @@ vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => view.extras }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({
   patchDraftConfig,
+  getDraftConfig: () => view.draft,
   useDraftConfig: (localId: string | null) => (localId == null ? undefined : view.draft),
 }));
+vi.mock('@/features/sessions/new-thread/unplaced-draft', () => ({ useUnplacedDraft: () => undefined }));
 vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitializeDraftAdapter }));
 
 import { useComposerTuning, useProviderDefaults, type ComposerTuningHook } from '../use-composer-tuning';
@@ -206,7 +208,7 @@ describe('where a control writes', () => {
       adapterId: 'codex',
       model: 'gpt',
     });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not switch provider', { description }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Couldn’t switch the provider', { description }));
   });
 });
 

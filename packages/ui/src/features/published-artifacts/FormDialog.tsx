@@ -27,7 +27,7 @@ interface Props {
 export function FormDialog({ title, description, submit, testId, ready, action, onSubmit, onClose, children }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && !action.busy && onClose()}>
-      <DialogContent data-testid={testId}>
+      <DialogContent showCloseButton={false} data-testid={testId}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -57,8 +57,14 @@ export function FormDialog({ title, description, submit, testId, ready, action, 
             >
               Cancel
             </Button>
-            <Button size="sm" type="submit" data-testid={`${testId}-submit`} disabled={action.busy || !ready}>
-              {submit}
+            <Button
+              size="sm"
+              type="submit"
+              data-testid={`${testId}-submit`}
+              busy={action.busy}
+              disabledReason={ready ? undefined : 'Fill in the form first'}
+            >
+              {action.error ? 'Try again' : submit}
             </Button>
           </DialogFooter>
         </form>

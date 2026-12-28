@@ -44,7 +44,7 @@ export function CloudSignIn({ close }: { close: () => void }) {
         if (!open) close();
       }}
     >
-      <DialogContent>
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Sign in to Mainframe Cloud</DialogTitle>
           <DialogDescription>

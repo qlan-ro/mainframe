@@ -33,6 +33,7 @@ const colors = {
   termCyan: 'mf-term-cyan',
   termAmber: 'mf-term-amber',
   red: 'crit',
+  fail: 'fail',
   amber: 'warning',
   green: 'success',
   codeBg: 'mf-code-bg',

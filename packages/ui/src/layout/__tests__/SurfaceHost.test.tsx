@@ -41,12 +41,13 @@ function App() {
   const view = useUiPrefs((state) => state.sidebarView);
   return (
     <>
+      <SurfaceRail id="chat" />
       <SurfaceRail />
       {view === 'chats' && <SurfaceHost />}
     </>
   );
 }
-const railButton = (name: string) => screen.getByRole('button', { name });
+const railButton = (name: string) => screen.getByTestId('surface-rail-' + name.toLowerCase());
 const press = (surface: SurfaceId) => act(() => shortcutAction(`workspace.toggle-${surface}`)?.(0));
 const emit = (intent: SurfaceIntent) => act(() => emitSurfaceIntent(intent));
 

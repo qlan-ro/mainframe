@@ -1,8 +1,10 @@
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { CenteredState } from '@/features/shared/CenteredState';
+import { useCallback, useRef, useState, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { saveProjectFile } from '@/lib/api/files';
+import { announceTreeChange } from '@/features/review/use-tree-signals';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { isHtmlFile } from '@/lib/files/file-ref';
@@ -15,7 +17,6 @@ import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
-import { SourceTabNotes, useFileNotes } from './inline-comments/use-file-notes';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
 import { useEditorSource } from './use-editor-source';
 import { SaveStatusChip } from './SaveStatusChip';
@@ -24,22 +25,11 @@ import { useLspDocument } from './use-lsp-document';
 
 interface EditorTabProps {
   active?: boolean;
-  htmlIdentity?: string;
   tabId: string;
   path: string;
   openRequest?: number;
   /** When true, the editor is opened in read-only mode and a visual indicator is shown. */
   readOnly?: boolean;
-}
-
-function HtmlSourceNotes({ identity, children }: { identity?: string; children: ReactNode }) {
-  const notes = useFileNotes();
-  const [target, setTarget] = useState(identity);
-  if (target !== identity) {
-    setTarget(identity);
-    if (target) notes.clearAll();
-  }
-  return <SourceTabNotes value={notes}>{children}</SourceTabNotes>;
 }
 
 export function EditorTab(props: EditorTabProps) {
@@ -48,17 +38,16 @@ export function EditorTab(props: EditorTabProps) {
   const html = isHtmlFile(props.path);
   const historyRef = useRef<EditorHistory | null>(null);
   const key = JSON.stringify([bufferKey, identity.chatId, html ? props.path : null]);
-  const editor =
-    props.active === false ? null : (
-      <EditorFile
-        key={key}
-        {...props}
-        bufferKey={bufferKey}
-        identity={identity}
-        historyRef={html ? historyRef : undefined}
-      />
-    );
-  return html ? <HtmlSourceNotes identity={props.htmlIdentity}>{editor}</HtmlSourceNotes> : editor;
+  if (props.active === false) return null;
+  return (
+    <EditorFile
+      key={key}
+      {...props}
+      bufferKey={bufferKey}
+      identity={identity}
+      historyRef={html ? historyRef : undefined}
+    />
+  );
 }
 
 type EditorFileProps = EditorTabProps & {
@@ -90,6 +79,7 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       try {
         await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder));
         onSaved();
+        announceTreeChange();
         if (!saving || store.getBuffer(bufferKey) !== saving) {
           store.rebaseBuffer(bufferKey, value);
           return;
@@ -110,7 +100,7 @@ function useFileEditor(props: EditorFileProps) {
   const { projectId, chatId, draftFolder, projectPath } = identity;
   const port = useDaemonPort();
   const base = identity.worktreePath ?? projectPath;
-  const { state, reload, bufferKey, writePath } = useEditorSource(
+  const { state, reload, retryLoad, bufferKey, writePath } = useEditorSource(
     { path, projectId, chatId, draftFolder, port, tabId, base },
     props.bufferKey,
     openRequest,
@@ -147,18 +137,27 @@ function useFileEditor(props: EditorFileProps) {
   );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
-  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
+  return { state, retryLoad, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
 }
 
 function EditorFile(props: EditorFileProps) {
   const { path } = props;
   const editor = useFileEditor(props);
-  const { state, watch, saveError } = editor;
+  const { state, watch, saveError, retryLoad } = editor;
   if (state.status !== 'ready') {
-    const ink = state.status === 'error' ? 'text-fail' : 'text-muted-foreground';
     return (
-      <div data-testid="editor-tab" className={`flex h-full items-center justify-center text-sm ${ink}`}>
-        {state.status === 'error' ? state.message : 'Loading…'}
+      <div data-testid="editor-tab" className="h-full">
+        {state.status === 'error' ? (
+          <CenteredState
+            state="failed"
+            message="Couldn’t open this file"
+            reason={state.message}
+            onRetry={retryLoad}
+            testId="editor-retry"
+          />
+        ) : (
+          <CenteredState state="loading" message="Loading the file…" onRetry={retryLoad} testId="editor-retry" />
+        )}
       </div>
     );
   }
@@ -210,6 +209,7 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
       >
         <CmEditorWithComments
           value={value}
+          liveText={buffer?.value ?? value}
           historyRef={editor.historyRef}
           documentKey={editor.documentKey}
           language={language}

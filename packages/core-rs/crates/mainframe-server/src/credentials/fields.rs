@@ -64,6 +64,9 @@ pub struct CheckedCredential {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckedGrant {
+    pub send: Option<String>,
+    #[serde(skip)]
+    pub(super) target: Option<String>,
     pub grantee: Grantee,
     pub grantee_name: String,
     /// The project the grantee is, or belongs to.

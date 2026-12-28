@@ -84,10 +84,11 @@ function useSubmit(create: () => Promise<unknown>, close: () => void, failed: ()
 
 function useText(template?: CloudBotTemplate) {
   const first = { name: template?.name ?? '', instructions: template?.instructions ?? '' };
+  const [purpose, setPurpose] = useState('');
   const [name, setName] = useState(first.name);
   const [instructions, setInstructions] = useState(first.instructions);
   const changed = name.trim() !== first.name.trim() || instructions.trim() !== first.instructions.trim();
-  return { name, setName, instructions, setInstructions, changed };
+  return { name, setName, instructions, setInstructions, purpose, setPurpose, changed: changed || !!purpose.trim() };
 }
 
 /** Everything the New bot form holds, and how it becomes a private or a shared bot. */
@@ -118,7 +119,7 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
       adapterId: adapter,
       skills: skills.selected,
     };
-    if (everyone) return everyone.create({ ...bot, model: model ?? null });
+    if (everyone) return everyone.create({ ...bot, purpose: text.purpose.trim() || undefined, model: model ?? null });
     const input = {
       ...bot,
       ...(model && { model }),

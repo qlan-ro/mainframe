@@ -10,70 +10,47 @@
  * Closing the tab keeps the side chat. Discard, here, deletes it, and asks
  * first: it cannot be undone.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useCallback, useMemo } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
-import { MessagesSquare, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
+import { Trash2 } from 'lucide-react';
+import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { SideChatEmpty } from '@/features/side-chat/SideChatEmpty';
+import { SideChatHeader } from '@/features/side-chat/SideChatStart';
 import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
 import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
 import { discardChat } from '@/lib/api/chats';
-import { requestConfirm } from '@/lib/confirm-bridge';
-import { mfToast } from '@/lib/toast';
+import { askDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
 import { useLayoutStore } from '@/store/layout';
-import { ConversationHeader } from './ConversationHeader';
+import { ConversationMenu } from './ConversationMenu';
 import { closeChatTab } from './conversation-tabs';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { useConversationThread } from './use-conversation-thread';
 
-function DiscardButton({ chatId }: { chatId: string }) {
+function useDiscard({ chatId }: { chatId: string }) {
   const port = useDaemonPort();
-  const [busy, setBusy] = useState(false);
   const discard = useCallback(async () => {
-    const ok = await requestConfirm({
-      title: 'Discard this side chat?',
-      body: 'Its messages are deleted. Closing the tab instead keeps them.',
-      confirmLabel: 'Discard',
-      destructive: true,
-      testid: 'side-chat-discard-dialog',
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      await discardChat(port, chatId);
-      unregisterSideChat(chatId);
-      closeChatTab(chatId);
-    } catch (err) {
-      setBusy(false);
-      mfToast.error(err instanceof Error ? err.message : 'Could not discard the side chat');
-    }
+    if (!(await askDiscardSideChat(() => discardChat(port, chatId)))) return;
+    unregisterSideChat(chatId);
+    closeChatTab(chatId);
   }, [port, chatId]);
   return (
-    <Hint label="Discard side chat">
-      <Button
-        data-testid={`side-chat-discard-${chatId}`}
-        aria-label="Discard side chat"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy}
-        className="text-muted-foreground"
-        onClick={() => void discard()}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </Hint>
+    <DropdownMenuItem data-testid={`side-chat-discard-${chatId}`} onSelect={() => void discard()}>
+      <Trash2 />
+      Discard side chat…
+    </DropdownMenuItem>
   );
 }
 
 export function SideChatTabBody({ chatId, active }: { chatId: string; active: boolean }) {
+  const discard = useDiscard({ chatId });
   const aui = useAui();
   const controller = useChatController(chatId, useDaemonPort());
   const config = useConversationThread(controller);
@@ -82,23 +59,25 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
   const sessionId = useLayoutStore((s) => s.activeSessionId);
   const parentChatId = parentOfSideChat(chatId) ?? sessionId ?? '';
   const parentTitle = useChatTitle(parentChatId);
+
   const scope = useMemo(() => ({ parentChatId, sideChatId: chatId }), [parentChatId, chatId]);
   return (
     <AuiProvider extends={aui} config={config}>
       <SideChatScopeProvider value={scope}>
         <DraftKeeper chatId={chatId} />
-        <ConversationHeader
-          testId={`side-chat-header-${chatId}`}
-          glyph={<MessagesSquare aria-hidden />}
-          title="Side chat"
-          kind={parentTitle == null ? 'Temporary' : `Beside “${parentTitle}”`}
-        >
-          <DiscardButton chatId={chatId} />
-        </ConversationHeader>
+        <ConversationMenu tabId={`chat-${chatId}`}>
+          {parentTitle && (
+            <DropdownMenuLabel className="max-w-60">
+              <FadeLabel>{`Beside “${parentTitle}”`}</FadeLabel>
+            </DropdownMenuLabel>
+          )}
+          {discard}
+        </ConversationMenu>
+        <SideChatHeader chatId={chatId} />
         <SideChatNotice parentChatId={parentChatId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <OwnFiles chatId={parentChatId}>
-            <ChatThread variant="side" emptyState={<SideChatEmpty />} />
+            <ChatThread variant="side" emptyState={<SideChatEmpty chatId={chatId} />} />
           </OwnFiles>
         </div>
       </SideChatScopeProvider>

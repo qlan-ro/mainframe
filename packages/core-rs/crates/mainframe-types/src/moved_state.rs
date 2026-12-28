@@ -16,6 +16,8 @@ pub struct MovedState {
     pub tags: Vec<MovedTag>,
     pub pull_requests: Vec<DetectedPr>,
     pub bookmarks: Vec<MovedBookmark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_key: Option<String>,
 }
 
 /// How the chat runs. The model and the tuning belong to `adapter_id`; an
@@ -63,6 +65,7 @@ impl MovedState {
             tags: Vec::new(),
             pull_requests: Vec::new(),
             bookmarks: Vec::new(),
+            task_key: None,
         }
     }
 }

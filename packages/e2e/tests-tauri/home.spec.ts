@@ -34,7 +34,7 @@ test.describe('§home', () => {
     const { page } = app;
     await openHome(page);
     await expectPageTab(page, 'overview');
-    await expect(page.getByTestId('today')).toContainText('Nothing planned for today.');
+    await expect(page.getByTestId('my-work-add-title')).toHaveAttribute('placeholder', 'Plan something for today');
     await expect(page.getByTestId('needs-you')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-home-waiting')).toHaveCount(0);
   });
@@ -104,7 +104,7 @@ test.describe('§home Needs you', () => {
     const needs = page.getByTestId('needs-you');
     await expect(needs.getByRole('listitem')).toHaveCount(1);
     await expect(needs).toContainText('Write the file');
-    await expect(needs).toContainText('Waiting for your answer');
+    await expect(needs).toContainText('Wants to write /tmp/mf-e2e-test.txt');
     await expect(needs).toContainText(project.projectPath.split('/').pop()!);
 
     await needs.getByRole('button', { name: 'Write the file' }).click();

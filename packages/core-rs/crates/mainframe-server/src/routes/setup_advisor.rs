@@ -56,7 +56,8 @@ async fn build_report(
     base_path: &str,
     budget: Duration,
 ) -> Option<SetupAdvisorReport> {
-    let fingerprint = match tokio::time::timeout(budget, scan).await {
+    let deadline = tokio::time::Instant::now() + budget;
+    let fingerprint = match tokio::time::timeout_at(deadline, scan).await {
         Ok(fingerprint) => fingerprint,
         Err(_) => {
             tracing::warn!(
@@ -67,7 +68,9 @@ async fn build_report(
             return None;
         }
     };
-    let recommendations = setup_advisor::recommend(&fingerprint);
+    let mut recommendations = setup_advisor::recommend(&fingerprint);
+    let inspect = setup_advisor::configured::inspect(Path::new(base_path), &mut recommendations);
+    tokio::time::timeout_at(deadline, inspect).await.ok()?;
     Some(SetupAdvisorReport {
         fingerprint,
         recommendations,

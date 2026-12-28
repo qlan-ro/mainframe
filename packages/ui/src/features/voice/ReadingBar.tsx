@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useEffect } from 'react';
 import { Volume2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -21,9 +22,9 @@ export function ReadingBar({ place }: { place: string }) {
       className="mb-2 flex items-center gap-2 rounded-lg bg-muted/60 py-1.5 pr-1.5 pl-2.5 text-sm text-foreground"
     >
       <Volume2Icon aria-hidden className="size-4 shrink-0 text-live" />
-      <span role="status" className="min-w-0 flex-1 truncate">
+      <FadeLabel role="status" className="flex-1">
         Reading the reply aloud
-      </span>
+      </FadeLabel>
       <Button size="xs" variant="outline" data-testid="reading-stop" onClick={stopReading}>
         Stop
       </Button>

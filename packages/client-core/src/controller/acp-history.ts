@@ -8,7 +8,7 @@ import {
 } from '@qlan-ro/mainframe-types';
 import type { HistoryHost, HistoryLoadState, HistoryPreferences, HistoryTrace } from './acp-history-ports';
 import { pageLiveHistory } from './acp-history-page';
-import { AroundWindow } from './acp-history-around';
+import { AroundWindow, type AroundResult } from './acp-history-around';
 
 export type { HistoryLoadState, HistoryWindowHost } from './acp-history-ports';
 export type { DetachedHistory } from './acp-history-around';
@@ -142,6 +142,13 @@ export class AcpHistory {
     if (!this.host.active()) return false;
     if (!window && (!this.state.hasMore || !this.state.floorItemId)) return false;
     return this.track('detached', this.awayStep(untilItemId));
+  }
+
+  /** The items up to `itemId` as a copy: neither the window shown nor the daemon's floor moves. Null from an older daemon. */
+  async copyBefore(itemId: string, count: number): Promise<AroundResult | null> {
+    const client = this.host.client();
+    if (client.mainframeCapabilities?.historyAround !== true || !client.historyAround) return null;
+    return client.historyAround({ sessionId: this.host.chatId(), itemId, before: count, after: 0 });
   }
 
   private holds(id: string): boolean {

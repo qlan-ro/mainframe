@@ -1,4 +1,6 @@
 import { useContext, useMemo, type ComponentProps } from 'react';
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { QuoteInMainChat } from '@/features/side-chat/QuoteInMainChat';
 import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { useAuiState } from '@assistant-ui/react';
@@ -35,9 +37,14 @@ function forkBaseInput(custom: SessionCustom, adapter?: AdapterInfo): ForkBaseIn
   };
 }
 
-function ForkIcon(props: ComponentProps<typeof ActionIconButton>) {
+function ForkIcon(props: Omit<ComponentProps<typeof ActionIconButton>, 'tooltip'>) {
   return (
-    <ActionIconButton aria-label="Fork from here" data-testid="chat-assistant-message-fork" {...props}>
+    <ActionIconButton
+      tooltip="Fork from here"
+      aria-label="Fork from here"
+      data-testid="chat-assistant-message-fork"
+      {...props}
+    >
       <Split className="rotate-90" />
     </ActionIconButton>
   );
@@ -46,26 +53,22 @@ function ForkIcon(props: ComponentProps<typeof ActionIconButton>) {
 function ForkButton({
   chatId,
   point,
-  tooltip,
-  disabled,
+  disabledReason,
 }: {
   chatId: string;
   point: NonNullable<AssistantForkPoint>;
-  tooltip: string;
-  disabled: boolean;
+  disabledReason?: string;
 }) {
   const fork = useForkChat();
   return (
     <ForkIcon
-      tooltip={tooltip}
-      disabled={disabled}
+      disabledReason={disabledReason}
       onClick={() => void fork(chatId, point.kind === 'before' ? { fromMessageId: point.messageId } : undefined)}
     />
   );
 }
 
 function useAssistantForkAction() {
-  const nested = useIsNestedTranscript();
   const ownId = useMessageId();
   // The footer can sit on an earlier message of the turn than its last: the fork keeps the whole turn.
   const messageId = useTurnSelector(({ model }) => {
@@ -91,7 +94,6 @@ function useAssistantForkAction() {
   const point = assistantForkPoint(messages, messageId);
 
   if (
-    nested ||
     messageStatus !== 'complete' ||
     chatId == null ||
     custom == null ||
@@ -111,23 +113,31 @@ function useAssistantForkAction() {
 }
 
 export function AssistantForkAction() {
+  const side = useSideChatScope();
+  const nested = useIsNestedTranscript();
+  if (nested) return null;
+  if (side) return <QuoteInMainChat parentChatId={side.parentChatId} />;
+  return <ForkAction />;
+}
+
+function ForkAction() {
   const coordinator = useCoordinatorForks();
   const action = useAssistantForkAction();
   if (!action) return null;
   const { chatId, ownId, point, reason } = action;
-  const tooltip = reason.enabled ? 'Fork from here' : reason.reason;
+  const disabledReason = reason.enabled ? undefined : reason.reason;
   if (coordinator?.chatId === chatId) {
     return reason.enabled ? (
       <CoordinatorForkDialog
-        trigger={<ForkIcon tooltip={tooltip} />}
+        trigger={<ForkIcon />}
         workerId={coordinator.workerId}
         chatId={chatId}
         replyId={ownId}
         fromMessageId={point.kind === 'before' ? point.messageId : undefined}
       />
     ) : (
-      <ForkIcon tooltip={tooltip} disabled />
+      <ForkIcon disabledReason={disabledReason} />
     );
   }
-  return <ForkButton chatId={chatId} point={point} tooltip={tooltip} disabled={!reason.enabled} />;
+  return <ForkButton chatId={chatId} point={point} disabledReason={disabledReason} />;
 }

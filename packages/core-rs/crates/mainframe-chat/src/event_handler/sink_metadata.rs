@@ -44,6 +44,7 @@ impl SessionSinkImpl {
             chat_id: self.chat_id.clone(),
             usage: ContextUsage {
                 breakdown: None,
+                auto_compact_tokens: None,
                 ..usage
             },
         });

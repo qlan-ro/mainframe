@@ -1,14 +1,9 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { EyeIcon, UsersIcon } from 'lucide-react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { OverviewRow } from '../projects/page/OverviewRow';
-import {
-  OverviewError,
-  OverviewList,
-  OverviewLoading,
-  OverviewNote,
-  OverviewSection,
-} from '../projects/page/OverviewSection';
+import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { memberName, audienceLabel } from './types';
 
 export interface SharedSessionsProps {
@@ -30,11 +25,22 @@ export function SharedSessions(props: SharedSessionsProps) {
   const { status, shares, members, membershipId, titleOf, onRetry, onFollow, onManage } = props;
   return (
     <OverviewSection title="Shared sessions" testId="shared-sessions">
-      {status === 'loading' && <OverviewLoading label="Loading shared sessions" />}
+      {status === 'loading' && (
+        <StateRow
+          state="loading"
+          message="Loading shared sessions…"
+          onRetry={onRetry}
+          testId="shared-sessions-loading-retry"
+        />
+      )}
       {status === 'failed' && (
-        <OverviewError testId="shared-sessions-retry" retry={onRetry}>
-          Couldn’t load shared sessions.
-        </OverviewError>
+        <StateRow
+          state="failed"
+          message="Couldn’t load shared sessions"
+          reason="Mainframe Cloud didn’t answer"
+          onRetry={onRetry}
+          testId="shared-sessions-retry"
+        />
       )}
       {status === 'ready' && shares.length === 0 && <OverviewNote>No shared sessions yet.</OverviewNote>}
       <OverviewList label="Shared sessions" testId="shared-sessions" items={shares}>

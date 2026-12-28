@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, fireEvent } from '@testing-library/react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
@@ -12,12 +12,33 @@ import { AccessibilityInfo, Keyboard } from '../../../vitest.rn-mock';
 
 describe('ToastHost', () => {
   beforeEach(() => {
-    useToastStore.setState({ message: null, nonce: 0 });
+    useToastStore.setState(useToastStore.getInitialState(), true);
     vi.useFakeTimers();
   });
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('offers each archive its own Undo even when another notice arrives', () => {
+    const restored: string[] = [];
+    const { getByText } = render(<ToastHost />);
+    act(() => showToast('First archived', () => restored.push('First')));
+    act(() => {
+      vi.advanceTimersByTime(5500);
+    });
+    act(() => {
+      showToast('Second archived', () => restored.push('Second'));
+      showToast('Copied');
+    });
+    fireEvent.click(getByText('Undo'));
+    expect(restored).toEqual(['First']);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    fireEvent.click(getByText('Undo'));
+    expect(restored).toEqual(['First', 'Second']);
+    expect(getByText('Copied')).toBeVisible();
   });
 
   it('renders nothing when no toast has been shown', () => {

@@ -6,12 +6,13 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import type { AdapterInfo, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
-import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
+import { getDraftConfig, patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
 import {
   cancelDraftReplacement,
   reinitializeDraftAdapter,
   type DraftChoice,
 } from '@/features/sessions/new-thread/initialize-draft';
+import { chooseUnplaced, type UnplacedChoice } from '@/features/sessions/new-thread/unplaced-draft';
 import type { ModelPickOptions } from './use-tuning-setters';
 
 export interface DraftSetterContext {
@@ -20,6 +21,12 @@ export interface DraftSetterContext {
   /** The local draft's id while there is no daemon chat yet. */
   draftId: string | null;
   draft: DraftCfg | null;
+}
+
+/** Before a project is chosen there is no draft yet, only what it will start with. */
+function write(draftId: string, patch: UnplacedChoice) {
+  if (getDraftConfig(draftId)) patchDraftConfig(draftId, patch);
+  else chooseUnplaced(draftId, patch);
 }
 
 /** Loads another adapter's draft in place; a failure leaves the draft as it was. */
@@ -67,10 +74,10 @@ function createDraftLoads() {
 export function useDraftSetters({ adapters, port, draftId, draft }: DraftSetterContext) {
   const [loads] = useState(createDraftLoads);
   const patchDraft = useCallback(
-    (patch: Partial<DraftCfg>) => {
+    (patch: UnplacedChoice) => {
       if (!draftId) return;
       loads.settle(draftId);
-      patchDraftConfig(draftId, patch);
+      write(draftId, patch);
     },
     [draftId, loads],
   );
@@ -82,6 +89,10 @@ export function useDraftSetters({ adapters, port, draftId, draft }: DraftSetterC
       if (id === draft.adapterId) {
         if (pick) patchDraft(pick);
         else loads.settle(draftId);
+        return Promise.resolve();
+      }
+      if (!getDraftConfig(draftId)) {
+        chooseUnplaced(draftId, { adapterId: id, ...pick });
         return Promise.resolve();
       }
       const load = loads.begin(draftId, id, pick ?? {});
@@ -101,7 +112,7 @@ export function useDraftSetters({ adapters, port, draftId, draft }: DraftSetterC
       setPermissionMode: (mode: ExecutionMode) => {
         if (!draftId) return;
         loads.choosePermission(draftId, mode, adapters);
-        patchDraftConfig(draftId, { permissionMode: mode });
+        write(draftId, { permissionMode: mode });
       },
     }),
     [adapters, draftId, loads, patchDraft, setAdapter],

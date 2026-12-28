@@ -23,6 +23,7 @@ import {
   verifyDaemon,
   type PairingErrorKind,
 } from '@/features/daemon/pair-daemon';
+import { useThisComputer } from '@/lib/host/computer-name';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { applyPairing } from '@/features/daemon/apply-pairing';
 import { StepRail, type DialogMode, type UrlPhase } from './pairing-shared';
@@ -87,7 +88,7 @@ export function AddRemoteBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
+        <DialogTitle fade>{title}</DialogTitle>
         <DialogDescription>Your sessions run on the server. You follow and steer them from this Mac.</DialogDescription>
       </DialogHeader>
 
@@ -155,7 +156,9 @@ export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDial
   const [url, setUrl] = useState(initialUrl);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [device, setDevice] = useState('This Mac');
+  const computer = useThisComputer();
+  const [typedDevice, setDevice] = useState<string>();
+  const device = typedDevice ?? computer;
   const [pairedLabel, setPairedLabel] = useState<string | undefined>(undefined);
 
   // Clear the deferred close timer on unmount to avoid setting state after unmount.
@@ -201,7 +204,7 @@ export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDial
     setStep1Phase('confirming');
 
     try {
-      const deviceLabel = device.trim() || 'This Mac';
+      const deviceLabel = device.trim() || computer;
       const { token } = await confirmPairing(targetUrl, trimmedCode, deviceLabel);
 
       try {
@@ -219,7 +222,7 @@ export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDial
     } catch (err) {
       setStep1Phase(err instanceof PairingError ? STEP1_PHASE_BY_ERROR[err.kind] : 'unreachable');
     }
-  }, [code, mode, target, url, name, device, registry, onClose]);
+  }, [code, mode, target, url, name, device, computer, registry, onClose]);
 
   return (
     <Dialog
@@ -228,7 +231,7 @@ export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDial
         if (!o) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <AddRemoteBody
           mode={mode}
           target={target}

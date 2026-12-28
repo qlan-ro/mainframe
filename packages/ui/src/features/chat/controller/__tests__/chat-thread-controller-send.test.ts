@@ -80,12 +80,22 @@ it.each(['attach this', ''])('uploads the files, then prompts with their ids (te
   vi.mocked(uploadAttachments).mockResolvedValueOnce(['id-001', 'id-002']);
   const { ctrl, acpClient } = makeController();
 
-  await ctrl.sendMessage(makeMsg(text, [makeCompleteAttachment('photo.png')]));
+  await ctrl.sendMessage(makeMsg(text, [makeCompleteAttachment('photo.png'), makeCompleteAttachment('other.png')]));
 
   expect(uploadAttachments).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, [
     { name: 'photo.png', mediaType: 'image/png', data: 'aGVsbG8=' },
+    { name: 'other.png', mediaType: 'image/png', data: 'aGVsbG8=' },
   ]);
   expect(requests(acpClient)).toEqual([prompted(text, meta({ attachmentIds: ['id-001', 'id-002'] }))]);
+});
+
+it('keeps the send out of the conversation when only one of two files uploaded', async () => {
+  vi.mocked(uploadAttachments).mockResolvedValueOnce(['one']);
+  const { ctrl, acpClient } = makeController();
+  const files = [makeCompleteAttachment('first.png'), makeCompleteAttachment('second.png')];
+  await expect(ctrl.sendMessage(makeMsg('both', files))).rejects.toThrow('Couldn’t upload all the files.');
+  expect(requests(acpClient)).toEqual([]);
+  expect(pendings(ctrl)).toMatchObject([{ status: 'failed', text: 'both' }]);
 });
 
 it.each([
@@ -150,9 +160,6 @@ it.each([
   expect(acpClient.prompts.start).toHaveBeenCalledTimes(prompts);
   expect(ctrl.getState().runState).toEqual({ type: 'error', error: failure });
   expect(pendings(ctrl)).toEqual([expect.objectContaining({ status: 'failed', error: failure, stage })]);
-
-  ctrl.markAttachmentsRestoredForFailure(failure);
-  expect(pendings(ctrl)).toEqual([expect.objectContaining({ stage, attachmentsRestored: true })]);
 });
 
 it('a queued send leaves the thread, keeps its previews under the daemon’s attachment ids, and goes once inserted', async () => {

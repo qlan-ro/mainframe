@@ -183,7 +183,7 @@ impl PreviewManager {
     /// Close every child webview — called on `WindowEvent::Destroyed`.
     pub fn kill_all(&self) {
         let mut tabs = self.lock_tabs();
-        for (_, entry) in tabs.iter() {
+        for entry in tabs.values() {
             if let Some(wv) = &entry.webview {
                 let _ = wv.close();
             }

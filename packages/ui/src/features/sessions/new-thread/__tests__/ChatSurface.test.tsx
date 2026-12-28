@@ -1,7 +1,7 @@
 /** What the right pane shows for the active thread, over the real draft, readiness and filter stores. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({
   chatId: null as string | null,
   observed: [] as Element[],
   sideChatTab: vi.fn(),
+  broken: '',
   watchers: new Set<() => void>(),
 }));
 vi.mock('@assistant-ui/react', () => ({
@@ -34,12 +35,15 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../../use-projects', () => ({ useProjects: () => ({ projects: fake.projects, listed: fake.listed }) }));
 vi.mock('../../../chat/thread/ChatThread', () => ({
-  ChatThread: ({ emptyState, header }: { emptyState?: ReactNode; header?: ReactNode }) => (
-    <div data-testid="thread">
-      {header}
-      {emptyState}
-    </div>
-  ),
+  ChatThread: ({ emptyState, header }: { emptyState?: ReactNode; header?: ReactNode }) => {
+    if (fake.thread.id === fake.broken) throw new Error('bad row');
+    return (
+      <div data-testid="thread">
+        {header}
+        {emptyState}
+      </div>
+    );
+  },
 }));
 vi.mock('../../../projects/BotWorkspace', () => ({
   BotWorkspace: ({ children }: { children: ReactNode }) => children,
@@ -64,7 +68,8 @@ vi.mock('@/features/shared-bots/OpenedBot', () => ({ OpenedBot: () => <div data-
 vi.stubGlobal(
   'ResizeObserver',
   class {
-    observe = (el: Element) => void fake.observed.push(el);
+    // A label measures itself too.
+    observe = (el: Element) => void (el.matches('span') || fake.observed.push(el));
     unobserve() {}
     disconnect() {}
   },
@@ -72,7 +77,7 @@ vi.stubGlobal(
 
 import { makeShare } from '@/features/shared-sessions/__tests__/fixtures';
 import { followShare } from '@/features/branch-view/navigation';
-import { openSharedSession } from '@/features/shared-bots';
+import { OpenedBot, openSharedSession } from '@/features/shared-bots';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
@@ -104,6 +109,8 @@ const unseeded = () => {
 const sentChat = () => (fake.thread = { id: 'chat-123', remoteId: 'chat-123', status: 'regular', messages: 4 });
 const column = () => document.querySelector<HTMLElement>('[data-chat-column]')!;
 
+beforeAll(async () => void (await OpenedBot.load()));
+
 beforeEach(() => {
   fake.thread = { id: DRAFT, remoteId: undefined, status: 'new', messages: 0 };
   fake.projects = [{ id: 'proj-a' }];
@@ -117,14 +124,21 @@ beforeEach(() => {
 });
 
 const NEW_SESSION = ['thread', 'welcome', 'panel'];
-const INITIALIZING = ['Initializing session…'];
+const INITIALIZING = ['Starting the session…'];
 
 it.each<[string, string[], () => void]>([
   ['a draft with a project', NEW_SESSION, () => {}],
   ['a draft whose project nothing has chosen', NEW_SESSION, () => unseeded()],
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
-  ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
-  ['no projects', ['first-run'], () => (fake.projects = [])],
+  ['a draft that failed to', ['Couldn’t start the session'], () => initialization({ status: 'error' })],
+  [
+    'no projects',
+    ['thread', 'first-run'],
+    () => {
+      unseeded();
+      fake.projects = [];
+    },
+  ],
   [
     'no projects here, but one on another worker',
     NEW_SESSION,
@@ -136,7 +150,7 @@ it.each<[string, string[], () => void]>([
   ],
   [
     'no projects, and a draft set to "No project"',
-    NEW_SESSION,
+    ['thread', 'first-run'],
     () => {
       fake.projects = [];
       setDraftConfig(DRAFT, { projectId: null, adapterId: 'claude' });
@@ -159,13 +173,20 @@ it.each<[string, string[], () => void]>([
       fake.listed = false;
     },
   ],
+  [
+    'a session loaded before the draft list updates',
+    ['thread', 'panel'],
+    () => {
+      fake.chatId = 'chat-1';
+    },
+  ],
   ['a sent chat', ['thread', 'panel'], sentChat],
 ])('for %s shows %s', (_thread, pieces, arrange) => {
   arrange();
   render(surface());
   const shown = [
     ...['thread', 'welcome', 'first-run', 'panel'].filter((id) => screen.queryByTestId(id)),
-    ...['Initializing session…', 'Couldn’t initialize session'].filter((text) => screen.queryByText(text)),
+    ...['Starting the session…', 'Couldn’t start the session'].filter((text) => screen.queryByText(text)),
   ];
   expect(shown).toEqual(pieces);
   expect(fake.observed).toHaveLength(pieces.includes('panel') ? 1 : 0);
@@ -251,7 +272,7 @@ it.each([
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'needle' });
 });
 
-it('says the open session’s worker is offline inside the session alone, not over what has the column', () => {
+it('keeps the transcript readable during a disconnect and yields to a shared session', () => {
   const local = getActiveDaemon();
   setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
   sentChat();
@@ -260,13 +281,32 @@ it('says the open session’s worker is offline inside the session alone, not ov
       {surface()}
     </ConnectionStatusProvider>,
   );
-  expect(column()).toContainElement(screen.getByTestId('daemon-unreachable'));
-  expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
+  expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
+  expect(screen.getByTestId('thread').closest('[inert]')).toBeNull();
   expect(screen.getByTestId('panel').closest('[inert]')).toBeNull();
 
   act(() => followShare({ localId: 'proj-a', share: makeShare() }));
   expect(screen.getByTestId('shared')).toBeVisible();
-  expect(screen.getByTestId('daemon-unreachable').closest('[inert]')).not.toBeNull();
+  expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
   act(leaveColumnGuest);
   setActiveDaemon(local);
+});
+
+it('keeps a chat that cannot be drawn from taking down the panel or the next chat', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  onTestFinished(() => {
+    fake.broken = '';
+    vi.restoreAllMocks();
+  });
+  sentChat();
+  fake.broken = 'chat-123';
+  render(surface());
+  expect(screen.getByText(/Everything else keeps working/)).toBeVisible();
+  expect(screen.getByTestId('panel')).toBeVisible();
+  act(() => {
+    fake.thread = { id: 'chat-2', remoteId: 'chat-2', status: 'regular', messages: 4 };
+    for (const changed of fake.watchers) changed();
+  });
+  expect(screen.getByTestId('thread')).toBeVisible();
+  expect(screen.queryByText(/Everything else keeps working/)).toBeNull();
 });

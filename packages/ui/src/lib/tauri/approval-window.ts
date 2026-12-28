@@ -27,7 +27,10 @@ const command = <T>(name: string, args?: Record<string, unknown>) =>
 
 export const approvalWindow = {
   show: () => command<ApprovalView>('show'),
-  approve: (requestId: string, value: string | null) => command<void>('approve', { requestId, value }),
+  openSession: () => command<void>('open_session'),
+  fit: (height: number) => command<void>('fit', { height }),
+  approve: (requestId: string, value: string | null, everySession = false) =>
+    command<void>('approve', { requestId, value, ...(everySession ? { everySession } : {}) }),
   decline: (requestId: string) => command<void>('decline', { requestId }),
   dismiss: () => command<void>('dismiss'),
 };

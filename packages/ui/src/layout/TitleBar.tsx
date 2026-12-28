@@ -1,12 +1,10 @@
 import { useSidebar } from '@/components/ui/sidebar';
-import { chordHint } from '@/features/shortcuts/chord-hint';
 import { TitleBarActions } from './TitleBarActions';
+import { UpdateButton } from './UpdateButton';
 import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { isTauriRuntime } from '@/lib/host/detect';
-import { SurfaceRail } from './SurfaceRail';
 import { TitleBarButton } from './TitleBarButton';
 import { SidebarLeftGlyph } from './surface-icons';
-import { UpdateButton } from './UpdateButton';
 
 /** Clears the window's traffic lights, which don't grow with the page zoom. */
 function useTrafficLightInset() {
@@ -24,7 +22,8 @@ export function TitleBar() {
       className="@container/title-bar flex h-12 shrink-0 items-center bg-(image:--column-header)"
     >
       {open && (
-        <div className="min-w-0 flex-1 pr-2" style={{ paddingLeft: inset }}>
+        <div className="flex min-w-0 flex-1 items-center justify-between pr-2" style={{ paddingLeft: inset + 4 }}>
+          <SidebarToggle inside />
           <TitleBarActions />
         </div>
       )}
@@ -32,19 +31,18 @@ export function TitleBar() {
   );
 }
 
-/** Leads the main column's header. With the sidebar hidden it carries the surface switcher and the updates too. */
-export function SidebarToggle() {
+/** Leads the main column's header. With the sidebar hidden only the updates stay beside it, so the name has the room. */
+export function SidebarToggle({ inside = false }: { inside?: boolean }) {
   const { open, toggleSidebar } = useSidebar();
   const inset = useTrafficLightInset();
+  if (inside !== open) return null;
   const label = open ? 'Hide sidebar' : 'Show sidebar';
-  const chord = chordHint('sessions.toggle-sidebar');
   return (
-    <div className="flex shrink-0 items-center gap-1 pl-1" style={open ? undefined : { paddingLeft: inset }}>
-      {!open && <SurfaceRail />}
+    <div className="flex shrink-0 items-center gap-1" style={open ? undefined : { paddingLeft: inset }}>
       <TitleBarButton
         testId={open ? 'hide-sidebar-button' : 'show-sidebar-button'}
         label={label}
-        hint={chord == null ? label : `${label}\u00a0\u00a0${chord}`}
+        shortcut="sessions.toggle-sidebar"
         onClick={toggleSidebar}
       >
         <SidebarLeftGlyph size={16} />

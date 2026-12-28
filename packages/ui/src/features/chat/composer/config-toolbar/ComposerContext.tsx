@@ -2,7 +2,9 @@
 
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { Minimize2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { ComposerHint } from '../composer-card-context';
+import { useId, useRef, useState } from 'react';
+import type { ContextBreakdown } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
@@ -21,57 +23,6 @@ const COMPACT_AT = 95;
 const COMPACT_COMMAND = '/compact';
 const QUIET = 'text-muted-foreground!';
 
-function useContextDisclosure() {
-  const [open, setOpen] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  const restoringFocus = useRef(false);
-
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
-
-  const setVisible = (value: boolean) => {
-    clearTimeout(closeTimer.current);
-    setOpen(value);
-  };
-
-  const dismiss = (event?: Event) => {
-    event?.preventDefault();
-    if (content.current?.contains(document.activeElement)) {
-      restoringFocus.current = true;
-      trigger.current?.focus();
-      restoringFocus.current = false;
-    }
-    setVisible(false);
-  };
-
-  const pointer = {
-    onPointerEnter: (event: React.PointerEvent) => {
-      if (event.pointerType === 'mouse') setVisible(true);
-    },
-    onPointerLeave: (event: React.PointerEvent) => {
-      if (event.pointerType !== 'mouse') return;
-      clearTimeout(closeTimer.current);
-      closeTimer.current = setTimeout(() => {
-        if (document.activeElement !== trigger.current && !content.current?.contains(document.activeElement)) {
-          setVisible(false);
-        }
-      }, 120);
-    },
-  };
-
-  const focus = () => {
-    if (!restoringFocus.current) setVisible(true);
-  };
-
-  const activate = (event: React.MouseEvent) => {
-    event.preventDefault();
-    setVisible(true);
-  };
-
-  return { open, setVisible, trigger, content, focus, activate, dismiss, pointer };
-}
-
 export function ComposerContext() {
   const reportedPercent = useContextPercent('raw');
   const state = useChatExtras()?.state;
@@ -80,7 +31,6 @@ export function ComposerContext() {
   const percent = reportedPercent ?? (draft ? 0 : null);
   const aui = useAui();
   const port = useKnownDaemonPort();
-  const tokenDescription = useId();
   if (percent == null) return null;
 
   const usage = state?.contextUsage;
@@ -88,27 +38,18 @@ export function ComposerContext() {
     usage == null ? undefined : `${formatTokenCount(usage.totalTokens)} / ${formatTokenCount(usage.maxTokens)} tokens`;
   const compact = () => aui.thread.append({ role: 'user', content: [{ type: 'text', text: COMPACT_COMMAND }] });
   return (
-    <>
-      {tokens && (
-        <span id={tokenDescription} hidden>
-          {tokens}
-        </span>
-      )}
-      <ContextCard
-        percent={percent}
-        tokens={tokens}
-        descriptionId={tokens ? tokenDescription : undefined}
-        compact={compact}
-        source={{ port, chatId: state?.chatId?.startsWith('__LOCALID_') ? undefined : state?.chatId, totals: usage }}
-      />
-    </>
+    <ContextCard
+      percent={percent}
+      tokens={tokens}
+      compact={compact}
+      source={{ port, chatId: state?.chatId?.startsWith('__LOCALID_') ? undefined : state?.chatId, totals: usage }}
+    />
   );
 }
 
 type ContextCardProps = {
   percent: number;
   tokens?: string;
-  descriptionId?: string;
   compact: () => void;
   /** Where the breakdown comes from: fetched when the card opens, once a turn. */
   source: BreakdownSource;
@@ -128,41 +69,50 @@ function useCanCompact(): boolean {
   return reported ? matchCommandInvocation(COMPACT_COMMAND, commands) != null : adapterId === 'claude';
 }
 
-function ContextCard({ percent, tokens, descriptionId, compact, source }: ContextCardProps) {
-  const { open, setVisible, trigger, content, focus, activate, dismiss, pointer } = useContextDisclosure();
+function ContextCard({ percent, tokens, compact, source }: ContextCardProps) {
+  const [open, setVisible] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dismiss = () => {
+    setVisible(false);
+    trigger.current?.focus();
+  };
   const breakdown = useContextBreakdown(open, source.port, source.chatId, source.totals);
   const action = useRef<HTMLButtonElement>(null);
   const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
-  const canCompact = useCanCompact() && full;
+  const label = `Context ${displayPercent}% used${tokens ? ` · ${tokens}` : ''}`;
+  const canCompact = useCanCompact() && source.chatId != null;
   const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : QUIET;
 
   return (
     <Popover open={open} onOpenChange={setVisible}>
-      <PopoverTrigger asChild>
-        <Button
-          ref={trigger}
-          aria-label={`Context ${displayPercent}% used`}
-          aria-describedby={descriptionId}
-          variant="ghost"
-          size="icon-sm"
-          data-testid="composer-context-percent"
-          className={cn('size-7 rounded-md hover:bg-sidebar-accent focus-visible:focus-line', tone)}
-          {...pointer}
-          onFocus={focus}
-          onClick={activate}
-          onKeyDown={(event) => {
-            if (event.key === 'Tab' && !event.shiftKey && open && canCompact) {
-              event.preventDefault();
-              action.current?.focus();
-            }
-          }}
-        >
-          <ContextRing percent={displayPercent} />
-        </Button>
-      </PopoverTrigger>
+      <ComposerHint label={label}>
+        <PopoverTrigger asChild>
+          <Button
+            ref={trigger}
+            aria-label={label}
+            variant="ghost"
+            size="icon"
+            data-testid="composer-context-percent"
+            className={cn(
+              'size-7 rounded-md hover:bg-sidebar-accent focus-visible:focus-line',
+              percent >= WARN_AT &&
+                'w-auto gap-1 px-1 text-xs tabular-nums @max-[400px]/composer:w-7 @max-[400px]/composer:px-0',
+              tone,
+            )}
+            onKeyDown={(event) => {
+              if (event.key === 'Tab' && !event.shiftKey && open && canCompact) {
+                event.preventDefault();
+                action.current?.focus();
+              }
+            }}
+          >
+            <ContextRing percent={displayPercent} />
+            {percent >= WARN_AT && <span className="@max-[400px]/composer:hidden">{displayPercent}%</span>}
+          </Button>
+        </PopoverTrigger>
+      </ComposerHint>
       <PopoverContent
-        ref={content}
         aria-label="Context usage"
         side="top"
         align="end"
@@ -171,7 +121,6 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
           'max-w-(--radix-popover-content-available-width) gap-2.5 p-3 text-control',
           breakdown ? 'w-72' : 'w-64',
         )}
-        {...pointer}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={dismiss}
@@ -179,7 +128,15 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
         <ContextUsageMeter percent={displayPercent} tokens={tokens} tone={tone}>
           {breakdown && <ContextBreakdownView breakdown={breakdown} percent={displayPercent} tone={tone} />}
         </ContextUsageMeter>
-        {full && <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />}
+        {/* Before the first message there is nothing to compact, and no telling whether the agent can. */}
+        {canCompact && (
+          <CompactContextAction
+            action={action}
+            automaticAt={automaticPercent(breakdown)}
+            dismiss={dismiss}
+            compact={compact}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -232,26 +189,32 @@ function ContextUsageMeter({ percent, tokens, tone, children }: MeterProps) {
   );
 }
 
+/** Where the agent compacts by itself, in percent of the window, when it reports that. */
+function automaticPercent(breakdown: ContextBreakdown | null): number | null {
+  const tokens = breakdown?.autoCompactTokens;
+  return breakdown == null || tokens == null ? null : Math.round((tokens / breakdown.maxTokens) * 100);
+}
+
 function CompactContextAction({
   action,
-  enabled,
+  automaticAt,
   dismiss,
   compact,
 }: {
   action: React.RefObject<HTMLButtonElement | null>;
-  enabled: boolean;
+  automaticAt: number | null;
   dismiss: () => void;
   compact: () => void;
 }) {
+  const note = useId();
   return (
     <div className="border-t pt-2">
       <Button
         ref={action}
+        aria-describedby={note}
         data-testid="composer-context-compact"
         className="w-full justify-start"
         variant="ghost"
-        size="sm"
-        disabled={!enabled}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
           dismiss();
@@ -264,7 +227,9 @@ function CompactContextAction({
       >
         <Minimize2 /> Compact conversation
       </Button>
-      {!enabled && <p className="px-2 text-meta text-muted-foreground">This agent has no compact command</p>}
+      <p id={note} className="pr-2 pl-8 text-xs text-muted-foreground">
+        Keeps a summary.{automaticAt != null && ` Automatic at ${automaticAt}%.`}
+      </p>
     </div>
   );
 }

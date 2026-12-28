@@ -24,21 +24,28 @@
   }
 
   & [data-slot='trace-title'] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    padding-inline-end: 1rem;
+    text-overflow: clip;
+    mask-image: linear-gradient(to left, transparent, #000 1rem);
   }
 
-  /* As wide as "10m 05s" from the start: a clock that grows would wrap a title that just fits. */
-  & [data-transcript-clock] {
-    display: inline-block;
-    min-width: 4rem;
+  /* How long it ran and what failed stand at the end of the line, however long the title is. */
+  & [data-slot='trace-collapsible-trigger']:has([data-slot='trace-description']) {
+    flex: 1;
+
+    & > [data-slot='trace-line'] {
+      flex: 1;
+    }
+
+    & [data-slot='trace-description'] {
+      margin-inline-start: auto;
+    }
   }
 
   & [data-slot='trace-collapsible-trigger'][aria-expanded='true'] [data-slot='trace-title'] {
-    -webkit-line-clamp: unset;
+    mask-image: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   &

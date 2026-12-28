@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { AlertTriangleIcon, RefreshCwIcon, SaveIcon } from 'lucide-react';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,9 @@ function ConflictDiff({
     <CodeBlock size="sm" className="max-h-48" data-testid="artifact-library-stale-diff">
       <CodeBlockHeader>
         <CodeBlockTitle>
-          {diffPath} (rev {latestDraft.revision} vs your unsaved edits)
+          <FadeLabel>
+            {diffPath} (rev {latestDraft.revision} vs your unsaved edits)
+          </FadeLabel>
         </CodeBlockTitle>
       </CodeBlockHeader>
       <CodeBlockContent>

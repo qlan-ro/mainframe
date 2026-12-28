@@ -4,6 +4,7 @@
  * An issue that is already paired stays in the list, disabled: showing it and
  * refusing it is what makes a silent duplicate impossible.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import React from 'react';
 import {
   Dialog,
@@ -47,9 +48,9 @@ function IssueRow({ issue, selected, onToggle }: RowProps): React.ReactElement {
         className="shrink-0"
       />
       <span className="shrink-0 font-mono text-xs font-medium text-accent-ink">#{issue.number}</span>
-      <span className={cn('min-w-0 flex-1 truncate text-sm', paired ? 'text-muted-foreground' : 'text-foreground')}>
+      <FadeLabel className={cn('flex-1 text-sm', paired ? 'text-muted-foreground' : 'text-foreground')}>
         {issue.title}
-      </span>
+      </FadeLabel>
       {paired ? (
         <span className="shrink-0 text-xs text-muted-foreground">
           Already paired with task #{issue.pairedTodoNumber}
@@ -108,7 +109,11 @@ export function ImportIssuesDialog(): React.ReactElement | null {
         if (!open) closeDialog();
       }}
     >
-      <DialogContent data-testid="tasks-github-import-dialog" className="flex max-h-[85vh] flex-col">
+      <DialogContent
+        showCloseButton={false}
+        data-testid="tasks-github-import-dialog"
+        className="flex max-h-[85vh] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>Import issues</DialogTitle>
           <DialogDescription>
@@ -166,7 +171,7 @@ export function ImportIssuesDialog(): React.ReactElement | null {
           </Button>
           <Button
             data-testid="tasks-github-import-confirm"
-            disabled={chosen.length === 0}
+            disabledReason={chosen.length === 0 ? 'Choose an issue first' : undefined}
             onClick={() => void runImport()}
           >
             {`Import ${issueCount(chosen.length)}`}

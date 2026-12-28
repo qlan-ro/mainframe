@@ -5,6 +5,11 @@ import { Alert, AppState } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // Native modules and the voice engine only; the screen, stores, API client and composer are the real ones.
+vi.mock('react-native', async (original) => ({
+  ...(await original<object>()),
+  Switch: ({ value }: { value: boolean }) => <input type="checkbox" checked={value} readOnly />,
+}));
+vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children: ReactNode }) => children }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', async (original) => {
   const Icon = () => null;
@@ -68,7 +73,7 @@ const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeou
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
 const write = (text: string) => fireEvent.change(screen.getByTestId('composer-input'), { target: { value: text } });
 /** What the composer says about permissions. */
-const shownMode = () => screen.getByTestId('composer-chip-permission').getAttribute('aria-label');
+const shownMode = () => screen.getByTestId('composer-chip-model').getAttribute('aria-label')?.split(' · ').at(-1);
 /** What the prompts really ran with, in the same words. */
 const ranWith = () => daemon.ran.map(({ mode }) => `Permission mode: ${LABELS[mode]}`);
 
@@ -127,7 +132,8 @@ it('runs in the mode on screen when the default changed after it was read', asyn
 it('keeps the chosen mode when a failed first message is left, reopened and sent again', async () => {
   await startApp();
   const view = await openNewSession();
-  press('composer-chip-permission');
+  press('composer-chip-model');
+  press('composer-sheet-model-perm-row');
   press('composer-sheet-perm-mode-yolo');
   write('Remove the old logs');
   daemon.dropNextPrompt = true;
@@ -164,7 +170,10 @@ it.each([
   daemon.defaultPlanMode = 'true';
   await startApp();
   await openNewSession();
-  if (switchedOff) press('composer-chip-plan');
+  if (switchedOff) {
+    press('composer-chip-model');
+    press('composer-sheet-model-plan-row');
+  }
   write('Plan the beds');
   await send();
   expect(daemon.ran).toMatchObject([{ plan: !switchedOff }]);

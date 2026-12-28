@@ -13,7 +13,7 @@ import {
   seedCatalog,
   thread,
 } from './toolbar-rig';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import type { ProviderConfig } from '@qlan-ro/mainframe-types';
 import { setDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useSettingsStore } from '@/store/settings';
@@ -208,15 +208,8 @@ it('⌘D on the selected favourite hands its stop to the next one, and ↓ from 
   expect(modelRow('gpt')).toHaveFocus();
 });
 
-it('the footer’s permissions open on the slider, and Escape hands the focus back to the chip', async () => {
-  const user = userEvent.setup();
+it('leaves permissions to the separate control in a wide composer', async () => {
   renderToolbar();
   await openModelMenu();
-  const chip = screen.getByTestId('composer-model-permissions-chip');
-  await user.click(chip);
-  expect(within(screen.getByTestId('composer-model-permissions')).getByRole('slider')).toHaveFocus();
-
-  await user.keyboard('{Escape}');
-  expect(screen.queryByTestId('composer-model-permissions')).toBeNull();
-  expect(chip).toHaveFocus();
+  expect(screen.queryByTestId('composer-model-permissions-chip')).toBeNull();
 });

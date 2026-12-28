@@ -131,3 +131,28 @@ async fn default_model_for_uses_only_explicit_provider_settings() {
         assert_eq!(mgr.default_model_for("codex").await.as_deref(), expected);
     }
 }
+
+#[tokio::test]
+async fn only_claude_receives_the_saved_choices_prompt() {
+    for provider in ["agy", "codex", "claude"] {
+        let mut chat = chat_over("choices", None, ChatStatus::Active);
+        chat.adapter_id = provider.into();
+        let deps = fake(chat.clone(), Vec::new());
+        deps.settings
+            .set(
+                "provider",
+                &format!("{provider}.systemPrompt"),
+                "Ask with choices",
+            )
+            .await
+            .unwrap();
+        let options = manager(deps)
+            .session_spawn_options("choices", &chat, false)
+            .await;
+        assert_eq!(
+            options.system_prompt.as_deref(),
+            (provider == "claude").then_some("Ask with choices"),
+            "{provider}"
+        );
+    }
+}

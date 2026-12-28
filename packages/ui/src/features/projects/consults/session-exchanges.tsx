@@ -1,6 +1,6 @@
 /** What a session shows of the project's bots: the questions its person asked them, and their answers. */
 import { useMemo, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import { useBotDirectory } from '../bot-directory';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { BotExchange } from './BotExchange';
@@ -11,14 +11,22 @@ export function Unavailable({ failed, workers, retry }: { failed: boolean; worke
   return (
     <>
       {failed && (
-        <Button data-testid="consult-reload" variant="ghost" size="sm" onClick={retry}>
-          Couldn’t load bot answers. Try again
-        </Button>
+        <StateRow
+          state="failed"
+          message="Couldn’t load bot answers"
+          reason="The worker didn’t answer"
+          onRetry={retry}
+          testId="consult-reload"
+        />
       )}
       {workers.length > 0 && (
-        <Button data-testid="remote-consult-reload" variant="ghost" size="sm" onClick={retry}>
-          Answers on {workers.join(', ')} are unavailable. Try again
-        </Button>
+        <StateRow
+          state="failed"
+          message={`Couldn’t load answers on ${workers.join(', ')}`}
+          reason={workers.length === 1 ? 'It didn’t answer' : 'They didn’t answer'}
+          onRetry={retry}
+          testId="remote-consult-reload"
+        />
       )}
     </>
   );

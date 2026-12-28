@@ -20,6 +20,8 @@ pub(crate) struct SharedBot {
     worker_name: String,
     audience_revision: i64,
     name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    purpose: String,
     adapter_id: Option<String>,
     model: Option<String>,
     created_by: String,
@@ -37,6 +39,8 @@ pub(crate) struct SharedBot {
 pub(crate) struct NewBot {
     worker_id: String,
     name: String,
+    #[serde(default)]
+    purpose: String,
     instructions: String,
     skills: Vec<String>,
     adapter_id: Option<String>,
@@ -46,7 +50,7 @@ pub(crate) struct NewBot {
 
 const SELECT: &str = "SELECT b.id, b.project_id, b.worker_id, b.name, b.adapter_id, b.model,
     b.created_by, b.created_at, w.name,
-    w.revision + b.audience_changes, b.revision, b.removed_at, b.audience FROM shared_bots b
+    w.revision + b.audience_changes, b.revision, b.removed_at, b.audience, b.purpose FROM shared_bots b
     JOIN project_workers w ON w.id = b.worker_id";
 
 /// Only bots whose audience includes the caller, on a worker they hold a live grant for.
@@ -72,6 +76,7 @@ fn read(tx: &Transaction<'_>, row: &Row<'_>) -> rusqlite::Result<SharedBot> {
         project_id: row.get(1)?,
         worker_id: row.get(2)?,
         name: row.get(3)?,
+        purpose: row.get(13)?,
         adapter_id: row.get(4)?,
         model: row.get(5)?,
         created_by: row.get(6)?,
@@ -126,10 +131,21 @@ fn validate_name(name: &str) -> Result<String, ApiError> {
     Ok(name)
 }
 
+fn validate_purpose(text: &str) -> Result<String, ApiError> {
+    if text.chars().any(char::is_control) {
+        return Err(ApiError::bad_request(
+            "invalid_request",
+            "Describe the bot on one line.",
+        ));
+    }
+    bounded_text("purpose", text.trim(), 200)
+}
+
 fn validate(input: NewBot) -> Result<NewBot, ApiError> {
     client_id("requestId", &input.request_id)?;
     Ok(NewBot {
         name: validate_name(&input.name)?,
+        purpose: validate_purpose(&input.purpose)?,
         instructions: bounded_text("instructions", &input.instructions, TEXT_MAX)?,
         skills: templates::validate_skills(input.skills)?,
         adapter_id: templates::optional_id("adapterId", input.adapter_id)?,
@@ -148,7 +164,7 @@ fn previous(
     let found: Option<(String, bool)> = tx
         .query_row(
             "SELECT id, worker_id = ?3 AND adapter_id IS ?4 AND skills = ?5 AND (revision > 1
-               OR (name = ?6 AND instructions = ?7 AND model IS ?8))
+               OR (name = ?6 AND instructions = ?7 AND model IS ?8 AND purpose = ?9))
              FROM shared_bots WHERE created_by = ?1 AND request_id = ?2",
             params![
                 access.membership_id(),
@@ -158,7 +174,8 @@ fn previous(
                 skills,
                 input.name,
                 input.instructions,
-                input.model
+                input.model,
+                input.purpose
             ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -190,8 +207,8 @@ pub(crate) fn create(
     let id = new_id();
     tx.execute(
         "INSERT INTO shared_bots (id, project_id, worker_id, sandbox_id, name, instructions,
-           skills, adapter_id, model, created_by, request_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+           skills, adapter_id, model, created_by, request_id, created_at, purpose)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             id,
             access.project.id,
@@ -204,7 +221,8 @@ pub(crate) fn create(
             input.model,
             access.membership_id(),
             input.request_id,
-            now()
+            now(),
+            input.purpose
         ],
     )?;
     get(tx, access, &id)

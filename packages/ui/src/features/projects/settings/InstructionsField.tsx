@@ -1,12 +1,18 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { useDiscardGuard } from '../../shared/use-discard-guard';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, useSavedMoment } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { InstructionDraft } from './use-instruction-draft';
-import { Failure } from './Failure';
 import { fitsBudget, TextBudget } from './TextBudget';
 
 interface InstructionsFieldProps {
-  labelledBy: string;
+  /** The end of the heading's line, once it is on the page. */
+  editSlot: HTMLElement | null;
   draft: InstructionDraft;
   /** The saved text, shown when it changed during an edit. */
   latest: string;
@@ -38,13 +44,15 @@ function Conflict({ latest, draft }: { latest: string; draft: InstructionDraft }
 }
 
 interface ActionsProps {
+  cancel: () => void;
   draft: InstructionDraft;
   fits: boolean;
   label: string;
   testId: string;
 }
 
-function Actions({ draft, fits, label, testId }: ActionsProps) {
+function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
+  const savedNow = useSavedMoment(draft.saved);
   return (
     <div className="ml-auto flex gap-2">
       <Button
@@ -52,20 +60,70 @@ function Actions({ draft, fits, label, testId }: ActionsProps) {
         variant="outline"
         disabled={draft.busy}
         data-testid="project-instructions-cancel"
-        onClick={draft.discard}
+        onClick={cancel}
       >
         Cancel
       </Button>
-      <Button size="sm" disabled={draft.busy || !fits} data-testid={testId} onClick={() => void draft.save()}>
+      <Button
+        size="sm"
+        busy={draft.busy}
+        saved={draft.saved}
+        disabled={!fits || (!draft.dirty && !savedNow)}
+        data-testid={testId}
+        onClick={() => void draft.save()}
+      >
         {label}
       </Button>
     </div>
   );
 }
 
-/** The one Project instructions field. Save appears with the first edit. */
 export function InstructionsField(props: InstructionsFieldProps) {
-  const { labelledBy, draft, latest, readOnly, maxBytes = Infinity, saveLabel, saveTestId, note } = props;
+  const { draft, latest, readOnly, note, editSlot } = props;
+  const [open, setOpen] = useState(false);
+  const { leave } = useDiscardGuard({
+    changed: draft.dirty,
+    saving: draft.busy,
+    body: 'Your project instructions are not saved.',
+    onClose: () => {
+      draft.discard();
+      setOpen(false);
+    },
+  });
+  return (
+    <>
+      {editSlot &&
+        createPortal(
+          <Button
+            size="xs"
+            variant="outline"
+            className="text-foreground"
+            data-testid="project-instructions-open"
+            onClick={() => setOpen(true)}
+          >
+            {readOnly ? 'Read' : 'Edit'}
+          </Button>,
+          editSlot,
+        )}
+      <FadeLabel>{latest.trim().split('\n')[0] || 'No instructions yet.'}</FadeLabel>
+      {readOnly && <p className="text-meta text-muted-foreground">{note}</p>}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) leave();
+        }}
+      >
+        <DialogContent showCloseButton={readOnly} className="max-h-[90vh] overflow-auto">
+          <DialogTitle>Project instructions</DialogTitle>
+          <DialogDescription>{note}</DialogDescription>
+          <Editor {...props} cancel={() => leave()} />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+function Editor({ cancel, ...props }: InstructionsFieldProps & { cancel: () => void }) {
+  const { draft, latest, readOnly, maxBytes = Infinity, saveLabel, saveTestId } = props;
   return (
     <div className="grid gap-2">
       {readOnly ? (
@@ -77,7 +135,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
         </p>
       ) : (
         <Textarea
-          aria-labelledby={labelledBy}
+          aria-label="Project instructions"
           data-testid="project-instructions-input"
           className="max-h-[50vh] min-h-28"
           placeholder="Write in British English. Keep summaries under five lines."
@@ -86,17 +144,21 @@ export function InstructionsField(props: InstructionsFieldProps) {
           onChange={(event) => draft.change(event.target.value)}
         />
       )}
-      {!readOnly && <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />}
+      {!readOnly && !draft.error && (
+        <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />
+      )}
       {draft.stale && <Conflict latest={latest} draft={draft} />}
-      <Failure>{!draft.stale && draft.error}</Failure>
+      <FieldMessage error={draft.stale ? undefined : draft.error} />
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">{note}</p>
-        {draft.dirty && !draft.stale && (
-          <Actions draft={draft} fits={fitsBudget(draft.text, maxBytes)} label={saveLabel} testId={saveTestId} />
+        {!readOnly && !draft.stale && (
+          <Actions
+            cancel={cancel}
+            draft={draft}
+            fits={fitsBudget(draft.text, maxBytes)}
+            label={saveLabel}
+            testId={saveTestId}
+          />
         )}
-        <span role="status" className="text-xs text-muted-foreground empty:hidden">
-          {draft.saved && 'Saved'}
-        </span>
       </div>
     </div>
   );

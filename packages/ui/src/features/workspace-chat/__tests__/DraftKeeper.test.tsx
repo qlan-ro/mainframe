@@ -23,6 +23,9 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLayoutStore } from '@/store/layout';
 import { openChatTab } from '../conversation-tabs';
 import { DraftKeeper } from '../DraftKeeper';
+import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { serializeComposition } from '@/features/chat/composer/segments/serialize-composition';
+import { prepareSideChat } from '@/features/side-chat/side-chat-context';
 
 vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
@@ -104,6 +107,21 @@ it('brings back each chat’s own message when its tab is opened again, and noth
   rerender(app('chat-2'));
   await reads('for the second');
   expect(takeStash('chat-1')).toBeUndefined();
+});
+
+it('sends a reply typed in a closed side chat under the quote it answered, not under one chosen later', async () => {
+  (await prepareSideChat('parent', 'Quote A'))('fork');
+  const { rerender } = render(app('fork'));
+  type('reply to A');
+  await act(() => addFile(new File(['x'], 'plan.txt', { type: 'text/plain' })));
+  rerender(app());
+  (await prepareSideChat('parent', 'Quote B'))('fork');
+  rerender(app('fork'));
+  await waitFor(() => expect(takeStash('fork')).toBeUndefined());
+  expect(field().value).toBe('');
+  const { committed, liveQuote } = useComposerSegments.getState().byThread.fork!;
+  const sent = serializeComposition(committed, { quote: liveQuote!.text, text: 'reply to B' });
+  expect(sent).toBe('> Quote A\n\nreply to A\n\n> Quote B\n\nreply to B');
 });
 
 it('leaves the message for the chat column, with its files', async () => {

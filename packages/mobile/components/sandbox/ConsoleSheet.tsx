@@ -1,3 +1,4 @@
+import { LaunchInput } from './LaunchInput';
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
@@ -8,14 +9,7 @@ import { useSandboxStore, filterByScope } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { renderLogLine } from './ConsolePage';
-
-interface LogEntry {
-  timestamp: number;
-  level: string;
-  text: string;
-}
-
-const EMPTY_LOGS: LogEntry[] = [];
+import { useConsoleLines } from './console-lines';
 
 interface ConsoleSheetProps {
   scope: string;
@@ -25,7 +19,6 @@ interface ConsoleSheetProps {
 export function ConsoleSheet({ scope, configNames }: ConsoleSheetProps) {
   const visible = useSandboxStore((s) => s.consoleVisible);
   const toggleConsole = useSandboxStore((s) => s.toggleConsole);
-  const allLogs = useSandboxStore((s) => s.logs);
   const allStatuses = useSandboxStore((s) => s.processStatuses);
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -50,18 +43,13 @@ export function ConsoleSheet({ scope, configNames }: ConsoleSheetProps) {
     }
   }, [runningConfigs, selectedConfig]);
 
-  const logs = useMemo(() => {
-    if (!selectedConfig) return EMPTY_LOGS;
-    const scopeLogs = filterByScope(allLogs, scope);
-    const entries = scopeLogs.get(selectedConfig);
-    return entries && entries.length > 0 ? entries : EMPTY_LOGS;
-  }, [allLogs, scope, selectedConfig]);
+  const lines = useConsoleLines(selectedConfig && `${scope}:${selectedConfig}`);
 
   useEffect(() => {
-    if (visible && logs.length > 0) {
+    if (visible && lines.length > 0) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, [visible, logs]);
+  }, [visible, lines]);
 
   return (
     <Sheet visible={visible} onClose={toggleConsole} fixedHeight={360} testID="console-sheet">
@@ -126,11 +114,14 @@ export function ConsoleSheet({ scope, configNames }: ConsoleSheetProps) {
         <BottomSheetFlatList
           testID="console-sheet-list"
           ref={listRef}
-          data={logs}
+          data={lines}
           keyExtractor={(_, i: number) => String(i)}
           renderItem={renderLogLine}
           contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}
         />
+        {visible && selectedConfig && runningConfigs.includes(selectedConfig) && (
+          <LaunchInput key={JSON.stringify([scope, selectedConfig])} scope={scope} name={selectedConfig} />
+        )}
       </View>
     </Sheet>
   );

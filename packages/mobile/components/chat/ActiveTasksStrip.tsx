@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useContext, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, ListChecks } from 'lucide-react-native';
 import { Text } from '../ui/text';
@@ -10,8 +10,17 @@ import {
   type DelegatedTaskRow,
 } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
-import { DelegatedTasksSheet } from './DelegatedTasksSheet';
-import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from './activity/ComposerTray';
+import { AllTasks } from './AllTasks';
+
+import {
+  ActivityOpen,
+  TRAY_ROW_HEIGHT,
+  TrayList,
+  TrayCard,
+  TrayDivider,
+  TrayHeader,
+  useTrayTheme,
+} from './activity/ComposerTray';
 
 function TaskRow({ row }: { row: DelegatedTaskRow }) {
   const t = useTrayTheme();
@@ -43,8 +52,9 @@ function TaskRow({ row }: { row: DelegatedTaskRow }) {
 export function ActiveTasksStrip({ chatId }: { chatId: string }) {
   const t = useTrayTheme();
   const chats = useChatsStore((s) => s.chats);
-  const [expanded, setExpanded] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [local, setExpanded] = useState(false);
+  const combined = useContext(ActivityOpen);
+  const expanded = combined ?? local;
   const rows = useMemo(() => delegatedTasksOf(chats.map(chatToSessionItem), chatId), [chats, chatId]);
   const open = activeTasks(rows);
   if (open.length === 0) return null;
@@ -63,26 +73,22 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
       />
       {expanded && (
         <>
-          <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+          <TrayList>
             {open.map((row) => (
               <View key={row.taskId}>
                 <TrayDivider />
                 <TaskRow row={row} />
               </View>
             ))}
-          </ScrollView>
-          <TrayDivider />
-          <Pressable
-            testID="chat-tasks-all"
-            accessibilityRole="button"
-            onPress={() => setSheetOpen(true)}
-            style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, justifyContent: 'center' }}
-          >
-            <Text style={{ color: t.accentInk, fontSize: 13, fontWeight: '600' }}>All tasks</Text>
-          </Pressable>
+          </TrayList>
+          {!combined && (
+            <>
+              <TrayDivider />
+              <AllTasks chatId={chatId} rows={rows} />
+            </>
+          )}
         </>
       )}
-      <DelegatedTasksSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} chatId={chatId} rows={rows} />
     </TrayCard>
   );
 }

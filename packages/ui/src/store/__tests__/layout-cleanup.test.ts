@@ -33,8 +33,8 @@ describe('closing kills, hiding does not', () => {
     });
   });
 
-  it('closePane kills every terminal in the pane and closeRunTab the closed one, collapsing when empty', () => {
-    store().closePane('p2');
+  it('closeRunTab kills the closed terminal, drops its emptied pane, and collapses with the last one', () => {
+    store().closeRunTab('p2', 't2');
     expect(killSpy).toHaveBeenLastCalledWith(['t2']);
     expect(store().run).toMatchObject({ flex: [1, 1], panes: [{ id: 'p1' }] });
     expect(lit()).toBe(true);

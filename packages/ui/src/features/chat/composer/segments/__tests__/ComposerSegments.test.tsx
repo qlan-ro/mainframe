@@ -2,7 +2,7 @@
  * The committed quote+prose boxes above the live field, and the pending quote's pill. The live field is a stub in
  * a wrapper of its own: the component must find it from the composer root, not from its own parent.
  */
-import { afterEach, describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen, within, act, waitFor } from '@testing-library/react';
 import {
   FIELD_MODES,
@@ -77,6 +77,7 @@ it('the pending quote is a pill that brings the caret to the live field, and goe
 
 it('a quote is one line, says where it is from, and is whole in its tooltip', async () => {
   const quote = 'The first line of it.\nAnd a second one.';
+  const wide = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(500);
   render(<Harness />);
   act(() => {
     const { append } = useComposerSegments.getState();
@@ -88,9 +89,9 @@ it('a quote is one line, says where it is from, and is whole in its tooltip', as
   expect(committed).toHaveTextContent('From the reply at 11:27 PM');
   expect(live).toHaveTextContent('From your message at 11:30 PM');
   const line = within(committed!).getByTestId('composer-quote-text');
-  expect(line).toHaveClass('truncate');
   fireEvent.focus(line);
   expect((await screen.findByRole('tooltip')).textContent).toBe(quote);
+  wide.mockRestore();
 });
 
 it('sizes a committed box without shrinking the live field to measure it (#519)', async () => {

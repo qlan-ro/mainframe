@@ -1,7 +1,6 @@
-/** automation-row-view — the sidebar's derived rows: trigger kind, status, last run, and their order. */
 import { expect, it } from 'vitest';
 import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../../contract';
-import { deriveAutomationRows, formatLastRun } from '../automation-row-view';
+import { deriveAutomationRows } from '../automation-row-view';
 
 function definition(id: string, over: Partial<AutomationSummary> = {}): AutomationSummary {
   return {
@@ -43,29 +42,17 @@ function interaction(runId: string, status: AutomationInteractionSummary['status
   };
 }
 
-it("reads the first trigger's kind and the latest of the automation's own runs", () => {
-  const scheduled = definition('scheduled', {
-    definition: {
-      triggers: [{ id: 't1', kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip' }],
-      steps: [],
-    },
-  });
-  const runs = [
-    run('scheduled'),
-    run('scheduled', { startedAt: 5000 }),
-    run('scheduled'),
-    run('b', { startedAt: 9000 }),
-  ];
-  expect(deriveAutomationRows([scheduled, definition('never-ran')], runs, [], {})).toEqual([
-    {
-      id: 'scheduled',
-      name: 'The scheduled one',
-      projectId: null,
-      trigger: 'schedule',
-      status: 'idle',
-      lastRunAt: 5000,
-    },
-    { id: 'never-ran', name: 'The never-ran one', projectId: null, trigger: 'manual', status: 'idle', lastRunAt: null },
+it('sorts failures above upcoming runs until a later success, then by scheduled time', () => {
+  const rows = deriveAutomationRows(
+    [definition('late', { nextRunAt: 40 }), definition('early', { nextRunAt: 10 }), definition('broken')],
+    [run('broken', { status: 'failed' }), run('early', { status: 'failed' }), run('early', { startedAt: 2000 })],
+    [],
+    {},
+  );
+  expect(rows.map((r) => [r.id, r.status])).toEqual([
+    ['broken', 'failed'],
+    ['early', 'scheduled'],
+    ['late', 'scheduled'],
   ]);
 });
 
@@ -96,17 +83,4 @@ it('sorts needs-you, running, idle, then disabled, keeping the library order wit
     ['idle-a', 'idle'],
     ['off', 'disabled'],
   ]);
-});
-
-const MIN = 60_000;
-const HOUR = 60 * MIN;
-it.each([
-  [MIN - 1, 'now'],
-  [MIN, '1m'],
-  [HOUR - 1, '59m'],
-  [HOUR, '1h'],
-  [24 * HOUR - 1, '23h'],
-  [49 * HOUR, '2d'],
-])('a run %i ms ago reads %s', (ago, text) => {
-  expect(formatLastRun(1000, 1000 + ago)).toBe(text);
 });

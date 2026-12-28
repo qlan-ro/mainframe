@@ -26,9 +26,6 @@
   --radius-r11: 11px;
   --radius-r13: 13px;
   --radius-r22: 22px;
-  --spacing-hairline: 0.5px;
-}
-
-@utility border-hairline {
-  border-width: 0.5px;
+  --spacing-hairline: hairlineWidth();
+  --border-width-hairline: hairlineWidth();
 }

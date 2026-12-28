@@ -18,14 +18,18 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     let h = Harness::new().await;
     let start = async |fields: Value| {
         let todo = h.create_todo(fields).await;
-        let request = format!("POST /todos/{}/start-session", todo["id"].as_str().unwrap());
-        let (status, body) = h.call(&request, json!({ "projectId": h.project })).await;
+        let id = todo["id"].as_str().unwrap();
+        let request = format!("POST /todos/{id}/start-session");
+        let body = json!({ "projectId": h.project, "requestId": "start-1" });
+        let (status, body) = h.call(&request, body).await;
         assert_eq!(
             (status, &body["chatId"]),
             (StatusCode::OK, &json!("chat-1"))
         );
         let (chat, plan_mode) = h.host.created.lock().unwrap().pop().unwrap();
         assert_eq!(chat.project_id, h.project);
+        assert_eq!(chat.task_key, Some(format!("todo:{id}")));
+        assert_eq!(chat.request_id.as_deref(), Some("start-1"));
         let runs_on = json!([chat.adapter_id, chat.model, chat.permission_mode, plan_mode]);
         (body["initialMessage"].clone(), runs_on)
     };
@@ -51,7 +55,11 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     let todo = json!({ "title": "Main", "milestone": "v2", "dependencies": [1, 99] });
     let message = "**#2 Main**\nType: Feature | Priority: Medium | Labels: none\nMilestone: v2\nDependencies: #1 Ship it (open)";
     let runs_on = json!(["codex", "gpt-5", "yolo", true]);
-    assert_eq!(start(todo).await, (json!(message), runs_on));
+    assert_eq!(start(todo).await, (json!(message), runs_on.clone()));
+
+    let cleared = json!({ "title": "Plain", "milestone": "" });
+    let message = "**#3 Plain**\nType: Feature | Priority: Medium | Labels: none";
+    assert_eq!(start(cleared).await, (json!(message), runs_on));
 }
 
 /// A JSON upload must not be mistaken for a metadata record, and its name is

@@ -34,6 +34,7 @@ export interface TagMutations {
   createAndApply: (name: string) => Promise<void>;
   rename: (from: string, to: string) => Promise<void>;
   recolor: (name: string, color: TagColor) => Promise<void>;
+  /** Rejects when it fails, so its question can say why. */
   remove: (name: string) => Promise<void>;
 }
 
@@ -104,12 +105,11 @@ export function useTagMutations({
   );
 
   const remove = useCallback(
-    (name: string) =>
-      run('Delete', async () => {
-        await registry.remove(name);
-        cascade(name, null);
-      }),
-    [run, registry, cascade],
+    async (name: string) => {
+      await registry.remove(name);
+      cascade(name, null);
+    },
+    [registry, cascade],
   );
 
   return { error, clearError, toggle, createAndApply, rename, recolor, remove };

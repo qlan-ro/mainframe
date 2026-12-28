@@ -23,7 +23,6 @@ interface ReviewDiffPaneProps {
   viewed: boolean;
   onToggleViewed: () => void;
   onOpenInWorkspace: () => void;
-  notesSession: string;
 }
 
 export function ReviewDiffPane({
@@ -39,7 +38,6 @@ export function ReviewDiffPane({
   viewed,
   onToggleViewed,
   onOpenInWorkspace,
-  notesSession,
 }: ReviewDiffPaneProps) {
   if (!file) {
     return (
@@ -69,7 +67,6 @@ export function ReviewDiffPane({
           file={file}
           source={source}
           files={files}
-          notesSession={notesSession}
         />
       </div>
     </div>

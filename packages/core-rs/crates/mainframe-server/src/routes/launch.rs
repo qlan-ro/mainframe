@@ -1,5 +1,7 @@
 //! Launch controls retain the stored scope path so deleted worktrees remain stoppable.
 
+mod terminal;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -241,6 +243,10 @@ async fn stop(
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route(
+            "/api/projects/{id}/launch/{name}/terminal",
+            get(terminal::attach).post(terminal::write),
+        )
         .route("/api/projects/{id}/launch/status", get(get_status))
         .route("/api/projects/{id}/launch/configs", get(get_configs))
         .route("/api/projects/{id}/launch/{name}/start", post(start))

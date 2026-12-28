@@ -41,6 +41,10 @@ pub trait AgentChatPort: Send + Sync {
         chat_id: &'a str,
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>>;
+    /// Resolves once no restart holds messages back.
+    fn restart_over(&self) -> BoxFuture<'_, ()>;
+    /// Remove a chat whose first prompt was refused.
+    fn discard_unsent<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
     /// The last assistant text block — the step's `result` output and the A2
     /// parse input (without the push notification length cap).
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
@@ -117,6 +121,10 @@ impl AgentChatPort for ChatManagerPort {
                         scratch_path: None,
                         bound_project_path: None,
                         input_folders: Vec::new(),
+                        worktree_path: None,
+                        branch_name: None,
+                        task_key: None,
+                        request_id: None,
                     },
                     None,
                     branch_name,
@@ -148,6 +156,18 @@ impl AgentChatPort for ChatManagerPort {
             match self.picked_skill(chat_id, content).await {
                 Some(skill) => self.chats.send_skill_message(chat_id, content, skill).await,
                 None => self.chats.send_message(chat_id, content, None, None).await,
+            }
+        })
+    }
+
+    fn restart_over(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.chats.work_released())
+    }
+
+    fn discard_unsent<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Err(error) = self.chats.discard_unsent_chat(chat_id).await {
+                tracing::warn!(chat_id, %error, "unused automation chat was not removed");
             }
         })
     }

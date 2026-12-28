@@ -130,7 +130,7 @@ it('says in its place why a preview is not shown, and retries one that could not
   api.getHtmlPreviewUrl.mockRejectedValueOnce(new Error('offline'));
   show();
   act(() => report(true));
-  expect(await unavailable()).toHaveTextContent("The preview couldn't be loaded.");
+  expect(await unavailable()).toHaveTextContent('The worker didn’t send it');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByTitle('Counter')).toBeInTheDocument();
 
@@ -178,7 +178,7 @@ it('replaces an unresponsive frame with an inline error', () => {
     expect(screen.getByTestId('preview')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(15_000));
     expect(screen.queryByTestId('preview')).toBeNull();
-    expect(screen.getByText("The preview couldn't be loaded.")).toBeInTheDocument();
+    expect(screen.getByText('Couldn’t show the preview.')).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }

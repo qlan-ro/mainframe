@@ -10,6 +10,17 @@ import { parseToolResultObject } from './mcp-tool-result.js';
 export const MAX_MOVE_BYTES = 50 * 1024 * 1024;
 export const MAX_MOVE_REASON_CHARS = 500;
 export const MAX_MOVE_NEXT_STEP_CHARS = 2_000;
+/** The most new files one move may leave on the source worker. */
+export const MAX_MOVE_LEAVE_OUT = 200;
+
+/**
+ * New files that stay on the source worker: exact paths from the review's `unstaged` list, no patterns.
+ * Send it beside the advert to the review, and in the `check` of the export, the commit and a member's offer.
+ * The review answers with `git.leftOut`, the source's move link with `leftOut`, and `stage` takes `leftOut`.
+ */
+export interface MoveLeaveOut {
+  leaveOut?: string[];
+}
 
 /** The tool's name as both adapters report it in the transcript. */
 export const CHAT_MOVE_PROPOSE_TOOL = 'mcp__mainframe__chat_move_propose';

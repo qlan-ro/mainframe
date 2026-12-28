@@ -6,11 +6,12 @@ use std::time::Duration;
 use mainframe_runtime::test_support::poll_until;
 use serde_json::{Value, json};
 
-use super::output_preview;
 use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
 
 #[path = "folder_tests.rs"]
 mod folder;
+#[path = "timeline_tests.rs"]
+mod timeline;
 
 /// Starts a run and waits until the run view reports `status`.
 async fn run_until(h: &AutomationsHarness, automation_id: &str, status: &str) -> String {
@@ -74,12 +75,25 @@ async fn the_list_scopes_to_a_project_plus_the_automations_every_project_may_run
 }
 
 #[tokio::test]
+async fn a_schedule_preview_gives_the_next_two_runs() {
+    let h = automations_ctx().await;
+    let every = r#"{"type":"every_n_hours","n":4}"#;
+    let route = "POST /api/automation-schedule/preview";
+    let runs = &h.client.data(route, every).await["nextRuns"];
+    assert!(runs[0].as_i64() < runs[1].as_i64(), "{runs}");
+    let never = json!({ "type": "daily", "at": "25:00" });
+    let (status, refused) = h.client.send(route, never).await;
+    assert_eq!(status, 400, "{refused}");
+}
+
+#[tokio::test]
 async fn a_request_that_cannot_be_served_names_the_reason() {
     let h = automations_ctx().await;
     let mut broken = notify_body("Broken", json!([]));
     let body = broken.to_string();
     let malformed = r#"
         POST /api/automations | {nope | invalid automation body
+        POST /api/automation-schedule/preview | {nope | Invalid request body
         PATCH /api/automations/ghost/enabled | {"enabled":"yes"} | body must be { enabled: boolean }
         POST /api/automation-interactions/ghost/respond | {"nope":true} | body must be { response: object }
         # Webhook secrets are stored under labels the credential routes refuse.
@@ -202,15 +216,6 @@ async fn a_waiting_run_is_answered_once_or_cancelled_or_deleted_with_its_automat
         GET /api/automation-runs/{deleted} | | run not found"
     );
     h.client.assert_refused(404, &gone).await;
-}
-
-#[test]
-fn an_output_preview_over_32k_is_a_marker_instead_of_partial_json() {
-    let preview = |text: &str| output_preview(json!({ "out": text }).as_object());
-    assert_eq!(output_preview(None), None);
-    assert_eq!(preview("x").unwrap(), r#"{"out":"x"}"#);
-    let blob = "y".repeat(40 * 1024);
-    assert_eq!(preview(&blob).unwrap(), "[truncated — 40970 bytes]");
 }
 
 #[tokio::test]

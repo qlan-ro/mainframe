@@ -1,117 +1,35 @@
-/** The real router, stores and layout over a double of the list; `session-list-reconnect.test.tsx` has the real list. */
-import { Fragment, type ComponentType, type PropsWithChildren } from 'react';
-import { act, renderHook } from '@testing-library/react';
-import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import type { BackgroundTask, Chat, DaemonEvent, DelegatedTask, DetectedPr } from '@qlan-ro/mainframe-types';
-
-interface Item {
-  id: string;
-  remoteId?: string;
-  status?: string;
-  custom?: { projectId: string; updatedAt: number; noProject?: boolean };
-}
-
-const h = vi.hoisted(() => {
-  const listeners = <T,>() => {
-    const all = new Set<T>();
-    return { all, subscribe: (listener: T) => (all.add(listener), () => void all.delete(listener)) };
-  };
-  const events = listeners<(event: DaemonEvent) => void>();
-  const connection = listeners<() => void>();
-  const state = { mainThreadId: null as string | null, threadItems: [] as Item[] };
-  const threads = { reload: vi.fn(), switchToThread: vi.fn(), getState: () => state };
-  return {
-    events: events.all,
-    connection: connection.all,
-    ws: { connected: true, onEvent: events.subscribe, subscribeConnection: connection.subscribe },
-    state,
-    threads,
-    client: { threads },
-    notify: vi.fn(),
-    listChats: vi.fn(),
-  };
-});
-vi.mock('@/lib/api/chats', () => ({ listChats: h.listChats, chatExists: vi.fn() }));
-vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: h.ws }));
-vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: h.notify }) }));
-// `use-saved-workspace-prune.test.tsx` has the worker's answer.
-vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: () => new Promise(() => {}) }));
-vi.mock('@assistant-ui/react', async (original) => ({
-  ...(await original<typeof import('@assistant-ui/react')>()),
-  useAui: () => h.client,
-  useAuiState: (select: (state: unknown) => unknown) => select({ threads: h.state }),
-}));
-
+import {
+  h,
+  DRAFT,
+  CHAT,
+  TASK,
+  DELEGATED,
+  item,
+  updated,
+  notification,
+  open,
+  emit,
+  switchPending,
+  viewInTabs,
+  unread,
+  asked,
+  opened,
+} from './router-fixture';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { useOutbox } from '@/features/chat/outbox/outbox';
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { act } from '@testing-library/react';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import type { DaemonEvent, DetectedPr } from '@qlan-ro/mainframe-types';
 import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
-import { __resetSideChatRegistryForTests, registerSideChat } from '@/features/side-chat/side-chat-ids';
-import { useMountedConversations } from '@/features/workspace-chat/mounted-conversations';
+import { registerSideChat } from '@/features/side-chat/side-chat-ids';
 import { useLastSessionStore } from '@/store/last-session';
 import { useLayoutStore } from '@/store/layout';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
-import { DaemonPortProvider } from '../../runtime/daemon-port-context';
-import { useNewThreadSwitchPending } from '../../new-thread/new-thread-switch-pending';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
-import { useSessionListRouter } from '../use-session-list-router';
-
-const DRAFT = '__LOCALID_draft';
-const CHAT = { id: 'c1', status: 'active', displayStatus: 'working', temporary: false } as Chat;
-const TASK = {} as BackgroundTask;
-const DELEGATED = { id: 't', childChatId: 'child', parentChatId: 'c1' } as DelegatedTask;
-const NOTE = { type: 'chat.notification', title: 'Title', body: 'Body', level: 'success' } as const;
-
-const item = (id: string, updatedAt = 1, extra: Partial<Item> = {}): Item => ({
-  id,
-  remoteId: id,
-  status: 'regular',
-  custom: { projectId: 'p1', updatedAt },
-  ...extra,
-});
-const updated = (chat: Partial<Chat>, reason?: 'completed' | 'error' | 'interrupted'): DaemonEvent => ({
-  type: 'chat.updated',
-  chat: { ...CHAT, ...chat },
-  reason,
-});
-const notification = (chatId: string, kind?: 'attention_request' | 'task_complete') => ({ ...NOTE, chatId, kind });
-
-function open(mainThreadId: string | null, threadItems: Item[], Outer: ComponentType<PropsWithChildren> = Fragment) {
-  Object.assign(h.state, { mainThreadId, threadItems });
-  const wrapper = ({ children }: PropsWithChildren) => (
-    <DaemonPortProvider port={1}>
-      <Outer>{children}</Outer>
-    </DaemonPortProvider>
-  );
-  const { rerender, unmount } = renderHook(() => useSessionListRouter(), { wrapper });
-  return {
-    unmount,
-    show: (next: Partial<typeof h.state>) => (Object.assign(h.state, next), rerender()),
-  };
-}
-const emit = (event: DaemonEvent) => act(() => h.events.forEach((listener) => listener(event)));
-const switchPending = (count: number) => act(() => useNewThreadSwitchPending.setState({ count }));
-const viewInTabs = (...ids: string[]) => act(() => useMountedConversations.setState({ viewed: new Set(ids) }));
-const unread = () => [...useUnreadStore.getState().unread];
-const asked = () => h.listChats.mock.calls.map(([, query]) => (query as { ids: string[] }).ids);
-const opened = () => h.threads.switchToThread.mock.calls.map(([id]) => id as string);
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  h.notify.mockResolvedValue(undefined);
-  h.listChats.mockResolvedValue([]);
-  __resetSideChatRegistryForTests();
-  viewInTabs();
-  switchPending(0);
-  useUnreadStore.setState({ unread: new Set() });
-  useSidebarPrefs.setState({ hiddenProjects: [] });
-  useLastSessionStore.setState({ lastSessionId: null, lastByProject: {} });
-  useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
-  useDraftReturnTarget.setState({ returnThreadId: null });
-});
-
 it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], banners?: string[][]]>([
   ['a created chat', { type: 'chat.created', chat: CHAT }, ['c1'], []],
   ['an ended chat', { type: 'chat.ended', chatId: 'c1' }, ['c1'], []],
@@ -120,6 +38,7 @@ it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], bann
   ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), ['c1'], ['c1']],
   ['a failed run', updated({ displayStatus: 'idle' }, 'error'), ['c1'], ['c1']],
   ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), ['c1'], []],
+  ['a side chat answer', updated({ temporary: true, parentChatId: 'p' }, 'completed'), ['p'], ['c1']],
   ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p'], []],
   ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1'], []],
   ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1'], []],
@@ -139,22 +58,6 @@ it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], bann
   expect(h.threads.reload).not.toHaveBeenCalled();
   expect(unread()).toEqual(dots);
   expect(h.notify.mock.calls).toEqual(banners);
-});
-
-it('reads the parent once its side chat waits in a Computer Use panel, and again once it doesn’t', () => {
-  const side = { id: 'side', temporary: true, parentChatId: 'c1' };
-  const parent = (sideChatWaiting: boolean) => {
-    const known = { sideChatId: 'side', sideChatWaiting };
-    return item('c1', 1, { custom: { projectId: 'p1', updatedAt: 1, ...known } });
-  };
-  const view = open(null, [parent(false)]);
-  emit(updated(side));
-  expect(asked()).toEqual([]);
-  emit(updated({ ...side, computerWaiting: 'app' }));
-  expect(asked()).toEqual([['c1']]);
-  view.show({ threadItems: [parent(true)] });
-  emit(updated({ ...side, computerWaiting: 'app' }));
-  expect(asked()).toHaveLength(1);
 });
 
 it('reads at once and once more for a burst, and no more after unmount', async () => {
@@ -229,10 +132,12 @@ it('clears the dots of the chat it opens, under both of its ids', () => {
   expect(useLayoutStore.getState().activeSessionId).toBe('chat-B');
 });
 
-it('forgets what an ended or archived chat left behind, and nothing of another chat', () => {
+it('forgets deleted sessions and keeps unsent messages for archived sessions', async () => {
+  const { chatExists } = await import('@/lib/api/chats');
+  vi.mocked(chatExists).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   for (const id of ['c1', 'c2']) {
-    useHeldQueue.getState().hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
-    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
+    hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
+    add({ chat: id, draft: { text: 'x', items: [], attachments: [], references: {} } });
     disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
     handoffDraft(id, { text: 'half a thought', attachments: [] });
     useLayoutStore.getState().setActiveSession(id);
@@ -243,25 +148,42 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
   expect(savedDiffs()).toEqual(['c1', 'c2']);
   open(null, []);
   emit({ type: 'chat.ended', chatId: 'c1' });
-  expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
+  await act(async () => {});
   expect(['c1', 'c2'].map((id) => takeStash(id)?.text)).toEqual([undefined, 'half a thought']);
-  expect(useUnsentMessages.getState().entries.map(({ threadId }) => threadId)).toEqual(['c2']);
+  expect(useOutbox.getState().records.map(({ chat }) => chat)).toEqual(['c2', 'c2']);
   expect(['row-c1', 'row-c2'].map((key) => disclosureStore.autoOpened(key))).toEqual([false, true]);
   expect(savedDiffs()).toEqual(['c2']);
   emit(updated({ id: 'c2', status: 'archived' }));
+  emit({ type: 'chat.ended', chatId: 'c2' });
+  await act(async () => {});
+  expect(useOutbox.getState().records).toHaveLength(2);
   expect(disclosureStore.autoOpened('row-c2')).toBe(false);
 });
 
-it('leaves an archived chat for the latest one in a project the sidebar shows, once no New is pending', () => {
+it('leaves a chat archived under it for the latest one in a project the sidebar shows, once no New is pending', () => {
   useSidebarPrefs.setState({ hiddenProjects: ['p2'] });
   const archived = item('chat-A', 9, { status: 'archived' });
   const elsewhere = item('chat-D', 8, { custom: { projectId: 'p2', updatedAt: 8 } });
-  const view = open('chat-A', [archived]);
+  const view = open('chat-A', [item('chat-A', 9)]);
   switchPending(1);
   view.show({ threadItems: [archived, item('chat-B', 1), item('chat-C', 2), elsewhere] });
   expect(opened()).toEqual([]);
   switchPending(0);
   expect(opened()).toEqual(['chat-C']);
+});
+
+it('stays on a chat that was archived when it was opened, with its own workspace', () => {
+  const archived = item('chat-A', 9, { status: 'archived' });
+  const view = open('chat-B', [archived, item('chat-B', 1)]);
+  view.show({ mainThreadId: 'chat-A' });
+  view.show({ threadItems: [archived, item('chat-B', 1), item('chat-C', 2)] });
+  expect(opened()).toEqual([]);
+  expect(useLayoutStore.getState().activeSessionId).toBe('chat-A');
+  expect(useLastSessionStore.getState().lastSessionId).toBe('chat-B');
+
+  // Restored, it is an open session like any other.
+  view.show({ threadItems: [item('chat-A', 9), item('chat-B', 1)] });
+  expect(useLastSessionStore.getState().lastSessionId).toBe('chat-A');
 });
 
 it.each([

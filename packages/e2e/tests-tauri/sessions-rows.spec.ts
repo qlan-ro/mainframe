@@ -21,13 +21,13 @@
  *   sessions-row-status              — the trailing value; `data-status` is
  *                                       'idle' | 'running' | 'needs-you'
  *   sessions-row-title               — the title; `data-unread="true"` while a response is unseen
- *   sessions-row-relative-time       — time label, present only while idle; it STAYS PUT on hover
+ *   sessions-row-relative-time       — time label, replaced by actions on hover or focus
  *                                       (the actions insert in front of it and the truncating
  *                                       title gives way instead)
  *   sessions-row-action-pin/-tags/-archive — hover-action buttons, MOUNTED on row hover rather
  *                                       than CSS-hidden (SessionRowHoverActions.tsx header);
  *                                       Rename is context-menu-only
- *   sessions-ctx-pin/-rename/-tags/-archive/-copy-id — context-menu items
+ *   sessions-ctx-pin/-rename/-tags/-archive — context-menu items
  *   sessions-row-pinned              — the pin beside a pinned row, which leads its project
  *   sessions-meta-card-project       — project row inside the hover card
  *   sessions-meta-card-warning       — branch-safety warning inside the hover card
@@ -121,6 +121,8 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
 
+    await page.mouse.move(0, 0);
+    await page.getByTestId('chat-composer-input').focus();
     await expect(rowX.getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'idle');
     await expect(rowX.getByTestId('sessions-row-relative-time')).toBeVisible();
     await expect(rowX.getByTestId('sessions-row-title')).not.toHaveAttribute('data-unread');
@@ -129,11 +131,11 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     );
   });
 
-  test('hovering a row reveals the pin/tag/archive actions in front of the relative time', async () => {
+  test('hovering a row reveals the pin and replaces the time with archive', async () => {
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
     const relTime = rowX.getByTestId('sessions-row-relative-time');
-    const tagsBtn = rowX.getByTestId('sessions-row-action-tags');
+    const tagsBtn = rowX.getByRole('button', { name: /tags/i });
     // The inline Rename hover button was dropped by design (the context menu owns
     // Rename — SessionRowHoverActions.tsx) and a Pin/Unpin button added as the
     // primary pin entry point.
@@ -152,15 +154,14 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(tagsBtn).toHaveCount(0);
 
     await rowX.hover();
-    await expect(tagsBtn).toBeVisible();
+    await expect(tagsBtn).toHaveCount(0);
     await expect(pinBtn).toBeVisible();
     await expect(archiveBtn).toBeVisible();
-    // The time no longer yields to the actions — they insert in front of it and
-    // the truncating title is what gives way (SessionRow.tsx RowBody).
-    await expect(relTime).toBeVisible();
+    await expect(relTime).toBeHidden();
 
-    // Reset hover so it doesn't bleed into later tests.
     await page.mouse.move(0, 0);
+    await expect(relTime).toBeVisible();
+    await expect(archiveBtn).toHaveCount(0);
     await expect(tagsBtn).toHaveCount(0);
   });
 
@@ -175,8 +176,6 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(page.getByTestId('sessions-ctx-rename')).toBeVisible();
     await expect(page.getByTestId('sessions-ctx-tags')).toBeVisible();
     await expect(page.getByTestId('sessions-ctx-archive')).toBeVisible();
-    // No message has been sent on this chat yet — no claudeSessionId, so no copy-id item.
-    await expect(page.getByTestId('sessions-ctx-copy-id')).toHaveCount(0);
 
     // Past the hover card's 500ms open delay, with the pointer still resting on the
     // row from the right-click: the card must NOT open over the menu. It used to,
@@ -232,7 +231,8 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     const tagName = 'e2e-rows-meta';
 
     await rowX.hover();
-    await rowX.getByTestId('sessions-row-action-tags').evaluate((el) => (el as HTMLElement).click());
+    await rowX.click({ button: 'right' });
+    await page.getByTestId('sessions-ctx-tags').click();
     const popover = page.getByTestId('sessions-tag-popover');
     await expect(popover).toBeVisible({ timeout: 5_000 });
 
@@ -328,11 +328,13 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     await closeTauriApp(app);
   });
 
-  test('shows a spinner while the CLI processes, then "needs you" once the permission gate lands', async () => {
+  test('shows a spinner while the CLI processes, then "Permission" once the permission gate lands', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
     const status = row.getByTestId('sessions-row-status');
 
+    await page.mouse.move(0, 0);
+    await page.getByTestId('chat-composer-input').focus();
     await expect(status).toHaveAttribute('data-status', 'idle');
 
     await sendMessage(page, 'Create a file at /tmp/mf-e2e-test.txt with content "hello"');
@@ -344,7 +346,7 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     // The same onPermission handler that surfaces the gate also emits the
     // chat.updated that flips displayStatus to 'waiting' — no race here.
     await expect(status).toHaveAttribute('data-status', 'needs-you', { timeout: 5_000 });
-    await expect(status).toHaveText('Needs you');
+    await expect(status).toHaveText('Permission');
 
     // Clean up: deny so the mock session ends cleanly before teardown.
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
@@ -426,8 +428,10 @@ test.describe('§sessions-rows Unread title + copy session id', () => {
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-    await rowA.click({ button: 'right' });
-    const copyItem = page.getByTestId('sessions-ctx-copy-id');
+    await selectRow(rowA);
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.getByTestId('search-palette-input').fill('>copy session id');
+    const copyItem = page.getByTestId('search-palette-command-row-copy-session-id');
     await expect(copyItem).toBeVisible({ timeout: 5_000 });
     await copyItem.click();
 

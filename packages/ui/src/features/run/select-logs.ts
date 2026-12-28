@@ -3,6 +3,7 @@
  *
  * An entry holds one chunk of output as the process wrote it: part of a line, or many.
  */
+import { terminalText } from '@qlan-ro/mainframe-client-core/api/terminal-text';
 import type { LogEntry } from '@/store/sandbox';
 
 /**
@@ -23,7 +24,7 @@ export function lastLine(logs: ReadonlyArray<LogEntry>): string | undefined {
     stream = entry.stream;
     line = (entry.data + line).trimEnd();
     const start = line.lastIndexOf('\n');
-    if (start >= 0) return line.slice(start + 1);
+    if (start >= 0) return terminalText(line.slice(start + 1));
   }
-  return line || undefined;
+  return terminalText(line) || undefined;
 }

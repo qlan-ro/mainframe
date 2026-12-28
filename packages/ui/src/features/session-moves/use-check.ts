@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { PersonReview } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { acceptedOffers, busyUntil, holdUpProblem } from './accepted-offers';
 import type { CheckRequest } from './hand-off-request';
-import { readTogether } from './move-flow';
+import { leaving, readTogether } from './move-flow';
 import { activeHandoffs } from './person-transfer';
 import { describeProblem, type Problem } from './review-rules';
 import { requireWorker, sourceMoves } from './status';
@@ -31,6 +31,7 @@ const checkOf = ({ advert, updatedAt, git }: PersonReview) => ({
   advert,
   updatedAt,
   fingerprint: git.manifest.fingerprint,
+  ...leaving(git.leftOut?.items),
 });
 
 /** The accepted chat as it is now, and its sender's word that it may go like that. */
@@ -41,16 +42,20 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
   const [busy, setBusy] = useState(true);
   const [workerId] = useState(() => getActiveDaemon().id);
 
+  const newest = useRef(0);
+
   async function attempt(work: () => Promise<Problem | void>) {
+    const current = ++newest.current;
     setBusy(true);
     setError(undefined);
     try {
       requireWorker(workerId);
-      setError((await work()) ?? undefined);
+      const problem = await work();
+      if (current === newest.current) setError(problem ?? undefined);
     } catch (e) {
-      setError(describeProblem(e));
+      if (current === newest.current) setError(describeProblem(e));
     } finally {
-      setBusy(false);
+      if (current === newest.current) setBusy(false);
     }
   }
 
@@ -72,10 +77,9 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
     });
 
   useEffect(() => {
-    read()
-      .catch((e: unknown) => setError(describeProblem(e)))
-      .finally(() => setBusy(false));
+    void look();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened dialog
   }, []);
-  return { checked, error, busy, look, confirm };
+  // Files that changed only need another look, so the button keeps its name.
+  return { checked, error, failed: !!error && error !== CHANGED, busy, look, confirm };
 }

@@ -25,6 +25,9 @@ import {
   discardChat,
   recreateChatWorktree,
 } from '@/lib/api/chats';
+import { confirmDiscardSession } from '@/features/sessions/sidebar/confirm-discard-session';
+import { chatToSessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { askDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
 import { unregisterSideChat } from '@/features/side-chat/side-chat-ids';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 
@@ -46,6 +49,8 @@ function Cause({ title, body }: { title: string; body: ReactNode }) {
   );
 }
 
+type Remedy = 'continue' | 'recreate' | 'root' | 'delete';
+
 export function DegradedChatCard() {
   const extras = useChatExtras();
   const port = useDaemonPort();
@@ -57,7 +62,7 @@ export function DegradedChatCard() {
   // there too — no SessionRowItemScope needed in either case.
   const aui = useAui();
   const sideChatScope = useSideChatScope();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Remedy>();
   const [recreateError, setRecreateError] = useState<string | null>(null);
 
   const chat = extras?.state.chatConfig ?? null;
@@ -67,14 +72,15 @@ export function DegradedChatCard() {
   if (!chat || (!worktreeMissing && !transcriptMissing && !directoryMissing)) return null;
   const chatId = chat.id;
 
-  const run = (action: () => Promise<void>) => {
-    setBusy(true);
+  const run = (remedy: Remedy, action: () => Promise<void>) => {
+    setBusy(remedy);
+    setRecreateError(null);
     void action()
       .catch((err: unknown) => {
         // Recovery failures surface in the card; the daemon's chat.updated clears it on success.
         setRecreateError(err instanceof Error ? err.message : 'Recovery failed');
       })
-      .finally(() => setBusy(false));
+      .finally(() => setBusy(undefined));
   };
 
   return (
@@ -130,9 +136,9 @@ export function DegradedChatCard() {
           <Button
             data-testid="chat-degraded-continue"
             variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => run(() => continueChatHere(port, chatId))}
+            busy={busy === 'continue'}
+            disabled={busy !== undefined}
+            onClick={() => run('continue', () => continueChatHere(port, chatId))}
           >
             Continue here
           </Button>
@@ -141,9 +147,9 @@ export function DegradedChatCard() {
           <Button
             data-testid="chat-degraded-recreate-worktree"
             variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => run(() => recreateChatWorktree(port, chatId))}
+            busy={busy === 'recreate'}
+            disabled={busy !== undefined}
+            onClick={() => run('recreate', () => recreateChatWorktree(port, chatId))}
           >
             Recreate worktree
           </Button>
@@ -153,9 +159,9 @@ export function DegradedChatCard() {
             <Button
               data-testid="chat-degraded-project-root"
               variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => run(() => continueChatInProjectRoot(port, chatId))}
+              busy={busy === 'root'}
+              disabled={busy !== undefined}
+              onClick={() => run('root', () => continueChatInProjectRoot(port, chatId))}
             >
               Continue in project root
             </Button>
@@ -164,8 +170,8 @@ export function DegradedChatCard() {
         <Button
           data-testid="chat-degraded-delete"
           variant="outline"
-          size="sm"
-          disabled={busy}
+          busy={busy === 'delete'}
+          disabled={busy !== undefined}
           // A temporary chat 409s on archive (todo #346), so it is discarded
           // through aui's delete(): calling discardChat directly would leave a
           // stale local entry behind (a ghost row). Archive self-heals on the
@@ -178,16 +184,16 @@ export function DegradedChatCard() {
           // the same route the panel header's own close button uses — and
           // unregister the id (todo #344).
           onClick={() =>
-            run(async () => {
+            run('delete', async () => {
               if (sideChatScope != null) {
-                await discardChat(port, chatId);
-                unregisterSideChat(chatId);
+                if (await askDiscardSideChat(() => discardChat(port, chatId))) unregisterSideChat(chatId);
                 return;
               }
               if (!chat.temporary) {
                 await archiveChat(port, chatId, false);
                 return;
               }
+              if (!(await confirmDiscardSession(chatToSessionItem(chat)))) return;
               stageDiscard(chatId);
               try {
                 await aui.threadListItem.delete();

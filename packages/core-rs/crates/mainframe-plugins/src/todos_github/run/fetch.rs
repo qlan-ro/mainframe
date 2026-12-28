@@ -3,10 +3,12 @@
 //! both sides moved a dated field since the baseline.
 
 use crate::context::PluginContext;
-use crate::github_port::{IssueFieldTimes, IssueSnapshot, IssueState, RepoRef};
+use crate::github_port::{IssueFieldTimes, IssueSnapshot, IssueState, RepoRef, StateReason};
 use crate::todos::repo;
 use crate::todos::types::{Todo, TodoStatus};
-use crate::todos_github::reconcile::{self, Baseline, Reconciliation, project_status};
+use crate::todos_github::reconcile::{
+    self, Baseline, Reconciliation, close_reason, project_status,
+};
 use crate::todos_github::{store, touch};
 
 use super::{StopReason, handle_port_error};
@@ -17,9 +19,17 @@ fn needs_field_times(local: &Todo, baseline: &Baseline, issue: &IssueSnapshot) -
     let issue_state = issue_state(issue);
     let title_dispute = local.title != baseline.title && issue.title != baseline.title;
     let in_progress_close = local.status == TodoStatus::InProgress && issue_state == "closed";
-    let state_dispute = !in_progress_close
-        && project_status(local.status.as_str()) != baseline.state
-        && issue_state != baseline.state;
+    let reason = |state: &str, reason| (state == "closed").then_some(reason);
+    let known = |reason: Option<StateReason>| reason.unwrap_or(StateReason::Completed);
+    let base = (
+        baseline.state.as_str(),
+        reason(&baseline.state, known(baseline.reason)),
+    );
+    let local_state = project_status(local.status.as_str());
+    let ours = reason(local_state, close_reason(local.resolution.as_ref()));
+    let theirs = reason(issue_state, known(issue.state_reason));
+    let state_dispute =
+        !in_progress_close && (local_state, ours) != base && (issue_state, theirs) != base;
     title_dispute || state_dispute
 }
 
@@ -55,12 +65,7 @@ pub(super) async fn plan_pair(
         Err(err) => return handle_port_error(ctx, pair, err).await.map(|_| None),
     };
 
-    let baseline = Baseline {
-        title: pair.base_title.clone(),
-        body: pair.base_body.clone(),
-        state: pair.base_state.clone(),
-        labels: pair.base_labels.clone(),
-    };
+    let baseline = baseline_of(pair);
 
     let field_times = if needs_field_times(&local, &baseline, &issue) {
         match ctx
@@ -86,6 +91,7 @@ pub(super) async fn plan_pair(
             title: local.title.clone(),
             body: local.body.clone(),
             status: local.status.as_str().to_string(),
+            resolution: local.resolution.clone(),
             labels: local.labels.clone(),
         },
         &remote_view(issue, field_times),
@@ -96,9 +102,20 @@ pub(super) async fn plan_pair(
     Ok(Some((local, plan)))
 }
 
+fn baseline_of(pair: &store::Pair) -> Baseline {
+    Baseline {
+        title: pair.base_title.clone(),
+        body: pair.base_body.clone(),
+        state: pair.base_state.clone(),
+        reason: pair.base_reason,
+        labels: pair.base_labels.clone(),
+    }
+}
+
 fn remote_view(issue: IssueSnapshot, field_times: IssueFieldTimes) -> reconcile::RemoteIssueView {
     reconcile::RemoteIssueView {
         state: issue_state(&issue).to_string(),
+        reason: issue.state_reason,
         title: issue.title,
         body: issue.body,
         labels: issue.labels,

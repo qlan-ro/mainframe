@@ -41,6 +41,7 @@ export function Divider({ inset = 16 }: { inset?: number }) {
 
 interface GroupRowProps {
   label: string;
+  /** At the end of the row, before its switch or arrow. */
   value?: string;
   mono?: boolean;
   danger?: boolean;
@@ -83,13 +84,16 @@ export function GroupRow({
       >
         <Text className={`min-w-0 shrink pr-2 text-mv-16 ${danger ? 'text-mv-red' : 'text-mv-text'}`}>{label}</Text>
         {toggle ? (
-          <Toggle
-            testID={`${testID}-toggle`}
-            label={label}
-            value={!!toggleValue}
-            disabled={toggleDisabled}
-            onValueChange={onToggleChange}
-          />
+          <View className="flex-row items-center gap-2.5">
+            {value ? <Text className="text-mv-13 text-mv-text-3">{value}</Text> : null}
+            <Toggle
+              testID={`${testID}-toggle`}
+              label={label}
+              value={!!toggleValue}
+              disabled={toggleDisabled}
+              onValueChange={onToggleChange}
+            />
+          </View>
         ) : value || chevron ? (
           <View className="max-w-[190px] flex-row items-center gap-1.5">
             {value ? (

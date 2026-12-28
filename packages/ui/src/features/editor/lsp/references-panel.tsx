@@ -8,6 +8,8 @@
  * `data-testid="editor-references-panel"` on the root.
  * `data-testid="editor-references-row-<path>:<line>"` on each row.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { LspLocation } from '@/lib/lsp';
@@ -80,7 +82,9 @@ export function ReferencesPanel({ locations, symbolName, onClose }: ReferencesPa
 
       {/* Location list */}
       {count === 0 ? (
-        <div className="px-3 py-4 text-center text-xs text-muted-foreground">No references found.</div>
+        <div className="px-3 py-1">
+          <StateRow state="empty" message="No references found" />
+        </div>
       ) : (
         <ul className="max-h-64 overflow-y-auto" role="list">
           {locations.map((loc) => {
@@ -97,7 +101,9 @@ export function ReferencesPanel({ locations, symbolName, onClose }: ReferencesPa
                   onClick={() => openLocation(loc)}
                   className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left hover:bg-muted focus-visible:bg-muted focus-visible:focus-line-inset"
                 >
-                  <span className="min-w-0 flex-1 truncate text-xs text-foreground">{basename(path)}</span>
+                  <FadeLabel tooltip={path} className="flex-1 text-xs text-foreground">
+                    {basename(path)}
+                  </FadeLabel>
                   <span className="shrink-0 font-mono text-xs text-muted-foreground">:{line}</span>
                 </button>
               </li>

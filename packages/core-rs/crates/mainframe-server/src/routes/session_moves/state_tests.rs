@@ -190,6 +190,10 @@ async fn a_moved_chat_keeps_its_pin_tags_pull_requests_and_bookmarks() {
         source: DetectedPrSource::Created,
     };
     file_away(&pair, pull_request.clone()).await;
+    let link = [(pair.id.clone(), "todo:t1".to_owned())];
+    let db = &pair.source.ctx.core.db;
+    let linked = db.call(move |db| db.chats.import_task_keys(&link));
+    assert_eq!(linked.await.unwrap(), [pair.id.clone()]);
     let asked = vec![ask("Is it live?", Some("a1"), "answered")];
     let source = source(&pair, asked).await;
     history(&source, "claude", conversation());
@@ -199,6 +203,7 @@ async fn a_moved_chat_keeps_its_pin_tags_pull_requests_and_bookmarks() {
     let receipt = staged(&mut pair, &source, "claude").await;
     let moved = arrived(&pair, &receipt).await;
     assert_eq!(moved["pinned"], true);
+    assert_eq!(moved["taskKey"], "todo:t1");
     assert_eq!(moved["tags"], json!(["release", "urgent"]));
     assert_eq!(moved["detectedPrs"], json!([pull_request]));
     let tags = pair.dest.data("GET /api/tags", "").await;

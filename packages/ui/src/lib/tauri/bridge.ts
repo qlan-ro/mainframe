@@ -14,6 +14,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { sendNotification, isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
@@ -28,6 +29,7 @@ export interface AppInfo {
   version: string;
   author: string;
   homedir: string;
+  computerName?: string;
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
@@ -89,6 +91,12 @@ export async function getLocalVoiceToken(): Promise<string | null> {
   return invoke<string | null>('get_local_voice_token');
 }
 
+/** The bearer token of the local daemon's provider setup routes. Null in browser dev mode, which can't start one. */
+export async function getLocalProviderSetupToken(): Promise<string | null> {
+  if (!IS_TAURI) return null;
+  return invoke<string | null>('get_local_provider_setup_token');
+}
+
 /**
  * Opens a URL in the system's default browser (or app for custom protocols).
  * Replaces `window.mainframe.openExternal` from the Electron preload.
@@ -105,6 +113,18 @@ export async function openExternal(url: string): Promise<void> {
 export function onCloseTabMenu(callback: () => void): Promise<UnlistenFn> {
   if (!IS_TAURI) return Promise.resolve(() => {});
   return listen('menu:close-tab', callback, { target: getCurrentWebview().label });
+}
+
+export function onWorkspaceTabMenu(callback: (to: 'previous' | 'next') => void): Promise<UnlistenFn> {
+  if (!IS_TAURI) return Promise.resolve(() => {});
+  return listen<'previous' | 'next'>('menu:workspace-tab', ({ payload }) => callback(payload), {
+    target: getCurrentWebview().label,
+  });
+}
+
+/** True while the app is in front, also when a web page inside it has the keyboard. */
+export async function isAppWindowFocused(): Promise<boolean> {
+  return IS_TAURI && getCurrentWindow().isFocused();
 }
 
 export function onDaemonStatus(callback: (status: string) => void): Promise<UnlistenFn> {
@@ -192,10 +212,13 @@ export async function downloadUpdate(): Promise<void> {
   await invoke('updater_download');
 }
 
-/** Installs the downloaded update. No-op in browser dev mode. */
-export async function installUpdate(): Promise<void> {
+export async function liveWork(): Promise<number> {
+  return invoke<number>('updater_live_work');
+}
+
+export async function installUpdate(expected: number): Promise<void> {
   if (!IS_TAURI) return;
-  await invoke('updater_install');
+  await invoke('updater_install', { expected });
 }
 
 /** Subscribes to update status events. Fires `not-available` immediately in browser dev mode. */
@@ -270,4 +293,9 @@ export async function getPlatform(): Promise<'macos' | 'windows' | 'linux' | 'br
   const os = await invoke<string>('get_platform');
   if (os === 'macos' || os === 'windows' || os === 'linux') return os;
   return 'browser';
+}
+
+export async function tunnelKeepAwake(enabled?: boolean): Promise<boolean | null> {
+  if (!IS_TAURI) return null;
+  return invoke<boolean | null>('tunnel_keep_awake', { enabled });
 }

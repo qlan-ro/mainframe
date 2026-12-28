@@ -18,7 +18,7 @@ import {
   type SubagentCall,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { mergeSteps } from './merge-steps';
-import { useLoadParentCall } from './use-load-parent-call';
+import { NOT_HERE, useLoadParentCall } from './use-load-parent-call';
 import { useOwnSubagentCall } from './use-own-subagent-call';
 
 export interface ResolvedCall {
@@ -30,6 +30,7 @@ export interface ResolvedCall {
   /** The daemon cut the oldest steps of the fetched copy short (`hasMoreDescendants`). */
   omitted: boolean;
   error: string | null;
+  retry: () => void;
 }
 
 interface Options {
@@ -54,7 +55,7 @@ export function useSubagentCall(options: Options): ResolvedCall {
   const ready = state.loadState?.type === 'ready';
   const partial = liveCall != null && controller.isHistoryContext(toolCallId);
   const enabled = !nested && ready && (liveCall == null || partial);
-  const own = useOwnSubagentCall({ controller, state, toolCallId, enabled, taskKey, active });
+  const { own, retry } = useOwnSubagentCall({ controller, state, toolCallId, enabled, taskKey, active });
   const fallback = enabled && own.kind === 'unsupported';
 
   // The last copy the stream had, kept while a call that left the window is fetched. It is kept
@@ -81,16 +82,16 @@ export function useSubagentCall(options: Options): ResolvedCall {
   // A copy kept for a call that left the window is as old as the window's first turn.
   const detached = !nested && !liveCall && (ownCall != null || lastLive != null);
   // The paging fallback looks for the call in the window itself, so it runs again when the call leaves it.
-  const fallbackError = useLoadParentCall(controller, state, messages, liveCall, {
+  const parent = useLoadParentCall(controller, state, messages, liveCall, {
     toolCallId,
     messageId,
     nested,
     fallback,
   });
   let error: string | null = null;
-  if (fallback) error = fallbackError;
+  if (fallback) error = parent.error;
   else if (own.kind === 'error') error = own.message;
-  else if (own.kind === 'missing') error = 'Not in this transcript';
+  else if (own.kind === 'missing') error = NOT_HERE;
   return {
     call,
     messages:
@@ -98,5 +99,6 @@ export function useSubagentCall(options: Options): ResolvedCall {
     detached,
     omitted: ownCall?.omitted ?? false,
     error,
+    retry: !ready ? () => void controller.refresh() : fallback ? parent.retry : retry,
   };
 }

@@ -187,6 +187,7 @@ export const embedFindState = z.object({
 export const embedMessageActions = z.object({
   version,
   type: z.literal('message-actions'),
+  action: z.enum(['copy', 'read']).optional(),
   chatId,
   text: z.string(),
   markdown: z.string(),

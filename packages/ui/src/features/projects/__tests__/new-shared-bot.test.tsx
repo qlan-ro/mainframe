@@ -88,6 +88,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useProjectSettings.getState().close();
   signOutOfCloud();
   resetBotDirectories();
   resetHostForTesting();
@@ -101,7 +102,7 @@ it('creates a shared bot in one request, and retries it without making a second 
   });
   await userEvent.click(await everyone('Shop server'));
   expect(await screen.findByText(/^Right now that’s Olivia\. They can all read every chat with it/)).toBeVisible();
-  expect(screen.queryByRole('combobox', { name: 'Available in' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'All my projects' })).toBeNull();
   expect(screen.getByRole('combobox', { name: 'Runs on' })).toHaveTextContent('Shop server');
   await userEvent.click(screen.getByTestId('bot-create'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
@@ -167,6 +168,8 @@ it.each([
   ['has only one installed over SSH', [worker('box')], viaSsh],
 ])('says what a shared bot needs when the project %s, and goes there', async (_, workers, reason) => {
   installedOverSsh('box');
+  fake.list.mockResolvedValue(directory);
+  fake.open.mockResolvedValue({ id: 'home' });
   await openForm(workers);
   expect(await screen.findByText(reason)).toBeVisible();
   expect(await everyone('a project worker')).toBeDisabled();
@@ -174,5 +177,6 @@ it.each([
   expect(close).not.toHaveBeenCalled();
   act(() => useConfirmBridge.getState().resolve(true));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
-  expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'workers' });
+  await waitFor(() => expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'workers' }));
+  expect(fake.open).toHaveBeenLastCalledWith('home', expect.any(Function));
 });

@@ -1,4 +1,6 @@
 /** Where a first message that did not go out (C14) is kept, and until when. */
+import { closeDrafts, reopenDrafts, purgeChat } from '@/features/chat/outbox/outbox';
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import {
   draftRow,
   flush,
@@ -9,6 +11,7 @@ import {
   PORT,
   press,
   prompt,
+  refusal,
   region,
   send,
   SETUP,
@@ -18,21 +21,19 @@ import {
   type,
   unsent,
 } from './sessions-runtime-fixture';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { closeUnsentDrafts, dropUnsentOf, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
 import { archiveChat } from '@/lib/api/chats';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { chatControllerRegistry } from '../chat-controller-registry';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
-import { getDraftConfig } from '../draft-config';
+import { getDraftConfig, patchDraftConfig } from '../draft-config';
 
 const create = vi.mocked(createAcpSession);
-const MAYBE_SENT = 'Your message may not have been sent.';
+const MAYBE_SENT = 'May not have been sent: ';
 
 it('follows its own session, through a switch while it is still on its way', async () => {
   mount();
@@ -70,8 +71,8 @@ it('shows in the tab of its chat only', async () => {
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
   await openDraft();
   await showChat(chatId);
-  expect(screen.getByTestId(`workspace-chat-header-${chatId}`)).toBeVisible();
-  expect(screen.getByTestId('side-chat-header-side-1')).toBeVisible();
+  expect(region('tab').getByTestId('chat-composer-input')).toBeVisible();
+  expect(region('side chat').getByTestId('chat-composer-input')).toBeVisible();
   expect(notices('chat column')).toHaveLength(0);
   expect(notices('side chat')).toHaveLength(0);
   expect(notices('tab')[0]).toHaveTextContent(MAYBE_SENT);
@@ -87,14 +88,14 @@ it('waits for its own daemon, and for the next draft there', async () => {
   await type('unsent');
   await send();
   act(() => {
-    closeUnsentDrafts();
+    closeDrafts();
     setActiveDaemon({ ...LOCAL, id: 'remote-1', kind: 'remote' });
-    reopenUnsentDrafts(id);
+    reopenDrafts(id);
   });
   expect(notices()).toEqual([]);
   act(() => {
     setActiveDaemon(LOCAL);
-    reopenUnsentDrafts(id);
+    reopenDrafts(id);
   });
   expect(notices()).toHaveLength(1);
 });
@@ -114,13 +115,12 @@ it.each<[string, (id: string) => void, string[]]>([
   await flush();
   expect(archiveChat).toHaveBeenCalledWith(PORT, 'late', false);
   expect(prompt).not.toHaveBeenCalled();
-  expect(unsent().map(({ failure }) => failure?.reason)).toEqual(reasons);
+  expect(unsent().map(({ reason }) => reason)).toEqual(reasons);
 });
 
 it.each<[string, (chatId: string) => unknown]>([
-  ['is archived', (chatId) => makeChatsRemoteAdapter(PORT).archive(chatId)],
   ['is deleted', (chatId) => makeChatsRemoteAdapter(PORT).delete(chatId)],
-  ['ends', dropUnsentOf],
+  ['ends', purgeChat],
 ])('goes when its session %s, and a later failure does not bring it back', async (_what, end) => {
   mount();
   await openDraft();
@@ -128,26 +128,55 @@ it.each<[string, (chatId: string) => unknown]>([
   prompt.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
   await type('unsent');
   await send();
-  await act(async () => end(unsent()[0]!.threadId));
+  await act(async () => end(unsent()[0]!.chat));
   expect(unsent()).toEqual([]);
   await act(async () => refuse(UNCONFIRMED));
   await flush();
   expect(unsent()).toEqual([]);
 });
 
-it('closes queued editing when the chat column switches threads', async () => {
+it('stays through the archive of its session, which can be undone', async () => {
+  mount();
+  await openDraft();
+  prompt.mockRejectedValueOnce(refusal('No'));
+  await type('unsent');
+  await send();
+  await act(async () => makeChatsRemoteAdapter(PORT).archive(unsent()[0]!.chat));
+  expect(unsent()).toMatchObject([{ state: 'failed', draft: { text: 'unsent' } }]);
+});
+
+it('returns a message a Stop took back to its own session, and not to the draft opened next', async () => {
   const { showChat } = mount();
   const id = await openDraft();
   await type('initial message');
   await send();
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
-  const queued = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
-  act(() => useHeldQueue.getState().hold(chatId, queued, { temporary: true }));
+  const held = { chatId, uuid: 'held', messageId: 'held', content: 'queued', timestamp: new Date().toISOString() };
+  act(() => hold(chatId, held, { temporary: true }));
   await showChat();
   const column = region('chat column');
-  fireEvent.click(column.getByTestId('chat-queued-edit'));
-  expect(column.getByText('Editing queued message')).toBeVisible();
+  await waitFor(() => expect(column.getByTestId('chat-composer-input')).toHaveValue('queued'));
   await openDraft();
-  expect(column.queryByText('Editing queued message')).toBeNull();
   expect(column.getByTestId('chat-composer-input')).toHaveValue('');
+});
+
+it('removing a failed task message leaves the next draft unrelated', async () => {
+  mount();
+  const id = await openDraft();
+  act(() =>
+    patchDraftConfig(id, {
+      taskKey: 'todo:t3',
+      task: { title: 'Clock', prompt: 'Check the clock' },
+    }),
+  );
+  create.mockRejectedValueOnce(new Error('offline'));
+  await type('Check the time zone');
+  await send();
+  expect(unsent()).toMatchObject([{ setup: { taskKey: 'todo:t3' } }]);
+  await press('discard');
+  expect(getDraftConfig(id)?.taskKey).toBeUndefined();
+  await type('Update the changelog');
+  await send();
+  expect(create.mock.lastCall?.[2]).not.toHaveProperty('taskKey');
+  expect(notices()).toEqual([]);
 });

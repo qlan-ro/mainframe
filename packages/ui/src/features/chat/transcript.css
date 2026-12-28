@@ -5,7 +5,6 @@
   --mf-tr-link: var(--accent-ink);
   --mf-tr-ink: var(--foreground);
   --mf-tr-secondary: var(--ink-secondary);
-  --mf-tr-hover: var(--sidebar-accent);
   --mf-tr-table-rule: var(--border);
   --mf-tr-table-header: var(--queue-well);
   --mf-tr-add-ink: oklch(from var(--success) 0.48148 c h);
@@ -113,14 +112,14 @@
 .mf-tr-answer .aui-md-strong {
   font-weight: 700;
 }
-.mf-tr-answer sup:has(> [data-footnote-ref]) {
+sup:has(> [data-footnote-ref]) {
   font-size: smaller;
   line-height: inherit;
   position: static;
   vertical-align: super;
 }
-.mf-tr-answer sup > [data-footnote-ref] {
-  font-size: 11px;
+sup > [data-footnote-ref] {
+  font-size: 12px;
   margin-inline-start: 1px;
 }
 .mf-tr-meta {
@@ -144,7 +143,7 @@
   line-height: 19px;
 }
 .mf-tr-code {
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
 }
 .mf-tr-h1 {
   margin: 4px 0 8px;
@@ -226,7 +225,7 @@
   cursor: pointer;
 }
 .mf-link-mono {
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
 }
 .bg-mf-tr-code .mf-tr-fetch-link {
   color: var(--mf-tr-link);
@@ -246,15 +245,17 @@
 }
 [data-tr-message]:hover > .mf-tr-footer,
 [data-tr-message]:focus-within > .mf-tr-footer,
-.mf-tr-footer:has([data-state='open'], [data-copied='true'], [data-reading='true']) {
+.mf-tr-footer:has([data-state='open'], [data-copied], [data-reading='true']) {
   opacity: 1;
 }
 @media (hover: hover) {
   [data-tr-message]:not(:hover):not(:focus-within)
-    > .mf-tr-footer:has([data-testid='chat-turn-bookmark'][aria-pressed='true']):not(:has([data-state='open'])) {
+    > .mf-tr-footer:has([data-testid='chat-turn-bookmark'][aria-pressed='true']):not(
+      :has([data-state='open'], [data-copied], [data-reading])
+    ) {
     opacity: 1;
     & > :not(:has([aria-pressed='true'])),
-    & [data-slot='button']:not([aria-pressed='true']) {
+    & button:not([aria-pressed='true']) {
       opacity: 0;
     }
   }

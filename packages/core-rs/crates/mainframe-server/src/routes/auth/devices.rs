@@ -37,6 +37,11 @@ pub(super) async fn register_push(
                 .devices
                 .set_push_token(&parsed.device_id, &parsed.push_token)?;
             if saved {
+                let enabled = db
+                    .devices
+                    .request_previews(&parsed.device_id, None)?
+                    .unwrap_or(false);
+                push.set_previews(&parsed.device_id, enabled);
                 push.register_device(&parsed.device_id, &parsed.push_token);
             }
             Ok(saved)

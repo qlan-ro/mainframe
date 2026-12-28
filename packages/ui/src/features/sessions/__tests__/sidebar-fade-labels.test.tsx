@@ -8,10 +8,10 @@ vi.mock('@/components/ui/hint', () => ({ Hint: ({ children }: { children: ReactN
 
 import { SidebarProvider, SidebarMenu } from '@/components/ui/sidebar';
 import { DraftSessionRow } from '../DraftSessionRow';
-import { NoProjectLabel } from '../NoProjectLabel';
+
 import { NewSessionRow } from '../SidebarNav';
 
-const LABELLED = ['sessions-draft-row', 'sidebar-action-new-thread', 'np'];
+const LABELLED = ['sessions-draft-row', 'sidebar-action-new-thread'];
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -27,7 +27,6 @@ it.each([
         <DraftSessionRow projectName="P" selected={false} onSelect={() => {}} onDiscard={() => {}} />
       </SidebarMenu>
       <NewSessionRow />
-      <NoProjectLabel data-testid="np" />
     </SidebarProvider>,
   );
   for (const id of LABELLED) {

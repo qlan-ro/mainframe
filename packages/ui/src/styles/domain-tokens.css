@@ -13,14 +13,13 @@
      mf-cm-*, mf-term-*, mf-diff-*, mf-viewer-*, mf-find-tint/-active.
      Some members have no consumer of their own — they are pinned so a theme
      reads consistently; do NOT pick them off.
-   - DESIGN-CONSTANT TINT TABLES: mf-task-type-*, mf-priority-* (tasks),
-     mf-auto-* + mf-accent-violet/-amber (automations step kinds),
+   - DESIGN-CONSTANT TINT TABLES: mf-auto-* + mf-accent-violet/-amber (automations step kinds),
      mf-directive-skill/-session. (Provider brand hues live in TS —
-     features/shared/provider-avatar.ts — because the dot and the logo read
-     them as inline paint, never as utilities.)
+     features/shared/provider-avatar.ts — because the logo reads them as
+     inline paint, never as utilities.)
    - APP CHROME with no v2 token: mf-scrim (+ the @layer base focus-line rule —
      bare non-`data-slot` interactive elements rely on it as their ONLY focus
-     indicator), mf-shadow-pop/-modal/-card/-card-hover/-edit-ring,
+     indicator), mf-shadow-pop/-card/-card-hover,
      the easings, --radius-xs, and the twPulse keyframe.
 
    Retired here, do NOT reintroduce — reach for the v2 token instead:
@@ -88,7 +87,6 @@
 
   /* Theme file shadows */
   --mf-shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16);
-  --mf-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.18);
   --mf-scrim: rgba(0, 0, 0, 0.4);
 
   /* Motion (fonts come from the v2 layer) */
@@ -104,19 +102,6 @@
      hue in BOTH modes, so it derives instead of pinning a second amber. */
   --mf-code-inline-fg: var(--foreground);
 
-  /* Tasks/Todos semantic tints — design-constant (12-todos.jsx TD_TYPE/TD_PRI) */
-  --mf-task-type-bug: #c4302b;
-  --mf-task-type-enhancement: #7b3ff2;
-  --mf-task-type-question: #b9770e;
-  --mf-task-type-duplicate: #c2540a;
-  --mf-priority-critical: #c4302b;
-  --mf-priority-high: #c2540a;
-  --mf-priority-medium: #a76d0c;
-  --mf-priority-critical-dot: #c4302b;
-  --mf-priority-high-dot: #e8730f;
-  --mf-priority-medium-dot: #e0a019;
-  --mf-priority-low-dot: #c4c2bd;
-
   /* Automations verb-kind glyph colors — design-constant (WF_KIND table) */
   --mf-auto-violet: #7a4d9e;
   --mf-auto-kind-question: #c2540a;
@@ -127,10 +112,6 @@
   /* App-only elevation variants */
   --mf-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
   --mf-shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.07);
-  /* Composer edit-mode amber glow — tracks --warning via color-mix */
-  --mf-shadow-edit-ring:
-    0 0 0 0.5px color-mix(in srgb, var(--warning) 60%, transparent),
-    0 4px 16px color-mix(in srgb, var(--warning) 22%, transparent);
   --mf-accent-amber: #ff9500;
   --mf-accent-violet: #5b269a;
 
@@ -181,23 +162,13 @@
   --mf-viewer-matte: color-mix(in srgb, black 35%, var(--background));
 
   --mf-shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.5);
-  --mf-shadow-modal: 0 28px 64px rgba(0, 0, 0, 0.66), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --mf-scrim: rgba(0, 0, 0, 0.55);
 
   /* ── App-only tokens — DARK ── */
   --mf-directive-skill: #b48cff;
   --mf-directive-session: #f0b429;
 
-  /* Dark-surface lightness overrides for the semantic glyph/tint hues */
-  --mf-task-type-bug: #e17a76;
-  --mf-task-type-enhancement: #a982f7;
-  --mf-task-type-question: #d38810;
-  --mf-task-type-duplicate: #f3721b;
-  --mf-priority-critical: #e17a76;
-  --mf-priority-high: #f3721b;
-  --mf-priority-medium: #d2890f;
-  --mf-priority-critical-dot: #e17a76;
-  --mf-priority-high-dot: #ef770f;
+  /* Dark-surface lightness overrides for the automations glyph hues */
   --mf-auto-violet: #ac8bc6;
   --mf-auto-kind-question: #f3721b;
   --mf-auto-kind-loop: #27ad72;
@@ -221,24 +192,10 @@
   /* A gate's answers and options, the empty state's rows and the shortcuts sheet's. */
   --text-row: 0.84375rem;
   --text-row--line-height: 1.45;
-  /* The session row's project letter, in its 16px tile. */
-  --text-tile: 0.59375rem;
-  --text-tile--line-height: 1;
   /* --mf-* extensions → utilities */
   --color-mf-directive-skill: var(--mf-directive-skill);
   --color-mf-directive-session: var(--mf-directive-session);
   --color-mf-code-inline-fg: var(--mf-code-inline-fg);
-  --color-mf-task-type-bug: var(--mf-task-type-bug);
-  --color-mf-task-type-enhancement: var(--mf-task-type-enhancement);
-  --color-mf-task-type-question: var(--mf-task-type-question);
-  --color-mf-task-type-duplicate: var(--mf-task-type-duplicate);
-  --color-mf-priority-critical: var(--mf-priority-critical);
-  --color-mf-priority-high: var(--mf-priority-high);
-  --color-mf-priority-medium: var(--mf-priority-medium);
-  --color-mf-priority-critical-dot: var(--mf-priority-critical-dot);
-  --color-mf-priority-high-dot: var(--mf-priority-high-dot);
-  --color-mf-priority-medium-dot: var(--mf-priority-medium-dot);
-  --color-mf-priority-low-dot: var(--mf-priority-low-dot);
   --color-mf-auto-violet: var(--mf-auto-violet);
   --color-mf-auto-kind-question: var(--mf-auto-kind-question);
   --color-mf-auto-kind-loop: var(--mf-auto-kind-loop);

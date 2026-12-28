@@ -1,4 +1,3 @@
-import { Bot, Users } from 'lucide-react';
 import type { TriggerItem } from '@/components/trigger-engine/types';
 import type { BotMention } from './bot-mentions';
 
@@ -17,9 +16,4 @@ export function botMentionItem(bot: BotMention): TriggerItem {
     description:
       bot.description ?? `${bot.shared ? 'Shared bot' : 'Private bot'}${bot.worker ? ` · ${bot.worker}` : ''}`,
   };
-}
-
-export function botMentionGlyph(item: TriggerItem) {
-  const Icon = item.type === SHARED_BOT ? Users : Bot;
-  return <Icon size={14} className="shrink-0 text-muted-foreground" aria-hidden />;
 }

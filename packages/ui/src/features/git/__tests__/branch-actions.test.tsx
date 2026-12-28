@@ -4,11 +4,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
   BRANCHES,
   click,
+  answer,
   confirm,
   get,
   git,
-  newSession,
   openFlyout,
+  popover,
   query,
   raised,
   renderPopover,
@@ -24,17 +25,10 @@ const summary = { changes: 3, commits: 2, insertions: 10, deletions: 3 };
 beforeEach(() => {
   git.gitPull.mockResolvedValue({ status: 'success', summary });
   git.gitPush.mockResolvedValue({ status: 'success', remote: 'origin', branch: 'main', remoteBranch: 'team/main' });
+  git.gitPreviewMerge.mockResolvedValue([]);
   git.gitMerge.mockResolvedValue({ status: 'success', summary });
   git.gitRebase.mockResolvedValue({ status: 'success' });
   git.gitDeleteBranch.mockResolvedValue({ status: 'success' });
-  git.gitUpdateAll.mockResolvedValue({
-    fetched: true,
-    pull: { status: 'success', summary },
-    branches: [
-      { branch: 'feat/a', status: 'updated' },
-      { branch: 'feat/b', status: 'up-to-date' },
-    ],
-  });
 });
 
 const dialogs: Record<string, [field: string, value: string, submit: string]> = {
@@ -56,14 +50,12 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
   ['checkout', 'gitCheckout', ['feat/login', chatId], 'Switched to feat/login', 2, 1],
   ['pull', 'gitPull', [tracked], 'Pulled 3 changes', 2, 0],
   ['push', 'gitPush', [{ branch: 'feat/login', chatId }], 'Pushed to origin/team/main', 2, 0],
-  ['push-current', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
-  ['merge', 'gitMerge', ['feat/login', chatId], 'Merged feat/login (+10 -3)', 2, 1],
+  ['sync', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
+  ['merge', 'gitMerge', ['feat/login', chatId], 'Merged feat/login (+10 −3)', 2, 1],
   ['rebase', 'gitRebase', ['feat/login', chatId], 'Rebase complete', 2, 1],
   ['delete', 'gitDeleteBranch', ['feat/login', { remote: false, chatId }], "Deleted branch 'feat/login'", 2, 1],
   ['rename', 'gitRenameBranch', ['feat/login', 'feat/signup', chatId], 'Renamed to feat/signup', 2, 1],
   ['new-branch-from', 'gitCreateBranch', ['feat/new', 'feat/login', chatId], 'Created feat/new', 2, 1],
-  ['fetch', 'gitFetch', [undefined, chatId], 'Fetched', 2, 0],
-  ['update-all', 'gitUpdateAll', [chatId], 'current branch pulled, 1 branches updated', 2, 0],
 ])(
   '%s calls %s, toasts, reloads the branches and announces a change',
   async (action, api, args, toast, loads, announced) => {
@@ -80,13 +72,10 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
 );
 
 const conflict = { status: 'conflict', conflicts: ['a.ts'], message: 'conflict' } as const;
-it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge' | 'gitUpdateAll', reply: object, toasts: string[]]>([
+it.each<[action: string, api: 'gitPull' | 'gitMerge', reply: object, toasts: string[]]>([
   ['pull', 'gitPull', { status: 'up-to-date' }, ['info: Already up to date']],
-  ['pull', 'gitPull', conflict, ['error: Pull resulted in conflicts']],
-  ['push', 'gitPush', { status: 'rejected', message: 'non-fast-forward' }, ['error: Push rejected: non-fast-forward']],
+  ['pull', 'gitPull', conflict, ['error: Pull stopped at conflicts']],
   ['merge', 'gitMerge', conflict, []],
-  ['update-all', 'gitUpdateAll', { pull: conflict, branches: [] }, ['error: Conflicts during update']],
-  ['update-all', 'gitUpdateAll', { pull: { status: 'up-to-date' }, branches: [] }, ['success: All up to date']],
 ])('%s reports what %s answered: %j', async (action, api, reply, toasts) => {
   git[api].mockResolvedValue(reply as never);
   await renderPopover();
@@ -94,16 +83,7 @@ it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge' | 'gitUpdateAll
   await untilIdle();
   expect(git[api]).toHaveBeenCalledTimes(1);
   expect(raised).toEqual(toasts);
-  expect(git.getGitBranches).toHaveBeenCalledTimes(action === 'push' ? 1 : 2);
-});
-
-it('shows a rebase that stopped without a conflict as in progress, though its request failed', async () => {
-  git.gitRebase.mockRejectedValue(new Error('The rebase stopped.'));
-  await renderPopover();
-  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'rebase' });
-  run('rebase');
-  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Rebase in progress');
-  expect(raised).toEqual(['error: The rebase stopped.']);
+  expect(git.getGitBranches).toHaveBeenCalledTimes(2);
 });
 
 it('refuses to pull a branch that tracks no remote', async () => {
@@ -111,7 +91,7 @@ it('refuses to pull a branch that tracks no remote', async () => {
   openFlyout('main');
   click('submenu-pull');
   await untilIdle();
-  expect(raised).toEqual(['error: No tracking remote for main']);
+  expect(raised).toEqual(['error: Couldn’t pull main']);
   expect(git.gitPull).not.toHaveBeenCalled();
 });
 
@@ -156,7 +136,7 @@ it.each([
   ],
   ['keeps an unmerged branch when the second is declined', [true, false], [plain], []],
 ])('delete %s', async (_name, answers, deletes, toasts) => {
-  answers.forEach((answer) => confirm.mockResolvedValueOnce(answer));
+  answers.forEach((yes) => confirm.mockImplementationOnce(answer(yes)));
   git.gitDeleteBranch.mockResolvedValueOnce({ status: 'not-merged', message: 'Branch not fully merged' });
   await renderPopover();
   run('delete');
@@ -176,21 +156,10 @@ it('deletes a remote branch on the remote', async () => {
   expect(git.gitDeleteBranch).toHaveBeenCalledExactlyOnceWith(1, 'project', 'origin/main', { remote: true, chatId });
 });
 
-it('starts a session on a worktree branch', async () => {
-  await renderPopover();
-  openFlyout('topic');
-  click('submenu-new-session');
-  expect(newSession).toHaveBeenCalledExactlyOnceWith('wt-dir', 'topic');
-});
-
 // The session may have run in the deleted worktree, so its branch list can no longer load.
 it.each<[name: string, branchKept: boolean, toasts: string[]]>([
-  ['with its branch', false, ["success: Deleted worktree 'wt-dir' (branch: topic)"]],
-  [
-    'keeping a branch that moved',
-    true,
-    ["success: Deleted worktree 'wt-dir' (branch: topic)", 'warning: Kept branch topic'],
-  ],
+  ['with its branch', false, ["success: Deleted worktree 'wt-dir'"]],
+  ['keeping a branch that moved', true, ["success: Deleted worktree 'wt-dir'", 'warning: Kept branch topic']],
 ])('deletes a worktree %s, without a failed reload toast', async (_name, branchKept, toasts) => {
   git.deleteWorktree.mockResolvedValue({ branchKept });
   await renderPopover();
@@ -235,8 +204,93 @@ it('closes the new-branch dialog on cancel, and keeps it open when git refuses t
   expect(get('branch-search')).toBeInTheDocument();
 
   run('new-branch-from');
-  await waitFor(() => expect(raised).toEqual(['error: Permission denied']));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Permission denied');
+  expect(get('new-branch-create')).toBeEnabled();
   await untilIdle();
   expect(get('new-branch-dialog')).toBeInTheDocument();
   expect(onBranchChanged).not.toHaveBeenCalled();
+});
+
+it('turns the search into an editable name and explains the switch', async () => {
+  await renderPopover();
+  type('branch-search', 'fix menu');
+  click('new-branch');
+  expect(get('new-branch-name')).toHaveValue('fix-menu');
+  expect(get('new-branch-dialog')).toHaveTextContent('This folder switches to it at once.');
+});
+
+it('names the clashing files and the branch that deleted one, and leaves the merge to the agent', async () => {
+  const agentComposer = { put: vi.fn(), focus: vi.fn() };
+  git.gitPreviewMerge.mockResolvedValue([
+    { path: '.github/workflows/ci.yml', status: 'UU' },
+    { path: 'src/quota.ts', status: 'DU' },
+    { path: 'src/usage.ts', status: 'UD' },
+  ]);
+  await renderPopover({ agentComposer });
+  run('merge');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent(
+    'ci.yml.github/workflowsquota.tssrcdeleted in mainusage.tssrcdeleted in feat/login',
+  );
+  click('merge-ask');
+  expect(agentComposer.put).toHaveBeenCalledWith(
+    expect.stringMatching(/^Merge feat\/login into main[^]*- src\/quota.ts/),
+  );
+  expect(git.gitMerge).not.toHaveBeenCalled();
+});
+
+it('shows actual conflicts after the menu has closed, only after choosing to merge', async () => {
+  git.gitPreviewMerge.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
+  const view = await renderPopover();
+  run('merge');
+  view.rerender(popover({ open: false }));
+  await screen.findByTestId('git-merge-preview');
+  expect(git.gitMerge).not.toHaveBeenCalled();
+  git.getGitStatus.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
+  const operationBranches = { from: 'feat/login', into: 'main' };
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'merge', operationBranches });
+  click('merge-resolve');
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Merging feat/login into main');
+  expect(get('conflict-file-a.ts')).toBeEnabled();
+});
+
+it('checks the fetched upstream for conflicts before a divergent pull', async () => {
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 1 }],
+  });
+  git.gitPreviewMerge.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
+  await renderPopover();
+  click('sync');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('Merge this branch into main?origin/main');
+  click('merge-cancel');
+  expect(git.gitPull).not.toHaveBeenCalled();
+  expect(git.gitMerge).not.toHaveBeenCalled();
+});
+
+it.each([
+  [true, 1],
+  [false, 0],
+])('offers to merge without a check when the check itself fails: %s', async (agreed, merges) => {
+  git.gitPreviewMerge.mockRejectedValue(new Error('git 2.38 or newer is needed'));
+  confirm.mockResolvedValue(agreed);
+  await renderPopover();
+  run('merge');
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  await untilIdle();
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.stringContaining('git 2.38 or newer is needed.'),
+      confirmLabel: 'Merge anyway',
+    }),
+  );
+  expect(git.gitMerge).toHaveBeenCalledTimes(merges);
+});
+
+it('keeps the rename form open with the reason when git refuses the name', async () => {
+  git.gitRenameBranch.mockRejectedValueOnce(new Error('fatal: a branch named feat/signup already exists'));
+  await renderPopover();
+  run('rename');
+  expect(await screen.findByRole('alert')).toHaveTextContent('a branch named feat/signup already exists');
+  expect(get('rename-input')).toHaveValue('feat/signup');
+  expect(raised).toEqual([]);
 });

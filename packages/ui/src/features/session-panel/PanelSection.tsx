@@ -5,7 +5,7 @@
  * section but the first, inset to line up with the text.
  */
 import type { ComponentPropsWithRef, ReactNode } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import type { SessionPanelSectionKey } from '@/store/ui-prefs';
@@ -39,7 +39,7 @@ export function PanelSection({ section, action, header, className, children, ...
     >
       {header ?? (
         <div className={SECTION_HEADER}>
-          <h3 className="min-w-0 truncate">{SECTION_LABEL[section]}</h3>
+          <h3 className="min-w-0">{SECTION_LABEL[section]}</h3>
           {action != null && <span className="ml-auto flex">{action}</span>}
         </div>
       )}
@@ -69,24 +69,46 @@ interface PanelRowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' | 
   smallIcon?: boolean;
   label: ReactNode;
   labelClassName?: string;
+  /** What the label's tooltip adds to the name; without it, it opens only for a name that is cut off. */
+  tooltip?: ReactNode;
+  /** Whether the row unfolds in place: an arrow after its name says so. */
+  unfolds?: boolean;
   /** The value lane at the row's end. */
   value?: ReactNode;
 }
 
-export function PanelRow({ icon, smallIcon, label, labelClassName, value, className, ...props }: PanelRowProps) {
+export function PanelRow({
+  icon,
+  smallIcon,
+  label,
+  labelClassName,
+  tooltip,
+  unfolds,
+  value,
+  className,
+  ...props
+}: PanelRowProps) {
   return (
     <button
       type="button"
       className={cn(
         ROW,
-        'transition-colors hover:bg-sidebar-accent focus-visible:focus-line-inset disabled:pointer-events-none disabled:opacity-50',
+        'group/panel-row transition-colors hover:bg-sidebar-accent focus-visible:focus-line-inset disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
       {...props}
     >
       <RowIcon small={smallIcon}>{icon}</RowIcon>
-      <FadeLabel className={cn('flex-1', labelClassName)}>{label}</FadeLabel>
-      {value != null && <RowValue>{value}</RowValue>}
+      <FadeLabel tooltip={tooltip} className={cn(!unfolds && 'flex-1', labelClassName)}>
+        {label}
+      </FadeLabel>
+      {unfolds && (
+        <ChevronRight
+          aria-hidden
+          className="-ml-1 size-3 shrink-0 text-muted-foreground group-aria-expanded/panel-row:rotate-90"
+        />
+      )}
+      {value != null && <RowValue className="ml-auto">{value}</RowValue>}
     </button>
   );
 }

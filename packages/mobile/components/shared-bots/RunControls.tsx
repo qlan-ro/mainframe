@@ -80,18 +80,11 @@ function PermissionCard({ ask, review, busy, answer }: CardProps) {
           {status}
         </Text>
       )}
-      <View className="flex-row gap-2">
-        <Btn small flex testID="shared-bot-deny" disabled={busy} onPress={() => answer('deny')}>
+      <View className="gap-2">
+        <Btn testID="shared-bot-deny" disabled={busy} onPress={() => answer('deny')}>
           Deny
         </Btn>
-        <Btn
-          small
-          flex
-          kind="primary"
-          testID="shared-bot-allow"
-          disabled={busy || !detail}
-          onPress={() => answer('allow')}
-        >
+        <Btn kind="primary" testID="shared-bot-allow" disabled={busy || !detail} onPress={() => answer('allow')}>
           Allow once
         </Btn>
       </View>

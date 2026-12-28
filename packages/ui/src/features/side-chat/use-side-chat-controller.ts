@@ -8,7 +8,7 @@
  * `chatControllerRegistry.getOrCreate` is idempotent, so every caller gets the
  * SAME instance for a given side-chat id.
  */
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { isRunningFromState } from '@/features/chat/runtime/chat-extras';
@@ -20,11 +20,9 @@ export { isRunningFromState };
 /** `null` while the parent has no side chat — every hook here is written to
  *  tolerate that without a conditional hook call at the use site. */
 export function useSideChatController(sideChatId: string | null | undefined): AcpChatController | null {
+  'use no memo'; // A disposed controller can be replaced under the same id.
   const port = useDaemonPort();
-  return useMemo(
-    () => (sideChatId != null ? chatControllerRegistry.getOrCreate(sideChatId, port) : null),
-    [sideChatId, port],
-  );
+  return sideChatId != null ? chatControllerRegistry.getOrCreate(sideChatId, port) : null;
 }
 
 /** A state read that tolerates a `null` controller (no side chat yet), unlike

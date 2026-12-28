@@ -1,9 +1,9 @@
-/// Daemon registry + keyring token commands.
-///
-/// Persists non-secret daemon metadata in `<data_dir>/remote-daemons.json`
-/// and stores per-daemon auth tokens exclusively in the OS keyring under the
-/// service `ro.qlan.mainframe.daemon` (account = daemon id). Tokens NEVER
-/// appear in the registry file.
+//! Daemon registry + keyring token commands.
+//!
+//! Persists non-secret daemon metadata in `<data_dir>/remote-daemons.json`
+//! and stores per-daemon auth tokens exclusively in the OS keyring under the
+//! service `ro.qlan.mainframe.daemon` (account = daemon id). Tokens NEVER
+//! appear in the registry file.
 
 use std::path::{Path, PathBuf};
 

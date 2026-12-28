@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
 import { BodyNote } from '../bodies/Surface';
 
@@ -39,15 +40,16 @@ export function HtmlPreviewFrame({ url, title, testId, height, onHeight, onRetry
     };
   }, [onHeight]);
   if (unavailable)
-    return (
-      <BodyNote>
-        The preview couldn't be loaded.
-        {onRetry && (
-          <button type="button" className="ml-1.5 underline" onClick={onRetry}>
-            Retry
-          </button>
-        )}
-      </BodyNote>
+    return onRetry ? (
+      <StateRow
+        state="failed"
+        message="Couldn’t show the preview"
+        reason="The page didn’t answer"
+        onRetry={onRetry}
+        testId={`${testId}-retry`}
+      />
+    ) : (
+      <BodyNote>Couldn’t show the preview.</BodyNote>
     );
   return (
     <iframe

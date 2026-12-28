@@ -1,5 +1,6 @@
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 /** The CSV table: parsing is `csv-parser.test.ts`'s; here it is shown, sorted, filtered and annotated. */
-import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -13,12 +14,14 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: 'test' } }),
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 const sendMessage = vi.fn();
-vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { getOrCreate: () => ({ sendMessage, getState: () => ({}) }) },
-}));
+vi.mock('@/features/sessions/runtime/chat-controller-registry', () => {
+  const controller = () => ({ sendMessage, getState: () => ({}) });
+  return { chatControllerRegistry: { get: controller, getOrCreate: controller } };
+});
 
 let editor: ComponentProps<typeof CmEditorWithComments>;
 vi.mock('@/features/editor/inline-comments/CmEditorWithComments', () => ({
@@ -32,7 +35,7 @@ import { CsvViewer } from '../CsvViewer';
 
 const render = (content: string | null) =>
   rtlRender(<CsvViewer content={content} path="/data/table.csv" />, { wrapper: TooltipProvider });
-const footer = () => screen.getByTestId('viewer-shell').lastElementChild;
+const footer = () => screen.getByTestId('viewer-shell').firstElementChild;
 /** Each body row as its gutter line number followed by its cells. */
 const rows = () =>
   Array.from(document.querySelectorAll('tbody tr'), (row) =>
@@ -45,11 +48,14 @@ function draftNote(line: number, text: string) {
   fireEvent.change(screen.getByTestId('editor-comment-widget-input'), { target: { value: text } });
 }
 
-beforeEach(() => sendMessage.mockReset().mockResolvedValue(undefined));
+beforeEach(() => {
+  useDraftContent.setState({ byThread: {} });
+  sendMessage.mockReset();
+});
 
 it.each([
-  ['Loading…', null],
-  ['No data', ''],
+  ['Loading the table…', null],
+  ['This table is empty.', ''],
 ])('says "%s" in place of a table when there is none', (placeholder, content) => {
   render(content);
   expect(screen.getByTestId('viewer-csv')).toHaveTextContent(placeholder);
@@ -65,16 +71,17 @@ it('shows each row beside its source line, which follows the row through a sort 
   ];
   expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['#', 'name', 'score', '']);
   expect(rows()).toEqual([zoe, abe, mae]);
-  expect(footer()).toHaveTextContent('CSV · UTF-83 rows · 2 cols');
+  expect(footer()).toHaveTextContent('3 rows, 2 columns');
 
   sortBy('name');
   expect(rows()).toEqual([abe, mae, zoe]);
   sortBy('score'); // by value: as text, 10 would come before 9
   expect(rows()).toEqual([abe, zoe, mae]);
 
+  fireEvent.click(screen.getByTestId('viewer-filter'));
   filter('zoe');
   expect(rows()).toEqual([zoe]);
-  expect(footer()).toHaveTextContent('1/3 rows · 2 cols');
+  expect(footer()).toHaveTextContent('1 of 3 rows, 2 columns');
 });
 
 it('keeps React keys unique when headers repeat, before and after a sort', () => {
@@ -100,19 +107,22 @@ it('notes a row on its source lines, quoting them raw, and carries the notes int
   ]);
 });
 
-it('closes the card of a row the filter hides, but still counts and sends its note', async () => {
+it('closes the card of a row the filter hides, but still counts and keeps its note', async () => {
   render('name,note\nAlice,keep\nBob,hide');
   draftNote(3, 'flag this one');
-  expect(screen.getByTestId('editor-submit-review')).toHaveTextContent('1 of 1');
-
+  fireEvent.click(screen.getByTestId('editor-comment-widget-save'));
+  fireEvent.click(screen.getByTestId('viewer-filter'));
   filter('Alice');
   expect(screen.queryByTestId('csv-note-marker-3')).toBeNull();
-  expect(screen.queryByTestId('editor-comment-widget')).toBeNull();
-  expect(screen.getByTestId('editor-submit-review')).toHaveTextContent('1 of 1');
+  expect(screen.getByTestId('message-comments')).toHaveTextContent('1 comment');
+  expect(draftItemsOf('test')).toMatchObject([{ note: 'flag this one' }]);
+  expect(sendMessage).not.toHaveBeenCalled();
+});
 
-  await act(async () => void fireEvent.click(screen.getByTestId('editor-submit-review-btn')));
-  const text = expect.stringContaining('flag this one');
-  expect(sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ content: expect.arrayContaining([expect.objectContaining({ type: 'text', text })]) }),
-  );
+it('opens a row with Enter and offers a comment on its original lines', () => {
+  render('name,note\nAlice,"one\ntwo"');
+  fireEvent.keyDown(screen.getByTestId('csv-row-2'), { key: 'Enter' });
+  expect(screen.getAllByRole('definition')[1]).toHaveTextContent('one two');
+  fireEvent.click(screen.getByTestId('csv-add-comment'));
+  expect(screen.getByText(/^L2–3 /)).toBeInTheDocument();
 });

@@ -32,7 +32,8 @@ export function NativeActions({ chatId, children }: { chatId: string; children: 
   };
   return (
     <NativeMessageActions.Provider
-      value={({ text, markdown, bookmark }) => {
+      value={({ action, text, markdown, bookmark }) => {
+        if (action) return post({ type: 'message-actions', chatId, action, text, markdown });
         const id = offer(bookmark?.toggle);
         const label = bookmark?.label === 'Bookmark turn' ? 'Bookmark turn' : 'Remove turn bookmark';
         post({ type: 'message-actions', chatId, text, markdown, bookmark: bookmark && { id, label } });

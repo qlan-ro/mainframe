@@ -142,3 +142,32 @@ async fn what_cannot_travel_holds_the_chat_up_until_it_is_fixed() {
     std::fs::rename(&away, &origin).unwrap();
     assert_eq!(world.transfer(&offer).await["state"], "arrived");
 }
+
+#[tokio::test]
+async fn a_file_the_owner_left_out_stays_behind_and_both_sides_are_told() {
+    let world = World::trusted().await;
+    let link = [(world.chat().to_owned(), "issue:p1:i1".to_owned())];
+    let db = &world.owner.ctx.core.db;
+    let linked = db.call(move |db| db.chats.import_task_keys(&link));
+    assert_eq!(linked.await.unwrap().len(), 1);
+    std::fs::write(world.mac.join(".env"), "TOKEN=1").unwrap();
+    let offer = world.offer_without(&[".env"]).await;
+    std::fs::write(world.mac.join(".env"), "TOKEN=2").unwrap();
+    world.accept(&offer).await;
+
+    let arrival = world.transfer(&offer).await;
+    assert_eq!(arrival["leftOut"], json!([".env"]));
+    let taken = world.take_over(&offer).await;
+    let checkout = world.checkout(&taken).await;
+    assert_eq!(checkout["leftOut"], json!([".env"]));
+    let copy = std::path::PathBuf::from(checkout["path"].as_str().unwrap());
+    assert!(!copy.join(".env").exists());
+
+    world.decide("olivia", &offer, "complete").await;
+    let chat = world.activate(&taken, None).await.1;
+    assert_eq!(chat["taskKey"], "issue:p1:i1", "both can open that task");
+    let complete = json!({"offerId": offer.id()});
+    let link = world.owner.data(&world.at("complete"), complete).await;
+    assert_eq!(link["leftOut"], json!([".env"]));
+    assert!(world.mac.join(".env").exists());
+}

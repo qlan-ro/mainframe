@@ -270,3 +270,6 @@ mod refresh_mode;
 
 #[path = "chat_manager_tests_history_held_queue.rs"]
 mod held_queue;
+
+#[path = "chat_manager_tests_search_index.rs"]
+mod search_index;

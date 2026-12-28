@@ -265,6 +265,8 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
 
 #[path = "orchestration_deps_automation_tests.rs"]
 mod automation;
+#[path = "orchestration_deps_restart_tests.rs"]
+mod restart;
 
 #[path = "orchestration_deps_worktree_tests.rs"]
 mod worktree;
@@ -283,6 +285,7 @@ async fn a_chat_that_opened_on_another_worker_leaves_the_list_but_can_still_be_r
         worker_id: "worker:studio".into(),
         project_id: "there".into(),
         fingerprint: "print".into(),
+        left_out: Vec::new(),
     };
     let store = move |db: &mainframe_db::DatabaseManager| commit(db.connection(), &id, &record);
     ctx.core.db.call(store).await.unwrap();

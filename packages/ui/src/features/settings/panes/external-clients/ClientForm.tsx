@@ -1,3 +1,5 @@
+import { Segmented } from '@/components/ui/segmented';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import type { CreateExternalMcpClient, ExecutionMode, ExternalMcpAccess, Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -10,10 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 interface Props {
   projects: Project[];
   busy: boolean;
+  error?: string;
   onCreate: (input: CreateExternalMcpClient) => Promise<void>;
 }
 
-export function ClientForm({ projects, busy, onCreate }: Props) {
+export function ClientForm({ projects, busy, error, onCreate }: Props) {
   const [name, setName] = useState('');
   const [access, setAccess] = useState<ExternalMcpAccess>('read');
   const [mode, setMode] = useState<ExecutionMode>('default');
@@ -34,17 +37,21 @@ export function ClientForm({ projects, busy, onCreate }: Props) {
         });
       }}
     >
-      <ClientName name={name} setName={setName} busy={busy} />
+      <ClientName error={error} name={name} setName={setName} busy={busy} />
       <ClientPermissions access={access} setAccess={setAccess} mode={mode} setMode={setMode} busy={busy} />
       {access === 'control' && <PromptAnswers checked={answerPrompts} setChecked={setAnswerPrompts} busy={busy} />}
       <ProjectChoices projects={projects} selected={selected} setSelected={setSelected} busy={busy} />
       <Button
         type="submit"
         className="self-start"
-        disabled={busy || !name.trim() || !selected.length}
+        busy={busy}
+        error={error}
+        disabledReason={
+          !name.trim() ? 'Give the client a name first' : !selected.length ? 'Choose a project first' : undefined
+        }
         data-testid="external-clients-add"
       >
-        {busy ? 'Saving…' : 'Add client'}
+        Add client
       </Button>
     </form>
   );
@@ -57,33 +64,42 @@ interface PermissionProps {
   setMode: (v: ExecutionMode) => void;
   busy: boolean;
 }
+const ACCESS = [
+  { id: 'read', label: 'Read only', testId: 'external-clients-access-read' },
+  { id: 'control', label: 'Control chats', testId: 'external-clients-access-control' },
+] as const;
+
 function ClientPermissions({ access, setAccess, mode, setMode, busy }: PermissionProps) {
   return (
     <div className="grid gap-3">
       <div className="grid gap-2">
-        <Label htmlFor="external-client-access">Access</Label>
-        <Select
+        <span className="text-sm font-medium">Access</span>
+        <Segmented
+          label="Access"
+          options={ACCESS}
           value={access}
-          onValueChange={(v) => {
-            if (v === 'read' || v === 'control') setAccess(v);
-          }}
+          onChange={setAccess}
           disabled={busy}
-        >
-          <SelectTrigger id="external-client-access" data-testid="external-clients-access">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="read">Read only</SelectItem>
-            <SelectItem value="control">Control chats</SelectItem>
-          </SelectContent>
-        </Select>
+          className="justify-self-start"
+          testId="external-clients-access"
+        />
       </div>
       {access === 'control' && <PermissionCeiling mode={mode} setMode={setMode} busy={busy} />}
     </div>
   );
 }
 
-function ClientName({ name, setName, busy }: { name: string; setName: (v: string) => void; busy: boolean }) {
+function ClientName({
+  name,
+  setName,
+  busy,
+  error,
+}: {
+  error?: string;
+  name: string;
+  setName: (v: string) => void;
+  busy: boolean;
+}) {
   return (
     <div className="grid gap-2">
       <Label htmlFor="external-client-name">Client name</Label>
@@ -91,6 +107,7 @@ function ClientName({ name, setName, busy }: { name: string; setName: (v: string
         id="external-client-name"
         value={name}
         maxLength={80}
+        help={error ? undefined : 'Use up to 80 characters.'}
         placeholder="Codex Voice"
         disabled={busy}
         onChange={(e) => setName(e.target.value)}
@@ -121,9 +138,7 @@ function ProjectChoices({ projects, selected, setSelected, busy }: ProjectProps)
                 setSelected((ids) => (checked === true ? [...ids, p.id] : ids.filter((id) => id !== p.id)))
               }
             />
-            <span className="min-w-0 truncate" title={p.path}>
-              {p.name}
-            </span>
+            <FadeLabel>{p.name}</FadeLabel>
           </label>
         ))}
       </div>

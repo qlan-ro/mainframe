@@ -1,6 +1,6 @@
 /** A running group's clock: the time of the step that runs now, as that step's own row counts it. */
-import { act, fireEvent, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { assistant, bash, failed, plainList, running, text, user } from './fixtures';
 import { show } from './transcript-harness';
@@ -48,9 +48,9 @@ it('starts again with the next step at once, beside the failures, and goes when 
   await pass(2500);
   const two = bash('two', 'pwd', { timing: { startedAt: NOW - 75_000, completedAt: NOW + 2400 } });
   update(live(one, two, bash('three', 'ls', { ...running, timing: { startedAt: NOW + 2500 } })));
-  expect(receipt()).toBe('1 failed · 0s');
+  expect(receipt()).toBe('1 failed');
   await pass(1000);
-  expect(receipt()).toBe('1 failed · 1s');
+  expect(receipt()).toBe('1 failed');
   update([user('Hi'), assistant([one, two, bash('three', 'ls'), text('Done.')], 'a')]);
   fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
   expect(receipt()).toBeUndefined();
@@ -67,7 +67,18 @@ it('ticks in its own row: the rest of the transcript is not drawn again', async 
   await pass(0);
   const before = drawn.bubbles;
   expect(before).toBeGreaterThan(0);
-  await pass(5000);
-  expect(receipt()).toBe('6s');
+  await pass(9000);
+  expect(receipt()).toBe('10s');
   expect(drawn.bubbles).toBe(before);
+});
+
+it('keeps the phone failure count separate as the current step clock ticks', async () => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  const one = bash('one', 'ls', { ...failed, ...ended(90, 80) });
+  show(live(one, bash('two', 'pnpm test', { ...running, ...ago(75) })), { scroll: plainList() });
+  const end = within(screen.getByTestId('chat-step-group-one-receipt'));
+  expect(end.getByText('1 failed')).toBeVisible();
+  await pass(1000);
+  expect(end.getByText('1m 16s')).toBeVisible();
 });

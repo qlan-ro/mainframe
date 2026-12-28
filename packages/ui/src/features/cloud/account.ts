@@ -76,9 +76,10 @@ export const cloudConfigured = () => configuredOrigin() !== undefined;
 
 /** The person signed out: drafts and terminals on project workers go too and notes are put away. An expired session keeps both. */
 function leaveCloud() {
+  const owner = useCloudAccount.getState().account?.profile.id;
   forgetSession(configuredOrigin());
   releaseNotes();
-  forgetWorkers(isWorkspace);
+  forgetWorkers(isWorkspace, owner);
   closeTerminalsOf(isWorkspace);
 }
 
@@ -107,6 +108,7 @@ export function followOtherWindows() {
   const changed = (event: StorageEvent) => {
     if (event.key === OWNER_KEY) return reloadNotesOwner();
     if (event.key !== KNOWN_KEY || event.newValue !== null) return;
+    forgetWorkers(isWorkspace, useCloudAccount.getState().account?.profile.id);
     endSession();
     reloadKnownCloud();
   };

@@ -88,7 +88,7 @@ describe('SkillsSection — reading', () => {
       (gate) => api.getSkillsCatalog.mockReturnValue(gate.then(() => ({ status: 'available', entries: [PDF] }))),
       [SHADCN_ROW],
     ],
-  ])('holds skeletons and the loading mark until the %s lands', async (_slow, hold, early) => {
+  ])('holds the loading row and the loading mark until the %s lands', async (_slow, hold, early) => {
     const gate = deferred<void>();
     mockManifest([SHADCN]);
     mockCatalog([PDF]);
@@ -96,12 +96,12 @@ describe('SkillsSection — reading', () => {
 
     await renderSkills();
     expect(rowTexts()).toEqual(early);
-    expect(screen.getAllByTestId('skills-browse-skeleton').length).toBeGreaterThan(0);
+    expect(screen.getByText('Loading skills…')).toBeVisible();
     expect(screen.getByTestId('skills-browse-loading')).toBeVisible();
 
     await flush(gate.resolve);
     expect(rowTexts()).toEqual([SHADCN_ROW, PDF_ROW]);
-    expect(screen.queryByTestId('skills-browse-skeleton')).toBeNull();
+    expect(screen.queryByText('Loading skills…')).toBeNull();
     expect(screen.queryByTestId('skills-browse-loading')).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe('SkillsSection — reading', () => {
     api.getSkillsCliManifest.mockReturnValueOnce(slow.promise);
     await flush(bumpSkillsRevalidation);
     expect(rowTexts()).toEqual([SHADCN_ROW]);
-    expect(screen.queryByTestId('skills-browse-skeleton')).toBeNull();
+    expect(screen.queryByText('Loading skills…')).toBeNull();
     expect(screen.getByTestId('skills-browse-loading')).toBeVisible();
 
     mockManifest([makeEntry('linear')]);
@@ -155,7 +155,7 @@ describe('SkillsSection — degraded', () => {
     await renderSkills();
 
     expect(notes()).toEqual([
-      ['skills-browse-manifest-error', "Couldn't read your installed skills, so none are marked here."],
+      ['skills-browse-manifest-error', 'Couldn’t mark your installed skills · 502 Bad Gateway'],
     ]);
     expect(rowTexts()).toEqual([PDF_ROW]);
   });

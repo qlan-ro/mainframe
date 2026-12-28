@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
+import { moveMark, useMove } from '../session-moves/moves';
 import { sessionKey } from '../projects/project-tree';
 import { SessionRowTrailing } from './SessionRowStatus';
 import type { SessionCustom, SessionItem } from './view-model/chat-to-thread-custom';
@@ -27,19 +28,21 @@ interface RowBodyProps {
   offline: boolean;
   projectName?: string;
   renameSlot: ReactNode | null;
-  /** The hover action cluster, revealed inline just before the trailing value. */
+  failed?: boolean;
   actionsSlot: ReactNode;
 }
 
-export function RowBody({ item, title, unread, offline, projectName, renameSlot, actionsSlot }: RowBodyProps) {
+export function RowBody({ item, title, unread, offline, failed, projectName, renameSlot, actionsSlot }: RowBodyProps) {
   const { custom } = item;
-  const status = sessionStatus(custom);
+  const move = moveMark(useMove(item.remoteId ?? item.id));
+  const status = move === 'stopped' ? 'needs-you' : sessionStatus(custom);
   const project = custom.noProject ? undefined : projectName;
   return (
     <>
       {renameSlot ?? (
         // No tooltip on the title: the hover card already carries it in full.
         <FadeLabel
+          tooltip={null}
           data-testid="sessions-row-title"
           data-unread={unread || undefined}
           className={cn(
@@ -53,18 +56,17 @@ export function RowBody({ item, title, unread, offline, projectName, renameSlot,
         </FadeLabel>
       )}
       <span className="sr-only">{`, ${[project ?? 'No project', ...rowFlags(custom, unread)].join(', ')},`}</span>
-      {/* Actions sit in front of the trailing value, which stays put — the
-          truncating title is what gives way on hover. On a row too narrow for
-          both, the value yields instead, so the title keeps its room. */}
-      {actionsSlot}
       <SessionRowTrailing
+        actions={actionsSlot}
         rowKey={sessionKey(item)}
+        waitingReason={custom.waitingReason}
+        failed={failed}
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}
+        move={move}
         updatedAt={custom.updatedAt}
         moved={custom.moved}
         projectId={custom.projectId}
-        yieldsToActions={actionsSlot != null}
       />
     </>
   );

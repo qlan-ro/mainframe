@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import { problemText } from '@/features/credentials/problems';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 import { isWorkspace } from '@/lib/daemon/workspace';
@@ -29,7 +29,7 @@ function Intro({ inFile }: { inFile: boolean }) {
       {inFile
         ? 'Passwords, tokens and keys for agents. Mainframe adds them to the requests itself.'
         : 'Passwords, tokens and keys that agents may use without seeing them.'}{' '}
-      You approve every new use in a separate window.
+      Approve one request or allow access in every session on this worker.
     </p>
   );
 }
@@ -40,23 +40,18 @@ function WorkerCredentials({ port, workerId }: { port: number; workerId: string 
   switch (state.phase) {
     case 'loading':
       return (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading credentials…
-        </p>
+        <StateRow state="loading" message="Loading credentials…" onRetry={retry} testId="credentials-loading-retry" />
       );
     case 'failed':
       return (
-        <div role="alert" className="grid gap-2 text-sm" data-testid="credentials-failed">
-          <p className="text-fail">{problemText(state.error, worker)}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="justify-self-start"
-            data-testid="credentials-retry"
-            onClick={retry}
-          >
-            Retry
-          </Button>
+        <div data-testid="credentials-failed">
+          <StateRow
+            state="failed"
+            message="Couldn’t load credentials"
+            reason={problemText(state.error, worker)}
+            onRetry={retry}
+            testId="credentials-retry"
+          />
         </div>
       );
     case 'other_key':

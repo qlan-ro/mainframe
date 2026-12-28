@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from '../../ui/text';
-import { View, Pressable, ScrollView } from 'react-native';
-import { ArrowUp, Check, Plus, Shield, ClipboardCheck, ClipboardList, Square } from 'lucide-react-native';
+import { View, Pressable } from 'react-native';
+import { ArrowUp, Square } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
+import { AttachButton } from './AttachButton';
+import { EditingBanner } from './EditingBanner';
 import { ComposerChip } from './ComposerChip';
 import { Spin } from '../../ui/spin';
 import type { ComposerConfig } from './useComposerConfig';
@@ -13,6 +15,8 @@ import type { ComposerSheetView } from './ComposerSheets';
 interface ComposerToolbarProps {
   config: ComposerConfig;
   touch?: boolean;
+  compact?: boolean;
+  onCancel?: () => void;
   hasContent: boolean;
   isEditing: boolean;
   onAttach: () => void;
@@ -32,10 +36,31 @@ interface ComposerToolbarProps {
   voiceButton?: ReactNode;
 }
 
-/** Bottom row of the composer card: attach button, config chips, send (or Stop) button. */
 export function ComposerToolbar(props: ComposerToolbarProps) {
-  const { touch = false, contextPercent, onSteer, isWorking, hasContent, isEditing, sendDisabled, isSending } = props;
+  const { contextPercent, isWorking, hasContent, isEditing, sendDisabled, isSending } = props;
 
+  if (isEditing)
+    return (
+      <EditingBanner
+        onSave={props.onSend}
+        onCancel={props.onCancel}
+        disabled={!hasContent || sendDisabled || isSending}
+      />
+    );
+  if (props.compact)
+    return (
+      <View className="flex-row items-center">
+        <ComposerChip config={props.config} compact onPress={() => props.onOpenSheet('model')} />
+        {contextPercent !== undefined && contextPercent >= 80 && <ContextGauge percent={contextPercent} />}
+        {props.voiceButton}
+        {isWorking && <StopAction touch isStopping={props.isStopping} onStop={props.onStop} />}
+      </View>
+    );
+  return <ExpandedToolbar {...props} />;
+}
+
+function ExpandedToolbar(props: ComposerToolbarProps) {
+  const { touch = false, contextPercent, onSteer, isWorking, hasContent, sendDisabled, isSending } = props;
   const contextUsage =
     contextPercent !== undefined ? (
       <Text
@@ -46,7 +71,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         {Math.round(contextPercent)}%
       </Text>
     ) : null;
-  const steer = onSteer && isWorking && hasContent && !isEditing && !isSending && (
+  const steer = onSteer && isWorking && hasContent && !isSending && (
     <Pressable
       accessibilityRole="button"
       testID="composer-steer"
@@ -63,10 +88,13 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       className="flex-row items-center"
       style={{ gap: touch ? 2 : 7, paddingHorizontal: touch ? 4 : 10, paddingVertical: touch ? 0 : 8 }}
     >
-      <ToolbarControls {...props} compactModel={Boolean(steer)} />
+      <AttachButton touch={touch} onAttach={props.onAttach} />
+      <View className="flex-1 flex-row items-center">
+        <ComposerChip config={props.config} onPress={() => props.onOpenSheet('model')} />
+      </View>
       {steer}
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
-      {!isEditing && !steer && props.voiceButton}
+      {!steer && props.voiceButton}
       <View testID="composer-primary-actions">
         <PrimaryAction {...props} />
       </View>
@@ -106,99 +134,9 @@ function ContextGauge({ percent }: { percent: number }) {
   );
 }
 
-function ToolbarControls({
-  config,
-  touch,
-  onAttach,
-  onOpenSheet,
-  compactModel,
-}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onAttach' | 'onOpenSheet'> & { compactModel: boolean }) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  return (
-    <>
-      <Pressable
-        testID="composer-attach"
-        accessibilityRole="button"
-        accessibilityLabel="Add attachment"
-        onPress={onAttach}
-        hitSlop={touch ? 0 : 7}
-        className="items-center justify-center"
-        style={{
-          width: touch ? 44 : 30,
-          height: touch ? 44 : 30,
-          borderRadius: 15,
-          backgroundColor: touch ? undefined : t.chipBg,
-          flexShrink: 0,
-        }}
-      >
-        <Plus size={touch ? 22 : 18} color={t.text2} />
-      </Pressable>
-
-      {touch ? (
-        <View className="flex-1 flex-row items-center" style={{ minWidth: 0, gap: 4 }}>
-          <ConfigChips config={config} touch={touch} compactModel={compactModel} onOpenSheet={onOpenSheet} />
-        </View>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="flex-1"
-          contentContainerStyle={{ alignItems: 'center', gap: 7 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <ConfigChips config={config} touch={touch} onOpenSheet={onOpenSheet} />
-        </ScrollView>
-      )}
-    </>
-  );
-}
-
-function ConfigChips({
-  config,
-  touch,
-  onOpenSheet,
-  compactModel,
-}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onOpenSheet'> & { compactModel?: boolean }) {
-  return (
-    <>
-      <ComposerChip
-        touch={touch}
-        shrink
-        hideSuffix={compactModel}
-        testID="composer-chip-model"
-        dot={touch ? undefined : config.providerColor}
-        label={config.modelLabel}
-        suffix={config.effortLabel}
-        onPress={() => onOpenSheet('model')}
-      />
-      <ComposerChip
-        touch={touch}
-        testID="composer-chip-permission"
-        icon={Shield}
-        hideLabel={touch}
-        label={config.effectivePermissionLabel ?? (touch ? config.perm?.label : undefined)}
-        permissionMismatch={Boolean(config.requestedPermissionLabel)}
-        suffix={config.requestedPermissionLabel ? `Requested: ${config.requestedPermissionLabel}` : null}
-        onPress={() => onOpenSheet('perm')}
-      />
-      {config.planSupported ? (
-        <ComposerChip
-          touch={touch}
-          testID="composer-chip-plan"
-          icon={touch && config.planMode ? ClipboardCheck : ClipboardList}
-          active={config.planMode}
-          onPress={config.togglePlan}
-        />
-      ) : null}
-    </>
-  );
-}
-
 function PrimaryAction({
   touch,
   hasContent,
-  isEditing,
   onSend,
   sendDisabled,
   isWorking,
@@ -208,31 +146,27 @@ function PrimaryAction({
 }: ComposerToolbarProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const showStop = isWorking && !isEditing && (!hasContent || isSending);
+  const showStop = isWorking && (!hasContent || isSending);
   const size = touch ? 44 : 32;
   const style = { width: size, height: size, borderRadius: 16, flexShrink: 0 };
   const disabled = !hasContent || sendDisabled || isSending;
-  const glyphColor = disabled ? t.text4 : isEditing ? t.green : t.accent;
+  const glyphColor = disabled ? t.text4 : t.accent;
   if (showStop) return <StopAction touch={touch} isStopping={isStopping} onStop={onStop} />;
   return (
     <Pressable
       testID="composer-send"
       accessibilityRole="button"
-      accessibilityLabel={isWorking && !isEditing ? 'Queue message' : 'Send message'}
+      accessibilityLabel={isWorking ? 'Queue message' : 'Send message'}
       hitSlop={touch ? 0 : 6}
       onPress={onSend}
       disabled={disabled}
       className="items-center justify-center"
       style={{
         ...style,
-        backgroundColor: touch ? undefined : isEditing ? t.green : hasContent ? t.accent : t.chipBg,
+        backgroundColor: touch ? undefined : hasContent ? t.accent : t.chipBg,
       }}
     >
-      {isEditing ? (
-        <Check size={touch ? 22 : 17} color={touch ? glyphColor : t.onAccent} />
-      ) : (
-        <ArrowUp size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? t.onAccent : t.text3} />
-      )}
+      <ArrowUp size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? t.onAccent : t.text3} />
     </Pressable>
   );
 }

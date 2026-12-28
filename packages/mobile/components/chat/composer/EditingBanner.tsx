@@ -1,40 +1,47 @@
 import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
-import { Check, X } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
-import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
+import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 
-/** Amber "Editing queued message" strip shown atop the composer card during a queued-edit. */
-export function EditingBanner({ onCancel }: { onCancel: () => void }) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+interface Props {
+  onCancel?: () => void;
+  onSave: () => void;
+  disabled?: boolean;
+}
 
+const button = {
+  fontSize: 15,
+  fontWeight: '600',
+  paddingVertical: 8,
+  paddingHorizontal: 12,
+  borderRadius: 9,
+  overflow: 'hidden',
+} as const;
+
+export function EditingBanner({ onCancel, onSave, disabled }: Props) {
+  const { theme } = useUniwind();
+  const t = theme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
-    <View
-      className="flex-row items-center"
-      style={{
-        gap: 7,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderBottomWidth: 0.5,
-        borderBottomColor: t.hairline,
-        borderTopLeftRadius: 18,
-        borderTopRightRadius: 18,
-        backgroundColor: hexAlpha(t.amber, 0.0625),
-      }}
-    >
-      <Check size={13} color={t.amber} />
-      <Text style={{ color: t.text, fontSize: 12.5, fontWeight: '600' }}>Editing queued message</Text>
-      <Text style={{ color: t.text3, fontSize: 11.5 }}>· stays queued</Text>
-      <View style={{ flex: 1 }} />
+    <View className="flex-row items-center" style={{ paddingLeft: 16, paddingRight: 8, gap: 8 }}>
+      <Text style={{ flex: 1, color: t.text3, fontSize: 12 }}>Editing queued message</Text>
       <Pressable
         testID="composer-cancel-edit"
         accessibilityRole="button"
-        accessibilityLabel="Cancel editing"
-        hitSlop={15}
         onPress={onCancel}
+        className="min-h-11 justify-center"
       >
-        <X size={15} color={t.text3} />
+        <Text style={{ ...button, color: t.text, backgroundColor: t.chipBg }}>Cancel</Text>
+      </Pressable>
+      <Pressable
+        testID="composer-send"
+        accessibilityRole="button"
+        onPress={onSave}
+        disabled={disabled}
+        className="min-h-11 justify-center"
+      >
+        <Text style={{ ...button, color: t.onAccent, backgroundColor: t.accent, opacity: disabled ? 0.45 : 1 }}>
+          Save
+        </Text>
       </Pressable>
     </View>
   );

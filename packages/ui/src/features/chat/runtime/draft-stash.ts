@@ -9,11 +9,16 @@
  * nobody will read. `use-composer-draft.ts` calls `captureIfMarked` from its
  * unmount cleanup and `takeStash` from its mount effect for the same thread id.
  */
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
 import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
 
 export interface DraftStash {
+  readonly boxId?: string;
+  readonly parked?: { temporary?: boolean; title?: string; workerLabel: string };
+  readonly setup?: DraftCfg;
+  readonly incomplete?: boolean;
   readonly text: string;
   readonly attachments: readonly File[];
   /** Only while another worker is active: the composer's own stores are emptied then. */
@@ -22,16 +27,28 @@ export interface DraftStash {
 
 const pending = new Set<string>();
 const stash = createShelf<DraftStash>();
+export const parkedDrafts = stash.entries;
 const waiters = new Map<string, Set<() => void>>();
 const workerId = () => getActiveDaemon().id;
 
-export function isEmptyDraft({ text, attachments, rest }: DraftStash): boolean {
-  return text === '' && attachments.length === 0 && isEmptyRest(rest);
+export function isEmptyDraft({ text, attachments, rest, setup, incomplete }: DraftStash): boolean {
+  return (
+    !incomplete && !setup?.task && !setup?.taskKey && !text.trim() && attachments.length === 0 && isEmptyRest(rest)
+  );
+}
+
+export function composerOnly(draft: DraftStash): DraftStash {
+  const { rest } = draft;
+  return rest ? { ...draft, rest: { ...rest, bound: { ...rest.bound, pending: undefined } } } : draft;
 }
 
 export function joinDrafts(first: DraftStash, second: DraftStash): DraftStash {
   return {
     ...joinProse(first, second),
+    boxId: first.boxId ?? second.boxId,
+    parked: second.parked ?? first.parked,
+    setup: first.setup ?? second.setup,
+    incomplete: first.incomplete || second.incomplete,
     attachments: [...first.attachments, ...second.attachments],
   };
 }
@@ -68,8 +85,17 @@ export function captureIfMarked(chatId: string, draft: DraftStash): void {
 }
 
 /** Call from the runtime hook's mount effect. One-shot: consumes the stash. */
-export function takeStash(chatId: string): DraftStash | undefined {
-  return stash.take(workerId(), chatId);
+export function takeStash(chatId: string, worker = workerId()): DraftStash | undefined {
+  return stash.take(worker, chatId);
+}
+
+/** The stashed message's text alone, for the quote it answered. Its files wait on for the composer. */
+export function takeStashedText(chatId: string): string {
+  const stashed = stash.take(workerId(), chatId);
+  if (!stashed) return '';
+  const rest = { ...stashed, text: '' };
+  if (!isEmptyDraft(rest)) stash.keep(workerId(), chatId, rest);
+  return stashed.text;
 }
 
 /** The active worker's chats with a stashed message. */
@@ -77,10 +103,13 @@ export function stashedChats(): string[] {
   return stash.ids(workerId());
 }
 
-export function hasStash(chatId: string): boolean {
+/** Without taking it. Undefined when nothing was written in it. */
+export function peekStash(chatId: string): DraftStash | undefined {
   const stashed = stash.peek(workerId(), chatId);
-  return stashed != null && !isEmptyDraft(stashed);
+  return stashed && !isEmptyDraft(stashed) ? stashed : undefined;
 }
+
+export const hasStash = (chatId: string): boolean => peekStash(chatId) !== undefined;
 
 /**
  * Pass a draft from the composer that stops showing a chat to the one that
@@ -94,7 +123,8 @@ export function handoffDraft(chatId: string, draft: DraftStash): void {
 
 function park(worker: string, chatId: string, draft: DraftStash): void {
   const earlier = stash.take(worker, chatId);
-  stash.keep(worker, chatId, earlier ? joinDrafts(earlier, draft) : draft);
+  const merged = earlier ? joinDrafts(earlier, draft) : draft;
+  stash.keep(worker, chatId, { ...merged, boxId: merged.boxId ?? crypto.randomUUID() });
 }
 
 /** Keeps a draft for the next time its chat is opened on this worker. Silent: the composers still mounted are on their way out. */
@@ -111,7 +141,7 @@ export interface ParkedAt {
 export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
   const parked = stash.take(from.workerId, from.chatId);
   if (!parked) return;
-  const draft = { ...parked, rest: proseOnly(parked.rest?.composition) };
+  const draft = { ...parked, parked: undefined, setup: undefined, rest: proseOnly(parked.rest?.composition) };
   if (!isEmptyDraft(draft)) park(to.workerId, to.chatId, draft);
 }
 

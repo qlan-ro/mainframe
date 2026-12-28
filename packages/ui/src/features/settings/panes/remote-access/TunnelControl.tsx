@@ -1,7 +1,7 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState, useEffect, useCallback } from 'react';
 import { getTunnelConfig } from '../../../../lib/api/remote-access';
 import type { TunnelConfig } from '../../../../lib/api/remote-access';
-import { LoadError, LoadingLine } from '../shared/LoadState';
 import { NamedTunnelSection } from './NamedTunnelSection';
 import { QuickTunnelSection } from './QuickTunnelSection';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
@@ -19,28 +19,27 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
     void tunnel.reload();
   }, [loadConfig, tunnel]);
 
-  if (tunnel.loading) return <LoadingLine label="Loading the tunnel…" />;
+  const again = { onRetry: retry, testId: 'remote-access-tunnel-retry' };
+  const loading = <StateRow state="loading" message="Loading the tunnel…" {...again} />;
+  if (tunnel.loading) return loading;
   // A configuration already on screen outlives a failed re-read of it.
   if (tunnel.loadFailed || (config === null && configFailed)) {
-    return <LoadError message="Could not load the tunnel." onRetry={retry} testId="remote-access-tunnel-retry" />;
+    return <StateRow state="failed" message="Couldn’t load the tunnel" reason="Mainframe didn’t answer" {...again} />;
   }
-  if (config === null) return <LoadingLine label="Loading the tunnel…" />;
+  if (config === null) return loading;
 
-  return (
-    <>
-      {/* With a token, the daemon already runs the named tunnel, and exposing a second control
-          for the same underlying tunnel would be confusing. */}
-      {!config.hasToken && <QuickTunnelSection tunnel={tunnel} />}
-      <NamedTunnelSection
-        tunnel={tunnel}
-        hasConfig={config.hasToken}
-        savedUrl={config.url}
-        onConfigSaved={(url) => setConfig({ hasToken: true, url })}
-        onConfigCleared={() => setConfig({ hasToken: false, url: null })}
-        onConfigReload={loadConfig}
-      />
-    </>
+  const own = (
+    <NamedTunnelSection
+      tunnel={tunnel}
+      hasConfig={config.hasToken}
+      savedUrl={config.url}
+      onConfigSaved={(url) => setConfig({ hasToken: true, url })}
+      onConfigCleared={() => setConfig({ hasToken: false, url: null })}
+      onConfigReload={loadConfig}
+    />
   );
+  // With a token the daemon already runs the named tunnel, so there is no second control for it.
+  return config.hasToken ? own : <QuickTunnelSection tunnel={tunnel}>{own}</QuickTunnelSection>;
 }
 
 function useTunnelConfig(port: number) {

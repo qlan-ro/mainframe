@@ -81,7 +81,7 @@ it('signs in through a terminal on the worker, then checks the account again', a
   fireEvent.click(action('codex'));
 
   const panel = await screen.findByTestId('worker-providers-sign-in');
-  expect(within(panel).getByTestId('xterm-term-signin')).toBeInTheDocument();
+  expect(await within(panel).findByTestId('xterm-term-signin')).toBeInTheDocument();
   expect(workers.signIn).toHaveBeenCalledWith(
     'alpha',
     'codex',

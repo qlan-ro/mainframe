@@ -27,35 +27,7 @@ interface Selection {
 
 const repairCopy = (label: string) => `Pair ${label} again, then open this conversation from Projects.`;
 
-function Thread({
-  worker: { origin, server },
-  project,
-  conversation,
-  onFailure,
-  onOpen,
-}: Selection & { onFailure: (failure: OpenFailure) => void; onOpen: () => void }) {
-  const [open, setOpen] = useState(false);
-  const { chatId, title, kind } = conversation;
-  const params = { workerId: server.id, origin, chatId, project };
-  const reopen = () => router.push({ pathname: '/conversation', params });
-  const task = useChatsStore((s) => s.chats.find((chat) => chat.id === chatId)?.delegation != null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const epoch = getActiveServerEpoch();
-    void resolveChat(server, origin, conversation, controller.signal).then(
-      (chat) => {
-        if (controller.signal.aborted || epoch !== getActiveServerEpoch()) return;
-        useChatsStore.getState().addChat(chat);
-        setOpen(true);
-        onOpen();
-      },
-      (error) => {
-        if (!controller.signal.aborted) onFailure(openFailure(error));
-      },
-    );
-    return () => controller.abort();
-  }, [server, origin, conversation, onFailure, onOpen]);
-
+function useConversationFocus(open: boolean, chatId: string) {
   useFocusEffect(
     useCallback(() => {
       if (!open) return;
@@ -67,12 +39,52 @@ function Thread({
       };
     }, [open, chatId]),
   );
+}
+
+function Thread({
+  worker: { origin, server },
+  project,
+  conversation,
+  connected,
+  onFailure,
+  onOpen,
+}: Selection & { connected: boolean; onFailure: (failure: OpenFailure) => void; onOpen: () => void }) {
+  const [open, setOpen] = useState(false);
+  const { chatId, title, kind } = conversation;
+  const params = { workerId: server.id, origin, chatId, project };
+  const reopen = () => router.push({ pathname: '/conversation', params });
+  const task = useChatsStore((s) => s.chats.find((chat) => chat.id === chatId)?.delegation != null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const epoch = getActiveServerEpoch();
+    void resolveChat(server, origin, conversation, controller.signal).then(
+      (chat) => {
+        if (controller.signal.aborted || epoch !== getActiveServerEpoch()) return;
+        const store = useChatsStore.getState();
+        const listed = store.chats.find((row) => row.id === chat.id);
+        if (!listed) store.addChat(chat);
+        else if (listed.updatedAt < chat.updatedAt) store.applyChatSnapshot(chat);
+        setOpen(true);
+        onOpen();
+      },
+      (error) => {
+        if (!controller.signal.aborted) onFailure(openFailure(error));
+      },
+    );
+    return () => controller.abort();
+  }, [server, origin, conversation, onFailure, onOpen]);
+
+  useConversationFocus(open, chatId);
 
   if (!open) return <ConversationNotice message={`Opening ${title} on ${server.label}…`} />;
   const bot = kind === 'session' ? undefined : conversation;
+  const session =
+    !bot && !task && connected
+      ? { project, projectId: conversation.projectId, worker: server.label, chatId }
+      : undefined;
   const subtitle = [project, server.label, bot?.shared && 'Shared with the project'].filter(Boolean).join(' · ');
   return (
-    <OpenedConversation.Provider value={{ name: bot?.name, title: bot?.title, subtitle, reopen }}>
+    <OpenedConversation.Provider value={{ name: bot?.name, title: bot?.title, subtitle, reopen, session }}>
       <EmbeddedChat chatId={chatId} readOnly={task} />
     </OpenedConversation.Provider>
   );
@@ -171,7 +183,7 @@ function Opening(selection: Selection) {
   if (opened || connected)
     return (
       <>
-        <Thread {...selection} onFailure={setFailure} onOpen={onOpen} />
+        <Thread {...selection} connected={connected} onFailure={setFailure} onOpen={onOpen} />
         {unreachable && <OfflineCover message={offline} />}
       </>
     );

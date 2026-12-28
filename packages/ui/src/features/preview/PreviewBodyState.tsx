@@ -1,15 +1,16 @@
 import type { RefObject } from 'react';
-import { Play, Loader2 } from 'lucide-react';
+import { Play } from 'lucide-react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import { StateRow } from '@/features/shared/StateRow';
 
 interface PreviewBodyStateProps {
   status: LaunchProcessStatus | null;
   configName?: string;
   port?: number | null;
   device: 'desktop' | 'mobile';
-  inspectActive: boolean;
   anchorRef: RefObject<HTMLDivElement | null>;
   onStart: () => void;
+  onRestart: () => Promise<void>;
   /** Remote-daemon preview: status is 'running' but the tunnel URL hasn't arrived yet. */
   tunnelPending?: boolean;
   /** Remote-daemon preview: the Cloudflare tunnel errored out or timed out. Wins over `running`. */
@@ -22,9 +23,9 @@ export function PreviewBodyState({
   configName,
   port,
   device,
-  inspectActive,
   anchorRef,
   onStart,
+  onRestart,
   tunnelPending,
   tunnelFailed,
   tunnelError,
@@ -37,13 +38,17 @@ export function PreviewBodyState({
   if (tunnelFailed) {
     return (
       <div data-testid="preview-body-tunnel-failed" className="absolute inset-0 grid place-items-center bg-card">
-        <div className="flex max-w-[80%] flex-col items-center gap-2.5 text-center">
-          <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-fail" />
-            <span className="text-sm text-muted-foreground">Preview tunnel unavailable</span>
-          </div>
-          {tunnelError && <span className="line-clamp-2 font-mono text-xs text-muted-foreground">{tunnelError}</span>}
-          <span className="text-xs text-muted-foreground">Process logs are in the console below</span>
+        <div className="w-[min(420px,90%)]">
+          <StateRow
+            state="failed"
+            message="Couldn’t open the tunnel to this page"
+            reason={tunnelError ?? 'It took too long'}
+            onRetry={onRestart}
+            testId="preview-tunnel-retry"
+          />
+          <p className="pl-5 text-meta text-muted-foreground">
+            Retry restarts the server. Its output is in the console below.
+          </p>
         </div>
       </div>
     );
@@ -52,10 +57,7 @@ export function PreviewBodyState({
   if (tunnelPending) {
     return (
       <div data-testid="preview-tunnel-pending" className="absolute inset-0 grid place-items-center bg-card">
-        <div className="flex items-center gap-2">
-          <Loader2 className="size-3 animate-spin text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Starting tunnel…</span>
-        </div>
+        <StateRow state="loading" message="Starting tunnel…" onRetry={null} />
       </div>
     );
   }
@@ -69,8 +71,8 @@ export function PreviewBodyState({
           onClick={onStart}
           className="group flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border-none bg-transparent px-6 py-5 transition-colors hover:bg-muted"
         >
-          <div className="flex size-10 items-center justify-center rounded-full border border-border transition-colors group-hover:border-success">
-            <Play className="size-4 fill-current text-success" />
+          <div className="flex size-10 items-center justify-center rounded-full border border-border transition-colors group-hover:border-primary">
+            <Play className="size-4 fill-current text-primary" />
           </div>
           <span className="text-xs font-medium tracking-tight text-muted-foreground">Run {configName || 'server'}</span>
           <span className="font-mono text-xs text-muted-foreground">launches localhost:{port ?? '…'}</span>
@@ -82,38 +84,22 @@ export function PreviewBodyState({
   if (status === 'starting') {
     return (
       <div data-testid="preview-body-starting" className="absolute inset-0 grid place-items-center bg-card">
-        <div className="flex items-center gap-2">
-          <Loader2 className="size-3 animate-spin text-muted-foreground" />
-          <span className="text-xs text-muted-foreground">Waiting for localhost:{port ?? '…'}…</span>
-        </div>
+        <StateRow state="loading" message={`Waiting for localhost:${port ?? '…'}…`} onRetry={null} />
       </div>
     );
   }
 
   if (status === 'running') {
-    const inspectFrame = inspectActive ? 'outline outline-[2px] outline-primary -outline-offset-2' : '';
-    const inspectBadge = inspectActive ? (
-      <div
-        data-testid="preview-inspect-active-indicator"
-        className="absolute top-2 left-2 z-10 rounded-sm bg-accent-fill px-1.5 py-0.5 font-mono text-xs font-semibold text-primary-foreground"
-      >
-        Click an element
-      </div>
-    ) : null;
     return (
       <div data-testid="preview-body-running" className="absolute inset-0">
         {device === 'desktop' ? (
-          <div className={`absolute inset-0 overflow-hidden rounded-md border border-border ${inspectFrame}`}>
+          <div className="absolute inset-0 overflow-hidden rounded-md border border-border">
             <div ref={anchorRef} className="absolute inset-0" />
-            {inspectBadge}
           </div>
         ) : (
-          <div className="flex h-full items-center justify-center">
-            <div
-              className={`relative h-[420px] w-[230px] overflow-hidden rounded-[22px] border border-border shadow-md ${inspectFrame}`}
-            >
+          <div className="flex h-full items-center justify-center bg-muted">
+            <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
               <div ref={anchorRef} className="size-full" />
-              {inspectBadge}
             </div>
           </div>
         )}
@@ -124,9 +110,14 @@ export function PreviewBodyState({
   // status === 'failed'
   return (
     <div data-testid="preview-body-failed" className="absolute inset-0 grid place-items-center bg-card">
-      <div className="flex items-center">
-        <span className="mr-2 size-2 rounded-full bg-fail" />
-        <span className="text-sm text-muted-foreground">Failed to start</span>
+      <div className="w-[min(420px,90%)]">
+        <StateRow
+          state="failed"
+          message={`${configName || 'The server'} stopped with an error`}
+          reason="Its output is in the console below"
+          onRetry={onStart}
+          testId="preview-retry"
+        />
       </div>
     </div>
   );

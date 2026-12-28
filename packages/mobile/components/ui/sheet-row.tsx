@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, Switch } from 'react-native';
 import { Text } from './text';
 import { Check } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
@@ -51,7 +51,15 @@ export function SheetRow(props: SheetRowProps) {
               </Text>
             ) : null}
           </View>
-          {selected ? <Check size={20} color={t.accent} /> : (right ?? null)}
+          {checked !== undefined ? (
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Switch accessible={false} value={checked} trackColor={{ true: t.accent, false: t.chipBg }} />
+            </View>
+          ) : selected ? (
+            <Check size={20} color={t.accent} />
+          ) : (
+            (right ?? null)
+          )}
         </Pressable>
         {action}
       </View>

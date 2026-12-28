@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Hint } from '@/components/ui/hint';
+import { useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
@@ -8,8 +10,8 @@ import { answerKey } from '../chat/gates/answers';
 import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates/build-control-response';
 import type { ReplyFn } from '../chat/gates/gate-types';
 import { grantLines, readSuggestions } from '../chat/gates/permission-grants';
-import { visibleLine } from '../chat/gates/visible-text';
-import { gateKind, gateKinds, requestSummary, simpleQuestion, type RequestKind } from './request-model';
+import { visibleLine, visibleName, visibleText } from '../chat/gates/visible-text';
+import { gateKind, gateKinds, gateWords, requestSummary, simpleQuestion, type RequestKind } from './request-model';
 
 interface Action {
   id: string;
@@ -44,16 +46,19 @@ interface GateBody extends Pick<RequestToast, 'description' | 'storedOrder' | 'a
   hidden: boolean;
 }
 
+const PATHS = ['cwd', 'file_path', 'path'];
+
 function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
   const { input, suggestions } = entry.request;
   const args = Object.entries(input);
   const target = args
     .map(([key, value]) => {
-      const shown = typeof value === 'string' ? visibleLine(value) : '';
+      const spellOut = PATHS.includes(key) ? visibleName : visibleText;
+      const shown = typeof value === 'string' ? spellOut(value) : '';
       return args.length > 1 ? `${key}: ${shown}` : shown;
     })
     .join(' · ');
-  const name = visibleLine(entry.request.toolName);
+  const name = visibleName(entry.request.toolName);
   const canShowTarget =
     !entry.synthesizedRequest &&
     args.length > 0 &&
@@ -67,7 +72,7 @@ function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
     ) &&
     target.length <= 190;
   const { updates, omitted } = readSuggestions(suggestions);
-  const grants = grantLines(updates).map(({ verb, subject, where }) => visibleLine(`${verb} ${subject} ${where}`));
+  const grants = grantLines(updates).map(({ verb, subject, where }) => `${verb} ${subject} ${where}`);
   const grantText = grants.join(', ');
   const canShowGrants = omitted.length === 0 && grantText.length <= 130;
   const actions = entry.options.flatMap((option) => {
@@ -129,53 +134,87 @@ export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId:
 }
 
 /** A request's text and buttons, drawn in the description slot of its sonner toast. */
-export function RequestToastBody({ request, heading = false }: { request: RequestToast; heading?: boolean }) {
+export function RequestToastBody({ request, queued = false }: { request: RequestToast; queued?: boolean }) {
   return (
     <div data-request-key={request.key} className="flex flex-col gap-1.5">
-      {heading && <p className="font-medium text-popover-foreground wrap-anywhere">{request.title}</p>}
       <p
         className={cn('wrap-anywhere', request.storedOrder && 'stored-order font-mono text-xs whitespace-pre-wrap')}
         dir={request.storedOrder ? 'ltr' : 'auto'}
       >
         {request.description}
       </p>
-      <RequestToastActions request={request} />
+      <RequestToastActions request={request} queued={queued} />
     </div>
   );
 }
 
-/** Several requests from one session in one toast, folded behind a summary. */
-export function RequestGroupBody({
-  requests,
-  claimFocus,
-}: {
+interface QueueProps {
+  current: RequestToast;
+  expanded: boolean;
+  toggle: () => void;
   requests: readonly RequestToast[];
-  claimFocus: () => boolean;
-}) {
-  const summary = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (claimFocus()) summary.current?.focus();
-  }, [claimFocus]);
+  select: (key: string) => void;
+}
+
+export function RequestGroupBody({ requests, select, current, expanded, toggle }: QueueProps) {
+  const open = current.actions.find((item) => item.id === 'open-session');
+  if (!requests.length) return null;
   return (
-    <details className="group/requests">
-      <summary
-        ref={summary}
-        data-testid="request-toast-session-group"
-        className="flex cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:focus-line [&::-webkit-details-marker]:hidden"
-      >
-        {requestSummary(requests.map((request) => request.asks))}
-        <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open/requests:rotate-90" />
-      </summary>
-      <div className="mt-2 flex flex-col gap-3">
-        {requests.map((request) => (
-          <RequestToastBody key={request.key} request={request} heading />
-        ))}
+    <div className="mt-2 border-t border-current/20 pt-1.5">
+      <div className="flex items-center justify-between" data-request-actions="">
+        <Hint label={requestSummary(requests.map((item) => item.asks))}>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            data-testid="request-toast-waiting"
+            className="flex items-center gap-1 py-1 focus-visible:focus-line"
+            onClick={toggle}
+          >
+            {requests.length} more waiting
+            <ChevronDown aria-hidden className={cn('size-3', !expanded && '-rotate-90')} />
+          </button>
+        </Hint>
+        {open && (
+          <button
+            type="button"
+            data-testid="request-toast-open-session"
+            data-button=""
+            data-cancel={open.main ? undefined : ''}
+            onClick={open.run}
+          >
+            {open.label}
+          </button>
+        )}
       </div>
-    </details>
+      {expanded && <WaitingList requests={requests} select={select} />}
+    </div>
   );
 }
 
-function RequestToastActions({ request }: { request: RequestToast }) {
+export function RequestTitle({ request, later }: { request: RequestToast; later: () => void }) {
+  return (
+    <div className="flex items-center gap-1">
+      <span className="min-w-0 flex-1">
+        <FadeLabel>
+          {request.title} · {request.session}
+        </FadeLabel>
+      </span>
+      <Hint label="Later">
+        <button
+          type="button"
+          data-testid="request-toast-later"
+          aria-label="Later"
+          className="shrink-0 rounded-full p-1 opacity-0 hover:bg-sidebar-accent focus-visible:focus-line [[data-sonner-toast]:hover_&]:opacity-100 [[data-sonner-toast]:focus-within_&]:opacity-100"
+          onClick={later}
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      </Hint>
+    </div>
+  );
+}
+
+function RequestToastActions({ request, queued }: { request: RequestToast; queued: boolean }) {
   const [answering, setAnswering] = useState(false);
 
   async function invoke(action: Action) {
@@ -188,7 +227,7 @@ function RequestToastActions({ request }: { request: RequestToast }) {
       await action.run();
     } catch (error) {
       if (request.kind === 'gate') {
-        mfToast.error('Could not send your answer', {
+        mfToast.error('Couldn’t send your answer', {
           description: error instanceof Error ? error.message : String(error),
         });
       }
@@ -199,18 +238,43 @@ function RequestToastActions({ request }: { request: RequestToast }) {
 
   return (
     <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
-      {request.actions.map((action) => (
+      {request.actions
+        .filter((action) => !queued || action.id !== 'open-session')
+        .map((action) => (
+          <button
+            key={action.id}
+            type="button"
+            data-button=""
+            data-cancel={action.main ? undefined : ''}
+            className="max-w-full disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={action.disabled || (answering && action.id !== 'open-session')}
+            onClick={() => void invoke(action)}
+            data-testid={`request-toast-${action.id}`}
+          >
+            {action.label}
+          </button>
+        ))}
+    </div>
+  );
+}
+
+function WaitingList({ requests, select }: Pick<QueueProps, 'requests' | 'select'>) {
+  return (
+    <div className="max-h-[32vh] overflow-auto">
+      {requests.map((item) => (
         <button
-          key={action.id}
+          key={item.key}
           type="button"
-          data-button=""
-          data-cancel={action.main ? undefined : ''}
-          className="max-w-full disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={action.disabled || (answering && action.id !== 'open-session')}
-          onClick={() => void invoke(action)}
-          data-testid={`request-toast-${action.id}`}
+          data-testid={`request-toast-pick-${item.key}`}
+          className="flex w-full items-center gap-2 rounded-md p-1 text-start hover:bg-sidebar-accent focus-visible:focus-line-inset"
+          onClick={() => select(item.key)}
         >
-          {action.label}
+          <span className="min-w-0 flex-1">
+            <FadeLabel>{item.session}</FadeLabel>
+          </span>
+          <span className="text-meta text-muted-foreground">
+            {item.asks === 'worktree' ? item.title : gateWords[item.asks]}
+          </span>
         </button>
       ))}
     </div>

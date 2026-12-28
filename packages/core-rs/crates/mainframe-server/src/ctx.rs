@@ -139,6 +139,7 @@ pub struct ServicesCtx {
     pub credentials: Option<Arc<crate::credentials::CredentialService>>,
     pub quota: Arc<dyn QuotaService>,
     pub cli_updates: Arc<crate::cli_update::CliUpdateManager>,
+    pub provider_setup: Arc<crate::provider_setup::ProviderSetup>,
     pub voice: Arc<crate::voice::VoiceService>,
 }
 

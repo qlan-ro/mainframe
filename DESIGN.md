@@ -76,7 +76,7 @@ colors:
 typography:
   headline:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
-    fontSize: "15px"
+    fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.45
   title:
@@ -106,7 +106,7 @@ typography:
     lineHeight: "20px"
   small:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
-    fontSize: "12.5px"
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.45
   label:
@@ -121,7 +121,7 @@ typography:
     lineHeight: 1.4
   caption:
     fontFamily: "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", system-ui, sans-serif"
-    fontSize: "11.5px"
+    fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.3
   mono:
@@ -394,7 +394,7 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Burnt Amber** (`warn`, `warn-bg`, `warn-bd`, `warn-dot`): needs you, and risky permissions. It covers the needs-you ring and label, the Auto and Unattended permission chip, the ⚡ Unattended marker, the context button at 80–94 %, warning gate tiles, and the "Run unattended" confirm button. `warn-dot` is the brighter amber for small marks and the warning gate's outline.
 
 ### Tertiary
-- **Muted Rose** (`fail`): failed work, at regular weight. It covers the "N failed" counts on work rows and under Earlier, failed tool and activity rows and their ✕ glyphs, a failed queued message ("Not sent: the session stopped."), and the Error label in results. It is quieter than red on purpose: a failure is information to read later, not an alarm.
+- **Muted Rose** (`fail`): failed work, at regular weight. It covers the "N failed" counts on work rows and under Earlier, failed tool and activity rows and their ✕ glyphs, a failed queued message ("Not sent: the session is not running.") and the line above messages a Stop returned, and the Error label in results. It is quieter than red on purpose: a failure is information to read later, not an alarm.
 - **Signal Red** (`crit`, `crit-bg`, `crit-bd`): criticality only: the context button at 95 % or more and the panel's running Stop square.
 - **Diff Red** (`red`) and **Diff Green** (`ok`): deletions and additions in change counts and diffs, Reject and danger actions (`red`), and completion ticks (`ok`).
 
@@ -444,27 +444,27 @@ The shell uses the palette above for ground, sheet, card, chip, hairlines, hover
 
 ## Typography
 
-**Desktop chrome:** use the 11.5–15 px scale below. Small code blocks use 11 px mono. Touch input sizing follows the embedded and native controls.
+Below page names use 12 px for details and code, 13 px for controls and rows, and 14 px for titles and conversation. Chat text changes the conversation and message box together (14, 16 or 18 px). Use ⌘+ and ⌘− to change it and ⌘0 to reset.
 **Body Font:** the system UI stack, `-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif`.
 **Label/Mono Font:** `ui-monospace, "SF Mono", Menlo, monospace`.
 
 **Character:** SF Pro at small sizes, set in three weights, with hierarchy from weight and tone rather than size jumps. It reads as the Mac itself, which is the point.
 
 ### Hierarchy
-- **Headline** (600, 15 px, 1.45): the sidebar header ("Chats") and workspace preview headings. One per region at most.
+- **Headline** (600, 14 px, 1.45): the sidebar header ("Chats") and workspace preview headings. One per region at most.
 - **Title** (600, 14 px, 20 px): the session title in the header, gate titles (the question itself, "Ready to implement"), dialog and sheet titles.
 - **Transcript** (400, 14 px, 22 px): agent prose and user bubbles, in a reading column of 740 px by default (about 85–90 characters).
 - **Input** (400, 14 px, 21 px): the composer field, growing line by line.
 - **Body** (400, 13 px, 1.45): the default UI size, used for sidebar rows, panel rows, menus, tool rows, toolbar controls and dialog copy.
-- **Control** (500, 13 px, 20 px): labels that are the thing you act on, such as the permissions label, menu item names and gate buttons (13.5 px in gates).
-- **Small** (400, 12.5 px): session and workspace tabs, the activity strip, the bottom strip, attachment names and the file tree.
+- **Control** (500, 13 px, 20 px): labels that are the thing you act on, such as the permissions label, menu item names and gate buttons.
+- **Small** (400, 13 px): session and workspace tabs, the activity strip, the bottom strip, attachment names and the file tree.
 - **Label** (500, 12 px, `meta`): group headers (Today, Yesterday), panel section labels, gate eyebrows and shortcut-sheet groups, all in sentence case and never uppercase.
 - **Meta** (400, 12 px, `meta`): times, counts, values, tooltips, menu descriptions and table headers.
-- **Caption** (600, 11.5 px): menu group labels and the queued-row index.
-- **Mono** (400, 12 px, 19 px; Code Block's small size sets 11 px on a 17.9 px line): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches, paths and keycaps. Inline code sits at 0.92 em with a 5 px tint.
+- **Caption** (600, 12 px): menu group labels and the queued-row index.
+- **Mono** (400, 12 px, 19 px): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches and paths. Inline code sits at 0.92 em with a 5 px tint.
 
 ### Named Rules
-**System fonts.** Use the system UI and monospace stacks. In desktop chrome, use weights 400, 500 and 600 and sizes up to 15 px.
+**System fonts.** Use the system UI and monospace stacks. In desktop chrome, use weights 400, 500 and 600 and sizes up to 14 px.
 
 **The Mono Means Machine Rule.** Monospace marks strings the machine owns: code, commands, branches, paths, file names and rule patterns. UI labels such as "Worktree" stay in the UI face. The bottom strip sets the branch and its recorded `from <base>` suffix in one monospaced label.
 
@@ -474,9 +474,10 @@ The shell uses the palette above for ground, sheet, card, chip, hairlines, hover
 
 The window is a set of fixed columns that line up from the title bar to the composer.
 
-- Each pane has a 48 px drag header. Session tabs lead the chat header. The Info button ends the session tab row. A 6% foreground hairline divides each header from its pane and separates the two panes.
-- The full-height left column contains a 48 px header above the 55 px rail and resizable session list. Its header reserves 80 px for native traffic lights, followed by Chat, Workspace and right-aligned Search. Provider usage lives in a disclosure at the bottom. Collapsing the list hides the title controls and Usage. Show sidebar leads the first pane after the lights.
-- **Main pane**: a 48 px header with session tabs, New session and Session details. Side chat and the parent-session link sit below it. The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
+- Each pane has a 48 px drag header. A 6% foreground hairline divides each header from its pane and separates the two panes.
+- The sidebar header reserves 80 px for native traffic lights. Keep the sidebar toggle beside them, followed by More, updates, Search and appearance. When collapsed, move those controls to the first pane. Provider usage lives at the foot of the sidebar. In a narrow window the sidebar gives up width, down to 264 px, so the area beside it keeps 320 px.
+- The session title opens its menu. Put Workspace at the right of the chat header, before Overview and Chat on Home and project pages. Once the workspace opens, put both pane toggles above it. Highlight only the panes on screen.
+- The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
 - **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, never under 320 px, and the chat column keeps at least 320 px. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers, and the docked file tree is 224 px.
 - **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 400 px the merged chip takes the model's place on the left. Between 320 and 400 px the model name in the chip truncates before anything wraps. Below 320 px the chip shows only the permission status, and the context ring and the one Send or Stop button wrap onto a second toolbar row only when they no longer fit.
@@ -521,15 +522,17 @@ Icons are a 16 px outline set (12 px small, 20 px in the rail) with a 1.5 px str
 Native and restrained throughout. Controls are quiet text until hovered, fills come from the neutral interaction scale, and colour appears only when a state earns it.
 
 ### Buttons
-- **Shape:** gently rounded (8 px). Toolbar and strip buttons are 28 px tall, gate and dialog buttons 32 px, and icon buttons are 24 px squares (6 px radius).
+- **Shape:** gently rounded (8 px). Use 32 px by default and 24 px in tight rows. Use the same heights for square icon buttons.
 - **Toolbar / ghost:** no fill at rest, `ink2` text, a `meta` chevron. Hover fills `hover`, and open menus hold `press`.
 - **Primary:** Deep Blue Fill with white 500-weight text. Hover brightens it by 8 %. Used for "Allow once", "Approve & run" and confirm primaries.
 - **Outline:** card fill with a `hair2` outline and `ink` text, hover `hover`. Used for "Always allow `rule`" and "Cancel".
 - **Danger:** `red` text on an 11 % red tint (19 % on hover). Used for "Reject".
-- **Warn:** `warn` text on `warn-bg` with a `warn-bd` outline. Used only for "Run unattended".
+- **Row actions** use plain buttons. Show them on row hover and keyboard focus, while one is open, working or failed, and always on touchscreens.
 - **Cancel:** always the outline button.
 - **Segmented control** (`components/ui/segmented.tsx`): one choice of a few. The chosen option is a white pill with `ink` text and a small shadow on a grey track, and the others are `meta`. Options are as wide as their labels. 28 px in forms and settings, 24 px in viewer headers and cards. Never blue text.
-- **Disabled:** 50 % opacity and no hover. In the toolbar, `aria-disabled` keeps the label at full contrast with a tooltip explaining why.
+- **Disabled buttons** stay readable on grey. Keep temporarily unavailable actions focusable and explain why on hover, focus or press. A working button keeps its colour and label with a spinner. Show Saved briefly or Try again beside the reason.
+- **Fields** show the error in place of help with a warning icon. For a one-line address the reason can sit inside the field.
+- **Choices** use a switch for yes or no and a segmented control for two to four short options. Underline the open page tab. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries, where Enter keeps the current choice until something is typed. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
 
 ### Send, Stop and Queue (signature)
 The bottom-right slot of the composer always holds the action that matters now. Each is a 28 px circle:
@@ -538,31 +541,31 @@ The bottom-right slot of the composer always holds the action that matters now. 
 - **Stop** is an `ink` fill with a `card`-coloured square, shown while the turn or any sub-agent runs and the draft is empty. Anything in the draft (text, a quote, an attachment, a capture) puts Send or the Ready arrow in its place. Hover changes only colour, never size or position.
 - **Stopping** is a spinner in `meta`.
 
-While the agent runs with an empty field, the placeholder names both delivery keys in the order Settings › Chat sets: “Enter to queue · ⌥ Enter to steer” or “Enter to steer · ⌥ Enter to queue” (Alt+Enter on Windows and Linux). An agent that cannot steer shows “Enter to queue” alone. Once the draft holds anything, the Ready arrow takes Stop's place and does what Enter does; it stays idle until the draft can be sent, such as while an upload runs. It looks the same for either default, with no label, badge or menu. Its accessible name says what it does and its description names the other key. Steer adds to a running turn without interrupting it. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘."). ⌘. stops with a draft too, and while a queued message is edited.
+While the agent runs with an empty field, the placeholder names both delivery keys in the order Settings › Chat sets: “Enter sends when the agent finishes · ⌥ Enter sends now” or the reverse (Alt+Enter on Windows and Linux). An agent that cannot take a message mid-turn shows the first alone. Once the draft holds anything, the Ready arrow takes Stop's place and does what Enter does; it stays idle until the draft can be sent, such as while an upload runs. It looks the same for either default, with no label, badge or menu. Its accessible name says what it does and its description names the other key. Steer adds to a running turn without interrupting it. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘."). ⌘. stops with a draft too. The pencil on a queued message puts it back in the field below the draft, and Stop does the same with all of them, under one line that says how many were not sent. Only a message that failed or may have arrived stays as a red row with Send now, Edit and Remove.
 
 ### Context ring
-A 16 px progress ring in a 28 px quiet button, immediately before the model name. A faint track fills clockwise from the top. Its accessible name is “Context N% used”. An unsent draft shows an empty track. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The ring and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
+A 16 px progress ring in a 28 px quiet button, immediately before the model name. A faint track fills clockwise from the top. Its accessible name is “Context N% used”. An unsent draft shows an empty track. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The ring and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. From 80% the number stands beside the ring, except below 400 px, where only the accessible name keeps it. A click opens the same card with “Compact conversation” at any level, when the agent can compact. The line under it names the automatic threshold only when the agent reports one.
 
 ### Composer card
 - **Corner Style:** 16 px.
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
 - **Composer layout.** Queued rows (32 px), attachment chips (40 px) and the message field sit above the toolbar. Leave two lines (52 px) for an empty field at widths of 400 px and up. Place `+` and the permissions label on the left. On the right, place the context ring, the model in `ink` with its effort in `meta`, then one button that is Send, Stop or Stopping (The One Slot Rule). Omit the provider dot and chevrons. Below 400 px, combine the model and permissions on the left.
-- **Model picker:** a 412 px popover (10 px radius, `picker` palette, picker shadow) that opens above the model control, or the combined chip below 400 px. Search (41 px, a hairline under it that turns Focus Blue while typing), the strip (31 px glyph tiles; the shown one on `picker-tile`; Favourites first, `+` last), 32 px rows at 13.5 px 500 with a 16 px glyph and the check beside the name, a hairline, then the model in use (its glyph and name at 13.5 px 500 in `picker-sub`) over a 25 px effort slider whose names sit under it at 12 px with the shown level in 600. The slider fills lavender up to its thumb; an inherited level shows a dashed thumb and no fill. A 41 px footer holds the model's options (Fast fills yellow when on) and the permissions chip on the right with a lavender shield. Below 340 px the options keep only their icon, and below 310 px the slider names only the shown level and the ends that cannot touch it. The combined chip adds the permission slider above the footer and drops the chip.
+- **Model picker:** a 412 px popover (10 px radius, `picker` palette, picker shadow) that opens above the model control, or the combined chip below 400 px. Search (41 px, a hairline under it that turns Focus Blue while typing), the strip (31 px glyph tiles; the shown one on `picker-tile`; Favourites first, `+` last), 32 px rows at 13.5 px 500 with a 16 px glyph and the check beside the name, a hairline, then the model in use (its glyph and name at 13.5 px 500 in `picker-sub`) over a 25 px effort slider whose names sit under it at 12 px with the shown level in 600. The slider fills lavender up to its thumb; an inherited level shows a dashed thumb and no fill. A 41 px footer holds the model's options, each a switch with its full name (Fast mode, Adaptive thinking). Below 310 px the slider names only the shown level and the ends that cannot touch it. The combined chip adds the permission slider above the footer.
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips
 - **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
-- **Sidebar Usage:** a footer disclosure with an inline header refresh icon and one row per provider: monochrome provider icon, name, inline progress bar, tabular percentage, and a muted subtitle row with window label (plus `· Stale` when outdated) on the left and `Resets in …` right-aligned. Selecting a provider reveals its individual limits. Google shows separate five-hour and weekly limits for Gemini and for Claude and GPT when Antigravity reports usage. When collapsed, the footer rolls through each provider's main limit at five-second intervals, or focuses only on limits at 75% and above (tightest first) when any are close to exhaustion. Hover pauses the rotation. Reduced motion switches rows without sliding.
-- **Badges:** gate counters ("1 of 3") are 11.5 px mono in a 6 px outlined box.
+- **Sidebar Usage** shows all providers at once. Keep their icons and percentages still. Expand a provider to see limits, pace and reset times. Mark stale limits and offer refresh. The model picker shows the limits for the selected provider.
+- **Badges:** gate counters ("1 of 3") are 12 px mono in a 6 px outlined box.
 
 ### Cards / Containers
 - **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Content aligns to a 50 px text column, and the answers are the Item's actions. Pinned above the composer, one gate at a time.
 - **Session panel:** 14 px radius, `sheet` fill (in dark, card at 55 % over the sheet), a real 1 px `hair` border, and a sticky 44 px header ("Session" plus a "Sections" button). Sections are separated by inset hairlines.
-- **Dialog close:** the X is centred on the title line. In a dialog with a ruled header, that is the middle of the header.
-- **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or X. Deleting asks first and names the item.
-- **Confirm dialog:** a 300 px card with 12 px radius and the float shadow, title at 14 px 600, body in `ink2`, buttons right-aligned. It ignores the second click of a double click, which can land on its buttons.
-- **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
+- **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
+- **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or the close button when present. Deleting asks first and names the item.
+- **Confirmations** name the action, put the item on its own line and explain what will be lost. Repeat the action on the button. Ask beside the marked row when space permits, also when it is in an open menu, and centre other questions. Keep the question open during work. Show the reason and Try again on failure.
+- **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in the interface font on `q`.
 
 ### Questionnaire
 
@@ -584,17 +587,17 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 - **Caret:** System Blue. Placeholders use `meta` at full opacity.
 
 ### Navigation
-- **Session tabs:** 32 px, 9 px radius, 12.5 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
-- **Workspace tabs:** the same shape with a 12 px type glyph instead of the dot. Unselected tabs truncate down to 84 px, and their close button overlays the title's end on hover.
-- **Sidebar rows:** 28 px, 8 px radius. A 16 px project letter tile leads (neutral, ink at 8 %; "–" for no project). The title fades when it overflows, and turns semibold while a response is unread. The right slot shows one value: the time, or a status in its place, which is a Live Blue spinner (no count) or "needs you" in amber 500 weight. "Needs you" outranks running. Selected rows take `sel` and `ink`. Hover uses the 3.5% fill and adds Pin, Tags and Archive before the right slot. A row under 216 px drops Tags and lets the actions take the right slot, so the title keeps its room. Everything else about the session is in its hover card, whose links are underlined body ink, 24 px tall; Tab from the row reaches them.
-- **Sidebar group headers:** 24 px, 12 px 500 `meta`, bottom-aligned, with 14 px above (4 px for the first). Each sticks below the first, which stays parked and carries Filter, Sort and More as 24 px buttons that appear on hover or keyboard focus, or while their menu is open. An active filter keeps Filter visible, in blue; its tooltip and name say what is filtered.
+- **Workspace tabs** show filenames without icons. Add parent folders to distinguish duplicate names and a trailing dot for unsaved edits. Keep the active tab visible. The More menu lists overflow tabs and flags failures or requests for input.
+- **Session tabs:** 32 px, 9 px radius, 13 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
+- **Sidebar rows** use a 28 px height and 8 px radius. Fade long titles. Keep the state visible on hover, with a blue spinner during work, an amber icon when waiting (shield for Permission, question mark for Question, check for Plan) and a muted rose cross after a failure until read. Sidebar rows show no state words. The hover card says them. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
+- **Sidebar group headers** use 12 px medium labels. The Projects heading names active filters and lets you clear them. View groups sessions by project, status or day. Project tools appear on hover or keyboard focus.
 - **Rail:** 38 px buttons with 10 px radius and 20 px icons. Pressed takes `chip`.
 
 ### Menus
-A `card` surface with 10 px radius, the float shadow and 4 px padding. Items have 7 × 10 px padding with 6 px radius, a 16 px leading icon in `meta`, a 13 px 500 label, an optional 12 px `meta` description, and a trailing check, keycap or action word. Hover and keyboard focus fill `hover`. Group labels are 11.5 px 600 `meta`, and separators are 1 px `hair` inset 6 px. Menus open with a 4 px rise over 0.14 s.
+A `card` surface with 10 px radius, the float shadow and 4 px padding. Items have 7 × 10 px padding with 6 px radius, a 16 px leading icon in `meta`, a 13 px 500 label, an optional 12 px `meta` description, and a trailing check, keycap or action word. Hover and keyboard focus fill `hover`. Group labels are 12 px 600 `meta`, and separators are 1 px `hair` inset 6 px. Menus open with a 4 px rise over 0.14 s.
 
 ### Activity strip rows
-28 px rows inside the top drawer, 12.5 px. Needs-you rows come first, with an amber icon and value and an "Open" action in Blue Ink. Running rows follow, with a Live Blue spinner, tabular elapsed time and an immediate "Stop" (a toast confirms it afterwards). A chevron on the first row collapses the strip to one row plus "+N". A Mac app under Computer Use has a row above all of these that never collapses, with "see only" or "see and control" in place of a time.
+28 px rows inside the top drawer, 13 px. Needs-you rows come first, with an amber icon and value and an "Open" action in Blue Ink. Running rows follow, with a Live Blue spinner, tabular elapsed time and an immediate "Stop" (a toast confirms it afterwards). A chevron on the first row collapses the strip to one row plus "+N". A Mac app under Computer Use has a row above all of these that never collapses, with "see only" or "see and control" in place of a time.
 
 ### Transcript
 - **User bubbles:** right-aligned and neutral (`bubble`), 14 px radius, at most 85 % wide.
@@ -604,9 +607,10 @@ A `card` surface with 10 px radius, the float shadow and 4 px padding. Items hav
 - **Links:** one style, Blue Ink with an underline; a raw URL or a file path is in mono, with no glyph.
 - **Changed lines:** ink on the tint; colour only in the +/− column. The workspace terminal fills its pane with the workspace surface, uses secondary ink for text and cursor, and keeps 10 px vertical and 14 px horizontal padding. Open terminals follow theme changes in place.
 - **Dividers:** hairlines with a centred 12 px `meta` label ("Context compacted").
-- **Code blocks:** every code view is shadcn's Code Block (`components/ui/code-block.tsx`) in its small size, with the component's own spacing and no per-body padding: 8 px radius, the `code` tint under a hairline, mono 11 px on a 17.9 px line (`text-xs`, `leading-relaxed`). The header holds the title (a file's path with its icon, a fence's language, a snippet's range, or Terminal), the language beside a file's path, then the actions: wrap, Open in editor for a file, Open in the diff editor for an edit, and Copy. One block has no header: the editor's comment snippet, whose widget header already names the range beside the code it quotes. Lines are highlighted through the component's `useHighlightedCode` with the code tokens (`--mf-code-*`) as CSS variables, so a mode change needs no new pass and output that grows (a background command's, re-read while it runs) colours only its new lines. A foreground command shows its output when it finishes: neither provider's adapter forwards output while the command runs. A file's lines number from its own line (`startLine`); an edit numbers each line by its side and marks a hunk break with an unnumbered `⋯`, highlights each hunk's old and new side on its own from a fresh grammar state, with the `+`/`−` marker in the gutter, spoken Added and Removed labels, and its code highlighted on the tint, where `kw`, `str` and `fn` darken to keep 4.5:1. Long bodies use the docs' Show More: a cap of exactly the preview's visual rows (12 for a file, 16 for an edit, 7 for a review snippet) plus the top padding, whose last row fades. The cap counts rows, not source lines: an edit's `⋯` hunk break and each extra row of a wrapped line take one, so such a preview shows fewer source lines. A file or edit up to two lines past its preview (14 or 18 lines) shows whole with no control, since two lines cost less than the control; a review snippet has no allowance. The control is a footer button reading "Show all N lines" or "Show less"; expanded, the cap rises to a 384 px scroll. The terminal keeps its own ground (`terminal` variant), wraps by default and scrolls past 256 px, as the docs put output in a Trace. A step's Code Block sits in its Trace row's content; a fence in a reply, a review snippet and the workspace's markdown preview are standalone blocks outside any Trace.
-- **Touch transcript find** opens from the search button in the chat header. A native find bar takes the composer's place: the field, the match count ("2 of 5", "No results"), Previous and Next, and Done. The hidden composer keeps its draft, attachments and quote, and the activity trays above it hide with it. The WebView searches the daemon's whole history and highlights each match, and closing find leaves the transcript where it is. The header shows the button only when the daemon offers history search.
-- **Touch composer trays** stack above the composer card in raised 13 px cards with 44 px rows: open delegated tasks, held agent messages, then queued messages. The queue folds to one line ("3 queued · first line"); a paused head keeps Send now (work still running) or Resume on that line. Opened, each message shows in full with labelled Edit, Copy and Remove, in a scroll capped at four rows. The model chip stacks its effort under the model name, so a narrow toolbar shortens the model, never the effort word.
+- **Code blocks:** every code view is shadcn's Code Block (`components/ui/code-block.tsx`) in its small size, with the component's own spacing and no per-body padding: 8 px radius, the `code` tint under a hairline, mono 12 px on a 19.5 px line (`text-xs`, `leading-relaxed`). The header holds the title (a file's path with its icon, a fence's language, a snippet's range, or Terminal), the language beside a file's path, then the actions: wrap, Open in editor for a file, Open in the diff editor for an edit, and Copy. One block has no header: the editor's comment snippet, whose widget header already names the range beside the code it quotes. Lines are highlighted through the component's `useHighlightedCode` with the code tokens (`--mf-code-*`) as CSS variables, so a mode change needs no new pass and output that grows (a background command's, re-read while it runs) colours only its new lines. A foreground command shows its output when it finishes: neither provider's adapter forwards output while the command runs. A file's lines number from its own line (`startLine`); an edit numbers each line by its side and marks a hunk break with an unnumbered `⋯`, highlights each hunk's old and new side on its own from a fresh grammar state, with the `+`/`−` marker in the gutter, spoken Added and Removed labels, and its code highlighted on the tint, where `kw`, `str` and `fn` darken to keep 4.5:1. Long bodies use the docs' Show More: a cap of exactly the preview's visual rows (12 for a file, 16 for an edit, 7 for a review snippet) plus the top padding, whose last row fades. The cap counts rows, not source lines: an edit's `⋯` hunk break and each extra row of a wrapped line take one, so such a preview shows fewer source lines. A file or edit up to two lines past its preview (14 or 18 lines) shows whole with no control, since two lines cost less than the control; a review snippet has no allowance. The control is a footer button reading "Show all N lines" or "Show less"; expanded, the cap rises to a 384 px scroll. The terminal keeps its own ground (`terminal` variant), wraps by default and scrolls past 256 px, as the docs put output in a Trace. A step's Code Block sits in its Trace row's content; a fence in a reply, a review snippet and the workspace's markdown preview are standalone blocks outside any Trace.
+- **Touch transcript find** opens from Find in chat in the session menu. A native find bar takes the composer's place: the field, the match count ("2 of 5", "No results"), Previous and Next, and Done. The hidden composer keeps its draft, attachments and quote, and the activity trays above it hide with it. The WebView searches the daemon's whole history and highlights each match, and closing find leaves the transcript where it is. The menu offers Find in chat only when the daemon offers history search.
+- **Phone activity** fits on one line above the message box. It leads with anything that needs attention. Send now or Resume stays visible for a paused queue. Tap for a single list of tasks, missing results and numbered queued messages. Open one message at a time for Edit, Copy and Remove. During an edit the box offers Cancel and Save.
+- **Phone sessions** show waiting sessions and unseen failures first. Short requests open in a sheet that advances as each answer arrives. Plans and long requests open in the session. A request leaves the message box visible while the person types and keeps voice controls available during a call.
 - **Transcript edge fades** are eased ramps from the transcript ground, 1rem on the desktop and one line (2rem) on touch. The content pads by the same amount, so at rest the fades cover no row.
 - **Touch transcript code blocks** start wrapped. The Wrap control switches to horizontal scrolling, with an edge fade where the browser supports scroll-driven animations. Code block actions have a 44 px minimum target.
 
@@ -622,7 +626,15 @@ Scroll fades (`scroll-fade-*`) keep percentages out of every `calc()` in their m
 Exception: the HTML file preview keeps the engine's own scrollbars. It is a sandboxed frame with an opaque origin, so no thumb can be drawn for it, and hiding its bars from the outside would mean rewriting the user's document.
 
 ### Tooltips and toasts
-Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge.
+Wait 500 ms once for tooltips and hover cards, then open adjacent ones immediately. Show keyboard hints on focus and reveal registered shortcuts while ⌘ is held. Fade clipped names and show the full name on focus or hover. Skip labels that only repeat visible text.
+
+Use Permission, Question or Plan in amber when work needs someone, as an icon in the sidebar and as a word elsewhere. Show a spinner while working and Failed in muted rose. Keep loading, failure and empty messages on one row. Give the reason and keep Retry in place as Retrying…. Offer Retry after ten seconds of loading. Skip empty copy when the next action is obvious. Keep render failures within the affected pane, say that everything else keeps working and put diagnostics behind Copy details.
+
+A settings switch responds to clicks on its description and the space around it. Selecting text or using a link leaves the switch alone.
+
+Search hidden workspace tabs by title or path when more than eight are in the menu. A rejected push stays in the sync row with the branch name and reason until retry or dismissal. When git answers after the branch menu was closed or another session was opened, a toast names the branch and the reason. Review expands any folded block that overlaps a comment, including blocks between its endpoints.
+
+Use a short error title and a plain reason beneath it. Keep raw output behind Details.
 
 Sonner toasts use the tooltip's inverted palette with a borderless pill for short info and success messages. Toasts with descriptions or controls use a taller 9 px rounded card with room for actions and an in-card close button where applicable. The single toaster stays centred 56 px from the top. Errors, permission asks and background requests persist. Other toasts default to 4.2 s. Raise every toast through `mfToast` (`lib/toast.ts`).
 

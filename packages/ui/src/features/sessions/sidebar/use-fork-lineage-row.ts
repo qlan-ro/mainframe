@@ -11,6 +11,7 @@ import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { classifyParent, parentLineageInteractive, type ParentLineageState } from '../view-model/fork-lineage';
 import { useSessionLineage } from '../SessionLineageContext';
 import { useParentChat } from '../use-parent-chat';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 export interface ForkRowLineage {
   /** True when the row's own `depth` (from the group's `nestForks` pass) places it under its parent. */
@@ -38,7 +39,9 @@ export function useForkLineageRow(item: SessionItem, depth: 0 | 1 | 2): ForkRowL
   const external = useParentChat(classification === 'unresolved' ? parentChatId : null);
 
   const activateParent = useCallback(() => {
-    if (parentChatId != null) aui.threads.switchToThread(parentChatId);
+    if (parentChatId == null) return;
+    takeTurn();
+    aui.threads.switchToThread(parentChatId);
   }, [aui, parentChatId]);
 
   if (parentChatId == null) return { nested: depth > 0, depth };

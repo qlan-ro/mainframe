@@ -2,23 +2,19 @@ use super::*;
 
 impl SessionSinkImpl {
     pub(super) fn record_result_error(&self, data: &SessionResult) {
-        let detail = data
-            .result
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        let detail = super::failure_text::error_text(data);
         warn!(
             chat_id = self.chat_id,
             subtype = ?data.subtype,
             "session ended unexpectedly"
         );
-        let duplicate = detail.is_some_and(|detail| {
+        let duplicate = {
             let messages = self.messages.lock_recover();
             messages.get(&self.chat_id).is_some_and(|messages| {
                 mainframe_types::chat_text::last_assistant_text(messages).trim() == detail
             })
-        });
-        self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"), duplicate);
+        };
+        self.record_turn_error(detail, duplicate);
     }
 
     pub(super) fn notify_turn_error(&self) {

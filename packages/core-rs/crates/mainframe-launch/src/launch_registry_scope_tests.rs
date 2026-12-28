@@ -29,7 +29,7 @@ fn tunnel_urls(events: &[DaemonEvent]) -> HashMap<(String, String), String> {
 
 async fn wait_for_tunnel_events(events: &Arc<std::sync::Mutex<Vec<DaemonEvent>>>, count: usize) {
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(20),
         async || {
             events

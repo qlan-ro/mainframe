@@ -48,6 +48,12 @@ pub struct NewSessionMeta {
     /// `cwd`, which must then be one of its linked folders.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub input_folders: Vec<String>,
+    /// The task the session is for (`crate::task_key`). The chat keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_key: Option<String>,
+    /// Names the request, so sending it again returns the session it made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 /// `_meta["_mainframe.dev"]` on a `session/new` response and on each

@@ -85,8 +85,8 @@ it.each<[string, Pending, { lead: string; detail: string; state?: string }]>([
   ],
   [
     'a failed read with a reason',
-    { name: 'a.txt', status: { type: 'incomplete', message: 'Could not read the file' } },
-    { lead: 'txt', detail: 'Could not read the file', state: 'error' },
+    { name: 'a.txt', status: { type: 'incomplete', message: 'Couldn’t read the file' } },
+    { lead: 'txt', detail: 'Couldn’t read the file', state: 'error' },
   ],
 ])('shows %s, with nothing to preview', (_case, pending, { lead, detail, state = 'done' }) => {
   const el = tile(pending);

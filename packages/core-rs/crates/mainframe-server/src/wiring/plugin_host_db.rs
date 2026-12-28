@@ -34,10 +34,16 @@ impl PluginHostDb for DaemonPluginHostDb {
         &self,
         new_chat: NewChat,
         plan_mode: bool,
-    ) -> BoxFuture<'_, Result<Chat, PluginError>> {
+    ) -> BoxFuture<'_, Result<(Chat, bool), PluginError>> {
         Box::pin(async move {
             self.db
                 .call(move |db| {
+                    let request = new_chat.request_id.as_deref();
+                    if let Some(id) = request
+                        && let Some(made) = db.chats.requested(id)?
+                    {
+                        return Ok((made, false));
+                    }
                     let mut chat = db.chats.create(&new_chat)?;
                     if plan_mode {
                         let patch = ChatPatch {
@@ -47,7 +53,7 @@ impl PluginHostDb for DaemonPluginHostDb {
                         db.chats.update(&chat.id, &patch)?;
                         chat.plan_mode = Some(true);
                     }
-                    Ok(chat)
+                    Ok((chat, true))
                 })
                 .await
                 .map_err(Into::into)
@@ -68,7 +74,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_chat_takes_the_default_provider_and_plan_mode() {
+    async fn a_chat_takes_the_default_provider_and_plan_mode_and_is_made_once_per_request() {
         let db = memory();
         let host = DaemonPluginHostDb::new(db.clone(), Arc::new(AdapterRegistry::new()));
         assert_eq!(host.default_adapter().await.unwrap(), "claude");
@@ -83,9 +89,13 @@ mod tests {
         let new_chat = NewChat {
             project_id: project.id,
             adapter_id: host.default_adapter().await.unwrap(),
+            request_id: Some("start-1".into()),
             ..Default::default()
         };
-        let chat = host.create_chat(new_chat, true).await.unwrap();
+        let (chat, created) = host.create_chat(new_chat.clone(), true).await.unwrap();
+        assert!(created);
+        let (repeated, created) = host.create_chat(new_chat, true).await.unwrap();
+        assert_eq!((repeated.id, created), (chat.id.clone(), false));
         assert_eq!(chat.plan_mode, Some(true));
         let stored = db.call(move |db| db.chats.get(&chat.id)).await.unwrap();
         let stored = stored.unwrap();

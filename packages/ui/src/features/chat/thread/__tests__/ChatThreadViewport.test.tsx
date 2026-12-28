@@ -34,7 +34,10 @@ vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../runtime/chat-extras')>()),
   useChatExtras: () => ({ ...extras }),
 }));
-vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => 'thread-1' }));
+vi.mock('@/features/side-chat/side-chat-scope', () => ({
+  useSideAwareThreadId: () => 'thread-1',
+  useSideChatScope: () => null,
+}));
 
 import { ChatThreadViewport } from '../ChatThreadViewport';
 

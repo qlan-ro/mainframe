@@ -61,14 +61,19 @@ describe('connectSharedBot', () => {
   });
 
   it.each([
-    ['a worker that names its conversations', { title: 'Hero copy', running: false, waiting: true }],
+    [
+      'a worker that names its conversations',
+      { title: 'Hero copy', running: false, waiting: true, waitingReason: 'question' },
+    ],
     ['an older worker', {}],
   ])('lists conversations from %s', async (_name, reported) => {
     const item = { id: 's1', membershipId: 'olivia', kind: 'direct', updatedAt: '2026-12-19T10:00:00Z', ...reported };
     const send = vi.fn<SharedBotSend>(async () => reply(200, { data: [item] }));
     await expect(connectSharedBot(cloud('t1'), 'bot_1', ORIGIN, send).sessions()).resolves.toEqual([item]);
   });
+});
 
+describe('connectSharedBot retries', () => {
   it('refreshes a refused ticket once, then releases the held ticket on close', async () => {
     const api = cloud('old', 'new');
     const send = vi
@@ -100,7 +105,9 @@ describe('connectSharedBot', () => {
     await expect(connectSharedBot(cloud('t1'), 'bot_1', ORIGIN, send).send(message)).resolves.toEqual({ id: 's9' });
     expect(send.mock.calls.map(([, call]) => call.body)).toEqual([message, message]);
   });
+});
 
+describe('connectSharedBot ticket renewal', () => {
   it('asks Cloud for a new ticket once the held one is near expiry', async () => {
     vi.useFakeTimers();
     const api = cloud('t1', 't2');
@@ -132,7 +139,9 @@ describe('connectSharedBot', () => {
     expect(api.access).toHaveBeenCalledTimes(2);
     expect(api.release.mock.calls).toEqual([['bot_1', 'old']]);
   });
+});
 
+describe('connectSharedBot snapshots and late replies', () => {
   it('names the revision it has and keeps that conversation when nothing changed', async () => {
     const session = { id: 's1', membershipId: 'olivia', kind: 'direct', updatedAt: 't', running: false, rows: [] };
     const send = vi

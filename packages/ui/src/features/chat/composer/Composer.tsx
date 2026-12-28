@@ -1,4 +1,6 @@
 'use client';
+import { OfflineWorker } from '@/features/daemon/OfflineWorker';
+import { useIsConnected } from '@/app/ConnectionStatusContext';
 
 /**
  * Composer shell — one card over the native `ComposerPrimitive`, with a strip
@@ -14,15 +16,13 @@
  * `ThreadPrimitive.ViewportFooter`, whose height aui would count as "at bottom"
  * for the scroll-to-bottom button (see `ChatThreadViewport`).
  */
-import { useCallback, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { ComposerPrimitive, useAuiState } from '@assistant-ui/react';
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
 import { cn } from '@/lib/utils';
 import { ComposerToolbar, type ComposerToolbarHandle } from './config-toolbar/ComposerToolbar';
 import { ComposerContext } from './config-toolbar/ComposerContext';
 import { ComposerCardProvider } from './composer-card-context';
-import { ComposerEditMode } from './edit/ComposerEditMode';
-import { useComposerEdit } from './edit/composer-edit-context';
 import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
@@ -42,48 +42,64 @@ import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { UnsentNotices } from './unsent/UnsentNotices';
 import { ComputerStrip } from './strips/ComputerRow';
 import { TopStrip } from './strips/TopStrip';
-import { ComposerVoiceButton, ComposerVoicePanel } from '@/features/voice/ComposerVoice';
+import {
+  ComposerVoiceButton,
+  ComposerVoicePanel,
+  useDictationButtons,
+  useVoiceField,
+} from '@/features/voice/ComposerVoice';
+
+const RecipientAsk = createContext<string | undefined>(undefined);
+
+/** Every project and worker change passes through here at boot, so only the text it ends in reaches the card. */
+function RecipientAskProvider({ children }: { children: ReactNode }) {
+  return <RecipientAsk value={useRecipient()?.ask}>{children}</RecipientAsk>;
+}
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
-function usePlaceholder(hasLiveQuote: boolean): string {
+function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
   const canSteer = useCanSteer();
   const waiting = useWaitsOnAnswer();
-  const recipient = useRecipient();
+  const ask = useContext(RecipientAsk);
+  if (side && !waiting && !isRunning)
+    return started ? 'Reply in the side chat…' : 'Ask on the side, @ to mention, / for actions';
   if (hasLiveQuote) return 'Add a message…';
   if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
-  if (recipient) return recipient.ask;
+  if (ask) return ask;
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
-export function Composer({ variant = 'main' }: { variant?: 'main' | 'side' } = {}) {
-  const { editing, cancelEdit } = useComposerEdit();
+export function Composer({
+  variant = 'main',
+  needsProject = false,
+}: { needsProject?: boolean; variant?: 'main' | 'side' } = {}) {
   const [card, setCard] = useState<HTMLElement | null>(null);
 
   return (
     <ComposerCardProvider value={card}>
       <div data-testid="chat-composer-frame" className="@container/composer flex min-h-0 min-w-0 flex-col">
+        <OfflineWorker />
         {variant === 'side' ? <ComputerStrip /> : <TopStrip />}
-        {editing ? (
-          <ComposerEditMode key={editing.messageId} edit={editing} onDone={cancelEdit} />
-        ) : (
-          <ComposerCard variant={variant} cardRef={setCard} />
-        )}
+        <RecipientAskProvider>
+          <ComposerCard needsProject={needsProject} variant={variant} cardRef={setCard} />
+        </RecipientAskProvider>
       </div>
     </ComposerCardProvider>
   );
 }
 
 function ComposerCard({
+  needsProject,
   variant,
   cardRef,
 }: {
+  needsProject: boolean;
   variant: 'main' | 'side';
   cardRef: (element: HTMLFormElement | null) => void;
 }) {
@@ -92,11 +108,15 @@ function ComposerCard({
   const hasLiveQuote = useComposerSegments((s) =>
     threadId ? (s.byThread[threadId]?.liveQuote ?? null) !== null : false,
   );
+  const canSend = useIsConnected() && !needsProject;
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
-  const placeholder = usePlaceholder(hasLiveQuote);
+  const words = useVoiceField();
+  const dictation = useDictationButtons();
+  const voice = variant !== 'side' && words;
+  const placeholder = usePlaceholder(hasLiveQuote, variant === 'side');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
@@ -111,6 +131,7 @@ function ComposerCard({
   // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
   const sendFromKeyboard = useCallback(
     (altKey: boolean) => {
+      if (!canSend) return;
       const steer = canSteer && (enterWhileRunning === 'steer') !== altKey;
       try {
         submit(isRunning ? (steer ? 'steer' : 'queue') : undefined);
@@ -118,7 +139,7 @@ function ComposerCard({
         console.warn('[composer] keyboard send failed', err);
       }
     },
-    [isRunning, submit, enterWhileRunning, canSteer],
+    [isRunning, submit, enterWhileRunning, canSteer, canSend],
   );
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -147,7 +168,7 @@ function ComposerCard({
           // (which calls composer.send()) with ours via checkForDefaultPrevented,
           // so dropping this preventDefault double-sends every Enter.
           e.preventDefault();
-          submit();
+          if (canSend) submit();
         }}
         className={cn(
           'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors',
@@ -172,22 +193,24 @@ function ComposerCard({
             >
               {variant !== 'side' && <ComposerVoicePanel />}
               <QueuedRows />
-              <UnsentNotices />
               <KnowledgeAudience />
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
               {threadId && <ComposerSegments threadId={threadId} />}
             </InputGroupAddon>
 
             {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-            <div className="relative max-h-48 min-h-13 overflow-y-auto @max-[400px]/composer:min-h-0">
-              <ComposerField
-                bridge={chipField}
-                textareaRef={textareaRef}
-                placeholder={placeholder}
-                onKeyDown={handleInputKeyDown}
-                onEnter={sendFromKeyboard}
-                onShiftTab={cyclePermission}
-              />
+            <div className="relative grid max-h-48 min-h-13 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0">
+              {voice}
+              <div className="col-start-1 row-start-1 min-w-0">
+                <ComposerField
+                  bridge={chipField}
+                  textareaRef={textareaRef}
+                  placeholder={voice ? '' : placeholder}
+                  onKeyDown={handleInputKeyDown}
+                  onEnter={sendFromKeyboard}
+                  onShiftTab={cyclePermission}
+                />
+              </div>
             </div>
 
             <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />
@@ -205,7 +228,14 @@ function ComposerCard({
                 actions={
                   <>
                     {variant !== 'side' && <ComposerVoiceButton />}
-                    <SendControls submit={submit} pending={pending} bridge={chipField} />
+                    <SendControls
+                      live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
+                      instead={variant !== 'side' && dictation}
+                      submit={submit}
+                      pending={pending}
+                      needsProject={needsProject}
+                      bridge={chipField}
+                    />
                   </>
                 }
               />

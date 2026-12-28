@@ -18,6 +18,8 @@
  * their image content for the preview); regular images stay plain image parts
  * (InlineImageThumbs), so they are not duplicated here.
  */
+import type { MouseEvent } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
 import {
   Attachment,
@@ -37,6 +39,7 @@ import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-cont
 import { getAttachment } from '@/lib/api/attachments';
 import { PASTED_TEXT_MEDIA_TYPE } from '../pasted-text';
 import { PastedTextPreview } from './PastedTextPreview';
+import { SentFile } from './SentFile';
 
 function SentPasteTrigger({ name, id }: { name: string; id: string }) {
   const port = useKnownDaemonPort();
@@ -66,6 +69,10 @@ function formatSize(bytes: number): string {
   return `${bytes} B`;
 }
 
+function openTile({ currentTarget }: MouseEvent<HTMLElement>) {
+  currentTarget.parentElement?.querySelector<HTMLElement>('[data-slot=attachment-trigger]')?.click();
+}
+
 // ── File tile ────────────────────────────────────────────────────────────────
 function FilePill({ name }: { name: string }) {
   const meta = useMainframeMeta();
@@ -76,6 +83,7 @@ function FilePill({ name }: { name: string }) {
 
   return (
     <Attachment data-testid={`chat-user-attachment-${name}`} size="sm">
+      {preview?.id && !meta.pending && preview.mediaType !== PASTED_TEXT_MEDIA_TYPE && <SentFile id={id} name={name} />}
       {preview?.id && !meta.pending && preview.mediaType === PASTED_TEXT_MEDIA_TYPE && (
         <SentPasteTrigger name={name} id={id} />
       )}
@@ -86,8 +94,11 @@ function FilePill({ name }: { name: string }) {
           .{m.ext}
         </span>
       </AttachmentMedia>
-      <AttachmentContent>
-        <AttachmentTitle>{name}</AttachmentTitle>
+      {/* Above the overlay, so a cut-off name can be pointed at. A press goes on to the overlay under it. */}
+      <AttachmentContent className="relative z-20" onClick={openTile}>
+        <AttachmentTitle>
+          <FadeLabel>{name}</FadeLabel>
+        </AttachmentTitle>
         <AttachmentDescription>
           {m.label}
           {sizeBytes != null && ` · ${formatSize(sizeBytes)}`}
@@ -159,7 +170,11 @@ function ImageAttachment({ name }: { name: string }) {
             contentClassName="font-mono break-all"
           />
         )}
-        {capture?.annotation && <AttachmentDescription>{capture.annotation}</AttachmentDescription>}
+        {capture?.annotation && (
+          <AttachmentDescription>
+            <FadeLabel>{capture.annotation}</FadeLabel>
+          </AttachmentDescription>
+        )}
       </AttachmentContent>
     </Attachment>
   );

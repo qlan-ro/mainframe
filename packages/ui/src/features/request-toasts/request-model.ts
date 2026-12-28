@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STATE_WORDS } from '@/features/shared/StateWord';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export const gateKinds = {
@@ -10,6 +11,13 @@ export const gateKinds = {
 export type GateKind = keyof typeof gateKinds;
 export type RequestKind = GateKind | 'worktree';
 
+/** As the sidebar and Home say it. */
+export const gateWords: Record<GateKind, string> = {
+  tool: STATE_WORDS.permission,
+  question: STATE_WORDS.question,
+  plan: STATE_WORDS.plan,
+};
+
 const nouns: Record<RequestKind, string> = {
   tool: 'tool request',
   question: 'question',
@@ -17,7 +25,7 @@ const nouns: Record<RequestKind, string> = {
   worktree: 'new worktree',
 };
 
-/** What a folded group holds, by kind: "2 tool requests, 1 question". */
+/** What waits in the queue, by kind: "2 tool requests, 1 question". */
 export function requestSummary(kinds: readonly RequestKind[]): string {
   return (Object.keys(nouns) as RequestKind[])
     .map((kind) => ({ noun: nouns[kind], count: kinds.filter((asked) => asked === kind).length }))
@@ -48,14 +56,8 @@ export function simpleQuestion(input: unknown) {
   return result.success ? result.data[0] : undefined;
 }
 
-export function groupRequests<T extends { chatId: string; time: number }>(items: readonly T[]): T[][] {
+export function groupRequests<T extends { key: string; time: number }>(items: readonly T[], selected?: string) {
   const ordered = [...items].sort((a, b) => a.time - b.time);
-  if (ordered.length <= 3) return ordered.map((item) => [item]);
-  const groups = new Map<string, T[]>();
-  for (const item of ordered) {
-    const group = groups.get(item.chatId);
-    if (group) group.push(item);
-    else groups.set(item.chatId, [item]);
-  }
-  return Array.from(groups.values());
+  const current = ordered.find((item) => item.key === selected) ?? ordered[0];
+  return { current, waiting: ordered.filter((item) => item !== current) };
 }

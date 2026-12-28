@@ -1,17 +1,11 @@
-/**
- * ReviewDiffView — one file's diff, with the Diff tab's note gutter.
- *
- * Fetches the diff from git via getWorkingDiff (against `base` when the scope
- * compares to one, HEAD otherwise), or from the session's own edits via
- * getSessionDiff. The notes belong to the session, not to this view, and go
- * out together from ReviewNotesBar.
- */
+import { CenteredState } from '@/features/shared/CenteredState';
+import { errorMessage } from '@/lib/error-message';
 import { useEffect, useState } from 'react';
 import { CmDiffEditorWithComments } from '@/features/editor/inline-comments/CmDiffEditorWithComments';
 import { getWorkingDiff } from '@/lib/api/git';
 import { getSessionDiff } from '@/lib/api/files';
 import { inferLanguage } from '@/lib/editor/file-types';
-import { useReviewFileNotes } from './use-review-file-notes';
+import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
 import type { WorkingChangeFile } from './use-working-changes';
 
 /**
@@ -37,19 +31,16 @@ interface ReviewDiffViewProps {
   source: DiffSource;
   /** The changed files, a new list on every reload: the diff is read again then. */
   files: readonly WorkingChangeFile[];
-  /** Whose notes show on the lines; see review-notes-store. */
-  notesSession: string;
 }
 
 interface NotedDiffProps {
-  session: string;
   file: string;
   diff: LoadedDiff;
   fromGit: boolean;
 }
 
-function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
-  const model = useReviewFileNotes({ session, file, text: diff.modified, sayChanged: fromGit });
+function NotedDiff({ file, diff, fromGit }: NotedDiffProps) {
+  const model = useFileNotes({ filePath: file, source: diff.modified, sayChanged: fromGit });
   return (
     <CmDiffEditorWithComments
       original={diff.original}
@@ -59,27 +50,20 @@ function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
       filePath={file}
       readOnly
       model={model}
-      canSendOne={false}
+      reviewRanges={model.notes}
     />
   );
 }
 
-export function ReviewDiffView({
-  port,
-  projectId,
-  chatId,
-  draftFolder,
-  file,
-  source,
-  files,
-  notesSession,
-}: ReviewDiffViewProps) {
+export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, source, files }: ReviewDiffViewProps) {
   const [diff, setDiff] = useState<LoadedDiff | null>(null);
   // Primitive effect deps: a fresh `source` object each render must not refetch.
   const sourceKind = source.kind;
   const base = source.kind === 'git' ? source.base : undefined;
   const oldPath = source.kind === 'git' ? source.oldPath : undefined;
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  const retry = () => setAgain((count) => count + 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,17 +84,25 @@ export function ReviewDiffView({
         if (!cancelled) {
           console.warn('[ReviewDiffView] Failed to load diff', file, err);
           setDiff(null);
-          setError('Failed to load diff. Please try again.');
+          setError(errorMessage(err));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath, files]);
+  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath, files, again]);
 
   return (
     <div className="flex flex-col h-full">
-      {error && <div className="px-4 py-3 text-xs text-fail">{error}</div>}
+      {error && (
+        <CenteredState
+          state="failed"
+          message="Couldn’t load the changes"
+          reason={error}
+          onRetry={retry}
+          testId="review-diff-retry"
+        />
+      )}
 
       {diff?.fellBackToGit && (
         <div data-testid="review-session-diff-fallback" className="px-4 py-2 text-xs text-muted-foreground">
@@ -121,16 +113,13 @@ export function ReviewDiffView({
 
       {diff && (
         <div className="min-h-0 flex-1 @max-[1000px]/review:[&_.cm-mergeViewEditors:has([data-note-editor])>.cm-mergeViewEditor:first-child]:flex-[0_0_0px]!">
-          <NotedDiff
-            session={notesSession}
-            file={file}
-            diff={diff}
-            fromGit={sourceKind === 'git' || diff.fellBackToGit}
-          />
+          <NotedDiff file={file} diff={diff} fromGit={sourceKind === 'git' || diff.fellBackToGit} />
         </div>
       )}
 
-      {!error && !diff && <div className="px-4 py-4 text-xs text-muted-foreground">Loading diff…</div>}
+      {!error && !diff && (
+        <CenteredState state="loading" message="Loading the changes…" onRetry={retry} testId="review-diff-retry" />
+      )}
     </div>
   );
 }

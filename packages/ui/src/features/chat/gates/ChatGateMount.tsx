@@ -27,7 +27,7 @@ function FrontGate({ gate, more }: { gate: PendingGate; more: number }) {
       adapterId={gate.adapterId}
       chatId={gate.chatId}
       composerMode={gate.mode}
-      context={{ asker: gate.from?.name, title: gate.from?.title, more }}
+      context={{ asker: gate.from?.name, title: gate.from?.title, more, elsewhere: gate.elsewhere }}
     />
   );
 }

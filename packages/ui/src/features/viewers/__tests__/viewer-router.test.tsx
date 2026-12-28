@@ -12,6 +12,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: (
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => undefined,
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
@@ -67,13 +68,13 @@ it('hands a code file to the caller’s editor unread, or says there is no previ
 it('says why a file cannot be shown, without reading anything when no project is active', async () => {
   getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));
   render(<Toaster />);
-  expect(await within(open('gone.png').container).findByText('File not found or unreadable')).toBeVisible();
+  expect(await within(open('gone.png').container).findByText(/File not found or unreadable/)).toBeVisible();
   expect(await screen.findByText(/gone\.png/)).toBeVisible();
   expect(screen.getByTestId('toast-description')).toHaveTextContent('File not found or unreadable');
-  expect(await within(open('denied.png').container).findByText('daemon says no')).toBeVisible();
+  expect(await within(open('denied.png').container).findByText(/daemon says no/)).toBeVisible();
   expect(await screen.findByText(/denied\.png/)).toBeVisible();
   getFileForView.mockClear();
   projectId = null;
-  expect(await within(open('/abs/photo.png').container).findByText('No project context for this file')).toBeVisible();
+  expect(await within(open('/abs/photo.png').container).findByText(/No project context for this file/)).toBeVisible();
   expect(getFileForView).not.toHaveBeenCalled();
 });

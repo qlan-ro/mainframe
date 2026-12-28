@@ -15,6 +15,7 @@
  * fallback — a path with no active project context resolves to an error, so the
  * viewer works unchanged against a remote daemon.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { type ReactNode, useEffect, useState } from 'react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileForView } from '@/lib/api/files';
@@ -65,6 +66,8 @@ type LoadState =
 
 export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProps) {
   const [state, setState] = useState<LoadState>({ status: 'idle' });
+  const [again, setAgain] = useState(0);
+  const loadAgain = () => setAgain((count) => count + 1);
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const port = useDaemonPort();
   const identity = useActiveIdentity();
@@ -133,14 +136,22 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
     return () => {
       cancelled = true;
     };
-  }, [fileKey, path, port, projectId, chatId, draftFolder, retry]);
+  }, [fileKey, path, port, projectId, chatId, draftFolder, retry, again]);
 
   if (state.status === 'idle' || state.status === 'loading') {
-    return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+    return <CenteredState state="loading" message="Loading the file…" onRetry={loadAgain} testId="viewer-retry" />;
   }
 
   if (state.status === 'error') {
-    return <div className="flex h-full items-center justify-center text-sm text-fail">{state.message}</div>;
+    return (
+      <CenteredState
+        state="failed"
+        message="Couldn’t open this file"
+        reason={state.message}
+        onRetry={loadAgain}
+        testId="viewer-retry"
+      />
+    );
   }
 
   const { kind, content } = state;

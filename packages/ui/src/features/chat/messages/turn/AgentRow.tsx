@@ -1,3 +1,4 @@
+import { AgentPreview, latestStep } from './AgentPreview';
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
 import { Button } from '@/components/ui/button';
 import { useRetainedValue } from '@/components/ui/disclosure-state';
@@ -18,6 +19,7 @@ import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-mo
 import { ResultText } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { HistoricalAgentSteps } from './HistoricalAgentSteps';
+import { useBatchedWords } from './AgentBatch';
 import { AgentSteps } from './AgentSteps';
 import { useAgentStop, useAgentWork } from './agent-world';
 import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
@@ -37,6 +39,8 @@ const WORDS: Partial<Record<RowStatus, string>> = {
   stopped: 'stopped',
   failed: 'failed',
 };
+
+const shortCount = (n: number) => (n < 1000 ? `${n}` : `${Math.round(n / 1000)}k`);
 
 /** Whether the agent's own transcript says anything. */
 const answered = (part: ToolPart): boolean =>
@@ -81,7 +85,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   const historyStatus = useSubagentHistoryStore((store) => {
     if (!chatId || historical?.status !== 'unknown') return false;
     const entry = store.entries.get(historyKey(chatId, part.toolCallId));
-    return entry?.error ? 'Could not load history' : entry && !entry.loading ? 'Status unavailable' : false;
+    return entry?.error ? 'Couldn’t load the steps' : entry && !entry.loading ? 'Status unavailable' : false;
   });
   const failed = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const title = historical?.title || facts.target || facts.verb;
@@ -129,86 +133,97 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
     <Button
       data-testid={`chat-agent-earlier-steps-${part.toolCallId}`}
       variant="ghost"
-      size="sm"
       onClick={() => setAllSteps(true)}
     >
       Earlier steps
     </Button>
   );
+  const counts = receiptText(
+    historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
+    historical?.tokens == null ? undefined : `${shortCount(historical.tokens)} tokens`,
+  );
+  const words = useBatchedWords({ verb: facts.verb, target: historical?.title || facts.target }, facts.verb);
+  const preview = latestStep(part.messages ?? []);
   return (
-    <RowDisclosure
-      rowKey={unit.key}
-      testId={`chat-row-${part.toolCallId}`}
-      name={rowName(facts)}
-      statusWord={STATUS_WORDS[status]}
-      icon={<RowGlyph icon={KIND_ICONS.subagent} status={status} />}
-      verb={facts.verb}
-      strong
-      target={historical?.title || facts.target}
-      receipt={receiptText(
-        word,
-        duration,
-        historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
-        historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
-      )}
-      status={traceStatus(status)}
-      actions={
-        chatId && (
-          <>
-            {onStop && (
-              <StopAction
-                title={title}
-                testId={`chat-task-stop-${part.toolCallId}`}
-                stopping={stopping}
-                onStop={onStop}
-              />
-            )}
-            <RowAction
-              label={`Open ${title} in the workspace`}
-              desktopOnly
-              testId={`chat-task-open-${part.toolCallId}`}
-              onClick={open}
-            >
-              <PanelRight />
-            </RowAction>
-          </>
-        )
-      }
-      defaultOpen={failed}
-      tool={part.toolName}
-      anchor={{ 'data-activity-id': part.toolCallId }}
-    >
-      <Steps
-        chatId={chatId ?? ''}
-        messages={part.messages ?? []}
-        before={
-          (model || earlierButton) && (
+    <>
+      <RowDisclosure
+        rowKey={unit.key}
+        testId={`chat-row-${part.toolCallId}`}
+        name={rowName(facts)}
+        statusWord={STATUS_WORDS[status]}
+        icon={<RowGlyph icon={KIND_ICONS.subagent} status={status} />}
+        {...words}
+        strong={!words.listed}
+        receipt={receiptText(word, duration)}
+        status={traceStatus(status)}
+        actions={
+          chatId && (
             <>
-              {model && <AgentModel model={model} />}
-              {earlierButton}
+              {onStop && (
+                <StopAction
+                  title={title}
+                  testId={`chat-task-stop-${part.toolCallId}`}
+                  stopping={stopping}
+                  onStop={onStop}
+                />
+              )}
+              <RowAction
+                label={`Open ${title} in the workspace`}
+                hoverOnly
+                desktopOnly
+                testId={`chat-task-open-${part.toolCallId}`}
+                onClick={open}
+              >
+                <PanelRight />
+              </RowAction>
             </>
           )
         }
-        messageId={unit.messageId}
-        toolCallId={part.toolCallId}
-        prompt={prompt}
-        {...(Steps === HistoricalAgentSteps
-          ? {
-              nativeAgentId: resumed ?? historical?.nativeAgentId,
-              refreshOnOutcome: Boolean(resumed) || earlier,
-              liveResume: Boolean(resumed),
-              livePreview: earlier && !resumed,
-            }
-          : {})}
-        outcome={outcome}
-        resultRound={resultRound}
-        result={summary ?? (launched || resumed ? '' : text)}
-        resultBody={!resumed && truncated && <ResultText part={part} />}
-        // Started and never heard of again: all there is to say.
-        after={
-          !historical?.summary && launched && status !== 'running' && !answered(part) && <BodyNote>{text}</BodyNote>
-        }
-      />
-    </RowDisclosure>
+        defaultOpen={failed && !words.listed}
+        tool={part.toolName}
+        anchor={{ 'data-activity-id': part.toolCallId }}
+      >
+        <Steps
+          chatId={chatId ?? ''}
+          messages={part.messages ?? []}
+          before={
+            (model || earlierButton) && (
+              <>
+                {model && <AgentModel model={model} />}
+                {earlierButton}
+              </>
+            )
+          }
+          messageId={unit.messageId}
+          toolCallId={part.toolCallId}
+          prompt={prompt}
+          counts={counts}
+          {...(Steps === HistoricalAgentSteps
+            ? {
+                nativeAgentId: resumed ?? historical?.nativeAgentId,
+                refreshOnOutcome: Boolean(resumed) || earlier,
+                liveResume: Boolean(resumed),
+                livePreview: earlier && !resumed,
+              }
+            : {})}
+          outcome={outcome}
+          resultRound={resultRound}
+          result={summary ?? (launched || resumed ? '' : text)}
+          resultBody={!resumed && truncated && <ResultText part={part} />}
+          // Started and never heard of again: all there is to say.
+          after={
+            !historical?.summary && launched && status !== 'running' && !answered(part) && <BodyNote>{text}</BodyNote>
+          }
+        />
+      </RowDisclosure>
+      {!words.listed && (
+        <AgentPreview
+          rowKey={unit.key}
+          failed={failed}
+          status={status}
+          text={summary || (outcome === 'going' || launched || resumed ? preview : text || preview)}
+        />
+      )}
+    </>
   );
 }

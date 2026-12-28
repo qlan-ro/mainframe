@@ -4,6 +4,7 @@ import { Slot } from 'radix-ui';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronRightIcon } from 'lucide-react';
+import { useCutLabel } from './trace-cut-label';
 
 function Trace({ asChild, className, ...props }: React.ComponentProps<'div'> & { asChild?: boolean }) {
   const Component = asChild ? Slot.Root : 'div';
@@ -75,9 +76,12 @@ function TraceIcon({ className, ...props }: React.ComponentProps<'span'>) {
   );
 }
 
+/** Only a cut-off text runs into the end padding, which is what fades. The margin gives most of it back to the row. */
+const TITLE_FADE = '-mr-2 min-w-0 overflow-hidden pr-3 whitespace-nowrap mask-r-from-[calc(100%-0.75rem)]';
+
 function TraceTitle({ className, ...props }: React.ComponentProps<'span'>) {
   return (
-    <span data-slot="trace-title" className={cn('min-w-0 truncate motion-reduce:shimmer-none', className)} {...props} />
+    <span data-slot="trace-title" className={cn(TITLE_FADE, 'motion-reduce:shimmer-none', className)} {...props} />
   );
 }
 
@@ -111,18 +115,26 @@ function TraceCollapsibleTrigger({
   className,
   children,
   quietChevron = false,
+  name,
   ...props
-}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, 'asChild'> & { quietChevron?: boolean }) {
+}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, 'asChild' | 'name'> & {
+  quietChevron?: boolean;
+  /** Shown over a title that is cut off. Its own words when absent. */
+  name?: string;
+}) {
+  const { handlers, label } = useCutLabel(name);
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
       className={cn(
-        'group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:focus-line-inset has-[[data-status=error]]:text-fail has-[[data-status=warn]]:text-warning has-[[data-status=stopped]]:text-muted-foreground',
+        'group/trace-collapsible-trigger relative flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:focus-line-inset has-[[data-status=error]]:text-fail has-[[data-status=warn]]:text-warning has-[[data-status=stopped]]:text-muted-foreground',
         className,
       )}
+      {...handlers}
       {...props}
     >
       {children}
+      {label}
       <TraceIcon
         className={cn(
           'transition-transform motion-reduce:transition-none group-aria-expanded/trace-collapsible-trigger:rotate-90',

@@ -135,7 +135,7 @@ it('shows a worker whose setup isn’t finished once, with the way to resume it'
     for (const id of ['s1', 's2'])
       expect(screen.getByTestId(`worker-setup-unfinished-${id}`)).toHaveTextContent('Setup isn’t finished');
     await userEvent.click(screen.getByRole('button', { name: 'Resume setup of Build server' }));
-    expect(useSetupView.getState().view).toEqual({ kind: 'wizard', setupId: 's1' });
+    expect(useSetupView.getState().view).toEqual({ setupId: 's1' });
   } finally {
     act(() => ['s1', 's2'].forEach(removeSetup));
   }
@@ -153,7 +153,7 @@ it('keeps the list and the add button in place while a new worker makes it load 
   add.focus();
   vi.spyOn(RUN, 'register').mockResolvedValue({});
   saveSetup({ id: 's1', name: second.name, project: { id: project.id }, providers: [], done: [] } as never);
-  useSetupView.setState({ view: { kind: 'wizard', setupId: 's1' } });
+  useSetupView.setState({ view: { setupId: 's1' } });
   try {
     await act(async () => void runSetup('s1'));
     await waitFor(() => expect(workers).toHaveBeenCalledTimes(2));
@@ -180,7 +180,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   const dialog = within(screen.getByRole('alertdialog'));
   expect(dialog.getByText(/Shared links they created/)).toBeVisible();
   await user.click(dialog.getByRole('button', { name: 'Remove access' }));
-  await user.click(await dialog.findByRole('button', { name: 'Retry' }));
+  await user.click(await dialog.findByRole('button', { name: 'Try again' }));
   await user.click(await screen.findByRole('button', { name: 'Allow Rae' }));
   expect(screen.getByRole('alertdialog')).toHaveTextContent(/Whoever runs the server has to start it there before Rae/);
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Allow' }));
@@ -193,7 +193,7 @@ it('revokes and grants a live membership on one worker, replaying an uncertain r
   expect(writes[2]).toMatchObject({ path: grantPath, body: { granted: true, revision: 4 } });
   await user.keyboard('{Escape}');
   await user.click(screen.getByRole('button', { name: 'Add project worker…' }));
-  expect(useSetupView.getState().view).toEqual({ kind: 'wizard', projectId: 'studio' });
+  expect(useSetupView.getState().view).toEqual({ projectId: 'studio' });
 });
 
 it('requires a new review after a stale revision and removes a worker only once it is confirmed', async () => {
@@ -215,6 +215,7 @@ it('requires a new review after a stale revision and removes a worker only once 
   expect(screen.getByText(/Published project material stays available/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(retired()).toEqual([]);
+  await user.keyboard('{Escape}');
   await pick(user, 'Remove from project…');
   await user.click(confirm());
   expect(await screen.findByRole('alert')).toHaveTextContent(/make your change again/);
@@ -329,7 +330,7 @@ describe('a worker this Mac installed over SSH', () => {
     const { calls, personalWorkers } = installed('2.9.0');
     await user.click(await screen.findByRole('button', { name: 'Manage Build server' }));
     await user.click(screen.getByRole('menuitem', { name: 'Update worker…' }));
-    const dialog = within(screen.getByRole('alertdialog', { name: 'Update Build server?' }));
+    const dialog = within(screen.getByRole('alertdialog', { name: 'Update worker?' }));
     expect(dialog.getByText(/Running work on this worker stops, for your teammates too/)).toBeVisible();
     expect(calls).toEqual([]);
 
@@ -338,9 +339,10 @@ describe('a worker this Mac installed over SSH', () => {
     expect(await dialog.findByRole('alert')).toHaveTextContent(outdated.message);
     expect(calls).toEqual([]);
 
-    await user.click(dialog.getByRole('button', { name: 'Update worker' }));
+    await user.click(dialog.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls).toEqual(['install native', 'start native']);
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Manage Build server' }));
     expect(screen.queryByRole('menuitem', { name: 'Update worker…' })).toBeNull();
   });

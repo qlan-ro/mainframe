@@ -4,15 +4,19 @@
  * Split out of `FileTree.tsx` to keep that file under the repo's line limit;
  * behavior (lazy expand, reveal auto-expand/scroll/highlight) is unchanged.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Folder, FolderOpen } from 'lucide-react';
+import type { WorkingChangeFile } from '@/features/review/use-working-changes';
+import { ChangeBadge } from '@/features/shared/ChangeBadge';
+import { ChevronRight, ChevronDown } from 'lucide-react';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { errorMessage } from '@/lib/error-message';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import type { FileTreeListings } from '@/store/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import type { TabMode } from '@/store/run-pane';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { openModeForMouseEvent } from './open-mode-from-mouse';
 import { isAncestorOf, sortEntries, toFullPath } from './file-tree-utils';
@@ -28,6 +32,8 @@ function emitOpenFile(path: string, mode: TabMode): void {
 
 interface NodeProps {
   entry: FileTreeEntry;
+  statuses?: Map<string, WorkingChangeFile['status']>;
+  joined?: { name: string; path: string; close: () => void };
   depth: number;
   port: number;
   projectId: string;
@@ -49,50 +55,73 @@ export function FileTreeNode(props: NodeProps) {
 
 function FolderNode(props: NodeProps) {
   const { entry, depth, base, revealPath, onVerifiedRow } = props;
-  const [open, setOpen] = useFolderExpansion(entry.path);
-  const { children, failed } = useFolderChildren(props, open);
+  const [expanded, setOpen] = useFolderExpansion(entry.path);
+  const open = !!props.joined || expanded;
+  const { children, failed, retry } = useFolderChildren(props, open);
   const rowRef = useRevealRow(entry.path === revealPath, onVerifiedRow);
   useRevealFolder(entry.path, revealPath, onVerifiedRow, open, setOpen);
   const indent = 6 + depth * 14;
   const fullPath = toFullPath(base, entry.path);
-  const Icon = open ? FolderOpen : Folder;
+  const Icon = open ? ChevronDown : ChevronRight;
+  const name = props.joined ? `${props.joined.name}/${entry.name}` : entry.name;
+  const path = props.joined?.path ?? entry.path;
+  const close = props.joined?.close ?? (() => setOpen(false));
+  const only = children?.length === 1 ? children[0] : null;
+  if (open && only?.type === 'directory' && revealPath !== entry.path && only.path.startsWith(entry.path + '/')) {
+    return <FolderNode {...props} entry={only} joined={{ name, path, close }} />;
+  }
   return (
     <>
       <FileTreeRowMenu entry={entry} fullPath={fullPath}>
         <button
-          data-testid={`file-tree-row-${entry.path}`}
+          data-testid={`file-tree-row-${path}`}
           ref={rowRef}
           data-kind="directory"
           data-listing-pending={open && children === null && !failed ? true : undefined}
           type="button"
-          onClick={() => setOpen(!open)}
+          onClick={() => (open ? close() : setOpen(true))}
           style={{ paddingLeft: indent }}
           aria-expanded={open}
           className={`${ROW} hover:bg-sidebar-accent`}
         >
           <Icon size={16} className="flex-shrink-0 text-muted-foreground" />
-          <TruncatedWithTooltip
-            text={entry.name}
+          <FadeLabel
             tooltip={fullPath}
-            className="min-w-0"
+            tooltipSide="top"
             contentClassName="file-tree-path-tooltip font-mono break-all"
-            delayDuration={500}
-            skipDelayDuration={0}
             disableHoverableContent
-          />
+          >
+            {props.joined && <span className="text-muted-foreground">{props.joined.name}/</span>}
+            {entry.name}
+          </FadeLabel>
         </button>
       </FileTreeRowMenu>
+      {open && failed && children === null && (
+        <div style={{ paddingLeft: indent }}>
+          <StateRow
+            state="failed"
+            message="Couldn’t load this folder"
+            reason={failed}
+            onRetry={retry}
+            testId={`file-tree-retry-${entry.path}`}
+          />
+        </div>
+      )}
       {open &&
         (children ?? []).length > 0 &&
         sortEntries(children!).map((child) => (
-          <FileTreeNode {...props} key={child.path} entry={child} depth={depth + 1} />
+          <FileTreeNode {...props} joined={undefined} key={child.path} entry={child} depth={depth + 1} />
         ))}
     </>
   );
 }
 
-function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRow }: NodeProps) {
+/** As wide as a folder's arrow, so names of one level line up. */
+const ARROW_SLOT = 'flex w-4 shrink-0 justify-center';
+
+function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRow, statuses }: NodeProps) {
   const indent = 6 + depth * 14;
+  const status = statuses?.get(entry.path);
   const isRevealTarget = entry.path === revealPath;
   const isSelected = entry.path === activeFilePath;
   const rowRef = useRevealRow(isRevealTarget, onVerifiedRow);
@@ -118,16 +147,15 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
           .filter(Boolean)
           .join(' ')}
       >
-        <FileText size={16} className="flex-shrink-0 text-muted-foreground" />
-        <TruncatedWithTooltip
-          text={entry.name}
+        <span className={ARROW_SLOT}>{status && <ChangeBadge status={status} aria-label={status} />}</span>
+        <FadeLabel
           tooltip={fullPath}
-          className="min-w-0"
+          tooltipSide="top"
           contentClassName="file-tree-path-tooltip font-mono break-all"
-          delayDuration={500}
-          skipDelayDuration={0}
           disableHoverableContent
-        />
+        >
+          {entry.name}
+        </FadeLabel>
       </button>
     </FileTreeRowMenu>
   );
@@ -149,14 +177,15 @@ function useFolderChildren({ entry, port, projectId, chatId, draftFolder, listin
   const children = listings?.get(entry.path) ?? cachedChildren;
   usePruneFileTreeListing(entry.path, children);
   const loading = useRef(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const fetchChildren = useCallback(async () => {
     if (children !== null || loading.current) return;
     loading.current = true;
     try {
       setChildren(await getFileTree(port, projectId, entry.path, folderScope(chatId, draftFolder)));
+      setFailed(undefined);
     } catch (err) {
-      setFailed(true);
+      setFailed(errorMessage(err));
       console.warn('[FileTree] failed to load', entry.path, err);
     } finally {
       loading.current = false;
@@ -167,7 +196,7 @@ function useFolderChildren({ entry, port, projectId, chatId, draftFolder, listin
     if (open) void fetchChildren();
   }, [open, fetchChildren]);
 
-  return { children, failed };
+  return { children, failed, retry: fetchChildren };
 }
 
 function useRevealFolder(

@@ -25,6 +25,15 @@ export interface ApplyPairingArgs {
   registry: Pick<UseDaemonRegistryResult, 'add' | 'retoken'>;
 }
 
+function nameFromHost(host: string) {
+  return host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
+}
+
+/** What a worker paired by this address is called while nobody names it. */
+export function nameFromAddress(url: string) {
+  return nameFromHost(loopbackCanonicalHost(parseRemoteUrl(url)));
+}
+
 export async function applyPairing({
   mode,
   target,
@@ -37,7 +46,6 @@ export async function applyPairing({
   if (mode === 'add') {
     const parts = parseRemoteUrl(targetUrl);
     const host = loopbackCanonicalHost(parts);
-    const address = host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
     const origin = daemonOrigin({ host, scheme: parts.scheme });
     const saved = await getHost().daemons.list();
     const known = saved.find((d) => !isPersonalSsh(d.id) && daemonOrigin(d) === origin);
@@ -46,7 +54,7 @@ export async function applyPairing({
       : {
           id: crypto.randomUUID(),
           kind: 'remote',
-          label: name || address,
+          label: name || nameFromHost(host),
           host,
           scheme: parts.scheme,
           device,

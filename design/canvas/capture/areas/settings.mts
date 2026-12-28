@@ -24,7 +24,7 @@ const area: CaptureArea = {
     {
       file: 'Settings-General-Links',
       title: 'Settings — links and finished work',
-      subtitle: 'Where a link in a reply opens (T1d), and whether finished work folds (T1b).',
+      subtitle: 'Where links open and when the agent’s steps appear.',
       width: 2400,
     },
   ],
@@ -42,29 +42,24 @@ const area: CaptureArea = {
       states: [
         {
           id: 'queue',
-          caption:
-            '**Grouped steps by default.** Show steps while a turn runs is off. Enter queues a message and ⌥↵ steers.',
-          crop: [0, 48, 1440, 484],
+          caption: '**Chat defaults.** Enter queues a message. Click a turn to see its steps.',
         },
         {
           id: 'steer',
-          caption:
-            '**Separate steps (opt-in).** Turn on “Show steps while a turn runs” to see each call in the plain list. Steer sends input to the running turn.',
-          crop: [0, 48, 1440, 484],
+          caption: '**While running.** Enter sends immediately. Steps fold when the turn ends.',
           setup: async ({ page }) => {
+            await page.getByTestId('settings-chat-enter-running-group').click();
             await page.getByTestId('settings-chat-enter-running-steer').click();
-            await page.getByTestId('settings-chat-show-running-steps').click();
+            await page.getByTestId('settings-chat-steps-group').click();
+            await page.getByTestId('settings-chat-steps-running').click();
             await parkPointer(page);
           },
         },
         {
           id: 'chips',
-          caption:
-            '**Mentions and commands as chips** (preview, off by default). Chips leave the sent text unchanged. The transcript uses shadcn Message Scroller.',
-          crop: [0, 48, 1440, 484],
+          caption: '**Previews.** Mentions and commands appear as chips. New chat scrolling is on.',
           setup: async ({ page }) => {
-            await page.getByTestId('settings-chat-show-running-steps').click();
-            await page.getByTestId('settings-chat-scroller-shadcn').click();
+            await page.getByTestId('settings-chat-scroller').click();
             await page.getByTestId('settings-chat-chip-composer').click();
             await parkPointer(page);
           },
@@ -80,13 +75,12 @@ const area: CaptureArea = {
       seed: async ({ page }) => {
         await seedWorkbench(page);
         await openView(page, 'settings');
-        await page.getByTestId('settings-pane-general').waitFor();
+        await page.getByTestId('settings-nav-history').click();
       },
       states: [
         {
           id: 'field-focus',
           caption: '**Field focus (C3).** The line sits on the field’s own edge, solid, with no halo.',
-          crop: [317, 48, 1123, 560],
           setup: async ({ page }) => {
             await page.getByTestId('settings-worktree-dir-input').fill('.agent-worktrees');
           },
@@ -94,7 +88,6 @@ const area: CaptureArea = {
         {
           id: 'save-error',
           caption: '**Not saved.** The reason is muted rose (`fail`, S6).',
-          crop: [317, 48, 1123, 560],
           setup: async ({ page }) => {
             await page.getByTestId('settings-worktree-dir-save').click();
             await page.getByText('could not write').waitFor();
@@ -109,20 +102,20 @@ const area: CaptureArea = {
       seed: async ({ page }) => {
         await seedWorkbench(page);
         await openView(page, 'settings');
-        await page.getByTestId('settings-pane-general').waitFor();
+        await page.getByTestId('settings-nav-chat').click();
+        await page.getByTestId('settings-pane-chat').waitFor();
         await parkPointer(page);
       },
       states: [
         {
           id: 'defaults',
           caption: '**Defaults.** Links open in the workspace; finished work folds.',
-          crop: [317, 48, 1123, 560],
         },
         {
           id: 'browser',
           caption: '**In the browser.** Every link of a reply opens in the system’s default browser.',
-          crop: [317, 48, 1123, 560],
           setup: async ({ page }) => {
+            await page.getByTestId('settings-links-open-in-group').click();
             await page.getByTestId('settings-links-open-in-browser').click();
             await parkPointer(page);
           },
@@ -163,9 +156,9 @@ area.groups.push({
     { id: 'window', caption: '**Search.** Type a name to find sessions and project files.' },
     {
       id: 'open-file',
-      caption: '**Commands.** Type `>open file` to browse the connected machine.',
+      caption: '**Commands.** Search for Open file by name.',
       setup: async ({ page }) => {
-        await page.getByTestId('search-palette-input').fill('>open file');
+        await page.getByTestId('search-palette-input').fill('open file');
         await page.getByTestId('search-palette-command-row-open-file').waitFor();
       },
     },
@@ -178,24 +171,42 @@ area.groups.push({
   before: stubUsage,
   seed: async ({ page }) => {
     await seedWorkbench(page);
-    await page.route('**/api/cleanup/preview', (route) =>
-      route.fulfill({
-        json: { success: true, data: { preview: 'example', chats: 8, archived: 8, delegated: 0, runs: 0, todos: 0 } },
+    await page.route('**/api/cleanup/preview', (route) => {
+      const archived = route.request().postDataJSON()?.scope === 'archived' ? 8 : 0;
+      return route.fulfill({
+        json: {
+          success: true,
+          data: { preview: 'example', chats: archived, archived, delegated: 0, runs: 0, todos: 0 },
+        },
         headers: { 'access-control-allow-origin': '*' },
-      }),
-    );
+      });
+    });
     await openView(page, 'settings');
-    await page.getByTestId('cleanup-preview').scrollIntoViewIfNeeded();
+    await page.getByTestId('settings-nav-history').click();
+    await page.getByTestId('cleanup-preview').click();
+    await page.getByTestId('cleanup-archived').waitFor();
     await parkPointer(page);
   },
   states: [
-    { id: 'filters', caption: 'Choose which records to review and how old they must be.' },
+    {
+      id: 'daily',
+      caption: 'Choose how long to keep each kind of history.',
+      setup: async ({ page }) => page.getByTestId('cleanup-daily').click(),
+    },
+    {
+      setup: async ({ page }) => {
+        await page.getByTestId('cleanup-now').click();
+        await page.getByTestId('cleanup-archived').waitFor();
+      },
+      id: 'filters',
+      caption: 'Choose which records to review and how old they must be.',
+    },
     {
       id: 'preview',
       caption: 'Review the count across all projects before deleting anything.',
       setup: async ({ page }) => {
-        await page.getByTestId('cleanup-preview').click();
-        await page.getByTestId('cleanup-confirm').waitFor();
+        await page.getByTestId('cleanup-archived').click();
+        await page.getByText('This deletes', { exact: false }).waitFor();
         await parkPointer(page);
       },
     },

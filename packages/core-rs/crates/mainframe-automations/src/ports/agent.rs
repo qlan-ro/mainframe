@@ -13,6 +13,15 @@ use crate::domain::ExpectedOutput;
 #[error("{0}")]
 pub struct AgentPortError(pub String);
 
+#[derive(Debug, Clone, thiserror::Error)]
+pub enum AgentStartError {
+    /// A restart is about to happen, and nothing was sent.
+    #[error("Mainframe is restarting")]
+    Held,
+    #[error(transparent)]
+    Failed(#[from] AgentPortError),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorktreeRequest {
     pub base_branch: Option<String>,
@@ -63,7 +72,7 @@ pub enum AgentOutcome {
 /// corrective message into the SAME session and resolves with the next
 /// terminal outcome (one corrective retry).
 pub trait AgentPort: Send + Sync {
-    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>>;
+    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>>;
     fn watch<'a>(&'a self, chat_id: &'a str)
     -> BoxFuture<'a, Result<AgentOutcome, AgentPortError>>;
     fn retry<'a>(

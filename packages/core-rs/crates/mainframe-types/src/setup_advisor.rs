@@ -70,6 +70,8 @@ pub struct AutomationRecommendation {
     /// in `packages/types/src/setup-advisor.ts`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configured_at: Option<String>,
     /// Adapter ids this applies to; `["*"]` = any adapter.
     pub adapters: Vec<String>,
     pub provenance: RecommendationProvenance,

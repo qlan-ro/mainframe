@@ -1,6 +1,6 @@
 # Connecting a project worker
 
-A project owner adds a worker in **Add worker → Project worker**, in one of two ways:
+A project owner adds a worker in **Add worker** by choosing the project under **Who can use it**, in one of two ways:
 
 - **Set up a server over SSH.** Mainframe installs the worker and starts the owner’s workspace. See [Install over SSH](#install-over-ssh).
 - **Use a server that’s already set up.** This registers its public ID in Cloud and installs nothing. An operator starts the environments described from [Find the routes](#find-the-routes) on.

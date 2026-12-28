@@ -30,7 +30,7 @@ import {
 import type { AutomationStep } from '../contract';
 import { sourceKindStyle } from '../fields/TokenChip';
 
-export type VerbKind = AutomationStep['kind'];
+type VerbKind = AutomationStep['kind'];
 
 export interface VerbMeta {
   icon: LucideIcon;

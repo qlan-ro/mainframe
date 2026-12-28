@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { within, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TasksFilterBar } from '../TasksFilterBar';
 import type { Todo } from '@/lib/api/todos';
@@ -56,25 +56,28 @@ function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?
 
 describe('TasksFilterBar — filters', () => {
   it('names types and priorities as the rest of Tasks does', async () => {
-    renderBar({ ...EMPTY, types: ['wont_fix'] });
-    await userEvent.click(screen.getByTestId('tasks-filter-type'));
-    expect(screen.getAllByRole('menuitemcheckbox').map((row) => row.textContent)).toEqual([
-      'Bug1',
-      'Feature1',
-      'Won’t fix',
-    ]);
+    renderBar({ ...EMPTY, types: ['question'] });
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    await userEvent.click(screen.getByRole('menuitem', { name: /Type/ }));
+    expect(
+      within(screen.getByTestId('tasks-filter-options-type'))
+        .getAllByRole('menuitemcheckbox')
+        .map((row) => row.textContent),
+    ).toEqual(['Bug1', 'Feature1', 'Question']);
   });
 
-  it('shows no Clear, no count pill and no Label menu when nothing is filtered and no labels exist', () => {
+  it('shows no Clear and no Label menu when nothing is filtered and no labels exist', async () => {
     renderBar();
-    expect(screen.queryByTestId('tasks-filter-clear')).toBeNull();
-    expect(screen.queryByTestId('tasks-filter-type-count')).toBeNull();
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    expect(screen.queryByTestId('tasks-filter-clear-all')).toBeNull();
     expect(screen.queryByTestId('tasks-filter-label')).toBeNull();
   });
 
-  it('shows Clear for a type-only filter and the Label menu once labels exist', () => {
+  it('shows Clear for a type-only filter and the Label menu once labels exist', async () => {
     renderBar({ ...EMPTY, types: ['bug'] }, ['auth', 'ui']);
-    expect(screen.getByTestId('tasks-filter-clear')).toBeTruthy();
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    expect(screen.getByRole('menuitem', { name: 'Clear filters' })).toBeVisible();
     expect(screen.getByTestId('tasks-filter-label')).toBeTruthy();
   });
 
@@ -86,7 +89,8 @@ describe('TasksFilterBar — filters', () => {
       projects: ['proj-1'],
       search: 'fix',
     });
-    await userEvent.click(screen.getByTestId('tasks-filter-clear'));
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Clear filters' }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith(EMPTY);
   });
 });
@@ -94,32 +98,31 @@ describe('TasksFilterBar — filters', () => {
 describe('TasksFilterBar — projects', () => {
   it('names projects as they are written and adds the picked one to the filter', async () => {
     const { onChange } = renderBar();
-    await userEvent.click(screen.getByTestId('tasks-filter-project'));
+    await userEvent.click(screen.getByTestId('tasks-filter'));
+    await userEvent.click(screen.getByRole('menuitem', { name: /Project/ }));
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /field_notes/ }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...EMPTY, projects: ['proj-1'] });
   });
 
-  it('offers no project filter when there is only one', () => {
+  it('offers no project filter when there is only one', async () => {
     renderBar(EMPTY, [], undefined, PROJECTS.slice(0, 1));
+    await userEvent.click(screen.getByTestId('tasks-filter'));
     expect(screen.queryByTestId('tasks-filter-project')).toBeNull();
   });
 });
 
-describe('TasksFilterBar — sort menu', () => {
-  it('labels the trigger with the current key and direction', () => {
-    renderBar(EMPTY, [], { key: 'priority', dir: 'asc' });
-    expect(screen.getByTestId('tasks-sort-menu').textContent).toContain('Priority ↑');
-  });
-
-  it.each<[TodoSort, TodoSort['key'], TodoSort]>([
-    [{ key: 'number', dir: 'desc' }, 'type', { key: 'type', dir: 'asc' }],
-    [{ key: 'priority', dir: 'asc' }, 'updated', { key: 'updated', dir: 'desc' }],
-    [{ key: 'priority', dir: 'asc' }, 'priority', { key: 'priority', dir: 'desc' }],
-    [{ key: 'number', dir: 'desc' }, 'number', { key: 'number', dir: 'asc' }],
-  ])('from %o, picking %s emits a new key default or toggles the active one', async (sort, key, expected) => {
-    const { onSortChange } = renderBar(EMPTY, [], sort);
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-    await userEvent.click(screen.getByTestId(`tasks-sort-option-${key}`));
-    expect(onSortChange).toHaveBeenCalledExactlyOnceWith(expected);
-  });
+it('names each order of the tasks in words, and picks one in a click', async () => {
+  const { onSortChange } = renderBar(EMPTY, [], { key: 'number', dir: 'desc' });
+  const menu = screen.getByRole('combobox', { name: 'Sort order' });
+  expect(menu).toHaveTextContent('Newest first');
+  await userEvent.click(menu);
+  expect(screen.getAllByRole('option').map((order) => order.textContent)).toEqual([
+    'Newest first',
+    'Oldest first',
+    'Recently updated',
+    'Most urgent first',
+    'By type',
+  ]);
+  await userEvent.click(screen.getByRole('option', { name: 'Most urgent first' }));
+  expect(onSortChange).toHaveBeenCalledExactlyOnceWith({ key: 'priority', dir: 'asc' });
 });

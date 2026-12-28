@@ -1,10 +1,15 @@
-import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { createContext, useContext, type ReactNode } from 'react';
+import { Pressable, View, ScrollView } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { Text } from '../../ui/text';
 import { MV_DARK, MV_LIGHT, type MVTheme } from '../../../theme/tokens';
 
+export const HiddenResults = createContext<{
+  hidden: ReadonlySet<string>;
+  setHidden: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>;
+} | null>(null);
+export const ActivityOpen = createContext<boolean | undefined>(undefined);
 export const TRAY_ROW_HEIGHT = 44;
 
 export function useTrayTheme(): MVTheme {
@@ -26,6 +31,7 @@ export function TrayCard({
   children: ReactNode;
 }) {
   const t = useTrayTheme();
+  if (useContext(ActivityOpen)) return <>{children}</>;
   return (
     <View
       testID={testID}
@@ -48,6 +54,10 @@ export function TrayCard({
 interface TrayHeaderProps {
   icon: ReactNode;
   label: string;
+  /** The part of the label that needs the person, which leads it in amber. */
+  urgent?: string;
+  /** A second control between the label and the arrow. */
+  action?: ReactNode;
   labelTestID?: string;
   labelColor?: string;
   expanded: boolean;
@@ -60,6 +70,8 @@ interface TrayHeaderProps {
 export function TrayHeader({
   icon,
   label,
+  urgent,
+  action,
   labelTestID,
   labelColor,
   expanded,
@@ -68,16 +80,18 @@ export function TrayHeader({
   accessibilityLabel,
 }: TrayHeaderProps) {
   const t = useTrayTheme();
+  if (useContext(ActivityOpen) !== undefined) return null;
   const Chevron = expanded ? ChevronUp : ChevronDown;
-  return (
+  const arrow = <Chevron size={15} color={t.text3} />;
+  const summary = (
     <Pressable
       testID={toggleTestID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ expanded }}
-      accessibilityValue={{ text: label }}
+      accessibilityValue={{ text: [urgent, label].filter(Boolean).join(' · ') }}
       onPress={onToggle}
-      className="flex-row items-center"
+      className={action ? 'min-w-0 flex-1 flex-row items-center' : 'flex-row items-center'}
       style={{ gap: 7, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12 }}
     >
       {icon}
@@ -86,13 +100,42 @@ export function TrayHeader({
         numberOfLines={1}
         style={{ flex: 1, color: labelColor ?? t.text2, fontSize: 13, fontWeight: '600' }}
       >
-        {label}
+        {urgent && <Text style={{ color: t.amber, fontSize: 13, fontWeight: '600' }}>{urgent}</Text>}
+        {urgent && label ? ` · ${label}` : label}
       </Text>
-      <Chevron size={15} color={t.text3} />
+      {!action && arrow}
     </Pressable>
+  );
+  if (!action) return summary;
+  return (
+    <View className="flex-row items-center">
+      {summary}
+      {action}
+      <Pressable
+        accessible={false}
+        onPress={onToggle}
+        className="justify-center pr-3"
+        style={{ minHeight: TRAY_ROW_HEIGHT }}
+      >
+        {arrow}
+      </Pressable>
+    </View>
   );
 }
 
 export function TrayDivider() {
   return <View className="h-hairline bg-mv-hairline" style={{ marginLeft: 12 }} />;
+}
+
+export function TrayList({ children, testID }: { children: ReactNode; testID?: string }) {
+  if (useContext(ActivityOpen)) return <>{children}</>;
+  return (
+    <ScrollView
+      testID={testID}
+      style={{ maxHeight: TRAY_ROW_HEIGHT * 4, flexShrink: 1 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  );
 }

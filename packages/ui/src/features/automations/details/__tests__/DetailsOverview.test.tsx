@@ -44,7 +44,8 @@ it('renders the description, the triggers, and every step with its verb and a on
     <DetailsOverview automationId="auto-1" description="Sums up the day" definition={definition} catalog={CATALOG} />,
   );
   expect(screen.getByText('Sums up the day')).toBeInTheDocument();
-  expect(screen.getByText('Every day at 21:00')).toBeInTheDocument();
+  const nine = new Date(2026, 0, 1, 21, 0).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  expect(screen.getByText(`Every day at ${nine}`)).toBeInTheDocument();
   const shown = ROWS.map(([step]) => screen.getByTestId(`automations-details-step-${step.id}`).textContent);
   expect(shown).toEqual(ROWS.map(([, verb, summary]) => verb + summary));
 });

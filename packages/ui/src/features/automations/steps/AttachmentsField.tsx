@@ -1,22 +1,4 @@
-/**
- * AttachmentsField — image/file chips handed to the agent alongside its
- * prompt (ts153 wf2-stepconfig.jsx `WfAttachments`, wired into
- * `AgentConfig`'s More options — wf2-stepconfig.jsx:45-63, wired :185-187).
- *
- * The ratified `AskAgentStep` originally shipped without this field (see the
- * removed doc note in `AgentConfig.tsx`'s history); the 2026-07-12
- * design-conformance pass reverses that call and adds `attachments?:
- * string[]` to the contract (`packages/types/src/automation.ts`) plus the
- * matching zod field on the daemon's write-path validator
- * (`packages/core/src/automations/definition/schema.ts`) — flagged
- * prominently, since it widens the wire shape outside this package.
- *
- * Names only, no upload/storage path exists yet — matching ts153's own mock
- * (`add('image')` always synthesizes a placeholder name; there is no real
- * file picker in the prototype either). `kind` (image vs file icon) isn't
- * wire-carried, so it's inferred from the filename extension, purely for
- * display.
- */
+/** Names of files handed to the agent with its prompt. Names only: nothing is uploaded, and the icon follows the extension. */
 import { FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
 import { onFirstClick } from '@/lib/first-click';
 import { useState } from 'react';

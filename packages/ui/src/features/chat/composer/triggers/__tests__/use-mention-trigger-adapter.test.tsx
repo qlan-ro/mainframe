@@ -117,3 +117,20 @@ it('shows the late answer of a replaced search while the newer one still runs', 
   await answers[1]!('new.ts');
   expect(listed()).toEqual(['new.ts']);
 });
+
+it('limits changed files before typing and searches beyond the first five', async () => {
+  const paths = Array.from({ length: 10 }, (_, i) => 'file' + i + '.ts');
+  const cache = createMentionCache({
+    sessionFiles: async () => paths,
+    searchFiles: async () => paths.map((name) => ({ name, path: name, type: 'file' as const, exact: false })),
+    getFileTree: async () => [],
+    browseFilesystem: async () => [],
+  });
+  const { result } = renderHook(() => useMentionTriggerAdapter(cache));
+  const names = async (query: string) => {
+    await act(async () => void result.current.search!(query));
+    return result.current.search!(query).map((item) => item.label);
+  };
+  expect(await names('')).toEqual(paths.slice(0, 5));
+  expect(await names('file')).toEqual(paths);
+});

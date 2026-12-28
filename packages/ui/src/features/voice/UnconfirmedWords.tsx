@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { Button } from '@/components/ui/button';
 import { voiceEngine } from './voice-session';
@@ -7,9 +8,7 @@ export function UnconfirmedWords({ snapshot: { unconfirmed } }: { snapshot: Voic
   if (unconfirmed.length === 0) return null;
   return (
     <div data-testid="voice-unconfirmed" role="alert" className="flex min-w-0 items-center gap-2 text-meta text-fail">
-      <span className="min-w-0 flex-1 truncate" title={unconfirmed.join('\n')}>
-        No answer yet to “{unconfirmed.join(' ')}”
-      </span>
+      <FadeLabel className="flex-1">No answer yet to “{unconfirmed.join(' ')}”</FadeLabel>
       <Button
         size="xs"
         variant="outline"

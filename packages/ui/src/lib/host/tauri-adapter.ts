@@ -49,6 +49,7 @@ export class TauriAdapter implements HostBridge {
     getInfo: (): Promise<AppInfo> => bridge.getAppInfo(),
     getHomedir: (): Promise<string> => bridge.getHomedir(),
     getLocalVoiceToken: (): Promise<string | null> => bridge.getLocalVoiceToken(),
+    getLocalProviderSetupToken: (): Promise<string | null> => bridge.getLocalProviderSetupToken(),
     platform: (): Promise<Platform> => bridge.getPlatform(),
   };
 
@@ -89,9 +90,8 @@ export class TauriAdapter implements HostBridge {
   updates = {
     check: (): Promise<UpdateStatus> => bridge.checkForUpdate(),
     download: (): Promise<void> => bridge.downloadUpdate(),
-    install: (): void => {
-      void bridge.installUpdate().catch((err) => console.warn('[host] updater install failed', err));
-    },
+    liveWork: bridge.liveWork,
+    install: bridge.installUpdate,
     onStatus: (cb: (s: UpdateStatus) => void): Promise<Unsubscribe> => bridge.onUpdateStatus(cb),
   };
 

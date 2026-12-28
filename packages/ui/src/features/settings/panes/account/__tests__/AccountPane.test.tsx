@@ -1,4 +1,3 @@
-/** The account page: the workers, the account and where private bots run. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -19,7 +18,6 @@ vi.mock('@/features/cloud/account', async (original) => ({
   cloudConfigured: () => true,
 }));
 
-/** A terminal in a session of that worker, which is not the one on screen. */
 function openTerminalOn(daemonId: string) {
   useLayoutStore
     .getState()
@@ -64,10 +62,10 @@ describe('Settings of one worker', () => {
 });
 
 describe('Personal workers', () => {
-  it('lists each worker with its address, and leaves this Mac without a menu', async () => {
+  it('lists each worker by name, and leaves this Mac without a menu', async () => {
     render(app());
-    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
-    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
+    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('Studio Mac');
+    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('This Mac');
     expect(screen.queryByTestId('worker-row-local-menu')).toBeNull();
     await openMenu('studio');
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
@@ -76,7 +74,6 @@ describe('Personal workers', () => {
       'Remove…',
     ]);
   });
-
   it('says which workers answer, and offers a new pairing where the token was refused', async () => {
     network.mockImplementation(async (url) => {
       if (url.includes('31500')) throw new TypeError('offline');
@@ -90,25 +87,9 @@ describe('Personal workers', () => {
     await click('worker-row-studio-pair');
     expect(await screen.findByText('https://studio.example.com')).toBeInTheDocument();
   });
+});
 
-  const cli = (provider: string, account: string) => ({ provider, installed: account !== 'missing', account });
-  it.each([
-    ['Ready', [cli('claude', 'signed-in'), cli('codex', 'signed-out')]],
-    ['Needs sign-in', [cli('claude', 'signed-out'), cli('codex', 'missing')]],
-    ['No AI provider', [cli('claude', 'missing'), cli('codex', 'missing')]],
-    ['Connected', [cli('claude', 'unknown'), cli('codex', 'missing')]],
-  ])('says "%s" for the worker in use that this Mac set up, from its providers', async (word, found) => {
-    const target = 'sam@studio';
-    const providers = vi.fn(async () => found);
-    const list = async () => [{ workerId: 'w', target, baseUrl: LOCAL.baseUrl }];
-    Object.assign(host, { personalWorkers: { list, providers, onDisconnected: async () => () => {} } });
-    await host.daemons.upsert({ id: 'ssh:w', kind: 'remote', label: 'Shed', host: target });
-    setActiveDaemon({ ...LOCAL, id: 'ssh:w', kind: 'remote', label: 'Shed' });
-    render(app());
-    await waitFor(() => expect(providers).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByTestId('worker-row-ssh:w')).toHaveTextContent(`Shed${target}${word}`));
-  });
-
+describe('Worker actions', () => {
   it('says that a paired worker has no AI provider', async () => {
     network.mockImplementation(async (url) =>
       Response.json({ success: true, data: url.endsWith('/api/adapters') ? [{ id: 'codex', installed: false }] : [] }),
@@ -123,12 +104,15 @@ describe('Personal workers', () => {
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Build box' } });
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
     await waitFor(() => expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('Build box'));
+    usePlacement.setState({ defaultWorker: 'qa' });
     await pick('qa', 'remove');
+    await choose('remove-worker-replacement', 'Studio Mac');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^Remove/ }));
     });
     await waitFor(() => expect(screen.queryByTestId('worker-row-qa')).toBeNull());
     expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
+    expect(usePlacement.getState().defaultWorker).toBe('studio');
   });
 
   it('says that a removal closes terminals only when that worker’s sessions have some', async () => {
@@ -141,7 +125,8 @@ describe('Personal workers', () => {
     await pick('studio', 'remove');
     expect(await screen.findByTestId('daemon-dialog-remove')).toHaveTextContent(warning);
   });
-
+});
+describe('Worker save failures', () => {
   it('says when a rename or a removal could not be saved, and keeps the worker as it was', async () => {
     const said = vi.spyOn(mfToast, 'error');
     vi.spyOn(host.daemons, 'upsert').mockRejectedValue('write remote-daemons.json: No space left on device');
@@ -165,39 +150,45 @@ describe('Personal workers', () => {
 });
 
 it('marks the avatar while the worker in use needs attention, and leaves the app usable when a remote one is lost', async () => {
-  // Active, but not listed by the registry.
   setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
   const { rerender } = render(app());
   const state = () => screen.getByTestId('sidebar-account').querySelector('[aria-label]')?.getAttribute('aria-label');
   await waitFor(() => expect(state()).toBe('Connected'));
   act(() => markAuthFailure('new'));
-  expect(state()).toBe('Re-pair needed');
-  rerender(app('disconnected'));
-  expect(state()).toBe('Unreachable');
+  expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair New Mac again');
+  vi.useFakeTimers();
+  try {
+    rerender(app('disconnected'));
+    expect(screen.queryByText('New Mac is offline')).toBeNull();
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByTestId('account-attention')).toHaveTextContent('New Mac is offline');
+  } finally {
+    vi.useRealTimers();
+  }
   expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
 });
 
-describe('Mainframe Cloud', () => {
-  const signIn = () => {
-    const transport = vi.fn<CloudTransport>(async () => ({ status: 200, body: { data: null } }));
-    const profile = { id: 'u1', name: 'Sam' };
-    useCloudAccount.setState({ account: { profile, transport } as unknown as Account });
-    return transport;
-  };
-  afterEach(() => useKnownCloud.setState({ known: null }));
+const signIn = () => {
+  const transport = vi.fn<CloudTransport>(async () => ({ status: 200, body: { data: null } }));
+  const profile = { id: 'u1', name: 'Sam' };
+  useCloudAccount.setState({ account: { profile, transport } as unknown as Account });
+  return transport;
+};
+afterEach(() => useKnownCloud.setState({ known: null }));
 
-  const page = () => (
-    <>
-      {app()}
-      <ConfirmDialogHost />
-    </>
-  );
-  const terminalWorkers = () =>
-    useLayoutStore
-      .getState()
-      .sessions.get('there')
-      ?.run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId));
+const page = () => (
+  <>
+    {app()}
+    <ConfirmDialogHost />
+  </>
+);
+const terminalWorkers = () =>
+  useLayoutStore
+    .getState()
+    .sessions.get('there')
+    ?.run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId));
 
+describe('Mainframe Cloud on this Mac', () => {
   it('shows who is signed in, and signs out here at once when no terminal closes with it', async () => {
     signIn();
     openTerminalOn('studio');
@@ -230,7 +221,8 @@ describe('Mainframe Cloud', () => {
     await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
     expect(terminalWorkers()).toEqual(['studio']);
   });
-
+});
+describe('Mainframe Cloud sessions', () => {
   it.each([
     ['workspace:aB01', true],
     ['studio', false],
@@ -261,7 +253,7 @@ describe('Mainframe Cloud', () => {
     expect(await screen.findByText(/^Sam · Your sign-in ended\./)).toBeInTheDocument();
     expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in again…');
     expect(screen.getByTestId('cloud-sign-out')).toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Signed out/);
+    expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Sign in again/);
   });
 });
 
@@ -280,7 +272,29 @@ describe('Private bots', () => {
     usePlacement.setState({ pins: { [ASSISTANT]: { workerId: 'studio', projectId: 'p', chatId: 'c' } } });
     render(app());
     await screen.findByTestId('worker-row-studio');
-    expect(screen.getByTestId('placement-assistant-worker')).toBeDisabled();
+    expect(screen.queryByTestId('placement-assistant-worker')).toBeNull();
     expect(screen.getByText('Your chat started on Studio Mac and stays there.')).toBeInTheDocument();
   });
+});
+
+it('opens pairing for another worker from the account menu without switching', async () => {
+  render(app());
+  await screen.findByTestId('worker-row-studio');
+  act(() => markAuthFailure('studio'));
+  expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair Studio Mac again');
+  await click('sidebar-account');
+  await click('account-worker-studio');
+  expect(await screen.findByText('https://studio.example.com')).toBeVisible();
+  expect(getActiveDaemon().id).toBe('local');
+});
+
+it('asks for pairing when a healthy worker rejects the provider request', async () => {
+  network.mockImplementation(async (url) =>
+    url.includes('studio.example.com') && !url.endsWith('/health')
+      ? new Response(null, { status: 401 })
+      : Response.json({ version: '1.2.3' }),
+  );
+  render(app());
+  await waitFor(() => expect(screen.getByTestId('worker-row-studio')).toHaveTextContent('Pairing expired'));
+  expect(screen.getByTestId('account-attention')).toHaveTextContent('Pair Studio Mac again');
 });

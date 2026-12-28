@@ -42,7 +42,7 @@ const connected = () => {
 };
 
 /** One worker can be paired under several addresses: the one in use, else the newest that isn't disconnected. */
-function sentBy(workerId: string): Server | undefined {
+export function sentBy(workerId: string): Server | undefined {
   const { servers, activeId, disconnected } = useServersStore.getState();
   const rank = ({ id }: Server) => (disconnected.includes(id) ? 0 : id === activeId ? 2 : 1);
   return servers
@@ -66,7 +66,7 @@ let latest = 0;
 async function openOn(server: Server, chatId: string) {
   const { activeId, disconnected } = useServersStore.getState();
   if (disconnected.includes(server.id))
-    return refuse(`It is on ${server.label}, which is disconnected from this phone. Connect it in Projects first.`);
+    return refuse(`It is on ${server.label}, which is disconnected from this phone. Connect it in Settings first.`);
   const tap = latest;
   if (server.id !== activeId) {
     const switched = await switchServer(server.id).then(

@@ -212,11 +212,14 @@ test.describe('§new-session-prefill', () => {
     const row = page.getByTestId('sessions-row').filter({ hasText: 'What is 2 + 2?' });
     await row.click();
     await expect(row).toHaveAttribute('data-active', 'true');
+    await page.getByTestId('sessions-draft-row').hover();
+    await page.getByTestId('sessions-draft-row-discard').click();
+    await expect(row).toHaveAttribute('data-active', 'true');
 
     await sessionsSidebar(page).newButton().click();
     await expect(page.getByTestId('sessions-welcome')).toBeVisible();
     await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
-    await expect(page.getByTestId('chat-composer-input')).toHaveCount(0);
+    await expect(page.getByTestId('chat-composer-input')).toBeVisible();
     await expect(page.locator(`${TOAST.root}[data-type="error"]`)).toHaveCount(0);
   });
 });
