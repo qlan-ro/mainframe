@@ -75,7 +75,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     await sendMessage(page, PROMPT_2);
     await waitForIdle(page, 90_000);
     await expect(dividers(page).first()).toContainText('it has the conversation so far');
-    const users = page.getByTestId('chat-user-message');
+    const users = page.locator('[data-testid="chat-user-message"]');
     await expect(users.last()).toContainText(PROMPT_2);
     await expect(users.last()).not.toContainText(HANDOFF_TAG);
   });
@@ -87,7 +87,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     await sessionsSidebar(page).open(chatId);
     await expect(dividers(page).first()).toContainText('Switched to Mock CLI B', { timeout: 15_000 });
     await expect(dividers(page).first()).toContainText('it has the conversation so far');
-    await expect(page.getByTestId('chat-user-message').filter({ hasText: HANDOFF_TAG })).toHaveCount(0);
+    await expect(page.locator('[data-testid="chat-user-message"]').filter({ hasText: HANDOFF_TAG })).toHaveCount(0);
   });
 
   test('switching back resumes the earlier session', async () => {
@@ -105,7 +105,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     await expect(dividers(page).last()).toContainText('Back to Mock CLI');
     await expect(dividers(page).last()).toContainText('resumed earlier session');
     await expect(dividers(page).last()).toContainText('caught up');
-    const users = page.getByTestId('chat-user-message');
+    const users = page.locator('[data-testid="chat-user-message"]');
     await expect(users.last()).toContainText(PROMPT_3);
     await expect(users.last()).not.toContainText(HANDOFF_TAG);
   });

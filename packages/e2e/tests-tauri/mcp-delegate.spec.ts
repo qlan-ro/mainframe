@@ -40,7 +40,6 @@ import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { openRow, openWork, workRows } from '../helpers/tauri/transcript.js';
 import { daemonFetch } from '../fixtures/daemon.js';
-import { NOT_KEPT } from '../fixtures/on-screen.js';
 
 const taskStatus = (card: Locator) => card.getByTestId('chat-tool-delegate-task-card-receipt').locator('[data-status]');
 
@@ -94,7 +93,7 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
     const card = page.getByTestId('chat-tool-delegate-task-card');
     await expect(card).toBeVisible();
 
-    await page.locator(`[data-testid^="chat-tool-delegate-task-open-"]${NOT_KEPT}`).click();
+    await page.locator('[data-testid^="chat-tool-delegate-task-open-"]').click();
 
     // Beside the parent, not instead of it: the parent's row is still in the
     // chat column, and the task's whole transcript is in its tab.

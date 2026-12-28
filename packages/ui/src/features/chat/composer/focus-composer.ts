@@ -9,7 +9,7 @@ export function composerHasKeyboard(): boolean {
 /** The composer of what the main column shows: not a workspace tab's, and not that of a session behind something else. */
 function conversationComposer(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>(COMPOSER)].find(
-    (el) => el.closest('[data-conversation-tab], [inert]') == null,
+    (el) => el.closest('[data-conversation-tab], [inert], [data-kept-chat="hidden"]') == null,
   );
 }
 

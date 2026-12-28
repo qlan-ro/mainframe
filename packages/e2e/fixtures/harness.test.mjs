@@ -430,8 +430,8 @@ test('a page is never loaded from a server that took the preview’s port', asyn
     const { chromium } = await import('@playwright/test');
     const { PREVIEW_BASE } = await import('./fixtures/global-setup.ts');
     // Loads the page as a browser would, and nothing else.
-    const page = { on() {}, locator() {}, getByTestId() {}, goto: async () => { await fetch(PREVIEW_BASE); throw new Error('loaded'); } };
-    const context = { addInitScript: async () => {}, newPage: async () => page, close: async () => {} };
+    const page = { on() {}, locator() {}, goto: async () => { await fetch(PREVIEW_BASE); throw new Error('loaded'); } };
+    const context = { addInitScript: async () => {}, newPage: async () => ({ ...page }), close: async () => {} };
     chromium.launch = async () => ({ isConnected: () => true, newContext: async () => context, close: async () => {} });
     const { launchTauriApp } = await import('./fixtures/app-tauri.ts');
     const launch = () => launchTauriApp().catch((e) => console.log(e.message));

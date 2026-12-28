@@ -118,7 +118,6 @@ import { dismissOverlayWithEscape } from '../helpers/tauri/session-panel.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { openWork } from '../helpers/tauri/transcript.js';
 import { daemonFetch, fetchRoute } from '../fixtures/daemon.js';
-import { NOT_KEPT } from '../fixtures/on-screen.js';
 
 /** Chat-host width comfortably above / between / below `INLINE_MIN_WIDTH` (1044). */
 const DOCKED = { width: 2100, height: 900 };
@@ -1037,7 +1036,7 @@ test.describe('§session-panel — Activity section (Stop)', () => {
 
     const stop = page.locator('[data-testid^="session-panel-activity-row-stop-delegated:"]');
     // The same work has one Stop in the transcript too (T1c).
-    const rowStop = page.locator(`[data-testid^="chat-tool-delegate-task-stop-"]${NOT_KEPT}`);
+    const rowStop = page.locator('[data-testid^="chat-tool-delegate-task-stop-"]');
     await expect(rowStop).toHaveCount(1);
     await expect(rowStop).toHaveAccessibleName(/^Stop /);
     await page.mouse.move(0, 0);
@@ -1111,7 +1110,7 @@ test.describe('§session-panel — Transcript row (Stop)', () => {
     const receipt = page.getByTestId('chat-tool-delegate-task-card-receipt').locator('[data-status]');
     await expect(receipt).toHaveAttribute('data-status', 'running', { timeout: 60_000 });
 
-    const stop = page.locator(`[data-testid^="chat-tool-delegate-task-stop-"]${NOT_KEPT}`);
+    const stop = page.locator('[data-testid^="chat-tool-delegate-task-stop-"]');
     await expect(stop).toHaveCount(1);
     await expect(stop).toHaveAccessibleName(/^Stop /);
     expect(await stop.boundingBox()).toMatchObject({ width: 24, height: 24 });

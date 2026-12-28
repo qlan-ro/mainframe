@@ -54,6 +54,12 @@ const chatTab = (state: 'active' | 'hidden') =>
 it.each([
   ['the conversation, from elsewhere on the page', composer('conversation'), 'outside', 'conversation'],
   [
+    'the conversation, while the chat before it still has its box',
+    `<div data-kept-chat="hidden">${composer('left')}</div>${composer('conversation')}`,
+    'outside',
+    'conversation',
+  ],
+  [
     'the conversation, whatever chat tabs the workspace shows',
     chatTab('hidden') + chatTab('active') + composer('conversation'),
     'outside',
