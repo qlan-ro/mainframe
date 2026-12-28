@@ -132,7 +132,7 @@ describe('TasksBoard — tasks that did not load', () => {
   it('shows the error in place of the columns when nothing loaded', async () => {
     mockError = 'offline';
     renderBoard(['proj-1']);
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load tasks');
     expect(screen.queryByText('Nothing here')).toBeNull();
     mockLoad.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -163,11 +163,13 @@ describe('TasksBoard — project scope', () => {
     expect(screen.getByTestId('tasks-card-project-1')).toBeInTheDocument();
     expect(screen.getByTestId('tasks-card-project-2')).toBeInTheDocument();
 
+    await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
     await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete “todo-b”?');
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(mockRemove).not.toHaveBeenCalled();
 
+    await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
     await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
     await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
     expect(mockRemove).toHaveBeenCalledExactlyOnceWith(31415, 'todo-b', 'proj-2');
@@ -175,20 +177,17 @@ describe('TasksBoard — project scope', () => {
 });
 
 describe('TasksBoard — nothing to show', () => {
-  it('says once that there are no tasks, and starts one', async () => {
-    useTasksModal.getState().closeEdit();
+  it('keeps the row for a new task on an empty board', async () => {
     renderBoard(['proj-1']);
-    expect(screen.getByTestId('tasks-board')).toHaveTextContent(/No tasks yet/);
-    expect(screen.queryByText('Nothing here')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'New task' }));
-    expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: null });
+    expect(screen.getByRole('textbox', { name: 'New task' })).toHaveFocus();
   });
 
   it('says that no task matches when the filters hide them all, and clears the filters', async () => {
     mockTodos = [TODO_A];
     mockFilters = { ...NO_FILTERS, search: 'nowhere' };
     renderBoard(['proj-1']);
-    expect(screen.getByText('No tasks match')).toBeVisible();
+    expect(screen.getAllByText('No matches')).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(mockSetFilters).toHaveBeenCalledExactlyOnceWith(NO_FILTERS);
   });
@@ -289,7 +288,7 @@ describe('TasksBoard — project filter and shared tasks', () => {
 
     await userEvent.click(card);
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('Finalize launch brief');
+    expect(dialog.getByRole('heading', { name: 'Finalize launch brief' })).toBeVisible();
   });
 
   it.each<[string, Partial<TodoFilters>, string[]]>([
@@ -311,7 +310,7 @@ describe('TasksBoard — project filter and shared tasks', () => {
     mockTodos = [TODO_A];
     mockError = 'offline';
     renderBoard(['proj-1', 'proj-2']);
-    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load every task.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load every task');
     expect(screen.getByTestId('tasks-card-1')).toBeVisible();
     mockLoad.mockClear();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));

@@ -14,7 +14,6 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ComposerEditProvider } from '../edit/composer-edit-context';
 
 export const cyclePermission = vi.fn();
 /** Whether the chat's agent takes a message mid-turn. */
@@ -62,18 +61,18 @@ vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },
   }),
 }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({
-  useDraftConfig: () => undefined,
-  getDraftConfig: () => undefined,
-}));
 vi.mock('@/features/skills/use-chat-skills', () => ({
   useChatSkills: () => {
-    const commands = [{ name: 'review', description: 'Review the diff', source: 'builtin' }];
+    const commands = [
+      { name: 'compact', description: 'Summarize the conversation', source: 'builtin' },
+      { name: 'review', description: 'Review the diff', source: 'builtin', argumentHint: 'PR number' },
+    ];
     return { skills: [], agents: [], commands, slash: { commands, skills: [] }, loading: false };
   },
   useChatAgents: () => [],
 }));
 vi.mock('@/lib/api/files', () => ({
+  getSessionFiles: vi.fn().mockResolvedValue([]),
   searchFiles: vi.fn().mockResolvedValue([]),
   getFileTree: vi.fn().mockResolvedValue([]),
   browseFilesystem: vi.fn().mockResolvedValue([]),
@@ -97,6 +96,7 @@ const THREADS = [
 export interface HarnessProps {
   threadId?: string;
   running?: boolean;
+  needsProject?: boolean;
   started?: boolean;
   variant?: 'main' | 'side';
   onNew?: (message: AppendMessage) => void | Promise<void>;
@@ -118,6 +118,7 @@ const STARTED: ThreadMessage[] = [
 export function Harness({
   threadId = 'thread-1',
   running = false,
+  needsProject,
   started = false,
   variant,
   onNew,
@@ -142,9 +143,7 @@ export function Harness({
       <button data-testid="sidebar-row">Two</button>
       <div data-mf-chat-thread tabIndex={-1} data-testid="transcript">
         <AssistantRuntimeProvider runtime={runtime}>
-          <ComposerEditProvider>
-            <Composer variant={variant} />
-          </ComposerEditProvider>
+          <Composer variant={variant} needsProject={needsProject} />
         </AssistantRuntimeProvider>
       </div>
     </TooltipProvider>

@@ -16,7 +16,7 @@ vi.mock('@/features/daemon/use-daemon-registry', () => ({
   peekRemoteDaemons: () => [{ id: 'studio', label: 'Studio' }],
   daemonTarget: async (id: string) => (id === 'local' ? MAC : undefined),
 }));
-vi.mock('@/lib/session-nav', () => ({ openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionOn: vi.fn(async () => true) }));
 
 const mac = { projects: [] as { id: string; name: string; path: string }[], created: [] as string[], refuse: false };
 const from = (id: string) =>

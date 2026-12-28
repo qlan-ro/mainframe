@@ -1,78 +1,45 @@
-/**
- * useCommentViewSync — keeps a CM6 view's gutter markers in sync with a note
- * set owned above it (markdown/CSV/SVG Source mode).
- *
- * Two directions, kept separate so neither can loop into the other:
- *   - model -> view: an effect, keyed by comment id (not full note equality),
- *     seeds the view on mount and reconciles on every owned-set change. A
- *     write-back that only moves a note's range never changes the id sets,
- *     so it never re-triggers a dispatch here.
- *   - view -> model: an EditorView.updateListener extension that, on a doc
- *     change, pushes each anchor's mapped start/end line back into the owned
- *     model via setNoteRange. It reads the model through a ref so its own
- *     identity stays stable across renders (merging it into the view's
- *     extensions must not force a remount).
- *
- * Entirely inert when no model is injected (the code/diff editor's own path).
- */
-import { useEffect, useMemo, useRef } from 'react';
-import { EditorView } from '@codemirror/view';
-import type { Extension } from '@codemirror/state';
-import { addCommentEffect, deleteCommentEffect, getCommentsFromState } from './comment-gutter';
+import { useEffect, useState } from 'react';
+import type { EditorView } from '@codemirror/view';
+import type { StateEffect } from '@codemirror/state';
+import {
+  addCommentEffect,
+  commentField,
+  deleteCommentEffect,
+  getCommentsFromState,
+  type CommentFieldValue,
+} from './comment-gutter';
 import type { UseFileNotesResult } from './use-file-notes';
 
 export interface UseCommentViewSyncOptions {
   view: EditorView | null;
   model: UseFileNotesResult | undefined;
+  /** The text the model's lines are counted in. */
+  source: string | undefined;
 }
 
-export interface UseCommentViewSyncResult {
-  /** Merge into the view's extensions so document edits write ranges back into the model. */
-  writeBackExtension: Extension;
-}
+type Widgets = CommentFieldValue['widgets'];
+const NO_WIDGETS: Widgets = new Map();
 
-export function useCommentViewSync({ view, model }: UseCommentViewSyncOptions): UseCommentViewSyncResult {
-  const modelRef = useRef(model);
-  modelRef.current = model;
-
+/** Puts the model's notes on their lines in the view, takes the others off, and returns the place of each. */
+export function useCommentViewSync({ view, model, source }: UseCommentViewSyncOptions): Widgets {
+  const [widgets, setWidgets] = useState(NO_WIDGETS);
   useEffect(() => {
     if (!view || !model) return;
-
-    const cmIds = new Set(getCommentsFromState(view.state).map((c) => c.id));
-    const modelIds = new Set(model.notes.map((n) => n.id));
-
-    for (const note of model.notes) {
-      if (cmIds.has(note.id)) continue;
-      // Past-EOF: the note still counts toward the submit bar, it just has
-      // nowhere on the current document to anchor a marker.
-      if (note.startLine > view.state.doc.lines) continue;
-      view.dispatch({
-        effects: [addCommentEffect.of({ id: note.id, line: note.endLine, startLine: note.startLine, text: note.text })],
-      });
+    const shown = new Map(getCommentsFromState(view.state).map((c) => [c.id, c]));
+    const effects: StateEffect<unknown>[] = [];
+    // While someone types, the view is ahead of the model and has already moved its rows.
+    const sameText = source === undefined || view.state.doc.toString() === source.replace(/\r\n?/g, '\n');
+    for (const { id, startLine, endLine, text } of model.notes) {
+      const at = shown.get(id);
+      shown.delete(id);
+      if (at && (!sameText || (at.startLine === startLine && at.endLine === endLine))) continue;
+      if (startLine > view.state.doc.lines) continue;
+      if (at) effects.push(deleteCommentEffect.of(id));
+      effects.push(addCommentEffect.of({ id, line: endLine, startLine, text }));
     }
-
-    for (const id of cmIds) {
-      if (!modelIds.has(id)) {
-        view.dispatch({ effects: [deleteCommentEffect.of(id)] });
-      }
-    }
-  }, [view, model]);
-
-  const writeBackExtension = useMemo<Extension>(
-    () =>
-      EditorView.updateListener.of((update) => {
-        const currentModel = modelRef.current;
-        if (!currentModel || !update.docChanged) return;
-
-        for (const comment of getCommentsFromState(update.state)) {
-          const note = currentModel.notes.find((n) => n.id === comment.id);
-          if (note && (note.startLine !== comment.startLine || note.endLine !== comment.endLine)) {
-            currentModel.setNoteRange(comment.id, comment.startLine, comment.endLine);
-          }
-        }
-      }),
-    [],
-  );
-
-  return { writeBackExtension };
+    for (const id of shown.keys()) effects.push(deleteCommentEffect.of(id));
+    if (effects.length) view.dispatch({ effects });
+    setWidgets(view.state.field(commentField).widgets);
+  }, [view, model, source]);
+  return widgets;
 }

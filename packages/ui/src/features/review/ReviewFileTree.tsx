@@ -11,28 +11,11 @@
  * badge on a file nobody classified, or a flat meter on a file nobody counted,
  * both state something the payload never said.
  */
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
-import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
-import { KIND_LABEL } from '@/lib/git-status-kind';
+import { SectionHeader } from '@/components/ui/section-header';
+import { StateRow } from '@/features/shared/StateRow';
+import { ChangeBadge } from '@/features/shared/ChangeBadge';
 import { FadeLabel } from '@/components/ui/fade-label';
-import type { ReviewFile } from './git-status-to-files';
 import type { WorkingChangeFile } from './use-working-changes';
-
-/**
- * Square badge tint per semantic status (text + chip background).
- * Alpha matches the design's exact `${statusColor}1f` hex-alpha (~12.16%).
- * These are the app's ordinary status hues, not the diff engine's palette; the
- * v1 caution/diff tokens were only ever here because `warning` used to be a
- * destructive mix. Measured on the amber: the badge
- * letter reads at 10.2–12.0:1 on every tint in both themes, so no bespoke
- * add/del token is warranted.
- */
-const BADGE_CLASS: Record<ReviewFile['status'], string> = {
-  added: 'text-foreground bg-success/[12.16%]',
-  modified: 'text-foreground bg-warning-surface',
-  deleted: 'text-foreground bg-destructive/[12.16%]',
-  renamed: 'text-foreground bg-warning-surface',
-};
 
 interface ReviewFileTreeProps {
   files: WorkingChangeFile[];
@@ -40,7 +23,8 @@ interface ReviewFileTreeProps {
   onSelectFile: (path: string) => void;
   viewedFiles?: Set<string>;
   loading?: boolean;
-  failed?: boolean;
+  /** Why the changes could not be read. */
+  failure?: string;
   /** There is no branch to compare until the rebase in progress is finished. */
   comparisonWaits?: boolean;
   onRetry: () => void;
@@ -66,23 +50,33 @@ function StatMeter({ path, additions, deletions }: { path: string; additions: nu
 /** What the list says while it has no files to show. */
 function NoFiles({
   loading,
-  failed,
+  failure,
   comparisonWaits,
   onRetry,
-}: Pick<ReviewFileTreeProps, 'loading' | 'failed' | 'comparisonWaits' | 'onRetry'>) {
-  if (failed) {
+}: Pick<ReviewFileTreeProps, 'loading' | 'failure' | 'comparisonWaits' | 'onRetry'>) {
+  if (failure !== undefined) {
     return (
       <div data-testid="review-load-error">
-        <LoadError message="Couldn’t load the changes." onRetry={onRetry} testId="review-load-retry" />
+        <StateRow
+          state="failed"
+          wrap
+          message="Couldn’t load the changes"
+          reason={failure}
+          onRetry={onRetry}
+          testId="review-load-retry"
+        />
       </div>
     );
   }
-  if (loading) return <LoadingLine label="Loading changes…" />;
+  if (loading)
+    return <StateRow state="loading" onRetry={onRetry} testId="review-load-retry" message="Loading changes…" />;
   return (
-    <div data-testid="review-file-tree-empty" className="text-xs text-muted-foreground">
-      {comparisonWaits
-        ? 'A rebase is in progress. The branch’s changes show here once it is finished.'
-        : 'No changes to review'}
+    <div data-testid="review-file-tree-empty" className="text-meta text-muted-foreground">
+      {comparisonWaits ? (
+        'A rebase is in progress. The branch’s changes show here once it is finished.'
+      ) : (
+        <StateRow state="empty" message="No changes to review" />
+      )}
     </div>
   );
 }
@@ -93,16 +87,16 @@ export function ReviewFileTree({
   onSelectFile,
   viewedFiles,
   loading,
-  failed,
+  failure,
   comparisonWaits,
   onRetry,
 }: ReviewFileTreeProps) {
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-3.5 pb-1.5 pt-3 text-xs font-medium text-muted-foreground">Changed files</div>
+      <SectionHeader className="shrink-0 px-3.5 pt-3">Changed files</SectionHeader>
       {files.length === 0 ? (
-        <div className="px-3.5 py-4">
-          <NoFiles loading={loading} failed={failed} comparisonWaits={comparisonWaits} onRetry={onRetry} />
+        <div className="px-3.5 py-1">
+          <NoFiles loading={loading} failure={failure} comparisonWaits={comparisonWaits} onRetry={onRetry} />
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
@@ -122,20 +116,14 @@ export function ReviewFileTree({
                   isSelected ? 'bg-chrome-selected' : 'bg-transparent hover:bg-accent'
                 } ${isViewed && !isSelected ? 'opacity-55' : ''}`}
               >
-                {f.status && (
-                  <span
-                    data-testid={`review-file-status-${f.path}`}
-                    className={`inline-flex size-4 shrink-0 items-center justify-center rounded font-mono text-xs font-extrabold ${BADGE_CLASS[f.status]}`}
-                  >
-                    {KIND_LABEL[f.status]}
-                  </span>
-                )}
+                {f.status && <ChangeBadge data-testid={`review-file-status-${f.path}`} status={f.status} />}
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <TruncatedWithTooltip
-                    text={fileName}
+                  <FadeLabel
                     tooltip={f.path}
                     className={`font-mono text-xs text-foreground ${isSelected ? 'font-semibold' : 'font-medium'} ${isViewed ? 'line-through' : ''}`}
-                  />
+                  >
+                    {fileName}
+                  </FadeLabel>
                   {dirPath && <FadeLabel className="text-xs text-muted-foreground">{dirPath}</FadeLabel>}
                 </span>
                 {f.additions !== undefined && f.deletions !== undefined && (

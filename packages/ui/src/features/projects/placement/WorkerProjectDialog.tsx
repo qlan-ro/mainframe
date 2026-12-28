@@ -3,6 +3,8 @@
  * starts or is created there. Always mounted by WorkerHost, so the
  * question survives the surface that asked it.
  */
+import { StateRow } from '@/features/shared/StateRow';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -17,45 +19,55 @@ import {
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { Failure } from '../settings/Failure';
 import { answerWorkerProject, createWorkerProject, runHere, useProjectQuestion, type Pending } from './choose-project';
 import { workerApi, workerLabel } from './worker-client';
 
 type Listing = { projects?: Project[]; error?: string };
+type ListingRead = Listing & { retry: () => void };
 
-function useWorkerProjects(workerId: string): Listing {
+function useWorkerProjects(workerId: string): ListingRead {
   const [listing, setListing] = useState<Listing>({});
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     workerApi(workerId)
       .then((api) => api.projects())
       .then(
         (all) => live && setListing({ projects: all.filter((p) => p.available !== false) }),
-        (e: unknown) => live && setListing({ error: e instanceof Error ? e.message : 'Couldn’t load projects.' }),
+        (e: unknown) => live && setListing({ error: e instanceof Error ? e.message : 'It didn’t answer' }),
       );
     return () => {
       live = false;
     };
-  }, [workerId]);
-  return listing;
+  }, [workerId, attempt]);
+  const retry = () => {
+    setListing({});
+    setAttempt((n) => n + 1);
+  };
+  return { ...listing, retry };
 }
 
 interface ChoicesProps {
   question: Pending;
-  listing: Listing;
+  listing: ListingRead;
   picked: string;
   pick: (id: string) => void;
 }
 
-function Choices({ question, listing: { projects, error }, picked, pick }: ChoicesProps) {
+function Choices({ question, listing: { projects, error, retry }, picked, pick }: ChoicesProps) {
   const label = workerLabel(question.workerId);
-  if (error) return <Failure>{error}</Failure>;
-  if (!projects)
+  const again = { onRetry: retry, testId: 'worker-projects-retry' };
+  if (error)
     return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading projects on {workerInSentence(label)}…
-      </p>
+      <StateRow
+        state="failed"
+        message={`Couldn’t load projects on ${workerInSentence(label)}`}
+        reason={error}
+        {...again}
+      />
     );
+  if (!projects)
+    return <StateRow state="loading" message={`Loading projects on ${workerInSentence(label)}…`} {...again} />;
   if (!projects.length)
     return (
       <p role="status">
@@ -73,7 +85,7 @@ function Choices({ question, listing: { projects, error }, picked, pick }: Choic
         <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`placement-project-${p.id}`}>
           <RadioGroupItem value={p.id} />
           <FadeLabel>{p.name}</FadeLabel>
-          <code className="min-w-0 truncate font-mono text-meta text-ink-secondary">{p.path}</code>
+          <FadeLabel className="font-mono text-meta text-ink-secondary">{p.path}</FadeLabel>
         </label>
       ))}
     </RadioGroup>
@@ -134,18 +146,19 @@ function Actions({
       {choice && (
         <Button
           variant={empty ? 'default' : 'outline'}
-          disabled={busy}
+          busy={busy}
           className="min-w-0"
           data-testid="placement-project-otherwise"
           onClick={choice.run}
         >
-          <FadeLabel>{busy ? 'Creating…' : choice.label}</FadeLabel>
+          <FadeLabel>{choice.label}</FadeLabel>
         </Button>
       )}
       {!(empty && choice) && (
         <Button
           data-testid="placement-project-confirm"
-          disabled={!picked || busy}
+          disabled={busy}
+          disabledReason={picked ? undefined : 'Choose a project first'}
           onClick={() => answerWorkerProject(picked)}
         >
           Use this project
@@ -162,7 +175,7 @@ function Question({ question }: { question: Pending }) {
   const label = workerLabel(question.workerId);
   return (
     <Dialog open onOpenChange={(open) => !open && !otherwise.busy && answerWorkerProject(undefined)}>
-      <DialogContent data-testid="placement-project-dialog" showCloseButton={!otherwise.busy}>
+      <DialogContent data-testid="placement-project-dialog" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>
             Which project on {workerInSentence(label)} is {question.originName}?
@@ -174,7 +187,7 @@ function Question({ question }: { question: Pending }) {
           </DialogDescription>
         </DialogHeader>
         <Choices question={question} listing={listing} picked={picked} pick={setPicked} />
-        <Failure>{otherwise.error}</Failure>
+        <FieldMessage error={otherwise.error} />
         <Actions picked={picked} empty={listing.projects?.length === 0} {...otherwise} />
       </DialogContent>
     </Dialog>

@@ -1,3 +1,4 @@
+import { markFailuresSeen } from '../seen-failures';
 /**
  * useSessionListRouter — React glue around SessionListRouter (Task 7.3).
  *
@@ -19,7 +20,8 @@
  * on the local draft (todo #210), and falls back to the most-recently-updated
  * non-archived thread (desktop parity, preferring the projects the sidebar
  * shows) when the active chat was archived out from under us (blank surface
- * if none remain).
+ * if none remain). A chat that was archived already was opened to be read: it
+ * stays, whoever opened it.
  *
  * On boot it auto-opens the most-recently-updated session ONCE (desktop parity,
  * renderer `useAppInit`), so the app never starts on the empty new-thread picker
@@ -54,7 +56,7 @@ import { pickArchiveFallback } from '../view-model/session-fallback';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
 import { useGhostChatPrune } from './use-ghost-chat-prune';
-import { useHeldQueuePrune } from './use-held-queue-prune';
+import { useOutboxUpkeep } from './use-outbox-upkeep';
 import { useSavedWorkspacePrune } from './use-saved-workspace-prune';
 import { useBootAutoSelect } from './use-boot-auto-select';
 
@@ -73,6 +75,12 @@ function rememberActiveSession(active: SessionItem | undefined): void {
   useLayoutStore.getState().setActiveSession(active.remoteId);
 }
 
+/** An archived session brings its own workspace, and is not what the next start opens. */
+function showArchived(chatId: string, lastActive: { current: string | null }): void {
+  lastActive.current = null;
+  if (useLayoutStore.getState().activeSessionId !== chatId) useLayoutStore.getState().setActiveSession(chatId);
+}
+
 /** Desktop parity: the last-used (else most-recent) live session, from a project the sidebar shows if there is one. */
 function archiveFallback(items: readonly SessionItem[]): string | null {
   const { hiddenProjects } = useSidebarPrefs.getState();
@@ -88,8 +96,10 @@ function useReadWhileViewed(items: readonly SessionItem[], mainThreadId: string 
   useEffect(() => {
     if (!connected) return;
     const { clearUnread } = useUnreadStore.getState();
-    for (const id of [...(remoteId && mainThreadId ? [mainThreadId, remoteId] : []), ...inTabs]) clearUnread(id);
-  }, [connected, mainThreadId, remoteId, inTabs]);
+    const viewed = new Set([...(remoteId && mainThreadId ? [mainThreadId, remoteId] : []), ...inTabs]);
+    for (const id of viewed) clearUnread(id);
+    markFailuresSeen(items, viewed);
+  }, [connected, mainThreadId, remoteId, inTabs, items]);
 }
 
 export function useSessionListRouter(): void {
@@ -193,9 +203,12 @@ export function useSessionListRouter(): void {
   // bump onto an empty draft (redirect) is told apart from a deliberate New (stay).
   const lastActiveRef = useRef<string | null>(null);
   const prevRealActiveRef = useRef<string | null>(null);
+  /** The thread on screen, once it was seen there not archived. */
+  const seenLiveRef = useRef<string | null>(null);
   useEffect(() => {
     if (mainThreadId == null) return;
     const active = items.find((t) => t.id === mainThreadId);
+    if (seenLiveRef.current !== mainThreadId) seenLiveRef.current = null;
 
     const fallback = () => archiveFallback(items);
 
@@ -237,17 +250,18 @@ export function useSessionListRouter(): void {
       return;
     }
 
-    // Defensive: aui usually switches away first, but if the active thread itself
-    // is archived out from under us, fall back the same way — unless a New is
+    // One that was archived when it came on screen was opened to be read, and stays.
+    // One archived while on screen gives way like a bumped draft, unless a New is
     // still pending (todo #375), which must not be raced by this fallback either.
     if (active.status === 'archived') {
+      if (seenLiveRef.current === null) return showArchived(active.remoteId, lastActiveRef);
       if (newThreadSwitchPending) return;
       const target = fallback();
       if (target != null) threads.switchToThread(target);
       return;
     }
 
-    prevRealActiveRef.current = mainThreadId;
+    prevRealActiveRef.current = seenLiveRef.current = mainThreadId;
     if (active.remoteId === lastActiveRef.current) return;
     lastActiveRef.current = active.remoteId;
     if (mainThreadId !== active.remoteId) useLayoutStore.getState().adoptSession(mainThreadId, active.remoteId);
@@ -259,6 +273,6 @@ export function useSessionListRouter(): void {
   useGhostChatPrune(items, threads);
 
   // Held messages of sessions removed while this client was away.
-  useHeldQueuePrune();
+  useOutboxUpkeep();
   useSavedWorkspacePrune(port);
 }

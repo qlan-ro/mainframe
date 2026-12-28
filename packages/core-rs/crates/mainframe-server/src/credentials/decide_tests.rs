@@ -56,6 +56,7 @@ async fn only_the_registered_keys_signature_over_these_fields_is_accepted() {
     let mut widened = request.clone();
     widened.fields.credential.as_mut().unwrap().access = CredentialAccess::ReadWrite;
     let unsigned = |key_id, signature| Approval {
+        every_session: false,
         key_id,
         signature,
         value: None,

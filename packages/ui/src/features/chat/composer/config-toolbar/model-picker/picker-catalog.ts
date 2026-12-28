@@ -4,6 +4,7 @@
  * adapter, so moving to it is a model change, not a provider switch).
  */
 import type { AdapterInfo, AdapterModel } from '@qlan-ro/mainframe-types';
+import { matchCatalogModel } from '@/lib/model-catalog';
 import { modelChoices } from '@/lib/cli-model';
 
 export interface PickerSource {
@@ -29,6 +30,11 @@ export interface PickerSection {
 }
 
 export const rowKey = (adapterId: string, modelId: string) => `${adapterId}\n${modelId}`;
+/** The row a held model has while another one is selected: a full id shares the row of its catalog name. */
+export function heldRowKey(adapter: AdapterInfo | null, adapterId: string, modelId: string): string {
+  const match = matchCatalogModel(adapter?.models ?? [], modelId);
+  return rowKey(adapterId, match && !match.contextVariant ? match.model.id : modelId);
+}
 export const groupSlug = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const toRows = (adapterId: string, models: AdapterModel[]): PickerRow[] =>
   models.map((model) => ({ key: rowKey(adapterId, model.id), adapterId, model }));

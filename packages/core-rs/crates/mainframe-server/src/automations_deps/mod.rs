@@ -127,4 +127,7 @@ mod tests;
 mod project_root_tests;
 
 #[cfg(test)]
+mod held_start_tests;
+
+#[cfg(test)]
 mod permission_mode_tests;

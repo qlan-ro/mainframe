@@ -101,3 +101,56 @@ async fn a_laptop_going_idle_leaves_the_computer_someone_sits_at_active() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn request_actions_require_a_paired_device_even_on_loopback() {
+    let server = spawn_test_server(None).await;
+    let client = reqwest::Client::new();
+    let previews = server.http_url("/api/device/request-previews");
+    for request in [
+        client.get(&previews),
+        client.put(&previews).json(&json!({"enabled": true})),
+        client
+            .post(server.http_url("/api/device/request-answer"))
+            .json(&json!({})),
+    ] {
+        assert_eq!(
+            request.send().await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+}
+
+#[tokio::test]
+async fn request_previews_are_opt_in_per_pairing_and_enable_no_unseen_request() {
+    let secret = nanoid::nanoid!(40);
+    let server = spawn_test_server(Some(secret.clone())).await;
+    let a = server.register_device_token(&secret, "phone-a").await;
+    let b = server.register_device_token(&secret, "phone-b").await;
+    let client = reqwest::Client::new();
+    let url = server.http_url("/api/device/request-previews");
+    for (request, expected) in [
+        (client.get(&url).bearer_auth(&a), false),
+        (
+            client
+                .put(&url)
+                .bearer_auth(&a)
+                .json(&json!({"enabled":true})),
+            true,
+        ),
+        (client.get(&url).bearer_auth(&b), false),
+        (client.get(&url).bearer_auth(&a), true),
+    ] {
+        let reply = request
+            .send()
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap();
+        assert_eq!(reply, json!({"success":true,"data":{"enabled":expected}}));
+    }
+    let response = client.post(server.http_url("/api/device/request-answer")).bearer_auth(&a)
+        .json(&json!({"workerId":"w","chatId":"c","requestId":"r","action":"allow-once","command":"pwd"})).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

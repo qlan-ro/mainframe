@@ -254,7 +254,7 @@ describe('RunOnPanel', () => {
 
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     const options = await screen.findAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['brochures-old', 'brochures']);
+    expect(options.map((o) => o.textContent)).toEqual(['brochures-old/srv/brochures-old', 'brochures/srv/brochures']);
     act(() => fireEvent.click(options[1]!));
     expect(getDraftConfig(THREAD)?.inputFolders).toEqual(['/srv/brochures']);
     expect(runOnBlocks(THREAD)).toBe(false);
@@ -275,7 +275,7 @@ describe('RunOnPanel', () => {
     getGitCheckoutStatus.mockResolvedValue(clean);
     getProjectFolders.mockRejectedValueOnce(new Error('offline'));
     const { unmount } = renderPanel();
-    await screen.findByText(/^Couldn’t read the folders on .+\. Trying again…$/);
+    await screen.findByText(/^Couldn’t load the folders on /);
     unmount();
     getProjectFolders.mockResolvedValue(['/srv/web', '/srv/briefs']);
 

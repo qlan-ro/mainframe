@@ -29,10 +29,10 @@ function FrameLabel({ configName, testID }: { configName: string; testID: string
   return (
     <View
       testID={testID}
-      className="h-7 items-center justify-center border-b-hairline border-mv-border"
+      className="min-h-7 px-3 items-center justify-center border-b-hairline border-mv-border"
       style={{ backgroundColor: t.content2 }}
     >
-      <Text style={{ fontFamily: MV_MONO, fontSize: 11, color: t.text3 }}>{configName}</Text>
+      <Text style={{ fontFamily: MV_MONO, fontSize: 12, color: t.text3 }}>{configName}</Text>
     </View>
   );
 }

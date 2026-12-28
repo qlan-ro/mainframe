@@ -59,7 +59,20 @@ wire_enum!(TodoType {
     Duplicate => "duplicate",
     Invalid => "invalid",
 });
+// Why a done todo was not completed. These three were types once, and an open
+// todo may still carry one as its type until it closes (migration 93).
+wire_enum!(TodoResolution { WontFix => "wont_fix", Duplicate => "duplicate", Invalid => "invalid" });
 wire_enum!(TodoPriority { Medium => "medium", Low => "low", High => "high", Critical => "critical" });
+
+/// Drops a reason stored as the type. Without it, migration 93 closes the todo with that reason.
+pub(crate) const DROP_OLD_REASON: &str =
+    "type = CASE WHEN type IN ('wont_fix', 'duplicate', 'invalid') THEN 'feature' ELSE type END";
+
+impl TodoType {
+    pub(crate) fn is_old_reason(&self) -> bool {
+        matches!(self, Self::WontFix | Self::Duplicate | Self::Invalid)
+    }
+}
 
 impl TodoStatus {
     /// The column label used by the "Moved to …" notification; an unknown
@@ -86,6 +99,8 @@ pub(crate) struct Todo {
     pub status: TodoStatus,
     #[serde(rename = "type")]
     pub type_field: TodoType,
+    /// Set only on a done todo that was not completed.
+    pub resolution: Option<TodoResolution>,
     pub priority: TodoPriority,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
@@ -111,6 +126,9 @@ impl FromRow for Todo {
             body: row.get("body")?,
             status: stored_enum(&id, "status", row.get("status")?),
             type_field: stored_enum(&id, "type", row.get("type")?),
+            resolution: row
+                .get::<_, Option<String>>("resolution")?
+                .map(|raw| stored_enum(&id, "resolution", raw)),
             priority: stored_enum(&id, "priority", row.get("priority")?),
             labels: stored_string_array(&id, "labels", row.get("labels")?),
             assignees: stored_string_array(&id, "assignees", row.get("assignees")?),

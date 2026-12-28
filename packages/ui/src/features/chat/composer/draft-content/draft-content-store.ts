@@ -4,11 +4,12 @@
  *
  * Keyed and kept like the segments (`segment-store.ts`): in memory, by the aui
  * thread item id, cleared on send and when a draft slot is reused for another
- * new session. Choosing another project for the same draft keeps it.
+ * new session. A move takes checkout-specific items out for Undo.
  */
 import { create } from 'zustand';
 
 interface ItemBase {
+  selection?: boolean;
   id: string;
   note: string;
 }
@@ -23,6 +24,8 @@ export interface DraftCapture extends ItemBase {
 }
 
 export interface DraftCodeNote extends ItemBase {
+  locationState?: 'here' | 'changed' | 'gone';
+  anchor?: { source: string; startLine: number; endLine: number };
   kind: 'code';
   filePath: string;
   startLine: number;
@@ -38,36 +41,76 @@ interface DraftContentState {
   add: (threadId: string, items: readonly NewDraftItem[]) => void;
   /** Puts back items a failed send had taken. */
   restore: (threadId: string, items: readonly DraftItem[]) => void;
+  locate: (
+    threadId: string,
+    id: string,
+    position: { state: 'here' | 'gone' | 'changed'; startLine: number; endLine: number },
+  ) => void;
   setNote: (threadId: string, itemId: string, note: string) => void;
   remove: (threadId: string, itemId: string) => void;
+  /** Answers with its undo, which is false once the message it was in has been sent, closed or moved. */
+  removeGroup: (threadId: string, ids: string[]) => () => boolean;
   clear: (threadId: string) => void;
 }
 
 const NO_ITEMS: readonly DraftItem[] = [];
+/** How often a thread's items were taken, also when it had none. */
+const clears = new Map<string, number>();
 
-export const useDraftContent = create<DraftContentState>((set) => {
-  const update = (threadId: string, change: (items: readonly DraftItem[]) => readonly DraftItem[]) =>
-    set((s) => {
-      const current = s.byThread[threadId] ?? NO_ITEMS;
-      const next = change(current);
-      return next === current ? s : { byThread: { ...s.byThread, [threadId]: next } };
-    });
-
-  return {
-    byThread: {},
-    add: (threadId, items) =>
-      update(threadId, (current) => [...current, ...items.map((item) => ({ ...item, id: crypto.randomUUID() }))]),
-    restore: (threadId, items) =>
-      update(threadId, (current) => [
-        ...items.filter((item) => !current.some((kept) => kept.id === item.id)),
-        ...current,
-      ]),
-    setNote: (threadId, itemId, note) =>
-      update(threadId, (current) => current.map((item) => (item.id === itemId ? { ...item, note } : item))),
-    remove: (threadId, itemId) => update(threadId, (current) => current.filter((item) => item.id !== itemId)),
-    clear: (threadId) => update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS)),
-  };
-});
+function update(threadId: string, change: (items: readonly DraftItem[]) => readonly DraftItem[]) {
+  useDraftContent.setState((s) => {
+    const current = s.byThread[threadId] ?? NO_ITEMS;
+    const next = change(current);
+    return next === current ? s : { byThread: { ...s.byThread, [threadId]: next } };
+  });
+}
+export const useDraftContent = create<DraftContentState>(() => ({
+  byThread: {},
+  add: (threadId, items) =>
+    update(threadId, (current) => [
+      ...current,
+      ...items.map((item) => ({ ...item, selection: !item.note.trim(), id: crypto.randomUUID() })),
+    ]),
+  restore: (threadId, items) =>
+    update(threadId, (current) => [
+      ...items.filter((item) => !current.some((kept) => kept.id === item.id)),
+      ...current,
+    ]),
+  locate: (threadId, id, { state, startLine, endLine }) =>
+    update(threadId, (current) => {
+      const item = current.find((item) => item.id === id);
+      if (
+        !item ||
+        item.kind !== 'code' ||
+        ((item.locationState ?? 'here') === state && item.startLine === startLine && item.endLine === endLine)
+      )
+        return current;
+      return current.map((row) => (row === item ? { ...item, startLine, endLine, locationState: state } : row));
+    }),
+  setNote: (threadId, itemId, note) =>
+    update(threadId, (current) => current.map((item) => (item.id === itemId ? { ...item, note } : item))),
+  remove: (threadId, itemId) => update(threadId, (current) => current.filter((item) => item.id !== itemId)),
+  removeGroup: (threadId, ids) => {
+    const before = draftItemsOf(threadId);
+    const order = before.map((item) => item.id);
+    const removed = before.filter((item) => ids.includes(item.id));
+    const message = clears.get(threadId);
+    update(threadId, (current) => current.filter((item) => !ids.includes(item.id)));
+    return () => {
+      if (clears.get(threadId) !== message) return false;
+      update(threadId, (current) => {
+        const kept = new Map(current.map((item) => [item.id, item]));
+        for (const item of removed) if (!kept.has(item.id)) kept.set(item.id, item);
+        return [...order.flatMap((id) => kept.get(id) ?? []), ...current.filter((item) => !order.includes(item.id))];
+      });
+      return true;
+    };
+  },
+  clear: (threadId) => {
+    clears.set(threadId, (clears.get(threadId) ?? 0) + 1);
+    update(threadId, (current) => (current.length === 0 ? current : NO_ITEMS));
+  },
+}));
 
 export function draftItemsOf(threadId: string): readonly DraftItem[] {
   return useDraftContent.getState().byThread[threadId] ?? NO_ITEMS;
@@ -75,29 +118,4 @@ export function draftItemsOf(threadId: string): readonly DraftItem[] {
 
 export function useDraftItems(threadId: string | undefined): readonly DraftItem[] {
   return useDraftContent((s) => (threadId ? (s.byThread[threadId] ?? NO_ITEMS) : NO_ITEMS));
-}
-
-// ── Captures a send has taken ────────────────────────────────────────────────
-
-/**
- * A capture leaves as an image attachment, which has nowhere to keep its note
- * and selector. Until the send settles the capture is kept here by attachment
- * id, so a failed one returns to its draft as the tile it was.
- */
-const inFlight = new Map<string, { threadId: string; capture: DraftCapture }>();
-
-export function holdSentCaptures(threadId: string, captures: readonly DraftCapture[]): void {
-  for (const capture of captures) inFlight.set(capture.id, { threadId, capture });
-}
-
-export function forgetSentCaptures(attachmentIds: readonly string[]): void {
-  for (const id of attachmentIds) inFlight.delete(id);
-}
-
-/** True when the attachment was a capture and is back in its draft. */
-export function restoreSentCapture(attachmentId: string): boolean {
-  const held = inFlight.get(attachmentId);
-  if (!held) return false;
-  useDraftContent.getState().restore(held.threadId, [held.capture]);
-  return true;
 }

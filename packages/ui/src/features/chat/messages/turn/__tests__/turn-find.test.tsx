@@ -20,6 +20,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
 vi.mock('../../../orchestration/TaskChatSteps', async () => {
   const { AgentSteps } = await import('../AgentSteps');
   return {
+    RunningTaskPreview: () => null,
     TaskChatSteps: ({ chatId, ...props }: Record<string, unknown> & { chatId: string }) => (
       <AgentSteps {...(props as unknown as Parameters<typeof AgentSteps>[0])} chatId={chatId} messages={[]} />
     ),
@@ -39,9 +40,10 @@ async function find(messages: readonly ThreadMessage[], query: string, container
   useFindInChatStore.getState().open();
   useFindInChatStore.getState().setQuery(query);
   const loadEarlier = vi.fn().mockResolvedValue(true);
-  const searchHistory = vi
-    .fn()
-    .mockResolvedValue({ total: 1, matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0 }] });
+  const searchHistory = vi.fn().mockResolvedValue({
+    total: 1,
+    matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0, role: 'assistant' }],
+  });
   const extras = buildChatExtras(
     { canSearchHistory: true, searchHistory, loadEarlier } as unknown as AcpChatController,
     31415,
@@ -62,7 +64,8 @@ async function find(messages: readonly ThreadMessage[], query: string, container
   expect(toggle()).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText(new RegExp(query))).toBeNull();
   fireEvent.click(screen.getByTestId('thread-find-next'));
-  expect(await screen.findByText(new RegExp(query))).toBeVisible();
+  // A line that quotes the text can go away as its row opens.
+  await waitFor(() => expect(screen.getByText(new RegExp(query))).toBeVisible());
   expect(loadEarlier).toHaveBeenCalledWith(`${containerId}-item`);
 }
 const toggle = () => screen.getByTestId(/^chat-work-toggle-/);
@@ -96,10 +99,13 @@ it('shows a match in a delivered result in its task’s row', async () => {
   ];
   await find(messages, 'Needle found', 'results');
   const row = document.querySelector<HTMLElement>('[data-activity-id="call-two"]')!;
-  expect(row).toHaveAttribute('data-activity-flash');
+  await waitFor(() => expect(row).toHaveAttribute('data-activity-flash'));
   // Of the two results in the message, only the one that matches is opened and marked.
   expect(row.style.outline).not.toBe('');
-  expect(screen.queryByText('All quiet')).toBeNull();
+  expect(document.querySelector('[data-activity-id="call-one"] [aria-expanded]')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await waitFor(() => expect(useFindInChatStore.getState().loading).toBe(false));
   expect(useFindInChatStore.getState().error).toBeNull();
   // It stays on the row: the message itself draws nothing to go to.

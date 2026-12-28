@@ -94,7 +94,7 @@ function AttachmentTitle({ className, ...props }: React.ComponentProps<'span'>) 
     <span
       data-slot="attachment-title"
       className={cn(
-        'block max-w-full min-w-0 truncate font-medium group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer',
+        'block max-w-full min-w-0 overflow-hidden whitespace-nowrap font-medium group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer',
         className,
       )}
       {...props}
@@ -107,7 +107,7 @@ function AttachmentDescription({ className, ...props }: React.ComponentProps<'sp
     <span
       data-slot="attachment-description"
       className={cn(
-        'mt-0.5 block max-w-full min-w-0 truncate text-xs text-muted-foreground group-data-[state=error]/attachment:text-fail',
+        'mt-0.5 block max-w-full min-w-0 overflow-hidden whitespace-nowrap text-xs text-muted-foreground group-data-[state=error]/attachment:text-fail',
         className,
       )}
       {...props}

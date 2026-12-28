@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -9,6 +9,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: () => undefined,
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 vi.mock('@/lib/api/git', () => ({ getWorkingDiff: vi.fn() }));
@@ -51,7 +52,7 @@ describe('DiffTab', () => {
     render(<DiffTab path="src/index.ts" />);
     await expectSides('const x = 1;', 'const x = 2;');
     expect(mockGetWorkingDiff).toHaveBeenCalledWith(31415, 'proj-1', 'src/index.ts', { chatId: 'chat-1' });
-    expect(screen.queryByText(/No diff available/)).toBeNull();
+    expect(screen.queryByText(/no uncommitted changes/)).toBeNull();
   });
 
   it('takes no edits, because a diff tab cannot save them', async () => {
@@ -60,16 +61,20 @@ describe('DiffTab', () => {
     expect(diffProps[diffProps.length - 1]?.readOnly).toBe(true);
   });
 
-  it.each([
-    {
-      name: 'both sides are empty',
-      mock: () => mockGetWorkingDiff.mockResolvedValue({ original: '', modified: '', diff: '', source: 'git' }),
-    },
-    { name: 'the fetch rejects', mock: () => mockGetWorkingDiff.mockRejectedValue(new Error('network error')) },
-  ])('shows "No diff available" when $name', async ({ mock }) => {
-    mock();
+  it('says why the changes could not be loaded, and tries again', async () => {
+    mockGetWorkingDiff.mockRejectedValueOnce(new Error('network error'));
     render(<DiffTab path="src/clean.ts" />);
-    await screen.findByText(/No diff available/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the changes · network error');
+    expect(screen.queryByText(/no uncommitted changes/)).toBeNull();
+    mockGetWorkingDiff.mockResolvedValue({ original: 'before', modified: 'after', diff: '', source: 'git' });
+    fireEvent.click(screen.getByTestId('diff-tab-retry'));
+    await expectSides('before', 'after');
+  });
+
+  it('shows that nothing changed when both sides are empty', async () => {
+    mockGetWorkingDiff.mockResolvedValue({ original: '', modified: '', diff: '', source: 'git' });
+    render(<DiffTab path="src/clean.ts" />);
+    await screen.findByText(/no uncommitted changes/);
     expect(diffProps).toHaveLength(0);
   });
 

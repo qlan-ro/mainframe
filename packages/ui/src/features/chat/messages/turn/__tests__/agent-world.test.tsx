@@ -158,6 +158,10 @@ it.each([
   for (const folded of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(folded);
   const row = screen.getByTestId('chat-row-agent-receipt');
   expect(row).toHaveTextContent(receipt);
-  expect(row).toHaveTextContent('3 tools');
-  expect(row).toHaveTextContent('45 tokens');
+  expect(row).not.toHaveTextContent('3 tools');
+  const toggle = screen.getByTestId('chat-row-agent-toggle');
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  const body = screen.getByTestId('chat-row-agent-body');
+  expect(body).toHaveTextContent('3 tools');
+  expect(body).toHaveTextContent('45 tokens');
 });

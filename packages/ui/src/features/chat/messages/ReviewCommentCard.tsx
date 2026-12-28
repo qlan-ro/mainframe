@@ -8,6 +8,7 @@
  * numbered snippet (SnippetBlock, titled by its range) + the comment styled as a small
  * user bubble inside the card. Sections separated by hairlines.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
@@ -64,7 +65,7 @@ export function ReviewCommentCard({ review }: { review: ReviewComment }) {
       <div className="flex items-center gap-2 border-b border-border bg-muted px-3 py-1.5">
         <CodeIcon size={12} className="shrink-0 text-accent-ink" />
         <Hint label={review.file}>
-          <span className="min-w-0 truncate font-mono text-xs font-semibold text-muted-foreground">{fileName}</span>
+          <FadeLabel className="font-mono text-xs font-semibold text-muted-foreground">{fileName}</FadeLabel>
         </Hint>
         <span className="flex-1" />
         {review.comments.length > 1 && (

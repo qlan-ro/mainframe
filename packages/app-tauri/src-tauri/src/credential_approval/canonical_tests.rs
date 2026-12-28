@@ -32,18 +32,26 @@ fn every_documented_request_gives_the_documented_bytes_and_signature() {
     assert!(DOC.contains(&key.id()), "key id {}", key.id());
 
     let value = Secret::from("example-value".to_string());
-    for (name, request, value, signature) in [
-        ("create", create_request(), Some(&value), "lZ+2lhyeryaZ"),
-        ("grant", grant_request(), None, "0uvMaTvpneD2"),
-        ("rename", rename_request(), None, "HX20Tc6rBNBg"),
-        ("replace_value", held_request(), None, "vMvY0djaDfml"),
+    let vectors: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../docs/projects/credential-approval-v4.json"
+    ))
+    .unwrap();
+    let mut once = grant_request();
+    let grant = once.grant.as_mut().unwrap();
+    grant.duration = super::wire::Duration::Once;
+    grant.send = Some("GET https://api.example.com/items?key=***".into());
+    for (name, request, value, every) in [
+        ("create", create_request(), Some(&value), false),
+        ("grant", grant_request(), None, false),
+        ("rename", rename_request(), None, false),
+        ("replace_value", held_request(), None, false),
+        ("once", once.clone(), None, false),
+        ("every_session", once, None, true),
     ] {
         assert!(request.is_showable(), "{name}");
-        let bytes = approval_bytes(&request, value);
-        assert!(DOC.contains(&hex::encode(&bytes)), "{name} bytes");
-        let signed = key.sign(&bytes);
-        assert!(signed.starts_with(signature), "{name}: {signed}");
-        assert!(DOC.contains(&signed), "{name}: {signed}");
+        let bytes = approval_bytes(&request, value, every);
+        assert_eq!(vectors[name]["bytes"], hex::encode(&bytes), "{name}");
+        assert_eq!(vectors[name]["signature"], key.sign(&bytes), "{name}");
     }
 }
 
@@ -53,7 +61,7 @@ fn a_change_to_any_field_changes_the_bytes() {
     let base = |request: &Request| serde_json::to_value(request).unwrap();
     let mut seen = std::collections::HashSet::new();
     let grant = grant_request();
-    assert!(seen.insert(approval_bytes(&grant, None)));
+    assert!(seen.insert(approval_bytes(&grant, None, false)));
     for (pointer, value) in [
         ("/id", serde_json::json!("req-2")),
         ("/nonce", serde_json::json!("ff")),
@@ -86,10 +94,15 @@ fn a_change_to_any_field_changes_the_bytes() {
         let mut changed = base(&grant);
         *changed.pointer_mut(pointer).unwrap() = value;
         let changed: Request = serde_json::from_value(changed).unwrap();
-        let fresh = seen.insert(approval_bytes(&changed, None));
+        let fresh = seen.insert(approval_bytes(&changed, None, false));
         assert!(fresh, "{pointer} is not signed");
     }
-    let typed =
-        |text: &str| approval_bytes(&create_request(), Some(&Secret::from(text.to_string())));
+    let typed = |text: &str| {
+        approval_bytes(
+            &create_request(),
+            Some(&Secret::from(text.to_string())),
+            false,
+        )
+    };
     assert_ne!(typed("one"), typed("two"));
 }

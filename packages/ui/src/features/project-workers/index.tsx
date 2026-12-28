@@ -1,10 +1,10 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useMemo, useState } from 'react';
 import { PlusIcon } from 'lucide-react';
 import { createCloudApi, type CloudProject, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
 import { useKnownCloud } from '../cloud/known';
-import { LoadError } from '../settings/panes/shared/LoadState';
 import { TabAction } from '../projects/settings/tab-action';
 import { useRegisteredCount } from '../worker-setup/run-setup';
 import { useUnfinishedSetups } from '../worker-setup/setups';
@@ -96,12 +96,16 @@ export function ProjectWorkers(props: ProjectWorkersProps) {
   return (
     <section className="grid grid-cols-1 gap-5" aria-label="Project workers" data-testid="project-workers-section">
       {!view && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading workers…
-        </p>
+        <StateRow state="loading" message="Loading workers…" onRetry={refresh} testId="project-workers-loading-retry" />
       )}
       {view?.kind === 'error' && (
-        <LoadError message={view.message} onRetry={refresh} testId="project-workers-refresh" />
+        <StateRow
+          state="failed"
+          message="Couldn’t load the workers"
+          reason={view.message}
+          onRetry={refresh}
+          testId="project-workers-refresh"
+        />
       )}
       {view?.kind === 'ready' && (
         <>

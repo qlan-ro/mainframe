@@ -7,7 +7,7 @@
  * with 40 more while "Show the rest" is there.
  */
 import { expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import {
   arm,
   click,
@@ -33,6 +33,15 @@ const COMMAND = `echo ${'a'.repeat(1700)}; rm -rf ~`;
 const SAVED = 'Show the rest of what “Always allow” saves';
 const commandPart = () => screen.getByTestId('chat-permission-command').closest('[data-allowed-part]')!;
 
+it('explains the lock below Allow once so the rest of the command stays reachable', async () => {
+  layout.parts = { tool: 400 };
+  show(gate({ command: COMMAND }));
+  await act(async () => option('allow-once').focus());
+  const tooltip = screen.getByRole('tooltip');
+  expect(tooltip).toHaveTextContent('Read the command to the end first');
+  expect(tooltip.closest('[data-side]')).toHaveAttribute('data-side', 'bottom');
+});
+
 it('locks every answer that may allow, for the pointer and the keyboard, and leaves Reject live', () => {
   layout.parts = { tool: 400 };
   const options = [...OPTIONS, { optionId: 'new', name: 'New', kind: 'allow_for_a_day' as never }];
@@ -41,7 +50,7 @@ it('locks every answer that may allow, for the pointer and the keyboard, and lea
   expect(showRest()).toHaveAccessibleName('Show the rest of the command');
   for (const id of ['allow-once', 'allow-always', 'new']) {
     expect(option(id)).toHaveAttribute('aria-disabled', 'true');
-    expect(option(id)).toHaveAccessibleDescription('Not available until you have seen the end of the command.');
+    expect(option(id)).toHaveAccessibleDescription('Read the command to the end first');
     press(option(id));
     enter(option(id));
     // Still in the tab order, so a screen reader can reach it and hear why.
@@ -151,9 +160,9 @@ it('locks again for a longer text, and for the next request, which starts at its
 });
 
 it.each([
-  ['tool', 'a request without a command', gate({}, { toolName: 'mcp__x' }), 'Show the rest of the request'],
+  ['tool', 'a request without a command', gate({ id: 7 }, { toolName: 'mcp__x' }), 'Show the rest of the request'],
   ['details', 'Details, once open', gate({ content: 'x' }), 'Show the rest of the details'],
-  ['grants', 'what “Always allow” saves', gate({ command: 'ls' }, { suggestions: [rule('a')] }), SAVED],
+  ['grants', 'what “Always allow” saves', gate({ command: 'ls', timeout: 9 }, { suggestions: [rule('a')] }), SAVED],
 ])('the %s part counts: %s', (part, _what, front, name) => {
   layout.parts = { [part]: 800 };
   show(front);

@@ -149,7 +149,8 @@ async fn a_new_message_retries_the_targets_failed_delivery() {
     assert_eq!(run(&svc, &ctx, args).await.unwrap()["delivery"], "queued");
     svc.try_flush("target").await;
     let sent = port.lock().sent.clone();
-    assert!(sent[0].1.starts_with("first") && sent[0].1.contains("second"));
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[0].1 == "first" && sent[1].1.contains("second"));
 }
 
 #[tokio::test]

@@ -1,3 +1,4 @@
+import { shortcutAction } from '@/features/shortcuts/action-store';
 import { openFile } from '@/features/files/workspace-file-actions';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
@@ -8,6 +9,7 @@ import {
   setTraceEnabled,
   traceEnabled,
 } from '@/features/chat/thread/scroll-owner-trace';
+import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import { mfToast } from '@/lib/toast';
 
 export interface PaletteCommand {
@@ -38,8 +40,36 @@ function scrollDiagnosticsCommand(): PaletteCommand {
   };
 }
 
-export function getPaletteCommands(projectId?: string): PaletteCommand[] {
+export function getPaletteCommands(projectId?: string, vendorSessionId?: string): PaletteCommand[] {
   return [
+    {
+      id: 'new-session',
+      label: 'New session',
+      hint: chordHint('sessions.new') ?? undefined,
+      run: () => shortcutAction('sessions.new')?.(0),
+    },
+    {
+      id: 'new-terminal',
+      label: 'New terminal',
+      hint: chordHint('workspace.new-terminal') ?? undefined,
+      run: () => emitSurfaceIntent({ type: 'new-terminal' }),
+    },
+    {
+      id: 'new-browser-tab',
+      label: 'New browser tab',
+      hint: chordHint('workspace.new-url-tab') ?? undefined,
+      run: () => emitSurfaceIntent({ type: 'open-url-tab' }),
+    },
+    { id: 'home', label: 'Home', hint: chordHint('app.home') ?? undefined, run: () => shortcutAction('app.home')?.(0) },
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      hint: chordHint('app.tasks') ?? undefined,
+      run: () => shortcutAction('app.tasks')?.(0),
+    },
+    ...(vendorSessionId
+      ? [{ id: 'copy-session-id', label: 'Copy Session ID', run: () => void copySessionId(vendorSessionId) }]
+      : []),
     {
       id: 'review',
       label: 'Review changes…',
@@ -48,21 +78,21 @@ export function getPaletteCommands(projectId?: string): PaletteCommand[] {
     },
     {
       id: 'settings',
-      label: 'Open settings…',
+      label: 'Settings…',
       hint: chordHint('app.settings') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'open-settings' }),
     },
     {
       id: 'sidebar',
-      label: 'Toggle sidebar',
+      label: 'Show or hide the sidebar',
       hint: chordHint('sessions.toggle-sidebar') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'toggle-sidebar' }),
     },
     ...(projectId ? [openFile] : []),
-    { id: 'files', label: 'Toggle files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
+    { id: 'files', label: 'Show or hide files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
     {
       id: 'workspace',
-      label: 'Reveal Workspace surface',
+      label: 'Show workspace',
       run: () => emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' }),
     },
     {

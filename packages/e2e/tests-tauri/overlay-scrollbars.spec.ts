@@ -42,12 +42,14 @@ test.describe('§overlay-scrollbars', () => {
   test('a scrolling pane keeps its full width, shows a thumb under the pointer and scrolls by dragging it', async () => {
     const { page } = app;
     await openView(page, 'settings');
-    const pane = page.getByTestId('settings-pane-general');
+    await page.getByTestId('settings-nav-keybindings').click();
+    const pane = page.getByTestId('settings-pane-keybindings');
     await pane.waitFor({ timeout: 10_000 });
     const area = await scroller(pane);
     expect(await area.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     expect(await area.evaluate((el) => el.offsetWidth - el.clientWidth)).toBe(0);
 
+    await page.mouse.move(5, 5);
     await expect(thumb(page)).toHaveCount(0);
     await pane.hover();
     await expect(thumb(page)).toHaveCount(1);
@@ -106,7 +108,11 @@ test.describe('§overlay-scrollbars', () => {
 
     // With the thumb on show, the panel's outermost pixels still resize it, beside the thumb and past it.
     for (const place of ['beside', 'past'] as const) {
-      await row.hover();
+      const edge = await area.evaluate((el) => {
+        const { x, y, height } = el.getBoundingClientRect();
+        return { x: x + 2, y: y + height / 2 };
+      });
+      await page.mouse.move(edge.x, edge.y);
       await expect(thumb(page)).toHaveCount(1);
       const shown = (await thumb(page).boundingBox())!;
       const rail = (await page.locator('[data-slot="sidebar-rail"]').boundingBox())!;
@@ -117,7 +123,7 @@ test.describe('§overlay-scrollbars', () => {
       await page.mouse.down();
       await page.mouse.move(x + 30, y, { steps: 4 });
       await page.mouse.up();
-      expect((await width()) - before).toBe(30);
+      await expect.poll(async () => (await width()) - before).toBe(30);
     }
   });
 

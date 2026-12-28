@@ -111,9 +111,6 @@ fn reader_forwards_output_then_signals_exit() {
     assert!(erx.recv_timeout(SHELL_WAIT).is_ok());
 }
 
-/// validate_cwd now returns the canonicalized PathBuf, not just ().
-/// --- Canonicalization tests ---
-
 /// Accepting a real directory returns its canonical PathBuf.
 #[test]
 fn validate_cwd_returns_canonical_path_for_real_dir() {

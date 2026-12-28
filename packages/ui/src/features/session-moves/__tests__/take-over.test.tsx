@@ -149,7 +149,7 @@ it('says when the files didn’t arrive, and tries again with a new grant', asyn
   await copy(mine);
   expect(await screen.findByRole('alert')).toHaveTextContent(/didn’t arrive.*The connection closed\. Try again\./);
   mine.state.arrives = recipientWorker().state.arrives;
-  press('Continue');
+  press('Try again');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   expect(new Set(mine.state.tickets).size).toBe(2);
 });
@@ -178,7 +178,7 @@ it('puts the code into the project a member joined with, instead of beside it', 
   });
   await chooseThisMac();
   expect(await screen.findByText(/^North has no code on this Mac yet\./)).toBeVisible();
-  expect(screen.getByRole('combobox', { name: 'Project on this Mac' })).toHaveTextContent('North');
+  expect(screen.getByRole('combobox', { name: 'Project' })).toHaveTextContent('North');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();

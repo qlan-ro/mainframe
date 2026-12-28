@@ -2,19 +2,15 @@
  * useAutomationEvents — daemonWs.onEvent singleton subscription, patching the
  * automations store from the five `automation.*` WS events (contract §4) and
  * from the agent sessions that begin or stop waiting for the person.
- * Mirrors the v1 `use-workflows-events.ts` precedent by subscribing directly
- * to `daemonWs` rather than `gateway.onEvent` — unlike `use-automation-
- * toasts.ts` (backend-agnostic so toast copy renders against the fixture
- * gateway too), store patches only matter once a live daemon exists to patch
- * from, so this goes straight to the singleton.
+ * Subscribes to `daemonWs` rather than `gateway.onEvent`: store patches only
+ * matter once a live daemon exists to patch from.
  *
  * `automation.completed`/`automation.notification`/`notification.created`
  * are switched on (per the contract's five automation events, plus the
  * standalone run-less notification) but patch nothing: `use-automation-
  * toasts.ts` owns their user-facing behavior, and a completed run's terminal
- * status already lands via `automation.run.updated` — `finalizeAndEmit`
- * (interpreter.ts) emits it before `onRunFinalized` fires the completion
- * event.
+ * status already lands via `automation.run.updated` — the daemon
+ * sends that before the completion event.
  */
 import { useEffect } from 'react';
 import { daemonWs } from '@/lib/daemon/ws-client';

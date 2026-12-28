@@ -23,6 +23,7 @@ import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project
 import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { createHandoffArrivalsApi, createHandoffSourceApi } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import { createChatShareApi } from '@qlan-ro/mainframe-client-core/api/chat-share';
+import type { GitScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { withDaemon } from './daemon-http';
 import { isProviderQuota } from './quota-format';
 import { isProviderCliStatus } from './cli-update-format';
@@ -48,6 +49,10 @@ export const getChats = (recent = 100, focused?: string | null) =>
 export const discardChat = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
 
+export const pinChat = (id: string, pinned: boolean) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).pinChat(0, id, pinned));
+export const checkArchive = (chatId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).checkArchive(0, chatId));
 export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
 
@@ -103,8 +108,15 @@ export const getAgents = (adapterId: string, projectPath: string) =>
 
 export const getAuthStatus = () => withDaemon((http) => createDeviceAuthApi(http).getAuthStatus());
 
-export const getLaunchStatus = (projectId: string, chatId?: string) =>
-  withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId, chatId));
+/** `scope` is a chat, or the folder the launches run in. */
+export const getLaunchStatus = (projectId: string, scope?: string | GitScope) =>
+  withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId, scope));
+
+export const attachLaunchTerminal = (scope: string, name: string) =>
+  withDaemon((http) => createLaunchApi(http).launchTerminal(0, scope, name).attach());
+
+export const writeLaunchTerminal = (scope: string, name: string, run: string, data: string) =>
+  withDaemon((http) => createLaunchApi(http).launchTerminal(0, scope, name).write({ run, data }));
 
 export const startLaunch = (projectId: string, name: string, chatId?: string) =>
   withDaemon((http) => createLaunchApi(http).startLaunchConfig(0, projectId, name, chatId));

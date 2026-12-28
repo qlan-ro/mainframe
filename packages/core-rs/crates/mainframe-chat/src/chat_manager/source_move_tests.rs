@@ -13,6 +13,7 @@ fn destination() -> SourceMove {
         worker_id: "studio".into(),
         project_id: "remote".into(),
         fingerprint: "abc".into(),
+        left_out: Vec::new(),
     }
 }
 

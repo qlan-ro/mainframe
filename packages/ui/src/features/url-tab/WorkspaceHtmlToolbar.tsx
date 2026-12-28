@@ -14,19 +14,16 @@ interface ToolbarProps {
 function OpenInBrowser({ verifiedPath }: Pick<ToolbarProps, 'verifiedPath'>) {
   const { disabledReason: reason, run } = useNativeFileAction(verifiedPath ?? null, 'browser');
   return (
-    <Hint label={reason ?? 'Open in browser'}>
-      <span className="inline-flex">
-        <InputGroupButton
-          data-testid="html-open-in-browser"
-          size="icon-xs"
-          aria-label="Open in browser"
-          aria-description={reason ?? undefined}
-          disabled={!!reason}
-          onClick={() => void run()}
-        >
-          <ExternalLink />
-        </InputGroupButton>
-      </span>
+    <Hint label="Open in browser">
+      <InputGroupButton
+        data-testid="html-open-in-browser"
+        size="icon-xs"
+        aria-label="Open in browser"
+        disabledReason={reason ?? undefined}
+        onClick={() => void run()}
+      >
+        <ExternalLink />
+      </InputGroupButton>
     </Hint>
   );
 }

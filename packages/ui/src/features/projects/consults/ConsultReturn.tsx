@@ -45,13 +45,7 @@ export function ConsultReturn({ conversation }: { conversation: string }) {
   return (
     <div className="flex items-center gap-2 px-4 py-1.5 text-meta text-muted-foreground">
       <FadeLabel>Private question from {asked.from}</FadeLabel>
-      <Button
-        data-testid="consult-return"
-        variant="link"
-        size="xs"
-        className="h-auto p-0"
-        onClick={() => void back(asked.session)}
-      >
+      <Button data-testid="consult-return" variant="outline" size="xs" onClick={() => void back(asked.session)}>
         <CornerUpLeft />
         Back to {asked.place}
       </Button>

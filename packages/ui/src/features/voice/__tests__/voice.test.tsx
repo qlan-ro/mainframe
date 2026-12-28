@@ -8,12 +8,14 @@ import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setSessionNavigator } from '@/lib/session-nav';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { useInputLevel } from '../platform/input-level';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
 import { voiceApi } from '../voice-client';
 import { VoiceHost, VoiceSetupDialog } from '../VoiceHost';
+import { DictationButtons, DictationLine } from '../Dictation';
 import { VoicePanel } from '../VoicePanel';
-import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
+import { askForVoice, startVoice, useDictating, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
 import { VOICE_DEFAULTS, useVoicePrefs } from '../voice-prefs';
 import { fakeChat } from './fake-chat';
 
@@ -129,7 +131,14 @@ describe('a Live session', () => {
     expect(state()).toBe('Muted');
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+    act(() => useInputLevel.setState({ reading: { level: 0, silent: true, name: 'Headset' } }));
+    expect(state()).toBe('No sound');
+    expect(screen.getByTestId('voice-no-sound')).toHaveTextContent('Nothing comes from Headset.');
+    expect(screen.getByRole('button', { name: 'Open System Settings' })).toBeVisible();
     act(() => live.speaking(true));
+    expect(state()).toBe('Listening');
+    expect(screen.queryByTestId('voice-no-sound')).toBeNull();
+    act(() => useInputLevel.setState({ reading: undefined }));
     await userEvent.click(screen.getByRole('button', { name: 'Stop talking' }));
     expect(connection.stopPlayback).toHaveBeenCalled();
     expect(chat.controller.cancel).not.toHaveBeenCalled();
@@ -138,6 +147,18 @@ describe('a Live session', () => {
     expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
     says({ type: 'session.closed' });
     await waitFor(() => expect(connection.close).toHaveBeenCalled());
+  });
+
+  it('says Listening with its lines while the agent works, until it is muted', async () => {
+    const chat = fakeChat();
+    render(<App chat={chat} />);
+    await act(() => startVoice(chat.subject, 'live'));
+    chat.change({ runState: { type: 'running' } as ChatThreadState['runState'] });
+    expect(state()).toBe('Listening');
+    expect(screen.getByTestId('voice-lines')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mute' }));
+    expect(state()).toBe('Muted');
+    expect(screen.queryByTestId('voice-lines')).toBeNull();
   });
 
   it('never answers an approval by voice', async () => {
@@ -171,7 +192,7 @@ describe('a Live session', () => {
     expect(screen.getByRole('status').textContent).toBe('Waiting for your approval');
     useUiPrefs.setState({ sidebarView: 'tasks' });
     await userEvent.click(screen.getByTestId('voice-bar-open'));
-    expect(opened).toHaveBeenCalledWith('chat-1');
+    expect(opened).toHaveBeenCalledWith('chat-1', undefined);
     expect(useUiPrefs.getState().sidebarView).toBe('chats');
     app.rerender(<App chat={chat} />);
     expect(screen.queryByTestId('voice-bar')).toBeNull();
@@ -193,42 +214,98 @@ describe('what OpenAI reports during a Live session', () => {
   });
 });
 
-describe('an Exact session', () => {
-  it('has let go of the microphone before it reads the answer', async () => {
+describe('dictation', () => {
+  it('returns the words to the same draft without sending or reading aloud', async () => {
     const chat = fakeChat();
     render(<App chat={chat} />);
     await act(() => startVoice(chat.subject, 'exact'));
     await userEvent.click(screen.getByRole('button', { name: 'Talk' }));
-    expect(state()).toBe('Recording');
-    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(chat.controller.sendKeyed).toHaveBeenCalledWith('Run the tests', expect.any(String)));
+    expect(state()).toBe('Listening');
+    await userEvent.click(screen.getByRole('button', { name: 'Finish dictation' }));
+    await waitFor(() => expect(useVoiceUi.getState().drafts['chat-1']).toBe('Run the tests'));
+    expect(chat.controller.sendKeyed).not.toHaveBeenCalled();
     chat.change({
       messages: [
         { id: 'm1', role: 'user', content: 'Run the tests' },
         { id: 'a1', role: 'assistant', content: [{ type: 'text', text: 'All 12 tests pass.' }] },
       ],
     });
-    await waitFor(() => expect(device.log).toEqual(['microphone on', 'microphone off', 'read All 12 tests pass.']));
+    await waitFor(() => expect(device.log).toEqual(['microphone on', 'microphone off']));
   });
 });
 
-describe('a key that is rejected after an Exact recording', () => {
+describe('dictation from the microphone', () => {
+  const sent = vi.fn();
+  function Box({ chat }: { chat: ReturnType<typeof fakeChat> }) {
+    const dictating = useDictating();
+    const here = useVoiceIsHere(chat.subject.key);
+    return (
+      <TooltipProvider>
+        <form data-testid="chat-composer">
+          {dictating ? <DictationLine /> : here && <VoicePanel inline name="Release bot" />}
+          <textarea data-testid="chat-composer-input" onKeyDown={sent} />
+          {dictating && <DictationButtons />}
+        </form>
+      </TooltipProvider>
+    );
+  }
+  const dictate = async () => {
+    const chat = fakeChat();
+    render(<Box chat={chat} />);
+    await act(() => startVoice({ ...chat.subject, dictate: true }, 'exact'));
+    expect(screen.getByRole('status')).toHaveTextContent('Recording');
+  };
+  const over = () => waitFor(() => expect(voiceEngine.getSnapshot().phase).toBe('off'));
+
+  it.each(['button', 'field'])('ends with the words in the draft on Enter in the %s', async (from) => {
+    await dictate();
+    if (from === 'field') act(() => screen.getByTestId('chat-composer-input').focus());
+    await userEvent.keyboard('{Enter}');
+    await over();
+    expect(useVoiceUi.getState().drafts['chat-1']).toBe('Run the tests');
+    expect(sent).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('voice-dictation')).toBeNull();
+  });
+
+  it('ends without words on Esc', async () => {
+    await dictate();
+    await userEvent.keyboard('{Escape}');
+    await over();
+    expect(voiceApi.transcribe).not.toHaveBeenCalled();
+    expect(useVoiceUi.getState().drafts).toEqual({});
+    expect(device.log).toEqual(['microphone on', 'microphone off']);
+  });
+
+  it('stays to say what went wrong, and ends once a second try brings the words', async () => {
+    vi.mocked(voiceApi.transcribe).mockRejectedValueOnce(
+      new ApiRequestError('no', [], 502, 'voice_provider_unavailable'),
+    );
+    await dictate();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await over();
+    expect(useVoiceUi.getState().drafts['chat-1']).toBe('Run the tests');
+  });
+});
+
+describe('a key that is rejected after dictation', () => {
   const rejected = async () => {
     vi.mocked(voiceApi.transcribe).mockRejectedValueOnce(new ApiRequestError('no', [], 502, 'voice_key_rejected'));
     const chat = fakeChat();
     render(<App chat={chat} />);
     await act(() => startVoice(chat.subject, 'exact'));
     await userEvent.click(screen.getByRole('button', { name: 'Talk' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Finish dictation' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Enter key' }));
     await userEvent.click(screen.getByTestId('voice-key-enter'));
     return chat;
   };
 
-  it('sends the kept recording once the key is corrected', async () => {
+  it('transcribes the kept recording once the key is corrected', async () => {
     const chat = await rejected();
-    await userEvent.click(screen.getByRole('button', { name: 'Send the recording' }));
-    await waitFor(() => expect(chat.controller.sendKeyed).toHaveBeenCalledWith('Run the tests', expect.any(String)));
+    await userEvent.click(screen.getByRole('button', { name: 'Transcribe the recording' }));
+    await waitFor(() => expect(useVoiceUi.getState().drafts['chat-1']).toBe('Run the tests'));
+    expect(chat.controller.sendKeyed).not.toHaveBeenCalled();
     expect(screen.queryByTestId('voice-setup')).toBeNull();
     expect(startRecording).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('voice-panel')));
@@ -238,14 +315,14 @@ describe('a key that is rejected after an Exact recording', () => {
     await rejected();
     await act(() => voiceEngine.end());
     await userEvent.click(screen.getByRole('button', { name: 'Start talking' }));
-    await waitFor(() => expect(state()).toBe('Ready'));
+    await waitFor(() => expect(state()).toBe('Listening'));
   });
 
   it('starts in another chat that asks for the key, whatever this one has kept', async () => {
     await rejected();
     const other = fakeChat();
     act(() => useVoiceUi.setState({ setup: { subject: { ...other.subject, key: 'other' }, reason: 'key' } }));
-    expect(screen.queryByRole('button', { name: 'Send the recording' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Transcribe the recording' })).toBeNull();
   });
 });
 

@@ -127,6 +127,7 @@ function permissionControl({ tuning, chat, unattended, choosePermission }: MenuI
     planning,
     requested,
     requestedPlanning,
+    adapterId: tuning.adapter?.id,
     autoAllowed: tuning.adapter?.capabilities.autoMode === true,
     asking: unattended.open,
     resendsSame: tuning.draftMode,
@@ -155,7 +156,8 @@ function menuProps(input: MenuInput): ModelMenuProps {
     hideProviderSwitch: variant === 'side',
     switchBlockedReason: providerSwitchBlockedReason(chat, queued, fromName),
     onSwitchProvider: tuning.switchProvider,
-    tuningPending: tuning.tuningWarning.pending,
+    warning: tuning.tuningWarning,
+    contextTokens: tuning.contextTokens,
     permissions: permissionControl(input),
   };
 }
@@ -185,7 +187,7 @@ function LeadingGroup({ menu, tuning, announced, unattended }: LeadingGroupProps
       <PermissionSelect chat={menu.chat} control={menu.permissions} className="@max-[400px]/composer:hidden" />
       <CombinedSelect {...menu} disabled={tuning.disabled} className="@min-[400px]/composer:hidden" />
       <TuningWarningDialog
-        pending={tuning.tuningWarning.pending}
+        pending={menu.warning?.pending?.kind === 'feature' ? menu.warning.pending : null}
         contextTokens={tuning.contextTokens}
         suppressChecked={tuning.tuningWarning.suppressChecked}
         onSuppressChange={tuning.tuningWarning.setSuppressChecked}

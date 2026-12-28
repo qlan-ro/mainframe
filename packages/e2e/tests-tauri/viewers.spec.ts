@@ -18,9 +18,9 @@
  *   WORKSPACE.strip              — a pane's tab-strip row (pane-id-keyed; see testids.ts)
  *   viewer-shell                 — ViewerShell root (wraps every non-code viewer)
  *   viewer-shell-status          — footer left status string
- *   viewer-shell-reveal          — header "Reveal in file tree" button
+ *   viewer-shell-reveal          — "Reveal in file tree" menu item
  *   viewer-image                 — ImageViewer root
- *   viewer-image-zoom-in / -out  — zoom buttons (disabled in Fit mode)
+ *   viewer-image-zoom-in / -out  — zoom buttons (available after image load)
  *   viewer-image-fit-toggle / viewer-image-actual-toggle — Segmented Fit/100% (aria-checked)
  *   viewer-svg                   — SvgViewer root
  *   viewer-svg-preview-toggle / viewer-svg-source-toggle — Segmented Preview/Code (aria-checked)
@@ -86,8 +86,6 @@ function tabByTitle(page: Page, title: string) {
   return page.locator(`${WORKSPACE.strip} [role="tab"]`).filter({ hasText: title });
 }
 
-/** The ViewerShell footer container (parent of the status testid) — holds both the
- * left `viewer-shell-status` span and the untagged right-aligned `statusRight` span. */
 function viewerFooter(page: Page) {
   return page.getByTestId('viewer-shell-status').locator('..');
 }
@@ -126,7 +124,7 @@ test.describe('§viewers', () => {
 
   // ── Image viewer ─────────────────────────────────────────────────────────
 
-  test('image opens in Fit mode by default with zoom controls disabled', async () => {
+  test('image opens in Fit mode by default with zoom controls available', async () => {
     const { page } = app;
     await showFilesTree(page);
     await page.getByTestId('file-tree-row-image.png').click();
@@ -135,11 +133,10 @@ test.describe('§viewers', () => {
 
     await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('viewer-image-actual-toggle')).toHaveAttribute('aria-checked', 'false');
-    await expect(page.getByTestId('viewer-image-zoom-in')).toBeDisabled();
-    await expect(page.getByTestId('viewer-image-zoom-out')).toBeDisabled();
+    await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
+    await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('PNG · 1×1');
-    await expect(viewerFooter(page)).toContainText('0.1 KB · fit to window');
+    await expect(page.getByTestId('viewer-shell-status')).toHaveText('1×1, 0.1 KB, 100%');
   });
 
   test('switching to 100% enables zoom in/out and updates the displayed zoom level', async () => {
@@ -152,14 +149,14 @@ test.describe('§viewers', () => {
     await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
     await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
-    await expect(viewerFooter(page)).toContainText('0.1 KB · 100%');
+    await expect(viewerFooter(page)).toContainText('0.1 KB, 100%');
 
     await page.getByTestId('viewer-image-zoom-in').click();
-    await expect(viewerFooter(page)).toContainText('0.1 KB · 125%');
+    await expect(viewerFooter(page)).toContainText('0.1 KB, 125%');
 
     await page.getByTestId('viewer-image-zoom-out').click();
     await page.getByTestId('viewer-image-zoom-out').click();
-    await expect(viewerFooter(page)).toContainText('0.1 KB · 75%');
+    await expect(viewerFooter(page)).toContainText('0.1 KB, 75%');
   });
 
   // ── SVG viewer ───────────────────────────────────────────────────────────
@@ -177,8 +174,7 @@ test.describe('§viewers', () => {
     // Preview mode renders the SVG via an <img src="blob:...">.
     await expect(page.locator('[data-testid="viewer-svg"] img[alt="SVG preview"]')).toBeVisible();
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('SVG · viewBox 0 0 100 50');
-    await expect(viewerFooter(page)).toContainText('100×50 · 0.1 KB');
+    await expect(page.getByTestId('viewer-shell-status')).toContainText('100×50, 0.1 KB');
 
     await page.getByTestId('viewer-svg-source-toggle').click();
     await expect(page.getByTestId('viewer-svg-source-toggle')).toHaveAttribute('aria-checked', 'true');
@@ -208,25 +204,25 @@ test.describe('§viewers', () => {
     await expect(rows.nth(1)).toContainText('Alice');
     await expect(rows.nth(2)).toContainText('Bob');
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('CSV · UTF-8');
-    await expect(viewerFooter(page)).toContainText('3 rows · 2 cols');
+    await expect(page.getByTestId('viewer-shell-status')).toHaveText('3 rows, 2 columns');
   });
 
   test('filter input narrows rows; an unmatched query shows the empty-filter row', async () => {
     const { page } = app;
     await expect(tabByTitle(page, 'data.csv')).toHaveAttribute('aria-selected', 'true');
 
+    await page.getByTestId('viewer-filter').click();
     const filterInput = page.getByTestId('viewer-csv-filter');
     await filterInput.fill('Bob');
 
     const rows = page.locator('[data-testid="viewer-csv"] tbody tr');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Bob');
-    await expect(viewerFooter(page)).toContainText('1/3 rows · 2 cols');
+    await expect(viewerFooter(page)).toContainText('1 of 3 rows, 2 columns');
 
     await filterInput.fill('zzznomatch');
     await expect(page.getByTestId('viewer-csv-empty')).toBeVisible();
-    await expect(page.getByTestId('viewer-csv-empty')).toContainText('No rows match "zzznomatch".');
+    await expect(page.getByTestId('viewer-csv-empty')).toContainText('No rows match “zzznomatch”');
 
     await filterInput.fill('');
     await expect(rows).toHaveCount(3);
@@ -289,7 +285,7 @@ test.describe('§viewers', () => {
     await expect(fallback).toBeVisible();
     await expect(fallback).toBeEnabled();
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('PDF · 0.2 KB');
+    await expect(page.getByTestId('viewer-shell-status')).toHaveText('0.2 KB');
   });
 
   // ── Unsupported viewer — BLOCKED, see header comment ────────────────────
@@ -333,9 +329,8 @@ test.describe('§viewers', () => {
     await expect(tabByTitle(page, 'image.png')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('viewer-shell')).toBeVisible({ timeout: 10_000 });
 
+    await page.getByTestId('viewer-menu').click();
     await page.getByTestId('viewer-shell-reveal').click();
-    // The Inspector is files-only since T5.3 — there is no Files/Changes tab to
-    // switch back to before observing the highlight.
     const row = page.getByTestId('file-tree-row-image.png');
     await expect(row).toHaveAttribute('data-highlighted', 'true', { timeout: 10_000 });
   });

@@ -16,6 +16,11 @@ export interface ThreadCustomResult {
 export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
   const displayStatus: NonNullable<Chat['displayStatus']> = chat.displayStatus ?? 'idle';
   const custom: SessionCustom = {
+    waitingReason: chat.waitingReason,
+    waitingText: chat.waitingText,
+    failedAt: chat.failedAt,
+    failureReason: chat.failureReason,
+    taskKey: chat.taskKey,
     projectId: chat.projectId,
     adapterId: chat.adapterId,
     model: chat.model,
@@ -41,10 +46,14 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     isRunning: chat.isRunning ?? false,
     sideChatId: chat.sideChatId,
     sideChatWaiting: chat.sideChatWaiting ?? false,
+    sideChatRunning: chat.sideChatRunning ?? false,
+    sideChatUpdatedAt: chat.sideChatUpdatedAt,
+    lastAnswer: chat.lastAnswer,
     moved: chat.moved,
     createdByChatId: chat.createdByChatId,
     delegation: chat.delegation,
     delegatedWaiting: chat.delegatedWaiting ?? false,
+    decisionWaiting: chat.decisionWaiting ?? false,
     computerWaiting: chat.computerWaiting,
     agentOutbox: chat.agentOutbox ?? [],
   };

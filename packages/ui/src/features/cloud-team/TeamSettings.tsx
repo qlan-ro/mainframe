@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState, type ReactNode } from 'react';
 import { LinkIcon } from 'lucide-react';
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -6,9 +7,11 @@ import type { SavedMembers } from '../cloud/known';
 import type { DeviceTrust } from '../device-trust';
 import { TabAction } from '../projects/settings/tab-action';
 import type { ProjectSetup } from './ExistingSetup';
+import { CopyInvitation } from './CopyInvitation';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
-import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
+import { InvitationRows } from './InvitationRows';
+import { MemberRows } from './TeamRows';
 import { useRoster, useTeamAction } from './use-team';
 
 export interface TeamSettingsProps {
@@ -30,12 +33,22 @@ export function TeamSettings(props: TeamSettingsProps) {
   const [created, setCreated] = useState(0);
   return (
     <div className="grid grid-cols-1 gap-5" data-testid="cloud-team-settings">
-      {(!project || project.role === 'owner') && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
+      {!project && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
+      {project?.role === 'owner' && (
+        <TabAction>
+          <CopyInvitation
+            key={project.membershipId}
+            project={project}
+            api={api}
+            created={() => {
+              setCreated((n) => n + 1);
+              onChanged();
+            }}
+          />
+        </TabAction>
+      )}
       {project ? (
-        <Team
-          key={`${project.id}:${project.membershipId}:${project.role}`}
-          {...{ api, saved, project, devices, onChanged, created }}
-        />
+        <Team key={`${project.id}:${project.membershipId}`} {...{ api, saved, project, devices, onChanged, created }} />
       ) : (
         <TeamIntro>
           {local.name} is private to you. Inviting someone moves the project to Mainframe Cloud. You review what is
@@ -63,7 +76,12 @@ export function TeamSettings(props: TeamSettingsProps) {
 function InviteButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
     <TabAction>
-      <Button type="button" size="sm" disabled={disabled} onClick={onClick} data-testid="cloud-team-invite-open">
+      <Button
+        type="button"
+        disabledReason={disabled ? 'Reconnect to Mainframe Cloud first' : undefined}
+        onClick={onClick}
+        data-testid="cloud-team-invite-open"
+      >
         <LinkIcon />
         Invite with a link…
       </Button>
@@ -100,12 +118,23 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
       {!api && !saved && (
         <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
+      <InvitationRows
+        api={api}
+        project={project}
+        links={roster.links}
+        copies={roster.copies}
+        act={ask}
+        created={() => {
+          reload();
+          onChanged();
+        }}
+      />
       {members.length > 0 && (
         <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
       )}
-      <InvitationRows links={roster.links} act={act} />
-      <MembershipRows project={project} alone={members.length === 1} act={act} />
       <TeamActionDialog
+        members={members}
+        onSelectOwner={(successor) => ask({ kind: 'leave', successor })}
         action={action}
         project={project}
         pendingLinks={roster.links.length}
@@ -121,19 +150,20 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
 function RosterStatus({ status, error, retry }: { status: string; error: string; retry: () => void }) {
   if (status === 'loading')
     return (
-      <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-team-loading">
-        Loading members…
-      </p>
+      <div data-testid="cloud-team-loading">
+        <StateRow state="loading" message="Loading members…" onRetry={retry} testId="cloud-team-loading-retry" />
+      </div>
     );
   if (status !== 'error') return null;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p role="alert" className="text-sm text-fail" data-testid="cloud-team-load-error">
-        {error}
-      </p>
-      <Button type="button" size="xs" variant="outline" onClick={retry} data-testid="cloud-team-retry">
-        Retry
-      </Button>
+    <div data-testid="cloud-team-load-error">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the members"
+        reason={error}
+        onRetry={retry}
+        testId="cloud-team-retry"
+      />
     </div>
   );
 }

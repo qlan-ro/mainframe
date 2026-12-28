@@ -11,12 +11,23 @@ export interface Suggestion {
   nextStep: string | null;
 }
 
+/** What was chosen for a move that didn't go through. */
+export interface EarlierChoice {
+  workerId?: string;
+  projectId: string;
+  adapterId?: string;
+  /** New files that stayed out of it. */
+  leftOut?: string[];
+  suggestion?: Suggestion;
+}
+
 export interface HandOffRequest {
   chatId: string;
   localId: string;
   title?: string;
   adapterId?: string;
   suggestion?: Suggestion;
+  again?: EarlierChoice;
 }
 
 /** Somebody accepted the chat, but it holds something its sender has not seen. */

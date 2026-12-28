@@ -122,7 +122,7 @@ impl SessionState {
         let item = self.previewed(item);
         match self.items.get(item.id()) {
             None => updates.push(create_update(&item)),
-            Some(prev) if *prev == *item => {}
+            Some(prev) if *prev == *item => return,
             Some(prev) => updates.extend(revise_update(prev, &item)),
         }
         self.items.insert(item.id().to_string(), item.into_owned());

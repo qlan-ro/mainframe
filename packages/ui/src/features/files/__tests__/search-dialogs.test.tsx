@@ -2,8 +2,9 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useFilesStore } from '@/store/files';
 import { useOverlaysStore } from '@/store/overlays';
-import { FilePickerDialog } from '../FilePickerDialog';
+import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { FindInPathModal } from '../FindInPathModal';
+import { SearchFiles, useFindFile } from '../FilesList';
 import { useFileSearch } from '../use-file-search';
 
 const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
   searchContent: vi.fn(),
   emit: vi.fn(),
 }));
+vi.mock('@/lib/api/git', () => ({ getGitStatus: async () => [] }));
 vi.mock('@/lib/api/files', () => ({ searchFiles, searchContent }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit, onSurfaceIntent: () => () => {} }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -45,16 +47,16 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-describe('FilePickerDialog', () => {
+describe('SpotlightPalette', () => {
   const type = (value: string) => search('file-picker-input', value);
   const press = (key: string) => fireEvent.keyDown(screen.getByTestId('file-picker-input'), { key });
   const rows = () => screen.queryAllByTestId(/^file-picker-row-/);
   const selected = () => rows().findIndex((row) => row.getAttribute('aria-selected') === 'true');
 
-  beforeEach(() => {
-    render(<FilePickerDialog />);
+  beforeEach(async () => {
+    render(<SpotlightPalette />);
     expect(screen.queryByTestId('file-picker-dialog')).toBeNull();
-    act(() => useFilesStore.getState().setPickerOpen(true));
+    await act(async () => useFilesStore.getState().setPickerOpen(true));
   });
 
   it('searches from the first character and opens the result clicked', async () => {
@@ -91,7 +93,7 @@ describe('FilePickerDialog', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     searchFiles.mockRejectedValueOnce(new Error('offline'));
     await type('zzz');
-    expect(screen.getByText('Search failed')).toBeInTheDocument();
+    expect(screen.getByText('Couldn’t search')).toBeInTheDocument();
     expect(screen.queryByText('No matching files')).toBeNull();
   });
 
@@ -105,6 +107,19 @@ describe('FilePickerDialog', () => {
     press('Escape');
     expect(useFilesStore.getState().pickerOpen).toBe(false);
   });
+});
+
+it('shows search progress while retrying a failed file search', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  searchFiles.mockRejectedValueOnce(new Error('offline'));
+  const Search = () => <SearchFiles find={useFindFile({ port: 42100, projectId: 'p', query: 'App' })} />;
+  render(<Search />);
+  await debounce();
+  const settle = hold(searchFiles);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(screen.getByText('Searching…')).toBeVisible();
+  await settle([found('App.tsx')]);
+  expect(screen.getByText('App.tsx')).toBeVisible();
 });
 
 it('useFileSearch waits for two characters by default and drops a response that lands after the query shrinks', async () => {
@@ -121,7 +136,7 @@ it('useFileSearch waits for two characters by default and drops a response that 
   rerender({ q: 'a' });
   await debounce();
   await settle([found('a.ts')]);
-  expect(result.current).toEqual({ results: [], failed: false, searched: false, loading: false });
+  expect(result.current).toMatchObject({ results: [], failed: false, searched: false, loading: false });
 });
 
 describe('FindInPathModal', () => {
@@ -141,9 +156,10 @@ describe('FindInPathModal', () => {
     expect(screen.getByTestId('find-in-path-include-ignored')).toBeInTheDocument();
     searchContent.mockRejectedValueOnce(new Error('daemon error'));
     await type('fo');
-    expect(screen.getByTestId('find-in-path-error')).toHaveTextContent('Search failed');
+    expect(screen.getByTestId('find-in-path-error')).toHaveTextContent('Couldn’t search');
     searchContent.mockResolvedValueOnce([hit]);
-    await type('foo');
+    fireEvent.click(screen.getByTestId('find-in-path-retry'));
+    await debounce();
     expect(screen.queryByTestId('find-in-path-error')).toBeNull();
     fireEvent.click(row()!);
     expect(emit).toHaveBeenCalledExactlyOnceWith({

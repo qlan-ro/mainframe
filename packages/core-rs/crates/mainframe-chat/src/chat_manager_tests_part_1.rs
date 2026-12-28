@@ -38,6 +38,8 @@ mod permission_answers;
 mod plan_mode;
 #[path = "chat_manager_tests_provider_switch.rs"]
 mod provider_switch;
+#[path = "chat_manager_tests_request_notices.rs"]
+mod request_notices;
 #[path = "chat_manager_tests_resume_overlay.rs"]
 mod resume_overlay;
 #[path = "chat_manager_tests_resume_snapshot.rs"]

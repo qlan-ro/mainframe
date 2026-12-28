@@ -1,10 +1,11 @@
+import { RestoreSession } from '@/features/sessions/RestoreSession';
+import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useAuiState } from '@assistant-ui/react';
-import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
-import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
-import { useRunOnHandoff } from '@/features/sessions/run-on/run-on-handoff';
+import { useSideAwareChatId, useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
+import { useIsUnplaced } from '@/features/sessions/new-thread/unplaced-draft';
 import { Composer } from '../composer/Composer';
 import { BottomStrip } from '../composer/strips/BottomStrip';
-import { DraftStrip } from '../composer/strips/DraftStrip';
+
 import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
 import { useChatExtras } from '../runtime/chat-extras';
 import { DegradedChatCard } from './DegradedChatCard';
@@ -14,23 +15,26 @@ const useDirectoryMissing = (): boolean => useChatExtras()?.state.chatConfig?.di
 function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
   const directoryMissing = useDirectoryMissing();
   const itemId = useSideAwareThreadId();
-  const itemStatus = useAuiState((s) => s.threadListItem?.status);
-  const hasDraftCfg = useDraftConfigStore((s) => (itemId ? s.drafts.has(itemId) : false));
-  const runOn = useRunOnHandoff(itemId ?? null) != null;
   // Run on holds Send until its project is settled, and what was typed stays in sight.
-  const projectlessDraft = itemId?.startsWith('__LOCALID_') === true && itemStatus === 'new' && !hasDraftCfg && !runOn;
+  const needsProject = useIsUnplaced(itemId);
   return (
     <>
       <DegradedChatCard />
-      {projectlessDraft ? <DraftStrip standalone /> : !directoryMissing && <Composer variant={variant} />}
+      {!directoryMissing && <Composer variant={variant} needsProject={needsProject} />}
     </>
   );
 }
 
 export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThreadVariant; readOnly: boolean }) {
   const directoryMissing = useDirectoryMissing();
+  const chatId = useSideAwareChatId();
+  const archived = useAuiState((s) =>
+    s.threadListItem?.status === 'archived' ? s.threadListItem.remoteId : undefined,
+  );
+  if (archived && variant === 'main' && !readOnly) return <RestoreSession key={archived} chatId={archived} />;
   return (
     <div className="flex min-h-0 flex-col">
+      <SessionRequests chatId={chatId} />
       {readOnly ? (
         <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
           Delegated task transcript · read-only

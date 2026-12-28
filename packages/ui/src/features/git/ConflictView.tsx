@@ -1,24 +1,26 @@
 /**
- * ConflictView — lists the conflicted files, hands them to the agent, or aborts,
+ * ConflictView — opens a conflicted file, hands them all to the agent, or aborts,
  * which asks first. Shown for an active merge/rebase operation. No in-app
  * conflict editor.
  */
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
+import { ConflictFileName } from './ConflictFileName';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
 import { requestGitConfirm } from './git-confirm';
 
-export interface ConflictFile {
-  status: string;
-  path: string;
-}
-
 export interface ConflictViewProps {
   conflictFiles: ConflictFile[];
+  /** Absent when git doesn't say which branches are involved. */
+  branches?: BranchListResult['operationBranches'];
+  onOpenFile?: () => void;
   activeOperation?: 'merge' | 'rebase';
   /** Absent when no open session works in this folder: the dialog then says what to do instead. */
   onAskAgent?: () => void;
-  onAbort: () => void;
-  aborting: boolean;
+  /** Rejects with the reason the question shows. */
+  onAbort: () => Promise<void>;
+  onAborted: () => void;
 }
 
 export function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' | 'rebase'): string {
@@ -26,17 +28,27 @@ export function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' |
   return `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} ${hasConflicts ? 'conflicts' : 'in progress'}`;
 }
 
-async function confirmAbort(label: string, operation: string): Promise<boolean> {
+function confirmAbort(label: string, operation: string, action: () => Promise<void>): Promise<boolean> {
   return requestGitConfirm({
     title: `${label}?`,
     body: `The branch goes back to how it was before the ${operation}. Conflicts you have already resolved are lost.`,
     confirmLabel: label,
     cancelLabel: 'Keep going',
+    pendingLabel: 'Aborting…',
     destructive: true,
+    action,
   });
 }
 
-export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbort, aborting }: ConflictViewProps) {
+export function ConflictView({
+  branches,
+  onOpenFile,
+  conflictFiles,
+  activeOperation,
+  onAskAgent,
+  onAbort,
+  onAborted,
+}: ConflictViewProps) {
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
 
@@ -59,6 +71,13 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         )}
       </div>
 
+      {branches && (
+        <p className="break-words px-3 pt-2 text-sm">
+          {rebasing
+            ? `Rebasing ${branches.from} onto ${branches.into}`
+            : `Merging ${branches.from} into ${branches.into}`}
+        </p>
+      )}
       {operationInProgress ? (
         <div className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">
           A {activeOperation} is in progress. {rebasing ? 'Continue' : 'Finish'} it in Review, ask an agent to do it, or
@@ -68,25 +87,30 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         <>
           <div className="max-h-40 overflow-y-auto py-1">
             {conflictFiles.map((f) => (
-              <div key={f.path} className="flex items-center gap-2 px-3 py-1 text-sm">
-                <span className="inline-flex size-4.5 shrink-0 items-center justify-center rounded-sm bg-fail/6 font-mono text-xs font-bold text-fail">
-                  C
-                </span>
-                <span className="truncate text-foreground" style={{ direction: 'rtl', textAlign: 'left' }}>
-                  {f.path}
-                </span>
-              </div>
+              <Button
+                key={f.path}
+                data-testid={`git-conflict-file-${f.path}`}
+                variant="ghost"
+                className="flex w-full justify-start"
+                onClick={() => {
+                  onOpenFile?.();
+                  emitSurfaceIntent({ type: 'open-file', path: f.path });
+                }}
+              >
+                <ConflictFileName file={f} branches={branches} />
+              </Button>
             ))}
           </div>
 
           <div className="border-t border-border px-3 py-2">
             <p className="text-xs leading-relaxed text-muted-foreground">
               {onAskAgent ? (
-                'The agent gets a message with these files. You can read and change it before you send it.'
+                'Press a file to open it. The agent gets a message with these files; you can change it before you send it.'
               ) : (
                 <>
-                  No session is open in this folder. Open one and ask its agent to resolve these files, or resolve them
-                  in your editor, mark them with <code className="font-mono whitespace-nowrap">git add</code> and{' '}
+                  Press a file to open it. No session is open in this folder. Open one and ask its agent to resolve
+                  these files, or resolve them in your editor, mark them with{' '}
+                  <code className="font-mono whitespace-nowrap">git add</code> and{' '}
                   {rebasing ? 'continue the rebase' : 'commit'}.
                 </>
               )}
@@ -99,15 +123,12 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         <Button
           data-testid="git-conflict-abort"
           variant="outline"
-          size="sm"
-          onClick={() => void confirmAbort(abortLabel, operation).then((ok) => ok && onAbort())}
-          disabled={aborting}
+          onClick={() => void confirmAbort(abortLabel, operation, onAbort).then((ok) => ok && onAborted())}
         >
-          {aborting && <Loader2 className="size-3 animate-spin" />}
-          {aborting ? 'Aborting…' : abortLabel}
+          {abortLabel}
         </Button>
         {hasConflicts && onAskAgent && (
-          <Button data-testid="git-conflict-ask-agent" size="sm" onClick={onAskAgent} disabled={aborting}>
+          <Button data-testid="git-conflict-ask-agent" onClick={onAskAgent}>
             Ask agent to resolve
           </Button>
         )}

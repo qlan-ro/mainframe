@@ -83,7 +83,7 @@ fn every_divider_state_has_its_label() {
         ),
         (
             marker(false, Some((12, 3, false))),
-            "Switched to Codex · context handed off (12 items, 3 omitted)",
+            "Switched to Codex · it has the conversation so far, with 3 items left out",
         ),
         (
             marker(true, None),
@@ -91,11 +91,11 @@ fn every_divider_state_has_its_label() {
         ),
         (
             marker(true, Some((1, 0, false))),
-            "Back to Codex · resumed earlier session · caught up (1 item)",
+            "Back to Codex · resumed earlier session · caught up",
         ),
         (
             marker(false, Some((4, 0, true))),
-            "Back to Codex · new session · context handed off (4 items)",
+            "Back to Codex · new session · it has the conversation so far",
         ),
         (reset, "New Claude session · earlier context cleared"),
     ] {

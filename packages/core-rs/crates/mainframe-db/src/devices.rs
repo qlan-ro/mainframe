@@ -28,6 +28,28 @@ impl DevicesRepository {
         Ok(())
     }
 
+    pub fn request_previews(
+        &self,
+        id: &str,
+        change: Option<bool>,
+    ) -> Result<Option<bool>, DbError> {
+        use rusqlite::OptionalExtension;
+        if let Some(value) = change {
+            self.db.execute(
+                "UPDATE devices SET request_previews = ? WHERE device_id = ?",
+                rusqlite::params![value, id],
+            )?;
+        }
+        Ok(self
+            .db
+            .query_row(
+                "SELECT request_previews FROM devices WHERE device_id = ?",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn remove(&self, device_id: &str) -> Result<(), DbError> {
         self.db
             .execute("DELETE FROM devices WHERE device_id = ?", [device_id])?;
@@ -91,9 +113,12 @@ impl DevicesRepository {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    pub fn increment_auth_epoch(&self, device_id: &str) -> Result<i64, DbError> {
+    /// Ends every earlier token of the device. A count would start over after a removal and revive
+    /// one, so the epoch is random, from 2^40 up to stay clear of the counts older versions used.
+    pub fn renew_auth_epoch(&self, device_id: &str) -> Result<i64, DbError> {
         match self.db.query_row(
-            "UPDATE devices SET auth_epoch = auth_epoch + 1 WHERE device_id = ? RETURNING auth_epoch",
+            "UPDATE devices SET auth_epoch = (random() & 0xFFFFFFFFFFFF) + 0x10000000000
+             WHERE device_id = ? RETURNING auth_epoch",
             [device_id],
             |row| row.get::<_, i64>(0),
         ) {

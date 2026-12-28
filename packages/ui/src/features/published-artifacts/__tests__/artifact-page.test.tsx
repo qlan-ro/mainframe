@@ -94,9 +94,9 @@ it('says why a draft could not be started and lets the reader try again', async 
     .mockRejectedValueOnce(new Error('The active worker changed.'))
     .mockResolvedValueOnce(undefined);
   const { user } = open(snapshot(2), { onEdit });
-  await user.click(await screen.findByRole('button', { name: 'Edit privately' }));
+  await user.click(await screen.findByRole('tab', { name: 'Edit' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('The active worker changed.');
-  await user.click(screen.getByRole('button', { name: 'Edit privately' }));
+  await user.click(screen.getByRole('tab', { name: 'Edit' }));
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
 });
 

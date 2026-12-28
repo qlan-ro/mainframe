@@ -1,3 +1,4 @@
+import { useShortcutAction } from '@/features/shortcuts/action-store';
 /**
  * SessionPanel — the session's index: one column of sections under a "Session"
  * title whose Sections menu turns each one on or off.
@@ -67,6 +68,23 @@ function renderSection(key: SessionPanelSectionKey, state: SessionPanelState, po
   }
 }
 
+const controls = 'button:not(:disabled),a[href],summary';
+function moveFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (
+    !['ArrowUp', 'ArrowDown'].includes(event.key) ||
+    event.defaultPrevented ||
+    !event.currentTarget.contains(event.target as Node)
+  )
+    return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(controls)].filter(
+    (row) => !row.closest('[hidden],[aria-hidden=true]'),
+  );
+  const i = rows.findIndex((row) => row === document.activeElement);
+  if (i < 0) return;
+  event.preventDefault();
+  rows[i + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+}
+
 function PanelBody({ state }: { state: SessionPanelState }) {
   const port = useDaemonPort();
   // No daemon chat until the first message creates it: a draft has no session to index yet.
@@ -80,7 +98,7 @@ function PanelBody({ state }: { state: SessionPanelState }) {
         <SectionsMenu />
       </div>
       <SessionContextProvider>
-        <div data-testid="session-panel-sections" className="flex flex-col">
+        <div onKeyDown={moveFocus} data-testid="session-panel-sections" className="flex flex-col">
           {sections.length === 0 ? (
             <PanelEmpty data-testid="session-panel-none" className="pb-2.5">
               Every section is turned off
@@ -140,6 +158,18 @@ function FloatingPanel({ state }: { state: SessionPanelState }) {
 
 export function SessionPanel({ state }: { state: SessionPanelState }) {
   const hasDetails = useHasSessionDetails(useActiveIdentity().chatId);
+  useShortcutAction('chat.session-details', () => {
+    if (!hasDetails) return;
+    const opening = state.mode === 'hidden';
+    state.togglePanel();
+    if (opening)
+      requestAnimationFrame(() =>
+        state.rootRef.current
+          ?.querySelector('[data-testid="session-panel-sections"]')
+          ?.querySelector<HTMLElement>(controls)
+          ?.focus(),
+      );
+  });
   if (!hasDetails || state.mode === 'hidden') return null;
   if (state.mode === 'overlay') return <FloatingPanel state={state} />;
   return (

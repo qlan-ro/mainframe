@@ -9,7 +9,7 @@ import { mfToast } from '@/lib/toast';
 import { useEffect } from 'react';
 import { getLastDaemonId } from '@/lib/daemon/last-daemon';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
+import { writtenNow } from '@/features/chat/outbox/open-composers';
 import { watchTurn } from '@/features/sessions/navigation-turn';
 import type { UseDaemonRegistryResult } from './use-daemon-registry';
 
@@ -50,7 +50,7 @@ export function useRestoreLastDaemon(registry: UseDaemonRegistryResult): void {
     restoreAttempted = true;
     if (activeId !== lastId)
       void Promise.resolve(switchTo(lastId, { isCurrent: untouched })).catch(() =>
-        mfToast.error('Couldn’t reconnect to the last worker. Choose a worker to try again.'),
+        mfToast.error('Couldn’t reconnect to the last worker', { description: 'Choose a worker to try again.' }),
       );
   }, [daemons, activeId, switchTo]);
 }

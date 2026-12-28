@@ -1,10 +1,11 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import type { AlwaysAllowedApp } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useAlwaysAllowedApps } from '@/features/computer-use/use-computer';
 import { computerApi } from '@/lib/api/computer';
 import { errorMessage } from '@/lib/error-message';
-import { LoadError, LoadingLine } from '../shared/LoadState';
 import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { SettingsSection } from '../shared/SettingsSection';
 
@@ -14,13 +15,15 @@ export function AlwaysAllowedApps() {
   return (
     <SettingsSection title="Always allowed apps">
       {error !== undefined ? (
-        <LoadError
-          message={`Could not load the apps. ${errorMessage(error)}`}
-          onRetry={() => void refresh()}
+        <StateRow
+          state="failed"
+          message="Couldn’t load the apps"
+          reason={errorMessage(error)}
+          onRetry={refresh}
           testId="computer-use-apps-retry"
         />
       ) : !apps ? (
-        <LoadingLine label="Loading apps…" />
+        <StateRow state="loading" message="Loading apps…" onRetry={refresh} testId="computer-use-apps-loading-retry" />
       ) : apps.length === 0 ? (
         <p className="py-3 text-sm text-muted-foreground" data-testid="computer-use-apps-empty">
           No apps yet. When an agent asks for one, you can choose “Always allow this app”.
@@ -59,22 +62,24 @@ function AppRow({ app, onRemoved }: { app: AlwaysAllowedApp; onRemoved: () => Pr
   }
 
   return (
-    <li className="flex items-center justify-between gap-4 py-3" data-testid={`computer-use-app-${app.entryId}`}>
+    <li className="group flex items-center justify-between gap-4 py-3" data-testid={`computer-use-app-${app.entryId}`}>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium wrap-anywhere text-foreground">{app.name}</p>
-        <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">{covers(app)}</p>
+        <FadeLabel className="text-sm font-medium text-foreground">{app.name}</FadeLabel>
+        <FadeLabel className="mt-0.5 text-xs text-muted-foreground">{covers(app)}</FadeLabel>
         <SaveError message={error} />
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy}
-        aria-label={`Remove ${app.name}`}
-        onClick={() => void remove()}
-        data-testid={`computer-use-remove-${app.entryId}`}
-      >
-        {busy ? 'Removing…' : 'Remove'}
-      </Button>
+      <RowActions>
+        <Button
+          variant="ghost"
+          size="xs"
+          busy={busy}
+          aria-label={`Remove ${app.name}`}
+          onClick={() => void remove()}
+          data-testid={`computer-use-remove-${app.entryId}`}
+        >
+          Remove
+        </Button>
+      </RowActions>
     </li>
   );
 }

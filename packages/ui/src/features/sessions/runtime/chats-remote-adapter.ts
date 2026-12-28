@@ -33,7 +33,7 @@ import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
-import { listChats, getChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
+import { listChats, getChat, archiveChat, discardChat } from '../../../lib/api/chats';
 import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
 import { sameData } from '../view-model/same-data';
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
@@ -42,7 +42,8 @@ import { sessionRows } from './session-rows';
 import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { forgetChat, threadsOf } from '../new-thread/unsent-in-chat';
+import { belongs, scope, type Scope } from '@/features/chat/outbox/scope';
 import { createForLocal } from './new-thread-coordinator';
 import { chatControllerRegistry } from './chat-controller-registry';
 
@@ -83,21 +84,18 @@ function makeToMetadata(): {
   };
 }
 
-async function archiveWithStagedChoice(port: number, remoteId: string): Promise<void> {
-  // The ghost-chat prune (todo #346): the daemon copy is already
-  // gone (discarded outside any row/aui interaction), so this delete is
-  // local-state-only — never call the daemon again.
-  if (takeLocalOnlyRemoval(remoteId)) return;
-  // A temporary chat 409s on archive (todo #346) — the row stages a discard
-  // instead of a worktree choice, and this is where that routes.
+async function archiveWithStagedChoice(place: Scope, remove = false) {
+  const { chat: remoteId, port } = place;
+  const aliases = threadsOf(remoteId);
+  if (takeLocalOnlyRemoval(remoteId)) return forgetChat(place, aliases);
   if (takeDiscard(remoteId)) {
     await discardChat(port, remoteId);
-    return;
+    return forgetChat(place, aliases);
   }
-  // Absent for an archive raised outside the sidebar row (which never has a
-  // worktree question to stage): keep the worktree, the safe default.
+  // Delete and Archive share the daemon route. Only Delete gives up the local draft.
   const choice = takeArchiveChoice(remoteId);
   const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
+  if (remove) forgetChat(place, aliases);
   const notice = worktreeRemovalNotice(worktree);
   if (notice) mfToast.warning(notice.title, { description: notice.body });
 }
@@ -130,9 +128,40 @@ function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat
   };
 }
 
-export function makeChatsRemoteAdapter(
-  port: number,
-): RemoteThreadListAdapter & Required<Pick<RemoteThreadListAdapter, 'unarchive'>> {
+function sessionChanges(port: number, adapterOf: Map<string, string>) {
+  return {
+    async rename(remoteId: string, newTitle: string): Promise<void> {
+      await renameAcpSession(port, remoteId, newTitle, adapterOf.get(remoteId));
+      sessionRows.patch(remoteId, { title: newTitle });
+    },
+    async archive(remoteId: string): Promise<void> {
+      const place = scope(remoteId, port);
+      await archiveWithStagedChoice(place);
+      if (belongs(place, scope(remoteId, port))) sessionRows.patch(remoteId, { status: 'archived' });
+    },
+    async delete(remoteId: string): Promise<void> {
+      const place = scope(remoteId, port);
+      await archiveWithStagedChoice(place, true);
+      if (belongs(place, scope(remoteId, port))) sessionRows.drop([remoteId]);
+    },
+  };
+}
+
+async function initialize(port: number, threadId: string): Promise<RemoteThreadInitializeResponse> {
+  // onNew may already have created and adopted this chat.
+  const controller = chatControllerRegistry.getOrCreate(threadId, port);
+  if (controller.hasRemoteId()) {
+    return { remoteId: controller.getDaemonId(), externalId: undefined };
+  }
+  const { remoteId } = await createForLocal(threadId, port);
+  // Stamp the controller so a LATER onNew sees the id and skips creating,
+  // and key it under the remote id for the first-send handoff.
+  chatControllerRegistry.adopt(controller, remoteId);
+  return { remoteId, externalId: undefined };
+}
+
+/** Without an `unarchive`, no way of opening an archived chat restores it. Restore itself is `RestoreSession`. */
+export function makeChatsRemoteAdapter(port: number): Omit<RemoteThreadListAdapter, 'unarchive'> {
   const { toMetadata, retain } = makeToMetadata();
   const daemonId = getActiveDaemon().id;
   const loadChats = makeLoadChats(port);
@@ -147,10 +176,7 @@ export function makeChatsRemoteAdapter(
       // The one place that can tell a loaded list from a failed one (#312).
       if (!isCurrent()) return { threads: [] };
       useSessionListLoadState.getState().markLoaded();
-      // The server never lists a side chat, but a parent carries its
-      // `sideChatId` — record the mapping on every reload so the identity
-      // guards (tab store, this adapter's own fetch below) recognize
-      // it before anything tries to open it as a session (todo #344).
+      // Side chats are only listed on their parents.
       recordSideChatsFromList(chats);
       adapterOf.clear();
       for (const chat of chats) adapterOf.set(chat.id, chat.adapterId);
@@ -171,38 +197,8 @@ export function makeChatsRemoteAdapter(
       sessionRows.put([row]);
       return row;
     },
-    async rename(remoteId: string, newTitle: string): Promise<void> {
-      await renameAcpSession(port, remoteId, newTitle, adapterOf.get(remoteId));
-      sessionRows.patch(remoteId, { title: newTitle });
-    },
-    async archive(remoteId: string): Promise<void> {
-      await archiveWithStagedChoice(port, remoteId);
-      sessionRows.patch(remoteId, { status: 'archived' });
-      dropUnsentOf(remoteId);
-    },
-    async delete(remoteId: string): Promise<void> {
-      await archiveWithStagedChoice(port, remoteId);
-      sessionRows.drop([remoteId]);
-      dropUnsentOf(remoteId);
-    },
-    async unarchive(remoteId: string): Promise<void> {
-      await unarchiveChat(port, remoteId);
-      sessionRows.patch(remoteId, { status: 'regular' });
-    },
-    async initialize(threadId: string): Promise<RemoteThreadInitializeResponse> {
-      // onNew may already have created + adopted the chat (it ran first and
-      // settled — the coordinator's draft is gone, so re-creating would throw).
-      // The controller is the durable record: reuse its id instead.
-      const controller = chatControllerRegistry.getOrCreate(threadId, port);
-      if (controller.hasRemoteId()) {
-        return { remoteId: controller.getDaemonId(), externalId: undefined };
-      }
-      const { remoteId } = await createForLocal(threadId, port);
-      // Stamp the controller so a LATER onNew sees the id and skips creating,
-      // and key it under the remote id for the first-send handoff.
-      chatControllerRegistry.adopt(controller, remoteId);
-      return { remoteId, externalId: undefined };
-    },
+    ...sessionChanges(port, adapterOf),
+    initialize: (threadId) => initialize(port, threadId),
     generateTitle(): Promise<ReadableStream<AssistantStreamChunk>> {
       // Never enqueue — the daemon auto-titles; an empty stream satisfies aui.
       return Promise.resolve(new ReadableStream<AssistantStreamChunk>({ start: (stream) => stream.close() }));

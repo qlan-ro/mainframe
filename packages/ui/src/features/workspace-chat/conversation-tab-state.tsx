@@ -3,7 +3,7 @@
  * it now, and whether it works or needs you. A side chat is in no list, so it
  * has a fixed title and its state comes from its own controller.
  */
-import { useAuiState } from '@assistant-ui/react';
+import { useAuiState, type AssistantState } from '@assistant-ui/react';
 import { findByChatId, useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import {
   hasPendingGate,
@@ -11,52 +11,80 @@ import {
   useOptionalControllerState,
   useSideChatController,
 } from '@/features/side-chat/use-side-chat-controller';
+import { StateWord, type WorkState } from '@/features/shared/StateWord';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '@/features/sessions/view-model/session-status';
 import { cn } from '@/lib/utils';
 import type { RunTab } from '@/store/run-pane';
 
-type TabState = 'working' | 'waiting' | null;
+export type ConversationState = Exclude<WorkState, 'failed'> | 'needs-you' | null;
 
 export function useConversationTitle(tab: RunTab): string {
   const listed = tab.kind === 'chat' && tab.role !== 'side' ? (tab.chatId ?? '') : '';
   return useChatTitle(listed) ?? tab.title;
 }
 
-function Dot({ tabId, state }: { tabId: string; state: TabState }) {
+function listedState(items: AssistantState['threads']['threadItems'], tab: RunTab): ConversationState {
+  const custom = findByChatId(items, tab.chatId ?? '')?.custom as SessionCustom | undefined;
+  if (!custom) return null;
+  const status = sessionStatus(custom);
+  if (status === 'needs-you') return custom.waitingReason ?? 'needs-you';
+  return status === 'running' ? 'working' : null;
+}
+
+function useListedState(tab: RunTab) {
+  return useAuiState((s) => listedState(s.threads.threadItems, tab));
+}
+
+function useSideState(tab: RunTab): ConversationState {
+  const state = useOptionalControllerState(useSideChatController(tab.chatId));
   if (state == null) return null;
+  return hasPendingGate(state) ? 'needs-you' : isRunningFromState(state) ? 'working' : null;
+}
+
+function Dot({ tabId, state }: { tabId: string; state: ConversationState }) {
+  if (state == null) return null;
+  const waiting = state !== 'working';
   return (
     <span
       data-testid={`workspace-tab-state-${tabId}`}
-      data-state={state}
+      data-state={waiting ? 'waiting' : 'working'}
       role="img"
-      aria-label={state === 'waiting' ? 'Needs you' : 'Running'}
+      aria-label={waiting ? 'Needs you' : 'Running'}
       className={cn(
         'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-sidebar',
-        state === 'waiting' ? 'bg-warning' : 'bg-primary',
+        waiting ? 'bg-warning' : 'bg-primary',
       )}
     />
   );
 }
 
-function ListedDot({ tab }: { tab: RunTab }) {
-  const state = useAuiState((s): TabState => {
-    const custom = findByChatId(s.threads.threadItems, tab.chatId ?? '')?.custom as SessionCustom | undefined;
-    if (!custom) return null;
-    const status = sessionStatus(custom);
-    return status === 'needs-you' ? 'waiting' : status === 'running' ? 'working' : null;
-  });
-  return <Dot tabId={tab.id} state={state} />;
-}
-
-function SideDot({ tab }: { tab: RunTab }) {
-  const state = useOptionalControllerState(useSideChatController(tab.chatId));
-  if (state == null) return null;
-  return (
-    <Dot tabId={tab.id} state={hasPendingGate(state) ? 'waiting' : isRunningFromState(state) ? 'working' : null} />
-  );
-}
+const ListedDot = ({ tab }: { tab: RunTab }) => <Dot tabId={tab.id} state={useListedState(tab)} />;
+const SideDot = ({ tab }: { tab: RunTab }) => <Dot tabId={tab.id} state={useSideState(tab)} />;
 
 export function ConversationTabDot({ tab }: { tab: RunTab }) {
   return tab.role === 'side' ? <SideDot tab={tab} /> : <ListedDot tab={tab} />;
+}
+
+const ListedWord = ({ tab }: { tab: RunTab }) => <Word state={useListedState(tab)} />;
+const SideWord = ({ tab }: { tab: RunTab }) => <Word state={useSideState(tab)} />;
+const Word = ({ state }: { state: ConversationState }) => state && <StateWord state={state} />;
+
+/** The state in a list of tabs, where there is room for the word. */
+export function ConversationTabWord({ tab }: { tab: RunTab }) {
+  if (tab.kind !== 'chat') return null;
+  return tab.role === 'side' ? <SideWord tab={tab} /> : <ListedWord tab={tab} />;
+}
+
+/** How many of these chats wait for the person. */
+export function useWaitingConversations(tabs: RunTab[]): number {
+  const chats = tabs.filter((tab) => tab.kind === 'chat');
+  const waits = (state: ConversationState) => state !== null && state !== 'working';
+  const listed = useAuiState(
+    (s) => chats.filter((tab) => tab.role !== 'side' && waits(listedState(s.threads.threadItems, tab))).length,
+  );
+  // A session has one side chat, so one row of tabs has at most one.
+  const side = chats.find((tab) => tab.role === 'side');
+  const sideState = useOptionalControllerState(useSideChatController(side?.chatId));
+  return listed + Number(sideState !== null && hasPendingGate(sideState));
 }

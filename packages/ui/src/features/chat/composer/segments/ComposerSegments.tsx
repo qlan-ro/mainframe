@@ -100,6 +100,7 @@ export function ComposerSegments({ threadId }: { threadId: string }) {
               segmentId={segment.id}
               quote={segment.quote}
               source={segment.source}
+              markdown={segment.markdown}
               onDismiss={() => dismiss(threadId, segment.id)}
             />
           )}
@@ -116,6 +117,7 @@ export function ComposerSegments({ threadId }: { threadId: string }) {
           segmentId={composition.liveQuote.id}
           quote={composition.liveQuote.text}
           source={composition.liveQuote.source}
+          markdown={composition.liveQuote.markdown}
           onDismiss={() => dismiss(threadId, composition.liveQuote!.id)}
         />
       )}

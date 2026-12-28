@@ -1,5 +1,5 @@
 import { SettingsSection } from '../shared/SettingsSection';
-import { ConversationSettings } from './ConversationSettings';
+
 import { ReadingSettings } from './ReadingSettings';
 import { VoiceKeys } from './VoiceKeys';
 
@@ -14,14 +14,8 @@ export function VoicePane() {
         <VoiceKeys />
       </SettingsSection>
       <SettingsSection
-        title="Conversations"
-        description="How a conversation starts. Switching while you talk changes it here too."
-      >
-        <ConversationSettings />
-      </SettingsSection>
-      <SettingsSection
         title="Reading aloud"
-        description="Used for Read aloud on a reply and for Exact. It needs no key, and nothing is sent to OpenAI."
+        description="Used for Read aloud on a reply. It needs no key, and nothing is sent to OpenAI."
       >
         <ReadingSettings />
       </SettingsSection>

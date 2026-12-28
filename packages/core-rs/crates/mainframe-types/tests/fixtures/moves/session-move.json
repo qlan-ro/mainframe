@@ -1,5 +1,5 @@
 {
-  "limits": { "bytes": 52428800, "reasonChars": 500, "nextStepChars": 2000 },
+  "limits": { "bytes": 52428800, "reasonChars": 500, "nextStepChars": 2000, "leaveOut": 200 },
   "requests": [
     {
       "id": "req_1",

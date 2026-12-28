@@ -63,7 +63,9 @@ it('offers every project by its latest live session, with the current one checke
   rerender(picker('sidecar'));
   open();
   const items = screen.getAllByRole('menuitemradio');
-  expect(items.map((item) => [item.textContent, item.getAttribute('aria-checked')])).toEqual([
+  expect(
+    items.map((item) => [item.getAttribute('aria-label') ?? item.textContent, item.getAttribute('aria-checked')]),
+  ).toEqual([
     ['The sidecar', 'true'],
     ['The mainframe', 'false'],
     ['The archived', 'false'],
@@ -77,4 +79,28 @@ it('offers every project by its latest live session, with the current one checke
   fireEvent.click(screen.getByTestId('welcome-project-picker-no-project'));
   expect(onSelect).toHaveBeenLastCalledWith(null);
   expect(onSelect).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the project on empty Enter and accepts the row focused with ArrowDown', () => {
+  onSelect.mockReset();
+  render(picker('mainframe'));
+  open();
+  const search = screen.getByTestId('welcome-project-search');
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(onSelect).not.toHaveBeenCalled();
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  const row = screen.getByRole('menuitemradio', { name: 'The sidecar' });
+  expect(row).toHaveFocus();
+  fireEvent.keyDown(row, { key: 'Enter' });
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('sidecar');
+});
+
+it('chooses a project by a substring without leaving the keyboard', () => {
+  onSelect.mockReset();
+  render(picker(undefined));
+  open();
+  const search = screen.getByTestId('welcome-project-search');
+  fireEvent.change(search, { target: { value: 'FRAME' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('mainframe');
 });

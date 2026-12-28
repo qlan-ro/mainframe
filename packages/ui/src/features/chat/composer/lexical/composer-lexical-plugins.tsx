@@ -118,7 +118,7 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
   useEffect(() => {
     const detach = bridge.attach({
       insertPick: (request) => insertTriggerPick(editor, request),
-      openMention: () => openMentionInEditor(editor),
+      openMention: (marker) => openMentionInEditor(editor, marker),
       focus: () => editor.focus(undefined, { defaultSelection: 'rootEnd' }),
     });
     const unregister = mergeRegister(

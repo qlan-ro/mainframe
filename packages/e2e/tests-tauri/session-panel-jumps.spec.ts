@@ -1,3 +1,4 @@
+import { expandActivity } from '../helpers/tauri/activity.js';
 /**
  * §session-panel — where a click on an Activity row takes you in a long session.
  *
@@ -90,6 +91,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     await sessionsSidebar(page).row(seed.chatId).click();
     await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount()));
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
+    await expandActivity(page);
   });
 
   const row = (page: Page, id: string) => page.getByTestId(`session-panel-activity-task:${id}`);
@@ -180,7 +182,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     // Nothing is expected to appear; long enough for it to have.
     await page.waitForTimeout(1_500);
     await expect(page.getByText('started before the history shown here')).toHaveCount(0);
-    await expect(page.getByText('Could not load the message')).toHaveCount(0);
+    await expect(page.getByText('Couldn’t load the message')).toHaveCount(0);
   });
 
   test('a row taller than the viewport lands on its top, with focus on it', async () => {

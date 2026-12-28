@@ -7,15 +7,15 @@ vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-vi.mock('lucide-react-native', () => {
-  const Icon = () => null;
-  return { ChevronLeft: Icon, Search: Icon };
-});
+vi.mock('../../../lib/api', () => ({}));
 const nav = vi.hoisted(() => ({ back: vi.fn(), canGoBack: () => true, dismissTo: vi.fn() }));
-vi.mock('expo-router', () => ({ router: nav }));
+vi.mock('expo-router', () => ({ router: nav, usePathname: () => '/chat' }));
+vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('../../sessions/RenameSessionSheet', () => ({ RenameSessionSheet: () => null }));
 vi.mock('../ChatWorktreeLine', () => ({ ChatWorktreeLine: () => null }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 
+import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { ChatHeader } from '../ChatHeader';
 
 const chat = { id: 'c1', title: 'can you audit my disk usage, i want to clean up', projectId: 'p1' } as unknown as Chat;
@@ -40,11 +40,29 @@ describe('ChatHeader', () => {
     expect(nav.dismissTo).toHaveBeenCalledExactlyOnceWith('/(tabs)/sessions');
   });
 
-  it('offers find in chat in place of the sandbox shortcut', () => {
+  it('opens find from the session menu', () => {
     const onSearch = vi.fn();
     render(<ChatHeader chat={chat} isWorking={false} onSearch={onSearch} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+    expect(screen.getByText('Open in sandbox')).toBeVisible();
+    fireEvent.click(screen.getByText('Find in chat'));
     expect(onSearch).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'Sandbox' })).toBeNull();
   });
+});
+
+it.each([
+  { name: 'read-only', readOnly: true, shared: false },
+  { name: 'live-shared', readOnly: false, shared: true },
+])('offers only Find for a $name session opened through Projects', ({ readOnly, shared }) => {
+  const session = { project: 'Garden', projectId: chat.projectId, chatId: chat.id, worker: 'Studio' };
+  render(
+    <OpenedConversation.Provider value={{ subtitle: 'Garden · Studio', session }}>
+      <ChatHeader chat={chat} readOnly={readOnly} shared={shared} isWorking={false} onSearch={() => {}} />
+    </OpenedConversation.Provider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Session menu' }));
+  expect(screen.getByText('Find in chat')).toBeVisible();
+  expect(screen.queryByText('Rename')).toBeNull();
+  expect(screen.queryByText('Archive')).toBeNull();
 });

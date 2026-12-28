@@ -4,13 +4,14 @@
  * As on the board, shared tasks come first. A row opens its task, and Start
  * opens a session in the row's own project.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, ListPlus, Plus, Users } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { Todo } from '@/lib/api/todos';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { refreshCloud } from '../../cloud/workspace';
 import { useStartTodoSession } from '../use-start-todo-session';
@@ -18,7 +19,7 @@ import { useNewTask } from '../use-new-task';
 import { useTasksModal } from '../use-tasks-modal';
 import { usePageTasks } from '../use-page-tasks';
 import { useTodosStore } from '../use-todos-store';
-import { newestFirst, type TodoFilters } from '../todos-filters';
+import { newestFirst } from '../todos-filters';
 import { useTasksProjects } from '../use-tasks-projects';
 import { STATUS_NAMES } from '../task-names';
 import { SidebarRow, nextTodoStatus } from './SidebarRow';
@@ -33,17 +34,14 @@ const GROUPS: { status: Todo['status']; collapsedByDefault: boolean }[] = [
 /** The "New task" row under the header — ONE CLICK, always; mirrors Chats'
  *  "New session" row (SessionSidebar.tsx) exactly. Opens the shared create
  *  form of the project the page shows. */
-function NewTaskRow({ projectIds, filters }: { projectIds: string[]; filters: TodoFilters }) {
-  const newTask = useNewTask(projectIds, filters);
-  if (!newTask) return null;
-
+function NewTaskRow({ onClick }: { onClick: () => void }) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         {/* `pl-1`: lines up with "Tasks", same as Chats' "New session" row. */}
-        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={newTask}>
+        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={onClick}>
           <ListPlus />
-          <span className="min-w-0 flex-1 truncate">New task</span>
+          <FadeLabel className="flex-1">New task</FadeLabel>
           <Plus aria-hidden className="shrink-0 text-muted-foreground" />
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -74,7 +72,7 @@ function TaskGroup({
         className="flex h-7 w-full items-center gap-1 px-2 text-xs font-semibold text-muted-foreground"
       >
         <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+        <FadeLabel className="flex-1 text-left">{label}</FadeLabel>
         <span className="tabular-nums">{count}</span>
       </button>
       {open && <div className="flex flex-col gap-0.5">{children}</div>}
@@ -90,6 +88,14 @@ function Note({ testId, children }: { testId: string; children: string }) {
       {children}
     </div>
   );
+}
+
+interface TaskListProps {
+  port: number;
+  tasks: PageTasks;
+  /** Whether New task stands above the list, which then needs no words for having no tasks. */
+  canAdd: boolean;
+  onReload: () => void;
 }
 
 function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; status: Todo['status'] }) {
@@ -126,25 +132,25 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
           project={multi ? projects.find((p) => p.id === todo.project_id) : undefined}
           onCycle={(t) => void move(port, t.id, nextTodoStatus(t.status), t.project_id)}
           onEdit={(t) => openEdit({ projectId: t.project_id, todoId: t.id })}
-          onStart={(t) => void startSession(t.id, t.project_id, t.status)}
+          onStart={(t) => void startSession(t.id, t.project_id)}
         />
       ))}
     </>
   );
 }
 
-function TaskList({ port, tasks, onReload }: { port: number; tasks: PageTasks; onReload: () => void }) {
+const collapsedGroups = () => Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault]));
+
+function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
   const { own, shared, ownShown, sharedShown } = tasks;
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault])),
-  );
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(collapsedGroups);
   const statuses = [...ownShown.map((todo) => todo.status), ...sharedShown.map(({ issue }) => issue.status)];
 
   const none = own.todos.length + shared.tasks.length === 0;
   if (none && own.loading) {
     return (
       <div data-testid="tasks-sidebar-loading" className="px-2 py-3">
-        <LoadingLine label="Loading tasks…" />
+        <StateRow state="loading" message="Loading tasks…" onRetry={onReload} testId="tasks-sidebar-loading-retry" />
       </div>
     );
   }
@@ -155,15 +161,17 @@ function TaskList({ port, tasks, onReload }: { port: number; tasks: PageTasks; o
     };
     return (
       <div className="px-2 py-3">
-        <LoadError
-          message={none ? 'Couldn’t load tasks.' : 'Couldn’t load every task.'}
+        <StateRow
+          state="failed"
+          message={none ? 'Couldn’t load tasks' : 'Couldn’t load every task'}
+          reason={own.error !== null ? 'the worker didn’t answer' : 'Mainframe Cloud didn’t answer'}
           onRetry={retry}
           testId="tasks-sidebar-retry"
         />
       </div>
     );
   }
-  if (none) return <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
+  if (none) return canAdd ? null : <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
   if (statuses.length === 0) return <Note testId="tasks-sidebar-no-match">No tasks match.</Note>;
   return (
     <div className="flex flex-col gap-1">
@@ -190,6 +198,7 @@ export function TasksSidebarList() {
   const port = useDaemonPort();
   const projectIds = useTasksProjects();
   const tasks = usePageTasks(projectIds);
+  const newTask = useNewTask(projectIds, tasks.filters);
   const load = useTodosStore((s) => s.load);
 
   const reload = useCallback(() => {
@@ -203,11 +212,11 @@ export function TasksSidebarList() {
         <div className="flex h-9 items-center pl-1">
           <span className="text-base font-semibold">Tasks</span>
         </div>
-        <NewTaskRow projectIds={projectIds} filters={tasks.filters} />
+        {newTask && <NewTaskRow onClick={newTask} />}
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="px-2">
-          <TaskList port={port} tasks={tasks} onReload={reload} />
+          <TaskList port={port} tasks={tasks} canAdd={newTask !== null} onReload={reload} />
         </div>
       </SidebarScrollRegion>
     </>

@@ -1,21 +1,32 @@
-/**
- * BranchRow — one branch as a native DropdownMenuSub: the SubTrigger row shows
- * checkmark gutter (current marker), name, ahead/behind divergence
- * or "not pushed" (the primitive appends the chevron); the flyout is BranchSubmenu.
- */
+import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
-import { cn } from '@/lib/utils';
+
 import { FadeLabel } from '@/components/ui/fade-label';
-import { DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
+import { StateWord } from '@/features/shared/StateWord';
+import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
+import type { SessionCustom } from '../sessions/view-model/chat-to-thread-custom';
+import { cn } from '@/lib/utils';
+import { formatCompactTime } from '../sessions/compact-time';
 import { BranchSubmenu, type BranchRowActions } from './BranchSubmenu';
 
 export interface BranchRowProps {
   branch: BranchInfo;
   isCurrent: boolean;
   isRemote?: boolean;
-  grouped?: boolean;
+  /** Enter in the search takes this one. */
+  picked?: boolean;
+  now: number;
   actions: BranchRowActions;
+}
+
+export const PICKED = { 'data-picked': '', className: 'bg-accent' };
+
+const working = ({ hasPending, displayStatus }: SessionCustom) => !hasPending && displayStatus === 'working';
+
+function SessionState({ custom }: { custom: SessionCustom }) {
+  if (custom.hasPending) return <StateWord state={custom.waitingReason ?? 'needs-you'} />;
+  return working(custom) ? <StateWord state="working" /> : null;
 }
 
 function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'tracking' | 'ahead' | 'behind'>) {
@@ -31,8 +42,7 @@ function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'trackin
       )}
       {(behind ?? 0) > 0 && (
         <span className="inline-flex items-center gap-px">
-          {/* Amber, not red: divergence is caution, not the v2 wrong-but-not-broken warning. */}
-          <ArrowDown className="size-3 text-warning" />
+          <ArrowDown className="size-3 text-muted-foreground" />
           {behind}
         </span>
       )}
@@ -40,28 +50,74 @@ function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'trackin
   );
 }
 
-export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false, actions }: BranchRowProps) {
-  const { name, tracking, ahead, behind } = branch;
-  const displayName = grouped && name.includes('/') ? name.slice(name.indexOf('/') + 1) : name;
-
+export function BranchRow({ branch, isCurrent, isRemote = false, picked = false, now, actions }: BranchRowProps) {
+  const { name, worktree, worktreePath } = branch;
+  const [more, setMore] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const session = worktreePath ? actions.sessions.latestIn(worktreePath, name) : undefined;
+  const openSession = session ? () => actions.sessions.openSession(session.id) : undefined;
+  const busy = session && (session.custom.hasPending || working(session.custom));
+  function select() {
+    if (openSession) openSession();
+    else if (worktreePath) actions.onNewSession?.(worktreePath, name);
+    else if (!isCurrent) actions.onCheckout(name);
+  }
+  // The question takes the place of the actions, beside the branch it is about.
+  function ask(question: (anchor: HTMLElement) => void) {
+    setMore(false);
+    row.current!.focus();
+    question(row.current!.parentElement!);
+  }
   return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger data-testid={`git-branch-row-${name}`} className={cn(grouped && 'pl-4')}>
-        {/* Checkmark gutter — fixed width so names align across rows */}
-        <span className="inline-flex w-3.5 shrink-0 items-center justify-center">
-          {isCurrent && <Check className="size-3 text-accent-ink" />}
+    <div
+      className={cn('group/branch relative flex rounded-md items-center', picked && PICKED.className)}
+      data-testid={worktree ? `git-worktree-row-${worktree}` : undefined}
+    >
+      <DropdownMenuItem
+        data-testid={`git-branch-row-${name}`}
+        data-picked={picked ? '' : undefined}
+        ref={row}
+        disabled={actions.busy}
+        className="min-w-0 flex-1"
+        onSelect={select}
+      >
+        <span className="w-3.5 shrink-0">{isCurrent && <Check className="size-3 text-primary" />}</span>
+        <span className="min-w-0 flex-1">
+          {session && <FadeLabel className="block text-sm">{session.title || 'Untitled session'}</FadeLabel>}
+          {!session && <FadeLabel className="block text-sm">{name}</FadeLabel>}
+          {worktree && (
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <FadeLabel>{session ? name : 'No session'}</FadeLabel>
+              {!branch.tracking && <span aria-hidden>·</span>}
+              <BranchDivergence {...branch} />
+            </span>
+          )}
         </span>
-        <FadeLabel className="flex-1 text-sm font-medium text-foreground">{displayName}</FadeLabel>
-        {!isRemote && <BranchDivergence tracking={tracking} ahead={ahead} behind={behind} />}
-      </DropdownMenuSubTrigger>
-      <BranchSubmenu
-        branch={name}
-        isCurrent={isCurrent}
-        isRemote={isRemote}
-        worktree={branch.worktree}
-        worktreePath={branch.worktreePath}
-        actions={actions}
-      />
-    </DropdownMenuSub>
+        {session && <SessionState custom={session.custom} />}
+        {!worktree && !isRemote && <BranchDivergence {...branch} />}
+      </DropdownMenuItem>
+      {branch.lastCommitAt !== undefined && !busy && (
+        <span className="pointer-events-none absolute right-2.5 text-xs text-muted-foreground group-focus-within/branch:opacity-0 group-hover/branch:opacity-0 group-has-data-open/branch:opacity-0">
+          {formatCompactTime(branch.lastCommitAt * 1000, now)}
+        </span>
+      )}
+      <DropdownMenuSub open={more} onOpenChange={setMore}>
+        <DropdownMenuSubTrigger
+          aria-label={`Actions for ${name}`}
+          data-testid={`git-branch-actions-${name}`}
+          className="shrink-0 opacity-0 group-hover/branch:opacity-100 group-focus-within/branch:opacity-100 data-[state=open]:opacity-100"
+        />
+        <BranchSubmenu
+          branch={name}
+          isCurrent={isCurrent}
+          isRemote={isRemote}
+          worktree={worktree}
+          worktreePath={worktreePath}
+          actions={actions}
+          openSession={openSession}
+          ask={ask}
+        />
+      </DropdownMenuSub>
+    </div>
   );
 }

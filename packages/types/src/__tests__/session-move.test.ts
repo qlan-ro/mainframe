@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import {
   MAX_MOVE_BYTES,
+  MAX_MOVE_LEAVE_OUT,
   MAX_MOVE_NEXT_STEP_CHARS,
   MAX_MOVE_REASON_CHARS,
   MoveFetchSchema,
@@ -27,6 +28,7 @@ it('reads the requests and limits the daemon writes', () => {
     bytes: MAX_MOVE_BYTES,
     reasonChars: MAX_MOVE_REASON_CHARS,
     nextStepChars: MAX_MOVE_NEXT_STEP_CHARS,
+    leaveOut: MAX_MOVE_LEAVE_OUT,
   });
 });
 

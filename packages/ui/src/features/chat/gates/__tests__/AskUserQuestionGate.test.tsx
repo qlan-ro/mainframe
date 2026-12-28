@@ -1,8 +1,3 @@
-/**
- * The question gate on shadcn Questionnaire (#472): what it shows of a question,
- * and the answers it sends in both shapes, `updatedInput.answers` (what the CLI
- * reads) and `questionAnswers` (what the daemon saves).
- */
 import { expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import type { GateSource } from '../use-gate-queue';
@@ -36,7 +31,7 @@ it('asks one question by name, and sends the chosen option', () => {
   expect(screen.queryByTestId('chat-question-skip-one')).toBeNull();
   expect(byId('chat-question-next')).not.toBeVisible();
   expect(byId('chat-question-submit')).toBeVisible();
-  expect(byId('chat-question-submit')).toBeDisabled();
+  expect(byId('chat-question-submit')).toHaveAccessibleDescription('Answer this question first');
 
   click('chat-question-option-0-MP4');
   expect(screen.getByRole('radio', { name: 'MP4' })).toBeChecked();
@@ -114,22 +109,21 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
   expect(screen.getByText('1 of 2')).toBeInTheDocument();
   expect(byId('chat-question-submit')).not.toBeVisible();
   expect(byId('chat-question-next')).toBeVisible();
-  expect(byId('chat-question-next')).toBeDisabled();
+  expect(byId('chat-question-next')).toHaveAttribute('aria-disabled', 'true');
 
   click('chat-question-option-0-Prod');
   click('chat-question-next');
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
     'Back',
     'Skip question',
-    'Skip all',
-    'Submit',
+    'Send 1 answer',
   ]);
   expect(byId('chat-question-option-0-Prod')).not.toBeVisible();
   expect(byId('chat-question-option-1-Prod')).toBeVisible();
   expect(byId('chat-question-submit')).toBeVisible();
 
   click('chat-question-back');
-  expect(byId('chat-question-next')).toBeEnabled();
+  expect(byId('chat-question-next')).not.toHaveAttribute('aria-disabled');
   click('chat-question-next');
   click('chat-question-option-1-Staging');
   click('chat-question-submit');
@@ -158,7 +152,8 @@ it('leaves out a question skipped on its own', () => {
 
 it.each([
   ['Skip', [FORMAT], ['chat-question-skip']],
-  ['Skip all, whatever was chosen', [TAGS, FORMAT], ['chat-question-option-0-a', 'chat-question-skip']],
+  ['Skip after choosing', [FORMAT], ['chat-question-option-0-GIF', 'chat-question-skip']],
+  ['Skip all before choosing', [TAGS, FORMAT], ['chat-question-skip']],
   ['every question skipped on its own', [TAGS, FORMAT], ['chat-question-skip-one', 'chat-question-skip-one']],
 ])('%s refuses the request', async (_how, questions, clicks) => {
   ask(questions);
@@ -166,6 +161,16 @@ it.each([
   clicks.forEach(click);
 
   await vi.waitFor(() => expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]));
+});
+
+it('keeps the selected tags when skipping the rest', () => {
+  ask([TAGS, FORMAT]);
+  click('chat-question-option-0-a');
+  expect(byId('chat-question-skip')).toHaveTextContent('Skip the rest');
+  click('chat-question-skip');
+  expect(reply.mock.calls).toStrictEqual(
+    answered([TAGS, FORMAT], { 'Pick tags': ['a'] }, { 'Pick tags': { options: ['a'] } }),
+  );
 });
 
 it('a number key picks the option with that shortcut', () => {
@@ -214,4 +219,19 @@ it('starts empty for another question under the same request id', () => {
   next(undefined);
   next(asking({ ...FORMAT, question: 'Pick another format' }));
   expect(byId('chat-question-other-input-0')).toHaveValue('');
+});
+
+it('ignores a number as soon as the composer has text, including a space', () => {
+  ask([FORMAT]);
+  const footer = byId('chat-thread');
+  footer.setAttribute('data-chat-footer', '');
+  const input = document.createElement('textarea');
+  input.setAttribute('data-mf-composer-input', '');
+  footer.append(input);
+  const choice = screen.getByRole('radio', { name: 'MP4' });
+  choice.focus();
+  input.value = ' ';
+  fireEvent.keyDown(choice, { key: '2' });
+  expect(screen.getByRole('radio', { name: 'GIF' })).not.toBeChecked();
+  expect(reply).not.toHaveBeenCalled();
 });

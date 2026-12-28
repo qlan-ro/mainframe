@@ -68,7 +68,7 @@ it('cannot submit a list that no commit could name', async () => {
   git.getGitWorkingTree.mockResolvedValue({ files: [{ path: 'src/a.ts', status: 'M' }] });
   await openReview();
   await userEvent.type(byId('commit-input'), 'fix: mine');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('finishes a merge that changes no files', async () => {
@@ -78,7 +78,7 @@ it('finishes a merge that changes no files', async () => {
   setOpen(true);
   expect(await screen.findByText(/so the merge changes no files/)).toBeInTheDocument();
   expect(byId('commit-submit')).toHaveTextContent('Finish merge');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 
   await userEvent.type(byId('commit-input'), 'Merge main');
   await click('commit-submit');
@@ -91,7 +91,7 @@ it('continues a stopped rebase without a message, through another conflict, to i
   git.getGitWorkingTree.mockReturnValueOnce(new Promise((done) => (load = done)));
   renderPanel();
   setOpen(true);
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
   await act(async () =>
     load({ files: [{ path: 'a.ts', status: 'M' }], treeState: 'tree-1', activeOperation: 'rebase' }),
   );

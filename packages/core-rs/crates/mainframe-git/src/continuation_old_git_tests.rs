@@ -58,7 +58,7 @@ async fn an_arriving_path_that_would_start_a_filter_is_refused() {
         // What the destination has checked out decides nothing.
         write(&fx.server, ".gitattributes", "*.bin -filter\n").await;
         let advert = advertise_destination(&fx.server).await.unwrap();
-        let prepared = prepare_continuation(&fx.mac, &advert).await.unwrap();
+        let prepared = prepare_continuation(&fx.mac, &advert, &[]).await.unwrap();
         let before = repo_state(&fx.server).await;
 
         let fingerprint = prepared.payload.manifest.fingerprint.clone();

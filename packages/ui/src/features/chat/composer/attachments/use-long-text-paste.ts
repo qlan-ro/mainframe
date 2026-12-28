@@ -1,3 +1,4 @@
+import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useAui, useAuiEvent } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
@@ -40,7 +41,8 @@ function usePasteUndo(composer: ReturnType<typeof useAui>['composer'], threadId?
   });
   function remember(before: string, after: string, run: () => void, active = () => true) {
     if (history.current[history.current.length - 1]?.after !== before) history.current = [];
-    history.current.push({ after, run, active });
+    const current = watchPlace(threadId ?? '');
+    history.current.push({ after, run, active: () => current() && active() });
   }
   function undo(event: KeyboardEvent) {
     let edit = history.current[history.current.length - 1];
@@ -67,14 +69,35 @@ function usePasteUndo(composer: ReturnType<typeof useAui>['composer'], threadId?
   };
 }
 
-export function useLongTextPaste(threadId?: string) {
-  const { composer, thread } = useAui();
-  const { remember, undo, clear } = usePasteUndo(composer, threadId);
+function asText(
+  composer: ReturnType<typeof useAui>['composer'],
+  threadId: string | undefined,
+  remember: ReturnType<typeof usePasteUndo>['remember'],
+): InsertPasteAsText {
+  return (file, text, remove) => {
+    const target = threadId && composer.__internal_getRuntime?.();
+    const current = watchPlace(threadId ?? '');
+    void remove()
+      .then(() => {
+        if (!current()) return;
+        const field = target || composer;
+        const before = readLiveComposerState(field).text;
+        const after = before ? `${before}\n${text}` : text;
+        field.setText(after);
+        remember(before, after, () => {
+          field.setText(before);
+          void field.addAttachment(file).catch(() => {});
+        });
+      })
+      .catch(() => {});
+  };
+}
+
+function usePasteKeys(undo: ReturnType<typeof usePasteUndo>['undo']) {
   const insertPlain = useRef(false);
   const reset = () => {
     insertPlain.current = false;
   };
-
   function onKeyDownCapture(event: KeyboardEvent) {
     if (!(event.target instanceof Element) || !event.target.closest(FIELD)) return;
     const undoKey =
@@ -82,20 +105,13 @@ export function useLongTextPaste(threadId?: string) {
     if (undoKey && undo(event)) return;
     insertPlain.current = (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'v';
   }
-  function insertAsText(file: File, text: string, remove: () => Promise<void>) {
-    void remove()
-      .then(() => {
-        const before = readLiveComposerState(composer).text;
-        const after = before ? `${before}\n${text}` : text;
-        composer.setText(after);
-        remember(before, after, () => {
-          composer.setText(before);
-          void composer.addAttachment(file).catch(() => {});
-        });
-      })
-      .catch(() => {});
-  }
+  return { insertPlain, reset, onKeyDownCapture };
+}
 
+export function useLongTextPaste(threadId?: string) {
+  const { composer, thread } = useAui();
+  const { remember, undo, clear } = usePasteUndo(composer, threadId);
+  const { insertPlain, reset, onKeyDownCapture } = usePasteKeys(undo);
   const handlers = {
     onKeyDownCapture,
     onInputCapture: clear,
@@ -112,6 +128,7 @@ export function useLongTextPaste(threadId?: string) {
       const file = makePasteFile(text);
       if (!file) return;
       const before = readLiveComposerState(composer).text;
+      const current = watchPlace(threadId ?? '');
       const added = composer.addAttachment(file);
       remember(
         before,
@@ -119,6 +136,7 @@ export function useLongTextPaste(threadId?: string) {
         () => {
           void added
             .then(() => {
+              if (!current()) return;
               const attachment = readLiveComposerState(composer).attachments.find((entry) => entry.file === file);
               if (attachment) return composer.attachment({ id: attachment.id }).remove();
             })
@@ -131,8 +149,8 @@ export function useLongTextPaste(threadId?: string) {
   };
   return {
     handlers,
-    insertAsText,
+    insertAsText: asText(composer, threadId, remember),
   };
 }
 
-export type InsertPasteAsText = ReturnType<typeof useLongTextPaste>['insertAsText'];
+export type InsertPasteAsText = (file: File, text: string, remove: () => Promise<void>) => void;

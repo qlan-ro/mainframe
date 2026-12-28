@@ -25,7 +25,7 @@ export async function localRelay(path: string, input?: unknown, signal?: AbortSi
   });
   if (response.status === 409 || response.status === 422)
     throw new RelayRefused(relayRefusal(await response.json().catch(() => null)));
-  if (!response.ok) throw new Error('Could not connect to the local worker.');
+  if (!response.ok) throw new Error('Couldn’t connect to the local worker.');
   return response;
 }
 

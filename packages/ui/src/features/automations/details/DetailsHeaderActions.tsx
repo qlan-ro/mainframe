@@ -1,21 +1,15 @@
-/**
- * DetailsHeaderActions — the Details header's action cluster: the project
- * scope chip, enable/disable toggle, Run now, Edit and Delete (through the
- * shared ConfirmDialog). Ported from the old `LibraryRow`'s per-row actions
- * now that rows carry none of their own (the sidebar list has no actions,
- * 2026-10 redesign) — same async toggle/run/delete pattern, just portaled
- * into the view's header instead of a row.
- */
-import { useState } from 'react';
-import { Pencil, Play, Trash2 } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useRef, useState } from 'react';
+import { Pencil, Play, Square, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Switch } from '@/components/ui/switch';
 import { mfToast } from '@/lib/toast';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { useProjects } from '@/features/sessions/use-projects';
-import type { AutomationSummary } from '../contract';
+import type { AutomationRunSummary, AutomationSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
-import { selectRunById, useAutomationsStore } from '../data/use-automations-store';
+import { useAutomationsStore } from '../data/use-automations-store';
 
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
@@ -23,20 +17,16 @@ function errorMessage(err: unknown): string | undefined {
 
 export interface DetailsHeaderActionsProps {
   automation: AutomationSummary;
+  run?: AutomationRunSummary;
 }
 
-export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) {
-  const gateway = useAutomationsStore((s) => s.gateway);
-  const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
-  const patchRun = useAutomationsStore((s) => s.patchRun);
-  const removeDefinition = useAutomationsStore((s) => s.removeDefinition);
-  const openEditor = useAutomationsNav((s) => s.openEditor);
-  const closeDetails = useAutomationsNav((s) => s.closeDetails);
+function useActions(automation: AutomationSummary) {
+  const setEnabled = useAutomationsStore((s) => s.setEnabled);
+  const startRun = useAutomationsStore((s) => s.startRun);
   const selectRun = useAutomationsNav((s) => s.selectRun);
   const { projects } = useProjects();
   const [toggling, setToggling] = useState(false);
   const [running, setRunning] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   const projectName =
     automation.projectId == null
@@ -47,9 +37,9 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
     if (toggling) return;
     setToggling(true);
     try {
-      patchDefinition(await gateway.setEnabled(automation.id, next));
+      await setEnabled(automation.id, next);
     } catch (err) {
-      mfToast.error('Could not update the automation', { description: errorMessage(err) });
+      mfToast.error('Couldn’t update the automation', { description: errorMessage(err) });
     } finally {
       setToggling(false);
     }
@@ -59,80 +49,71 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
     if (running) return;
     setRunning(true);
     try {
-      const run = await gateway.startRun(automation.id);
-      // Its own updates can land first, and this answer would undo a later status.
-      if (!selectRunById(run.id)(useAutomationsStore.getState())) patchRun(run);
-      selectRun(run.id);
+      const started = await startRun(automation.id);
+      if (started) selectRun(started);
     } catch (err) {
-      mfToast.error('Could not start the run', { description: errorMessage(err) });
+      mfToast.error('Couldn’t start the run', { description: errorMessage(err) });
     } finally {
       setRunning(false);
     }
   }
 
-  async function handleDelete(): Promise<void> {
-    if (deleting) return;
-    const confirmed = await requestConfirm({
-      title: `Delete "${automation.name}"?`,
-      body: 'This stops active runs and deletes the automation, its run history, run chats and delegated chats. This cannot be undone.',
-      confirmLabel: 'Delete',
+  return { running, toggling, projectName, handleRun, handleToggle };
+}
+
+function useDelete(automation: AutomationSummary) {
+  const gateway = useAutomationsStore((s) => s.gateway);
+  const removeDefinition = useAutomationsStore((s) => s.removeDefinition);
+  const forget = useAutomationsNav((s) => s.forget);
+  async function handleDelete(anchor: HTMLElement): Promise<void> {
+    await requestConfirm({
+      title: 'Delete this automation?',
+      name: automation.name,
+      body: 'This stops active runs and deletes the automation, its history and all its run sessions. You can’t undo this.',
+      confirmLabel: 'Delete automation',
+      pendingLabel: 'Deleting…',
       destructive: true,
+      anchor,
       testid: 'automations-delete-confirm',
+      action: async () => {
+        await gateway.deleteAutomation(automation.id);
+        removeDefinition(automation.id);
+        forget(automation.id);
+      },
     });
-    if (!confirmed) return;
-    setDeleting(true);
-    try {
-      await gateway.deleteAutomation(automation.id);
-      removeDefinition(automation.id);
-      closeDetails();
-    } catch (err) {
-      mfToast.error('Could not delete the automation', { description: errorMessage(err) });
-    } finally {
-      setDeleting(false);
-    }
   }
 
+  return { handleDelete };
+}
+export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsProps) {
+  const { running, toggling, projectName, handleRun, handleToggle } = useActions(automation);
+
+  const started = useRef(-Infinity);
   return (
     <>
-      <span
+      <FadeLabel
         data-testid="automations-details-project"
-        className="inline-flex h-[20px] shrink-0 items-center rounded-full @max-xl/automations:hidden bg-muted px-[8px] text-xs text-muted-foreground"
+        className="max-w-48 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground @max-xl/automations:hidden"
       >
         {projectName}
-      </span>
-      <button
-        type="button"
-        data-testid="automations-details-run"
-        disabled={running}
-        onClick={() => void handleRun()}
-        className="inline-flex h-[28px] shrink-0 items-center gap-[5px] rounded-md border-[0.5px] border-border px-[12px] text-xs font-semibold text-muted-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-      >
-        <Play size={14} className="text-accent-ink" fill="currentColor" aria-hidden />
-        Run now
-      </button>
-      <Hint label="Edit">
-        <button
-          type="button"
-          aria-label="Edit"
-          data-testid="automations-details-edit"
-          onClick={() => openEditor({ mode: 'edit', automationId: automation.id })}
-          className="flex size-[28px] shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-accent"
+      </FadeLabel>
+      {run && (run.status === 'running' || run.status === 'waiting') ? (
+        <Stop key={run.id} id={run.id} started={started} />
+      ) : (
+        <Button
+          variant="outline"
+          data-testid="automations-details-run"
+          busy={running}
+          onClick={(e) => {
+            started.current = e.timeStamp;
+            void handleRun();
+          }}
         >
-          <Pencil size={14} aria-hidden />
-        </button>
-      </Hint>
-      <Hint label="Delete">
-        <button
-          type="button"
-          aria-label="Delete"
-          data-testid="automations-details-delete"
-          disabled={deleting}
-          onClick={() => void handleDelete()}
-          className="flex size-[28px] shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-45"
-        >
-          <Trash2 size={14} aria-hidden />
-        </button>
-      </Hint>
+          <Play size={14} className="text-accent-ink" fill="currentColor" aria-hidden />
+          Run now
+        </Button>
+      )}
+      <EditActions automation={automation} />
       <Switch
         aria-label="Enabled"
         data-testid="automations-details-toggle"
@@ -140,6 +121,69 @@ export function DetailsHeaderActions({ automation }: DetailsHeaderActionsProps) 
         disabled={toggling}
         onCheckedChange={(next) => void handleToggle(next)}
       />
+    </>
+  );
+}
+
+export function Stop({ id, started }: { id: string; started?: React.RefObject<number> }) {
+  const gateway = useAutomationsStore((s) => s.gateway);
+  const patchRun = useAutomationsStore((s) => s.patchRun);
+  const [busy, setBusy] = useState(false);
+  async function stop() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await gateway.cancelRun(id);
+      patchRun(await gateway.getRun(id));
+    } catch (e) {
+      mfToast.error('Couldn’t stop the run', { description: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button
+      variant="outline"
+      busy={busy}
+      data-testid="automations-run-cancel"
+      onClick={(event) => {
+        if (!event.detail || (event.detail === 1 && (!started || event.timeStamp - started.current > 500))) void stop();
+      }}
+    >
+      <Square data-icon="inline-start" className="size-3 fill-current text-crit" aria-hidden />
+      Stop
+    </Button>
+  );
+}
+function EditActions({ automation }: { automation: AutomationSummary }) {
+  const { handleDelete } = useDelete(automation);
+  const openEditor = useAutomationsNav((s) => s.openEditor);
+  return (
+    <>
+      <Hint label="Edit">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Edit"
+          data-testid="automations-details-edit"
+          onClick={() => openEditor({ mode: 'edit', automationId: automation.id })}
+          className="text-muted-foreground"
+        >
+          <Pencil aria-hidden />
+        </Button>
+      </Hint>
+      <Hint label="Delete">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Delete"
+          data-testid="automations-details-delete"
+          onClick={(event) => void handleDelete(event.currentTarget)}
+          className="text-muted-foreground"
+        >
+          <Trash2 aria-hidden />
+        </Button>
+      </Hint>
     </>
   );
 }

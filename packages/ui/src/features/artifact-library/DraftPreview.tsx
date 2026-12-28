@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { FileIcon } from 'lucide-react';
 import type { ArtifactDraftFile } from '@/lib/api/artifacts';
 import {
@@ -91,7 +92,9 @@ export function DraftPreview({ bundle, file, decoded, editedText, run, source }:
   return (
     <CodeBlock className="min-h-0 flex-1 rounded-none border-0" size="sm" data-testid="artifact-library-text-preview">
       <CodeBlockHeader>
-        <CodeBlockTitle>{file.path}</CodeBlockTitle>
+        <CodeBlockTitle>
+          <FadeLabel>{file.path}</FadeLabel>
+        </CodeBlockTitle>
       </CodeBlockHeader>
       <CodeBlockActions>
         <CodeBlockCopyButton value={text} data-testid="artifact-library-copy-source" />

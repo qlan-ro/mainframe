@@ -120,7 +120,15 @@ async fn downgrade_to_v2(h: &Harness) {
         let drop = format!("DROP TABLE IF EXISTS {table}");
         raw(h, &drop).await.unwrap();
     }
-    raw(h, "PRAGMA user_version = 2").await.unwrap();
+    for newer in [
+        "DROP INDEX todos_request",
+        "ALTER TABLE todos DROP COLUMN resolution",
+        "ALTER TABLE todos DROP COLUMN request_id",
+        "ALTER TABLE github_pairs DROP COLUMN base_reason",
+        "PRAGMA user_version = 2",
+    ] {
+        raw(h, newer).await.unwrap();
+    }
 }
 
 /// A dependency above i32::MAX keeps its own number without moving the mark

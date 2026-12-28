@@ -11,8 +11,10 @@
  *
  * data-testid: "diff-tab" on root.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useEffect, useState } from 'react';
 import { inferLanguage } from '@/lib/editor/file-types';
+import { errorMessage } from '@/lib/error-message';
 import { getWorkingDiff } from '@/lib/api/git';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -29,7 +31,10 @@ interface DiffTabProps {
 }
 
 type FetchState =
-  { status: 'loading' } | { status: 'ready'; original: string; modified: string } | { status: 'unavailable' };
+  | { status: 'loading' }
+  | { status: 'ready'; original: string; modified: string }
+  | { status: 'unavailable' }
+  | { status: 'failed'; reason: string };
 
 export function DiffTab({ path, original: origProp, modified: modProp }: DiffTabProps) {
   const port = useDaemonPort();
@@ -45,6 +50,9 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
     }
     return { status: 'loading' };
   });
+
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((n) => n + 1);
 
   // When pre-resolved props change on an already-mounted component, sync fetchState.
   // The key on the editor below then remounts it, as it reports its change count on mount.
@@ -75,13 +83,13 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
       .catch((err: unknown) => {
         if (cancelled) return;
         console.warn('[DiffTab] working-diff fetch failed', path, err);
-        setFetchState({ status: 'unavailable' });
+        setFetchState({ status: 'failed', reason: errorMessage(err) });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [hasPreResolved, port, projectId, path, chatId, draftFolder]);
+  }, [hasPreResolved, port, projectId, path, chatId, draftFolder, attempt]);
 
   // CmDiffEditor reports the chunk count synchronously after its MergeView
   // mounts so the header stays correct without polling a global singleton.
@@ -91,16 +99,30 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
 
   if (fetchState.status === 'unavailable') {
     return (
-      <div data-testid="diff-tab" className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        No diff available — this file has no uncommitted changes.
+      <div data-testid="diff-tab" className="h-full">
+        <CenteredState state="empty" message="This file has no uncommitted changes." />
+      </div>
+    );
+  }
+
+  if (fetchState.status === 'failed') {
+    return (
+      <div data-testid="diff-tab" className="h-full">
+        <CenteredState
+          state="failed"
+          message="Couldn’t load the changes"
+          reason={fetchState.reason}
+          onRetry={retry}
+          testId="diff-tab-retry"
+        />
       </div>
     );
   }
 
   if (fetchState.status === 'loading') {
     return (
-      <div data-testid="diff-tab" className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        Loading diff…
+      <div data-testid="diff-tab" className="h-full">
+        <CenteredState state="loading" message="Loading the changes…" onRetry={retry} testId="diff-tab-retry" />
       </div>
     );
   }

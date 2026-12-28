@@ -7,6 +7,7 @@ import { parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 type Page = CaptureContext['page'];
+const DAY = 86_400_000;
 const time = CAPTURE_TIME - 120_000;
 const AUTOMATION_FIXTURES = [
   'daily-health-log',
@@ -30,8 +31,8 @@ const records = AUTOMATION_FIXTURES.map((row, i) => ({
   id: 'sample-' + i,
   projectId: null,
   enabled: true,
-  createdAt: time,
-  updatedAt: time,
+  createdAt: time - DAY,
+  updatedAt: time - DAY,
 }));
 const review = records.find((r) => r.name === 'PR auto-review')!;
 const ship = records.find((r) => r.name === 'Ship work')!;
@@ -168,11 +169,11 @@ export function addRuns(area: CaptureArea) {
     },
     traces[failed.id]!,
     traces.cancelled!,
-    { ...pick('runs', 'Recent runs', review.id), crop: 'automations-runs-column' },
+    { ...pick('runs', 'Recent runs', review.id), crop: 'automations-recent-runs' },
     {
       id: 'hover',
       caption: 'Run under the pointer',
-      crop: 'automations-runs-column',
+      crop: 'automations-recent-runs',
       setup: ({ page }) => page.getByTestId(runRow(failed.id)).hover(),
     },
   ]);

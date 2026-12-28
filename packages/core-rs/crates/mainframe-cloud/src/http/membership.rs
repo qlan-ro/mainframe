@@ -205,3 +205,31 @@ pub(super) async fn decline(
         .await
         .map(Data)
 }
+
+#[derive(Deserialize)]
+pub(super) struct Rename {
+    name: String,
+}
+
+pub(super) async fn rename(
+    State(store): State<CloudStore>,
+    Caller(member): Caller,
+    Path(id): Path<String>,
+    Body(input): Body<Rename>,
+) -> ApiResult<Project> {
+    store
+        .add(move |tx| {
+            let mut project = access::require_member(tx, &member, &id)?
+                .require_owner()?
+                .project;
+            project.name =
+                crate::validate::required_text("name", &input.name, crate::validate::NAME_MAX)?;
+            tx.execute(
+                "UPDATE projects SET name=?1 WHERE id=?2",
+                [&project.name, &id],
+            )?;
+            Ok(project)
+        })
+        .await
+        .map(Data)
+}

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, OnceLock};
 
 use crate::domain::AskAgentStep;
-use crate::ports::{AgentPort, AgentRequest, WorktreeRequest};
+use crate::ports::{AgentPort, AgentRequest, AgentStartError, WorktreeRequest};
 use crate::store::{RunRecord, RunStore, StepKind, StepStatus, epoch_ms_now};
 use crate::tokens::render;
 
@@ -66,6 +66,7 @@ impl AgentVerb {
         let request = build_request(step, &ctx);
         let handle = match self.port.start(request).await {
             Ok(handle) => handle,
+            Err(AgentStartError::Held) => return StepOutcome::Held,
             Err(err) => {
                 return StepOutcome::Failed {
                     error: err.to_string(),

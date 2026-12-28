@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { onSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 import { SnippetBlock } from '../../../messages/code-snippet';
 import { CodeBody } from '../CodeBody';
@@ -17,6 +17,10 @@ it.each([
   { name: 'review', body: <SnippetBlock id="s" path={path} start={1} lines={['hello']} />, position: first },
   { name: 'empty diff', body: <DiffBody id="d" path={path} hunks={[]} testId="diff" />, position: {} },
 ])('requests source for $name', ({ body, position }) => {
+  if (body.type === DiffBody) {
+    document.documentElement.dataset.transcriptDensity = 'touch';
+    onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  }
   const events: SurfaceIntent[] = [];
   const unsubscribe = onSurfaceIntent((intent) => events.push(intent));
   try {

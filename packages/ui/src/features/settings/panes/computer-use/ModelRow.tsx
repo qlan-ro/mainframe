@@ -1,4 +1,5 @@
 /** Which model uses the apps: each chat's own, or one for all chats, picked as in the composer. */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import type { ComputerModel, EffortLevel } from '@qlan-ro/mainframe-types';
@@ -10,6 +11,7 @@ import { PickerPopover } from '@/features/chat/composer/config-toolbar/model-pic
 import type { ModelPickerProps } from '@/features/chat/composer/config-toolbar/model-picker/picker-props';
 import { cliConfiguresTuning } from '@/features/chat/composer/config-toolbar/use-provider-defaults';
 import { updateGeneralSettings } from '@/lib/api/settings';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import { selectedModel } from '@/lib/cli-model';
 import { useAdapters } from '@/store/adapters';
 import { useSettingsStore } from '@/store/settings';
@@ -34,12 +36,14 @@ function useComputerModel(port: number) {
   const saves = useRef<Promise<ComputerModel | null> | null>(null);
   const choose = (model: ComputerModel | null) => {
     const { patchGeneral } = useSettingsStore.getState();
+    const sameWorker = sameWorkerCheck();
     const save = async (saved: ComputerModel | null) => {
+      if (!sameWorker()) return saved;
       try {
         await updateGeneralSettings(port, { computerUse: { model } });
         return model;
       } catch (e: unknown) {
-        if (shown() === model) {
+        if (sameWorker() && shown() === model) {
           patchGeneral({ computerUse: { model: saved } });
           setError(saveErrorMessage(e));
         }
@@ -121,10 +125,10 @@ export function ModelRow({ port }: { port: number }) {
             data-testid="computer-use-model-trigger"
             className="max-w-full min-w-0 shrink"
           >
-            <span className="min-w-0 truncate">
+            <FadeLabel>
               {chosen ? modelLabel : SAME}
               {chosen && effortLabel && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
-            </span>
+            </FadeLabel>
             <ChevronDown aria-hidden className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>

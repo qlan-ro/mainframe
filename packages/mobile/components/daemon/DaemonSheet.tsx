@@ -1,3 +1,4 @@
+import { useRowDetails } from '../ui/use-row-details';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
@@ -14,7 +15,7 @@ import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
 import { STATUS_COPY, statusTone, useServerStatus } from './status';
 
 interface DaemonRowProps {
-  server: ServerEntry;
+  server: Pick<ServerEntry, 'id' | 'host' | 'label'>;
   active: boolean;
   status: ConnStatus;
   last: boolean;
@@ -23,26 +24,28 @@ interface DaemonRowProps {
   testID: string;
 }
 
-function StatusLine({ status, host }: { status: ConnStatus; host: string }) {
+function StatusLine({ status, host, lines }: { status: ConnStatus; host: string; lines: number | undefined }) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
-    <View className="mt-0.5 flex-row items-center gap-1.5">
-      <ConnDot status={status} size={7} />
-      <Text style={{ color: statusTone(t, status) }} className="text-[13px] font-semibold">
-        {STATUS_COPY[status]}
-      </Text>
-      <Text className="text-[13px] text-mv-text-4">·</Text>
-      <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
+    <View className="mt-0.5 gap-1.5">
+      <View className="flex-row items-center gap-1.5">
+        <ConnDot status={status} size={7} />
+        <Text style={{ color: statusTone(t, status) }} className="text-[13px] font-semibold">
+          {STATUS_COPY[status]}
+        </Text>
+      </View>
+      <Text numberOfLines={lines} className="font-mono text-mv-12 text-mv-text-3">
         {host}
       </Text>
     </View>
   );
 }
 
-function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
+export function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const { details, lines } = useRowDetails(`${server.label}, ${STATUS_COPY[status]}, ${server.host}`);
   const dim = status === 'unreachable' || status === 'disconnected';
 
   return (
@@ -52,7 +55,8 @@ function DaemonRow({ server, active, status, last, onPress, onManage, testID }: 
         <Pressable
           testID={testID}
           accessibilityRole="button"
-          accessibilityState={{ selected: active }}
+          {...details}
+          accessibilityState={{ ...details.accessibilityState, selected: active }}
           onPress={onPress}
           className="min-w-0 flex-1 flex-row items-center gap-2.5 px-2.5 py-2.5"
         >
@@ -61,10 +65,14 @@ function DaemonRow({ server, active, status, last, onPress, onManage, testID }: 
           </View>
           <ServerChip d={server} size={38} dim={dim} testID={`${testID}-chip`} />
           <View style={{ opacity: dim ? 0.72 : 1 }} className="min-w-0 flex-1">
-            <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
+            <Text
+              numberOfLines={lines}
+              style={{ letterSpacing: -0.2 }}
+              className="text-[16px] font-semibold text-mv-text"
+            >
               {server.label}
             </Text>
-            <StatusLine status={status} host={server.host} />
+            <StatusLine lines={lines} status={status} host={server.host} />
           </View>
         </Pressable>
         <Pressable
@@ -94,24 +102,107 @@ interface DaemonSheetProps {
   testID?: string;
 }
 
-/** Native picker/switcher sheet: server rows, per-row manage menu, and an Add-worker card. */
-export function DaemonSheet({
-  visible,
-  onClose,
-  onAddServer,
+type MenuRow = { id: string; pageY: number };
+type AddProps = { testID: string; onAddServer: () => void };
+
+function WorkerMenu({
+  menuRow,
+  close,
+  testID,
   onRename,
   onRepair,
   onRemove,
-  testID = 'daemon-sheet',
-}: DaemonSheetProps) {
+}: Pick<DaemonSheetProps, 'onRename' | 'onRepair' | 'onRemove'> & {
+  menuRow: MenuRow | null;
+  close: () => void;
+  testID: string;
+}) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const menuId = menuRow?.id ?? null;
+
+  return (
+    <Menu
+      testID={`${testID}-menu`}
+      overlay
+      visible={menuId !== null}
+      anchorPageY={menuRow?.pageY ?? 0}
+      onClose={close}
+      rows={[
+        {
+          label: 'Rename',
+          icon: <Pencil size={18} color={t.text3} />,
+          onPress: () => menuId && onRename?.(menuId),
+        },
+        {
+          label: 'Pair again',
+          icon: <Lock size={18} color={t.text3} />,
+          onPress: () => menuId && onRepair?.(menuId),
+        },
+        { label: '', sep: true },
+        {
+          label: 'Remove',
+          danger: true,
+          icon: <Trash2 size={18} color={t.red} />,
+          onPress: () => menuId && onRemove?.(menuId),
+        },
+      ]}
+    />
+  );
+}
+
+function FirstWorker({ testID, onAddServer }: AddProps) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <View testID={`${testID}-empty`} className="items-center px-8 py-10">
+      <View
+        style={{ width: 62, height: 62, borderRadius: 17, backgroundColor: hexAlpha(t.accent, 0.1) }}
+        className="mb-4 items-center justify-center"
+      >
+        <Server size={26} color={t.accent} />
+      </View>
+      <Text style={{ letterSpacing: -0.3 }} className="text-[19px] font-bold text-mv-text">
+        No workers yet
+      </Text>
+      <Text className="mt-1.5 max-w-[268px] text-center text-[14px] leading-5 text-mv-text-3">
+        Add a Mainframe worker you control and its agents show up here. Nothing runs on this phone.
+      </Text>
+      <View className="mt-[22px] w-full">
+        <Btn testID={`${testID}-pair-first`} kind="primary" onPress={onAddServer}>
+          Add your first worker
+        </Btn>
+      </View>
+    </View>
+  );
+}
+
+function AddWorker({ testID, onAddServer }: AddProps) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <Pressable
+      testID={`${testID}-add`}
+      accessibilityRole="button"
+      onPress={onAddServer}
+      className="mt-3.5 flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-3.5 py-3"
+    >
+      <View
+        style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: hexAlpha(t.accent, 0.1) }}
+        className="items-center justify-center"
+      >
+        <Plus size={19} color={t.accent} />
+      </View>
+      <Text className="text-[16px] font-semibold text-mv-accent">Add worker…</Text>
+    </Pressable>
+  );
+}
+
+export function DaemonSheet({ visible, onClose, onAddServer, testID = 'daemon-sheet', ...actions }: DaemonSheetProps) {
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
   const statusOf = useServerStatus();
-  const [menuRow, setMenuRow] = useState<{ id: string; pageY: number } | null>(null);
-  const menuId = menuRow?.id ?? null;
-
+  const [menuRow, setMenuRow] = useState<MenuRow | null>(null);
   const handleSelect = (id: string) => {
     if (id !== activeId || statusOf(id) === 'disconnected') switchServer(id).catch(() => {});
     onClose();
@@ -131,55 +222,10 @@ export function DaemonSheet({
           </Text>
         </>
       }
-      overlay={
-        <Menu
-          testID={`${testID}-menu`}
-          overlay
-          visible={menuId !== null}
-          anchorPageY={menuRow?.pageY ?? 0}
-          onClose={() => setMenuRow(null)}
-          rows={[
-            {
-              label: 'Rename',
-              icon: <Pencil size={18} color={t.text3} />,
-              onPress: () => menuId && onRename?.(menuId),
-            },
-            {
-              label: 'Pair again',
-              icon: <Lock size={18} color={t.text3} />,
-              onPress: () => menuId && onRepair?.(menuId),
-            },
-            { label: '', sep: true },
-            {
-              label: 'Remove',
-              danger: true,
-              icon: <Trash2 size={18} color={t.red} />,
-              onPress: () => menuId && onRemove?.(menuId),
-            },
-          ]}
-        />
-      }
+      overlay={<WorkerMenu {...actions} testID={testID} menuRow={menuRow} close={() => setMenuRow(null)} />}
     >
       {servers.length === 0 ? (
-        <View testID={`${testID}-empty`} className="items-center px-8 py-10">
-          <View
-            style={{ width: 62, height: 62, borderRadius: 17, backgroundColor: hexAlpha(t.accent, 0.1) }}
-            className="mb-4 items-center justify-center"
-          >
-            <Server size={26} color={t.accent} />
-          </View>
-          <Text style={{ letterSpacing: -0.3 }} className="text-[19px] font-bold text-mv-text">
-            No workers yet
-          </Text>
-          <Text className="mt-1.5 max-w-[268px] text-center text-[14px] leading-5 text-mv-text-3">
-            Add a Mainframe worker you control and its agents show up here. Nothing runs on this phone.
-          </Text>
-          <View className="mt-[22px] w-full">
-            <Btn testID={`${testID}-pair-first`} kind="primary" onPress={onAddServer}>
-              Add your first worker
-            </Btn>
-          </View>
-        </View>
+        <FirstWorker testID={testID} onAddServer={onAddServer} />
       ) : (
         <View testID={`${testID}-list`} className="px-4">
           <View className="overflow-hidden rounded-r11 border-hairline border-mv-border bg-mv-content">
@@ -196,20 +242,7 @@ export function DaemonSheet({
               />
             ))}
           </View>
-          <Pressable
-            testID={`${testID}-add`}
-            accessibilityRole="button"
-            onPress={onAddServer}
-            className="mt-3.5 flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-3.5 py-3"
-          >
-            <View
-              style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: hexAlpha(t.accent, 0.1) }}
-              className="items-center justify-center"
-            >
-              <Plus size={19} color={t.accent} />
-            </View>
-            <Text className="text-[16px] font-semibold text-mv-accent">Add worker…</Text>
-          </Pressable>
+          <AddWorker testID={testID} onAddServer={onAddServer} />
         </View>
       )}
     </Sheet>

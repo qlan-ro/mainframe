@@ -4,29 +4,29 @@ import { expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject } from '../../cloud/workspace';
 import { ownerProject } from '../../cloud-team/__tests__/fixtures';
-import { fake, mine, published, renderHome, share, stored, update } from './home-overview-harness';
+import { fake, mine, published, renderHome, setProjects, share, stored, update } from './home-overview-harness';
 
 const list = (name: string) => within(screen.getByRole('list', { name }));
 const rows = (name: string) => list(name).getAllByRole('listitem');
 const today = () => list('Today');
 const writeItem = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
-  await user.type(screen.getByRole('textbox', { name: 'New item for today' }), title);
+  await user.type(screen.getByRole('combobox', { name: 'New item for today' }), title);
   await user.click(screen.getByRole('button', { name: 'Add' }));
 };
 
 it('keeps personal items through edits, completion and the first sign-in, and puts them away on sign-out', async () => {
   const user = userEvent.setup();
   renderHome();
-  expect(screen.getByText('Nothing planned for today.')).toBeVisible();
+  expect(screen.getByPlaceholderText('Plan something for today')).toBeVisible();
   expect(screen.getByTestId('home-sign-in')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
 
-  await user.type(screen.getByRole('textbox', { name: 'New item for today' }), 'Check the plan');
+  await user.type(screen.getByRole('combobox', { name: 'New item for today' }), 'Check the plan');
   await user.click(screen.getByRole('combobox', { name: 'Project' }));
   await user.click(await screen.findByRole('option', { name: 'Fieldnotes' }));
   await user.click(screen.getByRole('button', { name: 'Add' }));
-  expect(rows('Today')[0]).toHaveTextContent('Check the planFieldnotes');
-  await user.click(screen.getByRole('button', { name: 'Edit Check the plan' }));
+  expect(rows('Today')[0]).toHaveTextContent(/Check the plan.*Fieldnotes/);
+  await user.click(screen.getByRole('button', { name: 'Check the plan' }));
   await user.clear(screen.getByRole('textbox', { name: 'Item title' }));
   await user.type(screen.getByRole('textbox', { name: 'Item title' }), 'Send the plan{Enter}');
   expect(screen.getByRole('checkbox', { name: 'Complete Send the plan' })).toHaveFocus();
@@ -35,11 +35,11 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   await share({});
   expect(await screen.findByRole('checkbox', { name: 'Complete Send the plan' })).toBeChecked();
   await share();
-  expect(await screen.findByText('Nothing planned for today.')).toBeVisible();
+  expect(await screen.findByPlaceholderText('Plan something for today')).toBeVisible();
   await share({});
   await user.click(screen.getByRole('button', { name: 'Remove Send the plan from Today' }));
-  expect(screen.getByRole('textbox', { name: 'New item for today' })).toHaveFocus();
-  expect(screen.getByText('Nothing planned for today.')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'New item for today' })).toHaveFocus();
+  expect(screen.getByPlaceholderText('Plan something for today')).toBeVisible();
 });
 
 it('lists an assigned task in every place it belongs, and only a live reference to it on Today', async () => {
@@ -172,4 +172,93 @@ it('keeps the day and names unopened projects after the sign-in ends, and asks f
   expect(screen.getByTestId('assigned')).toHaveTextContent('Your sign-in ended. Sign in again to see tasks');
   expect(list('Shared projects').getByText('Northwind')).toBeVisible();
   expect(list('Shared projects').queryByRole('button', { name: 'Northwind' })).toBeNull();
+});
+
+it('finds a team task from Today and follows a teammate completing it', async () => {
+  const user = userEvent.setup();
+  renderHome();
+  await share({ issues: [mine()] });
+  await user.type(screen.getByRole('combobox', { name: 'New item for today' }), 'launch{ArrowDown}{Enter}');
+  expect(today().getByRole('button', { name: mine().title })).toBeVisible();
+  await update({ issues: [mine({ status: 'done', revision: 4 })] });
+  expect(today().getByRole('checkbox')).toBeChecked();
+  expect(today().getByText('Done for the team')).toBeVisible();
+});
+
+it('keeps a team task open on failure and retries the change with its revision', async () => {
+  const user = userEvent.setup();
+  renderHome();
+  await share({ issues: [mine()] });
+  await user.click(screen.getByRole('button', { name: 'Add Finalize launch brief to Today' }));
+  const api = useCloudAccount.getState().account!.api;
+  vi.mocked(api.updateIssue).mockRejectedValueOnce(new Error('offline'));
+  await user.click(today().getByRole('checkbox'));
+  expect(await screen.findByText('Couldn’t mark “Finalize launch brief” done')).toBeVisible();
+  await update({ issues: [mine({ revision: 8 })] });
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(today().getByRole('checkbox')).not.toBeChecked();
+  await user.click(retry);
+  expect(api.updateIssue).toHaveBeenLastCalledWith(ownerProject.id, mine().id, {
+    status: 'done',
+    revision: 8,
+  });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+});
+
+it('finishes and reopens the original private task when its Today checkbox changes', async () => {
+  const user = userEvent.setup();
+  fake.todos = [{ id: 'release', project_id: 'desk', title: 'Release notes', status: 'open' }];
+  renderHome();
+  await user.type(screen.getByRole('combobox', { name: 'New item for today' }), 'Release');
+  await user.click(await screen.findByTestId('my-work-match-release'));
+  const check = () => today().getByRole('checkbox', { name: 'Complete Release notes' });
+  await user.click(check());
+  await waitFor(() => expect(fake.todos[0]?.status).toBe('done'));
+  await waitFor(() => expect(check()).toBeChecked());
+  await user.click(check());
+  await waitFor(() => expect(fake.todos[0]?.status).toBe('open'));
+  await waitFor(() => expect(check()).not.toBeChecked());
+});
+
+it('tells matching tasks apart over the rows below, and adds the typed text when none is picked', async () => {
+  const user = userEvent.setup();
+  setProjects([
+    { id: 'desk', name: 'Fieldnotes' },
+    { id: 'web', name: 'Atlas' },
+  ]);
+  fake.todos = [
+    { id: 'desk-refund', project_id: 'desk', title: 'Refund wording', status: 'open' },
+    { id: 'web-refund', project_id: 'web', title: 'Refund wording', status: 'in_progress' },
+  ];
+  renderHome();
+  await share({
+    issues: [
+      mine({ title: 'Refund wording' }),
+      mine({ id: 'theirs', title: 'Refund wording', assigneeId: 'mem-olivia' }),
+    ],
+  });
+  const field = screen.getByRole('combobox', { name: 'New item for today' });
+  await user.type(field, 'refund');
+  const matches = within(await screen.findByRole('listbox', { name: 'Open tasks' }));
+  const texts = () => matches.getAllByRole('option').map((option) => option.textContent);
+  await waitFor(() =>
+    expect(texts().sort()).toEqual([
+      'Refund wordingAssigned to youNorthwind',
+      'Refund wordingOliviaNorthwind',
+      'Refund wordingOnly youAtlas',
+      'Refund wordingOnly youFieldnotes',
+    ]),
+  );
+  expect(screen.getByTestId('today')).not.toContainElement(screen.getByRole('listbox', { name: 'Open tasks' }));
+
+  await user.keyboard('{ArrowDown}');
+  const first = matches.getAllByRole('option')[0]!;
+  expect(first).toHaveAttribute('aria-selected', 'true');
+  expect(field).toHaveAttribute('aria-activedescendant', first.id);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(field).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(rows('Today')).toHaveLength(1);
+  expect(today().getByRole('checkbox', { name: 'Complete refund' })).toBeVisible();
 });

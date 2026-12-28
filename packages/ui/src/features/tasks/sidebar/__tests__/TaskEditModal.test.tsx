@@ -12,8 +12,8 @@ import type { Todo } from '@/lib/api/todos';
 
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
-  createTodo: vi.fn().mockResolvedValue({ id: 'new-task' }),
-  updateTodo: vi.fn().mockResolvedValue(undefined),
+  createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
+  updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
   deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
   uploadAttachment: vi.fn().mockResolvedValue(undefined),
@@ -77,7 +77,7 @@ describe('TaskEditModal — project field', () => {
     expect(screen.queryByTestId('tasks-edit-project')).toBeNull();
   });
 
-  it('defaults to the projectId prop and writes the create to a retargeted project', async () => {
+  it('creates a task in a retargeted project with the status and priority picked side by side', async () => {
     renderModal({ projects: PROJECTS });
     expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'false');
@@ -87,13 +87,13 @@ describe('TaskEditModal — project field', () => {
     expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Sidecar')).toBeInTheDocument();
-
-    await userEvent.type(screen.getByTestId('tasks-edit-title'), 'Cross-project task');
+    for (const name of ['In progress', 'High']) await userEvent.click(screen.getByRole('radio', { name }));
+    await userEvent.type(screen.getByTestId('tasks-edit-title'), 'Task');
     await userEvent.click(screen.getByTestId('tasks-edit-save'));
     await waitFor(() =>
       expect(todosApi.createTodo).toHaveBeenCalledWith(
         31415,
-        expect.objectContaining({ title: 'Cross-project task', projectId: 'proj-2' }),
+        expect.objectContaining({ title: 'Task', projectId: 'proj-2', status: 'in_progress', priority: 'high' }),
       ),
     );
   });
@@ -174,7 +174,7 @@ describe('TaskEditModal — leaving', () => {
     const onClose = vi.fn();
     renderModal({ todo: TODO, onClose });
     await userEvent.click(screen.getByTestId('tasks-edit-delete'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete “Long task”?');
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
     expect(todosApi.deleteTodo).not.toHaveBeenCalled();
 
@@ -277,8 +277,24 @@ describe('TaskEditModal — labels', () => {
   });
 });
 
-it('calls a type by its name', () => {
-  renderModal({ todo: { ...TODO, type: 'wont_fix', status: 'in_progress' } });
-  expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Won’t fix');
-  expect(screen.getByTestId('tasks-edit-status')).toHaveTextContent('In progress');
+it('closes a bug as a duplicate without changing its type', async () => {
+  renderModal({ todo: { ...TODO, type: 'bug' } });
+  await userEvent.click(screen.getByTestId('tasks-edit-type'));
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+    'Bug',
+    'Feature',
+    'Enhancement',
+    'Documentation',
+    'Question',
+  ]);
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByTestId('tasks-edit-status'));
+  await userEvent.click(screen.getByRole('option', { name: 'Duplicate' }));
+  expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Bug');
+  await userEvent.click(screen.getByTestId('tasks-edit-save'));
+  expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({
+    status: 'done',
+    resolution: 'duplicate',
+    type: 'bug',
+  });
 });

@@ -96,7 +96,7 @@ function PickerRow({ item, first, onSelect }: { item: PickerItem; first: boolean
           </Text>
           {badge ? (
             <View style={{ backgroundColor: t.chipBg, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
-              <Text style={{ color: t.text3, fontSize: 10, fontWeight: '600' }}>{badge}</Text>
+              <Text style={{ color: t.text3, fontSize: 12, fontWeight: '600' }}>{badge}</Text>
             </View>
           ) : null}
         </View>

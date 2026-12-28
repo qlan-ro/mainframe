@@ -43,6 +43,12 @@ import { openAfterFirstPaintForTests } from '../lib/after-first-paint';
 // every file starts on a page that has already painted. `after-first-paint.test.tsx` resets it.
 openAfterFirstPaintForTests();
 
+if (typeof document !== 'undefined') {
+  const { configure } = await import('@testing-library/react');
+  // A window that loads when it opens compiles during the wait, which takes over a second in CI.
+  configure({ asyncUtilTimeout: 4000 });
+}
+
 class ResizeObserverStub {
   observe() {}
   unobserve() {}

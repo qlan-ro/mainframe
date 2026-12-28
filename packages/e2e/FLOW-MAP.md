@@ -23,8 +23,8 @@ the suite — the rows below are the preconditions and edges worth keeping in vi
 | SL5 | Archive with worktree | P1 | chat has a worktree | sessions-archive-cancel, sessions-archive-confirm-dialog, sessions-archive-keep-worktree, sessions-archive-delete-worktree | only a chat with an attached worktree prompts keep-vs-delete; deleting removes the directory from disk |
 | SL6 | View / restore archived | P1 | ≥1 archived | sessions-archived-dialog, restore-session-btn | scoped to the active project filter |
 | SL7 | Projects fold and hide | P0 | ≥1 project | project-fold-${…}, project-current-${…}, sidebar-view, sidebar-view-project-${…}, sidebar-view-hide-all, sidebar-projects-tally | a project starts folded and lists only pinned sessions and ones that want attention; unfolding survives a restart; hiding a project leaves the open session alone |
-| SL9 | View menu — filter | P1 | ≥1 session | sessions-status-filter, sessions-status-filter-${…}, sessions-tag-filter-${…}, sessions-tag-filter-clear | one status plus tags that add up; tag chips appear once a session carries one |
-| SL10 | View menu — order | P1 | ≥2 sessions | sessions-sort, sessions-sort-${…} | pinned sessions stay first within their project |
+| SL9 | View menu — filter | P1 | ≥1 session | sessions-status-filter-${…}, sessions-tag-filter-${…}, sessions-tag-filter-clear | any selected status plus all selected tags; tag chips appear once a session carries one |
+| SL10 | View menu — order | P1 | ≥2 sessions | sessions-group, sessions-group-${…} | group by project, status or day |
 | SL11 | Tag create / rename / recolor / delete | P1 | tag popover open (from row hover action or context menu) | sessions-tag-popover, sessions-tag-popover-create, sessions-tag-popover-search, sessions-tag-registry-rename, sessions-tag-recolor-panel, sessions-tag-registry-delete, sessions-tag-delete-confirm-ok | create is type + Enter, applies immediately; rename cascades to every row wearing the tag; delete needs the two-step confirm dialog; disallowed names show an inline validation message and suppress create |
 | SL13 | Draft session lifecycle | P0 | new draft opened, not yet sent | sessions-draft-row, sessions-draft-row-title, sessions-draft-row-discard | draft resolves a project without creating a chat; composer config selectors (model/adapter/permission) are usable pre-send; the chat is created on the **first send only**, exactly one; discarding (✕) clears the row and restores the previously active session |
 | SL14 | New-session empty state | P1 | draft with a project | sessions-welcome-where, sessions-welcome-session-${…}, sessions-welcome-task-${…} | names the project and where the session will run, following the pickers; a recent session opens on a click; a task goes under what was typed and replaces nothing |
@@ -62,7 +62,7 @@ _Specs: `home.spec.ts`, `project-page.spec.ts`, `bots.spec.ts`, `hand-off.spec.t
 |---|------|-----|---------------|--------------|---------------|
 | PG1 | Home — Overview and Chat | P0 | app running | sidebar-action-home, sidebar-home-waiting | "N waiting" in the sidebar equals what Home lists as needing you |
 | PG2 | Project page | P0 | ≥1 project | project-row-${…}, chat-header-project-settings | sending from Overview opens the project's Chat; a draft survives switching between the two |
-| PG3 | Coordinator settings | P1 | a project page | chat-header-coordinator-settings | saved from the header, and kept across a reload |
+| PG3 | Coordinator settings | P1 | a project page | chat-header-project-settings, project-settings-bots, bot-row-${…}-open, coordinator-settings | the coordinator’s instructions and memory survive a reload |
 | PG4 | Private bot | P0 | a project | project-view-bots-${…}, project-bots | created from the project, then answers in its own conversation |
 | PG5 | Hand off | P1 | a session with work in it, a second worker | — | the review names what moves; a refused move says why in plain words |
 
@@ -84,7 +84,7 @@ side._
 | WS8 | Split / un-split | P0 | workspace has content | surface-rail-workspace, workspace-pane-close-${…} | the title-bar Workspace toggle is disabled at the dynamic floor (whichever surface is the sole lit one); a secondary pane's close un-splits without hiding the primary |
 | WS9 | Tab drag between panes | P1 | 2 panes | data-drop-surface="workspace" | dragging a tab onto an edge splits into a second pane; dragging back to center rejoins and un-splits; Escape cancels a drag mid-gesture, pane count unchanged |
 | WS10 | Layout persistence per session | P0 | layout arranged, switch sessions | — (`mf:session-layout` v2) | arranging a layout in session A does not leak into session B; A's arrangement is restored on return |
-| WS11 | Hide vs. close | P1 | a file open in a pane | — | `toggleSurface('workspace')` hides but preserves panes and tabs; the terminal cache detaches without disposing; kill-before-remove and tunnel release only happen on the real close paths (`closeRunTab`, `closePane`, `releaseRunScope`) |
+| WS11 | Hide vs. close | P1 | a file open in a pane | — | `toggleSurface('workspace')` hides but preserves panes and tabs; the terminal cache detaches without disposing; kill-before-remove and tunnel release only happen on the real close paths (`closeRunTab`, `releaseRunScope`) |
 | WS12 | Search project files | P1 | project active | file-picker-dialog, file-picker-input, file-picker-row-${…} | Arrow keys move through results. Enter opens the selection. |
 | WS13 | Open file | P1 | project active | directory-picker, directory-picker-row-${…}, directory-picker-confirm | Browse the active daemon. Only a file enables Select. Cancel and Escape leave Workspace unchanged. |
 
@@ -178,11 +178,11 @@ _Specs: `editor.spec.ts`, `editor-diff.spec.ts`, `editor-comments-review.spec.ts
 | ED2 | Reveal in tree | P1 | diff tab ready | diff-reveal | `DiffHeader` always receives a `filePath`, so the button mounts as soon as the tab is ready, not after an async resolve |
 | ED3 | Disk-change banner | P0 | dirty editor file, `file:changed` event | editor-tab-disk-conflict, editor-tab-reload, editor-tab-keep-mine | reload discards local edits; keep-mine preserves them; a non-dirty file reloads silently with no banner |
 | ED4 | Save-error banner | P1 | save fails | editor-tab-save-error | persists until the next successful save or the tab closes |
-| ED5 | Inline comment lifecycle | P0 | editor with `onLineComment`, gutter line clicked | editor-comment-widget, editor-comment-widget-save | Cancel and Escape both close without saving, but the typed text is **not** discarded — there is no separate draft buffer, so reopening the same anchor shows the same unsaved text. Closing a blank note removes it |
-| ED6 | Submit review (batch) | P1 | ≥1 comment with text | editor-submit-review-btn | shows the total comment count; disabled while every comment is empty; submitting clears the gutter and posts a `ReviewCommentCard` to the chat |
+| ED5 | Inline comment lifecycle | P0 | editor open | editor-comment-widget, editor-comment-widget-save | Escape closes the comment and keeps typed text. Closing a blank comment removes it |
+| ED6 | Comments across files | P1 | comment added | message-comments | list the comments in the draft, jump to a line or remove its comment |
 | ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context, editor-context-menu-quote-ref | Copy reference writes `path:line (word)`; Add agent context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Quote reference quotes `path:line (word)` in it; Go to definition / Find all references are disabled for file types with no LSP mapping |
 | ED8 | Review modal — scope switch | P0 | review modal open | review-scope-${…} | Uncommitted / Branch / Session scopes swap the comparison line and file set independently; Session scope under the mock CLI lists no files and reports no totals |
-| ED11 | Review modal — notes | P0 | review modal open, file selected | editor-comment-widget-save, editor-submit-review-btn, review-notes-apart | notes stay on their lines when the modal closes; one message carries them all; a failed send keeps them; a note whose line changed or is gone is listed above the bar |
+| ED11 | Review modal — notes | P0 | review modal open, file selected | editor-comment-widget-save, message-comments, review-notes-apart | notes stay on their lines when the modal closes; one message carries them all; a failed send keeps them; a note whose line changed or is gone is listed above the bar |
 | ED9 | Review modal — commit | P0 | review modal open, Uncommitted scope | review-commit-input, review-commit-submit, review-commit-suggestion-${…}, review-commit-unviewed-warning | submit disabled until a message is entered; a suggestion chip prefixes the message; unviewed files are flagged before commit; committing stages and commits every changed file |
 | ED10 | Review modal — viewed toggle | P1 | file selected | review-viewed-toggle, review-viewed-counter | marks the file viewed and advances the header progress counter |
 
@@ -201,7 +201,7 @@ now `git-*`._
 | GB6 | Conflict view | P1 | merge/rebase/pull produced a conflict | git-conflict-view, git-conflict-ask-agent, git-conflict-abort | Ask agent to resolve fills the composer and closes the dialog; abort recovers from it |
 | GB7 | Rename | P1 | row flyout → Rename… | git-rename-view, git-rename-input, git-rename-submit | "Rename…" hands off from the flyout to a dedicated dialog rather than inline-editing the row |
 | GB8 | Delete (not-yet-merged) | P1 | row flyout → Delete | — | two-step confirm before a force-delete |
-| GB9 | Pull / push / fetch / update-all | P1 | popover open | git-fetch, git-push-current, git-update-all | pull fast-forwards from the bare remote; push sends a local-only commit; quick actions (fetch/update-all/push-current) complete without error against the bare remote fixture |
+| GB9 | Pull / push | P1 | popover open | git-sync | one row pulls or pushes the current branch: pull fast-forwards from the bare remote, push sends a local-only commit |
 | GB10 | Worktree branch — delete | P1 | branch has an attached worktree | git-worktree-row-${…} | "Delete Worktree" removes the directory, distinct from deleting the branch |
 | GB11 | Worktree branch — new session | P1 | branch has an attached worktree | git-worktree-row-${…} | "New Session on Worktree" creates a worktree-scoped chat |
 
@@ -271,7 +271,7 @@ other workers are stubbed or mirror it at another address._
 | D1 | Workers list | P0 | app running | sidebar-account, settings-nav-account, worker-row-${…} | this computer is always listed, with its connection |
 | D2 | Add a worker — address to pairing | P0 | workers open | worker-add, daemon-add-url, daemon-add-verify, daemon-add-device | back returns without pairing; an address that does not answer says so and can be retried |
 | D3 | Complete pairing | P0 | address verified | daemon-pair-code | the new worker is listed; the app stays on the worker it was on |
-| D6 | Switch worker | P0 | ≥1 added worker | settings-worker | on every settings page about one worker; Settings stays open |
+| D6 | Switch worker | P0 | ≥1 added worker | settings-worker | in the Settings sidebar above the worker pages |
 | D4 | Worker drops | P0 | worker in use unreachable | daemon-unreachable, daemon-unreachable-switchlocal | covers its session alone; switching to this computer recovers |
 | D5 | Rename or remove | P1 | ≥1 added worker | worker-row-${…}-menu, worker-row-${…}-rename, worker-row-${…}-remove, daemon-dialog-confirm | removing asks first |
 
@@ -284,14 +284,14 @@ are browsed in the session panel's Skills section._
 |---|------|-----|---------------|--------------|---------------|
 | SE1 | Open / leave | P0 | app running | sidebar-settings, sidebar-back | ⌘, opens it in the sidebar; Back and Escape return to the chats |
 | SE2 | Appearance | P1 | General tab | — | a token change applies live and persists across reload |
-| SE3 | Worktree dir | P1 | General tab | settings-worktree-dir-input, settings-worktree-dir-save | Save button shown only while dirty; value persists on reopen |
+| SE3 | Worktree dir | P1 | Worktrees and history | settings-worktree-dir-input, settings-worktree-dir-save | Save button shown only while dirty; value persists on reopen |
 | SE4 | Notification toggles | P1 | Notifications tab | settings-notify-${…}-toggle | a flipped toggle persists across reopen; a failed PATCH reverts it via resync (leaf-patch with resync-on-failure), not an optimistic-forever state |
-| SE5 | Providers | P1 | Providers tab | settings-nav-provider-${…}, settings-pane-provider-${…} | lists the claude adapter; executable path commits on blur; default session mode / model / system-prompt / plan-mode all persist on reopen |
-| SE6 | About | P2 | About tab | settings-pane-about | version and author come from the host bridge; no check-for-updates button in this build |
-| SE7 | Remote Access — named tunnel | P0 | Remote Access tab, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
+| SE5 | Providers | P1 | Providers | settings-nav-providers, settings-pane-providers, settings-provider-header-${…} | update in the closed row, session defaults persist, only Claude offers Ask with choices |
+| SE6 | Updates | P2 | General | settings-pane-general, settings-updates-channel-group | installed version and channel appear under Updates |
+| SE7 | Remote Access — named tunnel | P0 | Connections, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
 | SE8 | Remote Access — quick tunnel | P1 | no named config | quick-tunnel-toggle | present and enabled; starting it is out of scope for a mocked-CLI spec |
-| SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | 5-minute countdown, gated on tunnel verification |
-| SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Toggle sidebar |
+| SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | five-minute countdown after tunnel verification, a replacement code invalidates the first |
+| SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Show or hide the sidebar |
 | SE11 | Tasks, Automations, Setup Advisor | P0 | app running | sidebar-action-tasks, title-bar-more, title-bar-more-automations, title-bar-more-advisor | each takes over the sidebar until Back |
 | SK1 | Skills in Context | P1 | session panel open | session-panel-skill-${…}, session-panel-skills-manage | the only place that lists a session's skills |
 | TR1 | Tour steps | P1 | first launch, a project and no sessions | tour-overlay, tour-spotlight, tour-next-btn, tour-back-btn, tour-skip-btn, tour-step-dot-${…} | driven by its buttons only; nine steps, each around a `[data-tut]` element, and a step whose element is not on screen is not counted |

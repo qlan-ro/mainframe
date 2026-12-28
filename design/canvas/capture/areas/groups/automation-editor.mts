@@ -37,13 +37,13 @@ const pickers = [
   }),
   shot('token-picker', 'Insert a variable', async (p) => {
     await click(p, add + '-verb-ask_agent');
-    await setup(p);
     await suffix(p, 'var-picker').click();
   }),
   shot('schedule-picker', 'Choose a schedule', async (p) => {
     await p.keyboard.press('Escape');
     await trigger(p, 'schedule');
-    await suffix(p, 'schedule-preset').click();
+    await suffix(p, 'schedule-frequency').click();
+    await p.getByRole('listbox').waitFor();
   }),
   shot('webhook', 'Webhook', async (p) => {
     await p.keyboard.press('Escape');
@@ -59,17 +59,21 @@ const pickers = [
   }),
 ];
 const extras = [
-  shot('notify-config', 'Notification settings', async (p) => {
-    await step(p, 'notify');
-    await setup(p);
-  }),
+  shot('notify-config', 'Notification settings', (p) => step(p, 'notify')),
   shot('trigger-preset', 'Daily schedule', (p) => trigger(p, 'schedule')),
-  shot('trigger-once', 'Run once', (p) => suffix(p, 'schedule-mode-once').click()),
+  shot('trigger-once', 'Run once', async (p) => {
+    await suffix(p, 'schedule-frequency').click();
+    await suffix(p, 'schedule-frequency-option-once').click();
+  }),
   shot('trigger-menu', 'Add a trigger', (p) => click(p, 'when-add')),
 ];
 const steps = [
   shot('steps', 'Automation steps', async (p) => {
-    for (const kind of ['ask_agent', 'run_action', 'ask_me', 'notify']) await step(p, kind);
+    for (const [index, kind] of ['ask_agent', 'run_action', 'ask_me', 'notify'].entries()) {
+      await step(p, kind);
+      // A new step arrives open.
+      await setup(p, index);
+    }
   }),
   shot('agent-command-config', 'Agent and action', async (p) => {
     await setup(p);

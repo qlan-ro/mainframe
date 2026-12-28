@@ -38,7 +38,9 @@ it('is disabled until something is in scope, then groups tokens by source and in
   const onInsert = vi.fn();
   const picker = (tokens: TokenDescriptor[]) => <TokenPicker tokens={tokens} onInsert={onInsert} testId="picker" />;
   const { rerender } = render(picker([]), { wrapper: TooltipProvider });
-  expect(screen.getByTestId('picker')).toBeDisabled();
+  expect(screen.getByTestId('picker')).toHaveAccessibleDescription('No earlier step gives a value yet');
+  await user.click(screen.getByTestId('picker'));
+  expect(screen.queryByRole('menu')).toBeNull();
 
   rerender(picker([TODAY, AGENT_RESULT]));
   await user.click(screen.getByTestId('picker'));

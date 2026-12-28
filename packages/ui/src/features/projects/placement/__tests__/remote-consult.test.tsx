@@ -20,7 +20,7 @@ vi.mock('@/lib/host', () => ({
     },
   }),
 }));
-vi.mock('@/lib/session-nav', () => ({ openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionOn: vi.fn(async () => true) }));
 
 const LOCAL: DaemonTarget = {
   id: 'local',
@@ -175,13 +175,13 @@ it('restores only the consults this Home sent, and names a worker that is offlin
 it('opens the consult on its worker and leads back to the Home that asked', async () => {
   await sendRemoteConsult(HOME, FINCH, 'Is the date right?');
   const switchToWorker = async (id: string) => setActiveDaemon((await daemonTarget(id))!);
-  await openSession({ workerId: 'studio', projectId: 'sp', chatId: 'consult-1' }, switchToWorker);
+  await openSession({ workerId: 'studio', projectId: 'sp', chatId: 'consult-1' }, switchToWorker, () => true);
   expect(getActiveDaemon().id).toBe('studio');
-  expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'consult-1');
+  expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'consult-1', expect.any(Function));
   expect(askingHome(useConsultLinks.getState().byHome, 'studio', 'consult-1')).toEqual(HOME);
   expect(askingHome(useConsultLinks.getState().byHome, 'local', 'consult-1')).toBeUndefined();
   await expect(
-    openSession({ workerId: 'studio', projectId: 'other', chatId: 'consult-1' }, switchToWorker),
+    openSession({ workerId: 'studio', projectId: 'other', chatId: 'consult-1' }, switchToWorker, () => true),
   ).rejects.toThrow(/didn’t confirm/);
 });
 

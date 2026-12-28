@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(async (..._args: unknown[]) => {}),
   stop: vi.fn(async (..._args: unknown[]) => {}),
 }));
+vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => mocks.place.chatId }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj', ...mocks.place }),
 }));
@@ -44,7 +45,7 @@ beforeEach(() => {
   host.shell.openExternal = vi.fn(async () => {});
   setHostForTesting(host);
   useLayoutStore.setState({ layout: { top: ['chat', 'workspace'], topFlex: {} } });
-  useSandboxStore.setState({ captures: [], processStatuses: {}, tunnelUrls: {}, tunnelErrors: {} });
+  useSandboxStore.setState({ processStatuses: {}, tunnelUrls: {}, tunnelErrors: {} });
 });
 afterEach(resetHostForTesting);
 

@@ -8,7 +8,6 @@ import {
   deleteCommentEffect,
   getCommentsFromState,
   AddCommentMarker,
-  CommentGutterMarker,
 } from '../comment-gutter';
 
 type Add = Parameters<typeof addCommentEffect.of>[0];
@@ -94,15 +93,12 @@ describe('commentField', () => {
 });
 
 describe('gutter markers', () => {
-  it('distinguishes add markers by line and opens a comment from its ● marker', () => {
+  it('distinguishes the comment buttons by line, visibility and comment', () => {
     const onAdd = vi.fn();
     expect(new AddCommentMarker(5, onAdd, false).eq(new AddCommentMarker(6, onAdd, false))).toBe(false);
     // Hover flips only visibility; eq must see it or CM6 never redraws the add button.
     expect(new AddCommentMarker(5, onAdd, false).eq(new AddCommentMarker(5, onAdd, true))).toBe(false);
-
-    const onOpen = vi.fn();
-    (new CommentGutterMarker('comment-42', onOpen).toDOM() as HTMLElement).click();
-    expect(onOpen).toHaveBeenCalledWith('comment-42');
+    expect(new AddCommentMarker(5, onAdd, false).eq(new AddCommentMarker(5, onAdd, false, 'c'))).toBe(false);
   });
 });
 

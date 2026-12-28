@@ -10,6 +10,8 @@ const STOP_RETRY_MS = 10_000;
 
 /** The Stops on their way. Each one's timer also tells it from a later one. */
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
+/** Work someone stopped here, which already got its message. */
+const stoppedHere = new Set<string>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -30,7 +32,10 @@ function release(key: string): void {
 /** Reserved for tests: a Stop outlives the control that asked for it. */
 export function resetStops(): void {
   for (const key of [...pending.keys()]) release(key);
+  stoppedHere.clear();
 }
+
+export const wasStoppedHere = (key: string): boolean => stoppedHere.has(key);
 
 /** A run of a background task, the same from every place that can stop it. A later run of it is another. */
 export function backgroundStopKey(chatId: string | undefined, task: BackgroundTask | null | undefined): string {
@@ -55,15 +60,18 @@ export function useStop(title: string, request: StopRequest | undefined, work: s
     if (!request || pending.has(work)) return;
     const mine = setTimeout(() => release(work), STOP_RETRY_MS);
     pending.set(work, mine);
+    stoppedHere.add(work);
     changed();
     try {
       const end = await request();
       // Accepted but never seen to end: it can be asked for again, and nothing claims it stopped.
       if (end === 'unconfirmed' && pending.get(work) === mine) release(work);
       if (end === undefined || end === 'stopped') mfToast.success(`Stopped “${title}”`);
+      else stoppedHere.delete(work);
     } catch (error) {
+      stoppedHere.delete(work);
       if (pending.get(work) === mine) release(work);
-      mfToast.error(`Could not stop “${title}”`, { description: errorMessage(error) });
+      mfToast.error(`Couldn’t stop “${title}”`, { description: errorMessage(error) });
     }
   };
   return { onStop: request && (() => void stop()), stopping: request !== undefined && stopping };

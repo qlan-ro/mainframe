@@ -57,6 +57,7 @@ export const groups: CaptureArea['groups'] = [
         caption:
           '**A schedule row was clicked.** Its marker is scrolled into view and highlighted for about two seconds.',
         setup: async ({ page }) => {
+          await page.getByTestId('session-panel-activity-toggle').click();
           await page.getByTestId('session-panel-activity-schedule:toolu_sched_1').click();
           await page.locator('[data-activity-flash]').waitFor();
         },

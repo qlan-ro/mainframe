@@ -111,6 +111,13 @@ describe('automation routes', () => {
       data: { run: RUN, timeline: [] },
     },
     {
+      name: 'getAutomationStepOutput encodes the step',
+      call: () => api.getAutomationStepOutput('run-1', 'list#0'),
+      url: '/api/automation-runs/run-1/output?step=list%230',
+      init: GET,
+      data: { output: '{"prs":[]}' },
+    },
+    {
       name: 'cancelAutomationRun',
       call: () => api.cancelAutomationRun('run-1'),
       url: '/api/automation-runs/run-1/cancel',

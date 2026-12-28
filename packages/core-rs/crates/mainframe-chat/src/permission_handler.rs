@@ -22,6 +22,7 @@ mod respond;
 pub use error::PermissionError;
 
 pub struct ChatPermissionHandler {
+    answers: mainframe_runtime::sync::KeyedMutex,
     shared: Arc<ChatShared>,
     /// Display revisions for an answer's text, and the surface it drives.
     event_handler: Arc<EventHandler>,
@@ -50,6 +51,7 @@ impl ChatPermissionHandler {
         plan_mode: Arc<PlanModeHandler<ChatPlanModeCtx>>,
     ) -> Self {
         Self {
+            answers: Default::default(),
             shared,
             event_handler,
             lifecycle,

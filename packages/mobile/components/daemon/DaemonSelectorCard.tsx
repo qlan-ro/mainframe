@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { useServersStore } from '../../store/servers';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha, serverTint } from '../../theme/tokens';
-import { ConnDot, ServerChip } from '../ui/chips';
+import { ConnDot, ServerChip, type ConnStatus } from '../ui/chips';
 import { STATUS_COPY, statusTone, useServerStatus } from './status';
 
 interface DaemonSelectorCardProps {
@@ -49,36 +49,52 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
         className="flex-row items-center gap-3"
       >
         <ServerChip d={active} size={38} testID={`${testID}-chip`} />
-        <View className="min-w-0 flex-1">
-          <View style={{ gap: 7 }} className="flex-row items-center">
-            <Text
-              testID={`${testID}-label`}
-              numberOfLines={1}
-              style={{ letterSpacing: -0.2 }}
-              className="shrink text-[15px] font-semibold text-mv-text"
-            >
-              {active.label}
-            </Text>
-            <ConnDot status={status} size={6} testID={`${testID}-dot`} />
-            <Text
-              testID={`${testID}-status`}
-              style={{ color: statusTone(t, status) }}
-              className="shrink-0 text-[12.5px] font-semibold"
-            >
-              {STATUS_COPY[status]}
-            </Text>
-          </View>
-          <Text
-            testID={`${testID}-host`}
-            numberOfLines={1}
-            style={{ fontFamily: MV_MONO, marginTop: 2 }}
-            className="text-[11.5px] text-mv-text-3"
-          >
-            {active.host}
-          </Text>
-        </View>
+        <WorkerDetails active={active} status={status} testID={testID} />
         <ChevronDown size={16} color={t.text3} />
       </Pressable>
+    </View>
+  );
+}
+
+function WorkerDetails({
+  active,
+  status,
+  testID,
+}: {
+  active: { label: string; host: string };
+  status: ConnStatus;
+  testID: string;
+}) {
+  const { theme } = useUniwind();
+  const t = theme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <View className="min-w-0 flex-1">
+      <View style={{ gap: 7 }} className="flex-row items-center">
+        <Text
+          testID={`${testID}-label`}
+          numberOfLines={1}
+          style={{ letterSpacing: -0.2 }}
+          className="shrink text-[15px] font-semibold text-mv-text"
+        >
+          {active.label}
+        </Text>
+        <ConnDot status={status} size={6} testID={`${testID}-dot`} />
+        <Text
+          testID={`${testID}-status`}
+          style={{ color: statusTone(t, status) }}
+          className="shrink-0 text-[12.5px] font-semibold"
+        >
+          {STATUS_COPY[status]}
+        </Text>
+      </View>
+      <Text
+        testID={`${testID}-host`}
+        numberOfLines={1}
+        style={{ fontFamily: MV_MONO, marginTop: 2 }}
+        className="text-mv-12 text-mv-text-3"
+      >
+        {active.host}
+      </Text>
     </View>
   );
 }

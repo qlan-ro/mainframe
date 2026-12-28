@@ -14,6 +14,8 @@ it('connects Cloud through device sign-in without touching personal workers, and
   fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
   await waitFor(() => expect(open).toHaveBeenCalledWith(`${CLOUD}/device`));
   expect(setStringAsync).toHaveBeenCalledWith(screen.getByTestId('cloud-sign-in-code').textContent);
+  fireEvent.click(await screen.findByText('Garden', undefined, { timeout: 3000 }));
+  view.rerender(<Stack />);
   expect(
     await screen.findByRole(
       'button',
@@ -21,16 +23,18 @@ it('connects Cloud through device sign-in without touching personal workers, and
       { timeout: 3000 },
     ),
   ).toBeVisible();
-  expect(screen.getByText('Garden · Shared')).toBeVisible();
+  expect(screen.getByText('Shared')).toBeVisible();
   expect(JSON.stringify(stored.writes)).not.toMatch(/access-|ticket-/);
   fireEvent.click(screen.getByText('Sign out'));
-  expect(screen.queryByText('Garden · Shared')).toBeNull();
+  expect(screen.queryByText('Shared')).toBeNull();
   expect(screen.getByRole('button', { name: 'Sign in to Mainframe Cloud' })).toBeVisible();
   await waitFor(() => expect(world.cloud.state.auth.refresh).toBe(''));
+  fireEvent.click(screen.getByTestId('nav-bar-back'));
+  view.rerender(<Stack />);
   expect(screen.getByText('Private garden')).toBeVisible();
   route.params = { projectId: 'garden', membershipId: 'm-james', botId: 'atlas' };
   view.rerender(<Stack />);
-  expect(screen.getByText('Sign in to Mainframe Cloud from Projects to open shared bots.')).toBeVisible();
+  expect(screen.getByText('Sign in to Mainframe Cloud from Settings to open shared bots.')).toBeVisible();
 });
 
 it('does not offer to start a conversation on a worker that did not answer', async () => {
@@ -47,8 +51,10 @@ it('shows a chat someone handed over, and declines it', async () => {
     { ...offer, id: 'o2', status: 'pending', title: 'Not mine', recipientId: 'm-olivia' },
   ] as typeof world.cloud.state.offers;
   const alert = vi.spyOn(Alert, 'alert');
-  await signIn();
-  await openRow(/Garden, Fix the pump, Olivia handed you this chat/);
+  await signIn(false);
+  expect(await screen.findByText('Needs you')).toBeVisible();
+  expect(screen.getAllByText('Fix the pump')).toHaveLength(2);
+  await openRow(/^Garden, Fix the pump, From Olivia$/);
   expect(screen.queryByText('Not mine')).toBeNull();
   const [title, message, buttons] = alert.mock.lastCall as unknown as [
     string,
@@ -60,4 +66,43 @@ it('shows a chat someone handed over, and declines it', async () => {
   buttons.find(({ text }) => text === 'Decline')?.onPress?.();
   await waitFor(() => expect(screen.queryByText('Fix the pump')).toBeNull());
   expect(world.cloud.state.offers[0]?.status).toBe('declined');
+});
+
+it('distinguishes shared bots by worker and shows why my conversation waits', async () => {
+  world.cloud.state.otherBots = [
+    { id: 'other', projectId: 'garden', name: 'Atlas', workerId: 'w2', workerName: 'Laptop' },
+  ];
+  world.cloud.state.sessions = [
+    {
+      id: 'mine',
+      membershipId: 'm-james',
+      kind: 'direct',
+      updatedAt: '2026-12-19T10:00:00Z',
+      waiting: true,
+      waitingReason: 'plan',
+      running: true,
+      rows: [],
+    },
+  ];
+  const view = await signIn(false);
+  await waitFor(() => expect(screen.getAllByTestId('active-atlas')).toHaveLength(2));
+  for (const row of screen.getAllByTestId('active-atlas')) {
+    expect(row).toHaveTextContent('Plan');
+    expect(row).toHaveTextContent('Studio Server');
+  }
+  fireEvent.click(screen.getByText('Garden'));
+  view.rerender(<Stack />);
+  expect(await screen.findByTestId('shared-bot-garden-other')).toHaveTextContent('Laptop');
+  await waitFor(() => expect(screen.getByTestId('shared-bot-garden-atlas')).toHaveTextContent('Plan'));
+  expect(screen.getByTestId('shared-bot-garden-atlas')).toHaveTextContent('Studio Server');
+});
+
+it('names both workers when a local and a Cloud bot share the same name', async () => {
+  world.linked = true;
+  world.cloud.state.otherBots = [
+    { id: 'other', projectId: 'garden', name: 'Iris', workerId: 'w2', workerName: 'Laptop' },
+  ];
+  await signIn();
+  expect(await screen.findByTestId('shared-bot-garden-other')).toHaveTextContent('Laptop');
+  expect(screen.getByTestId('conversation-north-ideas')).toHaveTextContent('north');
 });

@@ -7,7 +7,7 @@ import { rememberKnowledge, type ProjectAccess } from './project-knowledge';
 type Props = ProjectAccess & { value: CloudKnowledge };
 
 /** Project instructions everyone in a shared project reads. Only the owner edits them. */
-export function TeamInstructions({ access, labelledBy }: { access: Props; labelledBy: string }) {
+export function TeamInstructions({ access, editSlot }: { access: Props; editSlot: HTMLElement | null }) {
   const { account, project, value } = access;
   const owner = project.role === 'owner';
   const key = JSON.stringify(['team', account.profile.id, project.membershipId]);
@@ -23,7 +23,7 @@ export function TeamInstructions({ access, labelledBy }: { access: Props; labell
   });
   return (
     <InstructionsField
-      labelledBy={labelledBy}
+      editSlot={editSlot}
       draft={draft}
       latest={value.instructions}
       readOnly={!owner}

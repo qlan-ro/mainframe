@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -73,6 +74,15 @@ function SelectedSkill(props: { name: string; missing: boolean; disabled?: boole
 
 const NO_SKILLS = 'This provider has no skills in this project.';
 
+function SkillsLoad({ available }: { available: AvailableSkills }) {
+  const retry = { onRetry: available.reload, testId: 'bot-skills-retry' };
+  return available.error ? (
+    <StateRow state="failed" message="Couldn’t load skills" reason={available.error} {...retry} />
+  ) : (
+    <StateRow state="loading" message="Loading skills…" {...retry} />
+  );
+}
+
 function SkillPicker(props: {
   selected: string[];
   onAdd: (name: string) => void;
@@ -83,7 +93,6 @@ function SkillPicker(props: {
   const [open, setOpen] = useState(false);
   const options = (available.skills ?? []).filter((skill) => !selected.includes(skill.name));
   const none = available.skills?.length ? 'No more skills to add.' : NO_SKILLS;
-  const empty = available.loading ? 'Loading skills…' : (available.error ?? none);
   return (
     <Popover
       open={open}
@@ -109,7 +118,9 @@ function SkillPicker(props: {
         <Command>
           <CommandInput placeholder="Search skills…" />
           <CommandList>
-            <CommandEmpty>{empty}</CommandEmpty>
+            <CommandEmpty className="px-2 py-1">
+              {available.loading || available.error ? <SkillsLoad available={available} /> : none}
+            </CommandEmpty>
             {options.map((skill) => (
               <CommandItem
                 key={skill.name}
@@ -139,27 +150,14 @@ const NAMES_ONLY = 'The bot is told these skill names. They grant no permissions
 
 function SkillsStatus(props: Pick<BotSkillsFieldProps, 'selected' | 'available' | 'note'> & { missing: string[] }) {
   const { selected, missing, available, note } = props;
-  if (available.error)
-    return (
-      <p role="alert" className="flex items-center gap-2 text-sm text-fail">
-        {available.error}
-        <Button type="button" variant="link" size="sm" data-testid="bot-skills-retry" onClick={available.reload}>
-          Retry
-        </Button>
-      </p>
-    );
+  if (available.error) return <SkillsLoad available={available} />;
   if (missing.length)
     return (
       <p role="status" className="text-meta text-warning">
         Remove skills this provider doesn’t have in this project to continue.
       </p>
     );
-  if (available.loading && selected.length)
-    return (
-      <p role="status" className="text-meta text-muted-foreground">
-        Checking skills…
-      </p>
-    );
+  if (available.loading && selected.length) return <SkillsLoad available={available} />;
   return (
     <p className="text-meta text-muted-foreground">
       {available.skills?.length === 0 ? NO_SKILLS : [NAMES_ONLY, note].filter(Boolean).join(' ')}

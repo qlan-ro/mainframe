@@ -22,9 +22,9 @@ const TAG = 'e2e-filter';
 const rows = (page: Page) => page.getByTestId('sessions-row');
 const titles = (page: Page) => page.getByTestId('sessions-row-title');
 
-async function choose(page: Page, select: 'sessions-sort' | 'sessions-status-filter', id: string): Promise<void> {
+async function choose(page: Page, select: 'sessions-group' | 'sessions-status-filter', id: string): Promise<void> {
   await openViewMenu(page);
-  await page.getByTestId(select).click();
+  if (select === 'sessions-group') await page.getByTestId(select).click();
   await page.getByTestId(`${select}-${id}`).click();
   await closeMenus(page);
 }
@@ -32,7 +32,8 @@ async function choose(page: Page, select: 'sessions-sort' | 'sessions-status-fil
 async function tagSession(page: Page, chatId: string, tag: string): Promise<void> {
   const row = sessionsSidebar(page).row(chatId);
   await row.hover();
-  await row.getByTestId('sessions-row-action-tags').click();
+  await row.click({ button: 'right' });
+  await page.getByTestId('sessions-ctx-tags').click();
   // Off the row: its hover card would open over the popover.
   await page.mouse.move(0, 0);
   await page.getByTestId('sessions-tag-popover-search').fill(tag);
@@ -66,6 +67,7 @@ test.describe('§sidebar-view folded projects', () => {
     const { page } = app;
     const fold = page.getByTestId(`project-fold-${project.projectId}`);
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await sessionsSidebar(page).row(pinned).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(
       sessionsSidebar(page).row(pinned).locator('xpath=ancestor::*[.//*[@data-testid="sessions-row-pinned"]][1]'),
@@ -85,15 +87,16 @@ test.describe('§sidebar-view folded projects', () => {
     const { page } = app;
     await sessionsSidebar(page).row(plain).click();
     await page.getByTestId(`project-fold-${project.projectId}`).click();
-    await expect(page.getByTestId(`project-current-${project.projectId}`)).toHaveText('Out of the way');
+    await expect(sessionsSidebar(page).row(plain).getByTestId('sessions-row-title')).toHaveText('Out of the way');
   });
 
-  test('folded projects show nothing at all with their activity turned off', async () => {
+  test('a folded project keeps only its open session when activity is off', async () => {
     const { page } = app;
     await openViewMenu(page);
     await page.getByTestId('sidebar-view-activity').click();
     await closeMenus(page);
-    await expect(rows(page)).toHaveCount(0);
+    await expect(titles(page)).toHaveText(['Out of the way']);
+    await expect(sessionsSidebar(page).row(plain)).toHaveAttribute('data-active', 'true');
   });
 
   test('an open project without sessions leads to its bots', async () => {
@@ -101,8 +104,8 @@ test.describe('§sidebar-view folded projects', () => {
     const empty = await createTauriProject(page);
     await unfoldProject(page, empty.projectId);
     await page.getByTestId(`project-view-bots-${empty.projectId}`).click();
-    await expect(page.getByTestId('project-bots')).toContainText('No other bots yet.');
-    await page.getByTestId('sidebar-back').click();
+    await expect(page.getByTestId(`project-new-bot-${empty.projectId}`)).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId(`project-home-${empty.projectId}`)).toBeVisible();
     cleanupTauriProject(empty);
   });
@@ -194,19 +197,18 @@ test.describe('§sidebar-view View menu', () => {
     await choose(page, 'sessions-status-filter', 'needs-you');
     await expect(rows(page)).toHaveCount(0);
     const empty = page.getByTestId('sidebar-sessions-empty');
-    await expect(empty).toContainText('No sessions match these filters.');
+    await expect(empty).toContainText('No session needs you.');
     await empty.getByRole('button', { name: 'Clear filters' }).click();
     await expect(rows(page)).toHaveCount(3);
   });
 
-  test('the order applies inside each project', async () => {
+  test('status groups sessions across projects and restores project headers', async () => {
     const { page } = app;
-    const listedA = () =>
-      titles(page).evaluateAll((els) => els.map((el) => el.textContent).filter((title) => title !== 'Mango'));
-    await choose(page, 'sessions-sort', 'name');
-    await expect.poll(listedA).toEqual(['Apple', 'Zebra']);
-    await choose(page, 'sessions-sort', 'recent');
-    await expect.poll(listedA).toEqual(['Zebra', 'Apple']);
+    await choose(page, 'sessions-group', 'status');
+    await expect(page.getByTestId(`project-home-${projectB.projectId}`)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(3);
+    await choose(page, 'sessions-group', 'project');
+    await expect(page.getByTestId(`project-home-${projectB.projectId}`)).toBeVisible();
   });
 
   test('removing a project asks first, then takes it out of the sidebar', async () => {

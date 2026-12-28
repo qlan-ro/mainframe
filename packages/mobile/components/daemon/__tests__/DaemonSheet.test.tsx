@@ -99,7 +99,13 @@ describe('DaemonSheet', () => {
   it('closes the sheet after tapping an inactive server row', () => {
     const onClose = vi.fn();
     const { getByTestId } = render(<DaemonSheet visible onClose={onClose} onAddServer={vi.fn()} />);
-    fireEvent.click(getByTestId('daemon-sheet-row-s2'));
+    const row = getByTestId('daemon-sheet-row-s2');
+    expect(row).toHaveAccessibleName(/Beast.*daemon.example.ts.net/);
+    fireEvent.contextMenu(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(switchServer).not.toHaveBeenCalled();
+    fireEvent.click(row);
     expect(onClose).toHaveBeenCalled();
   });
 

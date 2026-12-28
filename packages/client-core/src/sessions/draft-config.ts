@@ -1,6 +1,9 @@
-import type { EffortLevel, PermissionMode } from '@qlan-ro/mainframe-types';
+import type { EffortLevel, PermissionMode, TaskKey } from '@qlan-ro/mainframe-types';
 
 export interface DraftCfg {
+  taskKey?: TaskKey;
+  /** Names the start of this session, so a retry finds the chat that was made. */
+  requestId?: string;
   /** null means "No project" — an explicit, equally-valid choice (todo #346). */
   projectId: string | null;
   adapterId: string;

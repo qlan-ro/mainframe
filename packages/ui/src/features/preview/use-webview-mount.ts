@@ -38,6 +38,7 @@ export function useWebviewMount({
   const host = useHost();
   const [handle, setHandle] = useState<PreviewHandle | null>(null);
   const handleRef = useRef<PreviewHandle | null>(null);
+  const lastUrl = useRef(url);
   const mountElRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -55,6 +56,7 @@ export function useWebviewMount({
     const mountEl = anchorRef.current ?? containerRef.current;
     if (!handleRef.current) {
       if (!mountEl) return;
+      lastUrl.current = url;
       const h = host.preview.mount(mountEl, url, { projectId, device });
       handleRef.current = h;
       mountElRef.current = mountEl;
@@ -68,6 +70,8 @@ export function useWebviewMount({
       handleRef.current.reanchor?.(mountEl);
       mountElRef.current = mountEl;
     }
+    if (lastUrl.current === url) return;
+    lastUrl.current = url;
     void handleRef.current.navigate(url).catch((e) => console.warn('[preview] mount navigate', e));
   }, [url, anchorRef, containerRef, projectId, device, host]);
 

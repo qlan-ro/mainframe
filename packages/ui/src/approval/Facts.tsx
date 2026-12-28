@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CredentialAccess } from '@qlan-ro/mainframe-types';
-import type { ApprovalView } from '@/lib/tauri/approval-window';
+import { Button } from '@/components/ui/button';
+import { approvalWindow, type ApprovalView } from '@/lib/tauri/approval-window';
 import { Name } from '@/features/credentials/Name';
 import { ACCESS, durationText, shortKey, workerText } from './request-text';
 
@@ -36,7 +37,7 @@ function Hosts({ hosts, before }: { hosts: string[]; before?: string[] }) {
   );
 }
 
-/** Every signed field a person can judge. The bare ids are under "Show IDs". */
+/** Every signed field a person can judge. The bare ids are under "Show details". */
 export function Facts({ view }: { view: ApprovalView }) {
   const { credential, grant, storage } = view.request;
   return (
@@ -57,15 +58,29 @@ export function Facts({ view }: { view: ApprovalView }) {
           )}
         </Fact>
       )}
+      {grant && (
+        <Fact label="How long" testId="approval-duration">
+          {grant.send ? (
+            <>
+              <span>Once: one request, then it has to ask again.</span>
+              <span>In every session: all projects and bots, on these sites, until you remove it in Settings.</span>
+            </>
+          ) : (
+            durationText(grant.duration, grant.granteeName)
+          )}
+        </Fact>
+      )}
       {view.newKeyId && (
         <Fact label="New key" testId="approval-new-key">
           <span className="font-mono text-meta leading-5">{shortKey(view.newKeyId)}</span>
         </Fact>
       )}
-      <Fact label="Worker" testId="approval-worker">
-        <Name text={view.worker.name} />
-        {view.worker.host && <span className="text-meta break-all text-muted-foreground">{view.worker.host}</span>}
-      </Fact>
+      {view.worker.host && (
+        <Fact label="Worker" testId="approval-worker">
+          <Name text={view.worker.name} />
+          {view.worker.host && <span className="text-meta break-all text-muted-foreground">{view.worker.host}</span>}
+        </Fact>
+      )}
       {storage && (
         <Fact label="Saved in" testId="approval-storage">
           {storage === 'keychain' ? 'The keychain' : 'A file without encryption'} on {workerText(view.worker)}
@@ -81,34 +96,36 @@ function GrantFacts({ view, grant }: { view: ApprovalView; grant: Grant }) {
   const bot = grant.grantee.kind === 'bot';
   return (
     <>
-      <Fact label="Who" testId="approval-grantee">
+      <Fact label={grant.chatId ? 'Session' : 'Who'} testId="approval-grantee">
+        {grant.chatId && (
+          <span className="flex items-start justify-between gap-3">
+            <span className="min-w-0">
+              <Name text={view.chatTitle || 'Untitled session'} quoted />
+            </span>
+            <Button
+              data-testid="approval-open-session"
+              variant="link"
+              className="h-auto p-0"
+              onClick={() => void approvalWindow.openSession()}
+            >
+              Open session
+            </Button>
+          </span>
+        )}
         <span>
-          {bot ? (
+          {bot && (
             <>
-              The bot <Name text={grant.granteeName} /> in the project <Name text={grant.projectName} />
-            </>
-          ) : (
-            <>
-              A chat in the project <Name text={grant.projectName} />
+              Bot <Name text={grant.granteeName} /> ·{' '}
             </>
           )}
+          Project <Name text={grant.projectName} />
         </span>
+        {grant.chatId && <span className="text-meta text-muted-foreground">Agents can change the session name.</span>}
         {bot && (
           <span className="text-meta text-muted-foreground">
             Other agents on this worker can ask it to send requests for them.
           </span>
         )}
-      </Fact>
-      {grant.chatId && (
-        <Fact label="Chat" testId="approval-chat">
-          <span>{view.chatTitle ? <Name text={view.chatTitle} quoted /> : 'Untitled chat'}</span>
-          <span className="text-meta break-all text-muted-foreground">
-            Agents can change the title. ID {grant.chatId}
-          </span>
-        </Fact>
-      )}
-      <Fact label="How long" testId="approval-duration">
-        {durationText(grant.duration, grant.granteeName)}
       </Fact>
     </>
   );

@@ -1,5 +1,5 @@
 /** The project's active tasks, over the real task stores: the list, and the row that adds to it. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Todo } from '@/lib/api/todos';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,7 +63,6 @@ describe('TasksSection', () => {
     mount();
     expect(screen.getByTestId('session-panel-tasks-no-project')).toHaveTextContent('No active project');
     expect(screen.queryByPlaceholderText('New task')).toBeNull();
-    expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
     expect(fake.api.listTodos).not.toHaveBeenCalled();
   });
 
@@ -82,7 +81,6 @@ describe('TasksSection', () => {
       'Fix the rail#11',
     ]);
     expect(screen.getByRole('heading')).toHaveTextContent(/^Project tasks$/);
-    expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
     fireEvent.click(ship);
     expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 'todo-12' });
   });
@@ -108,20 +106,16 @@ describe('TasksSection', () => {
   });
 });
 
-it('says the tasks are loading or could not be loaded, not that there are none', async () => {
+it('says the tasks are loading or could not be loaded, and nothing beside New task once there are none', async () => {
   let fail!: (error: Error) => void;
-  mount();
-  await screen.findByTestId('session-panel-tasks-empty');
-  cleanup();
-  useTodosStore.setState({ entries: {} });
   fake.api.listTodos.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
   mount();
   expect(screen.getByRole('status')).toHaveTextContent('Loading tasks…');
   fail(new Error('offline'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
-  expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the tasks · offline');
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(await screen.findByTestId('session-panel-tasks-empty')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByTestId('session-panel-card-tasks')).toHaveTextContent(/^Project tasks$/));
+  expect(input()).toBeInTheDocument();
 });
 
 describe('TasksSection — adding a task', () => {
@@ -134,13 +128,14 @@ describe('TasksSection — adding a task', () => {
 
   it('creates it on Enter and clears the row for the next one, unless it has no title', async () => {
     mount();
-    expect(await screen.findByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks');
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
     fake.api.createTodo.mockResolvedValue(todo(15, 'Ship the panel'));
     enter('   ');
     enter('  Ship the panel  ');
     await waitFor(() => expect(input()).toHaveValue(''));
     expect(fake.api.createTodo).toHaveBeenCalledExactlyOnceWith(31415, {
       title: 'Ship the panel',
+      requestId: expect.any(String),
       projectId: 'proj-1',
     });
   });
@@ -153,6 +148,34 @@ describe('TasksSection — adding a task', () => {
     expect(input()).toHaveValue('Ship the panel');
     fireEvent.change(input(), { target: { value: 'Ship the panels' } });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps only the image that failed and retries on the same task after a lost reply', async () => {
+    mount();
+    fake.api.createTodo.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(todo(21, 'Check images'));
+    fake.api.uploadAttachment
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue(undefined);
+    paste('first.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    paste('second.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('2 attachments'));
+    enter('Check images');
+    await screen.findByRole('alert');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await waitFor(() => expect(chip()).toHaveTextContent('1 attachment'));
+    const [first, retry] = fake.api.createTodo.mock.calls;
+    expect(first?.[1].requestId).toBeTruthy();
+    expect(retry?.[1].requestId).toBe(first?.[1].requestId);
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await waitFor(() => expect(chip()).toBeNull());
+    expect(fake.api.createTodo).toHaveBeenCalledTimes(2);
+    expect(fake.api.uploadAttachment.mock.calls.map(([, id, file]) => [id, file.filename])).toEqual([
+      ['todo-21', 'first.png'],
+      ['todo-21', 'second.png'],
+      ['todo-21', 'second.png'],
+    ]);
   });
 
   it('uploads the images pasted into it, which can be discarded before', async () => {

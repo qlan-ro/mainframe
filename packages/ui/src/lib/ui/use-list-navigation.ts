@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-/** Keyboard nav for a single-column listbox driven from a text input. */
-export function useListNavigation(count: number, onConfirm: (index: number) => void) {
+/** Keyboard nav for a single-column listbox driven from a text input. A new list or query starts at the top. */
+export function useListNavigation(count: number, onConfirm: (index: number) => void, query?: string) {
   const [activeIndex, setActiveIndex] = useState(0);
   useEffect(() => {
     setActiveIndex(0);
-  }, [count]);
+  }, [count, query]);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {

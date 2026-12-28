@@ -6,6 +6,7 @@
  * `Command` already are, so the port keeps only the domain rules: never depend
  * on yourself, never twice on the same task.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo, useState } from 'react';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -14,10 +15,6 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { Todo } from '@/lib/api/todos';
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-}
 
 interface DependencyPickerProps {
   currentNumber?: number;
@@ -43,7 +40,9 @@ export function DependencyPicker({ currentNumber, allTodos, value, onChange }: D
         <div className="flex flex-wrap gap-1">
           {selected.map((todo) => (
             <Badge key={todo.number} data-testid={`tasks-dep-pill-${todo.number}`} variant="secondary" className="pr-1">
-              #{todo.number} {truncate(todo.title, 24)}
+              <FadeLabel className="max-w-48">
+                #{todo.number} {todo.title}
+              </FadeLabel>
               <button
                 type="button"
                 data-testid={`tasks-dep-remove-${todo.number}`}
@@ -88,7 +87,7 @@ export function DependencyPicker({ currentNumber, allTodos, value, onChange }: D
                     }}
                   >
                     <span className="text-muted-foreground">#{todo.number}</span>
-                    <span className="truncate">{todo.title}</span>
+                    <FadeLabel>{todo.title}</FadeLabel>
                   </CommandItem>
                 ))}
               </CommandList>

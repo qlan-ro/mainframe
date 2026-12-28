@@ -38,7 +38,8 @@ async function afterFailedUpload(text = 'retry me') {
   const [clientId] = Object.keys(rig.ctrl.getState().pendingUserMessages);
   const pending = () => rig.ctrl.getState().pendingUserMessages[clientId!];
   expect(pending()).toMatchObject({ status: 'failed', stage: 'upload' });
-  vi.mocked(uploadAttachments).mockClear();
+  vi.mocked(uploadAttachments).mockReset().mockResolvedValue(['up-1']);
+  vi.mocked(mfToast.error).mockClear();
   return { ...rig, clientId: clientId!, pending };
 }
 
@@ -47,7 +48,7 @@ beforeEach(() => {
   vi.mocked(uploadAttachments).mockReset();
 });
 
-it('prompts again with the text alone, and the message is pending once more', async () => {
+it('uploads the file again and prompts with it, and the message is pending once more', async () => {
   const { ctrl, acpClient, clientId, pending } = await afterFailedUpload();
   const heard = vi.fn();
   const stop = onUserSent(CHAT_ID, heard);
@@ -55,9 +56,16 @@ it('prompts again with the text alone, and the message is pending once more', as
   await ctrl.retryMessage(clientId);
 
   expect(acpClient.promptCalls.map(({ request }) => request)).toEqual([
-    { sessionId: CHAT_ID, prompt: [{ type: 'text', text: 'retry me' }], idempotencyKey: expect.any(String) },
+    {
+      sessionId: CHAT_ID,
+      prompt: [{ type: 'text', text: 'retry me' }],
+      idempotencyKey: expect.any(String),
+      _meta: { '_mainframe.dev': { attachmentIds: ['up-1'] } },
+    },
   ]);
-  expect(uploadAttachments).not.toHaveBeenCalled();
+  expect(uploadAttachments).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, [
+    expect.objectContaining({ name: 'f.png' }),
+  ]);
   expect(unarchiveNativeSession).not.toHaveBeenCalled();
   expect(pending()).toMatchObject({ status: 'pending' });
   expect(pending()).not.toHaveProperty('error');
@@ -118,6 +126,7 @@ it('a retry that cannot be written is at the send stage, and the next one is the
     sessionId: CHAT_ID,
     prompt: [{ type: 'text', text: '/review' }],
     idempotencyKey: unsent!.idempotencyKey,
+    _meta: { '_mainframe.dev': { attachmentIds: ['up-1'] } },
   });
 });
 
@@ -131,7 +140,7 @@ it('sends a steered image again under its first upload and key, and shows it onc
     ...makeMsg('Check the rain plan', [makeCompleteAttachment('rain.png')]),
     runConfig: withSteer(undefined),
   };
-  await ctrl.sendMessage(steer, true);
+  await ctrl.sendMessage(steer);
   // Refused without ruling out that the agent got it: Retry, not a queued send.
   const unconfirmed = 'Could not confirm that the agent received this message (timed out)';
   acpClient.promptCalls[1]!.refuse({

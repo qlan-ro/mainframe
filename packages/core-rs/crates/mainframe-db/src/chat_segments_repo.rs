@@ -53,6 +53,20 @@ impl SegmentsRepository {
         })
     }
 
+    /// Every adapter the chat runs on or has run on; empty when it is unknown
+    /// or deleted.
+    pub fn adapters_used(&self, chat_id: &str) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT adapter_id FROM chats WHERE id = ?1 AND deleted_at IS NULL
+             UNION
+             SELECT n.adapter_id FROM chat_native_sessions n
+             JOIN chats c ON c.id = n.chat_id
+             WHERE n.chat_id = ?1 AND c.deleted_at IS NULL",
+        )?;
+        let rows = stmt.query_map([chat_id], |row| row.get(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// `GET /api/chats/{id}/segments`.
     pub fn list_wire(&self, chat_id: &str) -> Result<Vec<ChatSegment>, DbError> {
         let layout = self.layout(chat_id)?;

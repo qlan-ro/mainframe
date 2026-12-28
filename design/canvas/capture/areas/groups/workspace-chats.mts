@@ -2,7 +2,14 @@ import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/ta
 import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
 import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
 import { talkedSession } from './workspace-seed.mts';
-import type { CaptureArea } from '../../types.mts';
+import type { CaptureArea, CaptureContext } from '../../types.mts';
+
+async function hoverAction(page: CaptureContext['page'], prefix: string) {
+  const button = page.locator(`[data-testid^="${prefix}"]:not([data-testid^="${prefix}full-"])`);
+  await page.locator('[data-transcript-row-line]').filter({ has: button }).hover();
+  await button.waitFor();
+  return button;
+}
 
 export const groups: CaptureArea['groups'] = [
   {
@@ -95,10 +102,17 @@ export const groups: CaptureArea['groups'] = [
     },
     states: [
       {
+        id: 'subagent-hover',
+        caption: 'Point at the agent’s row to open its work beside the chat.',
+        setup: async ({ page }) => {
+          await openWork(page, 0);
+          await hoverAction(page, 'chat-task-open-');
+        },
+      },
+      {
         id: 'subagent-done',
         caption: '**A sub-agent.** From “Open in workspace” on its row, or from the Activity section. Read-only.',
         setup: async ({ page }) => {
-          await openWork(page, 0);
           await page.locator('[data-testid^="chat-task-open-"]').click();
           await page.locator('[data-testid^="workspace-agent-result-"]').waitFor({ timeout: 15_000 });
           await parkPointer(page);
@@ -128,7 +142,7 @@ export const groups: CaptureArea['groups'] = [
           '**A delegated task, running.** Its robot is filled, its kind line names the provider (T1c), and Stop is immediate (K4).',
         setup: async ({ page }) => {
           await openWork(page, 0);
-          await page.locator('[data-testid^="chat-tool-delegate-task-open-"]').click();
+          await (await hoverAction(page, 'chat-tool-delegate-task-open-')).click();
           await page.locator('[data-testid^="workspace-chat-stop-"]').waitFor({ timeout: 15_000 });
           await parkPointer(page);
         },
@@ -176,7 +190,7 @@ export const groups: CaptureArea['groups'] = [
           const card = page.getByTestId('chat-tool-delegate-task-card');
           await openRow(card);
           await card.getByTestId('chat-agent-result').filter({ hasText: 'No data races found' }).waitFor();
-          await card.locator('[data-testid^="chat-tool-delegate-task-open-"]').click();
+          await (await hoverAction(page, 'chat-tool-delegate-task-open-')).click();
           const child = page.locator('[data-testid^="workspace-conversation-chat-"]');
           await child.getByText('No data races found: every shared write is behind the session mutex.').waitFor();
           await parkPointer(page);

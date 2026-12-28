@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { purgeChat } from '@/features/chat/outbox/outbox';
 import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import type { DraftRowModel } from '../new-thread/draft-row';
 import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
-import { useDraftConfigStore } from '../runtime/draft-config';
+import { useDraftConfigStore, endTemporary } from '../runtime/draft-config';
 import { emptyDraftComposer } from '../new-thread/draft-has-content';
 import { resetNewThreadDraft } from '../new-thread/reset-new-thread-draft';
 import { markDraftDiscarded } from '../new-thread/discarded-drafts';
@@ -42,10 +42,11 @@ export function useDraftRow(allItems: SessionItem[]): DraftRowState {
   const onDiscard = useCallback(() => {
     if (draftId == null) return;
     resetNewThreadDraft(draftId);
+    endTemporary(draftId);
     // A New, or leaving the draft, keeps what was typed, its file and what did not go out.
     emptyDraftComposer(aui.threads, draftId);
     useFileReferences.getState().clear(draftId);
-    dropUnsentOf(draftId);
+    purgeChat(draftId);
     markDraftDiscarded(draftId);
     const { returnThreadId, clear } = useDraftReturnTarget.getState();
     const target = returnThreadId ?? allItems[0]?.id ?? null;

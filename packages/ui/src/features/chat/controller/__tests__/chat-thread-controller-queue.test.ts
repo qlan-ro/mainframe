@@ -4,6 +4,7 @@
  * (`user-sent.ts`) for what the user sends, never for a prompt the daemon releases by itself. A steer
  * the daemon refuses joins the queue instead.
  */
+import { hold, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PROMPT_REFUSED, type QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
@@ -18,7 +19,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), warning: vi.fn() } }))
 
 import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage, resumeQueuedMessages, sendHeldQueueNow } from '../../../../lib/api/chats';
-import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { withSteer } from '../steer';
 import { TranscriptProjector } from '../transcript-projector';
 import { onUserSent } from '../user-sent';
@@ -38,7 +38,7 @@ let stopHearing: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   stopHearing = onUserSent(CHAT_ID, heard);
 });
 afterEach(() => stopHearing());
@@ -67,7 +67,7 @@ it.each([
 
 it('Send now on a held row re-pins once, as the row goes out, and not for a row already claimed', async () => {
   const { ctrl, acpClient } = makeController();
-  useHeldQueue.getState().hold(CHAT_ID, queued);
+  hold(CHAT_ID, queued);
   await ctrl.sendHeld('missing-row');
   expect(heard).not.toHaveBeenCalled();
 

@@ -5,9 +5,15 @@
 import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
 import type { ValidationIssue } from '../domain/validate';
 
+export interface StepFailure {
+  reason: string;
+  at: number;
+}
+
 /** A new object per click, so the same link works twice. */
 export interface IssueFocusRequest {
   key: string;
+  failure?: StepFailure;
 }
 
 export const IssueFocusContext = createContext<IssueFocusRequest | null>(null);
@@ -36,15 +42,26 @@ function isEmpty(control: HTMLElement): boolean {
 function focusFirstGap(card: HTMLElement): void {
   const own = (selector: string) =>
     [...card.querySelectorAll<HTMLElement>(selector)].filter((el) => el.closest('[data-issue-card]') === card);
-  const target = own('[data-gap], [aria-required="true"]').find(isEmpty) ?? own('input, textarea')[0] ?? card;
+  const target =
+    own('[data-gap], [aria-required="true"]').find(isEmpty) ??
+    own('textarea, input:not([type="hidden"]), [contenteditable="true"], [role="combobox"]')[0] ??
+    card;
   target.focus();
   target.scrollIntoView?.({ block: 'center' });
 }
 
-export function useIssueFocus(key: string, open = true, reveal?: () => void): RefObject<HTMLDivElement | null> {
+export function useIssueFocus(
+  key: string,
+  open = true,
+  reveal?: () => void,
+  added = false,
+): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (added && ref.current) focusFirstGap(ref.current);
+  }, [added]);
   const request = useContext(IssueFocusContext);
-  const handled = useRef(request);
+  const handled = useRef<IssueFocusRequest | null>(null);
   useEffect(() => {
     if (request?.key !== key || handled.current === request) return;
     if (!open) {
@@ -53,6 +70,6 @@ export function useIssueFocus(key: string, open = true, reveal?: () => void): Re
     }
     handled.current = request;
     if (ref.current) focusFirstGap(ref.current);
-  }, [request, open]);
+  }, [request, open, key, reveal]);
   return ref;
 }

@@ -29,19 +29,19 @@ function mountPreview() {
   return { handle, tabId: vi.mocked(native.previewCreate).mock.calls[0]![0] };
 }
 
-it('creates its tab at the container’s rect, then navigates, steps history and starts a region pick there', async () => {
+it('creates its tab at the container’s rect, then navigates, steps history and starts a pick there', async () => {
   const { handle, tabId } = mountPreview();
   expect(native.previewCreate).toHaveBeenCalledExactlyOnceWith(tabId, URL, { x: 10, y: 20, w: 300, h: 400 });
 
   await handle.navigate('http://localhost:4000');
   await handle.goHistory!(-1);
   await handle.goHistory!(1);
-  await handle.startRegionSelect();
+  await handle.startInspect();
   expect(native.previewNavigate).toHaveBeenCalledExactlyOnceWith(tabId, 'http://localhost:4000');
   expect(vi.mocked(native.previewEval).mock.calls).toEqual([
     [tabId, 'window.history.back()'],
     [tabId, 'window.history.forward()'],
-    [tabId, expect.stringContaining(`__mfRegionSelectInstall('${tabId}')`)],
+    [tabId, expect.stringContaining(`__mfInspectInstall('${tabId}')`)],
   ]);
 });
 

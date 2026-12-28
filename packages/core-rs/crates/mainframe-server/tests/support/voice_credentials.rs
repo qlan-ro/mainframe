@@ -51,7 +51,9 @@ impl VoiceCredentials {
     pub fn approval(&self, id: &str, value: Option<&str>) -> Value {
         let request = self.service.request(id).unwrap();
         let secret = value.map(|value| SecretValue::new(value.into()));
-        let signature = self.app.sign(&approval_bytes(&request, secret.as_ref()));
+        let signature = self
+            .app
+            .sign(&approval_bytes(&request, secret.as_ref(), false));
         let key_id = hex::encode(Sha256::digest(self.app.public_key()));
         let mut body = json!({ "keyId": key_id, "signature": STANDARD.encode(signature) });
         if let Some(value) = value {

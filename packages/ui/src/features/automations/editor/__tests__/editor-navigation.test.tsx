@@ -1,0 +1,153 @@
+/** The editor shell, driven through the nav and data stores and judged by what it sends to the gateway. */
+import { useEffect, useState } from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { resetDaemonScopedStores } from '@/features/daemon/reset-daemon-scoped-stores';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { getActiveDaemon, setActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { buildLocalTarget } from '@/lib/daemon/local-target';
+
+import type { AutomationStep, AutomationSummary } from '../../contract';
+
+import { useAutomationsNav } from '../../data/use-automations-nav';
+import { useAutomationsStore } from '../../data/use-automations-store';
+import { AutomationEditor } from '../AutomationEditor';
+import { click } from './recipe-harness';
+
+vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
+const active = vi.hoisted(() => ({ projectId: undefined as string | undefined }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active }));
+vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
+
+import { CATALOG, open } from './editor-harness';
+const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
+beforeEach(() => {
+  vi.mocked(requestConfirm).mockReset();
+  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, editorDirty: false });
+  useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
+});
+
+const nav = () => useAutomationsNav.getState();
+const type = (text: string) => userEvent.type(screen.getByTestId('automations-editor-name'), text);
+
+it('Cancel closes an unchanged editor at once, back to the run it was opened from', async () => {
+  open([NOTIFY]);
+  useAutomationsNav.setState({ detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
+  // Typing and undoing it leaves nothing to lose.
+  await type('!{Backspace}');
+  await click('automations-editor-cancel');
+  expect(requestConfirm).not.toHaveBeenCalled();
+  expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
+});
+
+it.each([
+  ['a renamed automation', () => type('!')],
+  ['another project', () => click('automations-editor-project-alpha')],
+])('Cancel asks before it drops %s, and keeps the draft when told to', async (_name, change) => {
+  open([NOTIFY]);
+  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await change();
+  await click('automations-editor-cancel');
+  expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Discard changes?' }));
+  expect(nav().editorTarget).not.toBeNull();
+
+  await click('automations-editor-cancel');
+  await waitFor(() => expect(nav().editorTarget).toBeNull());
+});
+
+it('opening another automation or a new draft asks too, and a new draft starts empty', async () => {
+  open();
+  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await type('Half done');
+  act(() => nav().openDetails('auto-1'));
+  await waitFor(() => expect(requestConfirm).toHaveBeenCalledOnce());
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Half done');
+
+  act(() => nav().openEditor({ mode: 'new' }));
+  await waitFor(() => expect(screen.getByTestId('automations-editor-name')).toHaveValue(''));
+  expect(nav().editorDirty).toBe(false);
+});
+
+it('changes survive a visit to another view, and still count as unsaved', async () => {
+  open([NOTIFY]);
+  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
+  await type('!');
+  cleanup();
+  render(<AutomationEditor />);
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
+
+  cleanup();
+  act(() => nav().openDetails('auto-1'));
+  await waitFor(() => expect(nav().editorTarget).toBeNull());
+  expect(requestConfirm).toHaveBeenCalledOnce();
+  expect(nav().parkedEditor).toBeNull();
+});
+
+/** Remounts the editor for each worker, as the window does. */
+function Window() {
+  const [workerId, setWorkerId] = useState(() => getActiveDaemon().id);
+  useEffect(() => subscribeActiveDaemon((target) => setWorkerId(target.id)), []);
+  return <AutomationEditor key={workerId} />;
+}
+
+function openInWindow() {
+  open([NOTIFY]);
+  cleanup();
+  render(<Window />);
+}
+
+const switchTo = (id: string) =>
+  act(() => {
+    setActiveDaemon({ ...buildLocalTarget(1), id });
+    resetDaemonScopedStores();
+  });
+
+it('unsaved changes wait for their worker and never show on another one', async () => {
+  openInWindow();
+  await type('!');
+  switchTo('studio');
+  expect(screen.queryByTestId('automations-editor')).toBeNull();
+  expect(nav()).toMatchObject({ editorTarget: null, editorDirty: false });
+
+  switchTo('local');
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
+  expect(nav().editorDirty).toBe(true);
+  expect(requestConfirm).not.toHaveBeenCalled();
+});
+
+it('a save that ends after a switch closes only its own draft', async () => {
+  openInWindow();
+  const { gateway, libraries } = useAutomationsStore.getState();
+  let stored = (_automation: AutomationSummary) => {};
+  const updateAutomation = () => new Promise<AutomationSummary>((resolve) => (stored = resolve));
+  useAutomationsStore.setState({ gateway: { ...gateway, updateAutomation } });
+  await type('!');
+  await click('automations-editor-save');
+  switchTo('studio');
+  act(() => nav().openEditor({ mode: 'new' }));
+  await type('Weekly digest');
+  await act(async () => stored(libraries.all!.definitions[0]!));
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Weekly digest');
+
+  switchTo('local');
+  expect(nav().editorTarget).toBeNull();
+});
+
+it('what was typed during a save waits for its worker when the save ends after a switch', async () => {
+  openInWindow();
+  const { gateway, libraries } = useAutomationsStore.getState();
+  let stored = (_automation: AutomationSummary) => {};
+  const updateAutomation = () => new Promise<AutomationSummary>((resolve) => (stored = resolve));
+  useAutomationsStore.setState({ gateway: { ...gateway, updateAutomation } });
+  await type('!');
+  await click('automations-editor-save');
+  await type('?');
+  switchTo('studio');
+  await act(async () => stored(libraries.all!.definitions[0]!));
+
+  switchTo('local');
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!?');
+});

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::capture::list;
 use super::exec::{MoveGit, is_exit_one, split_nul};
 use super::export::{Captured, capture, prepare};
+use super::left_out::LeaveOut;
 use super::repo::RepoLayout;
 use super::review::capped;
 use super::{ContinuationResult, DestinationAdvert, Listing, PreparedContinuation, secrets};
@@ -23,6 +24,9 @@ pub struct AgreedContent {
     ignored: BTreeSet<String>,
     /// Paths that travel, or that Git tracks, although a rule names them.
     overruled: BTreeSet<String>,
+    /// New files they chose to keep back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    left_out: Vec<String>,
     rules: IgnoreRules,
 }
 
@@ -63,15 +67,22 @@ pub struct PreparedOffer {
 }
 
 /// [`prepare_continuation`](super::prepare_continuation) for an offer.
-/// Without `agreed` nothing counts as unseen.
+/// Without `agreed` nothing counts as unseen. Without `leave_out` the files they
+/// agreed to keep back stay out again.
 pub async fn prepare_offer(
     source_root: &Path,
     advert: &DestinationAdvert,
+    leave_out: Option<&[String]>,
     agreed: Option<&AgreedContent>,
 ) -> ContinuationResult<PreparedOffer> {
-    let captured = capture(source_root, advert).await?;
+    let before = agreed.map(AgreedContent::left_out).unwrap_or_default();
+    let leave_out = leave_out.map_or(LeaveOut::Agreed(before), LeaveOut::Chosen);
+    let captured = capture(source_root, advert, leave_out).await?;
     let prepared = prepare(&captured, &advert.object_format).await?;
     let manifest = &prepared.payload.manifest;
+    if let LeaveOut::Chosen(paths) = leave_out {
+        captured.refuse_committed(manifest, paths).await?;
+    }
     let (base, tip) = (&manifest.base, &manifest.worktree_commit);
     let travels = secrets::travelling(&captured.staged, base, tip).await?;
     let secrets = secrets::find(&captured.staged, base, tip).await?;
@@ -110,6 +121,7 @@ async fn agreeing(
         secrets: secrets.iter().cloned().collect(),
         ignored: ignored.into_iter().collect(),
         overruled,
+        left_out: captured.left_out.skipped.clone(),
         rules,
     })
 }
@@ -129,10 +141,15 @@ async fn unseen(
 }
 
 impl AgreedContent {
+    pub fn left_out(&self) -> &[String] {
+        &self.left_out
+    }
+
     /// Whether `path` or a directory it is in stayed behind.
     fn kept(&self, path: &str) -> bool {
         let mut parents = path.match_indices('/').map(|(at, _)| &path[..=at]);
-        self.ignored.contains(path) || parents.any(|parent| self.ignored.contains(parent))
+        let chosen = self.left_out.iter().any(|left| left == path);
+        chosen || self.ignored.contains(path) || parents.any(|parent| self.ignored.contains(parent))
     }
 }
 

@@ -9,10 +9,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
-import { ModeChoice } from './ModeChoice';
+
 import { voiceApi } from './voice-client';
 import { VoiceKeyStep } from './VoiceKeyStep';
-import { preferredMode, useVoicePrefs } from './voice-prefs';
+import { useVoicePrefs } from './voice-prefs';
 import {
   startVoice,
   useVoiceIsHere,
@@ -27,7 +27,7 @@ const THIS_MAC = { id: LOCAL_WORKER, label: 'This Mac' };
 /** Before the first voice session, and whenever a key is missing. Nothing is recorded until it is confirmed. */
 export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; reason: 'first-use' | 'key' }) {
   const first = reason === 'first-use';
-  const [mode, setMode] = useState(() => preferredMode(subject.shared));
+  const mode = subject.dictate || subject.shared ? 'exact' : 'live';
   const [needsKey, setNeedsKey] = useState(true);
   const here = useVoiceIsHere(subject.key);
   // The recording the rejected key left untranscribed. Starting anew would drop it.
@@ -51,6 +51,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
+        showCloseButton={false}
         data-testid="voice-setup"
         className="sm:max-w-md"
         // The panel takes the focus when voice starts.
@@ -65,7 +66,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
                 : 'Voice runs on your own OpenAI account.'}
             </DialogDescription>
           </DialogHeader>
-          {first && <ModeChoice mode={mode} change={setMode} testId="voice-setup" />}
+
           {needsKey && <VoiceKeyStep worker={THIS_MAC} onSaved={() => setNeedsKey(false)} />}
           {first && (
             <p data-testid="voice-setup-consent" className="text-meta leading-relaxed text-muted-foreground">
@@ -77,8 +78,12 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
             <Button type="button" variant="outline" data-testid="voice-setup-cancel" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" data-testid="voice-setup-start" disabled={needsKey}>
-              {keepsRecording ? 'Send the recording' : 'Start talking'}
+            <Button
+              type="submit"
+              data-testid="voice-setup-start"
+              disabledReason={needsKey ? 'Enter your OpenAI key first' : undefined}
+            >
+              {keepsRecording ? 'Transcribe the recording' : subject.dictate ? 'Start dictation' : 'Start talking'}
             </Button>
           </DialogFooter>
         </form>

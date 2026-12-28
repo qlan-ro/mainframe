@@ -36,16 +36,6 @@ export const QuestionIcon = createLucideIcon('question', [
   ['path', { d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01', key: 'mark' }],
 ]);
 
-/** A four-point star: the agent decides. */
-export const SparkIcon = createLucideIcon('spark', [
-  ['path', { d: 'm12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z', key: 'star' }],
-]);
-
-/** A funnel: filter. */
-export const FilterIcon = createLucideIcon('filter', [
-  ['path', { d: 'M22 3H2l8 9.46V19l4 2v-8.54z', key: 'funnel' }],
-]);
-
 /** A keyboard. */
 export const KeyboardIcon = createLucideIcon('keyboard', [
   ['rect', { x: '2', y: '5', width: '20', height: '14', rx: '2', key: 'case' }],
@@ -86,9 +76,6 @@ export const PaperclipIcon = createLucideIcon('paperclip', [
     },
   ],
 ]);
-
-/** An arrow to the right: move elsewhere. */
-export const MoveIcon = createLucideIcon('move-to', [['path', { d: 'M5 12h14M13 6l6 6-6 6', key: 'arrow' }]]);
 
 /** Start a launch configuration. */
 export const PlayIcon = createLucideIcon('play', [['path', { d: 'M6 3l14 9-14 9z', key: 'play' }]]);

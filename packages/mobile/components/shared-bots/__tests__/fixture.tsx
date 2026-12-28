@@ -1,5 +1,7 @@
+import { useSharedDirectoryPolling } from '../../../hooks/useSharedBots';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
+import ProjectScreen from '../../../app/(tabs)/projects/[project]';
 import ProjectsScreen from '../../../app/(tabs)/projects';
 import CloudScreen from '../../../app/cloud';
 import SharedBotScreen from '../../../app/shared-bot';
@@ -11,7 +13,13 @@ import { fakeCloud } from '../fake-cloud';
 const route = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 const stored = vi.hoisted(() => ({ writes: [] as unknown[][] }));
 vi.mock('expo-router', async () => ({
-  router: { push: ({ params }: typeof route) => (route.params = params ?? {}), back() {} },
+  router: {
+    push: ({ params }: typeof route) => (route.params = { ...route.params, ...params }),
+    back() {
+      route.params = {};
+    },
+  },
+  usePathname: () => '/conversation',
   useIsFocused: () => true,
   useFocusEffect: (await import('react')).useEffect,
   useLocalSearchParams: () => route.params,
@@ -56,28 +64,35 @@ vi.mock('../../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProvi
 
 const personal = (url: string) => {
   const projects = new URL(url).pathname === '/api/projects';
+  const linked = world.linked;
   const data = projects
-    ? [{ id: 'p', name: 'Private garden' }]
-    : new URL(url).pathname === '/api/chats'
-      ? []
-      : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
+    ? [{ id: 'p', name: linked ? 'Garden' : 'Private garden' }]
+    : linked && url.endsWith('/cloud-link')
+      ? { cloudProjectId: 'garden' }
+      : new URL(url).pathname === '/api/chats'
+        ? []
+        : { bots: [{ id: 'iris', name: 'Iris', chatId: 'ideas' }] };
   const body = JSON.stringify({ success: true, data });
   return { ok: true, status: 200, url, json: async () => JSON.parse(body), text: async () => body };
 };
 
 /** Set anew before each test. */
-export const world = {} as { cloud: ReturnType<typeof fakeCloud> };
-export const Stack = () => (
-  <>
-    <ProjectsScreen />
-    <CloudScreen />
-    <SharedBotScreen />
-  </>
-);
+export const world = {} as { cloud: ReturnType<typeof fakeCloud>; linked?: boolean };
+export const Stack = () => {
+  useSharedDirectoryPolling();
+  return (
+    <>
+      {route.params.project ? <ProjectScreen /> : <ProjectsScreen />}
+      <CloudScreen />
+      <SharedBotScreen />
+    </>
+  );
+};
 
 beforeEach(() => {
   vi.stubEnv('EXPO_PUBLIC_MAINFRAME_CLOUD_URL', CLOUD);
   vi.stubEnv('EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN', 'bots.example');
+  world.linked = false;
   world.cloud = fakeCloud();
   route.params = {};
   stored.writes = [];
@@ -97,11 +112,15 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-export async function signIn() {
+export async function signIn(open = true) {
   const view = render(<Stack />);
   fireEvent.click(await screen.findByText('Sign in to Mainframe Cloud'));
   expect(await screen.findByText('WXYZ-1234')).toBeVisible();
   await screen.findByText('Signed in as', undefined, { timeout: 3000 });
+  if (open) {
+    fireEvent.click(await screen.findByText('Garden'));
+    view.rerender(<Stack />);
+  }
   return view;
 }
 

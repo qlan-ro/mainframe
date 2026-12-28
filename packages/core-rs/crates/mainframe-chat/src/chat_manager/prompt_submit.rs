@@ -87,7 +87,12 @@ impl ChatManager {
         let mut messages = self.shared.messages.lock_recover();
         Ok(match messages.prompt_phase(chat_id, message_id) {
             None => None,
-            Some(PromptPhase::Inserted) => Some(PromptAdmission::Inserted(message_id.to_owned())),
+            Some(PromptPhase::Inserted) => {
+                drop(messages);
+                // The daemon may have stopped between inserting it and starting the task.
+                self.shared.message_inserted(chat_id);
+                Some(PromptAdmission::Inserted(message_id.to_owned()))
+            }
             Some(_) => {
                 let watch = messages.watch_prompt(chat_id, message_id);
                 Some(PromptAdmission::Held(message_id.to_owned(), watch))

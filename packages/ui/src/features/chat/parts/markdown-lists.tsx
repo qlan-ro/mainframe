@@ -4,38 +4,63 @@
  *
  * Registered into markdownComponents' `ul`/`ol`/`li`/`input` slots.
  */
-import type { ComponentProps } from 'react';
+import { useContext, type ComponentProps } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { OrderedList, QUOTE_LIST_ITEM, ReplyList, useQuoteList } from './QuoteListItem';
 
 export function MarkdownUl({ className, ...props }: ComponentProps<'ul'>) {
   return (
-    <ul
-      className={cn(
-        'aui-md-ul my-2 list-disc pl-5.5 [&.contains-task-list]:list-none [&.contains-task-list]:pl-0',
-        className,
-      )}
-      {...props}
-    />
+    <OrderedList value={false}>
+      <ul
+        className={cn(
+          'aui-md-ul my-2 list-disc pl-5.5 [&.contains-task-list]:list-none [&.contains-task-list]:pl-0',
+          className,
+        )}
+        {...props}
+      />
+    </OrderedList>
   );
 }
 
 export function MarkdownOl({ className, ...props }: ComponentProps<'ol'>) {
-  return <ol className={cn('aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />;
+  const List = useContext(ReplyList) ? QuotableOl : 'ol';
+  return (
+    <OrderedList value>
+      <List className={cn('group/points aui-md-ol my-2 list-decimal pl-5.5', className)} {...props} />
+    </OrderedList>
+  );
 }
 
-export function MarkdownLi({ className, ...props }: ComponentProps<'li'>) {
+function QuotableOl(props: ComponentProps<'ol'>) {
+  const { handlers, hints } = useQuoteList();
+  return (
+    <>
+      <ol {...props} {...handlers} />
+      {hints}
+    </>
+  );
+}
+
+export function MarkdownLi({ className, children, ...props }: ComponentProps<'li'>) {
+  const ordered = useContext(OrderedList);
+  const quotable = useContext(ReplyList) && ordered;
   return (
     <li
       className={cn(
         'aui-md-li mt-1',
+        quotable &&
+          'group/point relative isolate pr-7 before:absolute before:-inset-y-0.5 before:right-0 before:-left-5.5 before:-z-10 before:rounded-md hover:before:bg-muted',
         // A done task is struck through. The box is in the item, or in its first paragraph in a loose list.
         className?.includes('task-list-item') &&
           'aui-md-li-task has-[>[data-checked=true],>p>[data-checked=true]]:text-muted-foreground has-[>[data-checked=true],>p>[data-checked=true]]:line-through',
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {quotable && QUOTE_LIST_ITEM}
+    </li>
   );
 }
 

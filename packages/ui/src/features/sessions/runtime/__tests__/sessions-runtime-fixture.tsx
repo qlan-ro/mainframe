@@ -2,6 +2,8 @@
  * The real sessions runtime, coordinator, controller and submit path over a fake network.
  * Import it before any module it replaces.
  */
+import { useOutbox } from '@/features/chat/outbox/outbox';
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -10,7 +12,7 @@ import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assista
 import { PROMPT_REFUSED, type Chat, type PromptRequest } from '@qlan-ro/mainframe-types';
 
 vi.mock('@/lib/api/chats');
-vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
+vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn(), getAttachment: vi.fn() }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => []) }));
 const toast = vi.hoisted(() => ({
   error: vi.fn(),
@@ -18,34 +20,42 @@ const toast = vi.hoisted(() => ({
   success: vi.fn(),
   warning: vi.fn(),
   dismissIfActive: vi.fn(),
+  dismiss: vi.fn(),
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
+const connection = vi.hoisted(() => new Set<() => void>());
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
     connected: true,
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
     onEvent: () => () => {},
-    subscribeConnection: () => () => {},
+    subscribeConnection: (listener: () => void) => {
+      connection.add(listener);
+      return () => connection.delete(listener);
+    },
   },
 }));
 const prompt = vi.hoisted(() => vi.fn());
+/** A fuller daemon than the one below, for a suite that drives its queue and its turns. */
+const facade = vi.hoisted(() => ({ current: undefined as object | undefined }));
 vi.mock('@/lib/daemon/acp-clients', () => ({
-  getAcpFacadeClient: () => ({
-    ensureConnected: async () => undefined,
-    onSessionUpdate: () => () => {},
-    onPermissionRequest: () => () => {},
-    onElicitationRequest: () => () => {},
-    onRequestCancelled: () => () => {},
-    onGap: () => () => {},
-    prompts: {
-      extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true },
-      start: prompt,
+  getAcpFacadeClient: () =>
+    facade.current ?? {
+      ensureConnected: async () => undefined,
+      onSessionUpdate: () => () => {},
+      onPermissionRequest: () => () => {},
+      onElicitationRequest: () => () => {},
+      onRequestCancelled: () => () => {},
+      onGap: () => () => {},
+      prompts: {
+        extensions: { delivery: ['hold', 'steer', 'steer_only'], attachmentIds: true },
+        start: prompt,
+      },
+      cancel: vi.fn(),
+      resume: async () => ({}),
+      respondPermission: vi.fn(),
     },
-    cancel: vi.fn(),
-    resume: async () => ({}),
-    respondPermission: vi.fn(),
-  }),
   resetAcpFacadeClients: vi.fn(),
 }));
 vi.mock('@/lib/daemon/acp-sessions', () => ({
@@ -64,15 +74,10 @@ import { applySetupConfig } from '@/lib/daemon/acp-session-config';
 import { uploadAttachments } from '@/lib/api/attachments';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSubmitComposition, type SubmitComposition } from '@/features/chat/composer/segments/use-submit-composition';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
-import { UnsentNotices } from '@/features/chat/composer/unsent/UnsentNotices';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
-import { sendRemedyOf } from '@/features/chat/controller/describe-send-error';
-import { SendFailureNotice } from '@/features/chat/messages/SendFailureNotice';
-import { useChatExtras } from '@/features/chat/runtime/chat-extras';
+import { QueuedRows } from '@/features/chat/composer/queue/QueuedRows';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { ChatTabBody } from '@/features/workspace-chat/ChatTabBody';
 import { SideChatTabBody } from '@/features/workspace-chat/SideChatTabBody';
@@ -83,7 +88,12 @@ import { DaemonPortProvider } from '../daemon-port-context';
 import { setDraftConfig, type DraftCfg } from '../draft-config';
 import { useSessionsThreadList } from '../use-sessions-thread-list';
 
-export { prompt, toast };
+export { facade, prompt, toast };
+/** The daemon is back: everything that waits for its connection asks again. */
+export const reconnect = async () => {
+  await act(async () => connection.forEach((listener) => listener()));
+  await flush();
+};
 export const PORT = 1;
 export const LOCAL = getActiveDaemon();
 export const SETUP: DraftCfg = {
@@ -112,28 +122,12 @@ interface Live {
 }
 const live = {} as { current: Live };
 
-/** The failed messages' own notices, as the transcript draws them. */
-function Bubbles() {
-  const pending = Object.values(useChatExtras()?.state.pendingUserMessages ?? {});
-  return pending
-    .filter(({ status }) => status === 'failed')
-    .map(({ clientId, error, attachmentsRestored }) => (
-      <SendFailureNotice
-        key={clientId}
-        error=""
-        clientId={clientId}
-        remedy={sendRemedyOf(error)}
-        attachmentsRestored={attachmentsRestored}
-      />
-    ));
-}
-
 function Body({ tabId, liveRef }: { tabId?: string; liveRef: typeof live }) {
   liveRef.current = { client: useAui(), submit: useSubmitComposition(), row: useDraftRow([]) };
   return (
     <>
       <section aria-label="main">
-        <UnsentNotices />
+        <QueuedRows />
       </section>
       {tabId !== undefined && (
         <>
@@ -148,7 +142,6 @@ function Body({ tabId, liveRef }: { tabId?: string; liveRef: typeof live }) {
           </section>
         </>
       )}
-      <Bubbles />
     </>
   );
 }
@@ -190,14 +183,14 @@ export const draftRow = () => live.current.row;
 export const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
 export const text = () => aui().composer.getState().text;
 export const type = (value: string) => act(async () => aui().composer.setText(value));
-export const send = async () => {
-  await act(async () => live.current.submit());
+export const send = async (mode?: Parameters<SubmitComposition>[0]) => {
+  await act(async () => live.current.submit(mode));
   await flush();
 };
 export const region = (name: string) => within(screen.getByRole('region', { name }));
 export const notices = (surface = 'main') => region(surface).queryAllByTestId('composer-unsent');
-export const unsent = () => useUnsentMessages.getState().entries;
-export const press = async (name: 'restore' | 'discard' | 'copy', index = 0) => {
+export const unsent = () => useOutbox.getState().records.filter(({ state }) => state !== 'placed');
+export const press = async (name: 'restore' | 'discard', index = 0) => {
   await act(async () => fireEvent.click(within(notices()[index]!).getByTestId(`composer-unsent-${name}`)));
   await flush();
 };
@@ -266,9 +259,9 @@ let created = 0;
 let inserted = 0;
 beforeEach(() => {
   vi.clearAllMocks();
+  facade.current = undefined;
   setActiveDaemon(LOCAL);
-  useUnsentMessages.setState({ entries: [] });
-  useHeldQueue.setState({ byChat: {} });
+  resetOutbox();
   useDraftContent.setState({ byThread: {} });
   useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });

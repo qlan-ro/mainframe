@@ -12,7 +12,17 @@ export const groups: CaptureArea['groups'] = [
     seed: (ctx) => seedSession(ctx, SCHEDULE_TURN),
     states: [
       {
+        id: 'collapsed',
+        caption:'**Activity at a glance.** What needs you stays visible.',
+        crop:'session-panel-card-activity',pad:12,
+      },
+      {
         id: 'every-kind',
+        setup:async({page})=>{
+          const toggle=page.getByTestId('session-panel-activity-toggle');
+          if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+          await parkPointer(page);
+        },
         caption:
           '**Ongoing work.** Needs you first, then running, queued, scheduled. Finished work waits under Earlier with its failed count.',
         crop: 'session-panel-card-activity',
@@ -21,7 +31,7 @@ export const groups: CaptureArea['groups'] = [
       {
         id: 'workflow',
         caption:
-          '**A workflow unfolds.** Its phases, the running phase’s agents, and Stop where the adapter can stop a task (the mock one can’t). No other row unfolds.',
+          '**A workflow unfolds.** Its phases, the running phase’s agents, and Stop where the adapter can stop a task (the mock one can’t). Agent groups unfold too.',
         crop: 'session-panel-card-activity',
         pad: 12,
         setup: async ({ page }) => {

@@ -68,9 +68,9 @@ it('never reads as finished while it waits on the answer its gate takes: no reco
   expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
   expect(screen.getByTestId('chat-turn-progress')).toHaveAttribute('data-phase', 'needs-you');
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent('Waiting on you');
-  // The step that waits is a plain running line; the question is the gate's card, outside the steps (T1k).
   const row = screen.getByTestId('chat-row-guarded');
-  expect(row.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'running');
+  expect(row.querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
+  expect(row).toHaveTextContent('Run npm test');
   expect(row.querySelector('[data-status="warn"]')).toBeNull();
   expect(screen.queryByTestId('chat-row-guarded-receipt')).toBeNull();
   expect(screen.getByTestId('chat-thread-gate-slot')).not.toContainElement(row);

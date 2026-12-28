@@ -70,6 +70,45 @@ export function addWorkers(area: CaptureArea) {
       },
     ],
   });
+  area.groups.push({
+    board: 'Settings-Workers',
+    before: async (page) => {
+      await stubUsage(page);
+      await stub(page, '**/api/tunnel/status', { running: true, verified: true, url: 'https://studio.example.test' });
+      await stub(page, '**/api/auth/pair-status?*', { paired: false });
+      await page.route('**/api/auth/pair', (route) =>
+        route.fulfill({
+          json: { success: true, data: { pairingCode: 'ABC123' } },
+          headers: { 'access-control-allow-origin': '*' },
+        }),
+      );
+    },
+    seed: async ({ page }) => {
+      await seedWorkbench(page);
+      await openPane(page, 'remote-access');
+      await page.getByTestId('pairing-generate-code').click();
+      await page.getByTestId('pairing-code-copy').waitFor();
+      await parkPointer(page);
+    },
+    states: [
+      { id: 'pair-device', caption: 'Scan the code to pair a phone with this worker.' },
+      {
+        id: 'paired',
+        caption: 'The worker confirms the phone paired.',
+        setup: async ({ page }) => {
+          await stub(page, '**/api/auth/devices', [
+            { deviceId: 'phone', deviceName: 'Studio phone', createdAt: at(0) },
+          ]);
+          await stub(page, '**/api/auth/pair-status?*', { paired: true });
+          await page.getByText('Studio phone', { exact: true }).waitFor();
+          await page
+            .getByTestId('settings-remote-access-pairing-section')
+            .getByText('Paired.', { exact: true })
+            .waitFor();
+        },
+      },
+    ],
+  });
 }
 
 const STATUS: CredentialStatus = {
@@ -125,6 +164,7 @@ const request = (projectId: string): CredentialRequest => ({
     duration: 'chat',
     chatId: null,
     granteeName: 'ledger-api',
+    sessionName: 'Check the bank transfer',
     projectId,
     projectName: 'ledger-api',
     delegated: false,

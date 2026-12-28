@@ -1,4 +1,4 @@
-import { CircleAlertIcon, CloudOffIcon, UsersIcon } from 'lucide-react';
+import { CircleAlertIcon, CloudOffIcon } from 'lucide-react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
@@ -23,11 +23,12 @@ function Row({ localId, bot, onOpen }: { localId: string; bot: SharedBot; onOpen
           onOpen();
         }}
       >
-        <UsersIcon aria-hidden className="text-muted-foreground" />
-        <FadeLabel className="flex-1">{bot.name}</FadeLabel>
+        <FadeLabel className="flex-1" tooltip={bot.purpose || undefined}>
+          {bot.name}
+        </FadeLabel>
         {issue === 'offline' && <CloudOffIcon aria-hidden className="text-muted-foreground" />}
         {waits && <CircleAlertIcon aria-hidden data-testid={`shared-bot-waits-${bot.id}`} className="text-warning" />}
-        <span className="shrink-0 text-meta text-muted-foreground">{issue ? ISSUES[issue] : 'Shared'}</span>
+        {issue && <span className="shrink-0 text-meta text-muted-foreground">{ISSUES[issue]}</span>}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

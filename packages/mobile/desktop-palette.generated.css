@@ -29,6 +29,7 @@
       --color-mv-term-cyan: #5ac8fa;
       --color-mv-term-amber: #ff9f0a;
       --color-mv-red: #c70016;
+      --color-mv-fail: #b04466;
       --color-mv-amber: #8a4b00;
       --color-mv-green: #1d7a46;
       --color-mv-code-bg: rgba(0, 0, 0, 0.06);
@@ -62,6 +63,7 @@
       --color-mv-term-cyan: #84e8f5;
       --color-mv-term-amber: #ffb86c;
       --color-mv-red: #ff8080;
+      --color-mv-fail: #e48aa3;
       --color-mv-amber: #f0b35a;
       --color-mv-green: #4cc38a;
       --color-mv-code-bg: rgba(255, 255, 255, 0.09);

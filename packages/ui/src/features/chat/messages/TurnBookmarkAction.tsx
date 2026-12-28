@@ -1,5 +1,5 @@
 import { BookmarkIcon } from 'lucide-react';
-import { ActionBarMorePrimitive } from '@assistant-ui/react';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
 import { useMessageSelector, useThreadMessagesReader } from '../view-model/message-data';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
@@ -64,16 +64,11 @@ export function TurnBookmarkButton({ action }: { action: BookmarkAction }) {
   );
 }
 
-export function TurnBookmarkMenuItem({ action, className }: { action: BookmarkAction; className: string }) {
+export function TurnBookmarkMenuItem({ action }: { action: BookmarkAction }) {
   return (
-    <ActionBarMorePrimitive.Item
-      className={className}
-      data-testid="chat-turn-bookmark-menu"
-      disabled={action.disabled}
-      onSelect={action.toggle}
-    >
+    <DropdownMenuItem data-testid="chat-turn-bookmark-menu" disabled={action.disabled} onSelect={action.toggle}>
       <BookmarkIcon fill={action.pressed ? 'currentColor' : 'none'} />
       {action.label}
-    </ActionBarMorePrimitive.Item>
+    </DropdownMenuItem>
   );
 }

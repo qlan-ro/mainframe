@@ -23,11 +23,12 @@ interface World {
   delegated?: { taskId: string; status: string; resumedState?: string }[];
 }
 
-const { useWorld, cancel, tasks, toast, focusComposerOf, shortcut } = await vi.hoisted(async () => {
+const { useWorld, cancel, withholdSends, tasks, toast, focusComposerOf, shortcut } = await vi.hoisted(async () => {
   const { create } = await import('zustand');
   return {
     useWorld: create<World>(() => ({})),
     cancel: vi.fn(),
+    withholdSends: vi.fn(),
     tasks: { stopBackgroundTask: vi.fn(), cancelDelegatedTask: vi.fn(), listBackgroundTasks: vi.fn() },
     toast: { success: vi.fn(), error: vi.fn() },
     focusComposerOf: vi.fn(),
@@ -42,9 +43,9 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../../segments/use-submit-composition', () => ({
   useHasDraft: () => useWorld().draft ?? false,
-  useCanSubmit: () => {
+  useSendBlock: () => {
     const { ready, draft } = useWorld();
-    return ready ?? draft ?? false;
+    return (ready ?? draft) ? undefined : 'Not ready';
   },
 }));
 vi.mock('@/lib/api/background-tasks', () => tasks);
@@ -59,7 +60,12 @@ vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
     const { adapterId = 'claude', tasks: kinds = [], running, waiting, cancelling } = useWorld();
     const backgroundTasks = Object.fromEntries(kinds.map((kind) => [kind, { id: kind, kind }]));
     const runState = cancelling ? { type: 'cancelling' } : running ? { type: 'running', waiting } : { type: 'idle' };
-    return { cancel, state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState } };
+    return {
+      cancel,
+      holdParked: async () => {},
+      withholdSends,
+      state: { chatId: 'chat-1', chatConfig: { adapterId }, backgroundTasks, runState },
+    };
   };
   const { isTurnOpen } = await importOriginal<typeof import('../../../runtime/chat-extras')>();
   return {
@@ -70,7 +76,6 @@ vi.mock('../../../runtime/chat-extras', async (importOriginal) => {
 });
 
 import { childOf, connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
-import { useHeldQueue } from '../../queue/held-queue-store';
 import { SendControls } from '../SendControls';
 import { useComposerStop } from '../use-stop';
 
@@ -110,7 +115,7 @@ beforeEach(() => {
 const buttons = () =>
   screen.getAllByRole('button').map((button) => {
     const name = button.getAttribute('aria-label');
-    return (button as HTMLButtonElement).disabled ? `(${name})` : name;
+    return (button as HTMLButtonElement).disabled || button.ariaDisabled === 'true' ? `(${name})` : name;
   });
 
 describe('what it shows', () => {
@@ -119,14 +124,18 @@ describe('what it shows', () => {
     ['a draft', { draft: true }, ['Send']],
     ['a running turn', { running: true }, ['Stop the turn']],
     ['a draft not ready to send', { draft: true, ready: false }, ['(Send)']],
-    ['a running turn and a draft', { running: true, draft: true }, ['Queue message']],
+    ['a running turn and a draft', { running: true, draft: true }, ['Send when the agent finishes']],
     [
       'a running turn and a draft not ready to send, such as an upload',
       { running: true, draft: true, ready: false },
-      ['(Queue message)'],
+      ['(Send when the agent finishes)'],
     ],
     ['a turn waiting on your answer', { running: true, waiting: true }, ['Stop the turn']],
-    ['a turn waiting on your answer and a draft', { running: true, waiting: true, draft: true }, ['Queue message']],
+    [
+      'a turn waiting on your answer and a draft',
+      { running: true, waiting: true, draft: true },
+      ['Send when the agent finishes'],
+    ],
     [
       'a turn waiting on your answer and sub-agents',
       { running: true, waiting: true, delegated: TWO_AGENTS },
@@ -190,16 +199,13 @@ describe('Stop', () => {
     expect(tasks.stopBackgroundTask).not.toHaveBeenCalled();
   });
 
-  it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
-    const ref = { messageId: 'm1', chatId: 'chat-1', uuid: 'u1', content: 'held', timestamp: '2026-11-24T10:00:01Z' };
-    useHeldQueue.getState().hold('chat-1', ref);
-    useHeldQueue.getState().claimFrom('chat-1', 'm1', 'p1');
+  it('with only sub-agents running, cancels no turn, and withholds what is not written yet', async () => {
     show({ delegated: TWO_AGENTS.slice(0, 1) });
     click();
 
     expect(cancel).not.toHaveBeenCalled();
     expect(tasks.cancelDelegatedTask).toHaveBeenCalledOnce();
-    expect(useHeldQueue.getState().startSending('chat-1', 'm1', 'p1', 'key-m1')).toBe(false);
+    expect(withholdSends).toHaveBeenCalledOnce();
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stopped 1 sub-agent'));
   });
 
@@ -209,7 +215,7 @@ describe('Stop', () => {
     show({ running: true });
     click();
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', { description: 'daemon gone' }),
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t stop everything', { description: 'daemon gone' }),
     );
   });
 
@@ -219,7 +225,7 @@ describe('Stop', () => {
     show({ tasks: ['agent'] });
     click();
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', {
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t stop everything', {
         description: '“A sub-agent” can no longer be stopped here.',
       }),
     );
@@ -268,8 +274,8 @@ describe('the send arrow while a turn runs', () => {
   const arrow = () => screen.getByTestId('chat-composer-send-running');
 
   it.each<[EnterWhileRunning, string, string]>([
-    ['queue', 'Queue message', 'Alt+Enter to steer instead'],
-    ['steer', 'Steer: add to the running turn', 'Alt+Enter to queue instead'],
+    ['queue', 'Send when the agent finishes', 'Alt+Enter sends now'],
+    ['steer', 'Send now', 'Alt+Enter sends when the agent finishes'],
   ])('with %s preferred does that, looks the same, and tells screen readers both keys', (preferred, name, other) => {
     useUiPrefs.setState({ enterWhileRunning: preferred });
     show({ running: true, draft: true });
@@ -286,7 +292,7 @@ describe('the send arrow while a turn runs', () => {
     useUiPrefs.setState({ enterWhileRunning: 'steer' });
     show({ running: true, draft: true, adapterId: 'codex' });
 
-    expect(arrow()).toHaveAccessibleName('Queue message');
+    expect(arrow()).toHaveAccessibleName('Send when the agent finishes');
     expect(arrow()).not.toHaveAccessibleDescription();
     fireEvent.click(arrow());
     expect(submit).toHaveBeenCalledExactlyOnceWith('queue');

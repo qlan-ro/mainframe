@@ -10,7 +10,8 @@ pub mod notify;
 pub mod projects;
 
 pub use agent::{
-    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, WorktreeRequest,
+    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, AgentStartError,
+    WorktreeRequest,
 };
 pub use clock::{Clock, SystemClock};
 pub use events::{

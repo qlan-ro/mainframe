@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use mainframe_runtime::sync::WorkHold;
 use serde_json::{Map, Value};
 
 use crate::domain::Step;
@@ -23,6 +24,7 @@ pub(crate) struct WalkCtx<'a> {
     pub clock: Arc<dyn Clock>,
     pub events: &'a dyn EventSink,
     pub names: &'a NameIndex,
+    pub hold: &'a WorkHold,
 }
 
 pub(crate) struct StepsResult {
@@ -122,6 +124,7 @@ async fn run_leaf(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
+    ctx.hold.ended().await;
     // Restart-mid-action policy: commit a pre-effect `running` marker for verbs
     // whose side effects cannot be blindly re-run after a crash.
     let non_idempotent = matches!(step, Step::RunAction(_) | Step::AskAgent(_));
@@ -152,7 +155,7 @@ async fn run_leaf(
     };
     let outcome = dispatch(step, ctx.ports, verb_ctx).await;
 
-    settle_leaf(outcome, ctx, step, step_ref).await
+    settle_leaf(outcome, ctx, step, step_ref, frame).await
 }
 
 /// Every start of a slow leaf step, and every terminal transition, streams to the run view.
@@ -227,52 +230,43 @@ async fn settle_leaf(
     ctx: &WalkCtx<'_>,
     step: &Step,
     step_ref: &str,
+    frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
-    match outcome {
+    let (status, outputs, error, result) = match outcome {
         StepOutcome::Completed { outputs } => {
-            let record = commit(
-                ctx,
-                step,
-                step_ref,
-                StepStatus::Succeeded,
-                Some(outputs),
-                None,
-            )
-            .await?;
-            emit_run(ctx, &record);
-            Ok(StepsResult {
-                result: WalkResult::Done,
-                checkpoint: record.checkpoint,
-            })
-        }
-        StepOutcome::Wait { wake_at } => {
-            let (step_ref_owned, step_id, kind) = commit_keys(step, step_ref);
-            let record = ctx
-                .store
-                .patch_checkpoint(ctx.run_id, move |cp| {
-                    cp.park_step(&step_ref_owned, &step_id, kind, wake_at);
-                })
-                .await?;
-            Ok(StepsResult {
-                result: WalkResult::Parked,
-                checkpoint: record.checkpoint,
-            })
+            (StepStatus::Succeeded, Some(outputs), None, WalkResult::Done)
         }
         StepOutcome::Failed { error } => {
-            let record = commit(
-                ctx,
-                step,
-                step_ref,
-                StepStatus::Failed,
-                None,
-                Some(error.clone()),
-            )
-            .await?;
-            emit_run(ctx, &record);
-            Ok(StepsResult {
-                result: WalkResult::Failed { error },
-                checkpoint: record.checkpoint,
-            })
+            let failed = WalkResult::Failed {
+                error: error.clone(),
+            };
+            (StepStatus::Failed, None, Some(error), failed)
         }
-    }
+        StepOutcome::Wait { wake_at } => {
+            let (step_ref, step_id, kind) = commit_keys(step, step_ref);
+            let park = move |cp: &mut AutomationCheckpoint| {
+                cp.park_step(&step_ref, &step_id, kind, wake_at);
+            };
+            let record = ctx.store.patch_checkpoint(ctx.run_id, park).await?;
+            return Ok(StepsResult {
+                result: WalkResult::Parked,
+                checkpoint: record.checkpoint,
+            });
+        }
+        StepOutcome::Held => {
+            // Without its `running` marker, the next process starts the step instead of failing it.
+            let marker = step_ref.to_string();
+            let unmark = move |cp: &mut AutomationCheckpoint| {
+                cp.steps.remove(&marker);
+            };
+            let record = ctx.store.patch_checkpoint(ctx.run_id, unmark).await?;
+            return Box::pin(run_leaf(step, step_ref, record.checkpoint, ctx, frame)).await;
+        }
+    };
+    let record = commit(ctx, step, step_ref, status, outputs, error).await?;
+    emit_run(ctx, &record);
+    Ok(StepsResult {
+        result,
+        checkpoint: record.checkpoint,
+    })
 }

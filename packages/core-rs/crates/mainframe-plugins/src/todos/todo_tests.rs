@@ -47,6 +47,7 @@ async fn a_todo_reads_back_as_its_row_numbered_per_project() {
         row["number"] = json!(number);
         row["project_id"] = json!(h.project);
         row["order_index"] = json!(0.0);
+        row["resolution"] = Value::Null;
         row["created_at"] = json!(todo["created_at"].as_str().unwrap());
         row["updated_at"] = todo["created_at"].clone();
         assert_eq!(todo, row);

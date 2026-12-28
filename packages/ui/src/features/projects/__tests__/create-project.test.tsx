@@ -1,6 +1,6 @@
 /** Every sidebar "Create project" opens the one name-first dialog, which never outlives the worker it was opened on. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -11,22 +11,22 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useProjectsStore } from '@/store/projects';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
-import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
 
 const openHome = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/projects', () => ({ createNamedProject: vi.fn(), getProjects: vi.fn() }));
 vi.mock('../bot-directory', () => ({ useOpenBot: () => openHome, useDirectoryEntries: () => new Map() }));
+let archivedThreadIds: string[] = [];
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({}),
-  useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [] } }),
+  useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [], archivedThreadIds } }),
 }));
 
+import { CreateProjectOnOpen } from '../CreateProjectOnOpen';
 import { readPlacement, usePlacement } from '../placement/placement-store';
 import { SessionsSection } from '@/features/sessions/SessionsSection';
 
 const northwind: Project = { id: 'nw', name: 'Northwind', path: '/nw', createdAt: '', lastOpenedAt: '' };
 const local = getActiveDaemon();
-const draft = { model: null } as unknown as DraftRowState;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -43,7 +43,6 @@ function show(projects: Project[]) {
           <SessionsSection
             projects={projects}
             groups={[]}
-            draft={draft}
             tags={{ names: [], synthetic: [], registry: {} as TagRegistry }}
           />
         </SidebarProvider>
@@ -58,7 +57,10 @@ async function createNorthwind() {
   await waitFor(() => expect(createNamedProject).toHaveBeenCalledWith(42000, 'Northwind', []));
 }
 
+beforeAll(async () => void (await CreateProjectOnOpen.load()));
+
 beforeEach(() => {
+  archivedThreadIds = [];
   vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');
   vi.mocked(getProjects).mockResolvedValue([northwind]);
 });
@@ -67,9 +69,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('offers the View menu and the "+" without hover, and "Create your first project" once the list is known to be empty', () => {
+it('offers one way to create the first project', () => {
   show([]);
-  for (const id of ['sidebar-view', 'project-add']) expect(screen.getByTestId(id)).not.toHaveClass('opacity-0');
+  for (const id of ['sidebar-view', 'project-add']) expect(screen.queryByTestId(id)).toBeNull();
   fireEvent.click(screen.getByTestId('project-create-first'));
   expect(screen.getByRole('dialog', { name: 'Create project' })).toBeInTheDocument();
 });
@@ -141,16 +143,17 @@ it.each([
   fireEvent.click(screen.getByTestId('project-add'));
   fireEvent.change(screen.getByTestId('project-name'), { target: { value: typed } });
   fireEvent.click(screen.getByTestId('project-folder-add'));
-  expect(await screen.findByText('/Users/james/Work/website')).toBeInTheDocument();
+  expect(await screen.findByText('website')).toBeVisible();
+  expect(screen.getByText('/Users/james/Work')).toBeVisible();
   expect(screen.getByTestId('project-name')).toHaveValue(name);
   fireEvent.click(screen.getByTestId('project-folder-add'));
-  expect(await screen.findByText('/Users/james/Work/print')).toBeInTheDocument();
+  expect(await screen.findByText('print')).toBeVisible();
   expect(screen.getByTestId('project-name')).toHaveValue(name);
 });
 
 it('keeps what was typed on an Escape meant for the folder picker over it', () => {
   show([]);
-  fireEvent.click(screen.getByTestId('project-add'));
+  fireEvent.click(screen.getByTestId('project-create-first'));
   const name = screen.getByTestId('project-name');
   fireEvent.change(name, { target: { value: 'Northwind' } });
   act(() => useDirectoryPicker.setState({ pending: { mode: 'directory' } }));
@@ -170,4 +173,12 @@ it('asks to update a paired worker that is too old to create a project by name',
   await createNorthwind();
   expect(await screen.findByText('Update Mainframe on Studio to make this change.')).toBeInTheDocument();
   expect(screen.queryByText(refusal)).toBeNull();
+});
+
+it('keeps View available with only archived sessions and no projects', () => {
+  archivedThreadIds = ['old'];
+  show([]);
+  fireEvent.click(screen.getByTestId('sidebar-view'));
+  expect(screen.getByRole('button', { name: 'Archived sessions' })).toBeEnabled();
+  expect(screen.queryByTestId('project-add')).toBeNull();
 });

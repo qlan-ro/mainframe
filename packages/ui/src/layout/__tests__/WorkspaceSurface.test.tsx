@@ -3,18 +3,26 @@ import { act, fireEvent, render as rtlRender, screen, within } from '@testing-li
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SmartLink } from '@/features/chat/smart-actions/SmartLink';
+import { useArtifactLabels } from '@/features/artifact-library/tab-context';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { useSandboxStore } from '@/store/sandbox';
+import { onSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 
 const PATH = '/work/feat-x';
 const SCOPE = `proj-A:${PATH}`;
 const { identity, stub } = vi.hoisted(() => ({
   identity: { projectId: 'proj-A', chatId: 'chat-1', worktreePath: undefined as string | undefined },
-  stub: (name: string) => (props: object) => <div data-testid={`${name}-body`} data-props={JSON.stringify(props)} />,
+  stub: (name: string) => (props: object) => {
+    const shown = props as { config?: string; path?: string };
+    if (shown.config === 'broken' || shown.path === 'broken.ts') throw new Error('broken body');
+    return <div data-testid={`${name}-body`} data-props={JSON.stringify(props)} />;
+  },
 }));
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
@@ -91,6 +99,40 @@ it("mounts each tab of the session's scope in the body for its kind, and no tab 
   expect(bodies('editor')).toEqual([{ tabId: 'file', path: 'src/index.ts' }]);
 });
 
+function muteReports() {
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => report.mockRestore());
+}
+
+it('says which tab broke, and keeps the others', () => {
+  muteReports();
+  openPanes([
+    { id: 'web', kind: 'preview', title: 'Web', config: 'broken', scopeKey: SCOPE },
+    { id: 'logs', kind: 'console', title: 'dev', config: 'dev', scopeKey: SCOPE },
+  ]);
+  render();
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t show Web');
+  expect(bodies('console')).toHaveLength(1);
+  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'logs'));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('calls the file of a broken tab safe only while all its edits are saved, and tries again with the next file', async () => {
+  muteReports();
+  const file = (path: string): RunTab => ({ id: 'file', kind: 'code', title: path, path, scopeKey: SCOPE });
+  openPanes([file('broken.ts')]);
+  render();
+  expect(await screen.findByRole('alert')).toHaveTextContent('The file is safe');
+
+  const key = editorBufferKey('broken.ts', identity);
+  act(() => useEditorStore.setState({ buffers: new Map([[key, { dirty: true } as never]]) }));
+  expect(screen.getByRole('alert')).not.toHaveTextContent('safe');
+
+  act(() => openPanes([file('good.ts')]));
+  expect(await screen.findByTestId('editor-body')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it("gives a tab from before per-tab scopes the project's first running scope", () => {
   identity.worktreePath = undefined;
   openPanes([{ id: 'web', kind: 'preview', title: 'dev', config: 'dev' }]);
@@ -98,7 +140,7 @@ it("gives a tab from before per-tab scopes the project's first running scope", (
   expect(bodies('preview')).toEqual([expect.objectContaining({ scopeKey: SCOPE, projectId: 'proj-A' })]);
 });
 
-it('gives a second pane its own tabs, + and un-split, which closes that pane alone', () => {
+it('gives a second pane its own tabs, + and un-split, which asks before it ends a terminal and closes that pane alone', async () => {
   const shell = (id: string): RunTab => ({ id, kind: 'terminal', title: id, scopeKey: SCOPE });
   openPanes([shell('one')], [shell('two')]);
   render();
@@ -111,6 +153,9 @@ it('gives a second pane its own tabs, + and un-split, which closes that pane alo
   ]);
 
   fireEvent.click(second.getByRole('button', { name: 'Close pane' }));
+  expect(useConfirmBridge.getState().pending?.body).toContain('two');
+  expect(useLayoutStore.getState().run!.panes).toHaveLength(2);
+  await act(async () => useConfirmBridge.getState().resolve(true));
   expect(useLayoutStore.getState().run!.panes.map((pane) => pane.id)).toEqual(['pane-1']);
   expect(useLayoutStore.getState().layout.top).toEqual(['chat', 'workspace']);
 });
@@ -151,26 +196,36 @@ it.each([
   },
 );
 
-it.each<[string, open: () => void]>([
+const DRAFT = { projectId: 'proj-1', draftId: 'draft-1' };
+it.each<[string, Omit<RunTab, 'id'>, SurfaceIntent]>([
   [
-    'the + menu',
-    () => {
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Open in workspace' }), { button: 0 });
-      fireEvent.click(screen.getByRole('menuitem', { name: /URL/ }));
-    },
+    'a page',
+    { kind: 'url', title: 'Docs', url: 'https://example.org/' },
+    { type: 'open-url-tab', url: 'https://example.org/', paneId: undefined },
   ],
-  ['the empty workspace', () => fireEvent.click(screen.getByTestId('workspace-picker-open-url'))],
-])('leaves an address half-typed in %s behind when another session without tabs is shown', (_name, open) => {
-  useLayoutStore.setState({ run: null, activeSessionId: 'chat-1' });
-  rtlRender(
-    <>
-      <TitleBarWorkspace />
-      <WorkspaceSurface />
-    </>,
-    { wrapper: TooltipProvider },
+  [
+    'an artifact, under the name its page showed,',
+    { kind: 'artifact', title: 'Artifact', artifact: DRAFT },
+    { type: 'open-artifact-tab', title: 'Docs', target: DRAFT },
+  ],
+])('can reopen %s from a closed pane, only in the session that closed it', async (_name, tab, intent) => {
+  useLayoutStore.setState({ activeSessionId: 'chat-1' });
+  useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH }, SCOPE);
+  useArtifactLabels.setState(new Map([[DRAFT, { title: 'Docs', privateDraft: true }]]), true);
+  openPanes(
+    [{ id: 'run', kind: 'console', title: 'dev', scopeKey: SCOPE }],
+    [{ ...tab, id: 'closed', scopeKey: SCOPE }],
   );
-  open();
-  fireEvent.change(screen.getByTestId('workspace-url-entry-input'), { target: { value: 'localhost:3000/a' } });
+  render();
+  await act(async () => fireEvent.click(screen.getByTestId('workspace-pane-close-pane-2')));
+  act(() => useLayoutStore.getState().closeRunTab('pane-1', 'run'));
+  expect(screen.getByTestId('workspace-picker-reopen')).toHaveTextContent('Reopen Docs');
   act(() => useLayoutStore.getState().setActiveSession('chat-2'));
-  expect(screen.queryByTestId('workspace-url-entry-input')).toBeNull();
+  expect(screen.queryByTestId('workspace-picker-reopen')).toBeNull();
+
+  act(() => useLayoutStore.getState().setActiveSession('chat-1'));
+  const opened: SurfaceIntent[] = [];
+  onTestFinished(onSurfaceIntent((it) => void opened.push(it)));
+  fireEvent.click(screen.getByTestId('workspace-picker-reopen'));
+  expect(opened).toEqual([intent]);
 });

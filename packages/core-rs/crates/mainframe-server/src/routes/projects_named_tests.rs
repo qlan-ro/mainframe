@@ -245,3 +245,21 @@ async fn an_explicit_worktree_keeps_its_own_route_during_a_folder_edit() {
     );
     send_in(&ctx, &chat.id, &path).await;
 }
+
+#[tokio::test]
+async fn renaming_changes_the_display_name_and_keeps_the_folder() {
+    let ctx = AppCtx::test_ctx();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir_string(&dir);
+    let id = project(&ctx, &path).await;
+    let body = Bytes::from(json!({"name":"  Workshop  "}).to_string());
+    assert_eq!(
+        rename(State(ctx.clone()), Path(id.clone()), body)
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let saved = ctx.require_project(&id).await.unwrap();
+    assert_eq!(saved.name, "Workshop");
+    assert_eq!(saved.path, path);
+}

@@ -19,6 +19,9 @@ export interface ExternalSessionsState {
   hasMore: boolean;
   sentinelRef: React.RefObject<HTMLDivElement | null>;
   retry: () => void;
+  /** Whether the next page failed. */
+  moreFailed: boolean;
+  retryMore: () => void;
 }
 
 export function useExternalSessions(port: number, projectId: string): ExternalSessionsState {
@@ -28,6 +31,8 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const fetching = useRef(false);
+  const pageRequest = useRef(0);
+  const [moreFailed, setMoreFailed] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -36,6 +41,9 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
     setError(null);
     setSessions([]);
     setNextOffset(null);
+    setMoreFailed(false);
+    pageRequest.current++;
+    fetching.current = false;
     getExternalSessions(port, projectId, { offset: 0, limit: PAGE })
       .then((page) => {
         if (cancelled) return;
@@ -44,7 +52,7 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
       })
       .catch((e: unknown) => {
         console.warn('[v2/useExternalSessions] page 0 failed', e);
-        if (!cancelled) setError('Failed to load sessions.');
+        if (!cancelled) setError('The worker didn’t answer');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -54,19 +62,23 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
     };
   }, [port, projectId, attempt]);
 
-  const loadMore = useCallback(() => {
-    if (fetching.current || nextOffset === null) return;
+  const retryMore = useCallback(() => {
+    if (nextOffset === null) return;
+    const request = ++pageRequest.current;
     fetching.current = true;
+    setMoreFailed(false);
     getExternalSessions(port, projectId, { offset: nextOffset, limit: PAGE })
       .then((page) => {
+        if (request !== pageRequest.current) return;
         setSessions((prev) => [...prev, ...page.sessions]);
         setNextOffset(page.nextOffset);
       })
       .catch((e: unknown) => {
         console.warn('[v2/useExternalSessions] load-more failed', e);
+        if (request === pageRequest.current) setMoreFailed(true);
       })
       .finally(() => {
-        fetching.current = false;
+        if (request === pageRequest.current) fetching.current = false;
       });
   }, [port, projectId, nextOffset]);
 
@@ -74,11 +86,11 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
     const el = sentinelRef.current;
     if (el === null || nextOffset === null) return;
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) loadMore();
+      if (entries.some((entry) => entry.isIntersecting) && !fetching.current) retryMore();
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [nextOffset, loadMore]);
+  }, [nextOffset, retryMore]);
 
   return {
     sessions,
@@ -87,5 +99,7 @@ export function useExternalSessions(port: number, projectId: string): ExternalSe
     hasMore: nextOffset !== null,
     sentinelRef,
     retry: () => setAttempt((n) => n + 1),
+    moreFailed,
+    retryMore,
   };
 }

@@ -9,6 +9,7 @@ use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{Extension, Router};
 use mainframe_git::{ContinuationError, GitNetwork, UnsupportedKind};
+use mainframe_types::session_move::MAX_MOVE_LEAVE_OUT;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -20,6 +21,7 @@ mod destination;
 pub(crate) mod eligible;
 mod handoffs;
 mod next_step;
+mod remotes;
 mod requests;
 mod scheduled;
 mod source;
@@ -27,6 +29,8 @@ mod state;
 mod transfer;
 pub(crate) use handoffs::watch_kept;
 pub(crate) use transfer::MOVE_CONTENT_TYPE;
+
+const MAX_PATH_BYTES: usize = 4096;
 
 /// What the move routes reach outside this worker, and the clones in progress.
 #[derive(Default)]
@@ -59,6 +63,15 @@ fn check_move_id(id: &str) -> Result<(), ApiError> {
     let safe = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
     if !(21..=64).contains(&id.len()) || !id.bytes().all(safe) {
         return Err(invalid("Invalid move reference."));
+    }
+    Ok(())
+}
+
+/// Paths by name only. The capture refuses one that isn't a new file.
+fn check_left_out(paths: &[String]) -> Result<(), ApiError> {
+    let whole = |path: &String| !path.is_empty() && path.len() <= MAX_PATH_BYTES;
+    if paths.len() > MAX_MOVE_LEAVE_OUT || !paths.iter().all(whole) {
+        return Err(invalid("Check the files to leave out."));
     }
     Ok(())
 }
@@ -97,6 +110,7 @@ fn refusal_code(error: &ContinuationError) -> Option<&'static str> {
             UnsupportedKind::Submodule => "move_submodule",
             UnsupportedKind::Filtered => "move_lfs",
         }),
+        ContinuationError::CannotLeaveOut(_) => Some("move_leave_out"),
         _ => None,
     }
 }
@@ -149,10 +163,10 @@ fn source_routes() -> Router<Arc<AppCtx>> {
             "/api/chats/{chat}/move/conversation",
             get(conversation::read),
         )
-        .route("/api/chats/{chat}/move/remote", get(source::remote))
+        .route("/api/chats/{chat}/move/remote", get(remotes::remote))
         .route(
             "/api/projects/{project}/clone-source",
-            get(source::project_remote),
+            get(remotes::project_remote),
         )
         .route("/api/chats/{chat}/move/commit", post(source::commit))
         .route("/api/chats/{chat}/move/arrived", post(arrived::arrived))

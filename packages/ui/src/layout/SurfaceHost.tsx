@@ -1,3 +1,6 @@
+import { VisiblePanes } from './SurfaceRail';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { lazy, Suspense, memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChatSurface } from '@/features/sessions/new-thread/ChatSurface';
 import { useLayoutStore, type SurfaceId } from '@/store/layout';
@@ -47,6 +50,16 @@ function useNarrowRow(ref: RefObject<HTMLDivElement | null>) {
 function useSurfaceIntents(select: (surface: SurfaceId) => void) {
   useEffect(() => {
     const unsubscribe = onSurfaceIntent((intent) => {
+      if (intent.type === 'open-artifact-tab') {
+        const scopeKey = useActiveBasesStore.getState().scopeKey ?? undefined;
+        const daemonId = getActiveDaemon().id;
+        const id = 'artifact-' + crypto.randomUUID();
+        useLayoutStore
+          .getState()
+          .addRunTab({ kind: 'artifact', id, scopeKey, daemonId, artifact: intent.target, title: intent.title });
+        select('workspace');
+        return;
+      }
       if (intent.type !== 'activate-surface') return;
       select(intent.surface);
       const state = useLayoutStore.getState();
@@ -67,6 +80,7 @@ function useSurfaceIntents(select: (surface: SurfaceId) => void) {
   // Goes through the intent rather than calling the terminal store: the
   // subscriber resolves the cwd, spawns the PTY and lights the surface, so the
   // chord and the picker row can never diverge.
+  useShortcutAction('workspace.search-files', () => emitSurfaceIntent({ type: 'open-file-picker' }));
   useShortcutAction('workspace.new-terminal', () => emitSurfaceIntent({ type: 'new-terminal' }));
   useShortcutAction('workspace.new-url-tab', () => emitSurfaceIntent({ type: 'open-url-tab' }));
 }
@@ -203,26 +217,28 @@ function SurfaceHostImpl() {
     useSurfacePanes();
   const setTopFrac = useLayoutStore((s) => s.setTopFrac);
   return (
-    <div data-testid="chat-thread-area" className="flex flex-1 flex-col overflow-hidden">
-      <div
-        ref={rowRef}
-        style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
-        className="@container relative flex min-h-0 flex-1 overflow-hidden"
-      >
-        {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
-        {beside && (
-          <SurfDivider
-            containerRef={rowRef}
-            frac={1 - workspaceFrac}
-            minLeft={MIN_CHAT}
-            minRight={MIN_WORKSPACE}
-            onGrab={settle}
-            onFrac={setTopFrac}
-          />
-        )}
-        <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
+    <VisiblePanes.Provider value={{ chat: chatLit && !hideChat, workspace: phase !== 'closed' && !hideWorkspace }}>
+      <div data-testid="chat-thread-area" className="flex flex-1 flex-col overflow-hidden">
+        <div
+          ref={rowRef}
+          style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
+          className="@container relative flex min-h-0 flex-1 overflow-hidden"
+        >
+          {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
+          {beside && (
+            <SurfDivider
+              containerRef={rowRef}
+              frac={1 - workspaceFrac}
+              minLeft={MIN_CHAT}
+              minRight={MIN_WORKSPACE}
+              onGrab={settle}
+              onFrac={setTopFrac}
+            />
+          )}
+          <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
+        </div>
       </div>
-    </div>
+    </VisiblePanes.Provider>
   );
 }
 

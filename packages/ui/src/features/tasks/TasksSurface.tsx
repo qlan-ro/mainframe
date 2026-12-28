@@ -20,7 +20,7 @@ export function TasksSurface() {
     <TasksBoard
       port={port}
       projectIds={projectIds}
-      onStartSession={(todo) => void startSession(todo.id, todo.project_id, todo.status)}
+      onStartSession={(todo) => void startSession(todo.id, todo.project_id)}
     />
   );
 }

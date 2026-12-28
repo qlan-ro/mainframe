@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SessionRequests } from '../SessionRequests';
+import { setSessionNavigator } from '@/lib/session-nav';
 import { Toaster } from '@/components/ui/sonner';
 import { resetHostForTesting } from '@/lib/host';
 import { useSettingsStore } from '@/store/settings';
@@ -17,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  setSessionNavigator(null);
   resetHostForTesting();
 });
 
@@ -42,9 +45,13 @@ it('notices a request from an agent, opens it in the approval window and stops a
   expect(titles()).toEqual([]);
   worker.waiting = [agentRequest()];
   await wait(5100);
-  expect(titles()).toEqual(['Finch wants to use “Staging API”']);
-  expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('In the project Website.');
+  expect(titles()).toEqual(['“Fix login” wants to use “Staging API”']);
+  expect(document.querySelector('[data-sonner-toast]')).toHaveTextContent('Read only. In Website.');
 
+  const navigate = vi.fn();
+  setSessionNavigator(navigate);
+  fireEvent.click(screen.getByTestId('credential-toast-open'));
+  expect(navigate).toHaveBeenCalledWith('chat-1', undefined);
   fireEvent.click(screen.getByTestId('credential-toast-review'));
   await wait(500);
   expect(app.open).toHaveBeenCalledExactlyOnceWith('local', 'req-agent');
@@ -112,4 +119,42 @@ it('asks a project worker nothing', async () => {
   connect(worker, { id: 'workspace:one' });
   await show();
   expect(worker.calls).toEqual([]);
+});
+
+it('keeps the card in the requesting session after review until declined', async () => {
+  const app = connect(worker);
+  worker.waiting = [agentRequest()];
+  await show();
+  const session = render(<SessionRequests chatId="other" />);
+  expect(screen.queryByRole('region', { name: 'Credential permission' })).toBeNull();
+  session.rerender(<SessionRequests chatId="chat-1" />);
+  fireEvent.click(screen.getByTestId('credential-review-req-agent'));
+  await wait(500);
+  act(() => app.ended({ workerId: 'local', requestId: 'req-agent', outcome: 'closed' }));
+  expect(screen.getByRole('region', { name: 'Credential permission' })).toHaveTextContent(
+    'Read only on api.example.com',
+  );
+  fireEvent.click(screen.getByTestId('credential-decline-req-agent'));
+  await wait(500);
+  expect(worker.waiting).toEqual([]);
+  expect(screen.queryByRole('region', { name: 'Credential permission' })).toBeNull();
+});
+
+it('tells two requests for the same credential apart by what each one sends', async () => {
+  connect(worker);
+  const send = (id: string, line: string) => {
+    const asked = agentRequest(id);
+    return { ...asked, grant: { ...asked.grant!, duration: 'once' as const, send: line } };
+  };
+  worker.waiting = [
+    send('one', 'DELETE https://api.example.com/items/1'),
+    send('two', 'DELETE https://api.example.com/items/2'),
+  ];
+  await show();
+  render(<SessionRequests chatId="chat-1" />);
+  const cards = screen.getAllByRole('region', { name: 'Credential permission' });
+  expect(cards.map((card) => within(card).getByText(/^DELETE /).textContent)).toEqual([
+    'DELETE https://api.example.com/items/1',
+    'DELETE https://api.example.com/items/2',
+  ]);
 });

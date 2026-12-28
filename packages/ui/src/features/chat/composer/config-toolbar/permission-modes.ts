@@ -20,7 +20,13 @@ export const PERMISSION_MODES: readonly PermissionMode[] = [
   { id: 'default', label: 'Interactive', description: 'Approve every action', Icon: Hand },
   { id: 'acceptEdits', label: 'Auto-Edits', description: 'Edits applied, commands ask', Icon: Pencil },
   { id: 'auto', label: 'Auto', description: 'The agent decides what needs approval', Icon: Bot, tone: 'caution' },
-  { id: 'yolo', label: 'Unattended', description: 'Runs without prompts', Icon: Zap, tone: 'warning' },
+  {
+    id: 'yolo',
+    label: 'Unattended',
+    description: 'Edits, runs commands and goes online. Never asks',
+    Icon: Zap,
+    tone: 'warning',
+  },
 ];
 
 export function permissionLabel(mode: ExecutionMode): string {

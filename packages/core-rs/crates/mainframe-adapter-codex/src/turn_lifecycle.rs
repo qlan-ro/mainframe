@@ -270,7 +270,7 @@ pub(crate) fn handle_token_usage(
         total_tokens: usage.input_tokens,
         max_tokens,
         // app-server reports token types, not what fills the window.
-        breakdown: None,
+        ..Default::default()
     });
 }
 

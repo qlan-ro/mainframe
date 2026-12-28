@@ -78,16 +78,16 @@ describe('providerSwitchLabel', () => {
       fellBackToFresh,
     });
     expect(providerSwitchLabel(marker({ handoff: handoff(12, 0) }))).toBe(
-      'Switched to Codex · context handed off (12 items)',
+      'Switched to Codex · it has the conversation so far',
     );
     expect(providerSwitchLabel(marker({ handoff: handoff(1, 2) }))).toBe(
-      'Switched to Codex · context handed off (1 item, 2 omitted)',
+      'Switched to Codex · it has the conversation so far, with 2 items left out',
     );
     expect(providerSwitchLabel(marker({ resumed: true, handoff: handoff(4, 0) }))).toBe(
-      'Back to Codex · resumed earlier session · caught up (4 items)',
+      'Back to Codex · resumed earlier session · caught up',
     );
     expect(providerSwitchLabel(marker({ resumed: true, handoff: handoff(4, 1, true) }))).toBe(
-      'Back to Codex · new session · context handed off (4 items, 1 omitted)',
+      'Back to Codex · new session · it has the conversation so far, with 1 item left out',
     );
   });
 

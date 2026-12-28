@@ -30,6 +30,7 @@ const minutes = (ms: number) => ms / 60_000;
 /** Voice time and its estimated cost across the Live sessions and recordings of one voice session. */
 export class UsageMeter {
   private liveSince: number | null = null;
+  private recordingSince: number | null = null;
   private elapsedMs = 0;
   private costUsd = 0;
 
@@ -45,13 +46,24 @@ export class UsageMeter {
     this.liveSince = null;
   }
 
-  recorded(durationMs: number): void {
-    this.elapsedMs += durationMs;
+  recordingStarted(now: number): void {
+    this.recordingSince = now;
+  }
+
+  recordingEnded(now: number): void {
+    this.elapsedMs = this.read(now).elapsedMs;
+    this.recordingSince = null;
+  }
+
+  transcribed(durationMs: number): void {
     this.costUsd += minutes(durationMs) * TRANSCRIBE_USD_PER_MINUTE;
   }
 
   read(now: number): VoiceUsage {
-    if (this.liveSince === null) return { elapsedMs: this.elapsedMs, estimatedCostUsd: this.costUsd };
+    if (this.liveSince === null) {
+      const recording = this.recordingSince === null ? 0 : now - this.recordingSince;
+      return { elapsedMs: this.elapsedMs + recording, estimatedCostUsd: this.costUsd };
+    }
     const live = now - this.liveSince;
     const billed = minutes(Math.max(live, LIVE_MIN_BILLED_MS)) * LIVE_USD_PER_MINUTE;
     return { elapsedMs: this.elapsedMs + live, estimatedCostUsd: this.costUsd + billed };

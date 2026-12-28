@@ -68,6 +68,7 @@ pub struct ClaudeSession {
 #[derive(Default)]
 pub(crate) struct SessionCaches {
     pub(crate) prompt_snapshot: crate::prompt_snapshot::PromptSnapshot,
+    pub(crate) commands: crate::slash_catalog::CommandDetails,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
@@ -76,9 +77,11 @@ impl ClaudeSession {
         mut self,
         index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
         originals: Arc<crate::prompt_snapshot::OriginalPrompts>,
+        commands: crate::slash_catalog::ReportedCommands,
     ) -> Self {
         self.caches.prompt_snapshot.originals = originals;
         self.caches.history_index = index;
+        self.caches.commands.reported = commands;
         self
     }
 

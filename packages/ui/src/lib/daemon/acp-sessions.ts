@@ -1,3 +1,4 @@
+import { requireOwner, watchOwner } from '@/features/chat/outbox/scope';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { newSessionRequest, sessionCwd, type SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/session-cwd';
 import { reloadProjects, useProjectsStore } from '../../store/projects';
@@ -14,8 +15,10 @@ async function projectPath(port: number, projectId: string): Promise<string | un
 }
 
 export async function createAcpSession(port: number, adapterId: string, draft: SessionDraft): Promise<Chat> {
+  const current = watchOwner();
   const client = getAcpFacadeClient(adapterId);
   await client.ensureConnected();
+  requireOwner(current);
   const roots = {
     projectPath:
       draft.projectId === undefined || draft.worktree || draft.boundProjectPath
@@ -23,8 +26,10 @@ export async function createAcpSession(port: number, adapterId: string, draft: S
         : await projectPath(port, draft.projectId),
     scratchRoot: client.sessionCapabilities?.scratchRoot,
   };
+  requireOwner(current);
   const reply = await client.newSession(newSessionRequest(draft, roots));
   // The sidebar needs fields outside the ACP setup reply.
+  requireOwner(current);
   return getChat(port, reply.sessionId);
 }
 

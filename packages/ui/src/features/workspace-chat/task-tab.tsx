@@ -9,7 +9,7 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { hasPendingGate } from '@/features/side-chat/use-side-chat-controller';
-import { AgentStatusLabel, type AgentStatus } from './ConversationHeader';
+import { AgentStatusLabel, type AgentStatus } from './ConversationFooter';
 
 const TONE: Partial<Record<RowStatus, AgentStatus>> = {
   queued: 'queued',

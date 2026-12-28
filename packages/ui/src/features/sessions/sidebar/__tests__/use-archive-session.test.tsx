@@ -4,7 +4,11 @@ import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 const { archive, remove, toastError } = vi.hoisted(() => ({ archive: vi.fn(), remove: vi.fn(), toastError: vi.fn() }));
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { archive, delete: remove } }) }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: toastError } }));
+const { info } = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: toastError, info, dismiss: vi.fn() } }));
+import { archiveAfterUndo } from '../undo-archive';
+import { useWithoutConsults } from '../../../projects/consults/consult-chats';
+import { rowItem } from '../../__tests__/session-rows-fixture';
 
 import {
   takeArchiveChoice,
@@ -17,21 +21,16 @@ import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { clearDiscardStarted, useArchiveSession } from '../use-archive-session';
 
 function row(worktreePath: string | undefined, temporary: boolean) {
-  const { result } = renderHook(() => useArchiveSession('chat-1', worktreePath, temporary));
+  const { result } = renderHook(() => useArchiveSession(rowItem('chat-1', { worktreePath, temporary })));
   return { click: () => act(async () => result.current()) };
 }
 const asked = () => useArchivePrompt.getState().pending;
+const discarding = () => useConfirmBridge.getState().pending;
+const answer = (yes: boolean) => act(async () => useConfirmBridge.getState().resolve(yes));
 
 beforeEach(() => {
   vi.resetAllMocks();
   clearDiscardStarted('chat-1');
-});
-
-it('archives a chat without a worktree at once', async () => {
-  archive.mockImplementation(() => takeArchiveChoice('chat-1'));
-  await row(undefined, false).click();
-  expect(asked()).toBeNull();
-  expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual([{ deleteWorktree: false }]);
 });
 
 it.each<[name: string, answer: ArchiveChoice, archives: unknown[]]>([
@@ -41,7 +40,7 @@ it.each<[name: string, answer: ArchiveChoice, archives: unknown[]]>([
 ])('asks about the worktree first, then follows the answer: %s', async (_name, answer, archives) => {
   archive.mockImplementation(() => takeArchiveChoice('chat-1'));
   await row('/wt/c1', false).click();
-  expect(asked()).toEqual({ remoteId: 'chat-1' });
+  expect(asked()).toMatchObject({ remoteId: 'chat-1', worktreePath: '/wt/c1' });
   expect(archive).not.toHaveBeenCalled();
 
   await act(async () => useArchivePrompt.getState().resolve(answer));
@@ -71,7 +70,7 @@ it.each<[string, deleteWorktree: boolean, goOn: boolean | null, archives: unknow
   expect(archive.mock.results.map(({ value }) => value as unknown)).toEqual(archives);
 });
 
-it('discards a temporary chat without asking, once for a double click', async () => {
+it('asks once before a temporary chat goes, and discards it once for a double click', async () => {
   let done = () => {};
   // For a row that is not open, the adapter takes the staged flag before its request settles.
   remove.mockImplementation(() => {
@@ -80,6 +79,12 @@ it('discards a temporary chat without asking, once for a double click', async ()
   });
   const { click } = row('/wt/c1', true);
   await click();
+  const question = discarding();
+  await click();
+  expect(discarding()).toBe(question);
+  expect(remove).not.toHaveBeenCalled();
+
+  await answer(true);
   await click();
   await act(async () => done());
   expect(remove).toHaveBeenCalledTimes(1);
@@ -90,17 +95,17 @@ it('discards a temporary chat without asking, once for a double click', async ()
 });
 
 it('says a discard failed and lets the user try again, leaving no discard staged either time', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  onTestFinished(() => warn.mockRestore());
   remove.mockRejectedValueOnce(new Error('thread not found while deleting it'));
   const { click } = row('/wt/c1', true);
   await click();
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not discard the chat', {
+  await answer(true);
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t discard the session', {
     description: 'thread not found while deleting it',
   });
   expect(takeDiscard('chat-1')).toBe(false);
 
   await click();
+  await answer(true);
   expect(remove).toHaveBeenCalledTimes(2);
   expect(toastError).toHaveBeenCalledTimes(1);
   expect(takeDiscard('chat-1')).toBe(false);
@@ -111,7 +116,32 @@ it('says why an archive was refused and leaves no choice staged', async () => {
   onTestFinished(() => warn.mockRestore());
   const refusal = 'The session of chat chat-1 did not stop, so nothing was archived. Try again.';
   archive.mockRejectedValueOnce(new Error(refusal));
-  await row(undefined, false).click();
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not archive the chat', { description: refusal });
+  await row('/wt/c1', false).click();
+  await act(async () => useArchivePrompt.getState().resolve({ deleteWorktree: false }));
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t archive the session', { description: refusal });
   expect(takeArchiveChoice('chat-1')).toBeUndefined();
+});
+
+it('Undo returns the same pinned session to its original place without discarding its work', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const rows = [rowItem('before'), rowItem('target', { pinned: true, tags: ['test'] }), rowItem('after')];
+  const { result } = renderHook(() => useWithoutConsults('here')(rows));
+  let pending: Promise<void>;
+  act(() => {
+    pending = archiveAfterUndo('here', 'target', 'Notes', archive);
+  });
+  expect(result.current.map((row) => row.id)).toEqual(['before', 'after']);
+  const { action } = info.mock.calls[0]![1] as { action: { label: string; onClick: () => void } };
+  expect(action.label).toBe('Undo');
+  await act(async () => {
+    action.onClick();
+    await pending;
+    await vi.advanceTimersByTimeAsync(7000);
+  });
+  expect(result.current).toEqual(rows);
+  expect(result.current[1]).toBe(rows[1]);
+  expect(archive).not.toHaveBeenCalled();
 });

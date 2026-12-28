@@ -16,7 +16,6 @@ use mainframe_types::acp::commands::{
 use mainframe_types::command::{CustomCommand, ProviderCommand};
 use mainframe_types::skill::{Skill, SkillInvocation, SkillScope};
 
-const BUILTIN_HINT: &str = "additional instructions (optional)";
 const SKILL_HINT: &str = "arguments (optional)";
 
 /// Everything a session's list is built from.
@@ -98,10 +97,12 @@ fn builtin_entry(command: &CustomCommand) -> CatalogEntry {
         command: AvailableCommand {
             name: command.name.clone(),
             description: command.description.clone(),
-            input: Some(TextCommandInput {
-                hint: BUILTIN_HINT.into(),
-            }),
-            meta: origin(CommandSource::Mainframe, None, None, None),
+            input: command.argument_hint.clone().map(text_input),
+            meta: CommandOrigin {
+                argument_hint: command.argument_hint.clone(),
+                ..origin(CommandSource::Mainframe)
+            }
+            .to_meta(),
         },
         target: CommandTarget::Builtin,
     }
@@ -112,8 +113,13 @@ fn provider_entry(adapter_id: &str, command: &ProviderCommand) -> CatalogEntry {
         command: AvailableCommand {
             name: command.name.clone(),
             description: command.description.clone(),
-            input: command.hint.clone().map(|hint| TextCommandInput { hint }),
-            meta: origin(CommandSource::Provider, Some(adapter_id), None, None),
+            input: command.hint.clone().map(text_input),
+            meta: CommandOrigin {
+                adapter_id: Some(adapter_id.to_owned()),
+                argument_hint: command.hint.clone(),
+                ..origin(CommandSource::Provider)
+            }
+            .to_meta(),
         },
         target: CommandTarget::Text,
     }
@@ -146,15 +152,17 @@ fn skill_entry(skill: &Skill, structured: bool) -> CatalogEntry {
         command: AvailableCommand {
             name: invocation(skill).to_owned(),
             description: skill.description.clone(),
-            input: Some(TextCommandInput {
-                hint: SKILL_HINT.into(),
-            }),
-            meta: origin(
-                CommandSource::Skill,
-                Some(&skill.adapter_id),
-                Some(&skill.display_name),
-                Some(skill.scope),
-            ),
+            input: Some(text_input(
+                (skill.argument_hint.clone()).unwrap_or_else(|| SKILL_HINT.to_owned()),
+            )),
+            meta: CommandOrigin {
+                adapter_id: Some(skill.adapter_id.clone()),
+                display_name: Some(skill.display_name.clone()),
+                argument_hint: skill.argument_hint.clone(),
+                scope: Some(skill.scope),
+                ..origin(CommandSource::Skill)
+            }
+            .to_meta(),
         },
         target,
     }
@@ -172,19 +180,18 @@ fn scope_rank(scope: SkillScope) -> u8 {
     }
 }
 
-fn origin(
-    source: CommandSource,
-    adapter_id: Option<&str>,
-    display_name: Option<&str>,
-    scope: Option<SkillScope>,
-) -> Option<serde_json::Value> {
+fn text_input(hint: String) -> TextCommandInput {
+    TextCommandInput { hint }
+}
+
+fn origin(source: CommandSource) -> CommandOrigin {
     CommandOrigin {
         source,
-        adapter_id: adapter_id.map(str::to_owned),
-        display_name: display_name.map(str::to_owned),
-        scope,
+        adapter_id: None,
+        display_name: None,
+        argument_hint: None,
+        scope: None,
     }
-    .to_meta()
 }
 
 #[cfg(test)]

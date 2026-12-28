@@ -199,6 +199,18 @@ pub fn convert_history_entry(
     chat_id: &str,
     seen_api_message_ids: &mut std::collections::HashSet<String>,
 ) -> Option<ChatMessage> {
+    let mut message = convert_entry(entry, chat_id, seen_api_message_ids)?;
+    if !has_time(entry) {
+        message.mark_time_unknown();
+    }
+    Some(message)
+}
+
+fn convert_entry(
+    entry: &Value,
+    chat_id: &str,
+    seen_api_message_ids: &mut std::collections::HashSet<String>,
+) -> Option<ChatMessage> {
     let entry_type = entry.get("type").and_then(Value::as_str);
     if entry_type == Some("attachment") {
         return convert_queued_command_entry(entry, chat_id);

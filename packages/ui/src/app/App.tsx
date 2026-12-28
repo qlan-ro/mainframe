@@ -17,6 +17,7 @@ import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
 import { installArtifactPublishSubscriber } from '@/features/artifacts/artifact-publish-subscriber';
 import { installPluginNotificationSubscriber } from '@/features/plugins/plugin-notifications';
+import { installTaskStartSubscriber } from '@/features/tasks/task-start-subscriber';
 import { seedQuota } from '@/store/quota-seed';
 import { installAppUpdateSubscriber } from '@/store/app-update';
 import { installProviderCliStatusSubscriber } from '@/store/cli-update';
@@ -28,6 +29,7 @@ import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { DaemonPortProvider } from '../features/sessions/runtime/daemon-port-context';
 import { installPresenceFollower } from '../features/daemon/follow-presence';
 import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active-daemon-context';
+import { MoveRunner } from '../features/session-moves/MoveRunner';
 import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
 import { ConnectionStatusProvider, useConnectionStatus } from './ConnectionStatusContext';
@@ -55,18 +57,27 @@ const ToastDetailsHost = lazy(() =>
  * in scope. It is suppressed when the active daemon is REMOTE — the remote case
  * is shown by OfflineWorker, over the open session alone.
  */
-function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; failure: string | null }) {
-  const { target } = useActiveDaemon();
+function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   const { state } = useConnectionStatus();
+  const { target } = useActiveDaemon();
+
   const parsedUrl = new URL(target.baseUrl);
   const urlPort = parsedUrl.port ? Number(parsedUrl.port) : 0;
   // Fall back to the health-resolved port when the active target URL has port 0
   // (singleton not yet seeded by useConnectionState's first health success).
   const activePort = urlPort > 0 ? urlPort : fallbackPort;
 
-  // Only show the generic reconnect overlay for LOCAL daemon disconnects.
-  // REMOTE disconnects are handled by OfflineWorker.
-  const showReconnectOverlay = target.kind === 'local' && state !== 'connected';
+  useEffect(() => {
+    if (activePort <= 0 || state !== 'connected') return;
+    const run = () => {
+      if (!localStorage.getItem('history-limits:' + target.id)) return;
+      void import('@/features/settings/panes/general/history-limits').then(({ runDaily }) =>
+        runDaily(activePort, target.id),
+      );
+    };
+    const timer = window.setInterval(run, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activePort, state, target.id]);
 
   // Daemon switch / first port: reset baseline + reseed.
   useEffect(() => {
@@ -76,6 +87,8 @@ function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; fai
     seedProviderCliStatusesFor(activePort);
     seedPortTunnels(activePort);
   }, [activePort]);
+
+  useEffect(() => installTaskStartSubscriber(activePort), [activePort]);
 
   // Transparent reconnect (same-port daemon restart): reseed off the WS reconnect signal —
   // the exact analogue of desktop's loadData-on-subscribeConnection. The [activePort] effect
@@ -97,7 +110,6 @@ function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; fai
   return (
     <DaemonPortProvider port={activePort}>
       <AppShell key={target.id} port={activePort} />
-      <ConnectionOverlay open={showReconnectOverlay} subtitle={failure ?? undefined} />
     </DaemonPortProvider>
   );
 }
@@ -162,7 +174,8 @@ export function App() {
               loads. `ready` latches, so a later blip won't unmount the shell. */}
           {ready && port != null ? (
             <ActiveDaemonProvider>
-              <DaemonGatedShell fallbackPort={port} failure={failure} />
+              <MoveRunner />
+              <DaemonGatedShell fallbackPort={port} />
             </ActiveDaemonProvider>
           ) : (
             // The window ground until the shell exists.

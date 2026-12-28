@@ -104,10 +104,10 @@ export function ReviewPanelHeader({
           <Badge
             data-testid="review-branch-badge"
             variant="secondary"
-            className="gap-1.5 text-xs font-normal text-muted-foreground"
+            className="min-w-0 gap-1.5 text-xs font-normal text-muted-foreground"
           >
             <GitBranch aria-hidden />
-            {branch}
+            <FadeLabel>{branch}</FadeLabel>
           </Badge>
         )
       )}
@@ -122,7 +122,7 @@ export function ReviewPanelHeader({
         />
       )}
 
-      <Button variant="ghost" size="icon-sm" data-testid="review-close" onClick={onClose} aria-label="Close review">
+      <Button variant="ghost" size="icon" data-testid="review-close" onClick={onClose} aria-label="Close review">
         <X />
       </Button>
     </div>

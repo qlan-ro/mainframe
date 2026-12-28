@@ -16,8 +16,10 @@ export default function GallerySessions() {
   return (
     <SessionsHome
       testID="gallery-sessions"
-      activeSessions={MV_SESSIONS_VM.slice(0, 2)}
-      recentSessions={MV_SESSIONS_VM.slice(2)}
+      groups={[
+        { label: 'Needs you', rows: MV_SESSIONS_VM.filter((s) => s.attention) },
+        { label: 'Today', rows: MV_SESSIONS_VM.filter((s) => !s.attention) },
+      ]}
       projectFilters={PROJECT_FILTERS}
       activeFilter={activeFilter}
       onFilterChange={setActiveFilter}

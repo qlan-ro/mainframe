@@ -64,6 +64,7 @@ pub(super) fn complete_run(
             Some(format!("The update command failed to start: {reason}"))
         }
         RunOutcome::TimedOut => Some("The update command timed out".to_string()),
+        RunOutcome::Cancelled => Some("The update command was stopped".to_string()),
     };
     match error {
         None => {

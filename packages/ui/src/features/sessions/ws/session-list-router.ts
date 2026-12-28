@@ -29,11 +29,12 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  * wires it to the live runtime, unread store, and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
-import { chatsNamedBy, sessionAttentionId } from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import { chatsNamedBy, sessionAttentionId, isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { takeStash } from '@/features/chat/runtime/draft-stash';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { forgetChat, threadsOf } from '../new-thread/unsent-in-chat';
+import { chatExists } from '@/lib/api/chats';
+import { scope } from '@/features/chat/outbox/outbox';
+
 import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
@@ -42,6 +43,7 @@ import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
 export interface SessionListRouterDeps {
   /** These chats changed, or are gone. */
   onChatsNamed: (ids: string[]) => void;
+
   onMarkUnread: (chatId: string) => void;
   onChatUpdated: (chat: Chat) => void;
   /**
@@ -67,14 +69,22 @@ export class SessionListRouter {
     this.unsubscribe = ws.onEvent((event: DaemonEvent) => this.route(event));
   }
 
+  private async forgetDeleted(chat: string) {
+    const place = scope(chat);
+    const aliases = threadsOf(chat);
+    try {
+      if ((await chatExists(chat)) !== false) return;
+      forgetChat(place, aliases);
+    } catch (error) {
+      console.warn('[sessions] could not check a session', { chat, error });
+    }
+  }
+
   private route(event: DaemonEvent): void {
     if (this.disposed) return;
     switch (event.type) {
       case 'chat.ended':
-        // Gone from the lists: nothing it held may outlive it.
-        useHeldQueue.getState().clearChat(event.chatId);
-        takeStash(event.chatId);
-        dropUnsentOf(event.chatId);
+        void this.forgetDeleted(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);
         releaseSubagentHistory(event.chatId);
         useLayoutStore.getState().endSessions([event.chatId]);
@@ -87,7 +97,8 @@ export class SessionListRouter {
           releaseSubagentHistory(event.chat.id);
         }
         this.deps.onChatUpdated(event.chat);
-        this.markAttention(event);
+        if (isSideChat(event.chat) && event.reason === 'completed') this.deps.onMarkUnread(event.chat.id);
+        else this.markAttention(event);
         return;
 
       case 'chat.notification':

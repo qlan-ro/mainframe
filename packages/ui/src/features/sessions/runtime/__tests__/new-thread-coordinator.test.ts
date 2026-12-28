@@ -79,7 +79,12 @@ beforeEach(() => {
 afterEach(() => resetNewThreadDraft(ID));
 
 it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
-  ['a project draft', {}, ['claude', DRAFT], []],
+  [
+    'a task’s draft',
+    { taskKey: 'todo:t1', requestId: 'start-1' },
+    ['claude', { ...DRAFT, taskKey: 'todo:t1', requestId: 'start-1' }],
+    [],
+  ],
   [
     'a mapped input on the worker’s default checkout',
     { inputFolders: ['/srv/stock'] },

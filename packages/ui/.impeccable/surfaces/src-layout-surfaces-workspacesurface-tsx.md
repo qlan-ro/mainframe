@@ -12,9 +12,13 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Reserve the workspace pane while its contents load so the transcript keeps its width.
 - Keep the saved workspace layout when a session falls outside recent history. Restore it when the session reopens.
 - Preserve drafts on close. A side chat that waits for an answer turns its header button steady amber, named “Side chat needs you”; a pulse means it works. An empty one says what it can and cannot see. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
-- The empty card and the + menu list the launch configurations with a live one’s status. Picking a stopped one starts it, and picking a live one opens its console. The card’s rows have their own Stop. In the + menu, use the Stop on the tab that opens. With none set up, both offer Set up launch configurations.
-- Preview captures and selected code become draft tiles. Only the user sends them.
-- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes.
+- The empty card and the + menu list the launch configurations with a live one’s status. Picking a stopped one starts it, and picking a live one opens its console. The card’s rows have their own Stop. In the + menu, use the Stop on the tab that opens. With none set up, both offer Set up launch configurations. Both offer the same shortcuts and end with the last tab closed in this session. Choosing a terminal or URL… moves the keyboard into the new tab. The empty pane also lists changed filenames with folders alongside.
+- Add to message accepts a page element, a dragged region or the visible page with Enter. Escape ends capture. While it is on, a line above the page says so. Draw nothing over the page itself, because the native view covers it. Comments and captures stay in the draft until the user sends it. The phone preview is 390 px wide when it fits.
+- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes. Each launch has its own interactive terminal, scroll position and Clear action. A failed preview opens its console. Output from before the tab opened is shown but answers nothing, and the last line of an ended launch says “[process exited]”.
+- Selected output can be quoted into the message. The quote names the launch or terminal and the time.
+- Removing a project stops its launches.
+- A new web tab starts in the address field. It lists the servers running in the project and the last addresses, which stay after a restart. Leave out an address that carries a sign-in.
+- A tab that breaks shows its own error with a retry and leaves the other tabs working. It calls the file safe only when every edit is saved.
 
 ## Open files
 
@@ -33,8 +37,8 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
 
-- Show "unsaved" in the header and a dot on the tab's glyph while a file has unsaved edits, Markdown included. A saved file shows neither.
-- Previews fill the pane, with the footer at its bottom edge. An SVG that gives no size shows its file size.
+- Show "unsaved" in the header and a dot after the tab name while a file has unsaved edits, Markdown included. A saved file shows neither.
+- Group viewer actions in one bar above the file. Fit keeps the whole image in view. A table row opens to show its full contents.
 
 ## HTML files
 
@@ -52,10 +56,10 @@ Open HTML and HTM files in permanent browser tabs. Show the filename in the tab 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
 
 - Offer the full history, including nested saved agents. Restore top-level tabs after reload. Reopen nested tabs from their parent. Keep live steps during permission requests.
-- The header Stop of a Claude agent tab follows the Activity row's rules: it shows only while the daemon offers a stop for the agent on this window's connection, and it confirms only once the agent is seen to end.
+- Stop in the footer of a Claude agent tab follows the Activity row's rules: it shows only while the daemon offers a stop for the agent on this window's connection, and it confirms only once the agent is seen to end.
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
-- Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.
+- Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat menus export Markdown including saved child text. A fork can fold its copied history. Find reveals it.
 
 ## Review
 
@@ -65,8 +69,10 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - A merge that changes no files says why, and its button is "Finish merge".
 - Switching to another session clears the message, viewed files and scope. The shortcuts that switch sessions do nothing while a dialog is open.
 - Until the changed files are known, show a loading line, or the error with Retry, and no counts.
-- Comments work as in the Diff tab: "Add comment" on a line, then a dot that opens it to edit or remove. A comment here has no Send of its own.
-- One bar along the bottom counts the comments of every file and sends them in one message, and a toast confirms it. With no comments, a line there says how to add one.
+- Fold unchanged lines between changes. Expand a fold with a click or Enter. Click or drag in the gutter to write a comment and add it to the message. Click a comment below its code to edit it. ⌘⇧M comments on the selected lines.
+- A comment typed but not added keeps its row, marked “Not in your message”, with Add. It survives a change of tab.
+- Check comments against the files again when their code may have changed, so the message says which lines are different.
+- The bottom bar lists comments across files in the current draft. Jump to the code or remove a comment from there.
 - Comments belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Restarting the app clears them.
 - A comment follows its code when lines are added or removed around it. If the code itself has changed or is gone, or its file is not listed, the comment also shows above the bar with the reason, Edit and Remove. The message tells the agent too.
 - While a comment is open in a narrow window, the old side of the diff gives it its room.
@@ -74,10 +80,12 @@ Open Activity agents with their live transcript steps and status. Use the task t
 
 ## Branch menu
 
-- Open with the focus in the search. Down moves to the actions.
+- Search branches from newest to oldest. Pick a branch to switch or use its arrow for more actions. Confirm switching while an agent works. Preview merge conflicts in a temporary repository before changing the checkout. If that check fails, say so and offer “Merge anyway”.
+- Each row ends with the age of its last commit. When a search is needed to reach more branches on the server, the last line says how many.
+- New branch names the folder that switches and counts the other sessions in it. A refusal names the files in the way and keeps the form open.
 - Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.
 - An action the branch cannot take says why under its label.
-- When a merge or rebase is in progress, a dialog replaces the menu, titled for what it is: "Merge conflicts", "Rebase conflicts", or "in progress" when no file conflicts. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation. With no conflicts left, it points at Review to finish the merge or continue the rebase.
+- When a merge or rebase is in progress, a dialog replaces the menu, titled for what it is: "Merge conflicts", "Rebase conflicts", or "in progress" when no file conflicts. It says which branch goes into which. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation. With no conflicts left, it points at Review to finish the merge or continue the rebase.
 - With conflicted files, the main button is "Ask agent to resolve", and Abort comes second. It puts a message naming the files in the composer of the session the menu belongs to, below anything typed there, closes the dialog and moves the focus to the message. The person sends it.
 - When that session is read-only, or a new session will run in another folder, the dialog says to open a session in this folder in place of the button.
 

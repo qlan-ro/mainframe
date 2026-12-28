@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_runtime::sync::WorkHold;
 
 /// Flight families share an outer lock for cross-operation exclusion.
 #[derive(Default)]
@@ -26,4 +27,12 @@ pub(super) struct Guards {
     pub(super) history: SingleFlight,
     pub(super) history_results:
         HashMap<String, std::sync::Weak<super::flight_claims::HistoryResult>>,
+    pub(super) hold: Arc<WorkHold>,
+}
+
+impl ChatLifecycleManager {
+    /// While set, no session takes input or starts what waits in its queue.
+    pub(crate) fn work_hold(&self) -> Arc<WorkHold> {
+        Arc::clone(&self.guards.lock_recover().hold)
+    }
 }

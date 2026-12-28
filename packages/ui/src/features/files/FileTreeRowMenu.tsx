@@ -6,8 +6,8 @@
  * + relative); the Copy/Reveal actions need it, Find scopes by the relative path.
  *
  * Reveal in Finder is local-only — it opens the OS file manager on the *app's*
- * machine, which only makes sense when the daemon shares that filesystem. It is
- * disabled when connected to a remote daemon, via the `useDaemonIsLocal()` gate.
+ * machine, which only makes sense when the daemon shares that filesystem. On
+ * another worker the row says so and does nothing.
  */
 import type { ReactNode } from 'react';
 import type { FileTreeEntry } from '@/lib/api/files';
@@ -19,6 +19,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { fileElsewhere } from '@/features/viewers/viewer-file-path';
 import { useHost } from '@/lib/host';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
@@ -33,6 +34,7 @@ interface FileTreeRowMenuProps {
   /** Absolute on-disk path for Reveal/Copy path; falls back to the relative path when no base is known. */
   fullPath: string;
   children: ReactNode;
+  onRefresh?: () => void;
   onCollapseAll?: () => void;
 }
 
@@ -59,7 +61,7 @@ function KeepOpenMenuItem({ entry }: { entry: FileTreeEntry }) {
   );
 }
 
-export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll }: FileTreeRowMenuProps) {
+export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll, onRefresh }: FileTreeRowMenuProps) {
   const host = useHost();
   const isLocalDaemon = useDaemonIsLocal();
   const isDir = entry.type === 'directory';
@@ -80,6 +82,11 @@ export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll }: Fi
           {isDir ? 'Find in folder' : 'Find in file'}
         </ContextMenuItem>
         <ContextMenuSeparator />
+        {onRefresh && (
+          <ContextMenuItem data-testid="file-tree-refresh" onSelect={onRefresh}>
+            Refresh
+          </ContextMenuItem>
+        )}
         {onCollapseAll && (
           <ContextMenuItem data-testid="file-tree-collapse-all" onSelect={onCollapseAll}>
             Collapse all
@@ -88,7 +95,7 @@ export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll }: Fi
         <KeepOpenMenuItem entry={entry} />
         <ContextMenuItem
           data-testid="file-tree-reveal"
-          disabled={!isLocalDaemon}
+          disabledReason={isLocalDaemon ? undefined : fileElsewhere()}
           onSelect={() => void host.fs.showItemInFolder(fullPath)}
         >
           Reveal in Finder

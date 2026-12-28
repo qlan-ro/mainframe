@@ -28,6 +28,8 @@ export const isWorkerLink = (id: string) => id.startsWith(PREFIX);
 /** The label this desktop last saw for a link, without asking any worker. */
 export const useKnownLabel = (linkId: string): string | undefined => useLabels((labels) => labels[linkId]);
 
+export const knownLabel = (linkId: string): string | undefined => useLabels.getState()[linkId];
+
 export async function workerLink(moves: Pick<SessionMovesApi, 'identity'>, label: string): Promise<string> {
   const outdated = () => new OutdatedWorker(`Update ${label} to move sessions to it.`);
   const { id } = await moves.identity().catch((error: unknown) => {

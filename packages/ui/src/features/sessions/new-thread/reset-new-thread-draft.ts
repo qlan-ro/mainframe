@@ -32,29 +32,31 @@
  * slot must never carry a previous, abandoned draft's Workspace arrangement
  * forward into the next New.
  */
-import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { takeBound } from '@/features/chat/composer/draft-content/bound-content';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useLayoutStore } from '@/store/layout';
-import { clearDraftConfig } from '../runtime/draft-config';
+import { clearDraftConfig, endTemporary, keepTemporary, wasTemporary } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { abandonCreateForLocal } from '../runtime/new-thread-coordinator';
 import { clearDraftDiscarded } from './discarded-drafts';
 import { startDraftGeneration } from './draft-generation';
+import { forgetUnplacedChoice } from './unplaced-draft';
 
 export function resetNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   rescopeNewThreadDraft(newThreadId);
+  endTemporary(newThreadId);
+  forgetUnplacedChoice(newThreadId);
   startDraftGeneration(newThreadId);
   useComposerSegments.getState().clear(newThreadId);
-  useDraftContent.getState().clear(newThreadId);
-  useSessionReferences.getState().clear(newThreadId);
+  takeBound(newThreadId);
 }
 
 /** The same reset for a draft that goes on in another project (`move-draft.ts`): what was written in it stays. */
 export function rescopeNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   abandonCreateForLocal(newThreadId);
+  if (wasTemporary(newThreadId)) keepTemporary(newThreadId);
   clearDraftConfig(newThreadId);
   useNewThreadReady.getState().clearReady(newThreadId);
   clearDraftDiscarded(newThreadId);

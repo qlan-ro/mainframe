@@ -129,16 +129,6 @@ impl ChatManager {
         Ok(Some((self.require_live_session(chat_id)?, handoff)))
     }
 
-    /// Refuses input to a read-only chat or one being archived or removed, before it is queued.
-    pub(super) fn refuse_input(&self, chat_id: &str) -> Result<(), SendError> {
-        self.refuse_if_read_only(chat_id)?;
-        if !self.lifecycle.is_closing(chat_id) {
-            return Ok(());
-        }
-        let closing = crate::lifecycle_manager::LifecycleError::Closing(chat_id.to_owned());
-        Err(AdapterError::DeliveryRejected(closing.to_string()).into())
-    }
-
     /// A start an archive holds off refuses the send instead of reporting the chat stopped.
     pub(super) async fn start_for_send(&self, chat_id: &str) -> Result<(), SendError> {
         use crate::lifecycle_manager::LifecycleError;
@@ -264,6 +254,8 @@ impl ChatManager {
         let update = self.shared.prepare_live_update(
             &chat_id,
             &ChatPatch {
+                failed_at: Some(None),
+                failure_reason: Some(None),
                 process_state: Some(Some(ProcessState::Working)),
                 updated_at: Some(now.to_owned()),
                 ..Default::default()
@@ -271,6 +263,8 @@ impl ChatManager {
         );
         let chat = {
             let mut guard = cell.lock_recover();
+            guard.chat.failed_at = None;
+            guard.chat.failure_reason = None;
             guard.chat.process_state = Some(Some(ProcessState::Working));
             guard.chat.updated_at = now.to_owned();
             guard.chat.clone()
@@ -278,7 +272,6 @@ impl ChatManager {
         update.emit(chat, None);
     }
 
-    /// How many accepted prompts are queued behind this chat's running turn.
     pub fn queued_message_count(&self, chat_id: &str) -> usize {
         self.shared
             .queued_refs

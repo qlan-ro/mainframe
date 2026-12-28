@@ -46,11 +46,13 @@ pub trait PluginHostDb: Send + Sync {
     fn database_path(&self, plugin_dir: &std::path::Path) -> Result<PathBuf, PluginError>;
     /// The provider a chat runs on when the plugin names none.
     fn default_adapter(&self) -> BoxFuture<'_, Result<String, PluginError>>;
+    /// The chat, and whether this call made it: a repeated `request_id`
+    /// returns the chat of the first request.
     fn create_chat(
         &self,
         new_chat: NewChat,
         plan_mode: bool,
-    ) -> BoxFuture<'_, Result<Chat, PluginError>>;
+    ) -> BoxFuture<'_, Result<(Chat, bool), PluginError>>;
     /// The host settings store (provider defaults for `chat:create`).
     fn settings(&self) -> &dyn SettingsKv;
 }

@@ -15,13 +15,12 @@ import { useClone } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
 import { Stopped, useLifetime } from './follow';
 import { dropHeld } from './held-handoffs';
-import { land } from './landing';
+import { land, type MoveChoice } from './landing';
 import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, senderOf, takenElsewhere } from './offers';
 import { activateReviewed, ChangedCheckout, showTakenOver } from './open-continuation';
 import { receiveChat, type Arrival } from './receive-chat';
 import { describeProblem, ExplainedError, type Problem } from './review-rules';
 import { takeOverPlaces } from './take-over-places';
-import type { MoveChoice } from './use-move-dialog';
 import { useWorkerConnection } from './use-worker-connection';
 
 export interface Arrived {
@@ -238,5 +237,20 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
     if (client && refusal) await client.trust(refusal.peer).then(retry);
   };
   const device = refusal && { refusal, trust, retry };
-  return { dest, client, failed: link.failed, arrived, here, step, cloning, error, device, connect, copy, finish };
+  const refused = !!error && error !== FILES_CHANGED;
+  return {
+    dest,
+    client,
+    failed: link.failed,
+    arrived,
+    here,
+    step,
+    cloning,
+    error,
+    refused,
+    device,
+    connect,
+    copy,
+    finish,
+  };
 }

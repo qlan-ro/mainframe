@@ -10,7 +10,16 @@
  * `inert` is what keeps the pointer, the keyboard and focus out while it arms;
  * the capture handlers hold the same line for events that skip hit testing.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 
 export const GATE_ARM_MS = 500;
 /** The keys that press a button. */
@@ -84,6 +93,10 @@ function useHeldKeys() {
   return heldKeys;
 }
 
+/** Whether the gate around this takes input yet. */
+const GateArmed = createContext(true);
+export const useGateArmed = (): boolean => useContext(GateArmed);
+
 /** Mount one per gate (keyed by its request): a remount arms afresh. */
 export function GateGuard({ children }: { children: ReactNode }) {
   const armed = useArmed();
@@ -143,7 +156,7 @@ export function GateGuard({ children }: { children: ReactNode }) {
       onKeyUpCapture={onKeyUpCapture}
       onClickCapture={onClickCapture}
     >
-      {children}
+      <GateArmed.Provider value={armed}>{children}</GateArmed.Provider>
     </div>
   );
 }

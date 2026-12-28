@@ -2,21 +2,22 @@ import { workerInSentence } from '@/lib/daemon/local-target';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import type { ProjectAccess } from '../../cloud/project-knowledge';
-import { openDirectConversation } from '../../shared-bots/api';
+
 import type { Audience } from '../../shared-bots/audience';
-import { EditSharedBotDialog } from '../../shared-bots/EditSharedBotDialog';
+import { SharedBotPage } from '../../shared-bots/SharedBotPage';
 import { RemoveSharedBot } from '../../shared-bots/RemoveSharedBot';
 import { SharedBotSettings } from '../../shared-bots/SharedBotSettings';
 import type { Origin } from '../placement/placement-store';
 import { removeBot } from './bot-actions';
 import type { BotRow } from './bot-rows';
-import { ConfirmDialog } from './ConfirmDialog';
-import { EditBotDialog } from './EditBotDialog';
+import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
+import { PrivateBotPage } from './PrivateBotPage';
 import { ReplaceCoordinatorDialog } from './ReplaceCoordinatorDialog';
 
-export type Asked = { what: 'edit' | 'remove' | 'replace' | 'about'; row: BotRow };
+export type Asked = { what: 'edit' | 'remove' | 'replace' | 'about'; row: BotRow; anchor?: HTMLElement };
 
 interface RemoveProps {
+  anchor?: HTMLElement;
   row: BotRow;
   origin: Origin;
   removed: () => void;
@@ -33,21 +34,28 @@ interface DialogsProps {
   changed: (row: BotRow) => void;
 }
 
-function RemoveBot({ row, origin, removed, close }: RemoveProps) {
+function RemoveBot({ row, anchor, origin, removed, close }: RemoveProps) {
+  const everywhere = row.everywhere
+    ? `This removes it from all your projects on ${workerInSentence(row.worker)}. `
+    : '';
   return (
     <ConfirmDialog
-      title={`Remove ${row.name}?`}
-      action="Remove"
-      testId="bot-remove"
-      confirm={async () => {
-        await removeBot(row, origin);
+      open
+      destructive
+      anchor={anchor}
+      title="Remove bot?"
+      name={row.name}
+      body={`${everywhere}Your past chats with it stay readable.`}
+      action={() => removeBot(row, origin)}
+      confirmLabel="Remove bot"
+      pendingLabel="Removing…"
+      testid="bot-remove"
+      onConfirm={() => {
         removed();
+        close();
       }}
-      close={close}
-    >
-      {row.everywhere ? `This removes it from all your projects on ${workerInSentence(row.worker)}. ` : ''}Your past
-      chats with it stay readable.
-    </ConfirmDialog>
+      onCancel={close}
+    />
   );
 }
 
@@ -59,22 +67,21 @@ function SharedBotDialogs({ asked, project, access, audience, close, changed }: 
   const scope = { account: access.account, project: access.project };
   if (what === 'about')
     return (
-      <SharedBotSettings
-        bot={bot}
-        runsWith={row.runsWith}
-        audience={audience}
-        mine={access.project.membershipId}
-        close={close}
-        open={() => {
-          close();
-          openDirectConversation(project.id, row.id);
-        }}
-      />
+      <SharedBotSettings bot={bot} runsWith={row.runsWith} audience={audience} mine={access.project.membershipId} />
     );
   if (what === 'remove')
-    return <RemoveSharedBot localId={project.id} bot={bot} scope={scope} removed={() => changed(row)} close={close} />;
+    return (
+      <RemoveSharedBot
+        localId={project.id}
+        bot={bot}
+        anchor={asked.anchor}
+        scope={scope}
+        removed={() => changed(row)}
+        close={close}
+      />
+    );
   return (
-    <EditSharedBotDialog
+    <SharedBotPage
       bot={bot}
       scope={scope}
       audience={audience}
@@ -95,10 +102,11 @@ export function BotDialogs(props: DialogsProps) {
   if (row.shared) return <SharedBotDialogs {...props} asked={asked} />;
   if (what === 'replace' && row.bot)
     return <ReplaceCoordinatorDialog coordinator={row.bot} origin={origin} access={access} close={close} />;
-  if (what === 'remove') return <RemoveBot row={row} origin={origin} removed={() => changed(row)} close={close} />;
+  if (what === 'remove')
+    return <RemoveBot row={row} anchor={asked.anchor} origin={origin} removed={() => changed(row)} close={close} />;
   if (what === 'edit')
     return (
-      <EditBotDialog
+      <PrivateBotPage
         row={row}
         origin={origin}
         projectName={project.name}

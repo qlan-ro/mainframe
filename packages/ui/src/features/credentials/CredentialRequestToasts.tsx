@@ -4,6 +4,7 @@ import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { openSettings } from '@/features/settings/open-settings';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { getHost } from '@/lib/host';
+import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
 import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -56,6 +57,19 @@ function ToastBody({ request, onReview, onLater }: BodyProps) {
         <button type="button" data-button="" data-cancel="" data-testid="credential-toast-later" onClick={onLater}>
           Later
         </button>
+        {request?.grant?.chatId && (
+          <button
+            type="button"
+            data-button=""
+            data-cancel=""
+            data-testid="credential-toast-open"
+            onClick={() => {
+              if (request.grant?.chatId) openSessionById(request.grant.chatId);
+            }}
+          >
+            Open session
+          </button>
+        )}
       </div>
     </div>
   );

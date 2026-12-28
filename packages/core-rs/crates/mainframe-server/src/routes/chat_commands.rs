@@ -18,7 +18,7 @@ use crate::routes::body::parse_body;
 
 #[path = "chat_commands_queue.rs"]
 mod queue;
-use queue::{queue_edit, queue_recovery, queue_resume, queue_send_now};
+use queue::{queue_cancel, queue_edit, queue_recovery, queue_resume, queue_send_now, queue_status};
 
 /// serde only invokes this when the key is present, so a plain `Option<T>`
 /// would collapse an explicit JSON `null` into the same `None` as an absent
@@ -166,6 +166,10 @@ mod resume_tests;
 #[path = "chat_commands_stop_tests.rs"]
 mod stop_tests;
 
+#[cfg(test)]
+#[path = "chat_commands_queue_tests.rs"]
+mod queue_tests;
+
 async fn resume(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
@@ -210,37 +214,6 @@ async fn trust_workspace(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>)
     }
 }
 
-/// `{ "cancelled": true }`, or `{ "cancelled": false, "reason": … }` with
-/// `sent`, `unknown` or `not_found`. Only `sent` means the message reached
-/// the provider.
-fn queue_cancel_body(outcome: mainframe_chat::chat_manager::QueuedCancel) -> serde_json::Value {
-    use mainframe_chat::chat_manager::QueuedCancel;
-    match outcome {
-        QueuedCancel::Cancelled => serde_json::json!({ "cancelled": true }),
-        reason => serde_json::json!({ "cancelled": false, "reason": reason }),
-    }
-}
-
-async fn queue_cancel(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((id, message_id)): Path<(String, String)>,
-) -> Response {
-    match chat_exists(&ctx, &id).await {
-        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
-        Ok(true) => {}
-        Err(resp) => return resp.into_response(),
-    }
-    let cm = &ctx.chat.chat_manager;
-    match cm.cancel_queued_message_outcome(&id, &message_id).await {
-        Ok(outcome) => ok(queue_cancel_body(outcome)),
-        Err(err) => crate::respond::fail_internal(
-            format!("queue.cancel failed chat_id={}", id),
-            &err,
-            err.to_string(),
-        ),
-    }
-}
-
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route(
@@ -259,30 +232,6 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/trust-workspace", post(trust_workspace))
         .route(
             "/api/chats/{id}/queue/{messageId}",
-            patch(queue_edit).delete(queue_cancel),
+            patch(queue_edit).delete(queue_cancel).get(queue_status),
         )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mainframe_chat::chat_manager::QueuedCancel;
-    use serde_json::json;
-
-    #[test]
-    fn queue_cancel_body_names_the_reason_only_when_not_cancelled() {
-        for (outcome, expected) in [
-            (QueuedCancel::Cancelled, json!({"cancelled": true})),
-            (
-                QueuedCancel::Sent,
-                json!({"cancelled": false, "reason": "sent"}),
-            ),
-            (
-                QueuedCancel::Unknown,
-                json!({"cancelled": false, "reason": "unknown"}),
-            ),
-        ] {
-            assert_eq!(queue_cancel_body(outcome), expected);
-        }
-    }
 }

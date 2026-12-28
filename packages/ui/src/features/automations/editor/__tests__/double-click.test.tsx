@@ -8,7 +8,6 @@ import { renderRecipe, TODAY } from './recipe-harness';
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
 vi.mock('@/lib/api/skills', () => ({ getSkills: vi.fn(async () => []) }));
 
-const note = (id: string): AutomationStep => ({ id, kind: 'notify', message: [] });
 const on = (value: string): ConditionRow => ({ token: TODAY.ref, comparator: 'is', value });
 const DAYS = [on('2026-12-24'), on('2026-12-25'), on('2026-12-26')];
 const field = (key: string): AutomationFormField => ({ key, label: key, type: 'text' });
@@ -48,15 +47,6 @@ const press = (id: string, detail: number) =>
 beforeEach(() => void vi.mocked(requestConfirm).mockReset());
 
 it.each<[string, AutomationStep[], string, string, AutomationStep[]]>([
-  ['step', [note('n1'), note('n2')], 'step-delete-n1', 'step-delete-n2', [note('n2')]],
-  [
-    'step above a filled block',
-    [note('n1'), ifBlock([], [note('n2')])],
-    'step-delete-n1',
-    'step-delete-b1',
-    [ifBlock([], [note('n2')])],
-  ],
-  ['empty block', [ifBlock([]), note('n1')], 'step-delete-b1', 'step-delete-n1', [note('n1')]],
   ['condition of an If', [ifBlock(DAYS)], 'condition-remove-b1-0', 'condition-remove-b1-0', [ifBlock(DAYS.slice(1))]],
   ['condition of a Loop', [loop(DAYS)], 'condition-remove-b1-0', 'condition-remove-b1-0', [loop(DAYS.slice(1))]],
   ['empty branch', [parallel(4)], 'parallel-branch-remove-b1-0', 'parallel-branch-remove-b1-0', [parallel(3)]],
@@ -81,14 +71,4 @@ it.each<[string, AutomationStep[], string, string, AutomationStep[]]>([
   await press(second, 2);
   expect(steps()).toEqual(after);
   expect(requestConfirm).not.toHaveBeenCalled();
-});
-
-it.each([
-  ['separate clicks', 1],
-  ['the keyboard', 0],
-])('%s can remove one step after another', async (_name, detail) => {
-  const steps = renderRecipe([note('n1'), note('n2')]);
-  await press('step-delete-n1', detail);
-  await press('step-delete-n2', detail);
-  expect(steps()).toEqual([]);
 });

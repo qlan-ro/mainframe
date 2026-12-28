@@ -85,6 +85,8 @@ export function createProjectsApi(
 
   return {
     getProjects,
+    renameProject: (port: number, id: string, name: string) =>
+      http.request<null>('PUT', `${http.apiBase(port)}/api/projects/${encodeURIComponent(id)}/name`, { name }),
     removeProject,
     createProject,
     createNamedProject,

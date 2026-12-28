@@ -1,30 +1,19 @@
 /**
- * ContextBreakdownView — the context card's `/context` view: one bar split by
- * what fills the window, then a row per slice.
- *
- * The slices share the card's status tone (meta, warn at 80 %, crit at 95 %)
- * and differ by strength, so no slice borrows a status hue for a meaning it
- * does not have. Messages, the slice that grows and the one compaction frees,
- * takes the full tone, as the plain bar does; the fixed overhead is graded
- * lighter in the provider's order. Used slices fill from the left, the
- * auto-compact buffer sits hatched at the right end, and free space is the
- * track between them.
+ * The context card's `/context` view: one bar, then a row per slice. The conversation, which grows
+ * and which compaction frees, takes the card's full status tone; everything the agent loads by
+ * itself is one paler slice whose parts unfold under its row. The auto-compact buffer sits hatched
+ * at the right end, with the free space between them.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import type { ContextBreakdown, ContextCategory } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { formatTokenCount } from '@/features/session-panel/context-tokens';
 
-/** Strengths for the overhead slices, strongest first; a sixth and later slice reuses the last. */
-const OVERHEAD_STRENGTHS = ['opacity-75', 'opacity-60', 'opacity-50', 'opacity-40', 'opacity-30'];
+const OVERHEAD = 'bg-current opacity-50';
 const BUFFER =
   'opacity-60 bg-[repeating-linear-gradient(135deg,currentColor_0_1.5px,transparent_1.5px_4px)] bg-transparent';
-
-function sliceClass(category: ContextCategory, overheadIndex: number): string {
-  if (category.kind === 'buffer') return BUFFER;
-  if (category.kind === 'free') return 'bg-foreground/10';
-  if (category.id === 'messages') return 'bg-current';
-  return cn('bg-current', OVERHEAD_STRENGTHS[Math.min(overheadIndex, OVERHEAD_STRENGTHS.length - 1)]);
-}
 
 /** Share of the window, the way `/context` prints it: one decimal, `<0.1%` for slivers. */
 export function windowShare(tokens: number, maxTokens: number): string {
@@ -33,24 +22,21 @@ export function windowShare(tokens: number, maxTokens: number): string {
   return `${share.toFixed(1)}%`;
 }
 
-type Slice = { category: ContextCategory; className: string };
-
-function slices(categories: ContextCategory[]): Slice[] {
-  let overhead = 0;
-  return categories.map((category) => {
-    const className = sliceClass(category, overhead);
-    if (category.kind === 'used' && category.id !== 'messages') overhead += 1;
-    return { category, className };
-  });
-}
+const NAMES: Partial<Record<ContextCategory['kind'], string>> = {
+  buffer: 'Kept free for compacting',
+  free: 'Free',
+};
 
 type Props = { breakdown: ContextBreakdown; percent: number; tone: string };
 
 export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
-  const all = slices(breakdown.categories);
-  const width = (tokens: number) => `${Math.min(100, (tokens / breakdown.maxTokens) * 100)}%`;
-  const used = all.filter((s) => s.category.kind === 'used');
-  const buffer = all.filter((s) => s.category.kind === 'buffer');
+  const [expanded, setExpanded] = useState(false);
+  const { categories, maxTokens } = breakdown;
+  const conversation = categories.filter((c) => c.id === 'messages');
+  const overhead = categories.filter((c) => c.kind === 'used' && c.id !== 'messages');
+  const rest = categories.filter((c) => c.kind !== 'used');
+  const buffer = rest.filter((c) => c.kind === 'buffer');
+  const total = sum(overhead);
   return (
     <>
       <div
@@ -62,38 +48,88 @@ export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
         data-testid="composer-context-breakdown-bar"
         className={cn('flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-foreground/10', tone)}
       >
-        {used.map(({ category, className }) => (
-          <span
-            key={category.id}
-            className={cn('h-full shrink-0', className)}
-            style={{ width: width(category.tokens) }}
-          />
-        ))}
+        <BarSlice share={sum(conversation) / maxTokens} className="bg-current" />
+        <BarSlice share={total / maxTokens} className={OVERHEAD} />
         <span className="flex-1" />
-        {buffer.map(({ category, className }) => (
-          <span
-            key={category.id}
-            className={cn('h-full shrink-0', className)}
-            style={{ width: width(category.tokens) }}
-          />
-        ))}
+        <BarSlice share={sum(buffer) / maxTokens} className={BUFFER} />
       </div>
       <ul aria-label="Context breakdown" className={cn('flex flex-col gap-1 text-meta', tone)}>
-        {all.map(({ category, className }) => (
-          <li
-            key={category.id}
-            data-testid={`composer-context-category-${category.id}`}
-            className="flex items-center gap-2"
-          >
-            <span aria-hidden className={cn('size-2 shrink-0 rounded-[2px]', className)} />
-            <span className="min-w-0 flex-1 truncate text-foreground">{category.label}</span>
-            <span className="text-muted-foreground tabular-nums">{formatTokenCount(category.tokens)}</span>
-            <span className="w-11 text-right text-muted-foreground tabular-nums">
-              {windowShare(category.tokens, breakdown.maxTokens)}
-            </span>
+        {conversation.map((c) => (
+          <CategoryRow key={c.id} category={c} label="Conversation" swatch="bg-current" maxTokens={maxTokens} />
+        ))}
+        {overhead.length > 0 && (
+          <li>
+            <button
+              type="button"
+              data-testid="composer-context-overhead"
+              aria-expanded={expanded}
+              className="flex w-full items-center gap-2 rounded-xs text-left focus-visible:focus-line"
+              onClick={() => setExpanded(!expanded)}
+            >
+              <Swatch className={OVERHEAD} />
+              <span className="flex min-w-0 flex-1 items-center gap-1 text-foreground">
+                Instructions and tools
+                <ChevronRight
+                  aria-hidden
+                  className={cn('size-3 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
+                />
+              </span>
+              <Amounts tokens={total} maxTokens={maxTokens} />
+            </button>
           </li>
+        )}
+        {expanded && overhead.map((c) => <CategoryRow key={c.id} category={c} label={c.label} maxTokens={maxTokens} />)}
+        {rest.map((c) => (
+          <CategoryRow
+            key={c.id}
+            category={c}
+            label={NAMES[c.kind] ?? c.label}
+            swatch={c.kind === 'buffer' ? BUFFER : 'bg-foreground/10'}
+            maxTokens={maxTokens}
+          />
         ))}
       </ul>
     </>
+  );
+}
+
+const sum = (categories: ContextCategory[]) => categories.reduce((total, c) => total + c.tokens, 0);
+
+function BarSlice({ share, className }: { share: number; className: string }) {
+  if (share <= 0) return null;
+  return <span className={cn('h-full shrink-0', className)} style={{ width: `${Math.min(100, share * 100)}%` }} />;
+}
+
+const Swatch = ({ className }: { className: string }) => (
+  <span aria-hidden className={cn('size-2 shrink-0 rounded-[2px]', className)} />
+);
+
+function Amounts({ tokens, maxTokens }: { tokens: number; maxTokens: number }) {
+  return (
+    <>
+      <span className="text-muted-foreground tabular-nums">{formatTokenCount(tokens)}</span>
+      <span className="w-11 text-right text-muted-foreground tabular-nums">{windowShare(tokens, maxTokens)}</span>
+    </>
+  );
+}
+
+interface CategoryRowProps {
+  category: ContextCategory;
+  label: string;
+  /** Its colour in the bar; a part of the folded row has none and stands indented. */
+  swatch?: string;
+  maxTokens: number;
+}
+
+function CategoryRow({ category, label, swatch, maxTokens }: CategoryRowProps) {
+  return (
+    <li
+      data-testid={`composer-context-category-${category.id}`}
+      className={cn('flex items-center gap-2', !swatch && 'pl-6')}
+    >
+      {swatch && <Swatch className={swatch} />}
+      <FadeLabel className="flex-1 text-foreground">{label}</FadeLabel>
+      <Amounts tokens={category.tokens} maxTokens={maxTokens} />
+    </li>
   );
 }

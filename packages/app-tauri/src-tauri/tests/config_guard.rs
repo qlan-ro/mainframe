@@ -150,7 +150,8 @@ fn qa_overlay_carries_only_app_config() {
 // implies mcp-bridge) — a name match would make it collateral damage.
 #[test]
 fn plain_build_has_no_bridge_feature_enabled() {
-    assert!(!cfg!(feature = "mcp-bridge"));
+    let bridged = cfg!(feature = "mcp-bridge");
+    assert!(!bridged);
 }
 
 #[cfg(feature = "mcp-bridge-qa")]

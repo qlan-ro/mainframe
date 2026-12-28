@@ -1,6 +1,8 @@
+import { useMenuReason } from './menu-reason';
 import * as React from 'react';
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { holdForQuestion } from './use-dialog-anchor';
 import { ChevronRightIcon, CheckIcon } from 'lucide-react';
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -41,6 +43,7 @@ function ContextMenuContent({
           className,
         )}
         {...props}
+        onFocusOutside={holdForQuestion(props.onFocusOutside)}
       />
     </ContextMenuPrimitive.Portal>
   );
@@ -48,10 +51,13 @@ function ContextMenuContent({
 function ContextMenuItem({
   className,
   inset,
+  children,
+  disabledReason,
   variant = 'default',
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & {
   inset?: boolean;
+  disabledReason?: string;
   variant?: 'default' | 'destructive';
 }) {
   return (
@@ -61,9 +67,11 @@ function ContextMenuItem({
       data-variant={variant}
       className={cn(
         "group/context-menu-item relative flex cursor-default items-center gap-2.5 rounded-sm px-2.5 py-[7px] text-control font-medium outline-hidden select-none focus:bg-sidebar-accent focus-visible:focus-line-inset data-inset:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[svg]:text-muted-foreground data-[variant=destructive]:*:[svg]:text-destructive",
+        disabledReason && 'flex-wrap gap-y-0 text-muted-foreground',
         className,
       )}
       {...props}
+      {...useMenuReason(children, disabledReason)}
     />
   );
 }

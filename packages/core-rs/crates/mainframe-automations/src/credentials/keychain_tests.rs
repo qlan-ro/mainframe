@@ -108,3 +108,23 @@ async fn an_unanswered_prompt_ends_reads_and_deletes_and_nothing_is_deleted() {
         drop(end);
     }
 }
+
+/// macOS asks before one program reads an entry another left behind.
+#[tokio::test]
+async fn each_store_probes_the_keychain_under_its_own_name() {
+    let probed = async || {
+        let dir = tempdir().unwrap();
+        let deletes = Arc::<Mutex<Vec<String>>>::default();
+        let backend = PromptingKeychain {
+            open: Arc::default(),
+            ended: Mutex::new(channel().1),
+            deletes: Arc::clone(&deletes),
+        };
+        build_with_backend(dir.path(), Arc::new(backend)).await;
+        let labels = deletes.lock().unwrap().clone();
+        assert!(!labels.is_empty());
+        labels
+    };
+    let (first, second) = (probed().await, probed().await);
+    assert!(first.iter().all(|label| !second.contains(label)));
+}

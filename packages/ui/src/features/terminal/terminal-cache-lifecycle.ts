@@ -2,6 +2,9 @@ import type { Terminal, ITheme } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import { clearTerminalFocus } from './terminal-focus';
 
+/** The dim line that ends the output of a program that is gone. */
+export const PROCESS_EXITED = '\r\n\x1b[2m[process exited]\x1b[0m\r\n';
+
 export interface CachedTerminal {
   wrapper: HTMLDivElement;
   term: Terminal;

@@ -52,6 +52,7 @@ test.describe('§personal-workers', () => {
   test('the account button opens the workers, with this machine connected', async () => {
     const { page } = app;
     await page.getByTestId('sidebar-account').click();
+    await page.getByTestId('account-settings').click();
     await expect(page.getByTestId('settings-pane-account')).toBeVisible();
     await expect(localRow(page)).toContainText('This Mac');
     await expect(localRow(page)).toContainText(ANSWERS);
@@ -91,8 +92,8 @@ test.describe('§personal-workers', () => {
     await page.getByTestId('daemon-add-url').fill(dead);
     await page.getByTestId('daemon-add-verify').click();
 
-    await expect(page.getByTestId('daemon-add-unreachable')).toContainText("Couldn't reach this URL");
-    await expect(page.getByTestId('daemon-add-retry')).toBeVisible();
+    await expect(page.getByTestId('daemon-add-unreachable')).toContainText('Couldn’t reach this address');
+    await expect(page.getByTestId('daemon-add-verify')).toHaveText('Try again');
     await expect(page.getByTestId('daemon-add-continue')).toHaveCount(0);
     await page.getByTestId('daemon-add-cancel').click();
     await expect(page.getByTestId('daemon-add-url')).toHaveCount(0);
@@ -125,10 +126,11 @@ test.describe('§personal-workers', () => {
     const lose = (route: Route) => route.abort();
     await page.route(`${ORIGIN}/health`, lose);
     try {
-      await expect(page.getByTestId('daemon-unreachable')).toContainText(`${HOST} is offline`, { timeout: 30_000 });
+      const offline = page.getByRole('status').filter({ hasText: `${HOST} is offline` });
+      await expect(offline).toBeVisible({ timeout: 30_000 });
       await expect(page.getByTestId(`worker-session-local-${chatId}`)).toBeVisible();
       await page.getByTestId('daemon-unreachable-switchlocal').click();
-      await expect(page.getByTestId('daemon-unreachable')).toHaveCount(0);
+      await expect(offline).toHaveCount(0);
     } finally {
       await page.unroute(`${ORIGIN}/health`, lose);
     }
@@ -141,18 +143,18 @@ test.describe('§personal-workers', () => {
     const { page } = app;
     await openWorkers(page);
     await renameWorker(page, HOST, 'Studio');
-    await expect(workerRow(page, HOST)).toContainText('Studio');
+    await expect(workerRow(page, 'Studio')).toBeVisible();
     await expectInUse(page, LOCAL);
   });
 
   test('removing a worker asks first, then leaves this machine alone', async () => {
     const { page } = app;
     await openWorkers(page);
-    await chooseInRowMenu(page, workerRow(page, HOST), 'remove');
-    await expect(page.getByTestId('daemon-dialog-remove')).toContainText('Studio');
+    await chooseInRowMenu(page, workerRow(page, 'Studio'), 'remove');
+    await expect(page.getByTestId('daemon-dialog-remove')).toBeVisible();
     await page.getByTestId('daemon-dialog-confirm').click();
     await expect(page.getByTestId('daemon-dialog-remove')).toHaveCount(0);
-    await expect(workerRow(page, HOST)).toHaveCount(0);
+    await expect(workerRow(page, 'Studio')).toHaveCount(0);
     await expect(localRow(page)).toContainText(ANSWERS);
   });
 });

@@ -128,15 +128,14 @@ test.describe('§sessions-list Long list', () => {
 
     await row.hover();
     await expect(row.getByTestId('sessions-row-action-archive')).toBeVisible();
-    await expect(row.getByTestId('sessions-row-action-tags')).toBeHidden();
+    await expect(row.getByRole('button', { name: /tags/i })).toBeHidden();
     await expect
       .poll(async () => (await row.getByTestId('sessions-row-title').boundingBox())!.width)
       .toBeGreaterThan(80);
-    // The value is off screen, not gone: it is still in the row's name.
-    expect((await row.getByTestId('sessions-row-status').boundingBox())!.width).toBeLessThanOrEqual(1);
-    await expect(row.getByTestId('sessions-row-status')).toContainText(/\w/);
+    await expect(row.getByTestId('sessions-row-status')).toHaveCount(0);
 
     await page.mouse.move(0, 0);
+    await expect(row.getByTestId('sessions-row-relative-time')).toContainText(/\w/);
     await expect
       .poll(async () => (await row.getByTestId('sessions-row-status').boundingBox())!.width)
       .toBeGreaterThan(10);
@@ -164,8 +163,15 @@ test.describe('§sessions-list Long list', () => {
 
     await expect(row).toHaveCount(0);
     await expect(sessionsSidebar(page).row(added)).toHaveCount(1);
-    const { data } = (await (await daemonFetch(`/api/chats/${target}`)).json()) as { data: { status: string } };
-    expect(data.status).toBe('archived');
+    await expect
+      .poll(
+        async () => {
+          const { data } = (await (await daemonFetch(`/api/chats/${target}`)).json()) as { data: { status: string } };
+          return data.status;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe('archived');
   });
 });
 
@@ -325,6 +331,7 @@ test.describe('§sessions-list A day later', () => {
 
   test('a row’s age moves on by itself', async () => {
     const { page } = app;
+    await page.getByTestId('chat-composer-input').click();
     const age = page.getByTestId('sessions-row-relative-time');
     await expect(age).toHaveText('now');
     await page.clock.fastForward('24:00:00');

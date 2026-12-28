@@ -122,6 +122,7 @@ fn fork_side_and_delegated_children_coexist_under_one_parent() {
 
     let mut done = task("t2", &parent.id, &second.id, "2");
     done.status = TaskStatus::Completed;
+    done.completed_at = Some("ended".into());
     db.delegated_tasks.update(&done).unwrap();
 
     let first_row = db.chats.get(&first.id).unwrap().unwrap();
@@ -129,15 +130,15 @@ fn fork_side_and_delegated_children_coexist_under_one_parent() {
     assert_eq!(delegation.task_id, "t1");
     assert_eq!(delegation.role, TaskRole::Review);
     assert_eq!(delegation.status, TaskStatus::Running);
+    assert_eq!(delegation.completed_at, None);
     assert_eq!(
         first_row.orchestration.created_by_chat_id.as_deref(),
         Some(parent.id.as_str())
     );
     let second_row = db.chats.get(&second.id).unwrap().unwrap();
-    assert_eq!(
-        second_row.orchestration.delegation.map(|d| d.status),
-        Some(TaskStatus::Completed)
-    );
+    let ended = second_row.orchestration.delegation.unwrap();
+    assert_eq!(ended.status, TaskStatus::Completed);
+    assert_eq!(ended.completed_at.as_deref(), Some("ended"));
     // Only unfinished tasks count toward the parent's waiting derivation.
     let parent_row = db.chats.get(&parent.id).unwrap().unwrap();
     assert!(parent_row.orchestration.has_running_delegated_task);

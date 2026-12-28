@@ -1,6 +1,11 @@
 import type { Chat, MovedTo } from '@qlan-ro/mainframe-types';
 
 export interface SessionCustom {
+  waitingReason?: Chat['waitingReason'];
+  waitingText?: Chat['waitingText'];
+  failedAt?: Chat['failedAt'];
+  failureReason?: Chat['failureReason'];
+  taskKey?: Chat['taskKey'];
   projectId: string;
   adapterId: string;
   model?: string;
@@ -30,7 +35,7 @@ export interface SessionCustom {
   temporary: boolean;
   /**
    * True when the chat has no real project (the daemon's hidden scratch
-   * project). Consumers render `NoProjectLabel` instead of a project name or
+   * project). Consumers say "No project" instead of a project name or
    * `ProjectAvatar`, and grouping lifts these chats into a trailing "No
    * project" section rather than a per-project or ghost section (todo #346).
    */
@@ -63,6 +68,10 @@ export interface SessionCustom {
    * it), so the row's status ORs this in separately (see `sessionStatus`).
    */
   sideChatWaiting?: boolean;
+  /** The side chat, an agent it delegated to or its background work runs. */
+  sideChatRunning?: boolean;
+  sideChatUpdatedAt?: Chat['sideChatUpdatedAt'];
+  lastAnswer?: string;
   /** Where the chat went; this original is read-only. */
   moved?: MovedTo;
   /** The chat whose agent created this one (orchestration MCP server); absent for the user's own. */
@@ -72,6 +81,8 @@ export interface SessionCustom {
   hiddenAutomationChat?: boolean;
   /** A task chat anywhere below this chat waits on a gate — ORed into the badge like `sideChatWaiting`. */
   delegatedWaiting?: boolean;
+  /** A handoff or a move waits for the person's answer in this chat. */
+  decisionWaiting?: boolean;
   /** What the Computer Use helper asks for this chat; the answer is given there, not in Mainframe. */
   computerWaiting?: Chat['computerWaiting'];
   /** Messages the daemon holds for this chat until its turn ends. */

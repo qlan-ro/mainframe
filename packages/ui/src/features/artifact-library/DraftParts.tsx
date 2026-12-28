@@ -1,5 +1,5 @@
-import { AlertCircleIcon, FileIcon, RefreshCwIcon } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { FileIcon } from 'lucide-react';
+import { CenteredState } from '@/features/shared/CenteredState';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { DecodedDraftFile } from './draft-files';
@@ -31,22 +31,16 @@ export function DirtyGuardBanner({ children, onConfirm, onCancel }: GuardProps) 
   );
 }
 
-export function DraftLoadError({ error, onRetry }: { error: string; onRetry?: () => void }) {
+export function DraftLoadError({ error, onRetry }: { error: string; onRetry: () => void }) {
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
-      <Alert variant="fail" data-testid="artifact-library-draft-error" className="max-w-md">
-        <AlertCircleIcon className="size-4" />
-        <AlertTitle>Couldn’t load draft</AlertTitle>
-        <AlertDescription>
-          <p>{error}</p>
-          {onRetry && (
-            <Button size="xs" variant="outline" data-testid="artifact-library-draft-retry" onClick={onRetry}>
-              <RefreshCwIcon className="size-3" />
-              Retry
-            </Button>
-          )}
-        </AlertDescription>
-      </Alert>
+    <div data-testid="artifact-library-draft-error" className="flex min-h-0 flex-1">
+      <CenteredState
+        state="failed"
+        message="Couldn’t load the draft"
+        reason={error}
+        onRetry={onRetry}
+        testId="artifact-library-draft-retry"
+      />
     </div>
   );
 }

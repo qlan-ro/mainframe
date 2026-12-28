@@ -1,3 +1,4 @@
+import { SectionHeader } from '@/components/ui/section-header';
 import { useId } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -5,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { ProjectAvatar } from '../ProjectAvatar';
-import { projectColor } from '../sidebar/project-color';
+import { useProjectColors } from '../sidebar/project-color';
 
 /** Pinned projects first, as in the sidebar. */
 function inSidebarOrder(projects: readonly Project[], pinned: readonly string[]): Project[] {
@@ -14,6 +15,7 @@ function inSidebarOrder(projects: readonly Project[], pinned: readonly string[])
 }
 
 function Choice({ project, shown }: { project: Project; shown: boolean }) {
+  const projectColor = useProjectColors();
   const id = useId();
   const setHidden = useSidebarPrefs((s) => s.setProjectsHidden);
   return (
@@ -40,7 +42,7 @@ export function ProjectChoices({ projects }: { projects: readonly Project[] }) {
   const shown = ids.filter((id) => !hidden.includes(id)).length;
   return (
     <section aria-label="Projects">
-      <h3 className="px-2 pt-2 pb-1 text-meta font-medium text-muted-foreground">Projects</h3>
+      <SectionHeader>Projects</SectionHeader>
       <div className="max-h-56 overflow-y-auto">
         {inSidebarOrder(projects, pinned).map((project) => (
           <Choice key={project.id} project={project} shown={!hidden.includes(project.id)} />
@@ -51,8 +53,9 @@ export function ProjectChoices({ projects }: { projects: readonly Project[] }) {
           {shown} of {ids.length}
         </span>
         <Button
-          variant="link"
+          variant="ghost"
           size="xs"
+          className="text-foreground"
           disabled={shown === ids.length}
           data-testid="sidebar-view-show-all"
           onClick={() => setHidden(ids, false)}
@@ -60,8 +63,9 @@ export function ProjectChoices({ projects }: { projects: readonly Project[] }) {
           Show all
         </Button>
         <Button
-          variant="link"
+          variant="ghost"
           size="xs"
+          className="text-foreground"
           disabled={shown === 0}
           data-testid="sidebar-view-hide-all"
           onClick={() => setHidden(ids, true)}

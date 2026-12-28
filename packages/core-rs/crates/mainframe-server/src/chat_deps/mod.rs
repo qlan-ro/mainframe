@@ -4,7 +4,7 @@ use mainframe_chat::chat_manager::{
     AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort,
 };
 
-use mainframe_chat::segments::categories::{segment_adapters, union_categories};
+use mainframe_chat::segments::categories::union_categories;
 use std::sync::Arc;
 
 use mainframe_adapter_api::pr_detection::scan_history_for_prs;

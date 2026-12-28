@@ -12,7 +12,7 @@
 import type { ComponentPropsWithoutRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
-import { projectColor } from '@/features/sessions/sidebar/project-color';
+import { useProjectColors } from '@/features/sessions/sidebar/project-color';
 
 interface ProjectChipProps extends ComponentPropsWithoutRef<'span'> {
   projectId: string;
@@ -22,6 +22,7 @@ interface ProjectChipProps extends ComponentPropsWithoutRef<'span'> {
 }
 
 export function ProjectChip({ projectId, name, size = 16, className, style, ...props }: ProjectChipProps) {
+  const projectColor = useProjectColors();
   const color = projectColor(projectId);
   return (
     <span

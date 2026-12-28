@@ -35,6 +35,7 @@ export const AppInfoSchema = z.object({
   version: z.string(),
   author: z.string(),
   homedir: z.string(),
+  computerName: z.string().optional(),
 });
 
 export const FilePathSchema = z.string().min(1);

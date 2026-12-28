@@ -1,3 +1,4 @@
+import { registerActions, replyToRequest } from './request-actions';
 import * as Notifications from 'expo-notifications';
 import { useChatsStore } from '../store/chats';
 import { activeServer } from '../store/servers';
@@ -28,15 +29,20 @@ Notifications.setNotificationHandler({
 
 /** Call it once the screens are up: a tap that started the app is waiting by then. */
 export function setupNotificationHandlers(): () => void {
+  void registerActions().catch(() => {});
   const handled = new Set<string>();
-  const open = ({ notification: { request } }: Notifications.NotificationResponse) => {
+  const open = ({ actionIdentifier, notification: { request } }: Notifications.NotificationResponse) => {
     if (handled.has(request.identifier)) return;
     handled.add(request.identifier);
     Notifications.clearLastNotificationResponse();
     const { data } = request.content;
     const chatId = pushTargetChatId(data);
-    if (chatId)
-      void openPushedChat(chatId, pushWorkerId(data)).catch((e) => console.warn('[push] Could not open the chat:', e));
+    if (!chatId) return;
+    const show = () =>
+      openPushedChat(chatId, pushWorkerId(data)).catch(() => console.warn('[push] Could not open the chat'));
+    if (actionIdentifier === 'allow-once' || actionIdentifier === 'reject') {
+      void replyToRequest(request.content, actionIdentifier).catch(show);
+    } else void show();
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(open);
   const waiting = Notifications.getLastNotificationResponse();

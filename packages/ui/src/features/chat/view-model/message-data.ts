@@ -27,6 +27,12 @@ export function useMessageId(): string {
   return useAuiState((s) => s.message.id);
 }
 
+/** The message this row is mounted for, read when asked, without subscribing to it. */
+export function useMessageReader(): () => TranscriptMessage {
+  const aui = useAui();
+  return () => fromAuiMessage(aui.message.getState());
+}
+
 /** Something read off the message this row is mounted for. */
 export function useMessageSelector<T>(select: (message: TranscriptMessage) => T): T {
   return useAuiState((s) => select(fromAuiMessage(s.message)));

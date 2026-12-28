@@ -34,6 +34,7 @@ const PROVIDER_DEFAULT = 'default';
 export interface ModelPickOptions {
   /** Sent with the model as one change. */
   effort?: EffortLevel;
+  resetEffort?: boolean;
   /** The request goes out: straight away, or once the warning is confirmed. */
   onStart?: () => void;
   onSettled?: () => void;
@@ -88,7 +89,13 @@ async function followWithEffort(effort: EffortLevel | undefined, send: (effort: 
  * The reply lists options, not the chat record, so the controller reads the record again. The effort
  * goes out as soon as the session takes the model, without waiting for that re-read.
  */
-async function sendModel(chat: Chat, model: string, reconcile: Reconcile, effort?: EffortLevel): Promise<void> {
+async function sendModel(
+  chat: Chat,
+  model: string,
+  reconcile: Reconcile,
+  effort?: EffortLevel,
+  resetEffort?: boolean,
+): Promise<void> {
   let accepted = false;
   let follow: Promise<void> = Promise.resolve();
   const request = () =>
@@ -97,14 +104,20 @@ async function sendModel(chat: Chat, model: string, reconcile: Reconcile, effort
       return undefined;
     });
   const onAccepted = () => {
-    follow = followWithEffort(effort, (level) => sendEffort(chat, level));
+    follow = resetEffort
+      ? setSessionOption(chat.adapterId, chat.id, SESSION_CONFIG_IDS.effort, PROVIDER_DEFAULT)
+          .then(() => {})
+          .catch((err: unknown) => {
+            mfToast.error('Model changed, but its effort didn’t reset', { description: errorText(err) });
+          })
+      : followWithEffort(effort, (level) => sendEffort(chat, level));
   };
   try {
     if (reconcile) await reconcile(chat.id, request, onAccepted);
     else await request().then(onAccepted);
   } catch (err) {
     warn('setModel', err);
-    const title = accepted ? 'Model changed, but the chat did not refresh' : 'Could not switch model';
+    const title = accepted ? 'Model changed, but the chat did not refresh' : 'Couldn’t switch the model';
     mfToast.error(title, { description: errorText(err) });
   }
   await follow;
@@ -127,7 +140,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
     (effort: EffortLevel | null) => {
       if (!chat) return;
       guard({ kind: 'effort', to: effort }, () => {
-        const title = effort === null ? 'Could not return to the default effort' : 'Could not change the effort';
+        const title = effort === null ? 'Couldn’t return to the default effort' : 'Couldn’t change the effort';
         sendOption(chat, SESSION_CONFIG_IDS.effort, effort ?? PROVIDER_DEFAULT, 'setEffort', title);
       });
     },
@@ -135,11 +148,11 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
   );
 
   const setModel = useCallback(
-    (model: string, { effort, onStart, onSettled }: ModelPickOptions = {}) => {
+    (model: string, { effort, resetEffort, onStart, onSettled }: ModelPickOptions = {}) => {
       if (!chat) return;
-      guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model }, () => {
+      guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model, resetEffort }, () => {
         onStart?.();
-        void sendModel(chat, model, reconcileModelResponse, effort).finally(onSettled);
+        void sendModel(chat, model, reconcileModelResponse, effort, resetEffort).finally(onSettled);
       });
     },
     [chat, guard, reconcileModelResponse],
@@ -152,7 +165,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
       setFeature: (key: FeatureKey, on: boolean) => {
         if (!chat) return;
         guard({ kind: 'feature', key, to: on }, () => {
-          const title = `Could not change ${FEATURE_LABELS[key].label}`;
+          const title = `Couldn’t change ${FEATURE_LABELS[key].label}`;
           sendOption(chat, FEATURE_CONFIG_IDS[key], on, `setFeature(${key})`, title);
         });
       },
@@ -162,7 +175,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
           : moveProvider(port, chat, id, model ?? startingModel(adapters, id), effort),
       setPermissionMode: (mode: ExecutionMode) => {
         if (!chat) return;
-        sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Could not change the permission mode');
+        sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Couldn’t change the permission mode');
       },
     }),
     [adapters, chat, guard, port, setEffort, setModel],

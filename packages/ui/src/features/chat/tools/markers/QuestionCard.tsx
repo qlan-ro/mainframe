@@ -54,7 +54,9 @@ function cardLabel(records: ReturnType<typeof questionRecords>): string {
 }
 
 export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }) {
-  const status = openStatus(part, useTranscriptScope(), unit?.presentation);
+  const scope = useTranscriptScope();
+  const status = openStatus(part, scope, unit?.presentation);
+  if (scope.pendingToolIds.has(part.toolCallId) && status === 'Waiting for your answer') return null;
   const records = questionRecords(part, status);
   return <FrozenQuestionnaire records={records} label={cardLabel(records)} activityId={part.toolCallId} />;
 }

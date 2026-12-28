@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { WorkerProvider, WorkerProviderStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,22 +18,30 @@ function describe(status: WorkerProviderStatus | undefined, checking: boolean) {
 
 function RowAction({ provider, state }: { provider: WorkerProvider; state: WorkerProvidersState }) {
   const status = state.statuses[provider];
-  const busy = state.installing !== null || state.checking;
+  const others = state.installing
+    ? `Installing ${PROVIDER_NAMES[state.installing]}`
+    : state.checking
+      ? 'Checking the providers'
+      : undefined;
   const testId = `worker-providers-${provider}-action`;
   if (!status || !state.selected[provider]) return null;
   if (!status.installed)
     return (
-      <Button size="sm" data-testid={testId} disabled={busy} onClick={() => void state.install(provider)}>
-        {state.installing === provider ? 'Installing…' : 'Install'}
+      <Button
+        data-testid={testId}
+        disabledReason={others}
+        busy={state.installing === provider}
+        onClick={() => void state.install(provider)}
+      >
+        Install
       </Button>
     );
   const again = status.account === 'signed-in';
   return (
     <Button
-      size="sm"
       variant={again ? 'ghost' : 'default'}
       data-testid={testId}
-      disabled={busy || state.signIn?.provider === provider}
+      disabledReason={state.signIn?.provider === provider ? 'The sign-in is open below' : others}
       onClick={() => void state.start(provider)}
     >
       {again ? 'Sign in again' : 'Sign in'}
@@ -66,9 +75,9 @@ export function WorkerProviderRow({ provider, state, fixed }: Props) {
         ) : (
           <Label htmlFor={id}>{PROVIDER_NAMES[provider]}</Label>
         )}
-        <span data-testid={`worker-providers-${provider}-status`} className={cn('truncate text-meta', tone)}>
+        <FadeLabel data-testid={`worker-providers-${provider}-status`} className={cn('text-meta', tone)}>
           {text}
-        </span>
+        </FadeLabel>
       </span>
       <RowAction provider={provider} state={state} />
     </div>

@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_adapter_api::transcript_lookup::share_folders;
 use std::sync::atomic::Ordering;
 
 async fn file(root: &Path, name: &str, session: &str) -> PathBuf {
@@ -9,22 +10,45 @@ async fn file(root: &Path, name: &str, session: &str) -> PathBuf {
     tokio::fs::canonicalize(path).await.unwrap()
 }
 
+async fn related(index: &HistorySourceIndex, folder: &Path, session: &str) -> Vec<String> {
+    let (files, complete) = index.related_files(folder, session).await;
+    assert!(complete);
+    files
+}
+
+#[tokio::test]
+async fn a_request_for_many_sessions_shares_one_listing_and_the_next_sees_what_changed() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let index = HistorySourceIndex::new(cache.path().into());
+    file(root.path(), "one.jsonl", "one").await;
+    file(root.path(), "two.jsonl", "two").await;
+    let request = || async {
+        let one = related(&index, root.path(), "one").await.len();
+        file(root.path(), "late.jsonl", "two").await;
+        (one, related(&index, root.path(), "two").await.len())
+    };
+    assert_eq!(share_folders(request()).await, (1, 1));
+    assert_eq!(share_folders(request()).await, (1, 2));
+    assert_eq!(request().await, (1, 2));
+}
+
 #[tokio::test]
 async fn a_restarted_index_does_not_reopen_unchanged_headers() {
     let root = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
-    let related = file(root.path(), "legacy.jsonl", "wanted").await;
+    let legacy = file(root.path(), "legacy.jsonl", "wanted").await;
     file(root.path(), "unrelated.jsonl", "other").await;
     let first = HistorySourceIndex::new(cache.path().into());
     assert_eq!(
-        first.related_files(root.path(), "wanted").await.unwrap(),
-        vec![related.clone().to_string_lossy().into_owned()]
+        related(&first, root.path(), "wanted").await,
+        vec![legacy.clone().to_string_lossy().into_owned()]
     );
     assert_eq!(first.header_reads.load(Ordering::Relaxed), 2);
     let second = HistorySourceIndex::new(cache.path().into());
     assert_eq!(
-        second.related_files(root.path(), "wanted").await.unwrap(),
-        vec![related.to_string_lossy().into_owned()]
+        related(&second, root.path(), "wanted").await,
+        vec![legacy.to_string_lossy().into_owned()]
     );
     assert_eq!(second.header_reads.load(Ordering::Relaxed), 0);
 }
@@ -35,36 +59,16 @@ async fn new_changed_removed_and_replaced_files_update_membership() {
     let cache = tempfile::tempdir().unwrap();
     let index = HistorySourceIndex::new(cache.path().into());
     let old = file(root.path(), "old.jsonl", "other").await;
-    assert!(
-        index
-            .related_files(root.path(), "wanted")
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(related(&index, root.path(), "wanted").await.is_empty());
     tokio::fs::write(&old, "{\"sessionId\":\"wanted\"}\n")
         .await
         .unwrap();
-    assert_eq!(
-        index
-            .related_files(root.path(), "wanted")
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(related(&index, root.path(), "wanted").await.len(), 1);
     let new = file(root.path(), "new.jsonl", "wanted").await;
-    assert_eq!(
-        index
-            .related_files(root.path(), "wanted")
-            .await
-            .unwrap()
-            .len(),
-        2
-    );
+    assert_eq!(related(&index, root.path(), "wanted").await.len(), 2);
     tokio::fs::remove_file(old).await.unwrap();
     assert_eq!(
-        index.related_files(root.path(), "wanted").await.unwrap(),
+        related(&index, root.path(), "wanted").await,
         vec![new.to_string_lossy().into_owned()]
     );
 }
@@ -77,21 +81,8 @@ async fn an_index_for_another_directory_cannot_supply_membership() {
     file(one.path(), "same.jsonl", "wanted").await;
     file(two.path(), "same.jsonl", "other").await;
     let index = HistorySourceIndex::new(cache.path().into());
-    assert_eq!(
-        index
-            .related_files(one.path(), "wanted")
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
-    assert!(
-        index
-            .related_files(two.path(), "wanted")
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(related(&index, one.path(), "wanted").await.len(), 1);
+    assert!(related(&index, two.path(), "wanted").await.is_empty());
 }
 
 #[tokio::test]
@@ -100,28 +91,14 @@ async fn corrupt_index_and_unwritable_cache_fall_back_to_actual_headers() {
     let cache = tempfile::tempdir().unwrap();
     file(root.path(), "related.jsonl", "wanted").await;
     let index = HistorySourceIndex::new(cache.path().into());
-    index.related_files(root.path(), "wanted").await.unwrap();
+    related(&index, root.path(), "wanted").await;
     let mut entries = tokio::fs::read_dir(cache.path()).await.unwrap();
     let path = entries.next_entry().await.unwrap().unwrap().path();
     tokio::fs::write(path, "corrupt").await.unwrap();
-    assert_eq!(
-        index
-            .related_files(root.path(), "wanted")
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(related(&index, root.path(), "wanted").await.len(), 1);
     let cache_file = file(root.path(), "not-a-directory", "other").await;
     let unavailable = HistorySourceIndex::new(cache_file);
-    assert_eq!(
-        unavailable
-            .related_files(root.path(), "wanted")
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(related(&unavailable, root.path(), "wanted").await.len(), 1);
 }
 
 #[tokio::test]

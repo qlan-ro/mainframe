@@ -2,6 +2,7 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
@@ -80,7 +81,14 @@ function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: strin
         desktopOnly
         testId={`chat-row-open-file-${part.toolCallId}`}
         onClick={() => {
-          openFile(path);
+          const hunk =
+            diff && (kind === 'edit' || kind === 'write')
+              ? resolveToolDiff(kind === 'edit' ? 'Edit' : 'Write', part.args, part.result).hunks?.[0]
+              : undefined;
+          const changed = hunk?.lines.findIndex((line) => /^[+-]/.test(line)) ?? -1;
+          if (hunk && changed >= 0)
+            openFile(path, { source: true, line: Math.max(0, hunk.newStart + changed - 1), character: 0 });
+          else openFile(path);
           revealFile(path);
         }}
       >
@@ -107,11 +115,10 @@ function Receipt({ facts, duration }: { facts: ToolRowFacts; duration?: string }
       <>
         <span className="text-mf-tr-ok">+{facts.diff.added}</span>{' '}
         <span className="text-mf-tr-del">−{facts.diff.removed}</span>
+        {duration && ` · ${duration}`}
       </>
     );
-  // Reads, searches and edits are near-instant; their size is the receipt.
-  const timed = facts.status !== 'success' || !['read', 'write', 'grep', 'glob', 'list'].includes(facts.kind);
-  return <>{receiptText(facts.receipt, timed ? duration : undefined)}</>;
+  return <>{receiptText(facts.receipt, duration)}</>;
 }
 
 const LATE_STATUS = { completed: 'success', failed: 'failed', stopped: 'stopped' } as const;
@@ -126,8 +133,27 @@ function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
   return { ...call, status: LATE_STATUS[end], receipt: LATE_RECEIPT[end] };
 }
 
+const REQUEST_VERBS: Partial<Record<ToolRowFacts['kind'], string>> = {
+  shell: 'Run',
+  read: 'Read',
+  edit: 'Edit',
+  write: 'Write',
+  grep: 'Search',
+  glob: 'Find',
+  list: 'List',
+  fetch: 'Fetch',
+  'web-search': 'Search the web',
+  computer: 'Use',
+};
+
 export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>) {
-  const call = useToolFacts({ unit, part });
+  const raw = useToolFacts({ unit, part });
+  const call =
+    raw.status === 'awaiting-approval'
+      ? { ...raw, verb: REQUEST_VERBS[raw.kind] ?? 'Call' }
+      : raw.status === 'success' && raw.receipt
+        ? { ...raw, receipt: raw.receipt.replace(/^(exit 0|\d+ lines?)$| · \d+ lines?$/, '') }
+        : raw;
   const startedAt = useBackgroundStart(part.toolCallId);
   const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =
@@ -137,7 +163,7 @@ export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit'
         ? lateEnded(call, end)
         : call;
   const { status, kind } = facts;
-  const duration = useStepDuration({ ...facts, running: status === 'running' });
+  const duration = useStepDuration({ ...facts, minimumMs: 10000, running: status === 'running' });
   const { target, filePath } = useRowTarget(part, facts);
   const hasReceipt = Boolean(facts.diff || facts.receipt || duration);
   return {

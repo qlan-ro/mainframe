@@ -34,6 +34,9 @@ vi.mock('@/features/projects/placement/worker-client', async (original) => ({
 }));
 
 import { ArtifactLibrary } from '../ArtifactLibrary';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 const markdown = (path: string, text: string) => ({ path, contentBase64: encodeTextToBase64(text) });
 const change = (editedSince: boolean) => ({

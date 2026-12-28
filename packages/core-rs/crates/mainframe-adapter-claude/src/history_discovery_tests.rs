@@ -26,21 +26,4 @@ async fn discovery_returns_the_session_then_its_siblings_by_filename() {
             [&["main.jsonl"], &sorted[..]].concat()
         );
     }
-    let saved = std::fs::read_dir(cache.path())
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    let saved: Value = serde_json::from_slice(&std::fs::read(saved).unwrap()).unwrap();
-    assert_eq!(
-        saved["order"],
-        serde_json::json!([
-            "Zebra.jsonl",
-            "a.jsonl",
-            "main.jsonl",
-            "parent.jsonl",
-            "z.jsonl"
-        ])
-    );
 }

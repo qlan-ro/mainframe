@@ -23,7 +23,8 @@ const { chats, session, patchDraftConfig, toast } = vi.hoisted(() => ({
 vi.mock('@/lib/api/chats', () => chats);
 vi.mock('@/lib/daemon/acp-session-config', () => session);
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig }));
+vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig, getDraftConfig: () => ({}) }));
+vi.mock('@/features/sessions/new-thread/unplaced-draft', () => ({ chooseUnplaced: vi.fn() }));
 vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitializeDraftAdapter: vi.fn() }));
 
 import { useTuningSetters, type TuningSetterContext } from '../use-tuning-setters';
@@ -77,7 +78,7 @@ it.each([
     'opus',
     null,
   ],
-  ['a refused model sends no effort', 'model', [['model', 'opus']], 'sonnet', 'Could not switch model'],
+  ['a refused model sends no effort', 'model', [['model', 'opus']], 'sonnet', 'Couldn’t switch the model'],
   [
     'a refused effort says the model changed without it',
     'effort',
@@ -155,10 +156,10 @@ it.each([
 type Setters = ReturnType<typeof useTuningSetters>;
 
 it.each<[string, (setters: Setters) => void, string]>([
-  ['permission mode', (s) => s.setPermissionMode('default'), 'Could not change the permission mode'],
-  ['effort', (s) => s.setEffort('low'), 'Could not change the effort'],
-  ['return to the default effort', (s) => s.setEffort(null), 'Could not return to the default effort'],
-  ['feature', (s) => s.setFeature('fast', true), 'Could not change Fast mode'],
+  ['permission mode', (s) => s.setPermissionMode('default'), 'Couldn’t change the permission mode'],
+  ['effort', (s) => s.setEffort('low'), 'Couldn’t change the effort'],
+  ['return to the default effort', (s) => s.setEffort(null), 'Couldn’t return to the default effort'],
+  ['feature', (s) => s.setFeature('fast', true), 'Couldn’t change Fast mode'],
 ])('a refused %s says so, with the session’s reason', async (_what, change, title) => {
   session.setSessionOption.mockRejectedValue(refused);
   const { setters } = renderSetters();

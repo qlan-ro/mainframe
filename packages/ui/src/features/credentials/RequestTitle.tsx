@@ -1,4 +1,5 @@
 import type { CredentialRequest } from '@qlan-ro/mainframe-types';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Name } from './Name';
 
 /** What a request wants, in one line. */
@@ -26,25 +27,28 @@ export function RequestTitle({ request }: { request: CredentialRequest }) {
           </>
         );
       return (
-        <>
-          {grant?.grantee.kind === 'bot' ? <Name text={grant.granteeName} /> : 'A chat'} wants to use {name}
-        </>
+        <span className="flex min-w-0 gap-1">
+          <FadeLabel>
+            <Name text={grant?.sessionName || 'Untitled session'} quoted />
+          </FadeLabel>{' '}
+          <FadeLabel className="max-w-3/4 shrink-0">wants to use {name}</FadeLabel>
+        </span>
       );
     case 'replace_key':
       return 'Let another key approve changes';
   }
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-/** Where it comes from, as far as the worker knows, and how long there is to answer. */
+/** What it may do, where it comes from as far as the worker knows, and how long there is to answer. */
 export function RequestOrigin({ request }: { request: CredentialRequest }) {
   const { grant, valueFrom, expiresAt } = request;
   return (
     <>
       {grant && (
         <>
-          In the project <Name text={grant.projectName} />.{' '}
+          {grant.access === 'read' ? 'Read only' : 'Read and write'}. In <Name text={grant.projectName} />.{' '}
         </>
       )}
       {valueFrom && (

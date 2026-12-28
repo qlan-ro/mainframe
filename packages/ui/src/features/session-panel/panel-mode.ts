@@ -25,7 +25,7 @@ export const TRANSCRIPT_MIN = 720;
 /** The docked panel's width. */
 export const PANEL_WIDTH = 300;
 /** Breathing room between the transcript column and the docked panel. */
-export const GAP = 24;
+const GAP = 24;
 
 /** Column width at which the panel docks — 1044px. */
 export const INLINE_MIN_WIDTH = TRANSCRIPT_MIN + GAP + PANEL_WIDTH;

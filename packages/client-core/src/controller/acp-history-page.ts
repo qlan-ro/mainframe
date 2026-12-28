@@ -16,7 +16,7 @@ interface Paging {
   adoptFloor(page: HistoryPageResult): void;
 }
 
-const PAGE_ERROR = 'Could not load earlier messages';
+const PAGE_ERROR = 'The worker didn’t send them';
 
 export async function pageLiveHistory(
   host: PageHost,

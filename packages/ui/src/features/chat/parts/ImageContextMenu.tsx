@@ -40,7 +40,7 @@ export function ImageContextMenu({ src, children }: ImageContextMenuProps) {
   // click's user activation.
   const handleCopy = async () => {
     const result = await copyImageToClipboard(src);
-    if (!result.ok) mfToast.error('Could not copy the image', { description: result.message });
+    if (!result.ok) mfToast.error('Couldn’t copy the image', { description: result.message });
     return result.ok;
   };
 

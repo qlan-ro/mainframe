@@ -115,7 +115,7 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
   },
-  'features/chat/composer/edit/ComposerEditMode.tsx': { count: 1, shownBy: 'the edit card’s line' },
+  'features/chat/find/FindBar.tsx': { count: 1, shownBy: 'the find field’s line, around its search icon too' },
   'features/editor/inline-comments/InlineCommentWidget.tsx': {
     count: 1,
     shownBy: 'the comment card’s `focus-within` line',
@@ -125,17 +125,28 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the field’s line, or the Agent card’s when `bare`',
   },
+  'features/automations/sidebar-list/AutomationSidebarRow.tsx': {
+    count: 1,
+    shownBy: 'the ring its `after` draws around the whole row',
+  },
   'features/automations/steps/ActionCatalog.tsx': { count: 1, shownBy: 'the search field’s line' },
   'features/files/directory-picker/PathCrumbInput.tsx': { count: 1, shownBy: 'the path bar’s line' },
+  'features/my-work/PersonalItemEdit.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/projects/page/OverviewRow.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
+  'features/projects/settings/NoteList.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
   'features/session-panel/TasksSection.tsx': { count: 1, shownBy: 'the row’s line' },
+  'features/settings/panes/providers/ProgramHeader.tsx': {
+    count: 1,
+    shownBy: 'the ring its `after` draws around the whole row',
+  },
   'features/settings/panes/shared/SettingRow.tsx': {
     count: 1,
     shownBy: 'the ring its `after` draws around the whole row',
   },
+  'features/tasks/BoardEntry.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
+  'features/tasks/QuickTaskLines.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/sidebar/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },
   'features/viewers/CsvViewer.tsx': { count: 1, shownBy: 'the filter chip’s line' },
-  'layout/WorkspaceUrlEntry.tsx': { count: 1, shownBy: 'the address field’s line' },
 };
 
 /** Class lists as written: one string literal each. Counts the ones that drop the outline and bring nothing. */
@@ -177,9 +188,11 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
   const files = PRODUCTION_SOURCES.filter(({ rel, text }) => rel.endsWith('.tsx') && /\sdata-noring\b/.test(text));
   expect(files.map(({ rel }) => rel).sort()).toEqual([
     'features/chat/composer/composer-field.tsx',
-    'features/chat/composer/edit/ComposerEditMode.tsx',
-    // In the composer card or the edit card, which draw the line.
+    // In the composer card, which draws the line.
     'features/chat/composer/lexical/ChipTextEditor.tsx',
+    'features/my-work/PersonalItemEdit.tsx',
     'features/session-panel/TasksSection.tsx',
+    'features/tasks/BoardEntry.tsx',
+    'features/tasks/QuickTaskLines.tsx',
   ]);
 });

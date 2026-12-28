@@ -42,23 +42,27 @@ test.describe('§sidebar-chrome', () => {
     await openChats(page);
   });
 
-  test('the ⋯ menu holds only Automations and Setup Advisor', async () => {
+  test('the ⋯ menu lists Automations, Setup Advisor and keyboard shortcuts in order', async () => {
     const { page } = app;
     await page.getByTestId('title-bar-more').click();
     await expect(page.getByTestId('title-bar-more-menu').getByRole('menuitem')).toHaveText([
-      'Automations',
-      'Setup Advisor',
+      /^Automations\s*Agent runs that start on their own$/,
+      /^Setup Advisor\s*Suggests skills and plugins for a project$/,
+      /^Keyboard shortcuts\s*See the keys for each action/,
     ]);
     await page.getByTestId('title-bar-more-automations').click();
     await expect(page.getByTestId('automations-view')).toBeVisible();
     await expect(page.getByTestId('automations-blank')).toBeVisible();
   });
 
-  test('one view opens from another, and the surface switch leads back to the chat', async () => {
+  test('one view opens from another, and the back button leads back to the chat', async () => {
     const { page } = app;
     await openView(page, 'advisor');
     await expect(page.getByTestId('advisor-surface')).toBeVisible();
-    await page.getByTestId('surface-rail-chat').click();
+    const back = page.getByTestId('sidebar-back');
+    await back.focus();
+    await expect(back).toHaveAccessibleName('All projects');
+    await back.click();
     await expect(page.locator('[data-slot="sidebar"][data-view="chats"]')).toBeVisible();
     await expect(composerInput(page)).toBeVisible();
   });

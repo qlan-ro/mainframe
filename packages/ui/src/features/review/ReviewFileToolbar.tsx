@@ -44,7 +44,6 @@ export function ReviewFileToolbar({
 
       <Button
         variant="outline"
-        size="sm"
         aria-label="Open in workspace"
         data-testid="review-open-in-workspace"
         onClick={onOpenInWorkspace}
@@ -59,7 +58,7 @@ export function ReviewFileToolbar({
         data-testid="review-viewed-toggle"
         pressed={viewed}
         onPressedChange={onToggleViewed}
-        className="data-[state=on]:border-success/40 data-[state=on]:bg-success/10 data-[state=on]:text-foreground"
+        className="shrink-0 data-[state=on]:border-success/40 data-[state=on]:bg-success/10 data-[state=on]:text-foreground"
       >
         {viewed && <Check strokeWidth={2.6} className="text-success" aria-hidden />}
         {viewed ? 'Viewed' : 'Mark viewed'}

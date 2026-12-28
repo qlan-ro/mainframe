@@ -19,7 +19,7 @@ vi.mock('@/lib/host', () => ({
     },
   }),
 }));
-vi.mock('@/lib/session-nav', () => ({ openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionOn: vi.fn(async () => true) }));
 
 const LOCAL: DaemonTarget = {
   id: 'local',
@@ -116,7 +116,7 @@ it('starts an empty coordinator on the default worker, in the project the person
   expect(args.openHere).not.toHaveBeenCalled();
   expect(getActiveDaemon().id).toBe('studio');
   expect(worker.calls).toContain('POST /api/projects/sp/bots/atlas/conversation Bearer studio-token');
-  expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'c-studio');
+  expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'c-studio', undefined);
   expect(usePlacement.getState().opened[slot]).toEqual({ workerId: 'studio', projectId: 'sp', chatId: 'c-studio' });
 });
 
@@ -136,7 +136,7 @@ it('keeps a started conversation on its worker after the default changes, and op
   const args = home();
   await openHome(args);
   expect(args.openHere).not.toHaveBeenCalled();
-  expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'c-studio');
+  expect(openSessionOn).toHaveBeenCalledExactlyOnceWith('studio', 'c-studio', undefined);
   expect(usePlacement.getState().pins[slot]?.workerId).toBe('studio');
 
   setActiveDaemon(LOCAL);

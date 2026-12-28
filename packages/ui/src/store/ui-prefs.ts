@@ -36,13 +36,14 @@ export {
 export type SidebarView = 'chats' | 'tasks' | 'automations' | 'advisor' | 'settings';
 
 /** The session card's collapsible sections (Summary is never collapsible). */
-export type SessionPanelSectionId = 'summary' | 'plan' | 'context';
+export type SessionPanelSectionId = 'summary' | 'plan' | 'context' | 'activity';
 
 export type SessionPanelOpenSectionId = Exclude<SessionPanelSectionId, 'summary'>;
 
 /** Context is the reference material you scan, so it starts open. */
 const SESSION_PANEL_SECTION_DEFAULTS: Record<SessionPanelOpenSectionId, boolean> = {
   plan: false,
+  activity: false,
   context: true,
 };
 
@@ -84,14 +85,14 @@ export function dialogSizeFor(sizes: DialogSizes, key: string, fallback: DialogS
 }
 
 /** Whether a turn's work row folds once the turn has ended, or stays open. */
-export type FinishedWork = 'fold' | 'open';
+type FinishedWork = 'fold' | 'open';
 /** Where a URL in a reply opens: the workspace browser, or the system's own. */
 export type LinkTarget = 'workspace' | 'browser';
 
 /** What Enter does while a turn runs; ⌥↵ does the other (C9). */
 export type EnterWhileRunning = 'queue' | 'steer';
 
-export type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
+type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
 export const usesMountedTranscript = (prefs: { transcriptScroller: TranscriptScroller }) =>
   prefs.transcriptScroller !== 'virtualized';
 
@@ -215,7 +216,7 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
   const { transcriptMode: _retired, plainTranscript: _oldSwitch, ...state } = stored;
   return {
     ...state,
-    showRunningSteps: sanitizeShowRunningSteps(state.showRunningSteps),
+    showRunningSteps: sanitizeFinishedWork(stored) === 'open' || sanitizeShowRunningSteps(state.showRunningSteps),
     showMentionedFiles: state.showMentionedFiles === true,
     finishedWork: sanitizeFinishedWork(stored),
     openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',

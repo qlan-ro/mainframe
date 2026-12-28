@@ -16,14 +16,13 @@ import { AcpSessionPlane } from './acp-session-plane';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
-  dropFailedMessage,
-  markAttachmentsRestoredForFailure,
   retryChatMessage,
   sendChatMessage,
   sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
-import { editQueued, removeQueuedMessage, resumeQueue, sendQueueNow } from './remove-queued';
+import * as queue from './remove-queued';
+import { followOutbox } from './follow-outbox';
 import { ChatConfigReconciler, ChatPlaneLoader } from './chat-plane-loader';
 import { ChatActivation } from './chat-activation';
 import { ChatStop } from './chat-stop';
@@ -48,6 +47,24 @@ export class AcpChatController {
   private readonly liveSub: ChatLiveSubscription;
   private readonly threadId: string;
   private readonly actionHost: ChatActionHost;
+  private readonly stopFollowing: () => void;
+
+  private makeActionHost(): ChatActionHost {
+    return {
+      getPort: () => this.port,
+      getDaemonId: () => this.daemonId,
+      getState: () => this.state,
+      dispatch: (event) => this.dispatch(event),
+      load: () => this.load(),
+      sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
+      beginSend: () => this.stop.beginSend(),
+      settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
+      promptExtensions: () => this.plane.promptExtensions,
+      showsQueue: () => this.plane.showsQueue,
+      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
+      announceUserSend: () => this.announceUserSend(),
+    };
+  }
 
   constructor(
     chatId: string,
@@ -68,25 +85,13 @@ export class AcpChatController {
       sendRevision: () => this.sendRevision,
       onSessionNotFound: () => void this.loader.relocate(),
     });
-    this.actionHost = {
-      getPort: () => this.port,
-      getDaemonId: () => this.daemonId,
-      getState: () => this.state,
-      dispatch: (event) => this.dispatch(event),
-      load: () => this.load(),
-      sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
-      beginSend: () => this.stop.beginSend(),
-      settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
-      promptExtensions: () => this.plane.promptExtensions,
-      showsQueue: () => this.plane.showsQueue,
-      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
-      announceUserSend: () => this.announceUserSend(),
-    };
+    this.actionHost = this.makeActionHost();
     this.stop = new ChatStop(
       this.actionHost,
       () => this.plane.cancel(),
       () => this.sendRevision,
     );
+    this.stopFollowing = followOutbox(this.actionHost, (listener) => this.subscribeState(listener));
     this.config = new ChatConfigReconciler(this.actionHost, () => this.disposed);
     this.loader = new ChatPlaneLoader(this.loaderHost);
     this.activation = new ChatActivation(this.activationHost);
@@ -139,9 +144,7 @@ export class AcpChatController {
   loadLater(): Promise<boolean> {
     return this.plane.history.loadLater();
   }
-  returnToTail(): void {
-    this.plane.history.returnToTail();
-  }
+  returnToTail = (): void => void this.plane.history.returnToTail();
   trimToNewestPage(mayStartAt?: (messageId: string) => boolean): void {
     void this.plane.history.trim(mayStartAt);
   }
@@ -164,6 +167,7 @@ export class AcpChatController {
     () => this.daemonId,
   );
   searchHistory = (query: string) => this.plane.history.search(query);
+  copyHistory = (untilItemId: string, count: number) => this.plane.history.copyBefore(untilItemId, count);
   get canSearchHistory(): boolean {
     return this.plane.canSearchHistory;
   }
@@ -210,6 +214,7 @@ export class AcpChatController {
   }
   public dispose(): void {
     this.disposed = true;
+    this.stopFollowing();
     this.liveSub.dispose();
     this.plane.dispose();
     this.listeners.clear();
@@ -221,23 +226,18 @@ export class AcpChatController {
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
-  public sendMessage(message: AppendMessage, retainAttachmentsForRetry?: boolean): Promise<void> {
-    return sendChatMessage(this.actionHost, message, retainAttachmentsForRetry);
+  public sendMessage(message: AppendMessage, options?: Parameters<typeof sendChatMessage>[2]): Promise<void> {
+    return sendChatMessage(this.actionHost, message, options);
   }
   sendKeyed = (text: string, key: string) => sendKeyed(this.actionHost, text, key);
   private announceUserSend(): void {
     this.plane.history.returnToTail();
     emitUserSent([this.threadId, this.daemonId]);
   }
-  public markAttachmentsRestoredForFailure(error: unknown): void {
-    markAttachmentsRestoredForFailure(this.actionHost, error);
+  public async retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
+    await retryChatMessage(this.actionHost, clientId, { remedy });
   }
-  public retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
-    return retryChatMessage(this.actionHost, clientId, remedy);
-  }
-  public dropFailedMessage(unsentId: string): void {
-    dropFailedMessage(this.actionHost, unsentId);
-  }
+  withholdSends = () => this.stop.withhold();
   public cancel(): Promise<void> {
     return this.stop.cancel();
   }
@@ -248,17 +248,16 @@ export class AcpChatController {
   public sendHeld(messageId: string, shown?: Parameters<typeof sendHeldMessages>[2]): Promise<'changed' | void> {
     return sendHeldMessages(this.actionHost, messageId, shown);
   }
-  public resumeQueue(): Promise<void> {
-    return resumeQueue(this.actionHost);
-  }
-  public sendQueueNow(messageId: string): Promise<void> {
-    return sendQueueNow(this.actionHost, messageId);
-  }
+  resumeQueue = () => queue.resumeQueue(this.actionHost);
+  sendQueueNow = (messageId: string) => queue.sendQueueNow(this.actionHost, messageId);
   public cancelQueued(messageId: string): Promise<boolean> {
-    return removeQueuedMessage(this.actionHost, messageId);
+    return queue.removeQueuedMessage(this.actionHost, messageId);
   }
+  takeQueued = (messageId: string) => queue.takeQueuedMessage(this.actionHost, messageId);
+  holdParked = (place?: Parameters<typeof queue.holdParked>[1]) => queue.holdParked(this.actionHost, place);
+  askBack = (ref: Parameters<typeof queue.askBack>[1]) => queue.askBack(this.actionHost, ref);
   public editQueued(messageId: string, content: string): Promise<void> {
-    return editQueued(this.actionHost, messageId, content);
+    return queue.editQueued(this.actionHost, messageId, content);
   }
   public acceptWorktreeOffer(worktreePath: string): Promise<void> {
     return acceptWorktreeOffer(this.actionHost, worktreePath);

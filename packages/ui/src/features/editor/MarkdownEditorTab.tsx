@@ -14,7 +14,7 @@ import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { Segmented } from '@/components/ui/segmented';
 import { SaveStatusChip } from './SaveStatusChip';
-import { splitMarkdownStatus } from '@/features/viewers/viewer-status';
+import { textStatus } from '@/features/viewers/viewer-status';
 
 type Mode = 'edit' | 'preview';
 
@@ -67,19 +67,16 @@ export function MarkdownEditorTab({
   // Markdown opens rendered (Preview) by default — like the other special viewers
   // (svg/csv/image/pdf). Switch to Source to edit.
   const [mode, setMode] = useState<Mode>('preview');
-  const { model, submitBar, openNote, openNoteId, handleSendOne } = useFileTabNotes({ filePath: path });
-
-  const { left: status, right: statusRight } = splitMarkdownStatus(countWords(value), countLines(value));
+  const { model, commentsBar, openNote, openNoteId } = useFileTabNotes({ filePath: path, source: value });
 
   return (
     <ViewerShell
       path={path}
-      status={status}
-      statusRight={statusRight}
+      status={textStatus(countWords(value), countLines(value))}
       actions={<HeaderActions mode={mode} onMode={setMode} dirty={dirty} />}
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        {submitBar}
+        {commentsBar}
         <div className="min-h-0 flex-1">
           {mode === 'edit' ? (
             <CmEditorWithComments
@@ -93,7 +90,7 @@ export function MarkdownEditorTab({
               model={model}
             />
           ) : (
-            <MarkdownPreview value={value} path={path} notes={{ model, openNoteId, openNote, handleSendOne }} />
+            <MarkdownPreview value={value} path={path} notes={{ model, openNoteId, openNote }} />
           )}
         </div>
       </div>

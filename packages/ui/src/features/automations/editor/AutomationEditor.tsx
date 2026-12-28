@@ -3,10 +3,12 @@
  * Self-sufficient: reads the nav and data stores; `AutomationsView` only
  * decides whether to mount it.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { AutomationCreateInput, AutomationSummary } from '../contract';
-import { useAutomationsNav } from '../data/use-automations-nav';
+import { saveOnce, settleSave, useSaving } from '../data/settle-save';
+import { useAutomationsNav, type AutomationsEditorTarget } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
@@ -20,32 +22,8 @@ import { IssueFocusContext, type IssueFocusRequest } from './issue-focus';
 import { Recipe } from './Recipe';
 import { saveIssuesFrom } from './save-issues';
 import { useEditorDraft } from './use-editor-draft';
+import { useSchedules } from './use-schedules';
 import { WhenCard } from './WhenCard';
-
-function EditorSection({
-  index,
-  label,
-  hint,
-  children,
-}: {
-  index: number;
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="mb-[22px]">
-      <div className="mb-2.5 flex items-baseline gap-2.5">
-        <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-foreground text-xs font-bold text-background">
-          {index}
-        </span>
-        <span className="text-base font-semibold tracking-tight text-foreground">{label}</span>
-        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-      </div>
-      <div className="pl-[32px]">{children}</div>
-    </div>
-  );
-}
 
 type Editor = ReturnType<typeof useEditorDraft>;
 
@@ -72,7 +50,15 @@ function EditorHeading({ draft, updateDraft }: Pick<Editor, 'draft' | 'updateDra
   );
 }
 
-function EditorBody({ editor, issues }: { editor: Editor; issues: ValidationIssue[] }) {
+function EditorBody({
+  editor,
+  issues,
+  notes,
+}: {
+  notes: Record<string, string>;
+  editor: Editor;
+  issues: ValidationIssue[];
+}) {
   const { draft, updateDraft } = editor;
   const catalog = useAutomationsStore((s) => s.catalog);
   const { triggers } = draft.definition;
@@ -82,62 +68,62 @@ function EditorBody({ editor, issues }: { editor: Editor; issues: ValidationIssu
     <div className="mx-auto max-w-[620px] px-[24px] pt-[22px] pb-[32px]">
       <EditorHeading draft={draft} updateDraft={updateDraft} />
 
-      <div className="mb-[24px]">
-        <AutomationProjectPicker projects={editor.projects} value={editor.projectId} onChange={editor.setProjectId} />
-      </div>
-
-      <EditorSection index={1} label="When" hint={triggers.length === 0 ? 'What kicks it off' : undefined}>
-        <WhenCard
-          triggers={triggers}
-          onChange={(triggers) => updateDraft((d) => ({ ...d, definition: { ...d.definition, triggers } }))}
-          automationId={editor.existing?.id}
-          issues={issues}
-        />
-      </EditorSection>
-
-      <EditorSection index={2} label="Do" hint="Step by step, top to bottom">
-        <Recipe
-          steps={draft.definition.steps}
-          onChange={(steps) => updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, steps, catalog) }))}
-          tokens={scopeTokens}
-          catalog={catalog}
-          issues={issues}
-          testId="automations-recipe-root"
-        />
-      </EditorSection>
+      <WhenCard
+        picker={
+          <AutomationProjectPicker
+            projects={editor.projects}
+            listed={editor.listed}
+            value={editor.projectId}
+            onChange={editor.setProjectId}
+          />
+        }
+        notes={notes}
+        projects={editor.projects}
+        projectId={editor.projectId}
+        triggers={triggers}
+        onChange={(triggers) => updateDraft((d) => ({ ...d, definition: { ...d.definition, triggers } }))}
+        automationId={editor.existing?.id}
+        issues={issues}
+      />
+      <h3 className="mb-2 text-label font-medium text-muted-foreground">Steps</h3>
+      <Recipe
+        steps={draft.definition.steps}
+        onChange={(steps) => updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, steps, catalog) }))}
+        tokens={scopeTokens}
+        catalog={catalog}
+        issues={issues}
+        testId="automations-recipe-root"
+      />
     </div>
   );
 }
 
-/** Sends the draft to the daemon; resolves with the stored automation, or `null`. */
-function useSaveAutomation({ draft, projectId, setSaveIssues }: Editor) {
+/** Sends the draft to the daemon, and closes the editor once it is stored. What is typed meanwhile stays open. */
+function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor) {
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
   const catalog = useAutomationsStore((s) => s.catalog);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchDefinition = useAutomationsStore((s) => s.patchDefinition);
-  const [saving, setSaving] = useState(false);
+  const saving = useSaving(editorTarget);
 
-  async function save(): Promise<AutomationSummary | null> {
-    if (saving) return null;
-    setSaving(true);
+  async function save(target: AutomationsEditorTarget): Promise<void> {
+    const workerId = getActiveDaemon().id;
     try {
       const input = toInput(draft, projectId, definitionToSave(draft.definition, catalog, projectId));
       const stored =
-        editorTarget?.mode === 'edit'
-          ? await gateway.updateAutomation(editorTarget.automationId, input)
+        target.mode === 'edit'
+          ? await gateway.updateAutomation(target.automationId, input)
           : await gateway.createAutomation(input);
-      patchDefinition(stored);
-      return stored;
+      if (workerId === getActiveDaemon().id) patchDefinition(stored);
+      const webhooks = addedWebhooks(stored, existing);
+      settleSave({ workerId, target, saved: { draft, projectId }, stored, webhooks });
     } catch (err) {
       setSaveIssues(saveIssuesFrom(err));
-      mfToast.error('Could not save the automation', { description: err instanceof Error ? err.message : undefined });
-      return null;
-    } finally {
-      setSaving(false);
+      mfToast.error('Couldn’t save the automation', { description: err instanceof Error ? err.message : undefined });
     }
   }
 
-  return { save, saving };
+  return { save: () => editorTarget && saveOnce(editorTarget, () => save(editorTarget)), saving };
 }
 
 function toInput(
@@ -162,42 +148,36 @@ function addedWebhooks(stored: AutomationSummary, before: AutomationSummary | un
 
 export function AutomationEditor() {
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
-  const closeEditor = useAutomationsNav((s) => s.closeEditor);
-  const closeEditorToConnect = useAutomationsNav((s) => s.closeEditorToConnect);
   const cancelEditor = useAutomationsNav((s) => s.cancelEditor);
   const catalog = useAutomationsStore((s) => s.catalog);
   const editor = useEditorDraft();
   const { save, saving } = useSaveAutomation(editor);
   const { draft, projectId, saveIssues, existing } = editor;
-  const [focus, setFocus] = useState<IssueFocusRequest | null>(null);
+  const [focus, setFocus] = useState<IssueFocusRequest | null>(
+    editorTarget?.mode === 'edit' ? (editorTarget.failure ?? null) : null,
+  );
+  const schedules = useSchedules(draft.definition.triggers, existing?.definition);
   const issues = useMemo(
-    () => [...draftIssues(draft, projectId, catalog, existing?.definition), ...saveIssues],
-    [draft, projectId, catalog, existing?.definition, saveIssues],
+    () => [...draftIssues(draft, projectId, catalog, existing?.definition), ...saveIssues, ...schedules.issues],
+    [draft, projectId, catalog, existing?.definition, saveIssues, schedules.issues],
   );
 
   if (!editorTarget) return null;
   const isNew = editorTarget.mode === 'new';
-
-  async function saveAndClose() {
-    const stored = await save();
-    if (!stored) return;
-    const webhooks = addedWebhooks(stored, existing);
-    if (webhooks.length > 0) closeEditorToConnect(stored.id, webhooks);
-    else closeEditor();
-  }
 
   return (
     <div data-testid="automations-editor" className="flex h-full min-h-0 flex-col">
       <EditorHeader
         title={isNew ? 'New automation' : 'Edit automation'}
         saveLabel={isNew ? 'Create' : 'Save'}
-        canSave={!saving && !issues.some((issue) => issue.level === 'error')}
+        saving={saving}
+        problem={issues.some((issue) => issue.level === 'error') ? 'Fill in what is missing first' : undefined}
         onCancel={cancelEditor}
-        onSave={() => void saveAndClose()}
+        onSave={() => void save()}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>
-          <EditorBody editor={editor} issues={issues} />
+          <EditorBody notes={schedules.notes} editor={editor} issues={issues} />
         </IssueFocusContext>
       </div>
       <EditorFooter issues={issues} definition={draft.definition} isNew={isNew} onOpen={(key) => setFocus({ key })} />

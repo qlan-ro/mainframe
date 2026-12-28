@@ -12,6 +12,7 @@ import type { CheckRequest } from './hand-off-request';
 import { HandOffReview } from './HandOffReview';
 import { isEndedOffer, useOffersStore } from './offers';
 import { ProblemAlert } from './ProblemAlert';
+import { StateRow } from '@/features/shared/StateRow';
 import { useCheck } from './use-check';
 
 function useEnded({ offer }: CheckRequest['sent']) {
@@ -19,20 +20,28 @@ function useEnded({ offer }: CheckRequest['sent']) {
   return isEndedOffer(now ?? offer);
 }
 
-function NothingToShow({ busy, retry, close }: { busy: boolean; retry?: () => void; close: () => void }) {
+function NothingToShow({
+  busy,
+  look,
+  failed,
+  close,
+}: {
+  busy: boolean;
+  look: () => void;
+  failed: boolean;
+  close: () => void;
+}) {
   return (
     <>
       {busy && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Reading the chat…
-        </p>
+        <StateRow state="loading" message="Reading the chat…" onRetry={look} testId="hand-off-check-reading-retry" />
       )}
       <DialogFooter>
         <Button variant="outline" onClick={close} data-testid="hand-off-check-close">
           Close
         </Button>
-        {retry && (
-          <Button disabled={busy} onClick={retry} data-testid="hand-off-check-again">
+        {failed && (
+          <Button busy={busy} onClick={look} data-testid="hand-off-check-again">
             Try again
           </Button>
         )}
@@ -43,14 +52,18 @@ function NothingToShow({ busy, retry, close }: { busy: boolean; retry?: () => vo
 
 export function CheckDialog({ request, close }: { request: CheckRequest; close: () => void }) {
   const { offer, to } = request.sent;
-  const { checked, error, busy, look, confirm } = useCheck(request, close);
+  const { checked, error, failed, busy, look, confirm } = useCheck(request, close);
   const ended = useEnded(request.sent);
   const shown = !ended && checked;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="hand-off-check-dialog">
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere"
+        data-testid="hand-off-check-dialog"
+      >
         <DialogHeader>
-          <DialogTitle className="pr-6">Check “{offer.title}”</DialogTitle>
+          <DialogTitle fade>Check “{offer.title}”</DialogTitle>
           <DialogDescription>
             {ended
               ? 'This offer is over. The chat is still yours.'
@@ -60,16 +73,19 @@ export function CheckDialog({ request, close }: { request: CheckRequest; close: 
         {!ended && <ProblemAlert problem={error} />}
         {shown && (
           <HandOffReview
-            to={{ kind: 'member', name: to }}
+            to={to}
             review={checked.review}
             rows={checked.rows}
             unseen={checked.review.unseen}
             busy={busy}
+            failed={failed}
             confirm={() => void confirm(checked)}
             cancel={close}
           />
         )}
-        {!shown && <NothingToShow busy={busy} retry={error && !ended ? () => void look() : undefined} close={close} />}
+        {!shown && (
+          <NothingToShow busy={busy && !ended} look={() => void look()} failed={!!error && !ended} close={close} />
+        )}
       </DialogContent>
     </Dialog>
   );

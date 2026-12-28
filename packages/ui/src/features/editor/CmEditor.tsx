@@ -193,5 +193,5 @@ export function CmEditor(props: CmEditorProps) {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(makeWarmTheme(resolvedMode === 'dark')) });
   }, [resolvedMode, compartments, viewRef]);
 
-  return <div ref={hostRef} data-testid="editor-code" className="mf-editor-selectable h-full" />;
+  return <div ref={hostRef} data-testid="editor-code" className="mf-editor-selectable h-full min-h-0 flex-1" />;
 }

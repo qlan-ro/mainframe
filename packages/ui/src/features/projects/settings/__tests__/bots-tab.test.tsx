@@ -1,6 +1,7 @@
 /** The Bots tab against two workers: what it lists, and which worker each change reaches. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { answerWorkerProject, useProjectQuestion } from '../../placement/choose-project';
@@ -17,7 +18,7 @@ vi.mock('@/lib/host', () => ({
     },
   }),
 }));
-vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn() }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn(async () => true) }));
 vi.mock('../../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 
 const origin = { workerId: 'local', projectId: 'p' };
@@ -36,7 +37,8 @@ beforeEach(resetNet);
 afterEach(() => vi.unstubAllGlobals());
 
 async function openMenu(id: string) {
-  await userEvent.click(within(await row(id)).getByTestId(`bot-menu-${id}`));
+  if (!screen.queryByTestId(`bot-menu-${id}`)) await userEvent.click(await screen.findByTestId(`bot-row-${id}-open`));
+  await userEvent.click(await screen.findByTestId(`bot-menu-${id}`));
 }
 async function showFinch() {
   listFinch();
@@ -45,18 +47,23 @@ async function showFinch() {
   await openMenu('finch');
 }
 async function editFinch() {
-  await showFinch();
-  await userEvent.click(screen.getByTestId('bot-edit-open-finch'));
+  listFinch();
+  showSettings();
+  await userEvent.click(await screen.findByTestId('bot-row-finch-open'));
   return screen.findByLabelText('Instructions');
 }
 
-it('lists every other bot with its audience and worker, and opens a bot’s chat from its row', async () => {
+it('groups private bots and opens a chat from the settings page', async () => {
   listFinch();
   showSettings();
-  expect(await row('iris')).toHaveTextContent('IrisCheck the palette.Only you · This Mac');
-  await waitFor(async () => expect(await row('finch')).toHaveTextContent('FinchReview designs.Only you · Studio'));
+  expect(await row('iris')).toHaveTextContent('IrisCheck the palette.');
+  await waitFor(async () => expect(await row('finch')).toHaveTextContent('FinchReview designs.On Studio'));
 
+  expect(screen.getByText('Your bots')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Iris' }));
+  expect(await screen.findByLabelText('Instructions')).toHaveValue('Check the palette.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByTestId('bot-open-chat'));
   await waitFor(() =>
     expect(writes()).toMatchObject([{ worker: 'local', path: '/api/projects/p/bots/iris/conversation' }]),
   );
@@ -67,25 +74,24 @@ it('says why a bot on an offline worker can’t be changed, and keeps it in the 
   net.offline = true;
   listFinch();
   showSettings();
-  await waitFor(async () => expect(await row('finch')).toHaveTextContent('Only you · Studio · Offline'));
+  await waitFor(async () => expect(await row('finch')).toHaveTextContent('Studio · Offline'));
   await openMenu('finch');
-  for (const name of [/Edit….*Studio is offline/, /Remove….*Studio is offline/])
-    expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('menuitem', { name: 'Remove…' })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('saves an edit on the bot’s own worker over the values it read', async () => {
   const input = await editFinch();
   expect(input).toHaveValue('Review designs.');
-  expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('bot-edit-worker')).toHaveTextContent('Runs onStudio');
   expect(screen.getByTestId('bot-edit-provider')).toHaveTextContent('ProviderClaude');
   fireEvent.change(input, { target: { value: 'Review copy.' } });
   const name = screen.getByLabelText('Name');
   fireEvent.change(name, { target: { value: ' ' } });
-  expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
+  expect(screen.getByTestId('bot-edit-save')).toHaveAccessibleDescription('The bot needs a name');
   fireEvent.change(name, { target: { value: 'Wren ' } });
   fireEvent.click(screen.getByTestId('bot-edit-save'));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(screen.queryByTestId('bot-edit-save')).toBeNull());
   expect(writes()).toEqual([
     {
       worker: 'studio',
@@ -109,14 +115,20 @@ it.each<[string, Response, string]>([
   fireEvent.click(screen.getByTestId('bot-edit-save'));
   expect(await screen.findByRole('alert')).toHaveTextContent(reason);
   expect(screen.getByLabelText('Instructions')).toHaveValue('Review copy.');
-  fireEvent.click(screen.getByTestId('bot-edit-reload'));
+  const reload = async (discard: boolean) => {
+    fireEvent.click(screen.getByTestId('bot-edit-reload'));
+    expect(useConfirmBridge.getState().pending?.title).toBe('Discard changes?');
+    await act(async () => useConfirmBridge.getState().resolve(discard));
+  };
+  await reload(false);
+  expect(screen.getByLabelText('Instructions')).toHaveValue('Review copy.');
+  await reload(true);
   expect(await screen.findByLabelText('Instructions')).toHaveValue('Review designs.');
 });
 
 async function moveIris() {
   showSettings();
-  await openMenu('iris');
-  await userEvent.click(screen.getByTestId('bot-edit-open-iris'));
+  await userEvent.click(await screen.findByTestId('bot-row-iris-open'));
   const dialog = within(await screen.findByTestId('bot-edit-iris'));
   await userEvent.click(await dialog.findByRole('combobox', { name: 'Runs on' }));
   await userEvent.click(await screen.findByRole('option', { name: 'Studio' }));
@@ -129,7 +141,7 @@ it('moves a bot with no conversation by creating it on the other worker, then re
       ? Response.json({ success: true, data: { ...iris, id: 'iris-2' } })
       : undefined;
   await moveIris();
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(screen.queryByTestId('bot-edit-save')).toBeNull());
   expect(writes().map((r) => [r.worker, r.method, r.path])).toEqual([
     ['studio', 'POST', '/api/projects/sp/bots'],
     ['local', 'DELETE', '/api/projects/p/bots/iris'],
@@ -160,6 +172,7 @@ it('removes a bot on its own worker and stops listing it, or keeps it with the r
 
   net.answer = () => undefined;
   fireEvent.click(screen.getByTestId('bot-remove-confirm'));
+  await screen.findByTestId('bot-row-atlas');
   await waitFor(() => expect(screen.queryByTestId('bot-row-finch')).toBeNull());
   expect(writes().slice(-1)[0]).toMatchObject({
     worker: 'studio',
@@ -170,16 +183,19 @@ it('removes a bot on its own worker and stops listing it, or keeps it with the r
 
 it('gives the focus back to the control that opened a dialog, or to the tab once its row is gone', async () => {
   showSettings();
+  fireEvent.click(await screen.findByTestId('bot-row-atlas-open'));
   const edit = await screen.findByTestId('my-instructions-edit');
   edit.focus();
   await userEvent.keyboard('{Enter}');
   expect(await screen.findByRole('textbox', { name: 'My instructions' })).toHaveFocus();
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(edit).toHaveFocus());
+  fireEvent.click(screen.getByTestId('bots-back'));
 
   await openMenu('iris');
   await userEvent.click(screen.getByTestId('bot-remove-iris'));
   fireEvent.click(await screen.findByTestId('bot-remove-cancel'));
+  await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(screen.getByTestId('bot-menu-iris')).toHaveFocus());
 
   net.answer = ({ method }) => {
@@ -189,8 +205,9 @@ it('gives the focus back to the control that opened a dialog, or to the tab once
   await openMenu('iris');
   await userEvent.click(screen.getByTestId('bot-remove-iris'));
   fireEvent.click(await screen.findByTestId('bot-remove-confirm'));
-  await waitFor(() => expect(screen.queryByTestId('bot-row-iris')).toBeNull());
-  expect(document.body).not.toHaveFocus();
+  await screen.findByTestId('bot-row-atlas');
+  await waitFor(() => expect(screen.getByTestId('project-settings-bots')).toHaveFocus());
+  expect(screen.queryByTestId('bot-row-iris')).toBeNull();
 });
 
 it('on a Home elsewhere, asks which This Mac project to link before listing its bots', async () => {
@@ -206,4 +223,20 @@ it('on a Home elsewhere, asks which This Mac project to link before listing its 
   fireEvent.click(screen.getByRole('button', { name: 'Link a project…' }));
   await act(async () => answerWorkerProject('mac'));
   expect(screen.getByRole('button', { name: 'Change project…' })).toBeVisible();
+});
+
+it('does not send typing back to the tabs after leaving a bot', async () => {
+  showSettings();
+  await userEvent.click(await screen.findByTestId('bot-row-iris-open'));
+  await screen.findByLabelText('Instructions');
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+  fireEvent.click(screen.getByTestId('bots-back'));
+  act(() => useProjectSettings.getState().open('p', 'general'));
+  const input = await screen.findByLabelText('New note');
+  input.focus();
+  act(() => frames.forEach((frame) => frame(0)));
+  await userEvent.keyboard('Keep this');
+  expect(input).toHaveValue('Keep this');
+  fireEvent.change(input, { target: { value: '' } });
 });

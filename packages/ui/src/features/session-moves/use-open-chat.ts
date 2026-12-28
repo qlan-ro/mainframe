@@ -20,7 +20,7 @@ export function useOpenChat<T>(openWith: (chat: T, change: Change, reviewed?: st
     } catch (e) {
       if (e instanceof ChangedCheckout) return setStopped({ chat, at: e });
       setStopped(undefined);
-      if (!quiet) mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the chat.');
+      if (!quiet) mfToast.error('Couldn’t open the chat', { description: e instanceof Error ? e.message : undefined });
     } finally {
       setBusy(false);
     }

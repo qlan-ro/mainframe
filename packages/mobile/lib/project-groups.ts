@@ -1,3 +1,4 @@
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Worker } from '../hooks/useWorkers';
 import type { SharedProject } from './shared-bots/directory';
@@ -7,6 +8,7 @@ export type ProjectRow = { worker: Worker; conversation: Conversation };
 export type ProjectGroup = {
   key: string;
   name: string;
+  targets: { worker: Worker; projectId: string }[];
   rows: ProjectRow[];
   shared: SharedProject[];
   /** A worker of this project may have older sessions than the rows show. */
@@ -14,7 +16,7 @@ export type ProjectGroup = {
 };
 
 const NOTHING: WorkerListing = { projects: [], bots: {}, sessions: [], hasOlder: false };
-const PERSONAL = 'personal';
+export const PERSONAL = 'personal';
 const OTHER = 'other';
 const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'session'];
 
@@ -49,7 +51,7 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   const keyOf = groupKeys(workers);
   const groups = new Map<string, ProjectGroup>();
   const group = (key: string, name: string) => {
-    const found = groups.get(key) ?? { key, name, rows: [], shared: [], hasOlder: false };
+    const found: ProjectGroup = groups.get(key) ?? { key, name, targets: [], rows: [], shared: [], hasOlder: false };
     groups.set(key, found);
     return found;
   };
@@ -61,7 +63,9 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
         const identity = cloudProjectId ?? id;
         const key = keyById.get(identity) ?? keyOf({ id: identity, name });
         keyById.set(identity, key);
-        return [id, group(key, name)];
+        const target = group(key, name);
+        target.targets.push({ worker, projectId: id });
+        return [id, target];
       }),
     );
     if (hasOlder) own.forEach((project) => (project.hasOlder = true));
@@ -82,4 +86,23 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   const ordered = [...groups.values()].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
   for (const { rows } of ordered) rows.sort(byKindThenRecency);
   return ordered;
+}
+
+function workerOf(item: ProjectRow | SharedBot) {
+  if ('workerId' in item) return { title: item.name, id: item.workerId, label: item.workerName || item.workerId };
+  const { server } = item.worker;
+  return { title: item.conversation.title, id: server.workerId ?? server.id, label: server.label };
+}
+
+export function projectWorker(group: ProjectGroup, item: ProjectRow | SharedBot) {
+  const { title, id, label } = workerOf(item);
+  const shared = group.shared.flatMap((entry) => [...entry.bots, ...entry.removed]);
+  let duplicate = false;
+  for (const other of [...group.rows, ...shared]) {
+    const peer = workerOf(other);
+    if (peer.title !== title || peer.id === id) continue;
+    if (peer.label === label) return id;
+    duplicate = true;
+  }
+  return duplicate ? label : undefined;
 }

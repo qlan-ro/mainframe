@@ -51,9 +51,15 @@ fn approve<R: Runtime>(
     desk: State<'_, Desk>,
     request_id: String,
     value: Option<Secret>,
+    every_session: Option<bool>,
 ) -> Result<(), Failure> {
     is_approval_window(&window)?;
-    let decided = desk.approve(&request_id, value, Instant::now());
+    let decided = desk.approve(
+        &request_id,
+        value,
+        every_session.unwrap_or_default(),
+        Instant::now(),
+    );
     settle(&window, &desk, decided, "approved")
 }
 
@@ -101,9 +107,60 @@ fn settle<R: Runtime>(
     decided
 }
 
+#[tauri::command]
+fn open_session<R: Runtime>(window: Window<R>, desk: State<'_, Desk>) -> Result<(), Failure> {
+    is_approval_window(&window)?;
+    let subject = desk.subject().ok_or(Failure::NotOpen)?;
+    let view = desk.show(Instant::now())?;
+    let chat_id = view
+        .request
+        .grant
+        .and_then(|g| g.chat_id)
+        .ok_or(Failure::NotOpen)?;
+    let main = window.get_webview_window("main").ok_or(Failure::Window)?;
+    main.show().map_err(|_| Failure::Window)?;
+    main.set_focus().map_err(|_| Failure::Window)?;
+    window
+        .emit_to(
+            "main",
+            "credential-approval:open-session",
+            (subject.worker_id, chat_id),
+        )
+        .map_err(|_| Failure::Window)
+}
+
+#[tauri::command]
+fn fit<R: Runtime>(window: Window<R>, height: f64) -> Result<(), Failure> {
+    is_approval_window(&window)?;
+    let scale = window.scale_factor().map_err(|_| Failure::Window)?;
+    let width = window
+        .inner_size()
+        .map_err(|_| Failure::Window)?
+        .to_logical::<f64>(scale)
+        .width;
+    let limit = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map_or(720., |m| f64::from(m.size().height) / scale - 110.);
+    window
+        .set_size(tauri::LogicalSize::new(
+            width,
+            height.clamp(320., limit.max(320.)),
+        ))
+        .map_err(|_| Failure::Window)
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("credential-approval")
-        .invoke_handler(tauri::generate_handler![show, approve, decline, dismiss])
+        .invoke_handler(tauri::generate_handler![
+            show,
+            approve,
+            decline,
+            dismiss,
+            open_session,
+            fit
+        ])
         .on_window_ready(|window| {
             if window.label() != LABEL {
                 return;

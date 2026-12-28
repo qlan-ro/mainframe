@@ -163,16 +163,37 @@ pub struct HistorySearchParams {
     pub query: String,
 }
 
+/// Who wrote a matching message. What another chat's agent sent here is an
+/// agent's, although it stands in the user's place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HistoryMatchRole {
+    User,
+    Assistant,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryMatch {
     pub container_id: String,
     pub item_id: String,
     pub occurrence: usize,
+    pub role: HistoryMatchRole,
+    /// When the message was written; absent when its record has no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
     /// The turn row holding the item, for a connection that opted into
     /// `turnRows`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
+    /// The words around the match, for one outside the messages the
+    /// connection has loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet: Option<String>,
+    /// Where in `snippet` this match starts, in UTF-16 units: the words can
+    /// hold several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet_at: Option<usize>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

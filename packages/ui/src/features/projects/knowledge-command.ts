@@ -26,19 +26,29 @@ export function readLocalKnowledge(id: string, accountId = notesOwner()): string
   }
 }
 
-function saveLocal(id: string, text: string) {
+const NOTE_GONE = 'This note was removed or changed. Check the latest notes.';
+
+export function saveLocal(id: string, text: string, previous?: string) {
   if (getActiveDaemon().kind !== 'local') throw new Error('Open the local project on its worker to save this note.');
   const rows = readLocalKnowledge(id);
-  if (rows.includes(text)) return;
-  rows.push(text);
+  if (previous !== undefined) {
+    const index = rows.indexOf(previous);
+    if (index < 0) throw new Error(NOTE_GONE);
+    if (rows.includes(text)) throw new Error('Another note already says this.');
+    rows[index] = text;
+  } else {
+    if (rows.includes(text)) return;
+    rows.push(text);
+  }
   if (rows.length > 100 || utf8Bytes(rows.join('')) > TURN_CONTEXT_LIMITS.projectKnowledge)
     throw new Error('Project knowledge is full.');
   localStorage.setItem(localKey(id), JSON.stringify(rows));
 }
 
 export function removeLocalKnowledge(id: string, text: string) {
-  const rows = readLocalKnowledge(id).filter((row) => row !== text);
-  localStorage.setItem(localKey(id), JSON.stringify(rows));
+  const rows = readLocalKnowledge(id);
+  if (!rows.includes(text)) throw new Error(NOTE_GONE);
+  localStorage.setItem(localKey(id), JSON.stringify(rows.filter((row) => row !== text)));
 }
 
 /** This person's notes for a project they are about to share, those kept while signed out included. */

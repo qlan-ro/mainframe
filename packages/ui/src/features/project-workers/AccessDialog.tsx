@@ -1,6 +1,6 @@
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
-import { Button } from '@/components/ui/button';
+import { Button, RowActions } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingRow } from '../settings/panes/shared/SettingRow';
 
@@ -8,7 +8,7 @@ interface AccessDialogProps {
   worker: CloudWorker;
   members: readonly CloudMember[];
   membershipId: string;
-  ask: (kind: 'grant' | 'revoke', member: CloudMember) => void;
+  ask: (kind: 'grant' | 'revoke', member: CloudMember, anchor: HTMLElement) => void;
   close: () => void;
 }
 
@@ -28,16 +28,18 @@ function MemberAccess({
       testId={`project-workers-member-${member.membershipId}`}
     >
       {!(self && granted) && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-label={granted ? `Remove ${member.name}’s access` : `Allow ${member.name}`}
-          onClick={() => ask(granted ? 'revoke' : 'grant', member)}
-          data-testid={`project-workers-grant-${worker.id}-${member.membershipId}`}
-        >
-          {label}…
-        </Button>
+        <RowActions>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={granted ? `Remove ${member.name}’s access` : `Allow ${member.name}`}
+            onClick={(event) => ask(granted ? 'revoke' : 'grant', member, event.currentTarget)}
+            data-testid={`project-workers-grant-${worker.id}-${member.membershipId}`}
+          >
+            {label}…
+          </Button>
+        </RowActions>
       )}
     </SettingRow>
   );
@@ -48,7 +50,9 @@ export function AccessDialog({ worker, members, membershipId, ask, close }: Acce
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-lg" data-testid="project-workers-access">
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">Who can use {worker.name}</DialogTitle>
+          <DialogTitle fade className="pr-8">
+            Who can use {worker.name}
+          </DialogTitle>
           <DialogDescription>
             {worker.projectWide
               ? 'People who join the project get access too.'

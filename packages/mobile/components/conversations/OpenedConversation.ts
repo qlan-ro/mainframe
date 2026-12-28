@@ -5,6 +5,7 @@ export const OpenedConversation = createContext<{
   name?: string;
   title?: string;
   subtitle: string;
+  session?: { project: string; projectId: string; worker: string; chatId: string };
   /** Shows this conversation again after the person left it. */
   reopen?: () => void;
 } | null>(null);

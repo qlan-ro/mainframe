@@ -1,8 +1,10 @@
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { hasStash, stashedChats } from '@/features/chat/runtime/draft-stash';
+import { writtenNow } from '@/features/chat/outbox/open-composers';
+import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { recentIds } from '@/features/recent-chats/recent-chats';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
+import { recordsHere } from '@/features/chat/outbox/outbox';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
@@ -11,11 +13,11 @@ import { projectTodosKey, useTodosStore } from '@/features/tasks/use-todos-store
 import { useProjectsStore } from '@/store/projects';
 
 export const scopes = {
-  ended: 'Ended chats',
-  archived: 'Archived chats',
-  delegated: 'Finished delegated chats',
-  runs: 'Finished automation runs and chats',
-  orphans: 'Automation chats with missing runs',
+  ended: 'Ended sessions',
+  archived: 'Archived sessions',
+  delegated: 'Finished delegated sessions',
+  runs: 'Automation runs and their sessions',
+  orphans: 'Automation sessions without runs',
   todos: 'Completed tasks',
 };
 
@@ -34,10 +36,12 @@ function protectedIds() {
   return [
     ...new Set([
       ...recentIds(),
-      ...Object.keys(useHeldQueue.getState().byChat),
+      ...stashedChats().filter(hasStash),
+      ...writtenNow().map(({ threadId }) => threadId),
+      ...Object.keys(useFileReferences.getState().byThread),
       ...Object.keys(useComposerSegments.getState().byThread),
       ...Object.keys(useDraftContent.getState().byThread),
-      ...useUnsentMessages.getState().entries.map((row) => row.threadId),
+      ...recordsHere().map((row) => row.chat),
     ]),
   ];
 }

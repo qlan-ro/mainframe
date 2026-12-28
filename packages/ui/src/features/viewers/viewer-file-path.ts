@@ -12,6 +12,7 @@
  * base resolves to null.
  */
 import { useEffect, useState } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { errorMessage } from '@/lib/error-message';
 import { useHost } from '@/lib/host';
@@ -25,6 +26,9 @@ export function useViewerAbsolutePath(path: string | null): string | null {
   const base = bases.worktreePath ?? bases.projectPath;
   return base ? `${base.replace(/\/$/u, '')}/${path}` : null;
 }
+
+/** Why this Mac can't show a file of the worker in use. */
+export const fileElsewhere = () => `The file is on ${getActiveDaemon().label}, another worker.`;
 
 export type NativeFileAction = 'reveal' | 'open' | 'browser';
 
@@ -47,11 +51,11 @@ function useFileActionRestriction(path: string | null, action: NativeFileAction)
     };
   }, [checkHome, host]);
 
-  if (!local) return 'Unavailable: file lives on the remote server';
-  if (action !== 'browser') return path ? null : 'Unavailable: project root is unknown for this relative path';
-  if (!path) return 'Open in browser requires a loaded local file';
+  if (!local) return fileElsewhere();
+  if (action !== 'browser') return path ? null : 'The project folder of this file isn’t known.';
+  if (!path) return 'The file isn’t loaded yet';
   if (home === undefined) return 'Checking file location…';
-  if (!home.startsWith('/')) return 'Could not verify your home folder';
+  if (!home.startsWith('/')) return 'Mainframe couldn’t find your home folder';
   return path.startsWith(home.replace(/\/+$/, '') + '/') ? null : 'This file is outside your home folder';
 }
 
@@ -77,7 +81,7 @@ export function useNativeFileAction(path: string | null, action: NativeFileActio
       if (action === 'reveal') await host.fs.showItemInFolder(absolutePath);
       else await host.fs.openPath(absolutePath);
     } catch (err) {
-      const title = action === 'browser' ? 'Could not open in browser' : `Could not ${action} file`;
+      const title = action === 'browser' ? 'Couldn’t open in the browser' : `Couldn’t ${action} the file`;
       mfToast.error(title, { description: errorMessage(err) });
     }
   }

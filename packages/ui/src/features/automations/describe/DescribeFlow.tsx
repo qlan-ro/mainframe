@@ -65,19 +65,10 @@ export function DescribeFlow() {
             </div>
             <DraftPreview draft={draft} catalog={catalog} />
             <div className="flex gap-2">
-              <Button
-                size="sm"
-                data-testid="automations-describe-open-editor"
-                onClick={() => openEditor({ mode: 'new', draft })}
-              >
+              <Button data-testid="automations-describe-open-editor" onClick={() => openEditor({ mode: 'new', draft })}>
                 Open in editor
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="automations-describe-retry"
-                onClick={() => setDraft(null)}
-              >
+              <Button variant="outline" data-testid="automations-describe-retry" onClick={() => setDraft(null)}>
                 Try a different description
               </Button>
             </div>

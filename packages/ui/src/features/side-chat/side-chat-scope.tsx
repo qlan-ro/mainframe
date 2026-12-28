@@ -47,3 +47,13 @@ export function useSideAwareThreadId(): string | null {
   const scope = useSideChatScope();
   return scope?.sideChatId ?? bound;
 }
+
+/**
+ * The id the daemon knows this chat by. A session created in this run keeps its
+ * local id as the item's id, so compare what the daemon sends with this one.
+ */
+export function useSideAwareChatId(): string | null {
+  const bound = useAuiState((s) => s.threadListItem?.remoteId ?? null);
+  const scope = useSideChatScope();
+  return scope?.sideChatId ?? bound;
+}

@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeftIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -6,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cloudConfigured, useNotesOwner } from '../../cloud/account';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
-import { People } from '../../cloud/SharedWork';
+import { People } from '../../cloud/People';
 import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
@@ -14,6 +15,7 @@ import { useProjectSettings, type SettingsTab } from '../project-settings-store'
 import { useSharedAs } from '../shared-copy';
 import { BotsTab } from './BotsTab';
 import { GeneralTab } from './GeneralTab';
+import { navigate } from './use-bot-navigation';
 import { TabActionSlot } from './tab-action';
 import { useWaiting } from './use-waiting';
 
@@ -43,8 +45,8 @@ function useTabs(projectId: string, asked: SettingsTab) {
 
 function TabLine({ tabs, slot }: TabLineProps) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <TabsList>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b">
+      <TabsList variant="line" className="group-data-horizontal/tabs:border-b-0">
         {tabs.map(([tab, label]) => (
           <TabsTrigger key={tab} value={tab} className="flex-none px-3" data-testid={`project-settings-${tab}`}>
             {label}
@@ -58,12 +60,15 @@ function TabLine({ tabs, slot }: TabLineProps) {
 
 function RefreshError({ retry }: { retry: () => void }) {
   return (
-    <p role="alert" className="mb-4 flex items-center gap-2 text-sm text-fail">
-      Couldn’t refresh this project’s bots.
-      <Button size="xs" variant="outline" data-testid="project-settings-retry" onClick={retry}>
-        Retry
-      </Button>
-    </p>
+    <div className="mb-4">
+      <StateRow
+        state="failed"
+        message="Couldn’t refresh this project’s bots"
+        reason="Mainframe didn’t answer"
+        onRetry={retry}
+        testId="project-settings-retry"
+      />
+    </div>
   );
 }
 
@@ -92,13 +97,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
       </TabsContent>
       {sharedAs && (
         <TabsContent key={`${scope}workers`} value="workers">
-          <Suspense
-            fallback={
-              <p role="status" className="text-sm text-muted-foreground">
-                Loading workers…
-              </p>
-            }
-          >
+          <Suspense fallback={<StateRow state="loading" message="Loading workers…" onRetry={null} />}>
             <Workers project={sharedAs.project} transport={sharedAs.account.transport} />
           </Suspense>
         </TabsContent>
@@ -126,7 +125,8 @@ function usePageFocus() {
 
 /** Project settings, shown over the project's Home while its conversation stays mounted. */
 export function ProjectSettingsPage({ project }: { project: Project }) {
-  const { tab: asked, open, close } = useProjectSettings();
+  const asked = useProjectSettings((s) => s.tab);
+  const { open, close } = useProjectSettings.getState();
   const { tabs, tab } = useTabs(project.id, asked);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { page, back } = usePageFocus();
@@ -144,13 +144,17 @@ export function ProjectSettingsPage({ project }: { project: Project }) {
           size="xs"
           className="-ml-2 max-w-full text-muted-foreground"
           data-testid="project-settings-back"
-          onClick={() => close()}
+          onClick={() => navigate(() => close())}
         >
           <ArrowLeftIcon />
           <FadeLabel>{project.name}</FadeLabel>
         </Button>
         <h1 className="mt-1 mb-4 text-lg font-semibold text-foreground">Project settings</h1>
-        <Tabs className="gap-0" value={tab} onValueChange={(next) => open(project.id, next as SettingsTab)}>
+        <Tabs
+          className="gap-0"
+          value={tab}
+          onValueChange={(next) => navigate(() => open(project.id, next as SettingsTab))}
+        >
           <TabLine tabs={tabs} slot={setSlot} />
           <TabActionSlot value={slot}>
             <Panels project={project} showGeneral={() => open(project.id, 'general')} />

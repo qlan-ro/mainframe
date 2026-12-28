@@ -1,7 +1,7 @@
 /** A private draft over the whole transcript, to read only: the phone has no library to edit it in. */
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { PreviewLoading } from '@/features/url-tab/PreviewLoading';
+import { CenteredState } from '@/features/shared/CenteredState';
 import { getArtifactDraft, type ArtifactDraft } from '@/lib/api/artifacts';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { decodeDraftFile } from './draft-files';
@@ -17,7 +17,7 @@ interface DraftReaderProps {
 function Page({ draft }: { draft: ArtifactDraft }) {
   const file = draft.files.find(({ path }) => path === draft.entrypoint) ?? draft.files[0];
   const decoded = useMemo(() => file && decodeDraftFile(file.path, file.contentBase64), [file]);
-  if (!file || !decoded) return <Failed />;
+  if (!file || !decoded) return <CenteredState state="empty" message="This draft has no files" />;
   const still = decoded.previewKind === 'html' && /<script\b/i.test(decoded.text ?? '');
   return (
     <>
@@ -31,16 +31,15 @@ function Page({ draft }: { draft: ArtifactDraft }) {
   );
 }
 
-function Failed() {
-  return (
-    <p role="alert" className="grid h-full place-items-center p-4">
-      This draft couldn’t be loaded.
-    </p>
-  );
-}
+const RETRY_ID = 'draft-reader-retry';
 
 export function DraftReader({ projectId, draftId, title, close }: DraftReaderProps) {
   const [draft, setDraft] = useState<ArtifactDraft | null>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setDraft(undefined);
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let current = true;
     getArtifactDraft(projectId, draftId).then(
@@ -50,7 +49,7 @@ export function DraftReader({ projectId, draftId, title, close }: DraftReaderPro
     return () => {
       current = false;
     };
-  }, [projectId, draftId]);
+  }, [projectId, draftId, attempt]);
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
@@ -63,7 +62,19 @@ export function DraftReader({ projectId, draftId, title, close }: DraftReaderPro
         </DialogTitle>
         <DialogDescription className="sr-only">Private draft</DialogDescription>
         <div className="flex min-h-0 flex-1 flex-col">
-          {draft === undefined ? <PreviewLoading /> : draft ? <Page draft={draft} /> : <Failed />}
+          {draft === undefined ? (
+            <CenteredState state="loading" message="Loading the draft…" onRetry={retry} testId={RETRY_ID} />
+          ) : draft ? (
+            <Page draft={draft} />
+          ) : (
+            <CenteredState
+              state="failed"
+              message="Couldn’t load the draft"
+              reason="The worker didn’t send it"
+              onRetry={retry}
+              testId={RETRY_ID}
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

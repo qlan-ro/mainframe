@@ -35,7 +35,7 @@ export function useDraft(source: DraftSource, draftId: string) {
         if (current) setState({ draft });
       },
       (e: unknown) => {
-        if (current && !isUnreachable(e)) setState({ error: errorMessage(e, 'Could not load this draft.') });
+        if (current && !isUnreachable(e)) setState({ error: errorMessage(e, 'Couldn’t load this draft.') });
       },
     );
     return () => {

@@ -3,6 +3,8 @@
  * docs compose it: a file's path as the title, the wrap toggle and the editor action
  * in `CodeBlockActions`, and Show More in `CodeBlockFooter`.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
 import { useId, type ReactNode } from 'react';
 import { ChevronDownIcon, FileCodeIcon, WrapTextIcon } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
@@ -12,43 +14,26 @@ import { useRetainedValue } from '@/components/ui/disclosure-state';
 import { useFileBases } from '../chat-file-bases';
 import { isTouchTranscript } from '../../transcript-density';
 
-/**
- * Show More's cap while collapsed: the content's top padding in the small size beside a
- * header (`pt-1.5`, 6 px) and the preview's rows, and no more. The bottom padding sits
- * after the last rendered row inside the scroller, so counting it would uncover the top
- * of the next row; without it exactly that many rows show, and the last one fades into
- * the footer. The cap counts visual rows (`lh`), not source lines: an edit's hunk break
- * (`⋯`) and each extra row of a wrapped line take one, so such a preview shows fewer
- * source lines. Expanded, the cap rises rather than going (Show More › Max Height).
- * Static strings, so Tailwind sees each one.
- */
 const COLLAPSED = {
   7: 'max-h-[calc(7lh+0.375rem)] overflow-y-hidden scroll-fade-y',
   12: 'max-h-[calc(12lh+0.375rem)] overflow-y-hidden scroll-fade-y',
-  16: 'max-h-[calc(16lh+0.375rem)] overflow-y-hidden scroll-fade-y',
+  20: 'max-h-[calc(20lh+1.5rem)] scroll-fade-y',
 } as const;
 const EXPANDED = 'max-h-96 scroll-fade-y';
 
 export type PreviewLines = keyof typeof COLLAPSED;
 
-/**
- * Show More for a body of `total` lines previewing `limit` rows. It is kept by `key`, so a
- * row scrolled away and back stays as the reader left it. `shown` is how many lines
- * to render: one past the preview while collapsed, so the content overflows the cap and
- * the fade runs. `slack` is how many lines past the preview still show whole without the
- * control: with the default two, a body of up to `limit + 2` lines shows in full (a
- * 14-line read, an 18-line edit).
- */
 export function useShowMore(key: string, total: number, limit: PreviewLines, slack = 2) {
+  const more = usePreviewToggle(key, total > limit + slack, limit);
+  return { ...more, shown: more.needed && !more.expanded ? limit + 1 : total };
+}
+
+export function usePreviewToggle(key: string, needed: boolean, limit: PreviewLines) {
   const [expanded, setExpanded] = useRetainedValue(`all-lines:${key}`, false);
   const id = useId();
-  // A few more lines (two, by default) cost less than the control that would hide them.
-  const needed = total > limit + slack;
-  const collapsed = needed && !expanded;
   return {
     needed,
     expanded,
-    shown: collapsed ? limit + 1 : total,
     content: { id, className: needed ? (expanded ? EXPANDED : COLLAPSED[limit]) : undefined },
     toggle: () => setExpanded(!expanded),
   };
@@ -56,11 +41,13 @@ export function useShowMore(key: string, total: number, limit: PreviewLines, sla
 
 export function ShowMoreFooter({
   more,
+  remaining,
   total,
   testId,
 }: {
-  more: ReturnType<typeof useShowMore>;
+  more: ReturnType<typeof usePreviewToggle>;
   total: number;
+  remaining?: number;
   testId: string;
 }) {
   if (!more.needed) return null;
@@ -76,7 +63,11 @@ export function ShowMoreFooter({
         onClick={more.toggle}
       >
         <ChevronDownIcon className="transition-transform in-aria-expanded:rotate-180" />
-        {more.expanded ? 'Show less' : `Show all ${total} lines`}
+        {more.expanded
+          ? 'Show less'
+          : remaining
+            ? `Show ${remaining} more ${remaining === 1 ? 'line' : 'lines'}`
+            : `Show all ${total} lines`}
       </Button>
     </CodeBlockFooter>
   );
@@ -121,20 +112,21 @@ export function CodeAction({
   'aria-pressed'?: boolean;
 }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      data-transcript-desktop-action={desktopOnly || undefined}
-      aria-label={label}
-      aria-pressed={pressed}
-      title={label}
-      data-testid={testId}
-      className={className}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Hint label={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        data-transcript-desktop-action={desktopOnly || undefined}
+        aria-label={label}
+        aria-pressed={pressed}
+        data-testid={testId}
+        className={className}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </Hint>
   );
 }
 
@@ -142,9 +134,9 @@ export function CodeAction({
 export function FileTitle({ path }: { path: string }) {
   const relative = toFileRef(path, useFileBases()).relative;
   return (
-    <CodeBlockTitle title={relative}>
-      <FileCodeIcon />
-      {relative}
+    <CodeBlockTitle className="flex items-center">
+      <FileCodeIcon className="shrink-0" />
+      <FadeLabel>{relative}</FadeLabel>
     </CodeBlockTitle>
   );
 }

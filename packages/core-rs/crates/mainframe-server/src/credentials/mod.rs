@@ -26,6 +26,7 @@ mod key;
 mod lookup;
 mod origin;
 mod pending;
+mod record;
 mod rules;
 mod storage;
 mod text;

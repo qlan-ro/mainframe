@@ -1,3 +1,4 @@
+import { useUiPrefs } from '@/store/ui-prefs';
 /** ActivitySection over hand-made entries, with every boundary it reaches mocked. */
 import { beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -103,6 +104,7 @@ export const button = (name: string) => screen.getByRole('button', { name });
 export const floats = () => usePanelControl.getState().overlayOpen.main;
 
 beforeEach(async () => {
+  useUiPrefs.setState({ sessionPanelSections: { activity: true } });
   resetStops();
   vi.resetAllMocks();
   Object.assign(state, {

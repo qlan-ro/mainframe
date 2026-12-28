@@ -72,6 +72,7 @@ pub async fn list_skills(
                     .and_then(|interface| interface.display_name)
                     .unwrap_or_else(|| skill.name.clone()),
                 invocation_name: Some(skill.name.clone()),
+                argument_hint: None,
                 name: skill.name,
                 description: skill.description,
                 scope,

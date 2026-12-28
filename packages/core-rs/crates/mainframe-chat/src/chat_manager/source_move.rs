@@ -109,40 +109,11 @@ impl ChatManager {
         if let Some(flight) = self.lifecycle.move_flight(chat_id) {
             return Ok(Some(flight));
         }
-        if self.shared.maintenance.active(chat_id) {
-            return Ok(Some("compacting"));
-        }
         let Some(chat) = self.try_get_chat(chat_id)? else {
             let missing = format!("Chat {chat_id} not found");
             return Err(AdapterError::DeliveryRejected(missing).into());
         };
-        let running = self.get_active(chat_id).is_some_and(|cell| {
-            let active = cell.lock_recover();
-            active.turn_started_at.is_some() || active.running_since_ms.is_some()
-        });
-        if running || is_working(&chat) {
-            return Ok(Some("working"));
-        }
-        let shared = &self.shared;
-        let orchestration = &chat.orchestration;
-        if orchestration.has_running_delegated_task || !orchestration.active_child_ids.is_empty() {
-            return Ok(Some("delegated work"));
-        }
-        if !shared.orchestration.agent_outbox(chat_id).is_empty() {
-            return Ok(Some("undelivered results"));
-        }
-        if shared.permissions.lock_recover().has_pending(chat_id) {
-            return Ok(Some("pending request"));
-        }
-        if !shared.queued_for_chat(chat_id).is_empty()
-            || !shared.deps.idle_queue_list(chat_id)?.is_empty()
-        {
-            return Ok(Some("queued messages"));
-        }
-        if !shared.deps.tracker_list_live(chat_id).is_empty() {
-            return Ok(Some("background tasks"));
-        }
-        Ok(None)
+        Ok(self.shared.open_work(&chat)?)
     }
 }
 

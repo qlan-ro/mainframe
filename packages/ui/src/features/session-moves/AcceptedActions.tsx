@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { mfToast } from '@/lib/toast';
 import { acceptedOffers, type AcceptedOffer } from './accepted-offers';
 import { openCheck } from './hand-off-request';
 import { activeHandoffs } from './person-transfer';
@@ -9,20 +8,29 @@ import type { ChatOffer } from './use-chat-offer';
 
 function TryAgain({ sent, accepted }: { sent: ChatOffer; accepted: AcceptedOffer }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const { chatId } = accepted;
   async function again() {
     setBusy(true);
+    setError(undefined);
     try {
       const prepared = await activeHandoffs().source.prepare(chatId, sent.offer.id);
       acceptedOffers.set(sent.offer.id, { ...accepted, prepared });
     } catch (e) {
-      mfToast.error(describeProblem(e).title);
+      setError(describeProblem(e).title);
     }
     setBusy(false);
   }
   return (
-    <Button size="xs" variant="outline" disabled={busy} onClick={() => void again()} data-testid="offer-try-again">
-      {busy ? 'Checking…' : 'Try again'}
+    <Button
+      size="xs"
+      variant="outline"
+      busy={busy}
+      error={error}
+      onClick={() => void again()}
+      data-testid="offer-try-again"
+    >
+      Try again
     </Button>
   );
 }

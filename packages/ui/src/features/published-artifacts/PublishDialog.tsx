@@ -115,7 +115,10 @@ function PublishReview(props: Props) {
         if (!open && !action.busy) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl">
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl"
+      >
         <DialogHeader>
           <DialogTitle>Publish</DialogTitle>
           <DialogDescription>Everyone in this project can open it, with its earlier versions.</DialogDescription>
@@ -129,10 +132,12 @@ function PublishReview(props: Props) {
             size="sm"
             variant={conflict || pending?.overwrite ? 'destructive' : 'default'}
             data-testid="published-submit"
-            disabled={action.busy || published || (!pending && (!destination.value || archived))}
+            busy={action.busy}
+            disabled={published || (!pending && archived)}
+            disabledReason={pending || destination.value ? undefined : 'Choose where to publish first'}
             onClick={publish}
           >
-            {action.busy ? 'Publishing…' : button}
+            {button}
           </Button>
         </DialogFooter>
       </DialogContent>

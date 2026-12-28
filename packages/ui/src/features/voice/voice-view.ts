@@ -45,7 +45,7 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   'microphone-failed': { text: 'The microphone stopped. Nothing was sent.' },
   'voice-error': { text: 'OpenAI reported a problem. If the voice went quiet, end it and start again.' },
   'content-blocked': { text: 'OpenAI’s safety filter ended the voice session. The agent keeps working.' },
-  'speech-failed': { text: 'This computer could not read the reply aloud. It is in the chat.' },
+  'speech-failed': { text: 'This computer couldn’t read the reply aloud. It is in the chat.' },
 };
 
 type Look = Pick<VoiceView, 'label' | 'tone'> & { readonly detail?: string };
@@ -74,7 +74,7 @@ const LIVE: Record<VoicePhase, Look> = {
 };
 
 const EXACT: Partial<Record<VoicePhase, Look>> = {
-  listening: { label: 'Recording', tone: 'live', detail: 'Press Send when you are done.' },
+  listening: { label: 'Listening', tone: 'live', detail: 'Finish dictation to put your words in the message box.' },
   speaking: { label: 'Reading the answer', tone: 'live' },
   ready: { label: 'Ready', tone: 'muted', detail: 'Press Talk and say what you need.' },
 };
@@ -82,7 +82,9 @@ const EXACT: Partial<Record<VoicePhase, Look>> = {
 const FIXES: Partial<Record<VoicePhase, VoiceFix>> = { 'no-key': 'key', 'no-permission': 'microphone' };
 const RESUMABLE = new Set<VoicePhase>(['lost-connection', 'paused', 'no-permission']);
 
-function lookOf({ mode, phase, agentRunning }: VoiceSnapshot): Look {
+function lookOf({ mode, phase, agentRunning, microphoneOn }: VoiceSnapshot, noSound: boolean): Look {
+  if (noSound) return { label: 'No sound', tone: 'warning' };
+  if (mode === 'live' && microphoneOn) return LIVE.listening;
   if (mode === 'exact' && phase === 'working' && !agentRunning)
     return { label: 'Writing down your words', tone: 'live' };
   return (mode === 'exact' && EXACT[phase]) || LIVE[phase];
@@ -96,9 +98,12 @@ function lostLabel(notice: VoiceSnapshot['notice']): string {
 }
 
 /** Everything the panel and the bar say about the session. */
-export function voiceView(snapshot: VoiceSnapshot, online: boolean): VoiceView {
+export function voiceView(
+  snapshot: VoiceSnapshot,
+  { online, noSound }: { online: boolean; noSound: boolean },
+): VoiceView {
   const { phase, notice, canRetryRecording } = snapshot;
-  const look = lookOf(snapshot);
+  const look = lookOf(snapshot, noSound);
   const problem = notice ? PROBLEMS[notice] : undefined;
   const offline = phase === 'lost-connection' && !online;
   return {

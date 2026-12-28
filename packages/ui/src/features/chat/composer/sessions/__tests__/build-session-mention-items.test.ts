@@ -43,13 +43,13 @@ it('offers this project first, then the newest, then by id, each under a label o
   });
 
   expect(items.map(({ id, label, description }) => [id, label, description])).toEqual([
-    ['newer', 'Fix foo handling', 'Current project · Claude'],
-    ['older', 'Fix foo handling (2)', 'Current project · Claude'],
-    ['tie-a', 'A', 'Current project · Claude'],
-    ['tie-b', 'B', 'Current project · Claude'],
-    ['untitled', 'Untitled session', 'Current project · Claude'],
-    ['theirs', 'Theirs', 'Other project · Codex'],
-    ['none', 'Loose', 'No project · Claude'],
+    ['newer', 'Fix foo handling', undefined],
+    ['older', 'Fix foo handling (2)', undefined],
+    ['tie-a', 'A', undefined],
+    ['tie-b', 'B', undefined],
+    ['untitled', 'Untitled session', undefined],
+    ['theirs', 'Theirs', 'Other project'],
+    ['none', 'Loose', 'No project'],
   ]);
   expect(new Set(items.map((item) => item.type))).toEqual(new Set(['session']));
   expect(pathByChatId.get('older')).toBe('/t/older.jsonl');

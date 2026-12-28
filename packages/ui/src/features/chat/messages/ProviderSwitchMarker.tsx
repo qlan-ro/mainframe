@@ -27,23 +27,27 @@ export function providerSwitchHint(marker: Marker_, modelLabel: string | null): 
   return lines;
 }
 
+const joined = (things: string[]) =>
+  [things.slice(0, -1).join(', '), ...things.slice(-1)].filter(Boolean).join(' and ');
+
+function moreThan(names: string[], total: number): string[] {
+  const more = total - names.length;
+  return more ? [...names, `${more} more file${more === 1 ? '' : 's'}`] : names;
+}
+
 /** "2 commits, cart.ts and 4 more files", or nothing when only the conversation moved. */
 function cameAlong({ commits, files, fileCount }: MovedFrom): string {
-  const more = fileCount - files.length;
-  const things = [
-    ...(commits ? [`${commits} commit${commits === 1 ? '' : 's'}`] : []),
-    ...files,
-    ...(more ? [`${more} more file${more === 1 ? '' : 's'}`] : []),
-  ];
-  return [things.slice(0, -1).join(', '), ...things.slice(-1)].filter(Boolean).join(' and ');
+  return joined([...(commits ? [`${commits} commit${commits === 1 ? '' : 's'}`] : []), ...moreThan(files, fileCount)]);
 }
 
 /** Opens the part of a chat that runs here, after what was copied from another worker or person. */
 function MovedNote({ moved, segmentId }: { moved: MovedFrom; segmentId: string }) {
   const worker = useKnownLabel(moved.worker ?? '');
   const brought = cameAlong(moved);
+  const { leftOut = [] } = moved;
   const about = [
     brought && `${brought} came along.`,
+    leftOut.length > 0 && `${joined(moreThan(leftOut.slice(0, 3), leftOut.length))} stayed there.`,
     moved.branch && `The branch here is ${moved.branch}.`,
     moved.person && 'Later edits to the original stay separate.',
   ]

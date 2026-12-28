@@ -26,7 +26,7 @@ const isRefusal = (error: unknown) =>
 export function workerFailure(error: unknown, { id, label }: WorkerChoice): string | undefined {
   if (error instanceof WorkerUnavailable) return error.message;
   const answered = error instanceof ApiRequestError;
-  if (id === LOCAL_WORKER) return answered ? undefined : 'Mainframe on this Mac did not answer.';
+  if (id === LOCAL_WORKER) return answered ? undefined : 'Mainframe on this Mac didn’t answer.';
   if (!answered) return `${label} is offline or unreachable.`;
   if (error.code === APP_ONLY) return `Only Mainframe on ${label} itself can use its voice key. Set the key there.`;
   if (error.status === 401 || error.status === 403) return `Pair ${label} again to use it.`;

@@ -1,6 +1,6 @@
 use super::ChatShared;
-use mainframe_services::push::StillWaiting;
-use mainframe_types::adapter::ControlRequest;
+use mainframe_services::push::{RequestNotice, StillWaiting};
+use mainframe_types::adapter::{ControlBehavior, ControlRequest};
 use mainframe_types::events::{ChatNotificationKind, ChatNotificationLevel, DaemonEvent};
 use mainframe_types::sync::LockExt as _;
 use std::sync::Arc;
@@ -13,6 +13,18 @@ pub(crate) enum NotificationGate {
 }
 
 impl super::ChatManager {
+    pub async fn answer_notice(
+        &self,
+        chat_id: &str,
+        id: &str,
+        behavior: ControlBehavior,
+        command: Option<&str>,
+    ) -> bool {
+        self.permission_handler
+            .answer_notice(chat_id, id, behavior, command)
+            .await
+    }
+
     /// Tells the person something in the chat, as one line of Mainframe's own.
     pub fn notice(&self, chat_id: &str, text: &str) {
         self.permission_handler.notice(chat_id, text);
@@ -40,20 +52,41 @@ impl ChatShared {
         let shared = self.clone();
         let push = crate::event_handler::PushOut {
             chat_id: chat_id.into(),
-            title: "Permission Required".into(),
-            body: format!("Agent wants to run: {}", request.tool_name),
+            title: "An agent needs you".into(),
+            body: RequestNotice::summary(request).into(),
             push_type: "permission".into(),
             priority: "high".into(),
         };
         let request_id = request.request_id.clone();
+        let Some(id) = self
+            .permissions
+            .lock_recover()
+            .notice_id(chat_id, &request_id)
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let title = self
+            .active(chat_id)
+            .and_then(|cell| cell.lock_recover().chat.title.clone())
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| "Untitled session".into());
+        let folder = self.session_folder(chat_id);
+        let notice = RequestNotice::new(request, folder.as_deref(), id.clone(), title);
         let still_waiting = self.still_waiting(chat_id, move |shared, chat_id| {
             let permissions = shared.permissions.lock_recover();
-            permissions.is_raised(chat_id, &request_id)
+            permissions.notice_id(chat_id, &request_id) == Some(id.as_str())
         });
         let gate = NotificationGate::Permission(request.tool_name.clone());
         self.when_notification_enabled(gate, move || {
-            shared.deps.send_push_while_waiting(push, still_waiting);
+            shared.deps.send_request(push, still_waiting, notice);
         });
+    }
+
+    /// The folder the chat's session runs in.
+    pub(crate) fn session_folder(&self, chat_id: &str) -> Option<String> {
+        let session = self.active(chat_id)?.lock_recover().session.clone()?;
+        Some(session.project_path().to_owned())
     }
 
     /// `check` on this chat for a push that may be held. Weak, because the

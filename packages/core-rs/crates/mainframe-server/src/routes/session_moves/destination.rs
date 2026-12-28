@@ -43,6 +43,12 @@ pub(super) struct Stage {
     pub(super) source: Option<String>,
     /// What it keeps. A worker that doesn't send it leaves a chat that asks first.
     pub(super) state: Option<MovedState>,
+    /// The new files its owner left out, by the review's `git.leftOut`.
+    #[serde(default)]
+    pub(super) left_out: Vec<String>,
+    /// Never read from a request: an arrived hand-off brings it here, others in `state`.
+    #[serde(skip)]
+    pub(super) task_key: Option<String>,
     /// Never read from a request: only an arrived hand-off has one.
     #[serde(skip)]
     pub(super) offer: Option<Offer>,
@@ -104,6 +110,7 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
     if rows.is_empty() || rows.len() != body.rows.len() {
         return Err(invalid("Move a conversation with completed turns only."));
     }
+    check_left_out(&body.left_out)?;
     if let Some(state) = &body.state {
         state::check(state, rows.len())?;
     }
@@ -115,6 +122,8 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
         rows,
         source: body.source.clone(),
         state: body.state.clone(),
+        task_key: body.task_key.clone(),
+        left_out: body.left_out.clone(),
     })
 }
 
@@ -205,7 +214,7 @@ async fn check_files(
         object_format: format.to_owned(),
         tips: vec![base.to_owned()],
     };
-    recheck_source(path, &advert, fingerprint)
+    recheck_source(path, &advert, &[], fingerprint)
         .await
         .map_err(git_error)
 }

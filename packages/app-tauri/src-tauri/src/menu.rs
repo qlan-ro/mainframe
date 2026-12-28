@@ -9,12 +9,14 @@
 //! Menu structure:
 //!   Mainframe  — About · Check for Updates… · sep · Services · sep · Hide · Hide Others · sep · Quit
 //!   Edit       — Undo · Redo · sep · Cut · Copy · Paste · Select All
-//!   Window     — Minimize · Maximize · Previous Chat
+//!   Window     — Minimize · Maximize · Previous Chat · sep · Previous Workspace Tab · Next Workspace Tab
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Wry};
 
 const CLOSE_TAB_ID: &str = "close-tab";
+const PREVIOUS_WORKSPACE_TAB_ID: &str = "previous-workspace-tab";
+const NEXT_WORKSPACE_TAB_ID: &str = "next-workspace-tab";
 
 pub const CHECK_FOR_UPDATES_ID: &str = "check-for-updates";
 pub const CHECK_FOR_UPDATES_LABEL: &str = "Check for Updates\u{2026}"; // …
@@ -74,10 +76,37 @@ pub fn build_menu(app: &AppHandle) -> Result<Menu<Wry>, tauri::Error> {
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
             &MenuItem::with_id(app, CLOSE_TAB_ID, "Previous Chat", true, Some("CmdOrCtrl+W"))?,
+            &PredefinedMenuItem::separator(app)?,
+            // A web page in the workspace gets no ⌘ keys, so only the menu can take these there.
+            &MenuItem::with_id(
+                app,
+                PREVIOUS_WORKSPACE_TAB_ID,
+                "Previous Workspace Tab",
+                true,
+                Some("CmdOrCtrl+Shift+BracketLeft"),
+            )?,
+            &MenuItem::with_id(
+                app,
+                NEXT_WORKSPACE_TAB_ID,
+                "Next Workspace Tab",
+                true,
+                Some("CmdOrCtrl+Shift+BracketRight"),
+            )?,
         ],
     )?;
 
     Menu::with_items(app, &[&app_menu, &edit_menu, &window_menu])
+}
+
+/// Tells the page of the window in front, which decides what the key does there.
+fn emit_to_focused<P: serde::Serialize + Clone>(app: &AppHandle, event: &str, payload: P) {
+    let Some(window) = app.get_focused_window() else {
+        return;
+    };
+    let target = EventTarget::webview_window(window.label());
+    if let Err(error) = app.emit_to(target, event, payload) {
+        tracing::warn!(%error, event, "Failed to dispatch a menu item");
+    }
 }
 
 /// Route a menu-event id to its handler. Returns `true` if the id was handled.
@@ -88,24 +117,25 @@ pub fn handle_menu_event(app: &AppHandle, id: &str) -> bool {
         return true;
     }
     if id == CLOSE_TAB_ID {
-        if let Some(window) = app.get_focused_window() {
-            if window.label() == crate::credential_approval::WINDOW_LABEL {
-                if let Err(error) = window.close() {
-                    tracing::warn!(%error, "could not close the approval window");
-                }
-                return true;
+        let approval = app
+            .get_focused_window()
+            .filter(|window| window.label() == crate::credential_approval::WINDOW_LABEL);
+        if let Some(window) = approval {
+            if let Err(error) = window.close() {
+                tracing::warn!(%error, "could not close the approval window");
             }
-            if let Err(error) = app.emit_to(
-                EventTarget::webview_window(window.label()),
-                "menu:close-tab",
-                (),
-            ) {
-                tracing::warn!(%error, "Failed to dispatch Previous Chat");
-            }
+            return true;
         }
+        emit_to_focused(app, "menu:close-tab", ());
         return true;
     }
-    false
+    let to = match id {
+        PREVIOUS_WORKSPACE_TAB_ID => "previous",
+        NEXT_WORKSPACE_TAB_ID => "next",
+        _ => return false,
+    };
+    emit_to_focused(app, "menu:workspace-tab", to);
+    true
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
