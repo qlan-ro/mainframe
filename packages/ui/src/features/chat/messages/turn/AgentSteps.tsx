@@ -1,10 +1,3 @@
-/**
- * Another agent's work inside this transcript: what it was asked, its steps as
- * rows, what it answered. Everything else its transcript holds (an error, a
- * system message, a follow-up with its images) is drawn by the component that
- * draws it in a chat, in its place. Only the message the Prompt block already
- * shows is left out.
- */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { ReadonlyThreadProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { toAuiMessages } from '../../view-model/aui-bridge';
@@ -26,15 +19,17 @@ import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/ma
 import { parseAgentMessage } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
-import { AgentMessageCard } from '../AgentMessageCard';
+
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
 import { Prose } from './Prose';
+import { StepPrompt } from './StepPrompt';
 import { StepList } from './StepList';
+import { BodyNote } from '../../tools/bodies/Surface';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
 import { NestedSkills } from './turn-context';
-import { NestedProgress, NestedTurnsProvider, useNestedSlice } from './nested-turns';
+import { finishedTurn, NestedProgress, NestedTurnsProvider, useNestedSlice } from './nested-turns';
 import { roundEnd } from './subagent-result-round';
 import { bareView, normal, resultView } from './agent-result-view';
 export function Block({
@@ -65,8 +60,8 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   messages: readonly TranscriptMessage[];
   outcome: AgentOutcome;
   prompt?: string;
-  promptLabel?: string;
-  promptFromChatId?: string;
+  /** What the work took, "14 tools · 48k tokens": beside its record, or on a line of its own before there is one. */
+  counts?: string;
   /** What came back through the call or a delivered message. */
   result?: string;
   /** Drawn in place of `result`'s text: one the daemon cut short, with the rest on request. */
@@ -209,7 +204,7 @@ function usePromptView(
 ) {
   return useMemo(() => {
     const first = startsLate || (bare && !prompt) ? undefined : promptMessage(messages, prompt);
-    const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
+    const attributedPromptId = bare && first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
     const asked = attributedPromptId ? '' : prompt || (first ? userText(first) : '');
     const steps = [...nested.units].map(
       ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
@@ -218,25 +213,6 @@ function usePromptView(
     if (first && !attributedPromptId) hidden.add(first.id);
     return { asked, ...previewView({ steps: new Map(steps), hidden, attributedPromptId }, previewSteps) };
   }, [messages, prompt, bare, startsLate, previewSteps, nested, own]);
-}
-
-function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string }) {
-  if (!asked || props.bare) return null;
-  if (props.promptFromChatId && props.prompt) {
-    return (
-      <div data-testid="chat-agent-prompt" className="flex min-w-0 flex-col">
-        <AgentMessageCard
-          messageId={props.toolCallId}
-          parsed={{ type: 'agent-message', message: { fromChatId: props.promptFromChatId, kind: 'task', body: asked } }}
-        />
-      </div>
-    );
-  }
-  return (
-    <Block label={props.promptLabel ?? 'Prompt'} testId="chat-agent-prompt">
-      <Prose text={asked} />
-    </Block>
-  );
 }
 
 function Steps(props: AgentStepsProps) {
@@ -258,9 +234,10 @@ function Steps(props: AgentStepsProps) {
     : resultView(outcome, nested.answerTexts, result);
   const { asked, view, hasEarlier } = usePromptView(props, nested, own);
   return (
-    <NestedTurnsProvider model={model} liveChildren={children}>
+    <NestedTurnsProvider model={model} liveChildren={children} counts={props.counts}>
       <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
-        <StepPrompt props={props} asked={asked} />
+        {asked && !bare && <StepPrompt toolCallId={props.toolCallId} asked={asked} />}
+        {props.counts && !finishedTurn(model) && <BodyNote>{props.counts}</BodyNote>}
         {props.before}
         {hasEarlier && props.earlierSteps}
         <View.Provider value={view}>

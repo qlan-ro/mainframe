@@ -5,9 +5,11 @@ import type { CredentialGrant, CredentialStatus } from '@qlan-ro/mainframe-types
 import { requestEnded, syncRequests } from '@/features/credentials/requests';
 import { agentRequest, connect, credential, FakeWorker } from '@/features/credentials/__tests__/fake-worker';
 import { resetHostForTesting } from '@/lib/host';
-import { mfToast } from '@/lib/toast';
 import { parseHosts } from '../CredentialForm';
 import { CredentialsPane } from '../CredentialsPane';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 const grant: CredentialGrant = {
   id: 'grant-1',
@@ -123,14 +125,21 @@ describe('changes', () => {
     expect(worker.credentials).toEqual([]);
   });
 
-  it('shows who can use a credential and removes that', async () => {
+  it.each<[string, CredentialGrant, string]>([
+    ['Finch', grant, 'Read only in “Fix login”'],
+    [
+      'Every session',
+      { ...grant, grantee: { kind: 'every_session', id: 'cred-1' }, duration: 'always', chatId: null },
+      'Every sessionRead only',
+    ],
+  ])('shows and revokes access for %s', async (holder, access, scope) => {
     connect(worker);
-    worker.grants = [grant];
+    worker.grants = [access];
     show();
-    expect(await screen.findByTestId('credentials-row-cred-1')).toHaveTextContent('Used by Finch');
+    expect(await screen.findByTestId('credentials-row-cred-1')).toHaveTextContent(`Used by ${holder}`);
     await choose('grants');
     const row = await screen.findByTestId('credentials-grant-grant-1');
-    await waitFor(() => expect(row).toHaveTextContent('Read only in “Fix login”'));
+    await waitFor(() => expect(row).toHaveTextContent(scope));
     fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByTestId('credentials-grant-grant-1')).toBeNull());
     expect(worker.grants).toEqual([]);
@@ -188,15 +197,14 @@ describe('changes', () => {
   it('says that a keychain it could not reach may still hold the value', async () => {
     connect(worker);
     worker.refuse['DELETE /api/credentials/cred-1'] = 'keychain_unavailable';
-    const said = vi.spyOn(mfToast, 'error');
     show();
     await choose('remove');
     fireEvent.click(await screen.findByTestId('credentials-remove-confirm'));
-    await waitFor(() => expect(said).toHaveBeenCalled());
-    expect(said.mock.calls[0]![1]).toEqual({
-      description:
-        'The keychain on this Mac can’t be used. It may still hold a value, so remove this again once it works.',
-    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The keychain on this Mac can’t be used. It may still hold a value, so remove this again once it works.',
+    );
+    expect(screen.getByTestId('credentials-remove-confirm')).toHaveTextContent('Try again');
+    fireEvent.click(screen.getByTestId('credentials-remove-cancel'));
   });
 });
 

@@ -85,10 +85,10 @@ it('keeps the last steps on screen while the earlier ones load, and after the lo
   const first = deferred();
   request.mockReturnValueOnce(first.promise);
   render(card('agent:prompt×1 s3×1 s4×1'));
-  expect(screen.getByRole('status')).toHaveTextContent('Loading sub-agent history…');
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the sub-agent’s steps…');
   expect(rows()).toBe('agent:prompt×1 s3×1 s4×1');
   await act(async () => first.reject(new Error('request failed')));
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load sub-agent history.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the sub-agent’s steps');
   expect(rows()).toBe('agent:prompt×1 s3×1 s4×1');
 });
 

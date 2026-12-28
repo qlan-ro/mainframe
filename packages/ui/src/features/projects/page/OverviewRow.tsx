@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 export interface Lane {
   id: string;
   text: string;
+  /** What the label's tooltip says instead of the text, when the text is only its start. */
+  tooltip?: ReactNode;
   /** The lane's width on a wide page. One with another lane after it needs a fixed one to line up from row to row. */
   className: string;
 }
@@ -18,21 +20,21 @@ interface OverviewRowProps {
   title: ReactNode;
   titleClassName?: string;
   lanes?: readonly Lane[];
+  /** Marks a row that is new to the person. False keeps the mark's place, for a read row among new ones. */
+  unread?: boolean;
   /** Shown while the row is hovered or focused, or always when nothing else in it takes the focus. They take the title's width, never a lane's. */
   actions?: ReactNode;
   /** Absent for a row that opens nothing. */
   onOpen?: () => void;
-  /** Ties a leading checkbox to its text, so the whole row checks it. */
-  labelFor?: string;
 }
 
 const STRETCHED = "after:absolute after:inset-0 after:rounded-[7px] after:content-['']";
 
 const NARROW_WRAP = '@max-[34rem]/overview:whitespace-normal @max-[34rem]/overview:wrap-anywhere';
 
-function RowTitle({ testId, title, titleClassName, onOpen, labelFor }: OverviewRowProps) {
+function RowTitle({ testId, title, titleClassName, unread, onOpen }: OverviewRowProps) {
   const text = (
-    <FadeLabel tooltipDelay={600} className={cn('relative z-1 block', NARROW_WRAP, titleClassName)}>
+    <FadeLabel className={cn('relative z-1 block', NARROW_WRAP, unread && 'font-medium', titleClassName)}>
       {title}
     </FadeLabel>
   );
@@ -47,12 +49,6 @@ function RowTitle({ testId, title, titleClassName, onOpen, labelFor }: OverviewR
         {text}
       </button>
     );
-  if (labelFor)
-    return (
-      <label htmlFor={labelFor} className={cn('min-w-0', STRETCHED)}>
-        {text}
-      </label>
-    );
   return <span className="min-w-0">{text}</span>;
 }
 
@@ -61,11 +57,27 @@ const GRID = {
   plain: 'grid-cols-[minmax(0,1fr)_auto_auto] @max-[34rem]/overview:grid-cols-[minmax(0,1fr)_auto]',
 };
 
+function UnreadDot({ unread }: { unread: boolean }) {
+  return (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          'size-2 shrink-0 self-center rounded-full @max-[34rem]/overview:ml-1.5 @max-[34rem]/overview:inline-block',
+          unread ? 'bg-accent-fill' : '@max-[34rem]/overview:hidden',
+        )}
+      />
+      {unread && <span className="sr-only">Unread</span>}
+    </>
+  );
+}
+
 function Lanes({
   lanes,
+  unread,
   onOpen,
   className,
-}: Pick<OverviewRowProps, 'onOpen'> & { lanes: readonly Lane[]; className: string }) {
+}: Pick<OverviewRowProps, 'onOpen' | 'unread'> & { lanes: readonly Lane[]; className: string }) {
   return (
     <span
       className={cn(
@@ -73,11 +85,11 @@ function Lanes({
         className,
       )}
     >
-      {lanes.map(({ id, text, className: width }) => (
+      {lanes.map(({ id, text, tooltip, className: width }) => (
         <FadeLabel
           key={id}
-          tooltipDelay={600}
           onClick={onOpen}
+          tooltip={tooltip}
           className={cn(
             "relative z-1 text-right @max-[34rem]/overview:inline @max-[34rem]/overview:not-first:not-empty:before:mx-1 @max-[34rem]/overview:not-first:not-empty:before:content-['·']",
             NARROW_WRAP,
@@ -87,13 +99,14 @@ function Lanes({
           {text}
         </FadeLabel>
       ))}
+      {unread !== undefined && <UnreadDot unread={unread} />}
     </span>
   );
 }
 
 /** One line on a wide page. On a narrow one the lanes move under the title, so nothing is cut or dropped. */
 export function OverviewRow(props: OverviewRowProps) {
-  const { testId, icon, lanes = [], actions, onOpen, labelFor } = props;
+  const { testId, icon, lanes = [], unread, actions, onOpen } = props;
   const plain = icon === undefined;
   return (
     <li
@@ -101,7 +114,7 @@ export function OverviewRow(props: OverviewRowProps) {
       className={cn(
         'group/row relative -mx-2 grid min-h-7.5 items-center gap-x-2.5 rounded-[7px] px-2 text-body @max-[34rem]/overview:py-1',
         plain ? GRID.plain : GRID.icon,
-        (onOpen || labelFor || actions) && 'hover:bg-sidebar-accent',
+        (onOpen || actions) && 'hover:bg-sidebar-accent',
       )}
     >
       {!plain && (
@@ -113,7 +126,8 @@ export function OverviewRow(props: OverviewRowProps) {
       <span
         className={cn(
           'relative z-2 flex items-center gap-0.5',
-          (onOpen || labelFor) && 'hidden group-focus-within/row:flex group-hover/row:flex',
+          onOpen &&
+            'hidden has-[[data-session-link]]:flex group-focus-within/row:flex group-hover/row:flex [@media(hover:none)]:flex',
         )}
       >
         {actions}
@@ -121,6 +135,7 @@ export function OverviewRow(props: OverviewRowProps) {
       {lanes.some(({ text }) => text) && (
         <Lanes
           lanes={lanes}
+          unread={unread}
           onOpen={onOpen}
           className={plain ? '@max-[34rem]/overview:col-[1/-1]' : '@max-[34rem]/overview:col-[2/-1]'}
         />

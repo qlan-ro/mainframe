@@ -1,13 +1,23 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useContext, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { Bot, CircleAlert, X } from 'lucide-react-native';
+import { FadingName } from '../ui/fading-name';
 import { Text } from '../ui/text';
 import { ApiRequestError, cancelAgentOutboxEntry, retryAgentOutboxEntry } from '../../lib/api';
 import { showToast } from '../../store/toast';
 import { useChatsStore } from '../../store/chats';
 import { outboxHeadline } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import type { AgentOutboxEntry } from '@qlan-ro/mainframe-types';
-import { TRAY_ROW_HEIGHT, TrayCard, TrayDivider, TrayHeader, useTrayTheme } from './activity/ComposerTray';
+import {
+  HiddenResults,
+  ActivityOpen,
+  TRAY_ROW_HEIGHT,
+  TrayList,
+  TrayCard,
+  TrayDivider,
+  TrayHeader,
+  useTrayTheme,
+} from './activity/ComposerTray';
 
 function usePendingSet() {
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -60,6 +70,7 @@ function IconAction({
 
 function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOutboxEntry; onHide: () => void }) {
   const t = useTrayTheme();
+  const combined = useContext(ActivityOpen);
   const { pending, run } = usePendingSet();
   const retry = () =>
     run(entry.entryId, () =>
@@ -74,9 +85,10 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
     );
   return (
     <View className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT, paddingLeft: 12, gap: 8 }}>
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.text, fontSize: 13.5 }}>
+      <FadingName fill surface="raised" style={{ color: t.text, fontSize: 14 }}>
         {entry.preview}
-      </Text>
+      </FadingName>
+      {combined && <Text style={{ color: t.amber, fontSize: 12.5, fontWeight: '600' }}>not delivered</Text>}
       <Pressable
         testID={`chat-agent-outbox-retry-${entry.entryId}`}
         accessibilityRole="button"
@@ -114,7 +126,7 @@ function StalledResults({
   const t = useTrayTheme();
   const [choice, setChoice] = useState<boolean>();
   const single = entries.length === 1;
-  const expanded = choice ?? single;
+  const expanded = useContext(ActivityOpen) ?? choice ?? single;
   const summary = single ? 'Task result not delivered' : `${entries.length} task results not delivered`;
   return (
     <>
@@ -128,14 +140,14 @@ function StalledResults({
         accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${single ? 'undelivered task result' : `${entries.length} undelivered task results`}`}
       />
       {expanded && (
-        <ScrollView testID="chat-agent-outbox-stalled-list" style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+        <TrayList testID="chat-agent-outbox-stalled-list">
           {entries.map((entry) => (
             <View key={entry.entryId}>
               <TrayDivider />
               <StalledRow chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
             </View>
           ))}
-        </ScrollView>
+        </TrayList>
       )}
     </>
   );
@@ -144,7 +156,9 @@ function StalledResults({
 function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutboxEntry[] }) {
   const t = useTrayTheme();
   const chats = useChatsStore((s) => s.chats);
-  const [expanded, setExpanded] = useState(false);
+  const [local, setExpanded] = useState(false);
+  const combined = useContext(ActivityOpen);
+  const expanded = combined ?? local;
   const { pending, run } = usePendingSet();
   const titleOf = (id: string) => `"${chats.find((c) => c.id === id)?.title ?? 'another chat'}"`;
   const cancel = (entryId: string) =>
@@ -169,7 +183,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
         accessibilityLabel={expanded ? 'Hide held messages' : 'Show held messages'}
       />
       {expanded && (
-        <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
+        <TrayList>
           {entries.map((entry) => (
             <View key={entry.entryId}>
               <TrayDivider />
@@ -177,6 +191,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
                 <Text numberOfLines={2} style={{ flex: 1, color: t.text2, fontSize: 13.5 }}>
                   {entry.preview}
                 </Text>
+                {combined && <Text style={{ color: t.text3, fontSize: 12.5 }}>held</Text>}
                 <IconAction
                   testID={`chat-agent-outbox-dismiss-${entry.entryId}`}
                   label="Don't send this message"
@@ -186,7 +201,7 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
               </View>
             </View>
           ))}
-        </ScrollView>
+        </TrayList>
       )}
     </>
   );
@@ -199,7 +214,18 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
  */
 export function AgentOutboxChip({ chatId }: { chatId: string }) {
   const entries = useChatsStore((s) => s.chats.find((c) => c.id === chatId)?.agentOutbox);
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [local, setLocal] = useState<ReadonlySet<string>>(new Set());
+  const { hidden, setHidden } = useContext(HiddenResults) ?? { hidden: local, setHidden: setLocal };
+  function hide(id: string) {
+    setHidden((prev) => new Set(prev).add(id));
+    showToast('Result hidden', () =>
+      setHidden((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      }),
+    );
+  }
   const messages = (entries ?? []).filter((entry) => !entry.systemOriginated);
   const stalled = (entries ?? []).filter(
     (entry) => entry.systemOriginated && entry.delivery === 'stalled' && !hidden.has(entry.entryId),
@@ -208,13 +234,7 @@ export function AgentOutboxChip({ chatId }: { chatId: string }) {
 
   return (
     <TrayCard testID="chat-agent-outbox">
-      {stalled.length > 0 && (
-        <StalledResults
-          chatId={chatId}
-          entries={stalled}
-          onHide={(entryId) => setHidden((prev) => new Set(prev).add(entryId))}
-        />
-      )}
+      {stalled.length > 0 && <StalledResults chatId={chatId} entries={stalled} onHide={hide} />}
       {stalled.length > 0 && messages.length > 0 && <TrayDivider />}
       {messages.length > 0 && <HeldMessages chatId={chatId} entries={messages} />}
     </TrayCard>

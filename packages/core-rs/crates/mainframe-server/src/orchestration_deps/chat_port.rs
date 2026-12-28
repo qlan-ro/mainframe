@@ -193,7 +193,7 @@ impl OrchestrationPort for DaemonOrchestrationPort {
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats
-                .send_message(chat_id, text, None, None)
+                .send_agent_message(chat_id, text)
                 .await
                 .map_err(not_sent)
         })

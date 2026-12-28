@@ -8,6 +8,7 @@
  * Presentational: message + finished state live in ReviewPanel; this calls
  * onMessageChange / onSubmit / onCancel.
  */
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { ReactNode } from 'react';
 import type { GitOperation } from '@qlan-ro/mainframe-types';
 import { Check } from 'lucide-react';
@@ -63,7 +64,7 @@ function FinishedState({ finished, onDone }: { finished: Finished; onDone: () =>
           {countFiles(finished.changes.fileCount)} · {finished.changes.totalLines} lines
         </div>
       )}
-      <Button size="sm" className="mt-1.5" data-testid="review-commit-done" onClick={onDone}>
+      <Button className="mt-1.5" data-testid="review-commit-done" onClick={onDone}>
         Done
       </Button>
     </div>
@@ -87,10 +88,10 @@ function MessageFields({ message, onMessageChange }: Pick<ReviewCommitRailProps,
           <Button
             key={type}
             variant="outline"
-            size="sm"
+            size="xs"
             data-testid={`review-commit-suggestion-${type}`}
             onClick={() => onMessageChange(withType(message, type))}
-            className="h-6 rounded-full px-2.5 text-xs font-normal text-muted-foreground hover:border-primary"
+            className="rounded-full px-2.5 font-normal text-muted-foreground hover:border-primary"
           >
             {type}:
           </Button>
@@ -122,9 +123,8 @@ function StoppedAgain({ conflicts }: { conflicts: readonly string[] }) {
   );
 }
 
-function submitLabel(rebasing: boolean, emptyMerge: boolean, busy: boolean, fileCount: number | null): string {
-  if (rebasing) return busy ? 'Continuing…' : 'Continue rebase';
-  if (busy) return 'Committing…';
+function submitLabel(rebasing: boolean, emptyMerge: boolean, fileCount: number | null): string {
+  if (rebasing) return 'Continue rebase';
   if (emptyMerge) return 'Finish merge';
   return fileCount === null ? 'Commit' : `Commit ${countFiles(fileCount)}`;
 }
@@ -134,6 +134,7 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
   const rebasing = activeOperation === 'rebase';
   const emptyMerge = activeOperation === 'merge' && fileCount === 0;
   const canCommit = message.trim().length > 0 && (Boolean(fileCount) || emptyMerge);
+  const missing = message.trim() ? 'Tick a file first' : 'Write a commit message first';
   const title = (finished ? finished.kind : activeOperation) === 'rebase' ? 'Rebase' : 'Commit';
 
   return (
@@ -163,8 +164,8 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
               </p>
             )}
             {error && (
-              <div data-testid="review-commit-error" className="mb-3 text-xs wrap-anywhere text-fail">
-                {error}
+              <div data-testid="review-commit-error" className="mb-3 wrap-anywhere">
+                <FieldMessage error={error} />
               </div>
             )}
           </div>
@@ -172,13 +173,16 @@ export function ReviewCommitRail(props: ReviewCommitRailProps) {
           <Button
             className="mb-2"
             data-testid="review-commit-submit"
-            disabled={busy || !props.ready || !(rebasing || canCommit)}
+            busy={busy}
+            disabledReason={
+              !props.ready ? 'The changes can’t be read right now' : rebasing || canCommit ? undefined : missing
+            }
             onClick={props.onSubmit}
           >
             <Check strokeWidth={2.4} aria-hidden />
-            {submitLabel(rebasing, emptyMerge, busy, fileCount)}
+            {submitLabel(rebasing, emptyMerge, fileCount)}
           </Button>
-          <Button size="sm" variant="outline" data-testid="review-commit-cancel" onClick={props.onCancel}>
+          <Button variant="outline" data-testid="review-commit-cancel" onClick={props.onCancel}>
             {rebasing ? 'Close' : 'Cancel'}
           </Button>
         </>

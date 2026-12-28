@@ -70,7 +70,7 @@ export function forkAvailability(input: ForkAvailabilityInput): ForkAvailability
   const base = forkBaseAvailability(input);
   if (!base.enabled) return base;
   if (input.isRunning || input.hasPending) {
-    return disabled('Wait for the current turn to finish or interrupt it');
+    return disabled('When this turn ends');
   }
   return FORK_ENABLED;
 }

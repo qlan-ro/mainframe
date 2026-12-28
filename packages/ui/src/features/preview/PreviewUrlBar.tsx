@@ -1,10 +1,13 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu';
 import { useEffect, useState, type Ref } from 'react';
-import { ChevronLeft, ChevronRight, RotateCw, ExternalLink, Eraser } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCw, ExternalLink } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { usePreviewAddress } from './use-preview-address';
 import { normalizePreviewUrl } from './normalize-url';
 import { useHost } from '@/lib/host';
+import { cn } from '@/lib/utils';
 import type { PreviewHandle } from '@qlan-ro/mainframe-types';
 
 interface PreviewUrlBarProps {
@@ -26,8 +29,10 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
   const host = useHost();
   const { currentUrl, navigateTo } = usePreviewAddress(handle, seedUrl);
   const [draft, setDraft] = useState(currentUrl);
+  const [editing, setEditing] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const canAct = enabled && handle !== null;
+  const off = canAct ? undefined : enabled ? 'No page is open yet' : 'Start the server first';
 
   // Keep the editable draft in sync when the current URL changes (re-seed or an
   // in-webview navigation). Overwrites an in-progress edit by design — the bar
@@ -78,14 +83,15 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
   }
 
   return (
-    <InputGroup className="ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
-      <InputGroupAddon className="gap-1">
+    <InputGroup className="@container/url ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
+      {/* In a narrow bar a wrong address and its warning take the room of the buttons, which have no page to act on. */}
+      <InputGroupAddon className={cn('gap-1', invalid && '@max-xs/url:hidden')}>
         <Hint label="Back">
           <InputGroupButton
             data-testid="preview-url-back"
             size="icon-xs"
             aria-label="Back"
-            disabled={!canAct || !handle?.goHistory}
+            disabledReason={off ?? (handle?.goHistory ? undefined : 'This page doesn’t support it')}
             onClick={() => goHistory(-1)}
           >
             <ChevronLeft />
@@ -96,23 +102,41 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
             data-testid="preview-url-forward"
             size="icon-xs"
             aria-label="Forward"
-            disabled={!canAct || !handle?.goHistory}
+            disabledReason={off ?? (handle?.goHistory ? undefined : 'This page doesn’t support it')}
             onClick={() => goHistory(1)}
           >
             <ChevronRight />
           </InputGroupButton>
         </Hint>
-        <Hint label="Reload preview">
-          <InputGroupButton
-            data-testid="preview-url-reload"
-            size="icon-xs"
-            aria-label="Reload preview"
-            onClick={handleReload}
-            disabled={!canAct}
-          >
-            <RotateCw className="size-4" />
-          </InputGroupButton>
-        </Hint>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <span>
+              <Hint label="Reload preview">
+                <InputGroupButton
+                  data-testid="preview-url-reload"
+                  size="icon-xs"
+                  aria-label="Reload preview"
+                  onClick={handleReload}
+                  disabledReason={off}
+                >
+                  <RotateCw className="size-4" />
+                </InputGroupButton>
+              </Hint>
+            </span>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem data-testid="preview-url-reload-item" disabledReason={off} onSelect={handleReload}>
+              Reload
+            </ContextMenuItem>
+            <ContextMenuItem
+              data-testid="preview-url-clear-cache"
+              disabledReason={off ?? (handle?.clearCache ? undefined : 'This page doesn’t support it')}
+              onSelect={handleClearCache}
+            >
+              Clear saved data and reload
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
       </InputGroupAddon>
 
       <InputGroupInput
@@ -122,8 +146,10 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
         disabled={!enabled}
         spellCheck={false}
         autoComplete="off"
-        placeholder="localhost:…"
+        placeholder="Type an address"
         aria-invalid={invalid}
+        onFocus={() => setEditing(true)}
+        onBlur={() => setEditing(false)}
         onChange={(e) => {
           setDraft(e.target.value);
           setInvalid(false);
@@ -133,26 +159,18 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef 
       />
 
       <InputGroupAddon align="inline-end" className="gap-1">
+        {editing && !invalid && <FieldMessage help="HTTP or HTTPS" />}
+        {invalid && <FieldMessage error={/\s/.test(draft.trim()) ? 'Can’t have spaces' : 'Not a web address'} />}
         <Hint label="Open in browser">
           <InputGroupButton
+            className={invalid ? '@max-xs/url:hidden' : undefined}
             data-testid="preview-url-open-browser"
             size="icon-xs"
             aria-label="Open in browser"
             onClick={handleOpenBrowser}
-            disabled={!canAct}
+            disabledReason={off}
           >
             <ExternalLink />
-          </InputGroupButton>
-        </Hint>
-        <Hint label="Clear cache">
-          <InputGroupButton
-            data-testid="preview-url-clear-cache"
-            size="icon-xs"
-            aria-label="Clear cache"
-            onClick={handleClearCache}
-            disabled={!canAct}
-          >
-            <Eraser />
           </InputGroupButton>
         </Hint>
       </InputGroupAddon>

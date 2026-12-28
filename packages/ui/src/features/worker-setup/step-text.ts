@@ -43,7 +43,7 @@ export function stepLabel(step: SetupStep, setup: WorkerSetup): string {
 
 /** What is going on, under the title of the setup. */
 export function setupSummary(setup: WorkerSetup): string {
-  if (setup.target) return 'This can take a few minutes. You can close this and finish later.';
+  if (setup.target) return 'This can take a few minutes. It goes on when you close this.';
   const project = setup.project?.name;
   return setup.done.includes('register')
     ? `It’s in ${project}. What’s left is to check that it answers.`

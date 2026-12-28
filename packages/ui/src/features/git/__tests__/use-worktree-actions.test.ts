@@ -12,7 +12,10 @@ import { requestGitConfirm } from '../git-confirm';
 import { useWorktreeActions } from '../use-worktree-actions';
 
 vi.mock('@/lib/api/git', () => ({ deleteWorktree: vi.fn() }));
-vi.mock('../git-confirm', () => ({ requestGitConfirm: vi.fn() }));
+vi.mock('../git-confirm', async (load) => ({
+  ...(await load<typeof import('../git-confirm')>()),
+  requestGitConfirm: vi.fn(),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const LOST = 'Deleting this worktree would lose work: it has uncommitted changes.';
@@ -20,18 +23,20 @@ const TOKEN = 'token-for-these-losses';
 const lost = (message = LOST, token = TOKEN) => new ApiRequestError(message, [], 409, undefined, token);
 const loadBranches = vi.fn(async () => {});
 
+const answer = (yes: boolean) => async (question: Parameters<typeof requestGitConfirm>[0]) => {
+  if (yes) await question.action?.();
+  return yes;
+};
+
 async function deleteFeat(path: string | null = '/b/topic'): Promise<void> {
-  const withBusy = async (fn: () => Promise<void>) => {
-    await fn();
-    return true;
-  };
-  const { result } = renderHook(() => useWorktreeActions({ port: 31415, projectId: 'p1', loadBranches, withBusy }));
+  const runBusy = (fn: () => Promise<void>) => fn();
+  const { result } = renderHook(() => useWorktreeActions({ port: 31415, projectId: 'p1', loadBranches, runBusy }));
   await result.current.handleDeleteWorktree('topic', path ?? undefined, 'feat');
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(requestGitConfirm).mockResolvedValue(true);
+  vi.mocked(requestGitConfirm).mockImplementation(answer(true));
   vi.mocked(deleteWorktree).mockResolvedValue({ branchKept: false });
 });
 
@@ -49,7 +54,7 @@ it('names the unsaved edits in the one question it asks, and deletes nothing aft
   await deleteFeat();
   expect(requestGitConfirm).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      body: 'Removes /b/topic. This cannot be undone. You have unsaved edits in src/app.ts. They can’t be saved once the worktree is deleted.',
+      body: 'Removes /b/topic and its branch feat. You can’t undo this. You have unsaved edits in src/app.ts. They can’t be saved once the worktree is deleted.',
     }),
   );
   expect(deleteWorktree).not.toHaveBeenCalled();
@@ -106,7 +111,7 @@ it('asks again when the losses changed while the question was open', async () =>
 
 it('keeps the worktree when the person declines to lose the work', async () => {
   vi.mocked(deleteWorktree).mockRejectedValueOnce(lost());
-  vi.mocked(requestGitConfirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  vi.mocked(requestGitConfirm).mockImplementationOnce(answer(true)).mockResolvedValueOnce(false);
   await deleteFeat();
   expect(deleteWorktree).toHaveBeenCalledTimes(1);
   expect(mfToast.success).not.toHaveBeenCalled();

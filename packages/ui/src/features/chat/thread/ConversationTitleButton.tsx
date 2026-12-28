@@ -15,7 +15,6 @@ export function ConversationTitleButton({ title }: { title: ConversationTitle })
   return (
     <Button
       variant="ghost"
-      size="sm"
       data-testid="chat-header-title"
       aria-label={`Switch conversation, now in ${projectName ? `${projectName} / ` : ''}${name}`}
       aria-haspopup="dialog"
@@ -34,7 +33,7 @@ export function ConversationTitleButton({ title }: { title: ConversationTitle })
         </>
       )}
       {Icon && <Icon aria-hidden className="text-muted-foreground" />}
-      <FadeLabel tooltipDelay={600}>{name}</FadeLabel>
+      <FadeLabel>{name}</FadeLabel>
       <ChevronDown aria-hidden className="text-muted-foreground" />
     </Button>
   );

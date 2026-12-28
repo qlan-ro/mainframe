@@ -61,6 +61,12 @@ impl ChatStore for Db {
             .map_err(store_error)
     }
     #[tracing::instrument(skip_all, fields(chat_id))]
+    fn start_task(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        let chat_id = chat_id.to_string();
+        self.call_blocking(move |d| d.chats.start_task(&chat_id))
+            .map_err(store_error)
+    }
+    #[tracing::instrument(skip_all, fields(chat_id))]
     fn record_claude_result(
         &self,
         chat_id: &str,

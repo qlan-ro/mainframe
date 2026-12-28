@@ -1,4 +1,5 @@
 import type { FindMatch } from './find-in-chat-store';
+import { TextHits } from './text-hits';
 
 /**
  * Search the visible chat messages for query matches.
@@ -9,7 +10,6 @@ import type { FindMatch } from './find-in-chat-store';
 export function searchMessages(query: string, threadEl = document.querySelector('[data-mf-chat-thread]')): FindMatch[] {
   if (!query) return [];
 
-  const lower = query.toLowerCase();
   const matches: FindMatch[] = [];
 
   if (!threadEl) return [];
@@ -19,14 +19,10 @@ export function searchMessages(query: string, threadEl = document.querySelector(
     const messageId = msgEl.getAttribute('data-message-id') ?? '';
     const textEls = msgEl.querySelectorAll('[data-text-part]');
     textEls.forEach((textEl, partIndex) => {
-      const text = textEl.textContent ?? '';
-      const textLower = text.toLowerCase();
-      let idx = 0;
-      while (idx < textLower.length) {
-        const found = textLower.indexOf(lower, idx);
-        if (found === -1) break;
-        matches.push({ messageId, partIndex, charStart: found, charEnd: found + query.length });
-        idx = found + 1;
+      const hits = new TextHits(textEl.textContent ?? '', query);
+      for (let index = 0; index < hits.count(); index++) {
+        const { start, end } = hits.at(index)!;
+        matches.push({ messageId, partIndex, charStart: start, charEnd: end });
       }
     });
   });

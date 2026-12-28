@@ -4,6 +4,8 @@ import { focusAround, focusPath, tabOf, type FocusPath } from './focus-place';
 interface FocusReturn {
   /** The control that opened the dialog, then what was around it, for when it is gone by the time the dialog closes. */
   opener: FocusPath;
+  /** The menu row that opened it, which is still there when the menu stayed open around the dialog. */
+  row: Element | null;
   /** A mounted trigger gets the focus back from Radix. */
   hasTrigger: () => boolean;
   /** Returns its own undo. */
@@ -54,12 +56,16 @@ function createTriggers() {
 export function FocusReturnScope({ open = false, children }: { open?: boolean; children: React.ReactNode }) {
   const [wasOpen, setWasOpen] = React.useState(false);
   const [opener, setOpener] = React.useState<FocusPath>([]);
+  const [row, setRow] = React.useState<Element | null>(null);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setOpener(focusPath(document.activeElement));
+    if (open) {
+      setOpener(focusPath(document.activeElement));
+      setRow(document.activeElement?.closest('[role=menu] *') ?? null);
+    }
   }
   const [{ hasTrigger, addTrigger }] = React.useState(createTriggers);
-  const value = React.useMemo(() => ({ opener, hasTrigger, addTrigger }), [opener, hasTrigger, addTrigger]);
+  const value = React.useMemo(() => ({ opener, row, hasTrigger, addTrigger }), [opener, row, hasTrigger, addTrigger]);
   return <FocusReturnContext value={value}>{children}</FocusReturnContext>;
 }
 
@@ -75,7 +81,7 @@ export function useFocusReturn(own?: (event: Event) => void) {
   return (event: Event) => {
     own?.(event);
     if (event.defaultPrevented || !scope || scope.hasTrigger() || focusMoved(event.target)) return;
-    if (returnFocus(scope.opener)) event.preventDefault();
+    if (returnFocus(scope.row?.isConnected ? [scope.row] : scope.opener)) event.preventDefault();
   };
 }
 

@@ -1,3 +1,4 @@
+import { ReplyList } from './QuoteListItem';
 import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
 import '../transcript.css';
 /**
@@ -186,7 +187,9 @@ export const MarkdownText = (
   return (
     <div data-text-part data-search-item-id={searchItemId(props)} ref={containerRef}>
       <SmartActionsProvider>
-        <MarkdownBody text={shown} running={running} growing={running || shown !== text} cacheParse />
+        <ReplyList value>
+          <MarkdownBody text={shown} running={running} growing={running || shown !== text} cacheParse />
+        </ReplyList>
       </SmartActionsProvider>
     </div>
   );

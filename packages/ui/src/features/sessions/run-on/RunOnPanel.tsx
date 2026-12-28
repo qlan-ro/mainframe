@@ -3,6 +3,7 @@
  * confirm before it can, and a way back to where it came from with the
  * prompt intact (J27, J38).
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -33,7 +34,7 @@ function Location({ project, path, checkout }: { project: Project; path?: string
 
 const Waiting = ({ children, back }: { children: ReactNode; back: ReactNode }) => (
   <>
-    <p className="text-muted-foreground">{children}</p>
+    <div className="text-muted-foreground">{children}</div>
     {back && <Actions>{back}</Actions>}
   </>
 );
@@ -46,15 +47,24 @@ interface BodyProps {
 
 function Body({ view, threadId, back }: BodyProps) {
   const { state, workerLabel } = view;
+  const again = { onRetry: view.retry, testId: 'run-on-retry' };
   switch (state.kind) {
     case 'no-project':
       return <Waiting back={back}>Runs without a project. Nothing was copied.</Waiting>;
     case 'loading':
-      return <Waiting back={back}>Loading projects on {workerInSentence(workerLabel)}…</Waiting>;
+      return (
+        <Waiting back={back}>
+          <StateRow state="loading" message={`Loading projects on ${workerInSentence(workerLabel)}…`} {...again} />
+        </Waiting>
+      );
     case 'choose':
       return <ChooseRunOnProject view={view} state={state} back={back} />;
     case 'checking':
-      return <Waiting back={back}>Checking {state.project.name}…</Waiting>;
+      return (
+        <Waiting back={back}>
+          <StateRow state="loading" message={`Checking ${state.project.name}…`} {...again} />
+        </Waiting>
+      );
     case 'confirm-checkout':
       return (
         <>
@@ -68,7 +78,7 @@ function Body({ view, threadId, back }: BodyProps) {
             ))}
           </ul>
           <Actions>
-            <Button size="sm" data-testid="run-on-accept-checkout" onClick={view.acceptCheckout}>
+            <Button data-testid="run-on-accept-checkout" onClick={view.acceptCheckout}>
               Use {workerInSentence(workerLabel)}’s checkout
             </Button>
             {back}
@@ -113,7 +123,7 @@ function ArrivalPanel({ threadId }: { threadId: string | null }) {
   const origin = view.handoff.origin.worker.label;
   const canReturn = canReturnFrom(view.handoff);
   const back = canReturn && (
-    <Button variant="ghost" size="sm" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
+    <Button variant="ghost" data-testid="run-on-back" onClick={() => cancelRunOn(switchTo)}>
       Back to {origin}
     </Button>
   );

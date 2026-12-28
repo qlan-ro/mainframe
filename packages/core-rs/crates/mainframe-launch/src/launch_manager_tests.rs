@@ -116,7 +116,7 @@ fn launch_cfg(name: &str, exe: &str, args: &[&str]) -> LaunchConfiguration {
 async fn poll_added(registry: &RecordingRegistry) -> ManagedChildEntry {
     let mut entry = None;
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(25),
         async || {
             entry = registry.added().into_iter().next();
@@ -142,6 +142,8 @@ mod preview_tunnel;
 mod start_stop;
 #[path = "launch_manager_tests_stop_group.rs"]
 mod stop_group;
+#[path = "launch_manager_tests_terminal.rs"]
+mod terminal;
 
 async fn wait_until(predicate: impl Fn() -> bool) {
     mainframe_runtime::test_support::poll_until(

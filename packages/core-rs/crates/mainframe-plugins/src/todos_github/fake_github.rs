@@ -48,6 +48,7 @@ impl FakeGitHub {
             body: text("body"),
             labels: serde_json::from_value(fields["labels"].clone()).unwrap(),
             state: serde_json::from_value(fields["state"].clone()).unwrap(),
+            state_reason: serde_json::from_value(fields["stateReason"].clone()).unwrap(),
             html_url: issue_url(number),
             updated_at: "2026-01-01T00:00:00Z".to_string(),
         };
@@ -191,7 +192,10 @@ impl GitHubIssues for FakeGitHub {
             if !self.drops_labels.load(Ordering::SeqCst) {
                 issue.labels = patch.labels.unwrap_or_else(|| issue.labels.clone());
             }
-            issue.state = patch.state.unwrap_or(issue.state);
+            if let Some(state) = patch.state {
+                issue.state = state;
+                issue.state_reason = patch.state_reason;
+            }
         });
         Box::pin(async move { self.read(number) })
     }

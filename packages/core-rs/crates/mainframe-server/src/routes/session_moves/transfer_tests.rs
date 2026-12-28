@@ -192,3 +192,61 @@ async fn the_destination_fetches_before_it_says_what_it_has() {
     assert_eq!(advert["fetch"]["status"], "failed");
     pair.source.data(&review, &advert).await;
 }
+
+#[tokio::test]
+async fn files_left_out_stay_on_the_source_and_both_sides_name_them() {
+    let mut pair = Pair::start().await;
+    std::fs::write(pair.mac.join(".env"), "TOKEN=1").unwrap();
+    std::fs::write(pair.mac.join("notes.txt"), "ordinary").unwrap();
+    let leave_out = json!({"leaveOut":[".env"]});
+    let review = format!("POST {}/review", pair.origin);
+    let choice = merged(pair.check["advert"].clone(), leave_out.clone());
+    let review = pair.source.data(&review, choice).await;
+    assert_eq!(
+        review["git"]["leftOut"],
+        json!({"items":[".env"],"total":1})
+    );
+    pair.check["fingerprint"] = review["git"]["manifest"]["fingerprint"].clone();
+    pair.staged["manifest"] = review["git"]["manifest"].clone();
+
+    let commit = format!("POST {}/commit", pair.origin);
+    let body = json!({"check":pair.check,"link":pair.link()});
+    let (status, _) = pair.source.send(&commit, body).await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "with everything it is another checkout"
+    );
+
+    pair.check = merged(pair.check.take(), leave_out);
+    pair.staged["leftOut"] = json!([".env"]);
+    let receipt = pair.stage().await;
+    assert!(pair.moved().join("notes.txt").exists());
+    assert!(!pair.moved().join(".env").exists());
+    let link = merged(pair.link(), json!({"leftOut":[".env"]}));
+    let body = json!({"check":pair.check,"link":pair.link()});
+    for _ in 0..2 {
+        assert_eq!(pair.source.data(&commit, &body).await, link);
+    }
+    let stored = format!("GET {}", pair.origin);
+    assert_eq!(pair.source.data(&stored, "").await, link);
+    assert!(pair.mac.join(".env").exists());
+
+    let activate = format!("POST {}/activate", pair.target);
+    let chat = pair.dest.data(&activate, &receipt).await;
+    let read = format!("GET /api/chats/{}/messages", chat["id"].as_str().unwrap());
+    let history = pair.dest.data(&read, "").await.to_string();
+    assert!(history.contains(r#""leftOut":[".env"]"#), "{history}");
+}
+
+#[tokio::test]
+async fn a_review_refuses_to_leave_out_a_file_that_travels_with_its_commit() {
+    let pair = Pair::start().await;
+    let review = format!("POST {}/review", pair.origin);
+    let choice = |path: &str| merged(pair.check["advert"].clone(), json!({"leaveOut":[path]}));
+    let (status, refusal) = pair.source.send(&review, choice("file.txt")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refusal["code"], "move_leave_out", "{refusal}");
+    let (status, _) = pair.source.send(&review, choice("")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

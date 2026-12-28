@@ -67,7 +67,7 @@ async function openFileTab(page: Page, query: string): Promise<void> {
   await workspace(page).openFilePicker();
   await page.getByTestId('file-picker-dialog').waitFor({ timeout: 5_000 });
   await page.getByTestId('file-picker-input').fill(query);
-  const row = page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: query }).first();
+  const row = page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: query }).first();
   await row.waitFor({ timeout: 5_000 });
   await row.click();
   await page.locator(WORKSPACE.tab).first().waitFor({ timeout: 5_000 });
@@ -111,10 +111,10 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
     await closeTauriApp(app);
   });
 
-  test('Chat is the only lit surface at boot and is disabled at the dynamic floor', async () => {
+  test('the chat toggle appears only inside the workspace', async () => {
     const { page } = app;
     await expect(page.getByTestId('chat-thread')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('surface-rail-chat')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-chat')).toHaveCount(0);
     await expect(page.getByTestId('surface-rail-workspace')).toBeEnabled();
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
   });
@@ -134,7 +134,7 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
     const { page } = app;
     await page.keyboard.press('ControlOrMeta+Shift+W');
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
-    await expect(page.getByTestId('surface-rail-chat')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-chat')).toHaveCount(0);
   });
 
   test('ControlOrMeta+Shift+W turns the workspace back on', async () => {

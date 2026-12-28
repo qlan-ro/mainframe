@@ -17,7 +17,8 @@ import { TASK_STOP_ADAPTER } from '@/features/session-panel/task-stop';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { useSessionItems } from '../../orchestration/use-session-items';
 import { isTurnOpen, useChatExtras } from '../../runtime/chat-extras';
-import { useHeldQueue } from '../queue/held-queue-store';
+import { scope } from '../../outbox/scope';
+import { inOrder } from '../../outbox/collection';
 import { focusComposerOf } from '../focus-composer';
 import { stopAgentTasks } from './stop-agent-tasks';
 
@@ -29,6 +30,7 @@ export interface ComposerStop {
   stopping: boolean;
   /** "the turn and 3 sub-agents". */
   target: string;
+  count: number;
   /** Leaves the keyboard in the composer `from` is in. */
   stop: (from: Element | null) => void;
 }
@@ -45,6 +47,22 @@ const plural = (n: number) => `${n} sub-agent${n === 1 ? '' : 's'}`;
 function stopTarget(running: boolean, agents: number): string {
   if (!running) return plural(agents);
   return agents > 0 ? `the turn and ${plural(agents)}` : 'the turn';
+}
+
+function reportStops(work: Promise<number>[], running: boolean) {
+  void Promise.allSettled(work).then((results) => {
+    const failed = results.find((r) => r.status === 'rejected');
+    if (!failed) {
+      const stopped = results.reduce((sum, r) => sum + (r as PromiseFulfilledResult<number>).value, 0);
+      if (stopped > 0) mfToast.success(running ? `Stopped · ${plural(stopped)} stopped` : `Stopped ${plural(stopped)}`);
+      return;
+    }
+    const { reason } = failed as PromiseRejectedResult;
+    console.warn('[composer] stop failed', { reason });
+    mfToast.error('Couldn’t stop everything', {
+      description: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
 }
 
 export function useComposerStop(): ComposerStop {
@@ -64,7 +82,7 @@ export function useComposerStop(): ComposerStop {
   const stop = (from: Element | null) => {
     if (!extras || chatId == null || stopping || (!running && agents === 0)) return;
     // What "Send now" has not sent yet, with only sub-agents running too.
-    useHeldQueue.getState().releaseUnsent(chatId);
+    if (!running) extras.withholdSends();
     // Each resolves to the sub-agents it was seen to stop.
     const work: Promise<number>[] = [
       stopAgentTasks(
@@ -75,23 +93,22 @@ export function useComposerStop(): ComposerStop {
       ),
       ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
     ];
-    if (running) work.push(extras.cancel().then(() => 0));
-    void Promise.allSettled(work).then((results) => {
-      const failed = results.find((r) => r.status === 'rejected');
-      if (!failed) {
-        const stopped = results.reduce((sum, r) => sum + (r as PromiseFulfilledResult<number>).value, 0);
-        if (stopped > 0)
-          mfToast.success(running ? `Stopped · ${plural(stopped)} stopped` : `Stopped ${plural(stopped)}`);
-        return;
-      }
-      const { reason } = failed as PromiseRejectedResult;
-      console.warn('[composer] stop failed', { reason });
-      mfToast.error('Could not stop everything', {
-        description: reason instanceof Error ? reason.message : String(reason),
-      });
-    });
+    if (running) {
+      const place = scope(chatId, extras.port);
+      const stopped = extras.cancel().then(() => extras.holdParked(place));
+      work.push(stopped.then(() => 0));
+      void inOrder(chatId, () => stopped.catch(() => {}));
+    }
+    reportStops(work, running);
     focusComposerOf(from ?? undefined);
   };
 
-  return { available: running || agents > 0, running, stopping, target: stopTarget(running, agents), stop };
+  return {
+    count: agents + Number(running),
+    available: running || agents > 0,
+    running,
+    stopping,
+    target: stopTarget(running, agents),
+    stop,
+  };
 }

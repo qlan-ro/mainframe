@@ -29,8 +29,9 @@ pub(super) fn emit_display_for(
     // `len - 1`), via the snapshot's cheap `read` peek — never a full
     // `materialize()` clone of settled history.
     let streaming = overlay.as_ref().and_then(|o| {
-        let last = delta.snapshot.read(|list| list.last().cloned());
-        streaming_leaf_kind(Some(o), last.as_ref())
+        delta
+            .snapshot
+            .read(|list| streaming_leaf_kind(Some(o), list.last()))
     });
     chat_surface::notify(
         surface,

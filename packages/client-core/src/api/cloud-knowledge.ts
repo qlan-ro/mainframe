@@ -26,6 +26,8 @@ export function createCloudKnowledgeApi(transport: CloudTransport, projectId: st
       request<CloudKnowledge>(`${base}/instructions`, 'PUT', { revision, instructions }),
     add: ({ text, requestId }: { text: string; requestId: string }) =>
       request<CloudKnowledge>(`${base}/entries`, 'POST', { text, requestId }),
+    update: (id: string, previous: string, text: string) =>
+      request<CloudKnowledge>(`${base}/entries/${cloudId(id)}`, 'PUT', { previous, text }),
     remove: (id: string) => request<CloudKnowledge>(`${base}/entries/${cloudId(id)}`, 'DELETE'),
   };
 }

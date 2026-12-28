@@ -63,7 +63,7 @@ The daemon listens on `http://127.0.0.1:31415` by default. To connect the mobile
 mainframe pair
 ```
 
-Enter the code in the mobile app. Pairing over the internet requires a tunnel — see [step 5](#5-remote-access).
+Scan the QR code with the mobile app, or type the address and the code. A phone needs an HTTPS address, so without one the command prints no QR code and says what to turn on. See [step 5](#5-remote-access).
 
 Configuration is read from `~/.mainframe/config.json` and these environment variables:
 

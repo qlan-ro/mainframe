@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
 import { getHtmlPreviewUrl } from '@/lib/api/html-previews';
@@ -68,7 +69,7 @@ function FetchedPreview({
             error:
               error instanceof ApiRequestError && error.status === 404
                 ? 'This preview is no longer available.'
-                : "The preview couldn't be loaded.",
+                : 'The worker didn’t send it',
           });
         }
       },
@@ -81,14 +82,17 @@ function FetchedPreview({
   if ('error' in result)
     return (
       <div data-testid={`${testId}-unavailable`}>
-        <BodyNote>
-          {result.error}
-          {result.retryable && (
-            <button type="button" className="ml-1.5 underline" onClick={retry}>
-              Retry
-            </button>
-          )}
-        </BodyNote>
+        {result.retryable ? (
+          <StateRow
+            state="failed"
+            message="Couldn’t show the preview"
+            reason={result.error}
+            onRetry={retry}
+            testId={`${testId}-retry`}
+          />
+        ) : (
+          <BodyNote>{result.error}</BodyNote>
+        )}
       </div>
     );
   return (

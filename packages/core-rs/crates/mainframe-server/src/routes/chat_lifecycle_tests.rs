@@ -24,6 +24,7 @@ async fn a_create_without_one_valid_home_is_refused_and_writes_no_row() {
         POST /api/chats | {"projectId":"p","adapterId":"claude","boundProjectPath":""} | boundProjectPath must not be empty
         POST /api/chats | {"noProject":true,"adapterId":"claude","boundProjectPath":"/a"} | a non-project chat cannot bind a project folder
         POST /api/chats | {"projectId":"p","adapterId":"claude","worktreePath":"/wt","branchName":"b","boundProjectPath":"/a"} | boundProjectPath and worktreePath cannot be combined
+        POST /api/chats | {"projectId":"p","adapterId":"claude","requestId":" "} | requestId must have 1 to 128 characters
     "#;
     client.assert_refused(400, shape).await;
     let unknown = r#"

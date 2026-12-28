@@ -92,7 +92,7 @@ describe('createAttachmentAdapter().add', () => {
 
   it.each([
     [new DOMException('The file is no longer available', 'NotReadableError'), 'The file is no longer available'],
-    [null, 'Could not read the file'],
+    [null, 'Couldn’t read the file'],
   ])('publishes a running tile before reporting a read error (%s)', async (error, message) => {
     const reader = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
       Object.defineProperty(this, 'error', { value: error });

@@ -110,6 +110,37 @@ async fn delete_device_closes_its_open_sockets_and_no_others() {
     kept_socket.wait_for("subscribe:ack").await;
 }
 
+async fn is_accepted(server: &support::TestServer, token: &str) -> bool {
+    let status = client()
+        .get(server.http_url("/api/auth/status"))
+        .bearer_auth(token)
+        .send();
+    let body: serde_json::Value = status.await.unwrap().json().await.unwrap();
+    body["data"]["valid"].as_bool().unwrap()
+}
+
+#[tokio::test]
+async fn pairing_again_never_revives_a_token_from_before_a_removal() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let device = format!("mobile-{UUID}");
+    let mut revoked: Vec<String> = (0..4)
+        .map(|epoch| mainframe_runtime::auth::generate_token(SECRET, &device, Some(epoch)))
+        .collect();
+    for _ in 0..3 {
+        let paired = confirm_ok(&server, "iPhone").await;
+        let token = paired["data"]["token"].as_str().unwrap().to_owned();
+        assert!(is_accepted(&server, &token).await);
+        for old in &revoked {
+            assert!(!is_accepted(&server, old).await);
+        }
+        let removed = client()
+            .delete(server.http_url(&format!("/api/auth/devices/{device}")))
+            .send();
+        assert_eq!(removed.await.unwrap().status(), StatusCode::OK);
+        revoked.push(token);
+    }
+}
+
 // ── register-push ────────────────────────────────────────────────────────────
 
 #[tokio::test]

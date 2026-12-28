@@ -32,7 +32,7 @@ afterEach(() => localStorage.clear());
 it('offers the instructions a person meets for the first time, then each later edit by name', async () => {
   const user = userEvent.setup();
   show(1);
-  expect(notice()).toHaveTextContent('This project has instructions for its bots. Read them');
+  expect(notice()).toHaveTextContent('This project has instructions for its bots.');
   await user.click(screen.getByRole('button', { name: 'Read them' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('Use titles');
   await user.keyboard('{Escape}');

@@ -92,7 +92,8 @@ it('validates queue rows and context usage on chat state events', () => {
     queueRows: [{ messageId: 'message-1', content: 'Queued text' }],
     contextPercent: 12.5,
   };
-  expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, gatePending: true })).toMatchObject({ ...state, gatePending: true });
+  expect(decode({ ...state, gatePending: 'false' })).toBeUndefined();
   expect(decode({ ...state, hasMessages: undefined })).toMatchObject({ type: 'archive-outdated' });
   expect(decode({ ...state, queueRows: {} })).toBeUndefined();
   expect(decode({ ...state, queueRows: [{ messageId: 'message-1' }] })).toBeUndefined();
@@ -109,6 +110,8 @@ it('validates message actions including the optional bookmark command', () => {
     bookmark: { id: '1', label: 'Bookmark turn' },
   };
   expect(decode(event)).toMatchObject(event);
+  expect(decode({ ...event, action: 'copy' })).toMatchObject({ action: 'copy' });
+  expect(decode({ ...event, action: 'unknown' })).toBeUndefined();
   expect(decode({ ...event, bookmark: undefined })).toMatchObject({ text: event.text });
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
   expect(decode({ ...event, markdown: 42 })).toBeUndefined();

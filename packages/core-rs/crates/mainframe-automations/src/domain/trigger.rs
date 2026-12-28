@@ -97,6 +97,8 @@ pub enum AutomationEventName {
 pub struct EventTrigger {
     pub id: String,
     pub event: AutomationEventName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     /// For `automation.finished`/`automation.failed`: which automation to watch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation_id: Option<String>,

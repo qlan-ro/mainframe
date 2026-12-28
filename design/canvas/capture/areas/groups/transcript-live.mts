@@ -46,14 +46,13 @@ function live(
 
 /** The running turn's progress indicator, in a phase. */
 const progress = (page: Page, phase: string) =>
-  page.locator(`[data-testid="chat-turn-progress"][data-phase="${phase}"]`).waitFor({ state: phase === 'hidden' ? 'attached' : 'visible' });
+  page
+    .locator(`[data-testid="chat-turn-progress"][data-phase="${phase}"]`)
+    .waitFor({ state: phase === 'hidden' ? 'attached' : 'visible' });
 
 export const liveGroups: CaptureGroup[] = [
-  live(
-    'transcript-live-sent',
-    'sent',
-    '**Sent.** Thinking appears below the message.',
-    (page) => progress(page, 'label'),
+  live('transcript-live-sent', 'sent', '**Sent.** Thinking appears below the message.', (page) =>
+    progress(page, 'label'),
   ),
   live(
     'transcript-live-working',
@@ -67,7 +66,7 @@ export const liveGroups: CaptureGroup[] = [
   live(
     'transcript-live-working',
     'working',
-    '**Separate steps (opt-in).** With “Show steps while a turn runs” on, two finished calls sit above the running command.',
+    '**While running.** Two finished steps sit above the current command.',
     async (page) => {
       await page.getByTestId('chat-row-toolu_live_3').waitFor();
       await progress(page, 'hidden');

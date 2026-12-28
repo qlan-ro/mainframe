@@ -67,6 +67,7 @@ export function createFixtureGateway(): AutomationsGateway {
       return () => listeners.delete(listener);
     },
 
+    previewSchedule: async () => ({ nextRuns: [] }),
     async listAutomations(projectId) {
       const all = Array.from(definitions.values());
       return projectId ? all.filter((d) => d.projectId === projectId) : all;
@@ -161,6 +162,11 @@ export function createFixtureGateway(): AutomationsGateway {
     async getRunTimeline(runId: string) {
       if (!runs.has(runId)) notFound('run', runId);
       return timelines.get(runId) ?? [];
+    },
+
+    async getStepOutput(runId: string, stepRef: string) {
+      const entry = timelines.get(runId)?.find((e) => e.stepRef === stepRef);
+      return entry?.outputPreview ?? notFound('step', stepRef);
     },
 
     async cancelRun(runId: string) {

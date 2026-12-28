@@ -8,6 +8,7 @@
  * between the header and the document.
  */
 import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
 
 export function ReadOnlyBanner({ outsideProject }: { outsideProject: boolean }) {
   return (
@@ -19,8 +20,8 @@ export function ReadOnlyBanner({ outsideProject }: { outsideProject: boolean }) 
 
 export function SaveErrorBanner({ message }: { message: string }) {
   return (
-    <div data-testid="editor-tab-save-error" className="shrink-0 bg-fail/6 px-3 py-1 text-xs text-fail">
-      Save failed: {message}
+    <div data-testid="editor-tab-save-error" className="shrink-0 bg-fail/6 px-3 py-1">
+      <FieldMessage error={`Couldn’t save · ${message}`} />
     </div>
   );
 }

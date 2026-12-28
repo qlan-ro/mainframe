@@ -222,3 +222,22 @@ impl crate::chat_surface::ChatSurface for GateCapture {
         }
     }
 }
+
+/// Another client's answer is on its way to the CLI: this one is not used, and
+/// its sender must hear so rather than believe it was.
+#[tokio::test]
+async fn an_answer_behind_one_in_flight_is_refused() {
+    let h = Harness::new();
+    h.enqueue("r1");
+    let in_flight = h.handler.answers.get("chat-1/r1");
+    let _guard = in_flight.lock().await;
+
+    assert!(
+        h.handler
+            .respond_to_permission("chat-1", allow("r1"))
+            .await
+            .is_err()
+    );
+    assert!(!h.chat_started());
+    assert!(h.handler.has_pending("chat-1"));
+}

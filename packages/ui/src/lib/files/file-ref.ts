@@ -6,10 +6,6 @@
  * same `open-file` surface intent. Without normalization the tabs store keys
  * on the raw mixed-flavor string, causing the same file to become two tabs and
  * two editor buffers (dirty-buffer desync — review finding F1).
- *
- * Port of the ROLE from packages/app-electron/src/renderer/lib/file-location.ts.
- * NOT a verbatim copy: this module is pure, no React/aui coupling, and uses
- * the FileRef shape that the intent subscriber and the tab model need.
  */
 
 import { fileUriToPath } from './file-uri';
@@ -125,6 +121,20 @@ export function fileOpenPaths(rawPath: string, bases: FileBases) {
     return { key: relative, absolute, path, alternatePath: path === absolute ? relative : absolute };
   }
   return { key: relative, absolute, path: relative };
+}
+
+/** Starts at a root, a home folder, a drive or a step up: read as a whole path wherever it stands. */
+const STANDS_ALONE = /^(?:[/\\~]|\.{1,2}(?:[/\\]|$)|[a-z][\w+.-]*:)/i;
+
+/**
+ * A file under `folder` without it, and any other path whole, so two files never read alike. A path that says no
+ * folder gets a `./`: where the agent stands is not known, and may not be `folder`.
+ */
+export function pathWithin(folder: string | undefined, path: string): string {
+  if (!folder) return path;
+  const inside = relativeUnder(folder, path);
+  if (inside === null) return STANDS_ALONE.test(path) ? path : `./${path}`;
+  return inside && !STANDS_ALONE.test(inside) ? inside : path;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

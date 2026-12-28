@@ -7,8 +7,7 @@
 
 use std::collections::HashMap;
 
-use mainframe_types::display::{DisplayContent, ToolCategories, ToolCategory};
-use serde_json::Value;
+use mainframe_types::display::ToolCategories;
 
 use crate::display_helpers::with_parent_id;
 use crate::hidden_boundary::{HiddenBoundary, paragraph_break};
@@ -16,117 +15,11 @@ use crate::tool_categorization::{
     is_explore_tool, is_hidden_tool_part, is_subagent_tool, is_task_progress_tool,
 };
 
-/// One tool call collected into an explore group or a task-progress feed.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ToolGroupItem {
-    pub(crate) tool_name: String,
-    pub(crate) tool_call_id: String,
-    pub(crate) args: HashMap<String, Value>,
-    pub(crate) parent_tool_use_id: Option<String>,
-}
-
-/// Consecutive explore tools collapsed into one expandable group card.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ToolGroupEntry {
-    pub(crate) tool_call_id: String,
-    pub(crate) items: Vec<ToolGroupItem>,
-    pub(crate) parent_tool_use_id: Option<String>,
-}
-
-/// A subagent (Task) tool plus every part tagged with its tool_use id.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct TaskGroupEntry {
-    pub(crate) tool_call_id: String,
-    pub(crate) task_args: HashMap<String, Value>,
-    pub(crate) children: Vec<PartEntry>,
-}
-
-/// Task-progress tools accumulated into one progress feed entry per parent.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct TaskProgressEntry {
-    pub(crate) tool_call_id: String,
-    pub(crate) items: Vec<ToolGroupItem>,
-    pub(crate) parent_tool_use_id: Option<String>,
-}
-
-/// A tool call's result is not carried here: the display conversion
-/// re-reads it from the original content by tool call id.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum PartEntry {
-    ToolCall {
-        tool_call_id: String,
-        tool_name: String,
-        args: HashMap<String, Value>,
-        category: Option<ToolCategory>,
-        parent_tool_use_id: Option<String>,
-    },
-    Text {
-        text: String,
-        parent_tool_use_id: Option<String>,
-    },
-    /// Non-groupable content (thinking, image, …) carried through in-place.
-    Passthrough {
-        content: Box<DisplayContent>,
-        parent_tool_use_id: Option<String>,
-    },
-    ToolGroup(ToolGroupEntry),
-    TaskGroup(TaskGroupEntry),
-    TaskProgress(TaskProgressEntry),
-}
-
-/// Borrowed view of a `PartEntry::ToolCall`'s fields, used by the grouping scan.
-struct ToolCallRef<'a> {
-    tool_call_id: &'a str,
-    tool_name: &'a str,
-    args: &'a HashMap<String, Value>,
-    category: Option<ToolCategory>,
-    parent_tool_use_id: &'a Option<String>,
-}
-
-impl PartEntry {
-    fn as_tool_call(&self) -> Option<ToolCallRef<'_>> {
-        match self {
-            PartEntry::ToolCall {
-                tool_call_id,
-                tool_name,
-                args,
-                category,
-                parent_tool_use_id,
-            } => Some(ToolCallRef {
-                tool_call_id,
-                tool_name,
-                args,
-                category: *category,
-                parent_tool_use_id,
-            }),
-            _ => None,
-        }
-    }
-
-    /// Every `PartEntry` variant carries an optional `parentToolUseId`.
-    fn parent_tool_use_id(&self) -> Option<&str> {
-        match self {
-            PartEntry::ToolCall {
-                parent_tool_use_id, ..
-            }
-            | PartEntry::Text {
-                parent_tool_use_id, ..
-            }
-            | PartEntry::Passthrough {
-                parent_tool_use_id, ..
-            } => parent_tool_use_id.as_deref(),
-            PartEntry::ToolGroup(e) => e.parent_tool_use_id.as_deref(),
-            PartEntry::TaskGroup(_) => None,
-            PartEntry::TaskProgress(e) => e.parent_tool_use_id.as_deref(),
-        }
-    }
-}
-
-fn group_item_from(tc: &ToolCallRef<'_>) -> ToolGroupItem {
+fn group_item_from<'a>(tc: &ToolCallRef<'_, 'a>) -> ToolGroupItem<'a> {
     ToolGroupItem {
         tool_name: tc.tool_name.to_string(),
         tool_call_id: tc.tool_call_id.to_string(),
-        args: tc.args.clone(),
+        args: tc.args,
         parent_tool_use_id: with_parent_id(tc.parent_tool_use_id),
     }
 }
@@ -134,16 +27,20 @@ fn group_item_from(tc: &ToolCallRef<'_>) -> ToolGroupItem {
 /// One progress feed accumulator per `parentToolUseId` (the raw key — `None` for
 /// the main agent, distinct from `Some("")`). `insert_index` anchors the splice
 /// position at `result.len()` when the parent's first progress tool is seen.
-struct ProgressBucket {
+struct ProgressBucket<'a> {
     key: Option<String>,
     insert_index: usize,
-    items: Vec<ToolGroupItem>,
+    items: Vec<ToolGroupItem<'a>>,
 }
 
 /// Accumulate a progress tool into its parent's bucket, anchoring the bucket's
 /// insert position at the first one seen. Shared by the main loop and the
 /// explore look-ahead.
-fn collect_task_item(buckets: &mut Vec<ProgressBucket>, result_len: usize, tc: &ToolCallRef<'_>) {
+fn collect_task_item<'a>(
+    buckets: &mut Vec<ProgressBucket<'a>>,
+    result_len: usize,
+    tc: &ToolCallRef<'_, 'a>,
+) {
     let key = tc.parent_tool_use_id.clone();
     let pos = match buckets.iter().position(|b| b.key == key) {
         Some(i) => i,
@@ -166,15 +63,15 @@ fn collect_task_item(buckets: &mut Vec<ProgressBucket>, result_len: usize, tc: &
 /// A dropped hidden tool call still leaves a paragraph boundary for the text
 /// that follows it (`hidden_boundary.rs`) — the encoder itself is
 /// unchanged and still concatenates adjacent text leaves with no separator.
-pub(crate) fn group_tool_call_parts(
-    parts: &[PartEntry],
+pub(crate) fn group_tool_call_parts<'a>(
+    parts: &[PartEntry<'a>],
     categories: &ToolCategories,
-) -> Vec<PartEntry> {
-    let mut result: Vec<PartEntry> = Vec::new();
+) -> Vec<PartEntry<'a>> {
+    let mut result: Vec<PartEntry<'a>> = Vec::new();
     // Progress tools accumulate per parentToolUseId (None = main agent), so a
     // subagent's progress feed stays single-parented and can nest inside its
     // task group instead of merging with the main agent's into one mixed entry.
-    let mut buckets: Vec<ProgressBucket> = Vec::new();
+    let mut buckets: Vec<ProgressBucket<'a>> = Vec::new();
     let mut boundary = HiddenBoundary::new();
     let mut i = 0usize;
     let resumes = parts
@@ -226,13 +123,13 @@ pub(crate) fn group_tool_call_parts(
 /// explore run, or passes a visible tool call through. Every branch but the
 /// hidden drop clears the pending boundary. Returns the index of the next
 /// unconsumed part.
-fn dispatch_tool_call_part(
-    parts: &[PartEntry],
+fn dispatch_tool_call_part<'a>(
+    parts: &[PartEntry<'a>],
     i: usize,
-    tc: &ToolCallRef<'_>,
+    tc: &ToolCallRef<'_, 'a>,
     categories: &ToolCategories,
-    result: &mut Vec<PartEntry>,
-    buckets: &mut Vec<ProgressBucket>,
+    result: &mut Vec<PartEntry<'a>>,
+    buckets: &mut Vec<ProgressBucket<'a>>,
     boundary: &mut HiddenBoundary,
 ) -> usize {
     if is_task_progress_tool(tc.tool_name, categories) {
@@ -263,11 +160,11 @@ fn dispatch_tool_call_part(
 /// be spliced at the current position (`splice_progress_entries` already
 /// separates that case). An empty incoming text leaves the boundary pending
 /// for a later push; every other push clears it.
-fn push_non_tool_part(
-    result: &mut Vec<PartEntry>,
-    buckets: &[ProgressBucket],
+fn push_non_tool_part<'a>(
+    result: &mut Vec<PartEntry<'a>>,
+    buckets: &[ProgressBucket<'a>],
     boundary: &mut HiddenBoundary,
-    part: PartEntry,
+    part: PartEntry<'a>,
 ) {
     let PartEntry::Text {
         text,
@@ -290,7 +187,7 @@ fn push_non_tool_part(
         Some(PartEntry::Text {
             text: t,
             parent_tool_use_id: p,
-        }) if *p == parent_tool_use_id && !t.trim().is_empty() => Some(t.as_str()),
+        }) if *p == parent_tool_use_id && !t.trim().is_empty() => Some(t.as_ref()),
         _ => None,
     };
     let can_break = boundary.pending_for(&parent_tool_use_id)
@@ -298,7 +195,7 @@ fn push_non_tool_part(
         && !buckets.iter().any(|b| b.insert_index == result.len());
 
     let text = match (can_break, tail) {
-        (true, Some(tail)) => format!("{}{text}", "\n".repeat(paragraph_break(tail, &text))),
+        (true, Some(tail)) => format!("{}{text}", "\n".repeat(paragraph_break(tail, &text))).into(),
         _ => text,
     };
 
@@ -314,12 +211,12 @@ fn push_non_tool_part(
 /// of the first part after the run. A part whose `parentToolUseId` differs from
 /// the run's first tool ends the run, so a subagent's explore burst never merges
 /// with the main agent's (or another subagent's) adjacent tools.
-fn collect_explore_run(
-    parts: &[PartEntry],
+fn collect_explore_run<'a>(
+    parts: &[PartEntry<'a>],
     start: usize,
-    result: &mut Vec<PartEntry>,
+    result: &mut Vec<PartEntry<'a>>,
     categories: &ToolCategories,
-    buckets: &mut Vec<ProgressBucket>,
+    buckets: &mut Vec<ProgressBucket<'a>>,
 ) -> usize {
     // Caller guarantees `parts[start]` is an explore tool-call.
     let Some(first) = parts[start].as_tool_call() else {
@@ -327,7 +224,7 @@ fn collect_explore_run(
         return start + 1;
     };
     let run_parent: Option<String> = first.parent_tool_use_id.clone();
-    let mut group: Vec<ToolGroupItem> = vec![group_item_from(&first)];
+    let mut group = vec![group_item_from(&first)];
     let first_id = first.tool_call_id.to_string();
     let mut j = start + 1;
     while j < parts.len() {
@@ -368,7 +265,10 @@ fn collect_explore_run(
 /// insert order with an offset keeps every recorded index valid as earlier
 /// splices shift the vec. `sort_by` is stable, so buckets sharing an insert
 /// index keep their first-seen order.
-fn splice_progress_entries(result: &mut Vec<PartEntry>, mut buckets: Vec<ProgressBucket>) {
+fn splice_progress_entries<'a>(
+    result: &mut Vec<PartEntry<'a>>,
+    mut buckets: Vec<ProgressBucket<'a>>,
+) {
     buckets.sort_by_key(|b| b.insert_index);
     let mut offset = 0usize;
     for bucket in buckets {
@@ -387,4 +287,10 @@ fn splice_progress_entries(result: &mut Vec<PartEntry>, mut buckets: Vec<Progres
 
 #[path = "tool_grouping_children.rs"]
 mod children;
+#[path = "tool_grouping_parts.rs"]
+mod parts;
 pub(crate) use children::group_task_children;
+use parts::ToolCallRef;
+pub(crate) use parts::{
+    PartEntry, TaskGroupEntry, TaskProgressEntry, ToolGroupEntry, ToolGroupItem,
+};

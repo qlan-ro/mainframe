@@ -25,9 +25,16 @@ vi.mock('@/features/cloud/account', async (original) => ({
 
 const fake = vi.hoisted(() => ({
   drafts: vi.fn(),
+  todos: [] as { id: string; project_id: string; status: string; title: string }[],
   threads: [] as unknown[],
   projects: [] as unknown[],
   openPage: vi.fn(),
+}));
+vi.mock('@/lib/api/todos', () => ({
+  listTodos: async (_port: number, projectId: string) => fake.todos.filter((t) => t.project_id === projectId),
+  moveTodo: async (_port: number, id: string, status: string) => {
+    fake.todos = fake.todos.map((t) => (t.id === id ? { ...t, status } : t));
+  },
 }));
 vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: fake.drafts }));
 vi.mock('@/lib/api/projects', () => ({
@@ -38,7 +45,10 @@ vi.mock('@/lib/api/projects', () => ({
   getProjects: async () => [...fake.projects],
 }));
 vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => fake.threads }));
-vi.mock('@/features/projects/bot-directory', () => ({ useOpenBot: () => fake.openPage }));
+vi.mock('@/features/projects/bot-directory', () => ({
+  useOpenBot: () => fake.openPage,
+  useOpenProjectPage: () => fake.openPage,
+}));
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: useProjectsStore((s) => s.projects) }),
 }));
@@ -101,6 +111,11 @@ const stored = () =>
     .map((key) => localStorage.getItem(key))
     .join();
 
+function setProjects(projects: { id: string; name: string }[]) {
+  fake.projects = projects;
+  useProjectsStore.setState({ projects: [...projects] as never });
+}
+
 function renderHome() {
   return render(
     <DaemonPortProvider port={42231}>
@@ -115,9 +130,9 @@ function renderHome() {
 beforeEach(() => {
   shares.splice(0, shares.length, { id: 'share-1', title: 'Pricing copy' });
   fake.drafts.mockResolvedValue([]);
+  fake.todos = [];
   fake.threads = [];
-  fake.projects = [{ id: 'desk', name: 'Fieldnotes' }];
-  useProjectsStore.setState({ projects: [...fake.projects] as never });
+  setProjects([{ id: 'desk', name: 'Fieldnotes' }]);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -127,4 +142,4 @@ afterEach(() => {
   localStorage.clear();
 });
 
-export { fake, mine, published, renderHome, share, shares, stored, update };
+export { fake, mine, published, renderHome, setProjects, share, shares, stored, update };

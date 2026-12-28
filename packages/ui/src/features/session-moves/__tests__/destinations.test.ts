@@ -24,6 +24,7 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { connectDestination, linkDestination } = await import('../destinations');
+const { openContinuation } = await import('../open-continuation');
 const respond = async (url: string) => {
   const answer = answers[new URL(url).origin];
   if (typeof answer === 'number') return Response.json({ success: false, error: 'Unauthorized' }, { status: answer });
@@ -82,7 +83,6 @@ describe('move link destinations', () => {
 });
 
 it('refreshes the file review if the destination returns to the original checkout before confirmation', async () => {
-  const { openContinuation } = await import('../open-continuation');
   const link = { workerId: 'worker:' + THIS_MAC, projectId: 'p', moveId: 'm', fingerprint: 'original' };
   const git = { manifest: { fingerprint: 'original' } };
   vi.stubGlobal('fetch', async (url: string) => {

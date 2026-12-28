@@ -76,6 +76,7 @@ export class FakeWorker {
     signingKey: { keyId: 'key', registeredAt: '' },
   };
   credentials: Credential[] = [];
+  automations: unknown[] = [];
   grants: CredentialGrant[] = [];
   waiting: CredentialRequest[] = [];
   /** How an ended request answers: `request_used` or `request_expired`. */
@@ -103,6 +104,11 @@ export class FakeWorker {
   };
 
   private answer(method: string, path: string, body: unknown): Answer {
+    if (path === '/api/automations') return { data: this.automations };
+    if (method === 'DELETE' && path.startsWith('/api/automation-credentials/')) {
+      this.credentials = this.credentials.filter((c) => c.name !== path.split('/').pop());
+      return {};
+    }
     if (path === '/api/projects') return { data: [{ id: 'project-1', name: 'Website', path: '/w' }] };
     if (path === '/api/projects/project-1/bots') return { data: { bots: [{ id: 'bot-1', name: 'Finch' }] } };
     if (path === '/api/my-work') return { data: { bots: [] } };

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteArtifactDraft, editArtifactDraft, getArtifactDraft, listArtifactDrafts } from '@/lib/api/artifacts';
@@ -6,6 +6,9 @@ import { artifactPreviews } from '@/lib/api/artifact-previews';
 import { ArtifactLibrary } from '../ArtifactLibrary';
 import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
 import { previewWorker } from './preview-fixtures';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+
+beforeEach(() => void render(<ConfirmDialogHost />));
 
 vi.mock('@/lib/api/artifacts', () => ({
   getArtifactDraft: vi.fn(),

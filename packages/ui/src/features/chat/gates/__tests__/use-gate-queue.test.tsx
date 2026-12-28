@@ -180,7 +180,13 @@ it('queues this chat’s delegated requests behind the turn’s own, and names t
   const result = queue();
 
   const { front, more } = result.current;
-  expect(front).toMatchObject({ key: 'task-chat:task-r', chatId: 'task-chat', adapterId: 'codex', mode: 'yolo' });
+  expect(front).toMatchObject({
+    key: 'task-chat:task-r',
+    chatId: 'task-chat',
+    adapterId: 'codex',
+    mode: 'yolo',
+    elsewhere: true,
+  });
   expect(front!.reply).toBe(taskReply);
   expect(more).toBe(0);
   expect(front!.from).toMatchObject({ name: 'Delegated task', title: 'Fix the build' });

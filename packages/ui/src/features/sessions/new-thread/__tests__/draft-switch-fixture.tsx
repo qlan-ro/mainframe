@@ -1,5 +1,7 @@
 /** Unsent messages across a daemon switch: the real provider, its keyed remount and the real sessions runtime. Import it first: it mocks the network. */
+import { resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, render } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assistant-ui/react';
 import type { Chat, DaemonTarget } from '@qlan-ro/mainframe-types';
@@ -12,11 +14,18 @@ vi.mock('../../../../lib/daemon/acp-sessions', () => ({
 vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn(async (_port: number, id: string) => ({ id, projectId: 'p1' }) as Chat),
   listChats,
+  archiveChat: async () => ({ worktree: null }),
   getChatWorkflowRuns: vi.fn(async () => []),
   resumeChat: vi.fn(async () => undefined),
   chatExists: vi.fn(async () => true),
 }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  dismiss: vi.fn(),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../../lib/daemon/acp-clients', () => ({
   getAcpFacadeClient: vi.fn(() => ({
@@ -53,11 +62,9 @@ import type { DaemonSwitch } from '@/features/daemon/switch-options';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { forgetWorkers } from '@/lib/unsent-shelf';
-import { useSandboxStore } from '@/store/sandbox';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
-import { getDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
+import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useSessionsThreadList } from '../../runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../../ws/use-session-list-router';
 
@@ -87,28 +94,30 @@ function Body() {
   useSessionListRouter();
   return null;
 }
-function Session() {
+function Session({ extra }: { extra?: ReactNode }) {
   const runtime = useSessionsThreadList();
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <Body />
+      {extra}
     </AssistantRuntimeProvider>
   );
 }
-function Shell() {
+function Shell({ extra }: { extra?: ReactNode }) {
   const daemon = useActiveDaemon();
   switchTo = daemon.switchTo;
   useWorkerDisconnect({
     activeId: daemon.target.id,
     switchTo: (_id: string, how) => daemon.switchTo(LOCAL, how),
   } as UseDaemonRegistryResult);
-  return <Session key={daemon.target.id} />;
+  return <Session key={daemon.target.id} extra={extra} />;
 }
-export const mount = () =>
+/** `extra` stands inside the runtime, beside the router. */
+export const mount = (extra?: ReactNode) =>
   render(
     <DaemonPortProvider port={1}>
       <ActiveDaemonProvider initialTarget={getActiveDaemon()}>
-        <Shell />
+        <Shell extra={extra} />
       </ActiveDaemonProvider>
     </DaemonPortProvider>,
   );
@@ -151,8 +160,8 @@ const NOTES = { type: 'text', text: `data:text/plain;base64,${btoa('my notes')}`
 export const codeNote = (note: string) =>
   ({ kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note }) as const;
 
-export async function openDraft(): Promise<string> {
-  mount();
+export async function openDraft(extra?: ReactNode): Promise<string> {
+  mount(extra);
   await flush();
   await act(async () => void (await client.threads.switchToNewThread()));
   await flush();
@@ -170,7 +179,6 @@ export async function fill() {
     useComposerSegments.getState().append(id, { quote: 'quoted', liveText: '' });
     useDraftContent.getState().add(id, [codeNote('n')]);
     useSessionReferences.getState().record(id, 'Prior', '/logs/prior.jsonl');
-    useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' });
   });
   await act(async () => {
     await client.composer.addAttachment({ id: 'f', type: 'document', name: 'notes.txt', content: [NOTES] });
@@ -183,8 +191,9 @@ beforeEach(() => {
   // Each daemon has a last session, which it would otherwise open.
   listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   setActiveDaemon(LOCAL);
-  useUnsentMessages.setState({ entries: [] });
-  useSandboxStore.setState({ captures: [] });
+  resetOutbox();
+  useSessionReferences.setState({ byThread: {} });
+  useDraftConfigStore.setState({ drafts: new Map() });
   useComposerSegments.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });
 });

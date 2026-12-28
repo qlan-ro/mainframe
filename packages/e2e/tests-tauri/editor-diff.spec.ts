@@ -41,7 +41,7 @@
  *     assertion about `DiffTab`'s daemon-FETCHED branch: the transcript path
  *     exercises only the PRE-resolved-sides branch (`hasPreResolved`). The chunk
  *     count over a real HEAD-vs-working diff, prev/next chunk navigation, the
- *     no-save-path guarantee and the "No diff available" state would all go
+ *     no-save-path guarantee and the "This file has no uncommitted changes" state would all go
  *     uncovered.
  * `use-spotlight-results.ts`'s `#` changes mode is the surviving emitter of a
  * bare-path `open-diff` (`emitSurfaceIntent({ type: 'open-diff', path: f.path })`)
@@ -53,9 +53,9 @@
  * Testid reference (verified against packages/ui/src):
  *   main-toolbar-search       — opens the spotlight palette (CommandDialog)
  *   search-palette-input      — its text field; a leading `#` selects Changes mode
- *   search-palette-mode-chip  — the mode chip ("Changes" in `#` mode)
+ *   search-palette-mode-chip  — the mode chip ("Files" in `#` mode)
  *   search-palette-change-row-<path> — a changed-file row; click emits a bare-path open-diff
- *   diff-tab                  — DiffTab root (also renders the "No diff available" / "Loading…" states)
+ *   diff-tab                  — DiffTab root (also renders the "This file has no uncommitted changes" / "Loading…" states)
  *   editor-diff               — CmDiffEditor host; MergeView mounts two `.cm-editor` panes inside
  *   diff-prev-change          — DiffHeader "previous change" button
  *   diff-next-change          — DiffHeader "next change" button
@@ -129,7 +129,7 @@ async function openDiffViaSpotlight(page: import('@playwright/test').Page, file:
   await page.getByTestId('main-toolbar-search').click();
   await page.getByTestId('search-palette-input').waitFor({ timeout: 10_000 });
   await page.getByTestId('search-palette-input').fill(`#${file}`);
-  await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Changes');
+  await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Files');
   const row = page.getByTestId(`search-palette-change-row-${file}`);
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.click();
@@ -170,7 +170,7 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
 
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toBeVisible({ timeout: 10_000 });
-    await expect(diffTab).not.toContainText('No diff available');
+    await expect(diffTab).not.toContainText('no uncommitted changes');
 
     const editorDiff = diffTab.getByTestId('editor-diff');
     await expect(editorDiff).toBeVisible();
@@ -299,7 +299,7 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
     expect(onDisk).not.toContain('should never persist');
   });
 
-  test('opening a diff for a file that lost its disk copy after appearing as an uncommitted change shows "No diff available"', async () => {
+  test('opening a diff for a file that lost its disk copy after appearing as an uncommitted change shows "This file has no uncommitted changes"', async () => {
     const { page } = app;
     const orphanPath = path.join(project.projectPath, 'orphan.txt');
     writeFileSync(orphanPath, 'temporary\n');
@@ -325,7 +325,7 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
 
     const diffTab = page.getByTestId('diff-tab');
-    await expect(diffTab).toContainText('No diff available', { timeout: 10_000 });
+    await expect(diffTab).toContainText('no uncommitted changes', { timeout: 10_000 });
     // The unavailable branch renders a plain message div — DiffHeader (and
     // therefore diff-prev-change/diff-next-change/diff-reveal) never mounts.
     // This is the strongest form of "disabled": the controls are entirely
@@ -379,7 +379,7 @@ test.describe('§editor-diff — Open in diff editor from the transcript', () =>
     await expect(panes).toHaveCount(2);
 
     // Recording's structuredPatch has exactly 1 hunk (a single inserted line).
-    await expect(page.getByRole('toolbar', { name: 'Diff navigation' })).toContainText('1 changes');
+    await expect(page.getByRole('toolbar', { name: 'Diff navigation' })).toContainText(/1 change$/);
 
     // original (left, HEAD-shaped) side: no comment.
     await expect(panes.nth(0)).toContainText('greeting = "hello"');

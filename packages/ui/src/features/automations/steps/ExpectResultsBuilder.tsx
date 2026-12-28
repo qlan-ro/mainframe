@@ -10,11 +10,12 @@
  * itself, so — same documented exception as `ConditionRow` — the caller's
  * `testId` is index-keyed.
  */
+import { Segmented } from '@/components/ui/segmented';
+import { AddButton } from '../parts/AddButton';
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { onFirstClick } from '@/lib/first-click';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AutomationExpectedOutput } from '../contract';
 import { OptionsEditor } from './OptionsEditor';
 
@@ -58,7 +59,7 @@ function ResultKeyField({ value, onCommit, testId }: ResultKeyFieldProps) {
         commit();
       }}
       placeholder="key"
-      className="h-7 flex-1 px-2 font-mono text-xs"
+      className="h-7 min-w-24 flex-1 px-2 font-mono text-xs"
     />
   );
 }
@@ -88,35 +89,19 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
           data-testid={`${testId}-row-${i}`}
           className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ResultKeyField value={row.key} onCommit={(key) => setRow(i, { key })} testId={`${testId}-key-${i}`} />
-            <Select
+            <Segmented
+              label="Type"
               value={row.type}
-              onValueChange={(next) => {
-                const type = next as AutomationExpectedOutput['type'];
-                setRow(i, { type, options: type === 'choice' ? (row.options ?? []) : undefined });
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                data-testid={`${testId}-type-${i}`}
-                className="data-[size=sm]:h-7 w-[100px] font-mono text-xs"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXPECT_TYPES.map((type) => (
-                  <SelectItem
-                    key={type}
-                    value={type}
-                    data-testid={`${testId}-type-${i}-option-${type}`}
-                    className="font-mono"
-                  >
-                    {type}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(type) => setRow(i, { type, options: type === 'choice' ? (row.options ?? []) : undefined })}
+              testId={`${testId}-type-${i}`}
+              options={EXPECT_TYPES.map((type) => ({
+                id: type,
+                label: type,
+                testId: `${testId}-type-${i}-option-${type}`,
+              }))}
+            />
             <button
               type="button"
               data-testid={`${testId}-remove-${i}`}
@@ -138,15 +123,9 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
           )}
         </div>
       ))}
-      <button
-        type="button"
-        data-testid={`${testId}-add`}
-        onClick={addRow}
-        className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-dashed border-input px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
-      >
-        <Plus size={10} aria-hidden />
+      <AddButton size="xs" data-testid={`${testId}-add`} onClick={addRow}>
         Add a result
-      </button>
+      </AddButton>
     </div>
   );
 }

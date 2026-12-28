@@ -1,12 +1,15 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useState } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { CloudAway } from '../cloud/CloudAway';
 import { useDiscardGuard } from '../shared/use-discard-guard';
-import { memberNameByMembership } from './cloud-errors';
+import { IssueSession } from '../tasks/shared/IssueSession';
+import { formatShortDate, nameOrYou } from './cloud-errors';
 import { IssueComments } from './IssueComments';
-import { ConflictBanner, IssueFieldsForm } from './IssueFieldsForm';
+import { ConflictBanner } from './ConflictBanner';
+import { IssueFieldsForm } from './IssueFieldsForm';
 import { NOTHING_UNSENT, useReportUnsent, type Unsent } from './unsent';
 import { useIssueEdit } from './use-issue-edit';
 
@@ -18,6 +21,7 @@ interface IssueDetailDialogProps {
   issue: CloudIssue | null;
   loadingIssue: boolean;
   loadError: string;
+  onRetryLoad: () => void;
   members: readonly CloudMember[];
   onUpdated: (issue: CloudIssue) => void;
   onChanged: () => void;
@@ -31,6 +35,7 @@ export function IssueDetailDialog({
   issue,
   loadingIssue,
   loadError,
+  onRetryLoad,
   members,
   onUpdated,
   onChanged,
@@ -55,22 +60,33 @@ export function IssueDetailDialog({
         data-testid="cloud-issues-detail-dialog"
         onInteractOutside={keepOpen}
       >
-        <DialogHeader className="pr-8">
-          <DialogTitle>Shared task</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            {issue ? `Created by ${memberNameByMembership(members, issue.authorId)}` : `In ${project.name}`}
-          </DialogDescription>
-        </DialogHeader>
+        {!issue && (
+          <DialogHeader className="pr-8">
+            <DialogTitle>Shared task</DialogTitle>
+            <DialogDescription>In {project.name}</DialogDescription>
+          </DialogHeader>
+        )}
         <CloudAway />
         {loadingIssue && (
-          <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-issues-detail-loading">
-            Loading task…
-          </p>
+          <div data-testid="cloud-issues-detail-loading">
+            <StateRow
+              state="loading"
+              message="Loading task…"
+              onRetry={onRetryLoad}
+              testId="cloud-issues-detail-retry"
+            />
+          </div>
         )}
         {loadError && (
-          <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-detail-error">
-            {loadError}
-          </p>
+          <div data-testid="cloud-issues-detail-error">
+            <StateRow
+              state="failed"
+              message="Couldn’t load the task"
+              reason={loadError}
+              onRetry={onRetryLoad}
+              testId="cloud-issues-detail-retry"
+            />
+          </div>
         )}
         {issue && (
           <IssueDetailBody
@@ -81,6 +97,7 @@ export function IssueDetailDialog({
             members={members}
             onUpdated={onUpdated}
             onChanged={onChanged}
+            close={leave}
             reportFields={reportFields}
             reportComment={reportComment}
           />
@@ -92,40 +109,51 @@ export function IssueDetailDialog({
 
 function IssueDetailBody({
   members,
+  close,
   reportFields,
   reportComment,
   ...props
 }: Pick<IssueDetailDialogProps, 'api' | 'project' | 'members' | 'onUpdated' | 'onChanged'> & {
   issue: CloudIssue;
+  close: () => void;
   reportFields: (unsent: Unsent) => void;
   reportComment: (unsent: Unsent) => void;
 }) {
   const { api, project, issue, onChanged } = props;
   const edit = useIssueEdit(props);
   const { fields, change, conflict, saving, revision } = edit;
+  const author = nameOrYou(members, issue.authorId, project.membershipId);
   useReportUnsent(edit, reportFields);
   return (
     <div className="grid gap-4">
-      {conflict && (
-        <ConflictBanner
-          latest={conflict}
-          members={members}
-          busy={saving}
-          onReload={() => edit.apply(conflict)}
-          onOverwrite={() => void edit.save(conflict.revision)}
-        />
-      )}
       <IssueFieldsForm
         {...fields}
+        byline={`Shared task in ${project.name} · Created by ${author === 'You' ? 'you' : author}, ${formatShortDate(issue.createdAt)}`}
+        changed={edit.changed && !conflict}
+        onCancel={() => edit.apply(edit.base)}
         members={members}
-        saving={saving}
+        self={project.membershipId}
+        saving={saving || !!conflict}
+        notes={edit.notes}
         saveError={edit.error}
-        onTitleChange={(title) => change({ title })}
-        onDescriptionChange={(description) => change({ description })}
-        onStatusChange={(status) => change({ status })}
-        onAssigneeChange={(assigneeId) => change({ assigneeId })}
-        onSave={() => void edit.save()}
+        pickError={edit.pickError}
+        onTextChange={(field, value) => change({ [field]: value })}
+        onPick={edit.pick}
+        onSave={() => edit.save()}
       />
+      {conflict && (
+        <ConflictBanner
+          key={conflict.keys[0]}
+          latest={conflict.latest}
+          field={conflict.keys[0]!}
+          members={members}
+          self={project.membershipId}
+          busy={saving}
+          onReload={() => edit.resolve(false)}
+          onOverwrite={() => edit.resolve(true)}
+        />
+      )}
+      {(!edit.changed || saving) && <IssueSession project={project} issue={edit.base} close={close} />}
       <Separator />
       <IssueComments
         api={api}
@@ -133,6 +161,7 @@ function IssueDetailBody({
         issueId={issue.id}
         revision={revision}
         members={members}
+        self={project.membershipId}
         onChanged={onChanged}
         reportUnsent={reportComment}
       />

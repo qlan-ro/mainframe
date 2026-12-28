@@ -12,6 +12,22 @@ use super::{AutomationsEngine, EngineError};
 const RUNS_PAGE: u32 = 50;
 
 impl AutomationsEngine {
+    /// Keeps every run from taking its next step until [`release_work`](Self::release_work), or for `limit`.
+    pub fn hold_work(&self, limit: std::time::Duration) {
+        self.interpreter.locks.hold.hold(limit);
+    }
+
+    pub fn release_work(&self) {
+        self.interpreter.locks.hold.release();
+    }
+
+    /// The runs a restart would interrupt. One waiting for a person, a time or its session's reply goes on afterwards.
+    pub async fn working_runs(&self) -> Result<Vec<String>, StoreError> {
+        let mut runs = self.runs.running_ids().await?;
+        runs.extend(self.interpreter.locks.advancing());
+        Ok(runs)
+    }
+
     pub async fn delete(
         &self,
         id: &str,

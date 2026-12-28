@@ -107,7 +107,7 @@ function ReadBody({ part, onRead, onClose }: { part: AllowedPart; onRead: () => 
             {"I've read it"}
           </Button>
         ) : (
-          <Button size="xs" disabled={!reachedEnd} onClick={onClose}>
+          <Button size="xs" disabledReason={reachedEnd ? undefined : 'Scroll to the end first'} onClick={onClose}>
             Done
           </Button>
         )}

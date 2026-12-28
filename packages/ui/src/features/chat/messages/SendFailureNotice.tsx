@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import { drop, REMOVABLE } from '../outbox/outbox';
 import type { PromptRemedy } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '../runtime/chat-extras';
 
@@ -5,26 +8,17 @@ interface SendFailureNoticeProps {
   readonly error: string;
   readonly clientId?: string;
   readonly remedy?: PromptRemedy;
-  /** The failed send's attachments went back into the composer. */
-  readonly attachmentsRestored?: boolean;
   /** Its prompt went out and no answer came back. */
   readonly deliveryUnknown?: boolean;
 }
 
 /**
- * The failed optimistic send's footer: the reason, Retry, and the remedy the
- * daemon offered for the refusal (Unarchive, for a Codex thread archived in
- * Codex). Both actions are hidden once the attachments are back in the composer.
+ * The failed optimistic send's footer, where no message box shows it (the phone): the reason, Retry, Remove, and
+ * the remedy the daemon offered for the refusal (Unarchive, for a Codex thread archived in Codex).
  */
-export function SendFailureNotice({
-  error,
-  clientId,
-  remedy,
-  attachmentsRestored,
-  deliveryUnknown,
-}: SendFailureNoticeProps) {
+export function SendFailureNotice({ error, clientId, remedy, deliveryUnknown }: SendFailureNoticeProps) {
   const chatExtras = useChatExtras();
-  const canResend = clientId != null && chatExtras != null && attachmentsRestored !== true;
+  const canResend = clientId != null && chatExtras != null;
   // A retry that fails says so in this notice again.
   const resend = async (withRemedy?: PromptRemedy) => {
     if (clientId == null) return;
@@ -41,25 +35,31 @@ export function SendFailureNotice({
           {deliveryUnknown ? 'Not confirmed' : 'Failed to send'}
         </span>
         {canResend && remedy === 'unarchive_native_session' && (
-          <button
-            type="button"
-            data-testid="chat-user-message-unarchive"
-            title="Unarchive this chat's thread in the provider, then send again"
-            onClick={() => void resend(remedy)}
-            className="text-xs font-medium text-accent-ink hover:underline"
-          >
-            Unarchive
-          </button>
+          <Hint label="Unarchives this chat in the provider, then sends again">
+            <Button
+              size="xs"
+              variant="outline"
+              data-testid="chat-user-message-unarchive"
+              onClick={() => void resend(remedy)}
+            >
+              Unarchive
+            </Button>
+          </Hint>
         )}
         {canResend && (
-          <button
-            type="button"
-            data-testid="chat-user-message-retry"
-            onClick={() => void resend()}
-            className="text-xs font-medium text-accent-ink hover:underline"
-          >
+          <Button size="xs" variant="outline" data-testid="chat-user-message-retry" onClick={() => void resend()}>
             Retry
-          </button>
+          </Button>
+        )}
+        {canResend && (
+          <Button
+            size="xs"
+            variant="ghost"
+            data-testid="chat-user-message-remove"
+            onClick={() => drop(clientId, REMOVABLE)}
+          >
+            Remove
+          </Button>
         )}
       </div>
       <p

@@ -25,7 +25,8 @@ const area: CaptureArea = {
         await seedWorkbench(page);
         await reload(page);
         await openView(page, 'settings');
-        await page.getByTestId('settings-pane-general').waitFor();
+        await page.getByTestId('settings-nav-keybindings').click();
+        await page.getByTestId('settings-pane-keybindings').waitFor();
       },
       states: [
         {
@@ -49,7 +50,7 @@ const area: CaptureArea = {
           caption: '**Thumb under the pointer.** 8 px, ink at 42 %. It can be dragged; it fades about a second later.',
           crop: PANE,
           setup: async ({ page }) => {
-            const box = await page.locator('.mf-scrollbar[data-axis="y"]').boundingBox();
+            const box = await page.locator('.mf-scrollbar[data-axis="y"]:visible').last().boundingBox();
             if (!box) throw new Error('no scrollbar thumb to hover');
             await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2);
           },
@@ -60,6 +61,7 @@ const area: CaptureArea = {
           crop: PANE,
           setup: async ({ page }) => {
             await parkPointer(page);
+            await page.getByTestId('settings-nav-history').click();
             const field = page.getByTestId('settings-worktree-dir-input');
             await field.fill('.agent-worktrees');
             await field.focus();

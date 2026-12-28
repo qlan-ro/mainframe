@@ -67,10 +67,10 @@ it.each([
 ])('explains an %s link and lets the person paste another', async (_, preview, message) => {
   const { transport, user } = setup({ preview });
   await paste(user);
-  expect(await screen.findByTestId('cloud-team-join-error')).toHaveTextContent(message);
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
   transport.mockResolvedValue(ok(pendingLink));
   await user.clear(screen.getByTestId('cloud-team-join-link'));
-  expect(screen.queryByTestId('cloud-team-join-error')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
   await paste(user);
   expect(await screen.findByText('James invites you to Northwind.')).toBeVisible();
 });
@@ -105,7 +105,7 @@ it('joins nothing when the inviter’s computer is not the one the link names', 
 it('asks for the whole link when the part Cloud never sees is missing', async () => {
   const { transport, user } = setup({});
   await paste(user, cloudLink);
-  expect(await screen.findByTestId('cloud-team-join-error')).toHaveTextContent(/complete invitation link/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/complete invitation link/);
   expect(transport).not.toHaveBeenCalled();
 });
 

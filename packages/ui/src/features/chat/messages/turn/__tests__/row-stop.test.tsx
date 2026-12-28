@@ -25,7 +25,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   cancelDelegatedTask: vi.fn(),
 }));
 vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
-vi.mock('../../../orchestration/TaskChatSteps', () => ({ TaskChatSteps: () => null }));
+vi.mock('../../../orchestration/TaskChatSteps', () => ({ TaskChatSteps: () => null, RunningTaskPreview: () => null }));
 vi.mock('../../../orchestration/use-session-items', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useSessionItems: () => sessions.items,
@@ -140,7 +140,7 @@ it('says so once, and offers it again when it fails', async () => {
   await show({ announced: 'calls' });
   fireEvent.click(stop());
   facade.answer('gone');
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not stop “Review the diff”', expect.anything()));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Couldn’t stop “Review the diff”', expect.anything()));
   expect(stop()).toHaveAccessibleName('Stop Review the diff');
   fireEvent.click(stop());
   facade.answer();

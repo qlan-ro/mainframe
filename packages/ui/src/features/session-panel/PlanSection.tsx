@@ -1,5 +1,6 @@
+import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
-import { Check, Clock, LoaderCircle } from 'lucide-react';
+import { Check, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Trace,
@@ -20,7 +21,7 @@ import { planSteps, stepList, type PlanStep, type PlanStepState } from './plan-v
 const STEP_STYLE: Record<PlanStepState, { glyph: ReactNode; label: string; status?: TraceStatus }> = {
   done: { glyph: <Check className="text-success" />, label: 'Done' },
   running: {
-    glyph: <LoaderCircle className="animate-spin text-live motion-reduce:animate-none" />,
+    glyph: <Spinner aria-hidden role="presentation" className="text-live" />,
     label: 'In progress',
     status: 'running',
   },
@@ -38,7 +39,9 @@ function StepRow({ step, index, folded = false }: { step: PlanStep; index: numbe
         className="mx-1.5 flex min-h-7 w-auto items-start px-2.5 py-[4.5px] text-body text-ink-secondary data-[status=pending]:opacity-100 data-[status=running]:*:data-[slot=trace-title]:shimmer-none"
       >
         <TraceIcon className="h-[19px] text-muted-foreground">{glyph}</TraceIcon>
-        <TraceTitle className={cn('flex-1', !folded && 'overflow-visible wrap-break-word whitespace-normal')}>
+        <TraceTitle
+          className={cn('flex-1', !folded && 'mr-0 overflow-visible mask-none pr-0 wrap-break-word whitespace-normal')}
+        >
           {step.text}
         </TraceTitle>
       </TraceLine>

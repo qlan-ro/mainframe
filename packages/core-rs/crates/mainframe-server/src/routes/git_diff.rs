@@ -1,8 +1,8 @@
 use super::*;
 use crate::bounded_read::{self, ReadError, TEXT_LIMIT};
 use crate::own_files::OwnFiles;
+use crate::path_utils::resolve_writable_path;
 use crate::respond::fail;
-use mainframe_runtime::fs::resolve_and_validate_path;
 
 /// `source` is validated (rejects a non-`git` value with 400) but never branched
 /// on; the response hardcodes `source: "git"`.
@@ -99,7 +99,7 @@ async fn diff_sides(
     old_path: Option<&str>,
     base: Option<String>,
 ) -> Result<(String, String), Response> {
-    let Some(resolved) = resolve_and_validate_path(base_path, file).await else {
+    let Some(resolved) = resolve_writable_path(base_path, file).await else {
         return Err(fail(StatusCode::FORBIDDEN, "Path outside project"));
     };
     own.check(&resolved)

@@ -63,7 +63,12 @@ fn current_store_keeps_sync_identity_deleted_numbers_and_reservations() {
     source
         .connection()
         .execute_batch(
-            "INSERT INTO todos(id,number,project_id,title,dependencies,created_at,updated_at)
+            "DROP TRIGGER todos_reason_insert; DROP TRIGGER todos_reason_update;
+        DROP TRIGGER todos_reopened; DROP INDEX todos_request;
+        ALTER TABLE todos DROP COLUMN resolution;
+        ALTER TABLE todos DROP COLUMN request_id;
+        ALTER TABLE github_pairs DROP COLUMN base_reason;
+        INSERT INTO todos(id,number,project_id,title,dependencies,created_at,updated_at)
         VALUES ('t',7,'p','one','[9]','c','u');
         INSERT INTO github_links(project_id,owner,repo,credential_label,created_at,instance_id)
         VALUES ('p','owner','repo','ref','c','identity');

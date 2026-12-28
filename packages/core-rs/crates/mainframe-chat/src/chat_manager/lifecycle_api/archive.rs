@@ -1,0 +1,167 @@
+use super::*;
+use mainframe_types::chat::ChatStatus;
+use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
+use mainframe_types::seam_error::SeamError;
+
+/// The chat in the words of the request, or `None` when its side chat can't be read.
+fn as_seen(chat: &Chat) -> Option<IdleArchiveRequest> {
+    let side_chat = match &chat.side_chat_id {
+        Some(id) => Some(SideChatSeen {
+            id: id.clone(),
+            updated_at: chat.side_chat_updated_at.clone()?,
+        }),
+        None => None,
+    };
+    Some(IdleArchiveRequest {
+        expected_updated_at: chat.updated_at.clone(),
+        side_chat,
+        keep_worktree: chat.worktree_path.clone(),
+    })
+}
+
+impl ChatManager {
+    /// Called while the archive holds both chats, so whatever this accepts is what the archive ends.
+    fn check_idle_archive(
+        &self,
+        id: &str,
+        seen: &IdleArchiveRequest,
+        side: Option<&str>,
+    ) -> Result<(), ArchiveError> {
+        // Before the queues are read: a send leaves its flight only once its prompt is stored.
+        let in_flight = |id: &str| self.lifecycle.has_flight(id);
+        if in_flight(id) || side.is_some_and(in_flight) {
+            return Err(ArchiveError::Changed);
+        }
+        let read = |id: &str| self.try_get_chat(id).map_err(ArchiveError::Unchecked);
+        let chat = read(id)?.ok_or(ArchiveError::Changed)?;
+        if chat.temporary
+            || chat.status == ChatStatus::Archived
+            || chat.side_chat_id.as_deref() != side
+            || as_seen(&chat).as_ref() != Some(seen)
+        {
+            return Err(ArchiveError::Changed);
+        }
+        if let Some(work) = self.unfinished(&chat).map_err(ArchiveError::Unchecked)? {
+            return Err(ArchiveError::Busy(work));
+        }
+        let Some(side) = side else {
+            return Ok(());
+        };
+        let side = read(side)?.ok_or(ArchiveError::Changed)?;
+        match self.unfinished(&side).map_err(ArchiveError::Unchecked)? {
+            Some(work) => Err(ArchiveError::SideChatBusy(work)),
+            None => Ok(()),
+        }
+    }
+
+    /// Unlike a move, an archive also drops what the chat asks the person to decide.
+    fn unfinished(&self, chat: &Chat) -> Result<Option<&'static str>, SeamError> {
+        if let Some(work) = self.shared.open_work(chat)? {
+            return Ok(Some(work));
+        }
+        let undecided = self.shared.deps.chats_awaiting_decision()?;
+        Ok(undecided.contains(&chat.id).then_some("a decision for you"))
+    }
+
+    /// [`try_archive_chat`](Self::try_archive_chat) for callers with no one to
+    /// tell: a refusal is logged.
+    pub async fn archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+    ) -> Option<mainframe_services::workspace::WorktreeRemoval> {
+        match self.try_archive_chat(chat_id, delete_worktree).await {
+            Ok(removal) => removal,
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "chat not archived");
+                None
+            }
+        }
+    }
+
+    /// No session starts in the chat or its side chat until this returns. Both
+    /// stop their tasks and sessions first: one that will not stop refuses the
+    /// archive before anything is torn down. The side chat is then discarded
+    /// before the worktree removal `delete_worktree` may trigger.
+    pub async fn try_archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+    ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
+        self.archive_checked(chat_id, delete_worktree, None).await
+    }
+
+    /// Archives the chat only while it and its side chat are idle and still `seen`. Its worktree stays.
+    pub async fn archive_idle_chat(
+        &self,
+        chat_id: &str,
+        seen: &IdleArchiveRequest,
+    ) -> Result<(), ArchiveError> {
+        self.archive_checked(chat_id, false, Some(seen)).await?;
+        Ok(())
+    }
+
+    async fn archive_checked(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+        seen: Option<&IdleArchiveRequest>,
+    ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
+        let refused = || match seen {
+            Some(_) => Err(ArchiveError::Changed),
+            None => Ok(None),
+        };
+        let side_chat_id =
+            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), refused())
+                .and_then(|chat| chat.side_chat_id);
+        let held: Vec<&str> = side_chat_id
+            .as_deref()
+            .into_iter()
+            .chain([chat_id])
+            .collect();
+        let _closing = self.lifecycle.claim_closing(&held).await;
+        if let Some(seen) = seen {
+            self.check_idle_archive(chat_id, seen, side_chat_id.as_deref())?;
+        }
+        self.stop_archive_side_chat(side_chat_id.as_deref()).await?;
+        let stopped = self.lifecycle.stop_for_archive(chat_id).await?;
+        let written = storage_event!(
+            self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, refused()
+        );
+        self.end_agent_calls(chat_id).await;
+        if let Some(side_chat_id) = side_chat_id
+            && let Err(err) = self.discard_chat(&side_chat_id).await
+        {
+            tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
+        }
+        let removal = self
+            .lifecycle
+            .finish_archive_chat(chat_id, delete_worktree, stopped)
+            .await;
+        self.settle_closed_queue(chat_id, written).await;
+        self.teardown.clear(chat_id, TeardownMode::Archive);
+        self.shared.deps.tracker_remove_chat(chat_id);
+        self.event_handler
+            .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
+                chat_id: chat_id.to_string(),
+            });
+        Ok(removal)
+    }
+
+    async fn stop_archive_side_chat(&self, side: Option<&str>) -> Result<(), ArchiveError> {
+        if let Some(side_chat_id) = side {
+            self.lifecycle
+                .stop_with_tasks(side_chat_id)
+                .await
+                .map_err(|source| ArchiveError::SessionWouldNotStop {
+                    chat_id: side_chat_id.to_owned(),
+                    source,
+                })?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[path = "idle_archive_tests.rs"]
+mod tests;

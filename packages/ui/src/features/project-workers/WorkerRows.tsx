@@ -1,3 +1,4 @@
+import { askBeside } from '@/features/settings/panes/shared/ask-beside';
 import { useState } from 'react';
 import { ActivityIcon, DownloadIcon, UnplugIcon, UsersIcon, XIcon } from 'lucide-react';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
@@ -30,14 +31,14 @@ interface RowProps {
   worker: CloudWorker;
   who: string;
   /** Absent for a member, who can only check. */
-  manage?: { access: () => void; remove: () => void };
+  manage?: { access: () => void; remove: (event: Event) => void };
 }
 
 type MenuProps = Pick<RowProps, 'worker' | 'manage'> & {
   busy: boolean;
   check: () => void;
   /** On the Mac that installed the worker, while its release is older than this app. */
-  update?: () => void;
+  update?: (event: Event) => void;
 };
 
 function WorkerMenu({ worker, manage, busy, check, update }: MenuProps) {
@@ -50,7 +51,11 @@ function WorkerMenu({ worker, manage, busy, check, update }: MenuProps) {
         </DropdownMenuItem>
       )}
       {worker.workspaceId && (
-        <DropdownMenuItem data-testid={`project-workers-check-${worker.id}`} disabled={busy} onSelect={check}>
+        <DropdownMenuItem
+          data-testid={`project-workers-check-${worker.id}`}
+          disabledReason={busy ? 'Mainframe is checking it now' : undefined}
+          onSelect={check}
+        >
           <ActivityIcon />
           Check connection
         </DropdownMenuItem>
@@ -79,8 +84,8 @@ export function WorkerRow({ api, worker, who, manage }: RowProps) {
   const { result, check } = useWorkerCheck(api, worker, manage ? OWNER_UNREACHABLE : MEMBER_UNREACHABLE);
   const { state, detail, problem } = result;
   const { installId, updated } = useOutdatedInstall(worker);
-  const [updating, setUpdating] = useState(false);
-  const update = installId ? () => setUpdating(true) : undefined;
+  const [updating, setUpdating] = useState<HTMLElement>();
+  const update = installId ? (event: Event) => setUpdating(askBeside(event)) : undefined;
   return (
     <SettingRow
       label={worker.name}
@@ -99,14 +104,20 @@ export function WorkerRow({ api, worker, who, manage }: RowProps) {
         <WorkerMenu worker={worker} manage={manage} busy={state === 'checking'} check={check} update={update} />
       )}
       {updating && installId && (
-        <UpdateDialog worker={worker} installId={installId} close={() => setUpdating(false)} updated={updated} />
+        <UpdateDialog
+          worker={worker}
+          anchor={updating}
+          installId={installId}
+          close={() => setUpdating(undefined)}
+          updated={updated}
+        />
       )}
     </SettingRow>
   );
 }
 
 /** A worker whose setup was closed before it finished, whether or not Cloud knows it yet. */
-export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: () => void }) {
+export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: (event: Event) => void }) {
   const running = useSetupRun(setup.id)?.state === 'running';
   const step = nextStep(setup);
   const name = setupName(setup);
@@ -118,7 +129,6 @@ export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: 
     >
       <Button
         type="button"
-        size="sm"
         variant="outline"
         aria-label={`Resume setup of ${name}`}
         onClick={() => resumeSetup(setup.id)}
@@ -128,7 +138,7 @@ export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: 
       </Button>
       <RowMenu label={`Manage ${name}`} testId={`worker-setup-menu-${setup.id}`}>
         <DropdownMenuItem
-          disabled={running}
+          disabledReason={running ? 'Wait for the current step to finish' : undefined}
           data-testid={`worker-setup-discard-${setup.id}`}
           onSelect={() => discardSetup(setup)}
         >
@@ -138,7 +148,7 @@ export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: 
         {remove && (
           <DropdownMenuItem
             variant="destructive"
-            disabled={running}
+            disabledReason={running ? 'Wait for the current step to finish' : undefined}
             data-testid={`worker-setup-remove-${setup.id}`}
             onSelect={remove}
           >

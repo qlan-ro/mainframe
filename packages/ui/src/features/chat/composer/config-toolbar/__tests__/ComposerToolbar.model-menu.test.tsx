@@ -153,8 +153,8 @@ it.each([
     'checked',
   );
   const option = screen.getByTestId('composer-model-tunable-feature-fast');
-  expect(option).toHaveTextContent('Fast');
-  expect(option).toHaveAttribute('aria-pressed', fast);
+  expect(option).toHaveAccessibleName('Fast mode');
+  expect(option).toHaveAttribute('aria-checked', fast);
 
   fireEvent.click(option);
   expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'fast', toggled);
@@ -204,7 +204,6 @@ describe('the provider strip', () => {
     expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { adapterId: 'gemini', model: 'flash' });
 
     broadcast({ adapterId: 'gemini', model: 'flash' });
-    expect(modelRow('flash')).toHaveAttribute('title', 'Gemini Flash — Fast model');
     expect(modelRow('flash')).toHaveAccessibleName('Gemini Flash, selected');
   });
 

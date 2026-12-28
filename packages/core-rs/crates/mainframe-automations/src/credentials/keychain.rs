@@ -22,7 +22,7 @@ pub trait KeyringBackend: Send + Sync {
 /// Its own service namespace, separate from the Tauri shell's
 /// `daemons.rs` remote-pairing-token entries.
 const SERVICE: &str = "mainframe-automations";
-const PROBE_LABEL: &str = "__mainframe_probe__";
+const PROBE_PREFIX: &str = "__mainframe_probe__";
 /// An unlock prompt nobody answers holds a call for as long as it is open.
 pub(super) const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -61,6 +61,8 @@ pub(super) struct Keychain {
     /// One call at a time: later ones queue behind an open prompt instead of
     /// raising more, and a write that answers late cannot overtake a newer one.
     turn: Arc<Mutex<()>>,
+    /// Its own per process: macOS asks before one program reads an entry another left behind.
+    probe_label: String,
 }
 
 impl Keychain {
@@ -68,6 +70,7 @@ impl Keychain {
         Self {
             backend,
             turn: Arc::default(),
+            probe_label: format!("{PROBE_PREFIX}{}", nanoid::nanoid!()),
         }
     }
 
@@ -106,9 +109,10 @@ impl Keychain {
     /// A round trip on a throwaway label, the only reliable way to learn
     /// whether the keychain works now.
     async fn probe(&self) -> Result<(), CredentialError> {
-        self.run(|backend| {
-            backend.set(PROBE_LABEL, "probe")?;
-            backend.delete(PROBE_LABEL)
+        let label = self.probe_label.clone();
+        self.run(move |backend| {
+            backend.set(&label, "probe")?;
+            backend.delete(&label)
         })
         .await
     }

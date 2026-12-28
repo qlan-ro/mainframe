@@ -66,6 +66,8 @@ it.each([
 ])('asks before Escape loses %s, and a click outside does nothing', async (_name, field, reason) => {
   const { user } = await show();
   await user.click(screen.getByRole('button', { name: 'Task' }));
+  if (field === 'cloud-issues-edit-description')
+    await user.click(await screen.findByTestId('cloud-issues-read-description'));
   await user.type(await screen.findByTestId(field), ' More');
   await user.click(document.querySelector('[data-slot=dialog-overlay]')!);
   expect(detail()).toBeInTheDocument();
@@ -81,7 +83,7 @@ it.each([
 it('closes an unchanged task at once, and one being saved only after the answer', async () => {
   const { user, api } = await show();
   await user.click(screen.getByRole('button', { name: 'Task' }));
-  await screen.findByTestId('cloud-issues-edit-title');
+  await screen.findByTestId('cloud-issues-read-title');
   await user.keyboard('{Escape}');
   expect(detail()).toBeNull();
   expect(discard()).toBeNull();
@@ -89,6 +91,7 @@ it('closes an unchanged task at once, and one being saved only after the answer'
   let refuse!: (error: Error) => void;
   vi.mocked(api.updateIssue).mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
   await user.click(screen.getByRole('button', { name: 'Task' }));
+  await user.click(await screen.findByTestId('cloud-issues-read-title'));
   await user.type(await screen.findByTestId('cloud-issues-edit-title'), '!');
   await user.click(screen.getByTestId('cloud-issues-edit-save'));
   await user.keyboard('{Escape}');

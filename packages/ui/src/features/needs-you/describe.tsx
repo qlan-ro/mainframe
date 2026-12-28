@@ -1,11 +1,16 @@
+import { invitationName } from '../cloud-team/invitation-names';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import { approveText } from '@qlan-ro/mainframe-client-core/computer/notice';
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
 import { RequestTitle } from '../credentials/RequestTitle';
+import { stoppedText } from '../session-moves/moves';
 import type { IncomingOffer } from '../session-moves/offers';
+import type { SessionCustom } from '../sessions/view-model/chat-to-thread-custom';
+import { sessionStatus } from '../sessions/view-model/session-status';
 import { botChatTitle } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
+import { permissionAsk } from './request-text';
 
 export interface Names {
   /** A project on the active worker. */
@@ -17,7 +22,7 @@ export interface Names {
 
 export interface NeedsYouText {
   title: ReactNode;
-  /** What is asked of the person. */
+  /** What is asked of the person, a session's request in full. */
   ask: string;
   project?: string;
 }
@@ -25,10 +30,23 @@ export interface NeedsYouText {
 const offerAsk = ({ offer, from }: IncomingOffer) =>
   offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
 
-function sessionAsk({ session, elsewhere }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
+function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
+  if (reason === 'plan') return 'Plan ready to review';
+  if (reason === 'question') return text ? `Asks: ${text}` : 'Question';
+  if (reason === 'permission') return text ? permissionAsk(text) : 'Permission';
+  return text;
+}
+
+function sessionAsk({ session, elsewhere, stopped }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
   const where = elsewhere && workerInSentence(names.worker(elsewhere.workerId));
+  if (elsewhere?.offline) return names.worker(elsewhere.workerId) + ' is offline';
   const { computerWaiting, hasPending } = session.custom;
+  if (stopped && sessionStatus(session.custom) !== 'needs-you')
+    return where ? `${where} · ${stoppedText(stopped)}` : stoppedText(stopped);
   if (computerWaiting && !hasPending) return approveText(computerWaiting, where ? `${where}’s` : 'the Mac’s');
+  const { waitingReason, waitingText } = session.custom;
+  const ask = requestAsk(waitingReason, waitingText);
+  if (ask) return where ? `${where} · ${ask}` : ask;
   return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
 }
 
@@ -94,7 +112,9 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       return { title: item.issue.title, ask: 'Assigned to you', project: item.project.name };
     case 'invitation':
       return {
-        title: item.expired ? 'An invitation link expired' : 'An invitation link is unused',
+        title:
+          invitationName(item.project.membershipId, item.invitation.id) ||
+          (item.expired ? 'An invitation link expired' : 'An invitation link is unused'),
         ask: `${item.expired ? 'Expired' : 'Expires'} ${formatShortDate(item.invitation.expiresAt)}`,
         project: item.project.name,
       };

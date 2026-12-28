@@ -52,7 +52,7 @@ it('keeps expansion and scroll per session root until Collapse all or a listing 
   await row('src/c.ts');
   expect(viewport().scrollTop).toBe(80);
 
-  fireEvent.contextMenu(screen.getByText('a'));
+  fireEvent.contextMenu(screen.getByTestId('file-tree-root'));
   fireEvent.click(await screen.findByTestId('file-tree-collapse-all'));
   expect(await row('src')).toHaveAttribute('aria-expanded', 'false');
   expect(viewport().scrollTop).toBe(0);
@@ -61,6 +61,7 @@ it('keeps expansion and scroll per session root until Collapse all or a listing 
   fireEvent.click(await row('src'));
   await row('src/c.ts');
   getFileTree.mockResolvedValueOnce([file('README.md')]);
+  fireEvent.contextMenu(screen.getByTestId('file-tree-root'));
   fireEvent.click(screen.getByTestId('file-tree-refresh'));
   await row('README.md');
   expect(useFileTreeMemory.getState().roots[0]?.[1].expanded).toEqual([]);

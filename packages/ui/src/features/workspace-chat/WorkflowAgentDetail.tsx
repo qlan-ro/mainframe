@@ -1,15 +1,7 @@
-/**
- * A Claude workflow agent in its Agent tab (R13, W8): the header with its title,
- * kind and status, then its prompt, its steps from its own transcript, and its
- * result, live while it runs. Where its history is partial or missing the tab
- * says so plainly (`workflow-agent-view`). There is no Stop: a workflow's agents
- * have no task of their own, only the run does, and the run's Stop stays on its
- * Activity row.
- */
+import { StateRow } from '@/features/shared/StateRow';
 import { useMemo, type ReactNode } from 'react';
-import { Bot } from 'lucide-react';
+
 import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AgentOutcome } from '@/features/chat/messages/turn/agent-outcome';
 import { AgentWorldProvider } from '@/features/chat/messages/turn/agent-world';
@@ -17,7 +9,7 @@ import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAg
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
 import { sessionRuns } from './agent-status';
-import { AgentStatusLabel, ConversationHeader } from './ConversationHeader';
+import { AgentStatusLabel, ConversationFooter } from './ConversationFooter';
 import { OwnFiles } from './OwnFiles';
 import { SubagentScroller } from './SubagentScroller';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
@@ -74,14 +66,13 @@ export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active
   const title = agent.label || 'Workflow agent';
   return (
     <>
-      <ConversationHeader
-        testId={`workspace-agent-header-${testKey}`}
-        glyph={<Bot aria-hidden />}
+      <ConversationFooter
+        testId={`workspace-agent-footer-${testKey}`}
         title={title}
         kind={workflowAgentKind(run, agent)}
       >
         {status && <AgentStatusLabel status={status} testId={`workspace-agent-status-${testKey}`} />}
-      </ConversationHeader>
+      </ConversationFooter>
       <SubagentScroller label={title}>
         <Scope chatId={chatId} state={state}>
           <AgentBody chatId={chatId} run={run} agent={agent} testKey={testKey} read={read} />
@@ -110,17 +101,21 @@ function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
     <>
       <ProseBlock label="Prompt" testId={`workspace-agent-brief-${testKey}`} source={prompt} />
       {error && files === undefined && (
-        <div role="alert" className="text-xs text-muted-foreground">
-          Could not load this agent.
-          <Button data-testid={`workspace-agent-retry-${testKey}`} variant="ghost" size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </div>
+        <StateRow
+          state="failed"
+          message="Couldn’t load this agent"
+          reason="The worker didn’t send its steps"
+          onRetry={retry}
+          testId={`workspace-agent-retry-${testKey}`}
+        />
       )}
       {!error && files === undefined && history.note === null && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading the workflow agent…
-        </p>
+        <StateRow
+          state="loading"
+          message="Loading the workflow agent…"
+          onRetry={retry}
+          testId={`workspace-agent-retry-${testKey}`}
+        />
       )}
       {history.steps && shown.runId && (
         <AgentSteps chatId={chatId} run={run} agent={agent} shown={shown} prompt={prompt} result={result?.text ?? ''} />

@@ -1,7 +1,7 @@
 /**
  * Live elapsed time for the thread's running indicator.
  *
- * Sibling of `useReasoningDuration` (ReasoningGroup.tsx), deliberately NOT a
+ * Sibling of `useReasoningDuration`, deliberately NOT a
  * reuse of it: that hook reports a duration only once its window CLOSES, which
  * is the opposite of what a running indicator needs. This one ticks while the
  * run is open and reports nothing once it ends.

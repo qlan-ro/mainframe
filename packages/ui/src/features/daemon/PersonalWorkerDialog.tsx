@@ -1,3 +1,4 @@
+import { useAffectedSessions, WorkerSessionsWarning } from './WorkerSessionsWarning';
 import { useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { mfToast } from '@/lib/toast';
@@ -30,6 +32,7 @@ function message(error: unknown) {
 /** Pairs a personal SSH worker again. New ones are added by the wizard in `worker-setup/`. */
 export function PersonalWorkerDialog({ registry, repair, close }: Props) {
   const [label, setLabel] = useState(repair.label);
+  const { affected } = useAffectedSessions(repair.id, true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function pairAgain() {
@@ -48,12 +51,12 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent showCloseButton={!busy} data-testid="worker-pair-again-dialog">
+      <DialogContent showCloseButton={false} data-testid="worker-pair-again-dialog">
         <DialogHeader>
           <DialogTitle>Pair again</DialogTitle>
           <DialogDescription>
-            Connects to {repair.host} and pairs it with this Mac. If Mainframe was updated since the last setup, the
-            worker restarts and its running work stops.
+            Connects to {repair.host} and pairs it with this Mac.
+            {!affected.length && ` If ${repair.label} has to restart for an update, work running there stops.`}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -74,17 +77,14 @@ export function PersonalWorkerDialog({ registry, repair, close }: Props) {
               onChange={(event) => setLabel(event.target.value)}
             />
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-fail">
-              {error}
-            </p>
-          )}
+          <WorkerSessionsWarning id={repair.id} label={repair.label} repair />
+          <FieldMessage error={error} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy} data-testid="worker-pair-again-submit">
-              {busy ? 'Connecting…' : 'Pair again'}
+            <Button type="submit" busy={busy} data-testid="worker-pair-again-submit">
+              {error ? 'Try again' : 'Pair again'}
             </Button>
           </DialogFooter>
         </form>

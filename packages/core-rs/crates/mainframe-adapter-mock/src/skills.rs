@@ -25,6 +25,7 @@ pub(crate) async fn list_skills(adapter_id: &str, project_path: &str) -> Vec<Ski
             file_path: file_path.to_string_lossy().to_string(),
             content,
             invocation_name: Some(name),
+            argument_hint: attrs.get("argument-hint").cloned(),
         });
     }
     skills

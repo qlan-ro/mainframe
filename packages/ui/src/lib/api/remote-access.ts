@@ -14,6 +14,7 @@ export const {
   stopTunnel,
   getTunnelConfig,
   generatePairingCode,
+  pairingComplete,
   getDevices,
   removeDevice,
 } = createRemoteAccessApi(http);

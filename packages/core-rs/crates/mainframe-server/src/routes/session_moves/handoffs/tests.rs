@@ -32,9 +32,13 @@ impl World {
             ..Default::default()
         };
         let db = &self.owner.ctx.core.db;
-        db.call(move |db| db.chats.update(&id, &patch))
-            .await
-            .unwrap();
+        db.call(move |db| {
+            db.chats
+                .import_task_keys(&[(id.clone(), "todo:private".into())])?;
+            db.chats.update(&id, &patch)
+        })
+        .await
+        .unwrap();
     }
 }
 
@@ -70,6 +74,7 @@ async fn an_offered_chat_reaches_its_recipient_and_leaves_its_owner_read_only() 
     let chat = world.activate(&taken, None).await.1;
     assert_eq!(world.activate(&taken, None).await.1["id"], chat["id"]);
     assert!(chat.get("nextStep").is_none());
+    assert!(chat["taskKey"].is_null(), "the task is the owner's alone");
     assert_eq!(chat["permissionMode"], "acceptEdits", "the recipient's own");
     assert_eq!(
         (&chat["model"], &chat["pinned"]),

@@ -7,7 +7,9 @@ export const noSubscription = () => () => undefined;
 
 export function useChatController(): AcpChatController | undefined {
   const chatId = useChatExtras()?.state.chatId;
-  return chatId ? chatControllerRegistry.get(chatId) : undefined;
+  return useSyncExternalStore(chatId ? chatControllerRegistry.subscribe : noSubscription, () =>
+    chatId ? chatControllerRegistry.get(chatId) : undefined,
+  );
 }
 
 /**

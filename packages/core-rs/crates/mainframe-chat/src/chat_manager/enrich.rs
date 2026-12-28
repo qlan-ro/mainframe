@@ -14,6 +14,24 @@ pub(crate) struct EnrichCache {
 }
 
 impl ChatShared {
+    fn show_request(&self, chat: &mut Chat) {
+        chat.requires_full_review = Some(true);
+        let Some(request) = self.first_gate(&chat.id) else {
+            chat.waiting_reason = Some("permission".into());
+            return;
+        };
+        let reason = match request.tool_name.as_str() {
+            "AskUserQuestion" => "question",
+            "ExitPlanMode" => "plan",
+            _ => "permission",
+        };
+        let full = reason == "plan"
+            || serde_json::to_vec(&request.input).map_or(true, |bytes| bytes.len() > 500);
+        chat.requires_full_review = full.then_some(true);
+        chat.waiting_reason = Some(reason.into());
+        chat.waiting_text = mainframe_services::push::request_text(&request);
+    }
+
     fn has_pending(&self, chat_id: &str) -> bool {
         self.permissions.lock_recover().has_pending(chat_id)
     }
@@ -64,8 +82,21 @@ impl ChatShared {
         // Another chat's panel on the Mac's screen counts too.
         let waits = |id: &str| gated(id) || self.orchestration.computer_waiting(id).is_some();
         let has_pending = gated(&chat.id);
-        // The side chat's gate shows on its parent.
-        let side_chat_waiting = chat.side_chat_id.as_deref().map(&waits);
+        (chat.waiting_reason, chat.waiting_text) = (None, None);
+        chat.requires_full_review = None;
+        if has_pending {
+            self.show_request(chat);
+        }
+        // The side chat has no row of its own: what it does shows on its parent.
+        let side_id = chat.side_chat_id.as_deref();
+        let side = side_id.and_then(|id| self.chat_or_db(id));
+        let side_chat_waiting = side_id.map(|id| {
+            let delegated = side.iter().flat_map(|s| &s.orchestration.active_child_ids);
+            waits(id) || delegated.into_iter().any(|child| waits(child))
+        });
+        chat.side_chat_running =
+            side_id.map(|_| side.as_ref().is_some_and(|side| self.shows_work(side)));
+        chat.side_chat_updated_at = side.map(|side| side.updated_at);
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);
@@ -148,8 +179,15 @@ impl ChatShared {
     }
 
     /// Enrich `chat.updated` / `chat.created`, then emit through the raw
-    /// `onEvent`.
+    /// `onEvent`. An update of a side chat follows one of the parent that carries its state.
     pub(crate) fn emit(&self, mut event: DaemonEvent) {
+        if let DaemonEvent::ChatUpdated { chat, .. } = &event
+            && is_side_chat(chat)
+            && let Some(parent) = chat.parent_chat_id.as_ref().and_then(Option::as_deref)
+            && let Some(chat) = self.chat_or_db(parent)
+        {
+            self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
+        }
         match &mut event {
             DaemonEvent::ChatUpdated { chat, .. } | DaemonEvent::ChatCreated { chat, .. } => {
                 self.enrich(chat);

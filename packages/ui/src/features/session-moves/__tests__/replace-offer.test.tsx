@@ -2,11 +2,18 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
-import { useOpenComposer } from '../../chat/composer/unsent/open-composers';
+import { useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
+import { useFileReferences } from '../../chat/file-reference/file-reference-store';
+import { resetOutbox } from '../../chat/outbox/__tests__/outbox-kit';
+import { useOpenComposer } from '../../chat/outbox/open-composers';
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+
+import { noteSessionKey, usePendingNotesStore } from '../../editor/inline-comments/pending-notes-store';
+import { moveOf } from '../moves';
 import { refreshOffers } from '../offers';
 import { fakeCloud } from './fake-cloud';
 import { conversation, offerOf, SOURCE_ID, type Routes } from './hand-off-fixtures';
-import { show, signIn } from './hand-off-harness';
+import { ready, show, signIn } from './hand-off-harness';
 
 const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
@@ -26,7 +33,17 @@ beforeEach(() => fake.change.mockResolvedValue(undefined));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  resetOutbox();
+  useDraftContent.setState({ byThread: {} });
+  useFileReferences.setState({ byThread: {} });
+  usePendingNotesStore.setState({ bySession: {} });
 });
+
+/** What the message box says once the move it closed for stopped. */
+function whyItStayed(): string {
+  const state = moveOf('local', 'c1')?.state;
+  return state?.kind === 'failed' ? `${state.problem.title}. ${state.problem.detail}` : '';
+}
 
 /** The owner's worker holds `offer`, and refuses to move or offer the chat until it is released. */
 async function review(
@@ -71,9 +88,7 @@ async function review(
   const suggestion = { requestId: 'r', target: { kind, name }, nextStep: null };
   const request = { chatId: 'c1', localId: 'p1', title: conversation.title, adapterId: 'claude', suggestion };
   show(<HandOffDialog request={request} close={close} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
-  press('Review');
-  await screen.findByTestId('hand-off-review-body');
+  await ready(name);
   const steps = (...names: string[]) => cloud.log.filter((step) => names.includes(step));
   return { cloud, state, steps };
 }
@@ -83,7 +98,7 @@ it('says that a move withdraws the offer, and withdraws it only once the chat is
   expect(await screen.findByText('This withdraws your offer to Olivia.')).toBeVisible();
   expect(cloud.state.offers[0]!.status).toBe('pending');
   press('Hand off to Studio server');
-  await waitFor(() => expect(fake.opened).toHaveBeenCalledWith(expect.anything(), 'dest-chat'));
+  await waitFor(() => expect(steps('worker arrived')).toHaveLength(1));
   expect(cloud.state.offers[0]!.status).toBe('withdrawn');
   const order = ['worker stage', 'cloud supersede', 'worker release', 'worker commit'];
   expect(steps(...order)).toEqual(order);
@@ -111,12 +126,12 @@ it.each([
   await screen.findByTestId('hand-off-withdraws');
   cloud.state.offers = [offerOf({ status: 'accepted', decidedAt: 'then' })];
   press(`Hand off to ${name}`);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Olivia accepted this chat.*take it back/);
+  if (kind === 'worker') await waitFor(() => expect(whyItStayed()).toMatch(/Olivia accepted this chat.*take it back/));
+  else expect(await screen.findByRole('alert')).toHaveTextContent(/Olivia accepted this chat.*take it back/);
   expect(cloud.state.offers).toMatchObject([{ status: 'accepted' }]);
   expect(state).toEqual({ held: true, offerId: 'o1' });
   expect(steps('worker release', 'worker commit', 'worker offer')).toEqual([]);
-  expect(steps('worker discard')).toHaveLength(kind === 'worker' ? 1 : 0);
-  expect(close).not.toHaveBeenCalled();
+  await waitFor(() => expect(steps('worker discard')).toHaveLength(kind === 'worker' ? 1 : 0));
 });
 
 it('can’t be confirmed any more once the recipient accepted', async () => {
@@ -125,7 +140,7 @@ it('can’t be confirmed any more once the recipient accepted', async () => {
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
   expect(screen.getByRole('alert')).toHaveTextContent('Olivia accepted this chat');
   expect(screen.getByRole('button', { name: 'Hand off to Noah' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
 });
 
 it('goes on after a lost answer to the withdrawal', async () => {
@@ -133,7 +148,7 @@ it('goes on after a lost answer to the withdrawal', async () => {
   await screen.findByTestId('hand-off-withdraws');
   cloud.state.loseSupersede = true;
   press('Hand off to Studio server');
-  await waitFor(() => expect(fake.opened).toHaveBeenCalled());
+  await waitFor(() => expect(steps('worker arrived')).toHaveLength(1));
   expect(steps('cloud supersede')).toHaveLength(1);
   expect(steps('worker commit')).toHaveLength(1);
 });
@@ -143,7 +158,7 @@ it('asks first when another of this person’s devices made an offer meanwhile',
   expect(screen.queryByTestId('hand-off-withdraws')).toBeNull();
   cloud.state.offers = [offerOf({ recipientId: 'm-noah' })];
   press('Hand off to Studio server');
-  expect(await screen.findByRole('alert')).toHaveTextContent('This chat is offered to Noah');
+  await waitFor(() => expect(whyItStayed()).toContain('This chat is offered to Noah'));
   expect(steps('cloud supersede', 'worker commit')).toEqual([]);
 });
 
@@ -152,7 +167,89 @@ it.each([
   ['doesn’t mention the unsent message of another chat', 'c2', 'one more thing', 0],
   ['doesn’t mention an empty composer', 'c1', '', 0],
 ])('%s when the chat goes to a person', async (_what, threadId, text, notes) => {
-  renderHook(() => useOpenComposer(threadId, () => ({ text, attachments: [] })));
+  renderHook(() => useOpenComposer(threadId, () => ({ text, attachments: [] }), vi.fn()));
   await review('member', 'Noah');
   expect(screen.queryAllByText(/^Your unsent message doesn’t go along/)).toHaveLength(notes);
+});
+
+const note = { filePath: 'a.ts', startLine: 2, endLine: 2, lineContent: 'x' };
+const comment = () => useDraftContent.getState().add('c1', [{ ...note, kind: 'code', note: 'use let' }]);
+const typeComment = () =>
+  usePendingNotesStore.getState().put(noteSessionKey('c1', 'p1'), { ...note, id: 'n', text: 'use let' });
+
+it.each([
+  ...(['failed', 'uncertain', 'returned', 'placed'] as const).map(
+    (state) => [`a ${state} message`, () => add({ chat: 'c1', state, message: { text: 'one more thing' } })] as const,
+  ),
+  ['a comment in the message', comment] as const,
+  ['a comment that was typed and not added', typeComment] as const,
+])('says that %s stays when the chat goes to a person', async (_what, leave) => {
+  leave();
+  await review('member', 'Noah');
+  expect(screen.getByText('Your unsent message doesn’t go along')).toBeVisible();
+});
+
+it.each([
+  ['a comment in the message', comment],
+  ['a comment that was typed and not added', typeComment],
+])('names %s, which stays in the files here, when the chat goes to another worker', async (_what, leave) => {
+  leave();
+  await review('worker', 'Studio server');
+  expect(screen.getByTestId('hand-off-stays')).toHaveTextContent('Not going along with your message: 1 code note');
+  expect(screen.queryByTestId('hand-off-unsent')).toBeNull();
+});
+
+it('names a referenced file, which only the worker it was chosen for can read', async () => {
+  const reference = { name: 'plan.md' } as never;
+  useFileReferences.getState().choose('c1', { reference, workerId: 'local' });
+  await review('worker', 'Studio server');
+  expect(screen.getByTestId('hand-off-stays')).toHaveTextContent(
+    'Not going along with your message: 1 referenced file',
+  );
+});
+
+it('says nothing about a message that goes along to another worker', async () => {
+  add({ chat: 'c1', state: 'failed', message: { text: 'one more thing' } });
+  await review('worker', 'Studio server');
+  expect(screen.queryByTestId('hand-off-stays')).toBeNull();
+});
+
+const PLAN = { name: 'plan.txt', file: new File(['a'], 'plan.txt') };
+const attach = (...files: object[]) =>
+  renderHook(() => useOpenComposer('c1', () => ({ text: 'see this', attachments: files as never }), vi.fn()));
+
+it.each([
+  ['worker', 'Studio server', [PLAN], 1],
+  ['worker', 'Studio server', [], 0],
+  ['member', 'Noah', [PLAN], 0],
+] as const)(
+  'says before a move to a %s (%s) that quitting loses attachments (%j)',
+  async (kind, name, files, notes) => {
+    attach(...files);
+    await review(kind, name);
+    expect(screen.queryAllByText(/^If you quit Mainframe before the chat arrives/)).toHaveLength(notes);
+  },
+);
+
+const row = (message: object) => add({ chat: 'c1', state: 'failed', message: { text: 'see this', ...message } });
+it.each([
+  ['nothing about files that the worker has', { attachmentIds: ['up-1'] }, null],
+  ['that a message that failed loses the files that were not uploaded', { attachments: [PLAN] }, 'its attachments'],
+])('says %s', async (_what, message, lost) => {
+  row(message);
+  await review('worker', 'Studio server');
+  const note = screen.queryByTestId('hand-off-unsent-files');
+  if (lost === null) expect(note).toBeNull();
+  else expect(note).toHaveTextContent(`your unsent message loses ${lost}.`);
+});
+
+it('says in one note what stays and what quitting loses', async () => {
+  comment();
+  row({ attachmentIds: ['up-1'] });
+  attach(PLAN);
+  await review('worker', 'Studio server');
+  const [note, ...others] = screen.getAllByRole('alert');
+  expect(others).toEqual([]);
+  expect(note).toHaveTextContent('Not going along with your message: 1 code note');
+  expect(note).toHaveTextContent('your unsent message loses some of its attachments.');
 });

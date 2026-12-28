@@ -70,11 +70,21 @@ fn a_reloaded_message_shows_when_its_turn_ran() {
             {"type":"agentMessage","id":"done","text":"Done"}]},
         {"id":"two","status":"inProgress","startedAt":1_790_326_800,"items":[
             {"type":"userMessage","id":"next","content":[{"type":"text","text":"And now?"}]},
-            {"type":"agentMessage","id":"working","text":"Working"}]}
+            {"type":"agentMessage","id":"working","text":"Working"}]},
+        {"id":"three","status":"completed","items":[
+            {"type":"userMessage","id":"undated","content":[{"type":"text","text":"When?"}]}]}
     ]));
+    let undated = messages.last().unwrap();
+    assert!(
+        undated
+            .metadata
+            .as_ref()
+            .unwrap()
+            .contains_key("timeUnknown")
+    );
     let (start, end) = ("2026-09-25T08:00:00.000Z", "2026-09-25T08:01:30.000Z");
     let second = "2026-09-25T09:00:00.000Z";
-    for message in &messages {
+    for message in &messages[..messages.len() - 1] {
         let expected = match message.id.as_str() {
             "ask" => start,
             "next" | "working" => second,
@@ -107,7 +117,7 @@ fn old_schema_and_malformed_optional_fields_keep_text_visible() {
 
 #[test]
 fn ambiguous_reused_source_ids_have_no_foldable_history_context() {
-    let turn = |id: &str| json!({"id":id,"status":"completed","items":[{"id":"same","type":"agentMessage","text":id,"phase":"final_answer"}]});
+    let turn = |id: &str| json!({"id":id,"status":"completed","startedAt":10,"items":[{"id":"same","type":"agentMessage","text":id,"phase":"final_answer"}]});
     let messages = convert(json!([turn("one"), turn("two")]));
     assert_eq!(messages.len(), 2);
     assert!(messages.iter().all(|m| m.metadata.is_none()));

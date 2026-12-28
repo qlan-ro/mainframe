@@ -17,9 +17,9 @@
  * data-testid="viewer-pdf" on the root.
  * data-testid="viewer-pdf-fallback" on the open-externally button.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
 import { ViewerShell } from './ViewerShell';
 import { formatBytes } from './viewer-status';
 import { useNativeFileAction } from './viewer-file-path';
@@ -66,32 +66,30 @@ export function PdfViewer({ base64, mimeType, path }: PdfViewerProps) {
   }, [base64, mimeType]);
 
   const bytes = base64 ? base64ByteLength(base64) : 0;
-  const status = base64 ? `PDF · ${formatBytes(bytes)}` : 'PDF · Loading…';
+  const status = base64 ? formatBytes(bytes) : 'Loading…';
 
   const actions = (
-    <Hint label={openFile.disabledReason ?? undefined}>
-      <Button
-        data-testid="viewer-pdf-fallback"
-        variant="ghost"
-        size="xs"
-        onClick={() => void openFile.run()}
-        disabled={openFile.disabledReason !== null}
-      >
-        Open externally
-      </Button>
-    </Hint>
+    <Button
+      data-testid="viewer-pdf-fallback"
+      variant="ghost"
+      size="xs"
+      onClick={() => void openFile.run()}
+      disabledReason={openFile.disabledReason ?? undefined}
+    >
+      Open externally
+    </Button>
   );
 
   return (
     <ViewerShell path={path} status={status} actions={actions}>
       <div data-testid="viewer-pdf" className="flex h-full flex-col bg-mf-viewer-matte">
         {base64 === null ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>
+          <CenteredState state="loading" message="Loading the PDF…" onRetry={null} />
         ) : objectUrl ? (
           // aria-label, not title: `title` names the embed AND renders a native tooltip.
           <embed src={objectUrl} type={mimeType} className="w-full flex-1" aria-label="PDF viewer" />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>
+          <CenteredState state="loading" message="Loading the PDF…" onRetry={null} />
         )}
       </div>
     </ViewerShell>

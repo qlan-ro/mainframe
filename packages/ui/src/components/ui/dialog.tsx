@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
 import { Button } from '@/components/ui/button';
 import { useDialogResize } from '@/components/ui/dialog-resize';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { XIcon } from 'lucide-react';
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return (
@@ -63,7 +64,7 @@ function DialogContent({
         data-slot="dialog-content"
         style={style}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-tile bg-popover p-6 text-sm text-popover-foreground shadow-mf-pop ring-1 ring-border duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-1 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-tile bg-popover p-6 text-sm text-popover-foreground shadow-mf-pop ring-1 ring-border duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,
           dragging && 'transition-none',
         )}
@@ -117,13 +118,20 @@ function DialogFooter({
     </div>
   );
 }
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({
+  className,
+  children,
+  fade = false,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Title> & { fade?: boolean }) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('font-heading text-title font-semibold', className)}
+      className={cn('font-heading text-title font-semibold', fade && 'min-w-0', className)}
       {...props}
-    />
+    >
+      {fade ? <FadeLabel className="block">{children}</FadeLabel> : children}
+    </DialogPrimitive.Title>
   );
 }
 function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {

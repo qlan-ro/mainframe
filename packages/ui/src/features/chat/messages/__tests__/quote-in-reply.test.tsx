@@ -1,5 +1,6 @@
+import { NativeMessageActions } from '../native-message-actions';
 /** "Quote in reply" (C14): the whole message, as a block that says where it is from. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useComposerSegments } from '../../composer/segments/segment-store';
@@ -89,4 +90,53 @@ it('a selection in an agent’s step or prompt is of the message that started it
   expect(sourceOf(screen.getByTestId('chat-row-i'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-prompt'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-result'))).toBe('n2');
+});
+
+it('quotes a single numbered point with the keyboard', async () => {
+  render(
+    <TurnFixture
+      rootId="points"
+      messages={[
+        prompt('Choices?', 'u1'),
+        assistant([text('1. First\n2. **Second** option')], 'a1', { stamps: stamps('u1', ['answer']) }),
+      ]}
+    />,
+  );
+  const [first, second] = screen.getAllByTestId('chat-quote-list-item');
+  first!.focus();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(second).toHaveFocus();
+  expect(liveQuote()?.text).toBe('Second option');
+});
+
+it('keeps the focused point in place while its tooltip opens, and quotes only the point of a nested list', async () => {
+  const reply = assistant([text('1. Outer\n   1. Inner\n2. Last')], 'a1', { stamps: stamps('u1', ['answer']) });
+  render(<TurnFixture rootId="nested-points" messages={[prompt('Choices?', 'u1'), reply]} />);
+  const inner = screen.getAllByTestId('chat-quote-list-item').find((b) => b.parentElement!.textContent === 'Inner')!;
+  act(() => inner.focus());
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Quote in reply');
+  expect(inner).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  expect(liveQuote()).toMatchObject({ text: 'Inner', source: quoteSource(reply) });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  const last = screen.getAllByTestId('chat-quote-list-item').pop()!;
+  await userEvent.hover(last);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Quote in reply');
+  fireEvent.click(last);
+  expect(liveQuote()!.text).toBe('Last');
+});
+
+it('reveals earlier actions on tap while keeping the last answer actions available', () => {
+  render(
+    <NativeMessageActions.Provider value={vi.fn()}>
+      <TurnFixture rootId="touch" messages={messages} />
+    </NativeMessageActions.Provider>,
+  );
+  const [promptActions, replyActions] = screen.getAllByTestId('chat-message-footer');
+  expect(promptActions).toHaveAttribute('data-expanded', 'false');
+  expect(replyActions).toHaveAttribute('data-expanded', 'true');
+  fireEvent.click(screen.getByText('What broke?'));
+  expect(promptActions).toHaveAttribute('data-expanded', 'true');
+  fireEvent.click(screen.getByText('What broke?'));
+  expect(promptActions).toHaveAttribute('data-expanded', 'false');
 });

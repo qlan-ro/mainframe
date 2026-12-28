@@ -10,6 +10,7 @@
  * rail's quick action targets whatever you last ran.
  */
 import { useCallback } from 'react';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -25,12 +26,13 @@ import { runTabForConfig } from './run-tab-for-config';
 export interface UseLaunchActionsResult {
   configs: LaunchConfiguration[];
   configsState: LaunchConfigsState;
+  configsFailure?: string;
   /** Status by config name for the active project/worktree scope. */
   scopeStatuses: Record<string, LaunchProcessStatus>;
   selectedConfigName: string | null;
   handleLaunch: (config: LaunchConfiguration) => void;
   /** What a click on a config's row does: opens the console of a live one, starts any other. */
-  handleActivate: (config: LaunchConfiguration) => void;
+  handleActivate: (config: LaunchConfiguration, inspect?: boolean) => void;
   handleStop: (config: LaunchConfiguration) => void;
   refetch: () => void;
 }
@@ -55,7 +57,7 @@ export function useLaunchActions(
   draftFolder: string | undefined,
 ): UseLaunchActionsResult {
   const read = useLaunchConfigs(port, projectId, chatId, draftFolder);
-  const { configs, configsState, isLastChats, statusData, refetch } = read;
+  const { configs, configsState, configsFailure, isLastChats, statusData, refetch } = read;
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
@@ -110,7 +112,10 @@ export function useLaunchActions(
       try {
         await stopLaunchConfig(port, projectId, config.name, folderScope(chatId, draftFolder));
       } catch (err) {
-        mfToast.error(`Failed to stop "${config.name}"`);
+        mfToast.error(
+          `Couldn’t stop ${config.name}`,
+          failureDetails(err, 'The worker couldn’t confirm that the process stopped.'),
+        );
         console.warn('[launch] stop failed', err);
       } finally {
         // The daemon's stop route fully awaits the process's actual exit (or
@@ -125,9 +130,9 @@ export function useLaunchActions(
     [port, projectId, chatId, draftFolder, isLastChats, refetch],
   );
 
-  const handleActivate = (config: LaunchConfiguration) => {
+  const handleActivate = (config: LaunchConfiguration, inspect = false) => {
     if (isLastChats) return;
-    if (!isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
+    if (!inspect && !isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
     addRunTab(runTabForConfig(config, scopeKey));
     // A preview's console is the drawer under the page.
     if (config.preview && scopeKey) setConsoleDrawerOpen(scopeKey, config.name, true);
@@ -136,6 +141,7 @@ export function useLaunchActions(
   return {
     configs: withUnlisted(configs, scopeStatuses),
     configsState,
+    configsFailure,
     scopeStatuses,
     selectedConfigName,
     handleLaunch,

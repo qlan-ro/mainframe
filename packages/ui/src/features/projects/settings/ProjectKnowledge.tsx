@@ -1,56 +1,18 @@
 import { useRef, useState } from 'react';
-import { XIcon } from 'lucide-react';
 import { create } from 'zustand';
-import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { rememberKnowledge, type useProjectKnowledge } from '../../cloud/project-knowledge';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { useFollowsShared } from '../shared-copy';
-import { KNOWLEDGE_LIMIT, readLocalKnowledge, removeLocalKnowledge, saveKnowledge } from '../knowledge-command';
-import { ConfirmDialog } from './ConfirmDialog';
-import { Failure } from './Failure';
-
-interface Note {
-  id: string;
-  text: string;
-  /** Members remove their own notes. The owner removes any. */
-  mine: boolean;
-  /** Kept on this Mac, in a project whose other notes everyone reads. */
-  own?: boolean;
-}
-
-interface Props {
-  projectId: string;
-  access: ReturnType<typeof useProjectKnowledge>;
-}
-
-function useNotes({ projectId, access }: Props) {
-  const [local, setLocal] = useState(() => readLocalKnowledge(projectId));
-  const { project, value } = access ?? {};
-  const shared = value?.entries.map((entry) => ({
-    id: entry.id,
-    text: entry.text,
-    mine: project?.role === 'owner' || entry.authorId === project?.membershipId,
-  }));
-  async function add(text: string) {
-    await saveKnowledge(projectId, text);
-    setLocal(readLocalKnowledge(projectId));
-  }
-  async function remove(note: Note) {
-    if (access && !note.own) {
-      const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
-      rememberKnowledge(access, await api.remove(note.id));
-      return;
-    }
-    removeLocalKnowledge(projectId, note.text);
-    setLocal(readLocalKnowledge(projectId));
-  }
-  const notes: Note[] | undefined = access ? shared : local.map((text) => ({ id: text, text, mine: true }));
-  const own: Note[] = access ? local.map((text) => ({ id: `own:${text}`, text, mine: true, own: true })) : [];
-  return { notes, own, add, remove };
-}
+import { KNOWLEDGE_LIMIT } from '../knowledge-command';
+import { requestConfirm } from '@/lib/confirm-bridge';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { CloudState } from './CloudState';
+import { fullText } from './InlineEdit';
+import { LostNote, NoteList } from './NoteList';
+import { useNoteEdit, type NoteEdit } from './use-note-edit';
+import { useNotes, type Note, type NotesProps } from './use-notes';
 
 /** Notes being written, by project. Kept in memory, so an outage or leaving the page loses nothing. */
 const useUnsentNotes = create<Record<string, string | undefined>>(() => ({}));
@@ -68,7 +30,7 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
     setError('');
     try {
       await add(text.trim());
-      setText('');
+      if (useUnsentNotes.getState()[projectId] === text) setText('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t add this note.');
     }
@@ -92,49 +54,35 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
           maxLength={KNOWLEDGE_LIMIT}
           readOnly={busy}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setError('');
+            setText(event.target.value);
+          }}
         />
         <Button
           type="submit"
-          size="sm"
           variant="outline"
-          disabled={busy || !text.trim()}
+          busy={busy}
+          disabledReason={text.trim() ? undefined : 'Write a note first'}
           data-testid="project-knowledge-add"
         >
           Add note
         </Button>
       </div>
-      <Failure>{error}</Failure>
+      <FieldMessage help={text.length >= KNOWLEDGE_LIMIT ? fullText(KNOWLEDGE_LIMIT) : undefined} error={error} />
     </form>
   );
 }
 
-function NoteList({ label, notes, ask }: { label: string; notes: Note[]; ask: (note: Note) => void }) {
-  if (!notes.length) return <p className="text-sm text-muted-foreground">No notes yet.</p>;
-  return (
-    <ul aria-label={label} className="divide-y divide-border">
-      {notes.map((note) => (
-        <li key={note.id} className="group/row flex items-start justify-between gap-4 py-2">
-          <span className="min-w-0 py-0.5 text-sm break-words">{note.text}</span>
-          {note.mine && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove note: ${note.text}`}
-              data-testid={`project-knowledge-remove-${note.id}`}
-              className="text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
-              onClick={() => ask(note)}
-            >
-              <XIcon />
-            </Button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function OwnNotes({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) {
+function OwnNotes({
+  notes,
+  edit,
+  ask,
+}: {
+  notes: Note[];
+  edit: NoteEdit;
+  ask: (note: Note, anchor: HTMLElement) => void;
+}) {
   if (!notes.length) return null;
   return (
     <div className="mt-3 grid gap-1" data-testid="project-knowledge-own">
@@ -142,15 +90,28 @@ function OwnNotes({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) 
       <p className="text-xs text-muted-foreground">
         Your notes from before this project was shared. Only your own bots read them.
       </p>
-      <NoteList label="Your own notes" notes={notes} ask={ask} />
+      <NoteList label="Your own notes" notes={notes} ask={ask} edit={edit} />
     </div>
   );
 }
 
-export function ProjectKnowledge(props: Props) {
+export function ProjectKnowledge(props: NotesProps) {
   const { access } = props;
-  const { notes, own, add, remove } = useNotes(props);
-  const [removing, ask] = useState<Note>();
+  const { notes, own, add, update, remove, restore } = useNotes(props);
+  const edit = useNoteEdit(props.projectId, update);
+  const ask = (note: Note, anchor: HTMLElement) =>
+    void requestConfirm({
+      anchor,
+      worker: note.own ? getActiveDaemon().id : null,
+      title: 'Remove note?',
+      name: note.text,
+      body: 'Bots stop using it from their next turn.',
+      action: () => remove(note),
+      confirmLabel: 'Remove note',
+      pendingLabel: 'Removing…',
+      destructive: true,
+      testid: 'project-knowledge-confirm',
+    });
   const follows = useFollowsShared(props.projectId);
   const elsewhere = !access && getActiveDaemon().kind !== 'local';
   return (
@@ -158,11 +119,9 @@ export function ProjectKnowledge(props: Props) {
       title="Project knowledge"
       testId="project-knowledge"
       description={
-        <>
-          Short facts every bot in this project knows.
-          {(access || !follows) &&
-            ` ${access ? 'Everyone here can read them' : 'Kept on this Mac'}. You can also start a chat message with “Save to project knowledge:”.`}
-        </>
+        access || follows
+          ? 'Everyone in the project can read these. Bots and sessions use them.'
+          : 'Short facts that bots and your own sessions know. Kept on this Mac.'
       }
     >
       {elsewhere ? (
@@ -173,25 +132,14 @@ export function ProjectKnowledge(props: Props) {
         </p>
       ) : notes ? (
         <>
-          <NoteList label="Project knowledge" notes={notes} ask={ask} />
+          <NoteList label="Project knowledge" notes={notes} ask={ask} edit={edit} />
+          <LostNote notes={[...notes, ...own]} edit={edit} add={restore} />
           <AddNote projectId={props.projectId} add={add} />
-          <OwnNotes notes={own} ask={ask} />
+          <p className="text-meta text-muted-foreground">Or start a chat message with “Save to project knowledge:”.</p>
+          <OwnNotes notes={own} ask={ask} edit={edit} />
         </>
       ) : (
-        <p role="status" className="text-sm text-muted-foreground">
-          {access?.failed ? 'Couldn’t load the notes. They’ll appear when the project reconnects.' : 'Loading notes…'}
-        </p>
-      )}
-      {removing && (
-        <ConfirmDialog
-          title="Remove this note?"
-          action="Remove"
-          testId="project-knowledge-confirm"
-          confirm={() => remove(removing)}
-          close={() => ask(undefined)}
-        >
-          “{removing.text}” Bots stop using it from their next turn.
-        </ConfirmDialog>
+        <CloudState failed={access?.failed} what="the notes" testId="project-knowledge-load-retry" />
       )}
     </SettingsSection>
   );

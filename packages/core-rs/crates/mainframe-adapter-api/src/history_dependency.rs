@@ -14,11 +14,21 @@ pub struct HistoryDependency {
 impl HistoryDependency {
     pub async fn capture(path: PathBuf) -> Option<Self> {
         let metadata = tokio::fs::metadata(&path).await.ok()?;
+        Self::of(path, &metadata)
+    }
+
+    /// [`capture`](Self::capture) for a blocking worker that checks many files.
+    pub fn capture_blocking(path: PathBuf) -> Option<Self> {
+        let metadata = std::fs::metadata(&path).ok()?;
+        Self::of(path, &metadata)
+    }
+
+    fn of(path: PathBuf, metadata: &std::fs::Metadata) -> Option<Self> {
         Some(Self {
             path,
             len: metadata.len(),
             modified: metadata.modified().ok()?,
-            identity: identity(&metadata),
+            identity: identity(metadata),
         })
     }
 

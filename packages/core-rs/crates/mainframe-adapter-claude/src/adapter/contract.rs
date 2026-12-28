@@ -25,6 +25,25 @@ impl Adapter for ClaudeAdapter {
         })
     }
 
+    fn forget_sessions(&self, cwds: Vec<String>, transcripts: Vec<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let Some(index) = &self.history_index else {
+                return;
+            };
+            let files = transcripts.iter().map(std::path::Path::new);
+            let mut folders: std::collections::BTreeSet<_> = files
+                .filter_map(|file| file.parent().map(Into::into))
+                .collect();
+            for cwd in cwds {
+                let cwd = crate::external_session_paths::canonicalize_project_path(&cwd).await;
+                folders.insert(crate::layout::get_claude_project_dir(&cwd));
+            }
+            for folder in folders {
+                index.forget(&folder).await;
+            }
+        })
+    }
+
     fn external_sessions(&self) -> Option<Arc<dyn mainframe_adapter_api::ExternalSessions>> {
         Some(Arc::new(crate::external_sessions_provider::Provider(
             self.external_session_cache.clone(),
@@ -119,11 +138,13 @@ impl Adapter for ClaudeAdapter {
     ) -> BoxFuture<'_, Result<Option<Vec<AdapterModel>>, AdapterError>> {
         let dynamic = self.dynamic_models.clone();
         let proxy = self.proxy_models.clone();
+        let commands = self.reported_commands.clone();
         let path = self.resolved_path.clone();
         Box::pin(async move {
             let exe = executable_path.unwrap_or_else(|| "claude".to_string());
             crate::cli_capabilities::invalidate_cli_capabilities(&exe);
             if let Some(result) = crate::probe_models::probe_models(&exe, path.as_str()).await {
+                *commands.lock_recover() = result.commands;
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
                 *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
@@ -163,7 +184,13 @@ impl Adapter for ClaudeAdapter {
                 self.workflow_store.clone(),
                 self.resolved_path.clone(),
             )
-            .with_caches(self.history_index.clone(), self.original_prompts.clone()),
+            .with_caches(
+                self.history_index
+                    .as_ref()
+                    .map(|index| Arc::new(index.reader())),
+                self.original_prompts.clone(),
+                self.reported_commands.clone(),
+            ),
         );
         session.init_weak();
         let id = session.id.clone();

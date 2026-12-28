@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Button } from '@/components/ui/button';
 import type { WorkerChoice } from '@/features/projects/placement/WorkerSelect';
 import { useVoiceKey } from './use-voice-key';
@@ -29,11 +30,7 @@ export function VoiceKeyStep({ worker, onSaved }: Props) {
           ? `You enter your OpenAI key in a separate window. ${worker.label} keeps it until you remove it.`
           : TEXT[kind]}
       </p>
-      {problem && (
-        <p role="alert" className="text-meta text-fail">
-          {problem}
-        </p>
-      )}
+      <FieldMessage error={problem} />
       {kind === 'waiting' ? (
         <Button
           type="button"
@@ -52,7 +49,7 @@ export function VoiceKeyStep({ worker, onSaved }: Props) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={kind === 'asking'}
+              busy={kind === 'asking'}
               data-testid="voice-key-enter"
               onClick={() => void ask()}
             >

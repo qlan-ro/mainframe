@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useRef, useState } from 'react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import type { CloudCoordinator } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -23,7 +24,6 @@ import { refreshBots, useOpenBot } from '../bot-directory';
 import { useHoldCoordinator } from '../coordinator-sync';
 import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
 import { workerApi } from '../placement/worker-client';
-import { Failure } from './Failure';
 
 interface Props {
   coordinator: ProjectBot;
@@ -107,7 +107,7 @@ export function ReplaceCoordinatorDialog(props: Props) {
   const form = useReplacement(props);
   return (
     <Dialog open onOpenChange={(open) => !open && !form.busy && close()}>
-      <DialogContent showCloseButton={!form.busy} data-testid="coordinator-replace">
+      <DialogContent showCloseButton={false} data-testid="coordinator-replace">
         <DialogHeader className="pr-8">
           <DialogTitle>Replace {coordinator.name}</DialogTitle>
           <DialogDescription>
@@ -136,13 +136,18 @@ export function ReplaceCoordinatorDialog(props: Props) {
             />
           </Label>
           <ProviderSelect form={form} />
-          <Failure>{form.error}</Failure>
+          <FieldMessage error={form.error} />
           <DialogFooter>
             <Button variant="outline" disabled={form.busy} data-testid="coordinator-replace-cancel" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!form.name.trim() || form.busy} data-testid="coordinator-replace-confirm">
-              {form.busy ? 'Replacing…' : `Replace ${coordinator.name}`}
+            <Button
+              type="submit"
+              busy={form.busy}
+              disabledReason={form.name.trim() ? undefined : 'Give the new one a name first'}
+              data-testid="coordinator-replace-confirm"
+            >
+              {form.error ? 'Try again' : `Replace ${coordinator.name}`}
             </Button>
           </DialogFooter>
         </form>

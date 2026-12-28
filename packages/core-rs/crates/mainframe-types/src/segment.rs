@@ -185,23 +185,21 @@ impl ProviderSwitchMarker {
                 format!("Switched to {to} · context hands off with your next message")
             };
         };
-        let counts = handoff_counts(handoff.item_count, handoff.omitted_count);
+        let left_out = items_left_out(handoff.omitted_count);
         if handoff.fell_back_to_fresh {
-            format!("Back to {to} · new session · context handed off ({counts})")
+            format!("Back to {to} · new session · it has the conversation so far{left_out}")
         } else if self.resumed {
-            format!("Back to {to} · resumed earlier session · caught up ({counts})")
+            format!("Back to {to} · resumed earlier session · caught up{left_out}")
         } else {
-            format!("Switched to {to} · context handed off ({counts})")
+            format!("Switched to {to} · it has the conversation so far{left_out}")
         }
     }
 }
 
-/// "3 items" / "1 item, 2 omitted" — the omitted part is dropped at zero.
-pub(crate) fn handoff_counts(items: u32, omitted: u32) -> String {
-    let noun = if items == 1 { "item" } else { "items" };
-    if omitted == 0 {
-        format!("{items} {noun}")
-    } else {
-        format!("{items} {noun}, {omitted} omitted")
+fn items_left_out(omitted: u32) -> String {
+    match omitted {
+        0 => String::new(),
+        1 => ", with 1 item left out".to_string(),
+        n => format!(", with {n} items left out"),
     }
 }

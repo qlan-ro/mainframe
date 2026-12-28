@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,8 +19,7 @@ import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { BotAudience } from './BotAudience';
 import { BotScope } from './BotScope';
 import { choiceLabel, WorkerSelect } from './placement/WorkerSelect';
-import { useProjectSettings } from './project-settings-store';
-import { Failure } from './settings/Failure';
+import { useOpenSettingsHere } from './open-settings-here';
 import { useNewBot, type NewBot } from './use-new-bot';
 
 function ProviderField({ bot }: { bot: NewBot }) {
@@ -76,6 +76,18 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
         Name
         <Input autoFocus data-testid="bot-name" value={text.name} onChange={(e) => text.setName(e.target.value)} />
       </Label>
+      {everyone && (
+        <Label className="grid gap-2">
+          What it is for
+          <Input
+            data-testid="bot-purpose"
+            maxLength={200}
+            help={bot.error ? undefined : 'Everyone who can use this bot sees this line. Up to 200 characters.'}
+            value={text.purpose}
+            onChange={(event) => text.setPurpose(event.target.value)}
+          />
+        </Label>
+      )}
       <Label className="grid gap-2">
         Instructions
         <Textarea
@@ -116,15 +128,16 @@ export function NewBotDialog({ id, template, close }: Props) {
     body: 'This bot is not created yet.',
     onClose: close,
   });
+  const openSettings = useOpenSettingsHere();
   const openWorkers = () =>
     leave(() => {
       close();
-      useProjectSettings.getState().open(id, 'workers');
+      void openSettings(id, 'workers');
     });
   return (
     <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
-        showCloseButton={!busy}
+        showCloseButton={false}
         className="max-h-[90vh] overflow-y-auto"
         onInteractOutside={keepOpen}
         {...(audience && { 'aria-describedby': undefined })}
@@ -143,13 +156,18 @@ export function NewBotDialog({ id, template, close }: Props) {
         >
           <Fields bot={bot} openWorkers={openWorkers} />
           {!bot.provider.adapters.length && <p role="status">Install a provider to create a bot.</p>}
-          <Failure>{bot.error}</Failure>
+          <FieldMessage error={bot.error} />
           <DialogFooter>
             <Button data-testid="bot-cancel" type="button" variant="outline" onClick={() => leave()} disabled={busy}>
               Cancel
             </Button>
-            <Button data-testid="bot-create" type="submit" disabled={!bot.ready || busy}>
-              {busy ? 'Creating…' : 'Create'}
+            <Button
+              data-testid="bot-create"
+              type="submit"
+              busy={busy}
+              disabledReason={bot.ready ? undefined : 'Fill in the name and provider first'}
+            >
+              {bot.error ? 'Try again' : 'Create'}
             </Button>
           </DialogFooter>
         </form>

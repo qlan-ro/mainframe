@@ -8,9 +8,8 @@ import {
   openSession,
   openWorkspaceFiles,
   parkPointer,
-  reload,
   renameChat,
-  seedProject,
+  seedChat,
   seedWorkbench,
   stub,
   stubGoogleUsage,
@@ -74,23 +73,26 @@ const area: CaptureArea = {
       states: [
         {
           id: 'first-run',
-          caption: '**First run.** No project yet: the hero offers one, and the sidebar is empty.',
+          caption: '**First run.** Start typing, then choose where the session will run.',
           wait: 1_000,
         },
         {
           id: 'tour-1',
-          caption: '**The tour** opens by itself once there is a project and no session.',
+          caption: '**Search tip.** Mainframe suggests search once the list reaches ten sessions.',
           setup: async ({ page }) => {
-            await seedProject('atlas-web');
-            await reload(page);
-            await page.getByTestId('tour-overlay').waitFor();
+            const { atlas, chats } = await seedWorkbench(page);
+            for (let i = chats.length; i < 10; i++) await seedChat(page, atlas, 'Review release ' + (i + 1));
+            await page.getByTestId('tour-label-card').waitFor();
           },
           wait: 1_000,
         },
         {
           id: 'tour-2',
-          caption: '**Tour, second step.** The spotlight moves to the next control.',
-          setup: async ({ page }) => page.getByTestId('tour-next-btn').click(),
+          caption: '**Search.** Open the palette from the tip.',
+          setup: async ({ page }) => {
+            await page.getByTestId('tour-open').click();
+            await page.getByTestId('search-palette-input').waitFor();
+          },
           wait: 1_000,
         },
       ],
@@ -141,11 +143,11 @@ const area: CaptureArea = {
         },
         {
           id: 'reconnecting',
-          caption: '**Daemon lost.** The overlay stays until the daemon answers again.',
+          caption: '**Offline.** The chat says when you can send again.',
           setup: async ({ page }) => {
             await page.keyboard.press('Meta+b');
             await page.route('**/health', (route) => route.abort());
-            await page.getByTestId('connection-overlay').waitFor();
+            await page.getByText('You can send when it’s back.', { exact: false }).waitFor();
           },
           wait: 800,
         },
@@ -205,8 +207,8 @@ const area: CaptureArea = {
         },
         {
           id: 'update',
-          caption: '**Updates.** The button shows only while Mainframe or a provider’s CLI has one.',
-          crop: [0, 0, 720, 240],
+          caption: '**Updates.** Update the Claude Code CLI or open provider settings.',
+          crop: [0, 0, 720, 480],
           setup: async ({ page }) => {
             await page.keyboard.press('Meta+b');
             await page.getByTestId('title-bar-update').click();
@@ -218,7 +220,7 @@ const area: CaptureArea = {
         {
           id: 'more-menu',
           caption: '**More (D61).** Automations and the Setup Advisor open from here.',
-          crop: [0, 0, 720, 240],
+          crop: [0, 0, 720, 480],
           setup: async ({ page }) => {
             await escape(page);
             await page.getByTestId('title-bar-more').click();
@@ -229,8 +231,7 @@ const area: CaptureArea = {
         },
         {
           id: 'usage-collapsed',
-          caption:
-            '**Usage at rest.** Cycles through each provider’s main limit every five seconds, or only limits at 75%+ when any are close to exhaustion.',
+          caption: '**Usage at rest.** The footer shows provider limits together.',
           crop: [0, 852, 720, 48],
           setup: async ({ page }) => escape(page),
         },
@@ -240,7 +241,7 @@ const area: CaptureArea = {
           crop: [0, 480, 720, 420],
           setup: async ({ page }) => {
             await page.getByTestId('sidebar-usage').click();
-            await page.getByTestId('usage-provider-agy').locator('summary').click();
+            await page.getByTestId('usage-provider-agy').waitFor();
             await page.mouse.move(1, 1);
           },
         },
@@ -249,25 +250,29 @@ const area: CaptureArea = {
           caption: '**Footer hover.** A tooltip names the account and its workers.',
           crop: [0, 780, 720, 120],
           setup: async ({ page }) => {
-            await escape(page);
+            const usage = page.getByTestId('sidebar-usage-details');
+            await usage.getByRole('button', { name: 'Close', exact: true }).click();
+            await usage.waitFor({ state: 'detached' });
             await page.getByTestId('sidebar-account').hover();
           },
           wait: 1_200,
         },
         {
           id: 'account',
-          caption: '**Account and workers (D50).** The footer’s avatar opens the machines you use, and adds one.',
+          caption: '**Account menu.** Switch workers, add one or open account settings.',
           setup: async ({ page }) => {
             await page.getByTestId('sidebar-account').click();
-            await page.getByTestId('settings-pane-account').waitFor();
+            await page.getByTestId('account-settings').waitFor();
             await parkPointer(page);
           },
         },
         {
           id: 'view-header',
           caption: '**Another view.** Its name and the way back take the row under the title bar.',
-          crop: [0, 0, 720, 240],
+          crop: [0, 0, 720, 480],
           setup: async ({ page }) => {
+            await page.getByTestId('account-settings').click();
+            await page.getByTestId('settings-pane-account').waitFor();
             await openView(page, 'automations');
             await parkPointer(page);
           },

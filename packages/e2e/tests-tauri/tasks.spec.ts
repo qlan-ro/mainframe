@@ -99,33 +99,32 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-board')).toHaveCount(0, { timeout: 5_000 });
   }
 
-  test('board and the Tasks card show empty state before any tasks exist', async () => {
+  test('an empty board has no cards and offers New task, and so does the Tasks card', async () => {
     const { page } = app;
 
     await openBoard(page);
-    const emptyBoard = page.getByTestId('tasks-board-empty');
-    await expect(emptyBoard).toBeVisible({ timeout: 10_000 });
-    await expect(emptyBoard).toContainText('No tasks yet');
+    const board = page.getByTestId('tasks-board');
+    await expect(board.getByTestId('tasks-column-in_progress-empty')).toHaveText('Nothing here', { timeout: 10_000 });
+    await expect(board.getByTestId('tasks-column-done-empty')).toHaveText('Nothing here');
+    await expect(board.getByTestId('tasks-column-open').getByTestId('tasks-new-row')).toBeVisible();
+    await expect(board.locator('[data-testid^="tasks-card-"]')).toHaveCount(0);
     await closeBoard(page);
 
     // The Tasks card replaced the left-sidebar section; a project is active, so
     // it scopes to that project rather than showing the no-project note.
     await openTasksCard(page);
-    const cardEmpty = page.getByTestId('session-panel-tasks-empty');
-    await expect(cardEmpty).toBeVisible({ timeout: 10_000 });
-    await expect(cardEmpty).toHaveText('No open project tasks');
+    await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
   });
 
   // ─── Quick-create (⌘⇧T) ─────────────────────────────────────────────────
 
-  test('quick dialog creates task #1 from title + body + priority', async () => {
+  test('quick dialog creates task #1 from title and details', async () => {
     const { page } = app;
     await openQuickDialog(page);
 
     await page.getByTestId('tasks-quick-title').fill('Fix the login redirect');
     await page.getByTestId('tasks-quick-body').fill('Redirect loops back to /login after SSO callback.');
-    await page.getByTestId('tasks-quick-priority-high').click();
     await page.getByTestId('tasks-quick-create').click();
 
     await expect(page.getByTestId('tasks-quick-dialog')).toHaveCount(0, { timeout: 5_000 });
@@ -152,8 +151,8 @@ test.describe('§tasks', () => {
 
     await title.fill('Second task');
     await selectOption(page, 'tasks-edit-type', 'Bug');
-    await selectOption(page, 'tasks-edit-priority', 'High');
-    await selectOption(page, 'tasks-edit-status', 'In progress');
+    await page.getByTestId('tasks-edit-priority-high').click();
+    await page.getByTestId('tasks-edit-status-in_progress').click();
     await page.getByTestId('tasks-edit-save').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
@@ -214,11 +213,12 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
 
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'Low');
+    await page.getByTestId('tasks-edit-priority-low').click();
     await selectOption(page, 'tasks-edit-status', 'In progress');
 
     await page.getByTestId('tasks-label-input').fill('urgent');
@@ -240,7 +240,8 @@ test.describe('§tasks', () => {
 
     // Reopen to confirm persistence.
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
     await expect(page.getByTestId('tasks-edit-assignees')).toHaveValue('alice, bob');
     await expect(page.getByTestId('tasks-edit-milestone')).toHaveValue('v1.0');
@@ -261,7 +262,8 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await page.getByTestId('tasks-dep-input').click();
     await page.getByTestId('tasks-dep-opt-2').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toBeVisible();
@@ -270,7 +272,8 @@ test.describe('§tasks', () => {
 
     // Reopen — dependency persisted.
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('tasks-dep-remove-2').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toHaveCount(0);
@@ -279,7 +282,8 @@ test.describe('§tasks', () => {
 
     // Reopen — removal persisted.
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-dep-pill-2')).toHaveCount(0, { timeout: 5_000 });
     await page.getByTestId('tasks-edit-cancel').click();
 
@@ -293,7 +297,8 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-1').hover();
-    await page.getByTestId('tasks-card-edit-1').click();
+    await page.getByTestId('tasks-card-1').click();
+    await page.getByTestId('tasks-read-edit').click();
 
     await expect(attachmentTiles(page)).toHaveCount(0);
     const chooserPromise = page.waitForEvent('filechooser');
@@ -318,22 +323,29 @@ test.describe('§tasks', () => {
 
     await openQuickDialog(page);
     await page.getByTestId('tasks-quick-title').fill('Alpha bug report');
-    await page.getByTestId('tasks-quick-bug').click();
-    await page.getByTestId('tasks-quick-priority-high').click();
     await page.getByTestId('tasks-quick-create').click();
     await expect(page.getByTestId('tasks-quick-dialog')).toHaveCount(0, { timeout: 5_000 });
 
     await openQuickDialog(page);
     await page.getByTestId('tasks-quick-title').fill('Beta enhancement idea');
-    await page.getByTestId('tasks-quick-priority-low').click();
     await page.getByTestId('tasks-quick-create').click();
     await expect(page.getByTestId('tasks-quick-dialog')).toHaveCount(0, { timeout: 5_000 });
 
     await openBoard(page);
+    for (const [number, priority] of [
+      [3, 'High'],
+      [4, 'Low'],
+    ] as const) {
+      await page.getByTestId(`tasks-card-${number}`).click();
+      await page.getByTestId('tasks-read-edit').click();
+      if (number === 3) await selectOption(page, 'tasks-edit-type', 'Bug');
+      await page.getByTestId(`tasks-edit-priority-${priority.toLowerCase()}`).click();
+      await page.getByTestId('tasks-edit-save').click();
+    }
     await page.getByTestId('tasks-sidebar-new').click();
     await page.getByTestId('tasks-edit-title').fill('Zulu security review');
     await selectOption(page, 'tasks-edit-type', 'Enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'Critical');
+    await page.getByTestId('tasks-edit-priority-critical').click();
     await page.getByTestId('tasks-edit-save').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
 
@@ -359,6 +371,7 @@ test.describe('§tasks', () => {
     // native DropdownMenu of checkbox items that `preventDefault()` on select (so
     // several filters can be ticked in one open); Escape is the deterministic close,
     // and the next click must not race the menu's exit.
+    await page.getByTestId('tasks-filter').click();
     await page.getByTestId('tasks-filter-priority').click();
     await page.getByTestId('tasks-filter-opt-critical').click();
     await page.keyboard.press('Escape');
@@ -366,13 +379,14 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-card-5')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-1')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-3')).toHaveCount(0);
-    await expect(page.getByTestId('tasks-filter-priority-count')).toHaveText('1');
+    await expect(page.getByTestId('tasks-filter-remove-priority')).toBeVisible();
 
-    await page.getByTestId('tasks-filter-clear').click();
+    await page.getByTestId('tasks-filter').click();
+    await page.getByTestId('tasks-filter-clear-all').click();
     await expect(page.getByTestId('tasks-card-1')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-3')).toBeVisible();
     await expect(page.getByTestId('tasks-card-5')).toBeVisible();
-    await expect(page.getByTestId('tasks-filter-clear')).toHaveCount(0);
+    await expect(page.getByTestId('tasks-filter-remove-priority')).toHaveCount(0);
 
     await closeBoard(page);
   });
@@ -392,30 +406,20 @@ test.describe('§tasks', () => {
     // TaskCard's own hover-action buttons (`tasks-card-start-<n>` etc.) share the
     // `tasks-card-` prefix with the card root (`tasks-card-<n>`) — exclude them.
     const cards = openColumn.locator(
-      '[data-testid^="tasks-card-"]:not([data-testid^="tasks-card-start-"]):not([data-testid^="tasks-card-edit-"]):not([data-testid^="tasks-card-delete-"])',
+      '[data-testid^="tasks-card-"]:not([data-testid^="tasks-card-start-"]):not([data-testid^="tasks-card-menu-"]):not([data-testid^="tasks-card-delete-"])',
     );
     await expect(cards).toHaveCount(3, { timeout: 10_000 });
 
     // Default sort = number descending (newest first): #5, #4, #3.
     await expect(cards).toHaveText([/#5/, /#4/, /#3/]);
 
-    // SortMenu is a native DropdownMenu whose radio items `preventDefault()` on
-    // select (SortMenu.tsx), so it stays open across picks — one trigger click,
-    // then both picks in place. Re-clicking the trigger would toggle the open
-    // menu SHUT, and the second option would never be there to click.
-    await page.getByTestId('tasks-sort-menu').click();
-    // Picking the already-active key flips its direction: #3, #4, #5.
-    await page.getByTestId('tasks-sort-option-number').click();
+    await page.getByTestId('tasks-sort').click();
+    await page.getByTestId('tasks-sort-number-asc').click();
     await expect(cards).toHaveText([/#3/, /#4/, /#5/]);
 
-    // First pick of Priority defaults to ascending (critical=0 first): #5, #3, #4.
-    await page.getByTestId('tasks-sort-option-priority').click();
+    await page.getByTestId('tasks-sort').click();
+    await page.getByTestId('tasks-sort-priority-asc').click();
     await expect(cards).toHaveText([/#5/, /#3/, /#4/]);
-
-    // Close deterministically — a modal DropdownMenu left open puts
-    // `pointer-events: none` on the document and breaks the next click.
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tasks-sort-option-priority')).toHaveCount(0, { timeout: 5_000 });
 
     await closeBoard(page);
   });
@@ -435,7 +439,6 @@ test.describe('§tasks', () => {
     for (const n of [1, 2, 3, 4, 5]) {
       await expect(page.getByTestId(`session-panel-task-row-${n}`)).toBeVisible({ timeout: 10_000 });
     }
-    await expect(page.getByTestId('session-panel-tasks-empty')).toHaveCount(0);
 
     // The first row IS the create input (Reminders-style) — there is no create
     // modal on this card any more. Escape abandons the draft title without
@@ -447,8 +450,8 @@ test.describe('§tasks', () => {
     await expect(quickAdd).toHaveValue('');
     await expect(page.getByTestId('session-panel-task-row-6')).toHaveCount(0);
 
-    // Clicking a row opens the edit modal for that task.
     await page.getByTestId('session-panel-task-row-3').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Alpha bug report', { timeout: 5_000 });
     await page.getByTestId('tasks-edit-cancel').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
@@ -488,6 +491,7 @@ test.describe('§tasks', () => {
     // Delete the fixture so the later delete tests keep their active counts.
     await openBoard(page);
     await page.getByTestId('tasks-card-6').hover();
+    await page.getByTestId('tasks-card-menu-6').click();
     await page.getByTestId('tasks-card-delete-6').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-6')).toHaveCount(0, { timeout: 5_000 });
@@ -504,6 +508,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-2').hover();
+    await page.getByTestId('tasks-card-menu-2').click();
     await page.getByTestId('tasks-card-delete-2').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-2')).toHaveCount(0, { timeout: 5_000 });
@@ -517,7 +522,8 @@ test.describe('§tasks', () => {
     await openBoard(page);
 
     await page.getByTestId('tasks-card-4').hover();
-    await page.getByTestId('tasks-card-edit-4').click();
+    await page.getByTestId('tasks-card-4').click();
+    await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
     await page.getByTestId('tasks-delete-confirm-confirm').click();

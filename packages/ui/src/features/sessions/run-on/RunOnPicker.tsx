@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useWorkspaces } from '../../project-workers/use-workspaces';
 import { isWorkspace } from '../../project-workers/workspace-access';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
@@ -30,9 +31,7 @@ function WorkerItem({
   return (
     <DropdownMenuRadioItem value={id} disabled={offline} data-testid={`composer-run-on-${id}`}>
       <DaemonGlyph kind={kind} />
-      <span className="min-w-0 flex-1 truncate" title={label}>
-        {label}
-      </span>
+      <FadeLabel className="flex-1">{label}</FadeLabel>
       {note && <span className="text-meta text-muted-foreground">{note}</span>}
     </DropdownMenuRadioItem>
   );
@@ -74,9 +73,7 @@ function RunOnMenu({ threadId, workspaces }: { threadId: string; workspaces: Ret
           className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-body hover:bg-sidebar-accent focus-visible:focus-line"
         >
           <DaemonGlyph kind={active.kind} className="size-3.5" />
-          <span className="truncate" title={active.label}>
-            {active.label}
-          </span>
+          <FadeLabel>{active.label}</FadeLabel>
           <ChevronDown size={12} className="shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>

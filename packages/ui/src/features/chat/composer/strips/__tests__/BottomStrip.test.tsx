@@ -9,26 +9,25 @@ const RECORDED = { ...WORKTREE, branchName: 'feat/quota', baseBranch: 'release/s
 const CHANGED = { files: [{ path: 'a.ts' }], totalAdditions: 1, totalDeletions: 0, pending: false, error: false };
 
 const DOT = ['·', 'aria-hidden'];
-const LOCAL = ['Local', 'Runs in the local checkout, repo. Move to a worktree', '/Users/me/repo'];
-const MOVABLE = ['Worktree', 'Runs in a worktree, q. Worktree options', '/repo/.worktrees/q'];
-const FIXED = ['Worktree', 'Runs in a worktree, q', '/repo/.worktrees/q'];
+const LOCAL = ['Your folder', 'Runs in your folder, repo. Move to a worktree'];
+const MOVABLE = ['Worktree', 'Runs in a worktree, q. Worktree options'];
+const FIXED = ['Worktree', 'Runs in a worktree, q'];
 const TEMPORARY = [
   'Temporary · deleted when closed',
   'Temporary, deleted when closed. Fixed when the session was created',
   'aria-disabled',
 ];
-const branch = (label: string) => [label, `Branch ${label}. Manage branches`, label];
+const branch = (label: string) => [label, `Branch ${label}. Manage branches`];
 const QUOTA = branch('feat/quota');
-const CHANGES = ['+1−0', 'Changes: 1 changed file'];
+const CHANGES = ['Review 1 file+1−0', 'Review 1 file'];
 const INPUTS = ['+2', 'Also uses: /w/briefs, /w/art (missing on this worker)'];
 
-/** Each part of the strip, left to right: what it shows, its accessible name, its tooltip, what it is marked as. */
+/** Each part of the strip, left to right: what it shows, its accessible name, what it is marked as. */
 const parts = () =>
   [...(screen.queryByTestId('composer-bottom-strip')?.children ?? [])].map((part) =>
     [
       part.textContent,
       part.getAttribute('aria-label'),
-      (part.matches('[title]') ? part : part.querySelector('[title]'))?.getAttribute('title'),
       ...['aria-hidden', 'aria-disabled'].filter((mark) => part.getAttribute(mark) === 'true'),
     ].filter((text) => text != null),
   );
@@ -109,8 +108,8 @@ const bot = { id: 'b', chatId: 'chat-1', name: 'Atlas' } as ProjectBot;
 it.each<[string, Partial<ProjectBot>, Partial<typeof state>, string]>([
   ['Home’s assistant', { coordinator: true }, chat({ noProject: true }), 'Private to you · This Mac'],
   ['a project’s coordinator', { coordinator: true }, chat(), 'Private to you · This Mac'],
-  ['a private specialist', {}, chat(), 'Private to youLocal·feat/quota'],
-  ['a shared bot', { shared: true }, chat(), 'Shared with the projectLocal·feat/quota'],
+  ['a private specialist', {}, chat(), 'Private to youYour folder·feat/quota'],
+  ['a shared bot', { shared: true }, chat(), 'Shared with the projectYour folder·feat/quota'],
 ])('says who reads the conversation of %s', (_, over, session, expected) => {
   const bots = [{ ...bot, ...over }];
   act(() => useDirectory.setState({ entries: new Map([['p1', { data: { bots } as BotDirectory, loading: false }]]) }));

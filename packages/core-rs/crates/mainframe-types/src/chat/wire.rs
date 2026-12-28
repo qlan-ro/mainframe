@@ -78,6 +78,21 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_status: Option<DisplayStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_reason: Option<String>,
+    /// What the open request asks, as written and up to 4,000 characters. Derived on every
+    /// read, never a stored column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_full_review: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<String>,
+    /// Why the last run failed: the headline of the chat's error row, without raw output or secrets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_answer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_running: Option<bool>,
     /// Live background work (agents/bash/workflows) — derived per response, never
     /// persisted.
@@ -152,6 +167,12 @@ pub struct Chat {
         skip_serializing_if = "Option::is_none"
     )]
     pub parent_chat_id: Option<Option<String>>,
+    /// The task it was started for (`task_key`). Several chats may share one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_key: Option<String>,
+    /// When a message of this chat first started that task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_started_at: Option<String>,
     /// Id of this chat's side chat, derived on every read by a
     /// correlated subquery — never a stored column. `None` when this chat has
     /// no side chat, or when this chat is itself a side chat (side chats never
@@ -168,6 +189,13 @@ pub struct Chat {
     /// `Some`. Never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_waiting: Option<bool>,
+    /// Whether this chat's side chat works, a background task or delegated work included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_running: Option<bool>,
+    /// The side chat's own `updated_at`, for `IdleArchiveRequest::side_chat`.
+    /// Set only when `side_chat_id` is `Some`. Never a stored column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_updated_at: Option<String>,
     /// The chat carries on elsewhere and this original takes no more input.
     /// Derived on every read from the committed move, never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,20 +1,16 @@
 /**
  * TasksFilterBar — search + project/type/priority/label filters + sort for Tasks.
  *
- * Composed from: search Input, FilterMenu (type/priority/labels), a Clear button,
+ * Composed from: search Input, FilterMenu (type/priority/labels) with its chips,
  * and SortMenu. Props-driven; the store owns state via useTodosStore.
- *
- * Port of packages/app-electron/src/renderer/components/todos/TodoFilterBar.tsx,
- * rebuilt on app-tauri shadcn/ui + warm-chrome theme tokens.
  */
 import React from 'react';
 import { Search, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SortMenu } from '@/components/ui/sort-menu';
 import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
 import { hasActiveFilters, NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 import { FilterMenu, type FilterOption } from './FilterMenu';
-import { SortMenu } from './SortMenu';
 import { PRIORITIES, PRIORITY_NAMES, TYPES, TYPE_NAMES } from './task-names';
 
 interface Props {
@@ -31,6 +27,14 @@ interface Props {
 }
 
 const URGENT_FIRST = [...PRIORITIES].reverse();
+
+const ORDERS: (TodoSort & { label: string })[] = [
+  { key: 'number', dir: 'desc', label: 'Newest first' },
+  { key: 'number', dir: 'asc', label: 'Oldest first' },
+  { key: 'updated', dir: 'desc', label: 'Recently updated' },
+  { key: 'priority', dir: 'asc', label: 'Most urgent first' },
+  { key: 'type', dir: 'asc', label: 'By type' },
+];
 
 function countBy<T extends string>(todos: Todo[], key: keyof Pick<Todo, 'type' | 'priority'>): Map<T, number> {
   const map = new Map<T, number>();
@@ -103,6 +107,7 @@ export function TasksFilterBar(props: Props): React.ReactElement {
             <button
               onClick={() => onChange({ ...filters, search: '' })}
               className="absolute right-1.5 text-muted-foreground hover:text-foreground"
+              data-testid="tasks-filter-clear-search"
               aria-label="Clear search"
             >
               <X size={12} />
@@ -110,48 +115,29 @@ export function TasksFilterBar(props: Props): React.ReactElement {
           )}
         </div>
 
-        {projects.length > 1 && (
-          <FilterMenu
-            label="Project"
-            options={projects}
-            selected={filters.projects}
-            onChange={(chosen) => onChange({ ...filters, projects: chosen })}
-          />
-        )}
-
-        {/* Type filter */}
-        <FilterMenu label="Type" options={typeOptions} selected={filters.types} onChange={handleTypeChange} />
-
-        {/* Priority filter */}
         <FilterMenu
-          label="Priority"
-          options={priorityOptions}
-          selected={filters.priorities}
-          onChange={handlePriorityChange}
+          clear={active ? clearAll : undefined}
+          groups={[
+            {
+              label: 'Project',
+              options: projects.length > 1 ? projects : [],
+              selected: filters.projects,
+              onChange: (chosen) => onChange({ ...filters, projects: chosen }),
+            },
+            { label: 'Type', options: typeOptions, selected: filters.types, onChange: handleTypeChange },
+            {
+              label: 'Priority',
+              options: priorityOptions,
+              selected: filters.priorities,
+              onChange: handlePriorityChange,
+            },
+            { label: 'Label', options: labelOptions, selected: filters.labels, onChange: handleLabelChange },
+          ]}
         />
-
-        {/* Labels filter (only when labels exist) */}
-        {labelOptions.length > 0 && (
-          <FilterMenu label="Label" options={labelOptions} selected={filters.labels} onChange={handleLabelChange} />
-        )}
-
-        {/* Clear button */}
-        {active && (
-          <Button
-            variant="ghost"
-            size="sm"
-            data-testid="tasks-filter-clear"
-            className="text-accent-ink"
-            onClick={clearAll}
-          >
-            <X />
-            Clear
-          </Button>
-        )}
 
         <div className="ml-auto flex shrink-0 items-center gap-3">
           {children}
-          <SortMenu sort={sort} onChange={onSortChange} />
+          <SortMenu sort={sort} options={ORDERS} onChange={onSortChange} testId="tasks-sort" />
         </div>
       </div>
     </div>

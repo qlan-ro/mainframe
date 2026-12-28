@@ -59,11 +59,15 @@ async function seed({ page, vars }: CaptureContext) {
   await openSession(page, chats.at(-1)!);
 }
 
-function branch(action: string) {
+function branch(action: 'delete' | 'rename') {
   return async (p: Page) => {
+    if (action === 'rename') {
+      await p.keyboard.press('Escape');
+      await p.getByTestId('git-confirm-dialog').waitFor({ state: 'detached' });
+    }
     await escape(p);
     await click(p, 'composer-branch');
-    await click(p, 'git-branch-row-release');
+    await click(p, 'git-branch-actions-release');
     await click(p, 'git-submenu-' + action);
   };
 }
@@ -85,7 +89,7 @@ const dialogs: CaptureState[] = [
     await p.getByTestId('sessions-row').filter({ hasText: 'Trim the bundle' }).click({ button: 'right' });
     await click(p, 'sessions-ctx-archive');
   }),
-  dialog('dlg-archived', 'Archived sessions', 'sessions-archived-dialog', async (p) => {
+  dialog('dlg-archived', 'Archived sessions', 'search-palette', async (p) => {
     await escape(p);
     await sessionMenu(p, 'archived');
   }),
@@ -96,6 +100,7 @@ const dialogs: CaptureState[] = [
   dialog('dlg-directory-picker', 'Pick a directory', 'directory-picker', async (p) => {
     await escape(p);
     await stub(p, /\/api\/filesystem\/browse\?/, {
+      path: '/studio',
       entries: [{ name: 'Code', path: '/studio/Code', type: 'directory' }],
     });
     await pickFolder(p);
@@ -113,6 +118,7 @@ const more: CaptureState[] = [
   dialog('dlg-daemon-switcher', 'Account and workers', 'settings-pane-account', async (p) => {
     await escape(p);
     await click(p, 'sidebar-account');
+    await click(p, 'account-settings');
   }),
   dialog('dlg-add-remote', 'Add a remote worker', 'daemon-add-url', (p) => click(p, 'worker-add')),
   dialog('dlg-import-empty', 'No sessions to import', 'sessions-import-back', async (p, { vars }) => {
@@ -125,17 +131,19 @@ const more: CaptureState[] = [
     dialog('dlg-directory-' + state, 'Directory picker · ' + state, 'directory-picker-' + state, async (p) => {
       if (state !== 'empty') await closePicker(p);
       else await escape(p);
-      await p.route(
-        /\/api\/filesystem\/browse\?/,
-        async (route) => {
-          if (state === 'loading') return;
-          if (state === 'error')
-            return route.fulfill({ status: 500, json: { success: false, error: 'Directory unavailable' } });
-          await route.fulfill({ json: { success: true, data: { entries: [] } } });
-        },
-        { times: 1 },
-      );
+      await p.route(/\/api\/filesystem\/browse\?/, async (route) => {
+        if (state === 'loading') return;
+        if (state === 'error')
+          return route.fulfill({ status: 500, json: { success: false, error: 'Directory unavailable' } });
+        await route.fulfill({ json: { success: true, data: { path: '/studio', entries: [] } } });
+      });
       await pickFolder(p);
+      const browse = p.getByTestId('directory-picker-browse');
+      await browse
+        .or(p.getByTestId('directory-picker-' + state))
+        .first()
+        .waitFor();
+      if (await browse.isVisible()) await browse.click();
     }),
   ),
   dialog('dlg-find-idle', 'Find in a file', 'find-in-path', async (p) => {

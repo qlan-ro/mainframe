@@ -11,7 +11,7 @@ use crate::storage::{self, StorageLimits};
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 27] = [
+const STEPS: [&str; 28] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -50,6 +50,16 @@ const STEPS: [&str; 27] = [
     "ALTER TABLE shared_bots DROP COLUMN template_id;
      ALTER TABLE shared_bots DROP COLUMN template_revision;",
     include_str!("handoffs/outcomes.sql"),
+    "ALTER TABLE shared_bots ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+     CREATE TRIGGER purpose_recorded AFTER INSERT ON shared_bots BEGIN
+       UPDATE projects SET record_bytes=record_bytes+octet_length(NEW.purpose) WHERE id=NEW.project_id;
+     END;
+     CREATE TRIGGER purpose_updated AFTER UPDATE OF purpose ON shared_bots BEGIN
+       UPDATE projects SET record_bytes=record_bytes+octet_length(NEW.purpose)-octet_length(OLD.purpose) WHERE id=NEW.project_id;
+     END;
+     CREATE TRIGGER note_updated AFTER UPDATE OF text ON knowledge_entries WHEN NEW.deleted_at IS NULL BEGIN
+       UPDATE projects SET record_bytes=record_bytes+octet_length(NEW.text)-octet_length(OLD.text) WHERE id=NEW.project_id;
+     END;",
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 

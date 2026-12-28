@@ -17,11 +17,8 @@ interface UrlTabToolbarProps {
   device: 'desktop' | 'mobile';
   onDeviceChange: (d: 'desktop' | 'mobile') => void;
   onCommitUrl: (url: string) => void;
-  onCaptureClick: () => void;
-  onRegionClick: () => void;
   onInspectClick: () => void;
   inspectActive: boolean;
-  regionActive?: boolean;
 }
 
 export function UrlTabToolbar({
@@ -31,11 +28,8 @@ export function UrlTabToolbar({
   device,
   onDeviceChange,
   onCommitUrl,
-  onCaptureClick,
-  onRegionClick,
   onInspectClick,
   inspectActive,
-  regionActive = false,
 }: UrlTabToolbarProps) {
   return (
     <div
@@ -49,9 +43,6 @@ export function UrlTabToolbar({
       <PreviewCaptureCluster
         isRunning={handle !== null}
         inspectActive={inspectActive}
-        regionActive={regionActive}
-        onCaptureClick={onCaptureClick}
-        onRegionClick={onRegionClick}
         onInspectClick={onInspectClick}
       />
     </div>

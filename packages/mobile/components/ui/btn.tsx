@@ -11,6 +11,7 @@ interface BtnProps {
   flex?: boolean;
   small?: boolean;
   disabled?: boolean;
+  busy?: boolean;
   onPress?: () => void;
   /** Names what a repeated button acts on, such as the row it sits in. */
   accessibilityLabel?: string;
@@ -37,6 +38,7 @@ export function Btn({
   flex,
   small,
   disabled,
+  busy,
   onPress,
   accessibilityLabel,
   children,
@@ -58,7 +60,8 @@ export function Btn({
       accessibilityLabel={accessibilityLabel}
       hitSlop={small ? 5 : undefined}
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || busy}
+      accessibilityState={{ busy, disabled: disabled || busy }}
       className={[
         'items-center justify-center',
         small ? 'rounded-lg px-3.5 py-2' : 'rounded-r11 px-4 py-3',

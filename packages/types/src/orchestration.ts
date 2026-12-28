@@ -40,6 +40,8 @@ export interface ChatDelegation {
   taskId: string;
   role: TaskRole;
   status: TaskStatus;
+  /** When it ended. */
+  completedAt?: string;
 }
 
 /**

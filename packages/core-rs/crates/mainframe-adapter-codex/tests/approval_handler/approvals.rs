@@ -32,6 +32,35 @@ fn accept_for_session_reaches_codex() {
     );
 }
 
+/// The protocol takes one decision for the edit and the folder together.
+#[test]
+fn an_edit_that_asks_for_a_whole_folder_says_so_and_is_answered_as_chosen() {
+    for (answer, decision) in [
+        (json!({ "behavior": "allow" }), "accept"),
+        (
+            json!({ "behavior": "allow", "scope": "session" }),
+            "acceptForSession",
+        ),
+        (json!({ "behavior": "deny" }), "decline"),
+    ] {
+        let rec = Recorder::new();
+        let handler = ApprovalHandler::new(rec.sink());
+        let (respond, calls) = recording_respond();
+        handler.handle_request(
+            "item/fileChange/requestApproval",
+            &json!({ "itemId": "edit", "grantRoot": "/work/shared" }),
+            RequestId::Number(22),
+            respond,
+        );
+        let request = rec.permissions()[0].clone();
+        assert_eq!(request.input["grantRoot"], "/work/shared");
+
+        resolve(&handler, decision_for(&request, answer));
+
+        assert_eq!(calls.lock().unwrap()[0].1, json!({ "decision": decision }));
+    }
+}
+
 /// A reply the app-server's stdin cannot take (its queue is full).
 fn failing_respond() -> RespondFn {
     Box::new(|_, _| {

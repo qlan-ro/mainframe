@@ -25,7 +25,7 @@ export default function SharedBotScreen() {
   const { projectId, membershipId, botId, sessionId } = useLocalSearchParams<Params>();
   const account = useCloudAccount((s) => s.account);
   const projects = useSharedDirectory((s) => (s.account === account ? s.projects : undefined));
-  if (!account) return <Notice message="Sign in to Mainframe Cloud from Projects to open shared bots." />;
+  if (!account) return <Notice message="Sign in to Mainframe Cloud from Settings to open shared bots." />;
   const found = projects && findSharedBot(projects, projectId, membershipId, botId);
   if (!found) return <Notice message="You no longer have access to this shared bot. Go back to Projects." />;
   return (

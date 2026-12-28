@@ -6,10 +6,14 @@ import { useTokenRevisions } from '../../../lib/token-store';
 const route = vi.hoisted(() => ({ params: {} }));
 vi.mock('expo-router', async () => ({
   router: {
+    back: () => {
+      route.params = {};
+    },
     push: ({ params }: typeof route) => {
       route.params = params;
     },
   },
+  usePathname: () => '/conversation',
   useIsFocused: () => true,
   useFocusEffect: (await import('react')).useEffect,
   useLocalSearchParams: () => route.params,
@@ -34,11 +38,16 @@ vi.mock('../../../lib/daemon-client', () => ({
 }));
 vi.mock('../../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProviderInfo() {} }));
 vi.mock('../../chat/embed/EmbeddedChat', async () => {
+  const { useChatsStore } = await import('../../../store/chats');
   const { ChatHeader } = await import('../../chat/ChatHeader');
   return {
     EmbeddedChat: ({ chatId }: { chatId: string }) => (
       <>
-        <ChatHeader chat={undefined} isWorking={false} />
+        <ChatHeader
+          chat={useChatsStore((s) => s.chats.find((c) => c.id === chatId))}
+          isWorking={false}
+          onSearch={() => {}}
+        />
         <p>Transcript {chatId}</p>
       </>
     ),
@@ -113,7 +122,13 @@ export const fetchWorker = vi.fn(async (url: string, _init: RequestInit) => {
     });
   if (pathname === `/api/projects/p-${worker}/bots/handoffs`) return ok(world.proposals);
   if (pathname.startsWith('/api/chats/'))
-    return ok({ id: pathname.split('/').pop(), projectId: `p-${worker}`, status: 'active' });
+    return ok({
+      id: pathname.split('/').pop(),
+      projectId: `p-${worker}`,
+      status: 'active',
+      updatedAt: '2026-12-20T11:00:00Z',
+      branchName: `fix-${worker}`,
+    });
   return ok([]);
 });
 

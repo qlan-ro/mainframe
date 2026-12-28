@@ -11,10 +11,13 @@ export const IDLE = 'border-input text-faint';
 
 export function SendButton({
   ready,
+  reason,
   label = 'Send',
   testId = 'chat-composer-send',
 }: {
   ready: boolean;
+  /** Why it is off. */
+  reason?: string;
   label?: string;
   testId?: string;
 }) {
@@ -26,6 +29,7 @@ export function SendButton({
         data-testid={testId}
         aria-label={label}
         disabled={!ready}
+        disabledReason={ready ? undefined : reason}
         className={cn(ROUND, ready ? FILLED : IDLE)}
       >
         <ArrowUpIcon className="size-4" />

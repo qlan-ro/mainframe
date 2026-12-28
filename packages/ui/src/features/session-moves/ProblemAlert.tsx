@@ -8,7 +8,7 @@ export function ProblemAlert({ problem }: { problem: Problem | undefined }) {
   return (
     <Alert variant="fail" data-testid="hand-off-problem">
       <TriangleAlert />
-      <AlertTitle className="line-clamp-none">{problem.title}</AlertTitle>
+      <AlertTitle>{problem.title}</AlertTitle>
       {problem.detail && <AlertDescription>{problem.detail}</AlertDescription>}
     </Alert>
   );

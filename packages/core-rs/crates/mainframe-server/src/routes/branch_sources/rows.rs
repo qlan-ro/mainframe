@@ -21,6 +21,9 @@ pub(crate) struct Row {
     pub(crate) role: ForkRole,
     pub(crate) text: String,
     pub(crate) complete: bool,
+    /// On a tool row: its result was an error, unless a stop cut the call off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failed: Option<bool>,
     /// The message it came from, by position. Viewers don't get it.
     #[serde(skip)]
     pub(crate) message: usize,
@@ -80,7 +83,7 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
         if !visible(m) {
             continue;
         }
-        for (role, text) in parts(m, &results) {
+        for (role, text, step_failed) in parts(m, &results) {
             if text.trim().is_empty() {
                 continue;
             }
@@ -93,6 +96,7 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
                 role,
                 text,
                 complete: true,
+                failed: step_failed,
                 message,
                 settled: turn_state(m).is_none_or(|state| state == "completed"),
             });
@@ -117,7 +121,13 @@ fn settle(turn: &mut [Row], failed: bool) {
     }
 }
 
-fn outputs(messages: &[ChatMessage]) -> HashMap<&str, &str> {
+struct Output<'a> {
+    text: &'a str,
+    is_error: bool,
+    interrupted: bool,
+}
+
+fn outputs(messages: &[ChatMessage]) -> HashMap<&str, Output<'_>> {
     messages
         .iter()
         .filter(|m| visible(m))
@@ -127,27 +137,39 @@ fn outputs(messages: &[ChatMessage]) -> HashMap<&str, &str> {
                 parent_tool_use_id: None,
                 tool_use_id,
                 content,
+                is_error,
+                interrupted,
                 ..
-            }) => Some((tool_use_id.as_str(), content.as_str())),
+            }) => Some((
+                tool_use_id.as_str(),
+                Output {
+                    text: content,
+                    is_error: *is_error,
+                    interrupted: *interrupted,
+                },
+            )),
             _ => None,
         })
         .collect()
 }
 
+/// A row's role and text, and for a tool whether it failed.
+type Part = (ForkRole, String, Option<bool>);
+
 /// What `message` shows. A prompt is one row, in the words the transcript shows.
-fn parts(message: &ChatMessage, results: &HashMap<&str, &str>) -> Vec<(ForkRole, String)> {
+fn parts(message: &ChatMessage, results: &HashMap<&str, Output<'_>>) -> Vec<Part> {
     if message.r#type == ChatMessageType::User {
         let typed: Vec<LeafContent> = message.content.iter().filter_map(typed).collect();
         let text = prompt_text(&typed);
         return shown_prompt(&text)
             .or_else(|| attached(message, &text).then(|| LOST_ATTACHMENT.to_owned()))
-            .map(|text| (ForkRole::User, text))
+            .map(|text| (ForkRole::User, text, None))
             .into_iter()
             .collect();
     }
     let replies = message.content.iter();
     replies
-        .filter_map(|item| part(message.r#type, item, results))
+        .filter_map(|item| part(message, item, results))
         .collect()
 }
 
@@ -182,18 +204,18 @@ fn typed(item: &MessageContent) -> Option<LeafContent> {
 }
 
 fn part(
-    kind: ChatMessageType,
+    message: &ChatMessage,
     item: &MessageContent,
-    results: &HashMap<&str, &str>,
-) -> Option<(ForkRole, String)> {
-    match (kind, item) {
+    results: &HashMap<&str, Output<'_>>,
+) -> Option<Part> {
+    match (message.r#type, item) {
         (
             ChatMessageType::Assistant,
             MessageContent::Leaf(LeafContent::Text {
                 text,
                 parent_tool_use_id: None,
             }),
-        ) => Some((ForkRole::Assistant, text.clone())),
+        ) => Some((ForkRole::Assistant, text.clone(), None)),
         (
             ChatMessageType::Assistant | ChatMessageType::ToolUse,
             MessageContent::Node(MessageContentNode::ToolUse {
@@ -206,11 +228,16 @@ fn part(
         ) => {
             let copied = (name == IMPORTED_STEP_TOOL).then(|| input.get("tool")?.as_str());
             let name = copied.flatten().unwrap_or(name);
-            let text = match results.get(id.as_str()) {
-                Some(out) if !out.is_empty() => format!("{name}\n{out}"),
+            let result = results.get(id.as_str());
+            let text = match result {
+                Some(out) if !out.text.is_empty() => format!("{name}\n{}", out.text),
                 _ => name.to_owned(),
             };
-            Some((ForkRole::Tool, text))
+            let failed = result.is_some_and(|out| {
+                let stopped = out.interrupted && turn_state(message) == Some("cancelled");
+                out.is_error && !stopped
+            });
+            Some((ForkRole::Tool, text, Some(failed)))
         }
         _ => None,
     }

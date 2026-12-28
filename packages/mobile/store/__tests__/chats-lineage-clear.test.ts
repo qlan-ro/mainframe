@@ -33,6 +33,15 @@ describe('chat.updated and optional lineage fields', () => {
     expect(chatInStore('parent').missingDirectoryPath).toBeUndefined();
   });
 
+  it('forgets why a turn failed once the next one starts', () => {
+    const failed = { failedAt: '2026-12-26T10:00:00Z', failureReason: 'Usage limit reached' };
+    chatUpdated({ id: 'parent', ...failed });
+    expect(chatInStore('parent')).toMatchObject(failed);
+    chatUpdated({ id: 'parent', isRunning: true });
+    expect(chatInStore('parent').failedAt).toBeUndefined();
+    expect(chatInStore('parent').failureReason).toBeUndefined();
+  });
+
   it('clears the agent outbox when the daemon omits it once the outbox is empty', () => {
     // The daemon skips `agentOutbox` when nothing is held, so an emptied outbox arrives as an absent key.
     chatUpdated({ id: 'parent', title: 'Parent', isRunning: false });

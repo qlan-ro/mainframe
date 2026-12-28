@@ -5,20 +5,22 @@
  */
 import { QUOTA_PROVIDERS, windowLabel } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import type { ProviderQuota, QuotaWindow } from '@qlan-ro/mainframe-types';
-import { collectQuotaWindows, deriveProviderStatus, isProviderStale, isWindowTrusted } from './quota-lifecycle';
+import {
+  SESSION_WINDOW_DURATION_MS,
+  WEEKLY_WINDOW_DURATION_MS,
+  collectQuotaWindows,
+  deriveProviderStatus,
+  isProviderStale,
+  isWindowTrusted,
+} from './quota-lifecycle';
 
 /** Display rounding for a used-percent value — providers disagree on precision. */
 export function formatUsedPercent(usedPercent: number): number {
   return Math.round(usedPercent);
 }
 
-/** Used-percent thresholds for warning (amber / close to exhausted) and critical (red). */
 export const USAGE_WARNING_PERCENT = 75;
-export const USAGE_CRITICAL_PERCENT = 90;
 
-/**
- * One trusted quota window for a provider.
- */
 export interface UsageWindow {
   /** Stable across re-derivations, for rendering the same window across quota updates. */
   key: string;
@@ -26,8 +28,9 @@ export interface UsageWindow {
   providerLabel: string;
   kind: QuotaWindow['kind'];
   label: string;
-  compactLabel: string;
+  /** The models a provider counts apart, each with its own 5-hour and weekly limit. */
   pool?: string;
+
   usedPercent: number;
   resetsAt: number | null;
   stale: boolean;
@@ -38,21 +41,19 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
     const quota = byId[provider.id];
     if (!quota || deriveProviderStatus(quota, now) === 'unknown') return [];
     const stale = isProviderStale(quota, now);
-    return collectQuotaWindows(quota)
+    const all = collectQuotaWindows(quota);
+    const pools = new Set(all.flatMap((window) => (window.kind === 'session' && window.label) || []));
+    return all
       .filter((window) => isWindowTrusted(window, quota.observedAt, now))
       .map((window) => {
         const label = windowLabel(window);
-        const pool = provider.id === 'agy' ? (window.label ?? undefined) : undefined;
         return {
           key: `${provider.id}:${label}`,
           providerId: provider.id,
           providerLabel: provider.label,
           kind: window.kind,
           label,
-          pool,
-          compactLabel: pool
-            ? `${window.kind === 'session' ? '5h' : 'wk'} ${pool.replace(' & ', '/')}`
-            : compactWindowLabel(window),
+          pool: window.label && pools.has(window.label) ? window.label : undefined,
           usedPercent: window.usedPercent,
           resetsAt: window.resetsAt,
           stale,
@@ -61,35 +62,31 @@ export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefine
   });
 }
 
-function compactWindowLabel(window: QuotaWindow) {
-  if (window.kind === 'weekly-model') return window.label || 'Model';
-  return window.kind === 'session' ? '5h' : 'Week';
+/** The limit that runs out first at its average pace, when any will before it resets. */
+export function soonestForecast(items: readonly UsageWindow[], now: number) {
+  let soonest: { item: UsageWindow; untilFull: number; forecast: string } | undefined;
+  for (const item of items) {
+    const { untilFull, forecast } = usagePace(item, now);
+    if (forecast && untilFull < (soonest?.untilFull ?? Infinity)) soonest = { item, untilFull, forecast };
+  }
+  return soonest;
 }
 
-export function selectUsageWindow(items: readonly UsageWindow[]) {
+function selectUsageWindow(items: readonly UsageWindow[], now: number) {
+  const pressing = items.find((item) => item.usedPercent >= 100) ?? soonestForecast(items, now)?.item;
+  if (pressing) return pressing;
   const highest = (a: UsageWindow, b: UsageWindow) => (b.usedPercent > a.usedPercent ? b : a);
 
   const sessions = items.filter((item) => item.kind === 'session');
   const short = sessions.length ? sessions.reduce(highest) : undefined;
   const weekly = items.filter((item) => item.kind !== 'session');
   const week = weekly.length ? weekly.reduce(highest) : undefined;
-  if (!short || (week && week.usedPercent >= USAGE_WARNING_PERCENT && week.usedPercent >= short.usedPercent))
+  if (!short || (week && week.usedPercent >= USAGE_WARNING_PERCENT && week.usedPercent > short.usedPercent))
     return week;
   return short;
 }
 
-/**
- * Picks the windows to roll through in the collapsed Usage footer:
- * - When any limit is close to exhaustion (>= 75%), show only those limits,
- *   tightest first (ties keep provider and shortest-window order).
- * - Otherwise, roll through each provider's main limit (fullest 5-hour session, falling
- *   back to its fullest weekly window when 5-hour is absent).
- */
-export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): UsageWindow[] {
-  const exhausting = items.filter((item) => item.usedPercent >= USAGE_WARNING_PERCENT);
-  if (exhausting.length > 0) {
-    return [...exhausting].sort((a, b) => b.usedPercent - a.usedPercent);
-  }
+export function selectCollapsedUsageWindows(items: readonly UsageWindow[], now: number): UsageWindow[] {
   const byProvider = new Map<string, UsageWindow[]>();
   for (const item of items) {
     const group = byProvider.get(item.providerId);
@@ -97,7 +94,7 @@ export function selectCollapsedUsageWindows(items: readonly UsageWindow[]): Usag
     else byProvider.set(item.providerId, [item]);
   }
   return [...byProvider.values()].flatMap((group) => {
-    const main = selectUsageWindow(group);
+    const main = selectUsageWindow(group, now);
     return main ? [main] : [];
   });
 }
@@ -119,9 +116,39 @@ export function formatRelativeReset(resetsAt: number | null, now: number): strin
   return `${mins}m`;
 }
 
-/** Reset phrase for expanded usage rows ("Resets in 2d 8h"); null when unknown. */
+/** Reset phrase for the footer's name ("Resets in 2d 8h"); null when unknown. */
 export function formatResetPhrase(resetsAt: number | null, now: number): string | null {
   const rel = formatRelativeReset(resetsAt, now);
   if (!rel) return null;
   return rel === 'now' ? 'Resets now' : `Resets in ${rel}`;
+}
+
+type Pace = { mark?: number } & ({ forecast: string; untilFull: number } | { forecast?: undefined; untilFull?: never });
+
+export function usagePace(item: UsageWindow, now: number): Pace {
+  if (!item.resetsAt) return {};
+  const short = item.kind === 'session';
+  const duration = short ? SESSION_WINDOW_DURATION_MS : WEEKLY_WINDOW_DURATION_MS;
+  const remaining = item.resetsAt - now;
+  const elapsed = duration - remaining;
+  if (elapsed <= 0 || remaining <= 0) return {};
+  const mark = (elapsed / duration) * 100;
+  const used = item.usedPercent;
+  if (item.stale || used <= mark || used >= 100) return { mark };
+  const untilFull = (elapsed * (100 - used)) / used;
+  if (untilFull > (short ? HOUR_MS : DAY_MS)) return { mark };
+  const forecast = 'Full in ' + formatRelativeReset(now + Math.ceil(untilFull / MIN_MS) * MIN_MS, now);
+  return { mark, forecast, untilFull };
+}
+
+/** The one time the footer shows, beside its limit: the first to run out, or the reset of the fullest one. */
+export function usageNote(items: readonly UsageWindow[], now: number) {
+  const soonest = soonestForecast(items, now);
+  if (soonest) return { key: soonest.item.key, text: soonest.forecast, warning: true };
+  const fullest = items.reduce<UsageWindow | undefined>(
+    (a, b) => (a && a.usedPercent >= b.usedPercent ? a : b),
+    undefined,
+  );
+  const text = formatRelativeReset(fullest?.resetsAt ?? null, now);
+  return fullest && text ? { key: fullest.key, text, warning: false } : undefined;
 }

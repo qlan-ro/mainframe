@@ -1,11 +1,15 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use mainframe_adapter_api::HistoryDependency;
+use mainframe_adapter_api::transcript_lookup::{FolderSessions, folder};
 use mainframe_runtime::sync::KeyedMutex;
+use mainframe_types::sync::LockExt as _;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufReadExt, BufReader};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Header {
@@ -18,12 +22,98 @@ struct Index {
     version: u32,
     directory: PathBuf,
     files: BTreeMap<String, Header>,
-    order: Vec<String>,
+}
+
+/// One pass over a folder. A file seen before keeps its session unless its stamp moved.
+struct Scan {
+    index: Index,
+    complete: bool,
+    headers_read: usize,
+}
+
+impl Scan {
+    fn of(directory: &Path, previous: &Index) -> Option<Self> {
+        let before = HistoryDependency::capture_blocking(directory.into())?;
+        let mut scan = Self {
+            index: Index {
+                version: 1,
+                directory: directory.into(),
+                ..Index::default()
+            },
+            complete: true,
+            headers_read: 0,
+        };
+        for entry in std::fs::read_dir(directory).ok()? {
+            let path = entry.ok()?.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "jsonl")
+            {
+                scan.complete &= scan.add(path, previous).is_some();
+            }
+        }
+        scan.complete &= HistoryDependency::capture_blocking(directory.into()) == Some(before);
+        Some(scan)
+    }
+
+    fn add(&mut self, path: PathBuf, previous: &Index) -> Option<()> {
+        let name = path.file_name()?.to_str()?.to_owned();
+        let source = HistoryDependency::capture_blocking(path)?;
+        let header = match previous.files.get(&name) {
+            Some(header) if header.source == source => header.clone(),
+            _ => {
+                self.headers_read += 1;
+                let session_id = read_header(&source.path)?;
+                if HistoryDependency::capture_blocking(source.path.clone()).as_ref()
+                    != Some(&source)
+                {
+                    self.complete = false;
+                }
+                Header { source, session_id }
+            }
+        };
+        self.index.files.insert(name, header);
+        Some(())
+    }
+
+    fn sessions(&self) -> FolderSessions {
+        let mut files: HashMap<String, Vec<String>> = HashMap::new();
+        for header in self.index.files.values() {
+            if let Some(session) = &header.session_id {
+                let path = header.source.path.to_string_lossy().into_owned();
+                files.entry(session.clone()).or_default().push(path);
+            }
+        }
+        FolderSessions {
+            files,
+            complete: self.complete,
+        }
+    }
+}
+
+/// `None` when the file can't be read up to its first entry.
+fn read_header(path: &Path) -> Option<Option<String>> {
+    #[derive(Deserialize)]
+    struct SessionHeader {
+        #[serde(rename = "sessionId")]
+        session_id: Option<String>,
+    }
+    for line in BufReader::new(std::fs::File::open(path).ok()?).lines() {
+        let line = line.ok()?;
+        if !line.trim().is_empty() {
+            let header = serde_json::from_str::<SessionHeader>(&line);
+            return Some(header.ok().and_then(|header| header.session_id));
+        }
+    }
+    Some(None)
 }
 
 pub(crate) struct HistorySourceIndex {
     directory: PathBuf,
-    locks: KeyedMutex,
+    locks: Arc<KeyedMutex>,
+    /// When each folder was last forgotten. A reader opened before that saves nothing about it.
+    forgotten: Arc<Mutex<HashMap<String, Instant>>>,
+    opened: Instant,
     #[cfg(test)]
     header_reads: std::sync::atomic::AtomicUsize,
 }
@@ -32,104 +122,88 @@ impl HistorySourceIndex {
     pub(crate) fn new(directory: PathBuf) -> Self {
         Self {
             directory,
-            locks: KeyedMutex::default(),
+            locks: Arc::default(),
+            forgotten: Arc::default(),
+            opened: Instant::now(),
             #[cfg(test)]
             header_reads: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
+    /// The same index for a session opened now.
+    pub(crate) fn reader(&self) -> Self {
+        Self {
+            locks: self.locks.clone(),
+            forgotten: self.forgotten.clone(),
+            ..Self::new(self.directory.clone())
+        }
+    }
+
+    fn may_save(&self, key: &str) -> bool {
+        let forgotten = self.forgotten.lock_recover();
+        forgotten.get(key).is_none_or(|at| self.opened > *at)
+    }
+
+    /// The other files in `directory` that carry `session`'s id, and whether every file there could be placed.
     pub(crate) async fn related_files(
         &self,
         directory: &Path,
         session: &str,
-    ) -> Option<Vec<String>> {
-        let directory = tokio::fs::canonicalize(directory).await.ok()?;
-        let mut hash = DefaultHasher::new();
-        directory.hash(&mut hash);
-        let key = format!("{:016x}", hash.finish());
+    ) -> (Vec<String>, bool) {
+        let Ok(directory) = tokio::fs::canonicalize(directory).await else {
+            return (Vec::new(), false);
+        };
+        let listed = folder(directory.clone(), self.list(&directory)).await;
+        let files = listed.files.get(session).cloned().unwrap_or_default();
+        (files, listed.complete)
+    }
+
+    /// Deletes what was saved about `directory`.
+    pub(crate) async fn forget(&self, directory: &Path) {
+        let canonical = tokio::fs::canonicalize(directory).await;
+        let key = key(&canonical.unwrap_or_else(|_| directory.to_owned()));
         let _guard = self.locks.acquire(&key).await;
         let path = self.directory.join(format!("{key}.json"));
-        let previous = read_index(&path, &directory).await;
-        let current = self.scan(&directory, &previous).await?;
-        let files = current
-            .order
-            .iter()
-            .filter_map(|name| current.files.get(name))
-            .filter(|header| header.session_id.as_deref() == Some(session))
-            .map(|header| header.source.path.to_string_lossy().into_owned())
-            .collect();
-        if current != previous
-            && let Err(error) = self.save(&path, current).await
+        self.forgotten.lock_recover().insert(key, Instant::now());
+        if let Err(error) = tokio::fs::remove_file(path).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %error, "history source index was not deleted");
+        }
+    }
+
+    async fn list(&self, directory: &Path) -> FolderSessions {
+        let key = key(directory);
+        let _guard = self.locks.acquire(&key).await;
+        let path = self.directory.join(format!("{key}.json"));
+        let previous = read_index(&path, directory).await;
+        let target = directory.to_owned();
+        let scanned = tokio::task::spawn_blocking(move || {
+            let scan = Scan::of(&target, &previous)?;
+            let changed = scan.index != previous;
+            Some((scan, changed))
+        })
+        .await;
+        let Ok(Some((scan, changed))) = scanned else {
+            return FolderSessions::default();
+        };
+        #[cfg(test)]
+        self.header_reads
+            .fetch_add(scan.headers_read, std::sync::atomic::Ordering::Relaxed);
+        tracing::debug!(
+            files = scan.index.files.len(),
+            headers_read = scan.headers_read,
+            "listed a session folder"
+        );
+        let listed = scan.sessions();
+        if listed.complete
+            && changed
+            && self.may_save(&key)
+            && let Err(error) = self.save(&path, scan.index).await
         {
             tracing::warn!(error = %error, "history source index write failed");
         }
-        Some(files)
-    }
-
-    async fn scan(&self, directory: &Path, previous: &Index) -> Option<Index> {
-        let before = HistoryDependency::capture(directory.into()).await?;
-        let mut entries = tokio::fs::read_dir(directory).await.ok()?;
-        let mut files = BTreeMap::new();
-        let mut order = Vec::new();
-        while let Some(entry) = entries.next_entry().await.ok()? {
-            if entry
-                .path()
-                .extension()
-                .is_none_or(|extension| extension != "jsonl")
-            {
-                continue;
-            }
-            if files.len() >= 20_000 {
-                return None;
-            }
-            let name = entry.file_name().into_string().ok()?;
-            let source = HistoryDependency::capture(entry.path()).await?;
-            let header = match previous.files.get(&name) {
-                Some(header) if header.source == source => header.clone(),
-                _ => {
-                    let session_id = self.read_header(&source.path).await?;
-                    if !source.is_current().await {
-                        return None;
-                    }
-                    Header { source, session_id }
-                }
-            };
-            order.push(name.clone());
-            files.insert(name, header);
-        }
-        order.sort_unstable();
-        if !before.is_current().await {
-            return None;
-        }
-        Some(Index {
-            version: 1,
-            directory: directory.into(),
-            files,
-            order,
-        })
-    }
-
-    async fn read_header(&self, path: &Path) -> Option<Option<String>> {
-        #[cfg(test)]
-        self.header_reads
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut lines = BufReader::new(tokio::fs::File::open(path).await.ok()?).lines();
-        while let Some(line) = lines.next_line().await.ok()? {
-            if line.trim().is_empty() {
-                continue;
-            }
-            #[derive(Deserialize)]
-            struct SessionHeader {
-                #[serde(rename = "sessionId")]
-                session_id: Option<String>,
-            }
-            return Some(
-                serde_json::from_str::<SessionHeader>(&line)
-                    .ok()
-                    .and_then(|header| header.session_id),
-            );
-        }
-        Some(None)
+        listed
     }
 
     async fn save(&self, path: &Path, index: Index) -> Result<(), std::io::Error> {
@@ -143,6 +217,12 @@ impl HistorySourceIndex {
         prune(&self.directory).await;
         Ok(())
     }
+}
+
+fn key(directory: &Path) -> String {
+    let mut hash = DefaultHasher::new();
+    directory.hash(&mut hash);
+    format!("{:016x}", hash.finish())
 }
 
 async fn read_index(path: &Path, directory: &Path) -> Index {

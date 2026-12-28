@@ -12,8 +12,10 @@
  * loaded it with `selectAutomationById(id)`. `loadInteractions` is separate
  * because the rail's pending badge is alive whether or not any library loads.
  */
+import { errorMessage } from '@/lib/error-message';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
+import { sameWorkerCheck } from '@/lib/daemon/active-daemon';
 import type {
   ActionCatalogEntry,
   AutomationInteractionSummary,
@@ -22,7 +24,9 @@ import type {
 } from '../contract';
 import { createFixtureGateway } from '../fixtures/fixture-gateway';
 import type { AutomationsGateway } from './gateway';
+import { dropAnswers } from './kept-answers';
 import {
+  ALL_SCOPE,
   EMPTY_LIBRARY,
   findDefinitionInCache,
   findRunInCache,
@@ -67,6 +71,15 @@ interface AutomationsState {
   loadInteractions: () => Promise<void>;
   /** Fill one scope's entry: that scope's automations plus their runs, and the (scope-free) catalog and credential labels. */
   loadLibrary: (projectId: string | null) => Promise<void>;
+  /**
+   * Reads every automation again for its next run, without their run histories. A change made meanwhile wins.
+   * After a load that failed it reads everything.
+   */
+  refreshDefinitions: () => Promise<void>;
+  /** Turns one on or off. An answer that comes after a switch to another worker is dropped. */
+  setEnabled: (id: string, enabled: boolean) => Promise<void>;
+  /** Starts a run and answers with its id, or null when the app has moved to another worker meanwhile. */
+  startRun: (id: string) => Promise<string | null>;
   patchDefinition: (definition: AutomationSummary) => void;
   removeDefinition: (id: string) => void;
   patchRun: (run: AutomationRunSummary) => void;
@@ -95,21 +108,26 @@ async function fetchRuns(
       return;
     }
     runsUnknown.push(definitions[i]!.id);
-    error = result.reason instanceof Error ? result.reason.message : 'Failed to load run history';
+    error = errorMessage(result.reason);
   });
   runs.sort((a, b) => b.startedAt - a.startedAt);
   return { runs, runsUnknown, error };
 }
 
-export const useAutomationsStore = create<AutomationsState>((set, get) => ({
-  gateway: createFixtureGateway(),
-  scopeProjectId: null,
+/** What one worker told us. */
+const EMPTY = {
   libraries: {},
   runRevisions: {},
   interactions: [],
   waitingAgents: {},
   catalog: [],
   credentials: [],
+} satisfies Partial<AutomationsState>;
+
+export const useAutomationsStore = create<AutomationsState>((set, get) => ({
+  gateway: createFixtureGateway(),
+  scopeProjectId: null,
+  ...EMPTY,
 
   setGateway: (gateway) => set({ gateway }),
   setScopeProjectId: (scopeProjectId) => set({ scopeProjectId }),
@@ -119,6 +137,7 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     try {
       const interactions = await get().gateway.listInteractions();
       if (seqAtStart !== interactionsSeq) return;
+      dropAnswers((id) => !interactions.some((i) => i.id === id));
       set({ interactions });
     } catch (err) {
       // The badge is ambient — a failure here must not paint a library's
@@ -135,9 +154,8 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
     const patchEntry = (patch: Partial<LibraryEntry>) =>
       set((s) => ({ libraries: { ...s.libraries, [scope]: { ...entryOf(s.libraries, scope), ...patch } } }));
     const { gateway } = get();
-    // A retry keeps the prior rows on screen while it refetches (the library's
-    // error banner sits over stale rows rather than a blank list).
-    patchEntry({ loading: true, error: null });
+    // The rows and the error of the last load stay on screen until this one answers.
+    patchEntry({ loading: true });
     try {
       const [definitions, catalog, credentials] = await Promise.all([
         gateway.listAutomations(projectId),
@@ -151,15 +169,50 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
       patchEntry({ definitions, ...history, loading: false, loadedAt: Date.now() });
     } catch (err) {
       if (!isCurrent()) return;
-      patchEntry({ loading: false, error: err instanceof Error ? err.message : 'Failed to load automations' });
+      patchEntry({ loading: false, error: errorMessage(err) });
     }
+  },
+
+  refreshDefinitions: async () => {
+    const { definitions, loading, loadedAt, error } = entryOf(get().libraries, ALL_SCOPE);
+    if (loading) return;
+    if (loadedAt == null || error != null) return get().loadLibrary(null);
+    try {
+      const fresh = await get().gateway.listAutomations(null);
+      set((s) => {
+        const entry = entryOf(s.libraries, ALL_SCOPE);
+        if (entry.definitions !== definitions || entry.loading) return s;
+        return { libraries: { ...s.libraries, [ALL_SCOPE]: { ...entry, definitions: fresh } } };
+      });
+    } catch (err) {
+      console.warn('[automations/use-automations-store] failed to refresh the next runs', err);
+    }
+  },
+
+  setEnabled: async (id, enabled) => {
+    const here = sameWorkerCheck();
+    const stored = await get().gateway.setEnabled(id, enabled);
+    if (here()) get().patchDefinition(stored);
+  },
+
+  startRun: async (id) => {
+    const here = sameWorkerCheck();
+    const run = await get().gateway.startRun(id);
+    if (!here()) return null;
+    // Its own updates can land first, and this answer would undo a later status.
+    if (!findRunInCache(get().libraries, run.id)) get().patchRun(run);
+    return run.id;
   },
 
   patchDefinition: (definition) => set((s) => ({ libraries: patchDefinitionInCache(s.libraries, definition) })),
 
-  removeDefinition: (id) => set((s) => ({ libraries: removeDefinitionFromCache(s.libraries, id) })),
+  removeDefinition: (id) => {
+    dropAnswers((_, runId) => findRunInCache(get().libraries, runId)?.automationId === id);
+    set((s) => ({ libraries: removeDefinitionFromCache(s.libraries, id) }));
+  },
 
-  patchRun: (run) =>
+  patchRun: (run) => {
+    if (isTerminalRunStatus(run.status)) dropAnswers((_, runId) => runId === run.id);
     set((s) => {
       const existing = findRunInCache(s.libraries, run.id);
       // A fast run's WS terminal event can land before the 202 startRun response
@@ -169,15 +222,18 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
       const libraries = patchRunInCache(s.libraries, run);
       if (libraries === s.libraries) return s;
       return { libraries, runRevisions: { ...s.runRevisions, [run.id]: (s.runRevisions[run.id] ?? 0) + 1 } };
-    }),
+    });
+  },
 
   addInteraction: (interaction) =>
     set((s) =>
       s.interactions.some((i) => i.id === interaction.id) ? s : { interactions: [interaction, ...s.interactions] },
     ),
 
-  resolveInteraction: (interactionId) =>
-    set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) })),
+  resolveInteraction: (interactionId) => {
+    dropAnswers((id) => id === interactionId);
+    set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) }));
+  },
 
   noteAgentChat: ({ id, automationRunId, displayStatus }) =>
     set((s) => {
@@ -192,6 +248,13 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
 
   removeCredential: (label) => set((s) => ({ credentials: s.credentials.filter((c) => c !== label) })),
 }));
+
+/** Forgets the previous worker's automations, and what it still answers. */
+export function resetAutomationsStore(): void {
+  for (const [scope, seq] of librarySeqs) librarySeqs.set(scope, seq + 1);
+  interactionsSeq++;
+  useAutomationsStore.setState(EMPTY);
+}
 
 export const selectPendingInteractionCount = (s: AutomationsState): number => s.interactions.length;
 

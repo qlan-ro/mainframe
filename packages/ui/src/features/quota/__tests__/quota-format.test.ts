@@ -16,7 +16,7 @@ const win = (
   providerLabel: providerId === 'claude' ? 'Claude' : 'Codex',
   kind,
   label,
-  compactLabel: kind === 'session' ? '5h' : 'Week',
+
   usedPercent,
   resetsAt: NOW + HOUR,
   stale: false,
@@ -40,10 +40,13 @@ it('picks each provider main limit when every window is below 75%', () => {
     win('codex', 'weekly', 20),
     win('codex', 'weekly-model', 35, 'Weekly · Mini'),
   ];
-  expect(selectCollapsedUsageWindows(items).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:Weekly · Mini']);
+  expect(selectCollapsedUsageWindows(items, NOW).map((item) => item.key)).toEqual([
+    'claude:5-hour',
+    'codex:Weekly · Mini',
+  ]);
 });
 
-it('focuses on limits at or above 75%, highest first, dropping low weeklies and healthy providers', () => {
+it('shows the fullest urgent limit for each provider', () => {
   const items = [
     win('claude', 'session', 90),
     win('claude', 'weekly', 1),
@@ -51,24 +54,16 @@ it('focuses on limits at or above 75%, highest first, dropping low weeklies and 
     win('codex', 'session', 20),
     win('codex', 'weekly', 82),
   ];
-  expect(selectCollapsedUsageWindows(items).map((item) => item.key)).toEqual([
-    'claude:5-hour',
-    'codex:Weekly',
-    'claude:Weekly · Opus',
-  ]);
+  expect(selectCollapsedUsageWindows(items, NOW).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:Weekly']);
 });
 
 it('keeps natural provider and window order for tied exhausting limits', () => {
   const items = [win('claude', 'session', 80), win('claude', 'weekly', 80), win('codex', 'session', 80)];
-  expect(selectCollapsedUsageWindows(items).map((item) => item.key)).toEqual([
-    'claude:5-hour',
-    'claude:Weekly',
-    'codex:5-hour',
-  ]);
+  expect(selectCollapsedUsageWindows(items, NOW).map((item) => item.key)).toEqual(['claude:5-hour', 'codex:5-hour']);
 });
 
 it('returns empty for no windows', () => {
-  expect(selectCollapsedUsageWindows([])).toEqual([]);
+  expect(selectCollapsedUsageWindows([], NOW)).toEqual([]);
 });
 
 it.each([

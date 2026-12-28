@@ -157,6 +157,17 @@ describe('closing tabs (W5)', () => {
     store().addRunTab(guest(id, { scopeKey: 'proj:/a', ...over }));
   const close = (id: string) => store().closeRunTab(store().run!.panes[0]!.id, id);
 
+  it('selects the next visible neighbour when closing a middle tab', () => {
+    open('a');
+    open('b');
+    open('hidden', { scopeKey: 'proj:/b' });
+    open('c');
+    open('d');
+    store().activateRunTab(store().run!.panes[0]!.id, 'b');
+    close('b');
+    expect(store().run!.panes[0]!.active).toBe('c');
+  });
+
   it('collapses the workspace with the last tab, and not before', () => {
     open('a');
     open('b');

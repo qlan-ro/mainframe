@@ -4,8 +4,11 @@
  * without one. A row with a body is a `TraceCollapsible` whose trigger is the line; actions sit beside the trigger,
  * never in it. The trigger is the first `aria-expanded` control inside, which is how an Activity jump opens the row.
  */
+import { Hint } from '@/components/ui/hint';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactElement, ReactNode, Ref } from 'react';
 import { Slot } from 'radix-ui';
+import { isTouchTranscript } from '../../transcript-density';
 import { cn } from '@/lib/utils';
 import {
   TraceCollapsible,
@@ -17,6 +20,7 @@ import {
   TraceTitle,
   type TraceStatus,
 } from '@/components/ui/trace';
+import { FileTarget } from './FileTarget';
 import { useRowAnchor } from './use-row-anchor';
 import { useRowOpen } from './use-row-open';
 
@@ -38,8 +42,12 @@ export interface RowDisclosureProps {
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
+  /** One of a plain list: no icon of its own, and how it ended stands at the right edge. */
+  listed?: boolean;
   target?: string;
   mono?: boolean;
+  /** The target is a name that stands out in its row. */
+  strongTarget?: boolean;
   where?: string;
   receipt?: ReactNode;
   actions?: ReactNode;
@@ -57,14 +65,9 @@ export interface RowDisclosureProps {
   anchor?: { 'data-activity-id'?: string; 'data-activity-group'?: string };
 }
 
-/**
- * The status Trace draws for a row's own: needs-you warns, stopped is muted, queued waits. A call waiting on an
- * approval runs (the question is the gate's card), and a denied one has no status, as in shadcn's Tool recipe.
- */
 export function traceStatus(status: string): TraceStatus | undefined {
   switch (status) {
     case 'running':
-    case 'awaiting-approval':
       return 'running';
     case 'failed':
       return 'error';
@@ -84,24 +87,50 @@ function spokenStatus({ statusWord, verb }: RowDisclosureProps): string | undefi
   return statusWord && typeof verb === 'string' && verb.startsWith(statusWord) ? '' : statusWord;
 }
 
-/** The row's words: verb, target, where and receipt. */
 function RowLine(props: RowDisclosureProps) {
   const { target, where, receipt, status } = props;
   return (
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
-    <TraceLine status={status} statusLabel={spokenStatus(props)}>
-      <TraceIcon className="empty:hidden">{props.icon}</TraceIcon>
-      <TraceTitle className={cn(props.strong && 'font-medium')}>
+    <TraceLine status={status} statusLabel={spokenStatus(props)} className={cn(props.listed && 'w-full flex-1')}>
+      <TraceIcon className="empty:hidden">{!props.listed && props.icon}</TraceIcon>
+      <TraceTitle
+        className={cn(
+          props.strong && 'font-medium',
+          props.listed && status !== 'error' && 'text-foreground',
+          props.filePath && 'flex items-baseline gap-1',
+        )}
+      >
         {props.verb}
         {target && (
           <>
             {' '}
-            <span className={cn(props.mono && 'mf-tr-mono')}>{target}</span>
+            {props.filePath ? (
+              <FileTarget path={target} />
+            ) : (
+              <span
+                className={cn(
+                  props.mono && 'mf-tr-mono',
+                  props.strongTarget && 'text-(--mf-tr-secondary)',
+                  props.strongTarget && !props.mono && 'font-medium',
+                )}
+              >
+                {target}
+              </span>
+            )}
           </>
         )}
       </TraceTitle>
-      {where && <span className="max-w-[40%] shrink-0 truncate">{where}</span>}
-      {receipt && <TraceDescription data-testid={`${props.testId}-receipt`}>{receipt}</TraceDescription>}
+      {where && (
+        <FadeLabel className={cn('max-w-[40%] shrink-0', props.listed && 'text-muted-foreground')}>{where}</FadeLabel>
+      )}
+      {receipt && (
+        <TraceDescription
+          data-testid={`${props.testId}-receipt`}
+          className={cn(props.listed && 'ml-auto', props.listed && status === 'error' && 'text-fail')}
+        >
+          {receipt}
+        </TraceDescription>
+      )}
       {props.trailing && <TraceIcon>{props.trailing}</TraceIcon>}
     </TraceLine>
   );
@@ -117,7 +146,7 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
       data-file-path={props.filePath}
       data-transcript-row-line
       className={cn(
-        'relative flex w-full min-w-0 items-center gap-1',
+        'group/step-line relative flex w-full min-w-0 items-center gap-1',
         props.thinkingCandidate ? 'min-h-6.5' : 'min-h-6',
       )}
     >
@@ -132,7 +161,11 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
           {props.press}
         </Slot.Root>
       )}
-      {props.actions && <span className="relative -my-1 flex shrink-0 items-center">{props.actions}</span>}
+      {props.actions && (
+        <span className={cn('relative -my-1 flex shrink-0 items-center', props.listed && 'min-w-12')}>
+          {props.actions}
+        </span>
+      )}
     </div>
   );
 }
@@ -144,8 +177,14 @@ function DisclosureLine({ props }: { props: RowDisclosureProps }) {
       trigger={
         <TraceCollapsibleTrigger
           data-testid={`${props.testId}-toggle`}
-          title={props.name}
+          name={props.name}
           quietChevron={!!props.statusLine}
+          className={cn(
+            props.listed && 'flex-1',
+            props.tool &&
+              !isTouchTranscript() &&
+              '[&>[data-slot=trace-icon]]:opacity-0 group-hover/step-line:[&>[data-slot=trace-icon]]:opacity-100 group-focus-within/step-line:[&>[data-slot=trace-icon]]:opacity-100',
+          )}
         >
           {props.statusLine ?? <RowLine {...props} />}
         </TraceCollapsibleTrigger>
@@ -161,7 +200,8 @@ export function RowDisclosure(props: RowDisclosureProps) {
     ref: rowRef,
     'data-testid': props.testId,
     'data-tool': props.tool,
-    className: 'group/row min-w-0',
+    // Only a body without rows of its own: pointing at one of those must not show these actions.
+    className: cn('group/row min-w-0', props.output && 'group/output-row'),
     ...props.anchor,
   };
   if (!props.children)
@@ -218,22 +258,25 @@ export function RowAction({
   children: ReactNode;
 }) {
   return (
-    <button
-      ref={ref}
-      type="button"
-      data-testid={testId}
-      data-transcript-row-action
-      data-transcript-desktop-action={desktopOnly || undefined}
-      aria-label={label}
-      title={label}
-      aria-disabled={busy || undefined}
-      onClick={busy ? undefined : onClick}
-      className={cn(
-        'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
-        hoverOnly ? 'hidden group-focus-within/row:grid group-hover/row:grid [@media(hover:none)]:grid' : 'grid',
-      )}
-    >
-      {children}
-    </button>
+    <Hint label={label}>
+      <button
+        ref={ref}
+        type="button"
+        data-testid={testId}
+        data-transcript-row-action
+        data-transcript-desktop-action={desktopOnly || undefined}
+        aria-label={label}
+        aria-disabled={busy || undefined}
+        onClick={busy ? undefined : onClick}
+        className={cn(
+          'size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset [&_svg]:size-3.5',
+          hoverOnly
+            ? 'hidden group-focus-within/step-line:grid group-hover/step-line:grid group-focus-within/output-row:grid group-hover/output-row:grid [@media(hover:none)]:grid'
+            : 'grid',
+        )}
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

@@ -112,11 +112,11 @@ it('opens through native navigation, without a tab', async () => {
 
 it.each([
   ['the daemon’s own message', new Error('Nothing to fork yet'), 'Nothing to fork yet'],
-  ['a generic one without it', 'boom', 'Fork failed'],
+  ['an unknown error without it', {}, 'Unknown error'],
 ])('says %s when it fails, and opens nothing', async (_what, error, message) => {
   forkChat.mockRejectedValue(error);
   await fork();
-  expect(toastError).toHaveBeenCalledExactlyOnceWith(message);
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t fork the session', { description: message });
   expect(tabs()).toEqual([]);
   expect(aui.switchToThread).not.toHaveBeenCalled();
   expect(aui.reload).not.toHaveBeenCalled();

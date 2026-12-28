@@ -40,7 +40,7 @@ export async function readAloud(reading: Reading, markdown: string): Promise<voi
     }
   } catch (error) {
     console.warn('[voice] reading aloud failed', error);
-    if (mine === turn) mfToast.error('This computer could not read the reply aloud.');
+    if (mine === turn) mfToast.error('This computer couldn’t read the reply aloud.');
   } finally {
     if (mine === turn) useReadAloud.setState({ reading: null });
   }

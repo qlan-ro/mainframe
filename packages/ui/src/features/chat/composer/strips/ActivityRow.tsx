@@ -1,4 +1,7 @@
 /** One item of the strip above the composer: its icon, title, action and status, on the list's columns. */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useWorkflowRun } from '../../workflow/use-workflow-run';
+import { activityStatus } from '@/features/session-panel/activity-status';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { mfToast } from '@/lib/toast';
@@ -19,7 +22,7 @@ function jumpToEntry(chatId: string, entry: ActivityEntry) {
     (outcome) => {
       if (outcome === 'missing') mfToast.info(`“${entry.title}” started before the history shown here`);
     },
-    (error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }),
+    (error: unknown) => mfToast.error('Couldn’t load the message', { description: errorMessage(error) }),
   );
 }
 
@@ -99,19 +102,19 @@ export function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: Item
   });
   useTaskStops(adapterId);
   const stop = stopRequest(entry, chatId, adapterId);
+  const run = useWorkflowRun(entry.kind === 'workflow' ? entry.task?.id : undefined);
   const Icon = ACTIVITY_ICON[entry.kind];
   return (
     <div
       role="listitem"
       data-testid={`composer-activity-${entry.id}`}
       data-needs-you={needsYou || undefined}
-      className={cn(STRIP_ROW, 'relative isolate col-span-full grid grid-cols-subgrid')}
+      className={cn(STRIP_ROW, 'group/activity relative isolate col-span-full grid grid-cols-subgrid')}
     >
       {open && (
         <button
           type="button"
           data-testid="composer-activity-row-open"
-          title={entry.title}
           aria-label={`Open ${entry.title}`}
           onClick={open}
           className="absolute inset-0 -z-10 cursor-pointer rounded-md outline-none hover:bg-sidebar-accent focus-visible:focus-line-inset"
@@ -119,21 +122,40 @@ export function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: Item
       )}
       <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
       <div className="pointer-events-none flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
+        {/* Over the row's own button, which has the name and the focus. */}
+        <FadeLabel tabIndex={-1} onClick={open} className="pointer-events-auto flex-1 cursor-pointer text-foreground">
+          {entry.title}
+        </FadeLabel>
         {hidden != null && (
           <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">+{hidden}</span>
         )}
       </div>
-      <span className="pointer-events-none flex justify-end [&_button]:pointer-events-auto">
-        {needsYou && open ? (
-          <OpenAction onClick={open} />
-        ) : (
-          stop && <StopAction title={entry.title} request={stop} work={stopKeyOf(entry, chatId)} />
-        )}
-      </span>
-      <RowStatus needsYou={needsYou}>
-        {needsYou ? 'needs you' : queued ? 'queued' : formatElapsed(entry.startedAt, now)}
-      </RowStatus>
+      <div className="pointer-events-none col-span-2 flex items-center justify-end gap-2 [&_button]:pointer-events-auto">
+        {needsYou && open && <OpenAction onClick={open} />}
+        <div className="grid items-center justify-items-end">
+          {!needsYou && stop && (
+            <span className="col-start-1 row-start-1 opacity-0 group-hover/activity:opacity-100 group-focus-within/activity:opacity-100">
+              <StopAction title={entry.title} request={stop} work={stopKeyOf(entry, chatId)} />
+            </span>
+          )}
+          <div
+            className={cn(
+              'col-start-1 row-start-1',
+              stop && !needsYou && 'group-hover/activity:invisible group-focus-within/activity:invisible',
+            )}
+          >
+            <RowStatus needsYou={needsYou}>
+              {needsYou
+                ? 'needs you'
+                : queued
+                  ? 'queued'
+                  : run
+                    ? activityStatus(entry, now, run).text
+                    : formatElapsed(entry.startedAt, now)}
+            </RowStatus>
+          </div>
+        </div>
+      </div>
       {trailing && <span className="pointer-events-none contents [&_button]:pointer-events-auto">{trailing}</span>}
     </div>
   );

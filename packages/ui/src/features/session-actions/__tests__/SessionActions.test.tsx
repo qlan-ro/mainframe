@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent } from '@/components/ui/context-menu';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ShareAction } from '../../branch-view/use-share-action';
 import { useDirectory } from '../../projects/bot-listings';
@@ -13,7 +14,7 @@ vi.mock('@/features/cloud/account', async (original) => ({
 
 const fake = vi.hoisted(() => ({
   custom: {} as Record<string, unknown>,
-  parent: null as unknown,
+
   share: {} as ShareAction,
 }));
 vi.mock('@assistant-ui/react', async (original) => ({
@@ -24,7 +25,7 @@ vi.mock('../../chat/orchestration/use-session-items', () => ({
   useSessionItems: () => [],
   findSession: () => ({ id: 'c1', title: 'Fix the total', status: 'regular', custom: fake.custom }),
 }));
-vi.mock('../../chat/thread/use-chat-header-parent-link', () => ({ useChatHeaderParentLink: () => fake.parent }));
+
 vi.mock('../../branch-view/use-share-action', () => ({ useShareAction: () => fake.share }));
 vi.mock('../../side-chat/SideChatToggle', () => ({ SideChatToggle: () => null }));
 vi.mock('../../session-moves/status', () => ({ useMoveStatus: () => null }));
@@ -41,10 +42,21 @@ const show = () =>
     </TooltipProvider>,
   );
 
+function menu() {
+  render(
+    <ContextMenu>
+      <ContextMenuTrigger>Open</ContextMenuTrigger>
+      <ContextMenuContent>
+        <SessionActions menu />
+      </ContextMenuContent>
+    </ContextMenu>,
+  );
+  fireEvent.contextMenu(screen.getByText('Open'));
+}
 beforeEach(() => {
   fake.custom = { projectId: 'p1', adapterId: 'codex', displayStatus: 'idle' };
-  fake.parent = null;
-  fake.share = { label: 'Share…', state: { kind: 'ready' }, run: vi.fn() };
+
+  fake.share = { hasReaders: true, label: 'Share…', state: { kind: 'ready' }, run: vi.fn() };
   handOffDialogs.addEventListener('open', opened);
 });
 afterEach(() => {
@@ -54,52 +66,36 @@ afterEach(() => {
 });
 
 it('opens the Hand off dialog for the open chat', () => {
-  show();
-  fireEvent.click(screen.getByRole('button', { name: 'Hand off…' }));
+  menu();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Hand off…' }));
   const request = { chatId: 'c1', localId: 'p1', title: 'Fix the total', adapterId: 'codex', suggestion: undefined };
   expect((opened.mock.calls[0]![0] as CustomEvent).detail).toEqual({ kind: 'hand-off', request });
 });
 
-it('keeps an action that can’t run in place and focusable, and names the reason', () => {
+it('keeps an action that can’t run in place, and names the reason', () => {
   fake.custom.isRunning = true;
   fake.share = { ...fake.share, state: { kind: 'unavailable', reason: 'Invite someone first' } };
-  show();
-  const handOff = screen.getByRole('button', { name: 'Hand off. Hand off when the agent is idle' });
-  const share = screen.getByRole('button', { name: 'Share. Invite someone first' });
-  for (const button of [handOff, share]) {
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    button.focus();
-    expect(button).toHaveFocus();
-    fireEvent.click(button);
+  menu();
+  for (const reason of ['Hand off when the agent is idle', 'Invite someone first']) {
+    const item = screen.getByText(reason).closest('[role=menuitem]')!;
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(item);
   }
   expect(opened).not.toHaveBeenCalled();
   expect(fake.share.run).not.toHaveBeenCalled();
 });
 
-it('hands off and shares a specialist’s chat, never the private one of a project’s page', () => {
-  const list = (coordinator: boolean) => {
-    const data = { bots: [{ id: 'b', chatId: 'c1', coordinator }] } as BotDirectory;
-    useDirectory.setState({ entries: new Map([['p1', { loading: false, data }]]) });
-  };
-  list(false);
-  show();
-  expect(screen.getAllByRole('button')).toHaveLength(2);
-  act(() => list(true));
-  expect(screen.queryAllByRole('button')).toEqual([]);
+it('omits sharing when nobody can read along', () => {
+  fake.share.hasReaders = false;
+  menu();
+  expect(screen.queryByText('Share…')).toBeNull();
 });
-
-it('goes to the parent session, and says when it is gone', () => {
-  const onActivate = vi.fn();
-  fake.parent = { text: 'Forked from Checkout', relation: 'fork', onActivate };
-  const { unmount } = show();
-  fireEvent.click(screen.getByRole('button', { name: 'Open parent session. Forked from Checkout' }));
-  expect(onActivate).toHaveBeenCalledTimes(1);
-  unmount();
-  fake.parent = { text: 'Forked from a deleted session', relation: 'fork' };
-  show();
-  expect(screen.getByRole('button', { name: /deleted session/ })).toHaveAttribute('aria-disabled', 'true');
+it('keeps the project coordinator private', () => {
+  const data = { bots: [{ id: 'b', chatId: 'c1', coordinator: true }] } as BotDirectory;
+  useDirectory.setState({ entries: new Map([['p1', { loading: false, data }]]) });
+  menu();
+  expect(screen.queryAllByRole('menuitem')).toEqual([]);
 });
-
 it('says with whom a chat is shared even when the answer may be old', async () => {
   const note = 'Mainframe Cloud isn’t answering, so this may have changed.';
   fake.share = { ...fake.share, label: 'Shared with Olivia', state: { kind: 'shared', note } };

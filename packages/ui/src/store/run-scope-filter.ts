@@ -12,8 +12,9 @@
  * Pure view-derivation: the global store is untouched; this only shapes what
  * the workspace renders for the current scope.
  */
+import { useActiveBasesStore } from './active-bases-store';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { isConversationTab, type RunPane, type RunState } from './run-pane';
+import { isConversationTab, type RunPane, type RunState, type RunTab } from './run-pane';
 
 /**
  * Keep only the tabs whose scope matches `activeScopeKey`. A tab with no
@@ -42,4 +43,15 @@ export function filterRunByScope(run: RunState | null, activeScopeKey: string | 
   if (panes.length === 0) return null;
   // Mirror closeRunTab: collapsing to a single pane resets its flex weights.
   return { ...run, panes, flex: panes.length === 1 ? [1, 1] : run.flex };
+}
+
+/**
+ * True once nothing the user can see is left in the workspace. Tabs of another
+ * launch scope stay in the panes unseen, so an empty `run` alone is too late:
+ * the last VISIBLE tab is the one whose close collapses the panel (W5).
+ */
+export function nothingVisible(run: RunState | null, closed: RunTab | undefined): boolean {
+  const scope =
+    closed == null || isConversationTab(closed) ? useActiveBasesStore.getState().scopeKey : (closed.scopeKey ?? null);
+  return filterRunByScope(run, scope) == null;
 }

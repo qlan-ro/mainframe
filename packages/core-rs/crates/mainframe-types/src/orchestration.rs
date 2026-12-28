@@ -235,6 +235,8 @@ pub struct ChatDelegation {
     pub task_id: String,
     pub role: TaskRole,
     pub status: TaskStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
 }
 
 #[path = "orchestration_outbox.rs"]
@@ -281,6 +283,9 @@ pub struct ChatOrchestration {
     /// Direct running tasks keep the parent's sidebar status active after its turn ends.
     #[serde(skip)]
     pub has_running_delegated_task: bool,
+    /// A finished task's result is still to be put in this chat's queue. Daemon-internal.
+    #[serde(skip)]
+    pub owed_result: bool,
 }
 
 #[cfg(test)]

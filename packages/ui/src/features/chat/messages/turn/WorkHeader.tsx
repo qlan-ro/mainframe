@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react';
 import {
   TraceCollapsible,
   TraceCollapsibleTrigger,
+  TraceDescription,
   TraceLine,
   TraceTitle,
   type TraceStatus,
@@ -95,7 +96,7 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
   );
 }
 
-export function WorkHeader({ turn }: { turn: Turn }) {
+export function WorkHeader({ turn, counts }: { turn: Turn; counts?: string }) {
   const { toggle, register } = useTurnActions();
   const open = useTurnSelector((state) => state.open(turn.key), true);
   const live = useTurnSelector((state) => state.children, NO_CHILDREN);
@@ -118,10 +119,11 @@ export function WorkHeader({ turn }: { turn: Turn }) {
           data-testid={`chat-work-toggle-${encodeURIComponent(turn.key)}`}
           // The steps are in their own messages, not in a content of this collapsible.
           aria-controls={open ? workId(turn.key) : undefined}
-          aria-label={recordName(state, shown, turn, live)}
+          aria-label={[recordName(state, shown, turn, live), counts].filter(Boolean).join(', ')}
         >
           <TraceLine status={STATE_TONES[state]} statusLabel="">
             <TraceTitle>{shown}</TraceTitle>
+            {counts && <TraceDescription>{counts}</TraceDescription>}
           </TraceLine>
         </TraceCollapsibleTrigger>
         <AgentsCount turn={turn} live={live} />

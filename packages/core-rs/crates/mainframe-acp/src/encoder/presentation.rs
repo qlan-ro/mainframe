@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::message_markers::TIME_UNKNOWN_KEY;
 use mainframe_types::transcript_presentation::*;
 
 pub(super) type SourceMap = HashMap<Vec<usize>, Option<PresentationSourceIdentity>>;
@@ -26,7 +27,10 @@ pub(super) fn legacy_meta(meta: Option<&HashMap<String, Value>>) -> Option<HashM
             .filter(|(key, _)| {
                 !matches!(
                     key.as_str(),
-                    PRESENTATION_SOURCES_KEY | PRESENTATION_CONTEXT_KEY | "presentationStreaming"
+                    PRESENTATION_SOURCES_KEY
+                        | PRESENTATION_CONTEXT_KEY
+                        | TIME_UNKNOWN_KEY
+                        | "presentationStreaming"
                 )
             })
             .map(|(k, v)| (k.clone(), v.clone()))

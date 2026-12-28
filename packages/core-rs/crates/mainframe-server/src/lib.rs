@@ -39,6 +39,7 @@ pub mod net;
 pub mod orchestration_deps;
 mod own_files;
 pub mod path_utils;
+pub mod provider_setup;
 pub mod respond;
 pub mod ripgrep;
 pub mod routes;

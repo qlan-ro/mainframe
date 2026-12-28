@@ -17,7 +17,10 @@ const { getFileTree, emit, copy, reveal, daemon } = vi.hoisted(() => ({
   reveal: vi.fn(),
   daemon: { local: true },
 }));
-vi.mock('@/lib/api/files', () => ({ getFileTree }));
+vi.mock('@/lib/api/files', () => ({
+  getFileTree,
+  searchFiles: async () => [{ name: 'index.ts', path: 'docs/index.ts' }],
+}));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit }));
 vi.mock('@/lib/editor/copy-reference', () => ({ writeToClipboard: copy }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemon.local }));
@@ -142,4 +145,35 @@ it('reveals a target through collapsed folders, lets the user collapse them agai
   expect(second).toHaveAttribute('data-highlighted', 'true');
   expect(scroll.mock.contexts).toEqual([deep, second]);
   expect(useFilesStore.getState().revealTarget).toBeNull();
+});
+
+it('opens a changed file as a diff and a search match as a file', async () => {
+  getFileTree.mockResolvedValue([file('a.ts')]);
+  render(
+    <FileTree
+      port={1}
+      projectId="p1"
+      draftFolder={undefined}
+      changes={[{ path: 'a.ts', status: 'modified', additions: 8, deletions: 1 }]}
+    />,
+  );
+  const change = screen.getByTestId('files-change-a.ts');
+  expect(change).toHaveTextContent('+8−1');
+  expect(screen.getByTestId('files-changes')).toHaveTextContent(/^wt/);
+  fireEvent.click(change);
+  expect(emit).toHaveBeenLastCalledWith({ type: 'open-diff', path: 'a.ts' });
+  fireEvent.click(screen.getByTestId('files-all'));
+  expect(await row('a.ts')).toHaveTextContent('Ma.ts');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'index' } });
+  fireEvent.click(await screen.findByTestId('files-match-docs/index.ts'));
+  expect(emit).toHaveBeenLastCalledWith({ type: 'open-file', path: 'docs/index.ts', resolved: true });
+});
+
+it('opens and closes a chain of single folders in one row', async () => {
+  show({ '.': [dir('pkg')], pkg: [dir('pkg/src')], 'pkg/src': [file('pkg/src/main.ts')] });
+  fireEvent.click(await row('pkg'));
+  await row('pkg/src/main.ts');
+  expect(rows()).toEqual(['pkg/src', 'main.ts']);
+  fireEvent.click(await row('pkg'));
+  expect(rows()).toEqual(['pkg']);
 });

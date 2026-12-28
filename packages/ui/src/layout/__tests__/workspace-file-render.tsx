@@ -2,7 +2,6 @@ import { render } from '@testing-library/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
-import { FilePickerDialog } from '@/features/files/FilePickerDialog';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
@@ -27,7 +26,6 @@ export function mount() {
         <Bodies />
         <DirectoryPickerModal />
         <SpotlightPalette />
-        <FilePickerDialog />
         <Toaster />
       </TooltipProvider>
     </DaemonPortProvider>,

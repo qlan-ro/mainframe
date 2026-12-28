@@ -1,16 +1,8 @@
 //! Mobile pairing and device management.
-//!
-//! The pairing / rate-limit / recent-pairing maps are process-global (shared
-//! across every router instance): a single `LazyLock<Mutex<AuthState>>` with
-//! fixed TTLs and thresholds. `AUTH_TOKEN_SECRET` comes from `AppCtx.auth_secret`
-//! (the daemon reads it once at boot); the devices repo and push service are the
-//! `AppCtx` handles. The token payload set by the auth middleware is read back
-//! from request extensions as `Extension<TokenPayload>`.
-
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 
 use axum::Extension;
 use axum::Router;
@@ -39,6 +31,7 @@ const RECENT_PAIRING_TTL_MS: i64 = 60 * 1000;
 
 #[derive(Clone)]
 struct PendingPairing {
+    generation: u64,
     device_name: String,
     created_at: i64,
     failed_attempts: u32,
@@ -57,12 +50,13 @@ struct RecentPairing {
 
 #[derive(Default)]
 struct AuthState {
+    generation: u64,
     pending: HashMap<String, PendingPairing>,
     rate: HashMap<String, RateLimitEntry>,
     recent: HashMap<String, RecentPairing>,
 }
 
-static AUTH_STATE: LazyLock<Mutex<AuthState>> = LazyLock::new(|| Mutex::new(AuthState::default()));
+type Pairings = Arc<Mutex<AuthState>>;
 
 use mainframe_types::time::now_ms;
 
@@ -184,21 +178,28 @@ fn client_ip_from(peer: &SocketAddr, headers: &HeaderMap) -> String {
     trust_proxy_client_ip(&peer.ip().to_string(), forwarded)
 }
 
-async fn pair(State(ctx): State<Arc<AppCtx>>) -> Response {
+async fn pair(State(ctx): State<Arc<AppCtx>>, Extension(auth): Extension<Pairings>) -> Response {
     if ctx.core.auth_secret.is_none() {
         return fail(StatusCode::BAD_REQUEST, "Auth not configured");
     }
-    let code = generate_pairing_code();
-    let mut state = AUTH_STATE.lock_recover();
+    let mut state = auth.lock_recover();
+    clean_expired_pairings(&mut state);
+    let mut code = generate_pairing_code();
+    while state.pending.contains_key(&code) || state.recent.contains_key(&code) {
+        code = generate_pairing_code();
+    }
+    state.pending.clear();
+    state.generation = state.generation.wrapping_add(1);
+    let generation = state.generation;
     state.pending.insert(
         code.clone(),
         PendingPairing {
+            generation,
             device_name: "Unknown Device".to_string(),
             created_at: now_ms(),
             failed_attempts: 0,
         },
     );
-    clean_expired_pairings(&mut state);
     ok(json!({ "pairingCode": code }))
 }
 
@@ -216,14 +217,17 @@ async fn status(State(ctx): State<Arc<AppCtx>>, headers: HeaderMap) -> Response 
     }
 }
 
-async fn pair_status(Query(params): Query<HashMap<String, String>>) -> Response {
+async fn pair_status(
+    Query(params): Query<HashMap<String, String>>,
+    Extension(auth): Extension<Pairings>,
+) -> Response {
     let Some(code) = params.get("code") else {
         return fail(StatusCode::BAD_REQUEST, "Invalid code");
     };
     if !is_valid_pair_code(code) {
         return fail(StatusCode::BAD_REQUEST, "Invalid code");
     }
-    let mut state = AUTH_STATE.lock_recover();
+    let mut state = auth.lock_recover();
     clean_recent_pairings(&mut state);
     match state.recent.get(code) {
         None => ok(json!({ "paired": false })),
@@ -247,6 +251,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/auth/devices", get(list_devices))
         .route("/api/auth/devices/{deviceId}", delete(delete_device))
         .route("/api/auth/pair-status", get(pair_status))
+        .layer(Extension(Pairings::default()))
 }
 
 mod confirm;

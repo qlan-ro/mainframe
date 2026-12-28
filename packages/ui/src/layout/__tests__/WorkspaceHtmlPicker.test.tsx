@@ -63,7 +63,7 @@ it.each([
   await pick(selected, target);
   expect(await screen.findByRole('alert')).toHaveTextContent('Access denied');
   expect(screen.queryByTestId('html-preview-frame')).toBeNull();
-  expect(native()).toBeDisabled();
+  expect(native()).toHaveAttribute('aria-disabled', 'true');
   source();
   await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'), { timeout: 5000 });
   expect(screen.queryByTestId('editor-code')).toBeNull();
@@ -118,7 +118,8 @@ it('keeps a literal picker name through preview, native open, source, reveal and
   source();
   const view = await editor();
   expect(pane().tabs.map((tab) => tab.path)).toEqual([literal, literal]);
-  fireEvent.click(screen.getByTestId('viewer-shell-reveal'));
+  fireEvent.keyDown(screen.getByTestId('viewer-menu'), { key: 'Enter' });
+  fireEvent.click(await screen.findByTestId('viewer-shell-reveal'));
   const row = await screen.findByTestId('file-tree-row-' + literal);
   await waitFor(() => expect(row).toHaveAttribute('data-highlighted', 'true'));
   act(() => emitSurfaceIntent({ type: 'open-file', path: literal, resolved: true, line: 3, character: 2 }));

@@ -1,57 +1,105 @@
-/**
- * The user moved a draft to another project or worktree (C14): its prose,
- * quotes and attached files stay, what belongs to the old place goes, and a
- * toast says what went and offers to switch back.
- *
- * Called by the pickers only. Creating the session, adopting its worktree and a
- * setup that loads late are not moves.
- */
+import { movePendingNotes } from '@/features/editor/inline-comments/pending-notes-store';
+import { chosenFileFor, useFileReferences, type ChosenFile } from '@/features/chat/file-reference/file-reference-store';
 import {
   boundSummary,
   putBound,
   takeBound,
   type BoundContent,
 } from '@/features/chat/composer/draft-content/bound-content';
+import { watchOwner } from '@/features/chat/outbox/scope';
 import { mfToast } from '@/lib/toast';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
 import { abandonCreateForLocal, isCreatePending } from '../runtime/new-thread-coordinator';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
-import { draftGeneration } from './draft-generation';
-import { placeName, samePlace, type DraftPlace } from './draft-place';
+import { draftGeneration, startDraftGeneration } from './draft-generation';
+import { placeName, samePlace, watchPlace, type DraftPlace } from './draft-place';
 import { rescopeNewThreadDraft } from './reset-new-thread-draft';
 
 /** Long enough to read and reach. */
 const UNDO_MS = 12_000;
 
-export function moveDraft(threadId: string, from: DraftCfg | undefined, to: DraftPlace, apply: () => void): void {
-  const left = from && !samePlace(from, to) ? { bound: takeBound(threadId), from } : undefined;
-  apply();
-  if (left) sayRemoved(threadId, left.bound, left.from);
-}
+/** The last Undo offered for each draft. A later step that removes nothing keeps it good. */
+const offers = new Map<string, { current: () => boolean }>();
 
-/** Says what stayed behind in `from`, and offers to go back there with it. */
-export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg): void {
+function watchDraft(threadId: string): () => boolean {
   const generation = draftGeneration(threadId);
-  announceRemoved(bound, placeName(from), () => {
-    const gone = draftGeneration(threadId) !== generation;
-    if (gone || isCreatePending(threadId) || chatControllerRegistry.get(threadId)?.hasRemoteId()) {
-      mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
-      return;
-    }
-    moveDraft(threadId, getDraftConfig(threadId), from, () => applySetup(threadId, from));
-    putBound(threadId, bound);
-  });
+  const configured = getDraftConfig(threadId);
+  const samePlaceStill = watchPlace(threadId);
+  return () => draftGeneration(threadId) === generation && (!configured || samePlaceStill());
 }
 
-export function announceRemoved(bound: BoundContent, place: string | undefined, undo: () => void): void {
-  const summary = boundSummary(bound);
-  if (summary === '') return;
+export function moveDraft(
+  threadId: string,
+  from: DraftCfg | undefined,
+  to: DraftPlace | undefined,
+  apply: () => void,
+): void {
+  if (!from) return apply();
+  const offer = offers.get(threadId);
+  const standing = offer?.current() ? offer : undefined;
+  const keepOffer = () => {
+    if (standing) standing.current = watchDraft(threadId);
+  };
+  if (to && samePlace(from, to)) {
+    apply();
+    movePendingNotes(threadId, from, getDraftConfig(threadId));
+    keepOffer();
+    return;
+  }
+  const bound = takeBound(threadId, from);
+  const file = chosenFileFor(threadId);
+  useFileReferences.getState().clear(threadId);
+  startDraftGeneration(threadId);
+  apply();
+  if (!sayRemoved(threadId, bound, from, file)) keepOffer();
+}
+
+/** Says what stayed behind in `from`, and offers to go back there with it. False when nothing did. */
+export function sayRemoved(threadId: string, bound: BoundContent, from: DraftCfg, file?: ChosenFile): boolean {
+  const owner = watchOwner();
+  const here = getDraftConfig(threadId);
+  const offer = { current: watchDraft(threadId) };
+  const offered = announceRemoved(
+    bound,
+    placeName(from),
+    () => {
+      if (
+        !owner() ||
+        !offer.current() ||
+        isCreatePending(threadId) ||
+        chatControllerRegistry.get(threadId)?.hasRemoteId()
+      ) {
+        mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
+        return;
+      }
+      offers.delete(threadId);
+      moveDraft(threadId, getDraftConfig(threadId), from, () => applySetup(threadId, from));
+      putBound(threadId, bound);
+      if (file) useFileReferences.getState().choose(threadId, file);
+    },
+    file,
+    !!(from.task || from.taskKey) && from.projectId !== here?.projectId,
+  );
+  if (offered) offers.set(threadId, offer);
+  return offered;
+}
+
+export function announceRemoved(
+  bound: BoundContent,
+  place: string | undefined,
+  undo: () => void,
+  file?: ChosenFile,
+  task = false,
+): boolean {
+  const summary = boundSummary(bound, file ? 1 : 0, task);
+  if (summary === '') return false;
   mfToast.info('Draft changed', {
     description: `Removed ${summary}${place ? ` from ${place}` : ''}`,
     duration: UNDO_MS,
     action: { label: 'Undo', onClick: undo },
   });
+  return true;
 }
 
 /** Puts a draft back where it was; in the same project, everything else chosen since stays. */

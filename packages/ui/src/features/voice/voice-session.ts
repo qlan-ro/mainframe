@@ -4,13 +4,13 @@ import { create } from 'zustand';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { addCaption, captionPiece, type CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import type { Speech, VoiceClock, VoiceMedia, VoiceTarget } from '@qlan-ro/mainframe-client-core/voice/ports';
-import { VoiceEngine, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
+import { VoiceEngine, type VoicePhase, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { connectLive } from './platform/live-connection';
 import { startRecording } from './platform/recorder';
 import { keepOneVoice } from './one-voice';
 import { deviceSpeech, stopReading } from './read-aloud';
 import { voiceApi } from './voice-client';
-import { preferredMode, rememberMode, useVoicePrefs } from './voice-prefs';
+import { useVoicePrefs } from './voice-prefs';
 
 /** The conversation voice is started in. */
 export interface VoiceSubject {
@@ -19,6 +19,7 @@ export interface VoiceSubject {
   readonly name: string;
   /** A shared bot's chat, which others read. */
   readonly shared: boolean;
+  readonly dictate?: boolean;
   target(): VoiceTarget;
   /** Shows the chat again. */
   open(): void;
@@ -86,7 +87,13 @@ const clock: VoiceClock = {
 /** Outlives a session: words can come back after the next one began. */
 const composers = new Map<string, NonNullable<VoiceSubject['keepDraft']>>();
 
+/** A dictation is over once its words are in the message box. */
+function endDictation(): void {
+  if (useVoiceUi.getState().subject?.dictate && voiceEngine.getSnapshot().phase !== 'off') void voiceEngine.end();
+}
+
 function keepDraft(targetId: string, text: string): void {
+  if (voiceEngine.getSnapshot().targetId === targetId) queueMicrotask(endDictation);
   const composer = composers.get(targetId);
   if (composer) return composer(text);
   useVoiceUi.setState(({ drafts }) => ({
@@ -103,7 +110,7 @@ export const voiceEngine = new VoiceEngine({
   keepDraft,
 });
 
-keepOneVoice(voiceEngine);
+keepOneVoice(voiceEngine, endDictation);
 
 export function useVoiceSnapshot(): VoiceSnapshot {
   return useSyncExternalStore(voiceEngine.subscribe, voiceEngine.getSnapshot);
@@ -116,13 +123,37 @@ export function useVoiceIsHere(key: unknown): boolean {
   return phase !== 'off' && key !== undefined && subject?.key === key;
 }
 
+const DICTATING = new Set<VoicePhase>(['connecting', 'ready', 'listening', 'working']);
+
+/** Whether the voice that is on only writes words into the message box, and nothing is wrong with it. */
+export function useDictating(): boolean {
+  const { phase, notice } = useVoiceSnapshot();
+  return useVoiceUi((s) => s.subject?.dictate === true) && !notice && DICTATING.has(phase);
+}
+
 export async function startVoice(subject: VoiceSubject, mode: VoiceMode): Promise<void> {
   stopReading();
-  rememberMode(subject.shared, mode);
+
   const target = subject.target();
   if (subject.keepDraft) composers.set(target.id, subject.keepDraft);
   useVoiceUi.setState({ subject, caption: null, focus: 'panel', setup: null });
-  await voiceEngine.start(mode, target);
+  const draftOnly: VoiceTarget =
+    mode === 'exact' && !subject.shared
+      ? {
+          ...target,
+          async send(text) {
+            keepDraft(target.id, text);
+            return { kind: 'dropped' };
+          },
+        }
+      : target;
+  await voiceEngine.start(mode, draftOnly);
+  if (
+    subject.dictate &&
+    useVoiceUi.getState().subject?.key === subject.key &&
+    voiceEngine.getSnapshot().mode === 'exact'
+  )
+    await voiceEngine.record();
 }
 
 /** The voice button: nothing is recorded or connected before the person agreed once and a key is set. */
@@ -131,7 +162,7 @@ export async function askForVoice(subject: VoiceSubject): Promise<void> {
   // When the daemon cannot answer, starting shows why.
   const status = await voiceApi.status().catch(() => null);
   if (status && !status.hasKey) return useVoiceUi.setState({ setup: { subject, reason: 'key' } });
-  await startVoice(subject, preferredMode(subject.shared));
+  await startVoice(subject, subject.dictate || subject.shared ? 'exact' : 'live');
 }
 
 export async function endVoice(): Promise<void> {

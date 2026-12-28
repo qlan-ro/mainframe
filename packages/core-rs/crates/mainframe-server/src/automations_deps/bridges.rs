@@ -143,6 +143,7 @@ impl DaemonEventSource {
                         reason: Some(reason),
                     }) if !is_helper_chat(&chat) => {
                         let _ = pump_tx.send(CuratedEvent::SessionFinished {
+                            project_id: chat.project_id,
                             chat_id: chat.id,
                             reason: reason_str(reason).to_string(),
                         });

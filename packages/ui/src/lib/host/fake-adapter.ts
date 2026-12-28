@@ -27,6 +27,7 @@ export interface FakeHostOverrides {
     getInfo?: AppInfo;
     getHomedir?: string;
     getLocalVoiceToken?: string | null;
+    getLocalProviderSetupToken?: string | null;
     platform?: Platform;
   };
   fs?: {
@@ -91,6 +92,8 @@ export class FakeHostBridge implements HostBridge {
     getInfo: (): Promise<AppInfo> => Promise.resolve(this.overrides.app?.getInfo ?? DEFAULT_APP_INFO),
     getHomedir: (): Promise<string> => Promise.resolve(this.overrides.app?.getHomedir ?? ''),
     getLocalVoiceToken: (): Promise<string | null> => Promise.resolve(this.overrides.app?.getLocalVoiceToken ?? null),
+    getLocalProviderSetupToken: (): Promise<string | null> =>
+      Promise.resolve(this.overrides.app?.getLocalProviderSetupToken ?? null),
     platform: (): Promise<Platform> => Promise.resolve(this.overrides.app?.platform ?? 'browser'),
   };
 
@@ -140,7 +143,6 @@ export class FakeHostBridge implements HostBridge {
       capture: () => Promise.reject(new Error('preview.capture is not available in browser/dev mode')),
       startInspect: () => Promise.resolve(),
       onInspect: () => () => {},
-      startRegionSelect: () => Promise.resolve(),
       onRegionSelect: () => () => {},
       onNavigate: () => () => {},
       refit: () => {},
@@ -170,7 +172,8 @@ export class FakeHostBridge implements HostBridge {
   updates = {
     check: (): Promise<UpdateStatus> => Promise.resolve(this.overrides.updates?.status ?? { state: 'not-available' }),
     download: (): Promise<void> => Promise.resolve(),
-    install: (): void => {},
+    liveWork: async () => 0,
+    install: async (_expected: number) => {},
     onStatus: (cb: (s: UpdateStatus) => void): Promise<Unsubscribe> => {
       cb(this.overrides.updates?.status ?? { state: 'not-available' });
       return Promise.resolve(() => {});

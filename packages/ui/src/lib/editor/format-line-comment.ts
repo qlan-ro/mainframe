@@ -19,7 +19,7 @@ export function formatLineComment(item: LineCommentInput): string {
   return `At ${lineRef}:${quote}\n${item.comment}`;
 }
 
-export interface FileReview {
+interface FileReview {
   filePath: string;
   items: LineCommentInput[];
 }

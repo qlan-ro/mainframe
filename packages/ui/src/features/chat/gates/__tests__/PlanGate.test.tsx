@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { AdapterInfo, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { seedAdapters } from '@/store/adapters';
+import { planTitle } from '../PlanGate';
 import { arm, click, gate, reply, show } from './gate-fixture';
 
 type Capabilities = AdapterInfo['capabilities'];
@@ -102,7 +103,7 @@ it('keeps planning with the trimmed feedback, once there is some', () => {
   expect(reply).not.toHaveBeenCalled();
 
   click('chat-plan-keep-planning');
-  expect(screen.getByTestId('chat-plan-send-feedback')).toBeDisabled();
+  expect(screen.getByTestId('chat-plan-send-feedback')).toHaveAttribute('aria-disabled', 'true');
   fireEvent.change(feedback()!, { target: { value: '  please revise  ' } });
   click('chat-plan-send-feedback');
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny', message: 'please revise' }]]);
@@ -147,4 +148,12 @@ it('keeps the feedback and the choices when the connection drops and the daemon 
   arm();
   click('chat-plan-keep-planning');
   expect(feedback()).toHaveValue('');
+});
+
+it.each([
+  ['# Quota\n\nSteps', 'Quota', '\nSteps'],
+  ['Intro\n\n```sh\n# not this\n```\n# Quota\nSteps', 'Quota', 'Intro\n\n```sh\n# not this\n```\n# Quota\nSteps'],
+  ['## Only a section', undefined, '## Only a section'],
+])('names the plan by its first heading, and drops only one that opens it', (plan, title, body) => {
+  expect(planTitle(plan)).toEqual(title ? { title, body } : { body });
 });

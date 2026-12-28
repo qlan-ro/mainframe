@@ -84,6 +84,11 @@ pub trait Adapter: Send + Sync {
         Box::pin(async { Ok(None) })
     }
 
+    /// Drops what is saved about the sessions that ran in `cwds` or have one of `transcripts`.
+    fn forget_sessions(&self, _cwds: Vec<String>, _transcripts: Vec<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+
     fn external_sessions(&self) -> Option<Arc<dyn crate::ExternalSessions>> {
         None
     }

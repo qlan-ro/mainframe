@@ -294,7 +294,7 @@ The list draws on three sources, in this order:
 
 Once the agent has reported a list, that list decides which skills appear: a skill it lacks is left out, and a reported name that matches a skill is listed as that skill. Before the first report, and for an agent that never reports, every loaded skill is listed. When the agent's process exits, its report is dropped, and the list falls back to built-ins and skills until the next process reports.
 
-Each name appears once, from the first source that has it. A name that is empty or contains whitespace or `/` is left out. `_meta["_mainframe.dev"]` says where a command comes from: `source` (`mainframe`, `provider` or `skill`), `adapterId`, and for a skill its `displayName` and `scope`. A plain client can ignore it.
+Each name appears once, from the first source that has it. A name that is empty or contains whitespace or `/` is left out. `_meta["_mainframe.dev"]` says where a command comes from: `source` (`mainframe`, `provider` or `skill`), `adapterId`, and for a skill its `displayName` and `scope`. `argumentHint` is there only when the command or skill declares one; `input.hint` falls back to a general text. A plain client can ignore it.
 
 To run a command, start the prompt's first text block with `/name`, followed by whitespace or the end of the block. The rest of the prompt, resource links included, is the command's input: `/launch-config for the api package` runs `launch-config` with `for the api package`. `/launch-configx`, `run /launch-config` and any name the list lacks are ordinary prompts. The prompt follows the usual lifecycle: the reply names the inserted user message, which holds the blocks as typed, and a retry with the same `idempotencyKey` runs the command once. The new text of an edited queued prompt is read the same way (see [Queued prompts](#queued-prompts)).
 
@@ -504,7 +504,7 @@ Replace your local queue with `refs` each time. A prompt parked after a Stop car
 
 A ref with `"steered": true` means the agent has yet to acknowledge a steer. When it does, the transcript item carries `messageMeta.steered` until the daemon rebuilds history from the provider's transcript. If the process exits first, the ref disappears and no item follows.
 
-To edit or remove a queued message, use `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. Editing keeps the message id, so the daemon answers the waiting `session/prompt` request when it inserts the edited message. The new text replaces the whole prompt, links included, and runs what it names as a new prompt of that text would: a built-in with its new input, a selected skill, or the text alone. Nothing the old text named runs. Deletion returns `-32800` and `withdrawn: "removed"` without a draft.
+To edit or remove a queued message, use `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. Editing keeps the message id, so the daemon answers the waiting `session/prompt` request when it inserts the edited message. The new text replaces the whole prompt, links included, and runs what it names as a new prompt of that text would: a built-in with its new input, a selected skill, or the text alone. Nothing the old text named runs. Deletion returns `-32800` and `withdrawn: "removed"` without a draft; the `DELETE` reply itself carries the removed message. `GET` on the same path tells whether a message is still queued, delivered or neither.
 
 ## Stay in sync
 

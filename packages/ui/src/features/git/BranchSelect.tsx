@@ -1,12 +1,5 @@
 'use client';
 
-/**
- * BranchSelect — existing-branch picker on the v2 `Select`, extracted from
- * `chat/composer/config-toolbar/WorktreeNewForm.tsx` so it can be reused
- * wherever an existing branch needs picking (e.g. the Automations Agent
- * step's worktree `baseBranch`, todo #234 bullet 4) rather than typed
- * free-text. `WorktreeNewForm` now imports this instead of a private copy.
- */
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export interface BranchSelectProps {
@@ -16,12 +9,11 @@ export interface BranchSelectProps {
   onChange: (v: string) => void;
   /** Test id prefix for the trigger; `${testId}-list` and `${testId}-option-<branch>` key the popover contents. */
   testId: string;
-  disabled?: boolean;
 }
 
-export function BranchSelect({ value, options, currentBranch, onChange, testId, disabled }: BranchSelectProps) {
+export function BranchSelect({ value, options, currentBranch, onChange, testId }: BranchSelectProps) {
   return (
-    <Select value={value || undefined} onValueChange={onChange} disabled={disabled}>
+    <Select value={value || undefined} onValueChange={onChange}>
       <SelectTrigger data-testid={testId} size="sm" className="h-6.5 w-full text-xs">
         <SelectValue placeholder="Select…" />
       </SelectTrigger>

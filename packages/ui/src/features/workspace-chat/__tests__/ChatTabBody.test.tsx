@@ -1,5 +1,6 @@
+import { ConversationMenuSlot } from '../ConversationMenu';
 /**
- * ChatTabBody — a listed chat in a workspace tab: what its header offers for a
+ * ChatTabBody — a listed chat in a workspace tab: what its menu offers for a
  * fork, a session and a delegated task, and what stands in while it has no chat
  * to show. The thread binding is stubbed; DraftKeeper.test runs the real one.
  */
@@ -66,9 +67,6 @@ vi.mock('@/features/projects/consults/ConsultScope', () => ({
     <div data-testid={`consults-${conversation}`}>{children}</div>
   ),
 }));
-vi.mock('@/features/chat/thread/ChatHeaderParentLink', () => ({
-  ChatHeaderParentLink: () => <span>Forked from Main</span>,
-}));
 vi.mock('@/features/side-chat/SideChatToggle', () => ({ SideChatToggle: () => <div data-testid="side-toggle" /> }));
 vi.mock('@/features/side-chat/use-side-chat-tab', () => ({ useSideChatTab: () => undefined }));
 
@@ -95,12 +93,15 @@ const body = ({
 } = {}) => (
   <ConnectionStatusProvider value={{ state, daemonStatus: 'running' }}>
     <TooltipProvider>
+      <ConversationMenuSlot tabId="chat-kid" />
       <ChatTabBody tab={tab(role)} chatId="kid" active={active} />
     </TooltipProvider>
   </ConnectionStatusProvider>
 );
 const listLoad = (state: { loaded?: boolean; failed?: boolean }) => act(() => useSessionListLoadState.setState(state));
 const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const openMenu = () => fireEvent.click(screen.getByTestId('workspace-actions-chat-kid'));
+const rows = () => String(screen.getAllByRole('menuitem').map((row) => row.textContent));
 const says = (text: string) => expect(screen.getByRole('status')).toHaveTextContent(text);
 
 beforeEach(() => {
@@ -113,22 +114,25 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('is the whole chat of a fork: its live title, its parent, its own draft and files, and a way to the column', async () => {
+it('is the whole chat of a fork: its actions, its own draft and files, and a way to the column', async () => {
   const paths: string[] = [];
   const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
   list({ parentChatId: 'main', projectId: 'p1', worktreePath: '/wt/kid' }, '__LOCALID_1');
   const view = render(body());
-  expect(screen.getByTestId('workspace-chat-header-kid')).toHaveTextContent('Race reviewForked from Main');
+  expect(screen.queryByText('Race review')).toBeNull();
   expect(screen.getByTestId('keeper-__LOCALID_1')).toBeInTheDocument();
-  expect(screen.getByTestId('side-toggle')).toBeInTheDocument();
+
   expect(screen.getByTestId('consults-kid')).toContainElement(screen.getByTestId('thread'));
   fireEvent.click(screen.getByTestId('thread'));
   stop();
   expect(paths).toEqual(['/wt/kid/src/a.ts']);
+  openMenu();
+  expect(screen.getByTestId('side-toggle')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('workspace-chat-promote-kid'));
   expect(switchToThread).toHaveBeenCalledWith('__LOCALID_1');
+  openMenu();
   await act(async () => fireEvent.click(screen.getByTestId('workspace-chat-export')));
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not export the transcript', { description: 'gone' });
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t export the transcript', { description: 'gone' });
   expect(screen.getByTestId('workspace-chat-export')).toBeEnabled();
 
   // It has the composer while it is open, and is viewed while in front, under both ids.
@@ -142,6 +146,14 @@ it('is the whole chat of a fork: its live title, its parent, its own draft and f
   expect(declared()).toEqual([both, both, []]);
   view.unmount();
   expect(declared()).toEqual([[], [], []]);
+});
+
+it('offers an archived chat only what still works for it', () => {
+  list();
+  items[0]!.status = 'archived';
+  render(body());
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
+  expect(rows()).toBe('Open in the chat column,Export chat as Markdown');
 });
 
 it.each([
@@ -164,8 +176,9 @@ it.each([
     const delegation = { taskId: 'task-1', role: 'review', status } as SessionCustom['delegation'];
     list({ parentChatId: 'main', delegation, ...over });
     render(body({ role: 'task' }));
-    expect(screen.getByTestId('workspace-chat-header-kid')).toHaveTextContent('Race reviewDelegated task · codex');
+    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · read-only');
     expect(screen.getByTestId('workspace-chat-status-kid').dataset.status).toBe(shown);
+    openMenu();
     expect(screen.queryByTestId('side-toggle')).toBeNull();
     const stop = screen.queryByTestId('workspace-chat-stop-kid');
     if (stop) fireEvent.click(stop);

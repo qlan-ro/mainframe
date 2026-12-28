@@ -2,15 +2,19 @@ import { useState } from 'react';
 import { DownloadIcon } from 'lucide-react';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
-import { Button } from '@/components/ui/button';
+import type { ContextMenuItem } from '@/components/ui/context-menu';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { downloadMarkdown } from '@/features/chat/messages/transcript-markdown';
 
 export function ConversationExportButton({
+  menuItem: MenuItem = DropdownMenuItem,
   label,
   testId,
   load,
   name,
 }: {
+  /** The item of the menu it stands in. */
+  menuItem?: typeof ContextMenuItem | typeof DropdownMenuItem;
   label: string;
   testId: string;
   load: () => Promise<string>;
@@ -22,23 +26,22 @@ export function ConversationExportButton({
     try {
       await downloadMarkdown(await load(), name);
     } catch (error) {
-      mfToast.error('Could not export the transcript', { description: errorMessage(error) });
+      mfToast.error('Couldn’t export the transcript', { description: errorMessage(error) });
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      title={label}
-      aria-label={label}
+    <MenuItem
       data-testid={testId}
       disabled={busy}
-      onClick={() => void run()}
+      onSelect={(event) => {
+        event.preventDefault();
+        void run();
+      }}
     >
       <DownloadIcon />
-    </Button>
+      {label}
+    </MenuItem>
   );
 }

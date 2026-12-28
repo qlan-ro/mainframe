@@ -39,7 +39,7 @@
         "packages/ui/src/app/",
         "packages/ui/src/features/request-toasts/",
         "packages/ui/src/layout/TitleBar",
-        "packages/ui/src/layout/NavRail",
+        "packages/ui/src/layout/GraphiteEffect",
         "packages/ui/src/layout/Update",
         "packages/ui/src/layout/SurfaceRail",
         "packages/ui/src/layout/SurfDivider",
@@ -59,6 +59,8 @@
       "brief": "packages/ui/.impeccable/surfaces/src-features-sessions.md",
       "paths": [
         "packages/ui/src/layout/AppSidebar",
+        "packages/ui/src/layout/BackRow",
+        "packages/ui/src/features/session-actions/",
         "packages/ui/src/features/sessions/",
         "packages/ui/src/features/project-scope/",
         "packages/ui/src/features/projects/ProjectTree",
@@ -104,8 +106,8 @@
         "packages/ui/src/features/sessions/new-thread/ChatEmptyState",
         "packages/ui/src/features/sessions/new-thread/FirstRunState",
         "packages/ui/src/features/sessions/new-thread/NewSessionState",
-        "packages/ui/src/features/sessions/new-thread/SuggestionRow",
-        "packages/ui/src/features/sessions/new-thread/Welcome"
+        "packages/ui/src/features/sessions/new-thread/Welcome",
+        "packages/ui/src/features/provider-setup/"
       ]
     },
     {
@@ -132,6 +134,8 @@
       "brief": "packages/ui/.impeccable/surfaces/src-layout-surfaces-workspacesurface-tsx.md",
       "paths": [
         "packages/ui/src/layout/Workspace",
+        "packages/ui/src/layout/LaunchState",
+        "packages/ui/src/layout/UnsavedDot",
         "packages/ui/src/layout/SurfaceHost",
         "packages/ui/src/layout/surfaces/",
         "packages/ui/src/features/preview/",

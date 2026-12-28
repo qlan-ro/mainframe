@@ -126,7 +126,7 @@ it('removes an always allowed app, keeps it when that fails, and has no way to a
   render(<ComputerUsePane port={1} />);
   daemon.remove.mockRejectedValueOnce(new Error('The helper went away'));
   fireEvent.click(await screen.findByRole('button', { name: 'Remove Notes' }));
-  expect(await screen.findByText('The helper went away')).toBeInTheDocument();
+  expect(await screen.findByText('Not saved. The helper went away')).toBeInTheDocument();
 
   expect(screen.getByTestId('computer-use-app-a_1')).toHaveTextContent('See and control · signed by Apple');
   expect(screen.getByTestId('computer-use-app-a_2')).toHaveTextContent('See only · this build only');

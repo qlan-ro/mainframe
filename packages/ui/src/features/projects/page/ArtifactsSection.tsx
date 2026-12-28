@@ -1,8 +1,9 @@
+import { StateRow } from '@/features/shared/StateRow';
 import type { ReactNode } from 'react';
 import { FileText, Lock } from 'lucide-react';
 import type { ArtifactEntry } from './artifact-entries';
 import { useOpenArtifact } from './open-artifact';
-import { OverviewError, OverviewList, OverviewLoading, OverviewNote, OverviewSection } from './OverviewSection';
+import { OverviewList, OverviewNote, OverviewSection } from './OverviewSection';
 import { OverviewRow, projectLane } from './OverviewRow';
 
 interface Props {
@@ -20,11 +21,22 @@ export function ArtifactsSection({ entries, loading, failed, retry, action, proj
   return (
     <OverviewSection title="Artifacts" testId="overview-artifacts" action={action}>
       {failed && (
-        <OverviewError testId="overview-artifacts-retry" retry={retry}>
-          Couldn’t load every artifact.
-        </OverviewError>
+        <StateRow
+          state="failed"
+          message="Couldn’t load every artifact"
+          reason="no answer"
+          onRetry={retry}
+          testId="overview-artifacts-retry"
+        />
       )}
-      {loading && !entries.length && !failed && <OverviewLoading label="Loading artifacts" />}
+      {loading && !entries.length && !failed && (
+        <StateRow
+          state="loading"
+          message="Loading artifacts…"
+          onRetry={retry}
+          testId="overview-artifacts-loading-retry"
+        />
+      )}
       {!loading && !failed && !entries.length && (
         <OverviewNote>No artifacts yet. What an agent makes for you starts here as a private draft.</OverviewNote>
       )}

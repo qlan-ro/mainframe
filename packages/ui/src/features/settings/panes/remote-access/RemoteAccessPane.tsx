@@ -1,6 +1,9 @@
+import { SearchItem } from '../shared/SearchItem';
+import { useCallback, useState } from 'react';
 import { SettingsSection } from '../shared/SettingsSection';
 import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
 import { DevicesSection } from './DevicesSection';
+import { KeepAwake } from './KeepAwake';
 import { PairingSection } from './PairingSection';
 import { TunnelControl } from './TunnelControl';
 import { useTunnelStatus, type UseTunnelStatusResult } from './use-tunnel-status';
@@ -13,7 +16,7 @@ interface RemoteAccessPaneProps {
  *  working tunnel. */
 function pairingOffReason({ loading, loadFailed, state }: UseTunnelStatusResult): string | null {
   if (loading) return 'Checking the tunnel…';
-  if (loadFailed) return 'Pairing is off because the tunnel could not be loaded.';
+  if (loadFailed) return 'Pairing is off because the tunnel couldn’t be loaded.';
   switch (state) {
     case 'ready':
       return null;
@@ -29,21 +32,34 @@ function pairingOffReason({ loading, loadFailed, state }: UseTunnelStatusResult)
 }
 
 export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactElement {
+  const [revision, setRevision] = useState(0);
+  const paired = useCallback(() => setRevision((n) => n + 1), []);
   const tunnel = useTunnelStatus(port);
 
   return (
     <div data-testid="settings-pane-remote-access">
       <SettingsSection
-        title="Tunnel"
-        description="Use Mainframe from your phone. Paired devices reach this computer through a Cloudflare tunnel."
+        title="Connection"
+        description="Use Mainframe from your phone. Paired devices reach this worker through a Cloudflare tunnel."
       >
         <TunnelControl tunnel={tunnel} port={port} />
+        <KeepAwake />
       </SettingsSection>
       <SettingsSection title="Devices">
-        <PairingSection port={port} offReason={pairingOffReason(tunnel)} />
-        <DevicesSection port={port} />
+        <PairingSection
+          key={tunnel.url ?? 'off'}
+          address={tunnel.url}
+          onPaired={paired}
+          port={port}
+          offReason={pairingOffReason(tunnel)}
+        />
+        <SearchItem words="Paired devices">
+          <DevicesSection key={revision} port={port} />
+        </SearchItem>
       </SettingsSection>
-      <ActivePortTunnelsSection port={port} />
+      <SearchItem words="Active port tunnels">
+        <ActivePortTunnelsSection port={port} />
+      </SearchItem>
     </div>
   );
 }

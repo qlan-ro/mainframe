@@ -43,7 +43,7 @@ function CopyField({ id, label, value, secret }: FieldProps) {
       await navigator.clipboard.writeText(value);
       setMessage('Copied.');
     } catch {
-      setMessage('Could not copy. Reveal the field, then select and copy it.');
+      setMessage('Couldn’t copy. Reveal the field, then select and copy it.');
     }
   }
   return (

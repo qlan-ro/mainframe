@@ -176,11 +176,16 @@ fn entry_text(text: &str) -> Result<String, ApiError> {
     Ok(text)
 }
 
-fn check_budget(tx: &Transaction<'_>, project_id: &str, text: &str) -> Result<(), ApiError> {
+fn check_budget(
+    tx: &Transaction<'_>,
+    project_id: &str,
+    text: &str,
+    exclude: Option<&str>,
+) -> Result<(), ApiError> {
     let (count, used): (i64, i64) = tx.query_row(
         "SELECT COUNT(*), COALESCE(SUM(length(CAST(text AS BLOB))), 0) FROM knowledge_entries
-         WHERE project_id = ?1 AND deleted_at IS NULL",
-        [project_id],
+         WHERE project_id = ?1 AND deleted_at IS NULL AND id IS NOT ?2",
+        params![project_id, exclude],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let size = i64::try_from(text.len()).unwrap_or(i64::MAX);
@@ -217,7 +222,7 @@ pub(crate) fn add(
         )),
         Some(_) => get(tx, access),
         None => {
-            check_budget(tx, &access.project.id, &text)?;
+            check_budget(tx, &access.project.id, &text, None)?;
             tx.execute(
                 "INSERT INTO knowledge_entries (id, project_id, author_id, text, request_id, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -235,11 +240,17 @@ pub(crate) fn add(
     }
 }
 
-/// Removes an entry and its text. Only its author's membership or the owner may.
-pub(crate) fn remove(
+#[derive(Deserialize)]
+pub(crate) struct EntryEdit {
+    text: String,
+    previous: String,
+}
+
+pub(crate) fn change(
     tx: &Transaction<'_>,
     access: &Access,
     entry_id: &str,
+    edit: Option<EntryEdit>,
 ) -> Result<Knowledge, ApiError> {
     let entry: Option<(String, Option<String>)> = tx
         .query_row(
@@ -258,10 +269,23 @@ pub(crate) fn remove(
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "author_or_owner_required",
-            "Only its author or the project owner can remove this entry.",
+            "Only its author or the project owner can change this entry.",
         ));
     }
-    if deleted_at.is_none() {
+    if let Some(edit) = edit {
+        let text = entry_text(&edit.text)?;
+        check_budget(tx, &access.project.id, &text, Some(entry_id))?;
+        if tx.execute(
+            "UPDATE knowledge_entries SET text=?2 WHERE id=?1 AND deleted_at IS NULL AND text=?3",
+            params![entry_id, text, edit.previous],
+        )? == 0
+        {
+            return Err(ApiError::conflict(
+                "stale_entry",
+                "This note changed. Reopen the project to read it.",
+            ));
+        }
+    } else if deleted_at.is_none() {
         tx.execute(
             "UPDATE knowledge_entries SET text = '', deleted_at = ?2 WHERE id = ?1",
             params![entry_id, now()],

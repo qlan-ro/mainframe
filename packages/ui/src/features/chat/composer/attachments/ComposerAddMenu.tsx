@@ -1,8 +1,8 @@
 'use client';
 
-/** The composer's `+` (C4): attach files, or mention a file or agent. */
+/** The composer's `+` (C4): attach files, mention a file or agent, or pick a command or skill. */
 import { useRef, useState, type RefObject } from 'react';
-import { AtSignIcon, FileTextIcon, PlusIcon } from 'lucide-react';
+import { AtSignIcon, FileTextIcon, PlusIcon, WrenchIcon } from 'lucide-react';
 import { PaperclipIcon } from '@/components/ui/glyphs';
 import { ComposerPrimitive, useAui } from '@assistant-ui/react';
 import {
@@ -25,10 +25,10 @@ import { useFileReferencePicker } from '../../file-reference/use-file-reference-
  * programmatic write fires no DOM event, so the trigger engine's tracked
  * cursor never moves and detection finds nothing.
  */
-function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): () => void {
+function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): (marker?: string) => void {
   const aui = useAui();
-  return () => {
-    const next = mentionDraft(readLiveComposerState(aui.composer).text);
+  return (marker) => {
+    const next = mentionDraft(readLiveComposerState(aui.composer).text, marker);
     const el = textareaRef.current;
     if (el) writeComposerDraft(el, next);
     else aui.composer.setText(next);
@@ -41,7 +41,7 @@ export function ComposerAddMenu({
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   /** The chip field opens the menu through its editor instead (`lexical-bridge.ts`). */
-  onOpenMention?: () => void;
+  onOpenMention?: (marker?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const openTextareaMention = useOpenMention(textareaRef);
@@ -117,6 +117,16 @@ export function ComposerAddMenu({
             <AtSignIcon />
             Mention a file or agent…
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="composer-add-command"
+            onSelect={() => {
+              afterClose.current = () => openMention('/');
+            }}
+          >
+            <WrenchIcon />
+            Run a command or skill…
+            <DropdownMenuShortcut>/</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

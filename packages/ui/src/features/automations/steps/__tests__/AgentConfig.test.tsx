@@ -213,6 +213,17 @@ it('the model menu groups models by provider, and a pick sets both provider and 
   expect(onChange).toHaveBeenLastCalledWith({ ...step, adapterId: 'claude', model: 'opus-4' });
 });
 
+it('a long model menu starts with a search, and Enter takes the first model left', async () => {
+  const many = Array.from({ length: 9 }, (_, i) => ({ id: `extra-${i}`, label: `Extra ${i}` }));
+  resetAdapters();
+  seedAdapters([ADAPTERS[0]!, { ...ADAPTERS[1]!, models: [...ADAPTERS[1]!.models, ...many] }]);
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard();
+  await user.click(screen.getByTestId('cfg-model'));
+  await user.type(screen.getByRole('textbox', { name: 'Search models' }), 'extra 7{Enter}');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, adapterId: 'codex', model: 'extra-7' });
+});
+
 it.each<[string, string, string, string | undefined, string | undefined]>([
   ['turns Auto into Interactive', 'codex', 'gpt-5', 'auto', 'default'],
   ['keeps Auto where the provider has it', 'claude', 'opus-4', 'auto', 'auto'],

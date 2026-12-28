@@ -9,6 +9,7 @@ it.each([
   ],
   ['unavailable instructions', 'This session’s instructions couldn’t be read, so the message was not sent. Try again.'],
   ['unconfirmed worker grant', 'Access to this project worker could not be confirmed, so the message was not queued.'],
+  ['a restart for an update', 'Mainframe is restarting to finish an update. Send the message again in a moment.'],
 ])('keeps the worker’s recovery instructions for a refused prompt with %s', (_, reason) => {
   const refusal = { code: PROMPT_REFUSED, data: { '_mainframe.dev': { reason, neverDelivered: true } } };
   expect(sendRefusal(refusal)).toBe(reason);

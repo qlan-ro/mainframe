@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
+import { setupToast } from './view';
 
 /** The Cloud project a project worker is for, as the owner chose it. */
 export type SetupProject = { id: string; membershipId: string; name: string; accountId: string };
@@ -54,7 +55,9 @@ export const useUnfinishedSetups = () => useSetups((s) => s.setups);
 export const findSetup = (id: string) => useSetups.getState().setups.find((s) => s.id === id);
 
 export function saveSetup(setup: WorkerSetup) {
-  write([...useSetups.getState().setups.filter((s) => s.id !== setup.id), setup]);
+  const all = useSetups.getState().setups;
+  const index = all.findIndex((s) => s.id === setup.id);
+  write(index < 0 ? [...all, setup] : all.map((s, i) => (i === index ? setup : s)));
 }
 
 export function removeSetup(id: string) {
@@ -63,6 +66,7 @@ export function removeSetup(id: string) {
 
 export function discardSetup(setup: WorkerSetup) {
   removeSetup(setup.id);
+  mfToast.dismissIfActive(setupToast(setup.id));
   mfToast.info(setupName(setup) + ' setup discarded', {
     description: setup.done.length ? 'What is already on the server stays there.' : undefined,
     action: { label: 'Undo', onClick: () => saveSetup(setup) },

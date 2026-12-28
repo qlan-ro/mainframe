@@ -1,3 +1,4 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { Button } from '@/components/ui/button';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { nameList, readersOf, useAudience, type Audience } from '../shared-bots/audience';
@@ -7,8 +8,7 @@ import { AudienceChoice } from '../shared-sessions/ShareAudience';
 const NEEDS_WORKER = 'A shared bot runs on a project worker';
 
 function whoReads({ worker, status, notOffered, scope }: SharedCreation, audience: Audience) {
-  if (status === 'loading') return 'Loading project workers…';
-  if (status === 'error') return 'Couldn’t load the project’s workers. Close and try again.';
+  if (status !== 'ready') return `${NEEDS_WORKER}.`;
   if (!worker && notOffered) return `${NEEDS_WORKER}. ${notOffered} Add a server that’s already set up.`;
   if (!worker) return `${NEEDS_WORKER}, and this project has none that can run bots yet.`;
   const others = (readersOf(audience, { workerId: worker.id, audience: 'project' }) ?? []).filter(
@@ -29,7 +29,8 @@ interface Props {
 /** The owner's choice of who a new bot is for, and so who reads its chats. */
 export function BotAudience({ shared, forAll, change, openWorkers, disabled }: Props) {
   const audience = useAudience(shared.scope);
-  const { worker, status } = shared;
+  const { worker, status, retry } = shared;
+  const again = { onRetry: retry, testId: 'bot-audience-workers-retry' };
   return (
     <div className="grid gap-2">
       <p className="text-sm font-medium">Who can use it</p>
@@ -53,6 +54,20 @@ export function BotAudience({ shared, forAll, change, openWorkers, disabled }: P
           disabled={!worker}
         />
       </RadioGroup>
+      {status !== 'ready' && (
+        <div className="ml-6.5">
+          {status === 'loading' ? (
+            <StateRow state="loading" message="Loading project workers…" {...again} />
+          ) : (
+            <StateRow
+              state="failed"
+              message="Couldn’t load the project’s workers"
+              reason="Mainframe Cloud didn’t answer"
+              {...again}
+            />
+          )}
+        </div>
+      )}
       {status === 'ready' && !worker && (
         <Button
           type="button"

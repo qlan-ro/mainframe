@@ -20,6 +20,12 @@ pub struct Contents {
     /// What the chat keeps, when its worker said so.
     #[serde(default)]
     pub state: Option<MovedState>,
+    /// The task of a chat another member handed over, when they know it too.
+    #[serde(default)]
+    pub task_key: Option<String>,
+    /// New files its owner left out.
+    #[serde(default)]
+    pub left_out: Vec<String>,
 }
 
 #[derive(PartialEq, Eq)]

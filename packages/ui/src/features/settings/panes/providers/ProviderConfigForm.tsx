@@ -1,79 +1,93 @@
+import { useRowMatch } from '../../settings-search';
+import type { useLocalSetup } from '@/features/provider-setup/use-local-setup';
+import { ProgramRepair } from './ProgramRepair';
+import { ProviderModel } from './ProviderModel';
+import { ToggleRow } from '../shared/ToggleRow';
 import { useCliModel } from '@/lib/use-cli-model';
-import { modelChoices, selectedModel, withCliModel } from '@/lib/cli-model';
-import { useEffect, useState } from 'react';
+import { selectedModel, withCliModel } from '@/lib/cli-model';
+import { useEffect, useState, type Ref } from 'react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { getConfigConflicts } from '../../../../lib/api/settings';
-import { SessionModeRadio } from './SessionModeRadio';
 import { ConfigConflictsWarning } from './ConfigConflictsWarning';
-import { ModelDropdown } from './ModelDropdown';
-import { ProviderTuningDefaults } from './ProviderTuningDefaults';
 import { CodexTuningDefaults } from './CodexTuningDefaults';
 import { CliProxyStatus } from './CliProxyStatus';
 import { ExecutablePathField } from './ExecutablePathField';
-import { ProviderToggles } from './ProviderToggles';
 import { useProviderConfig } from './use-provider-config';
 
 interface ProviderConfigFormProps {
   port: number;
-  adapterId: string;
-  label: string;
+  editing: boolean;
+  /** Opens the path field with the cursor in it. */
+  choosePath: () => void;
+  pathField?: Ref<HTMLInputElement>;
+  local?: ReturnType<typeof useLocalSetup>;
   adapter: AdapterInfo;
 }
 
-function buildModelOptions(adapter: AdapterInfo, selectedId?: string) {
-  return [
-    { id: 'default', label: adapter.models.find((m) => m.id === 'default')?.label ?? 'Use CLI setting' },
-    ...modelChoices(adapter, selectedId)
-      .filter((m) => m.id !== 'default')
-      .map((m) => ({
-        id: m.id,
-        label: m.label,
-        description: m.description,
-      })),
-  ];
-}
-
 /** Mount it keyed by adapter: its error lines and drafts belong to one provider. */
-export function ProviderConfigForm({ port, adapterId, label, adapter: catalog }: ProviderConfigFormProps) {
+export function ProviderConfigForm(props: ProviderConfigFormProps) {
+  const { port, adapter: catalog, editing, choosePath, pathField, local } = props;
+  const { id: adapterId, name: label } = catalog;
   const { config, errors, update } = useProviderConfig(port, adapterId);
   const cliModel = useCliModel(port, adapterId, undefined, undefined, undefined, config.executablePath ?? '');
   const adapter = withCliModel(catalog, cliModel);
-  const conflicts = useConfigConflicts(port, adapterId);
+  const program = useRowMatch('Program', 'install sign in update path version');
   const defaultModel = selectedModel(adapter, config.defaultModel);
+
+  const absent = adapter.installed === false && adapter.executableSource !== 'config';
+
   const field = { adapterId, config, errors, onChange: update };
 
   return (
-    <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col gap-4">
-      <ExecutablePathField
-        adapterId={adapterId}
-        label={label}
-        saved={config.executablePath ?? ''}
-        error={errors.executablePath}
-        onCommit={(executablePath) => update({ executablePath })}
-      />
-      <ConfigConflictsWarning conflicts={conflicts} />
-      <ProviderToggles adapterId={adapterId} adapter={adapter} config={config} errors={errors} update={update} />
-      <ModelDropdown
-        adapterId={adapterId}
-        value={config.defaultModel ?? 'default'}
-        options={buildModelOptions(adapter, config.defaultModel)}
-        error={errors.defaultModel}
-        onChange={(v) => update({ defaultModel: v === 'default' ? '' : v })}
-      />
-      {defaultModel && <ProviderTuningDefaults {...field} model={defaultModel} />}
-      {adapterId === 'codex' && <CodexTuningDefaults {...field} model={defaultModel ?? undefined} />}
-      <SessionModeRadio {...field} adapter={adapter} />
-      {adapterId === 'claude' && <CliProxyStatus {...field} models={adapter.models} />}
+    <div data-testid={`settings-pane-provider-${adapterId}`} className="flex flex-col">
+      {program && (
+        <ProgramRepair
+          local={local}
+          adapter={adapter}
+          path={config.executablePath}
+          reset={() => update({ executablePath: '' })}
+          choose={choosePath}
+        />
+      )}
+      {(editing || absent || errors.executablePath) && (
+        <ExecutablePathField
+          ref={pathField}
+          adapterId={adapterId}
+          label={label}
+          absent={absent}
+          saved={config.executablePath ?? ''}
+          error={errors.executablePath}
+          onCommit={(executablePath) => update({ executablePath })}
+        />
+      )}
+      {program && <Conflicts port={port} adapterId={adapterId} />}
+      {adapter.installed !== false && (
+        <>
+          {adapterId === 'claude' && (
+            <ToggleRow
+              label="Ask with choices"
+              description="The agent asks with answers you can click, not in plain text."
+              checked={config.systemPrompt === 'enabled'}
+              testId="settings-claude-system-prompt-toggle"
+              error={errors.systemPrompt}
+              onChange={(on) => update({ systemPrompt: on ? 'enabled' : '' })}
+            />
+          )}
+          <ProviderModel adapter={adapter} {...field} />
+          {adapterId === 'codex' && <CodexTuningDefaults {...field} model={defaultModel ?? undefined} />}
+          {adapterId === 'claude' && <CliProxyStatus {...field} models={adapter.models} />}
+        </>
+      )}
     </div>
   );
 }
 
-function useConfigConflicts(port: number, adapterId: string): string[] {
+function Conflicts({ port, adapterId }: { port: number; adapterId: string }) {
   const [conflicts, setConflicts] = useState<string[]>([]);
   useEffect(() => {
     getConfigConflicts(port, adapterId)
       .then(setConflicts)
       .catch((err: unknown) => console.warn('[settings/ProviderConfigForm] conflicts fetch failed', err));
   }, [port, adapterId]);
-  return conflicts;
+  return <ConfigConflictsWarning conflicts={conflicts} />;
 }

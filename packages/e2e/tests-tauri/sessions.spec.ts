@@ -14,7 +14,7 @@
  *   sidebar-view                  — the View menu's trigger, on the Projects line
  *   sessions-more-archived        — View menu row: Archived sessions
  *   sessions-more-import          — View menu row: Import external sessions
- *   sessions-row-action-pin/-tags/-archive — hover actions, mounted on row hover
+ *   sessions-row-action-pin/-archive — hover actions, mounted on row hover
  *                                   (SessionRowHoverActions.tsx). There is no
  *                                   `sessions-row-action-rename`: Rename is
  *                                   context-menu-only.
@@ -22,16 +22,16 @@
  *   sessions-rename-input         — inline rename input (replaces the row's title)
  *   sessions-row-title            — the title span
  *   sessions-archive-confirm-dialog — dialog root (worktree-backed chats only)
- *   sessions-archived-dialog      — archived sessions dialog
- *   archived-session-item         — row inside archived dialog
- *   restore-session-btn           — restore button in archived dialog
+ *   search-palette               — search scoped to the archive
+ *   search-palette-session-row-* — archived session
+ *   restore-session-btn           — restore button in the transcript
  *   sessions-import-dialog        — import dialog root
  *   sessions-import-project-<id>  — project picker button in import dialog
  *   external-session-item         — row in session list inside import dialog
  *   import-session-btn            — Import button on each external-session row
  *   sessions-welcome / welcome-project — the projectless draft's welcome screen and
  *                                   its project picker (see the note below)
- *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Archive, keep worktree" button
+ *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Archive" button
  *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Archive and delete worktree" button
  *   sessions-import-load-more     — ImportSessionList paging sentinel (IntersectionObserver),
  *                                   hung on the windowed list's FOOTER — see the pagination
@@ -170,7 +170,7 @@ test.describe('§45 Sessions panel', () => {
     await firstRow.waitFor({ timeout: 10_000 });
 
     // The inline rename hover action was removed (SessionRowHoverActions.tsx —
-    // hover keeps pin/tags/archive only); Rename lives in the right-click
+    // hover keeps pin/archive only); Rename lives in the right-click
     // context menu (SessionContextMenu, D11).
     await firstRow.click({ button: 'right' });
     await page.getByTestId('sessions-ctx-rename').click();
@@ -191,16 +191,21 @@ test.describe('§45 Sessions panel', () => {
     const rows = page.getByTestId('sessions-row');
     const countBefore = await rows.count();
 
-    // Hover the first row and click the archive action.
+    const archived = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/archive-idle'),
+    );
     await rows.first().hover();
     await page
       .getByTestId('sessions-row-action-archive')
       .first()
       .evaluate((el) => (el as HTMLElement).click());
 
-    // A chat with NO worktree has nothing to decide, so it archives with no prompt.
+    const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'Session archived' });
+    await expect(notice.getByRole('button', { name: 'Undo' })).toBeVisible();
     await expect(rows).toHaveCount(countBefore - 1, { timeout: 10_000 });
     await expect(page.getByTestId('sessions-archive-confirm-dialog')).toHaveCount(0);
+    expect((await archived).ok()).toBe(true);
   });
 
   // SP9: view and restore an archived session.
@@ -208,20 +213,14 @@ test.describe('§45 Sessions panel', () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
-    // Reload so the ArchivedSessionsDialog's runtime-backed list includes the
-    // just-archived chat (the native thread list reloads from the daemon on reconnect).
     await page.reload();
     await waitConnected(page);
 
     // Open archived sessions via the View menu.
     await sidebar.openArchived();
 
-    const archivedDialog = page.getByTestId('sessions-archived-dialog');
-    await archivedDialog.waitFor({ timeout: 5_000 });
-
-    const archivedItems = page.getByTestId('archived-session-item');
-    await expect(archivedItems.first()).toBeVisible({ timeout: 5_000 });
-
+    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Archived');
+    await page.locator('[data-testid^="search-palette-session-row-"]').first().click();
     await page.getByTestId('restore-session-btn').first().click();
 
     // After restore the thread list reloads; the restored row should appear in
@@ -294,7 +293,7 @@ test.describe('§45 Sessions panel — archive dialog worktree branch', () => {
     const confirmDialog = page.getByTestId('sessions-archive-confirm-dialog');
     await confirmDialog.waitFor({ timeout: 5_000 });
     await expect(page.getByTestId('sessions-archive-keep-worktree')).toBeVisible();
-    await expect(page.getByTestId('sessions-archive-delete-worktree')).toBeVisible();
+    await expect(page.getByTestId('sessions-archive-delete-check')).not.toBeChecked();
     // The row is still in the list: nothing is archived until the question is answered.
     await expect(row).toHaveCount(1);
 
@@ -318,6 +317,7 @@ test.describe('§45 Sessions panel — archive dialog worktree branch', () => {
     // The row leaves optimistically and the directory goes first; `git branch -D`
     // still rewrites the project's .git/config after that. Only the response says
     // git is done — cleaning up before it fails with ENOTEMPTY.
+    await page.getByTestId('sessions-archive-delete-check').click();
     const archived = page.waitForResponse((res) => res.url().includes(`/api/chats/${chatDelete}/archive`));
     await page.getByTestId('sessions-archive-delete-worktree').click();
     await expect(row).toHaveCount(0, { timeout: 10_000 });
@@ -611,7 +611,7 @@ test.describe('§35 External session import — retry on error', () => {
     await expect(retryButton).toBeVisible({ timeout: 10_000 });
     // "Please try again" moved out of the message and into the Retry button asserted
     // above (use-external-sessions.ts sets the bare sentence).
-    await expect(page.getByText('Failed to load sessions.')).toBeVisible();
+    await expect(page.getByText('Couldn’t load the sessions')).toBeVisible();
 
     await retryButton.click();
 

@@ -85,7 +85,7 @@ describe('ActivitySection — Stop', () => {
 
     stops.answer('task is gone');
     fireEvent.click(await screen.findByRole('button', { name: 'Stop agent' }));
-    expect(state.toast.error).toHaveBeenCalledWith('Could not stop “agent”', { description: 'task is gone' });
+    expect(state.toast.error).toHaveBeenCalledWith('Couldn’t stop “agent”', { description: 'task is gone' });
     expect(stops.cancels()).toHaveLength(2);
     // Accepted is not stopped: still stopping until the task ends, and not a third request.
     stops.answer();
@@ -194,7 +194,12 @@ describe('ActivitySection — a background command’s output', () => {
 
   it('is a Tab away from the row, before Stop', async () => {
     renderSection(command);
-    for (const control of [rowOf('Build'), button('Full output of Build'), button('Stop Build')]) {
+    for (const control of [
+      screen.getByTestId('session-panel-activity-toggle'),
+      rowOf('Build'),
+      button('Full output of Build'),
+      button('Stop Build'),
+    ]) {
       await userEvent.tab();
       expect(control).toHaveFocus();
     }

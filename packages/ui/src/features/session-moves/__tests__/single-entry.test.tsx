@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
 import { fakeCloud } from './fake-cloud';
-import { conversation, FINGERPRINT, WORKER_ID, type Routes } from './hand-off-fixtures';
-import { show, signIn } from './hand-off-harness';
+import { FINGERPRINT, WORKER_ID, type Routes } from './hand-off-fixtures';
+import { signIn } from './hand-off-harness';
 
 const fake = vi.hoisted(() => ({
   log: [] as string[],
@@ -32,12 +32,9 @@ vi.mock('../../chat/thread/DesktopThreadComposer', () => ({ DesktopThreadCompose
 vi.mock('../../chat/composer/strips/BottomStrip', () => ({ BottomStrip: () => null }));
 
 const { getActiveDaemon, setActiveDaemon } = await import('@/lib/daemon/active-daemon');
-const { HandOffDialog } = await import('../MoveDialog');
 const { MoveAwareComposer } = await import('../MoveAwareComposer');
 const mac = getActiveDaemon();
 const link = { moveId: 'm1', workerId: `worker:${WORKER_ID}`, projectId: 'dest-north', fingerprint: FINGERPRINT };
-const ARRIVED = 'POST /api/chats/c1/move/arrived';
-const ACTIVATE = 'POST /api/projects/dest-north/continuations/activate';
 
 beforeEach(() => {
   fake.log = [];
@@ -47,22 +44,6 @@ afterEach(() => {
   setActiveDaemon(mac);
   vi.unstubAllGlobals();
 });
-
-async function move(routes: Routes = {}) {
-  const worker = await signIn(fakeCloud(), routes);
-  localStorage.setItem(
-    'mf:worker-bindings',
-    JSON.stringify({ [JSON.stringify(['local', 'p1', 'studio'])]: 'dest-north' }),
-  );
-  const suggestion = { requestId: 'r', target: { kind: 'worker' as const, name: 'Studio' }, nextStep: null };
-  const request = { chatId: 'c1', localId: 'p1', title: conversation.title, adapterId: 'claude', suggestion };
-  const close = vi.fn();
-  show(<HandOffDialog request={request} close={close} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Hand off to Studio' }));
-  return { worker, close };
-}
 
 async function openOriginal(moved: MovedTo | undefined, routes: Routes = {}) {
   const worker = await signIn(fakeCloud(), {
@@ -75,23 +56,6 @@ async function openOriginal(moved: MovedTo | undefined, routes: Routes = {}) {
   await screen.findByTestId('session-moved-note');
   return worker;
 }
-
-it('tells the original’s worker which chat to list, before it leaves that worker', async () => {
-  const report = vi.fn((body: unknown) => {
-    fake.log.push('reported');
-    return body;
-  });
-  const { close } = await move({ [ARRIVED]: report });
-  await waitFor(() => expect(close).toHaveBeenCalled());
-  expect(report.mock.calls[0]![0]).toMatchObject({ fingerprint: FINGERPRINT, chatId: 'dest-chat' });
-  expect(fake.log).toEqual(['reported', 'switched', 'opened dest-chat']);
-});
-
-it('leaves the original listed when the chat never opened there', async () => {
-  const { worker } = await move({ [ACTIVATE]: () => new TypeError('Failed to fetch') });
-  expect(await screen.findByText(/didn’t open yet/)).toBeVisible();
-  expect(worker.calls.map(({ key }) => key)).not.toContain(ARRIVED);
-});
 
 it('opens the new chat in place of an original that is gone from the lists', async () => {
   await openOriginal({ to: link.workerId, chatId: 'dest-chat' });

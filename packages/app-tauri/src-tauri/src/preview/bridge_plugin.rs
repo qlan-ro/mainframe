@@ -156,10 +156,10 @@ mod tests {
     /// restrict to (spec D1).
     #[test]
     fn preview_capability_patterns_match_every_http_origin() {
-        use tauri::utils::acl::RemoteUrlPattern;
+        use tauri::utils::url::UrlPattern;
         use tauri::Url;
 
-        let patterns: Vec<RemoteUrlPattern> = ["http://*:*", "https://*:*"]
+        let patterns: Vec<UrlPattern> = ["http://*:*", "https://*:*"]
             .iter()
             .map(|p| p.parse().expect("pattern must parse"))
             .collect();

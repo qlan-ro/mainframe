@@ -93,6 +93,7 @@ fn imported_pair(
         base_title: issue.title,
         base_body: issue.body,
         base_state: "open".to_string(),
+        base_reason: None,
         base_labels: labels,
         base_at: now.clone(),
         created_at: now,

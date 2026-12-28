@@ -36,10 +36,12 @@ export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, draf
   symbols: LspSymbol[];
   loading: boolean;
   failed: boolean;
+  retry: () => void;
 } {
   const debounced = useDebounce(term, 250);
   const place = placeKey(port, projectId, chatId, draftFolder);
   const [latest, setAnswer] = useState<Answer>(NO_ANSWER);
+  const [again, setAgain] = useState(0);
   const reqIdRef = useRef(0);
 
   useEffect(() => {
@@ -69,9 +71,14 @@ export function useWorkspaceSymbols({ port, projectId, projectPath, chatId, draf
       reqIdRef.current++;
       release();
     };
-  }, [place, enabled, port, projectId, projectPath, chatId, draftFolder, debounced]);
+  }, [place, enabled, port, projectId, projectPath, chatId, draftFolder, debounced, again]);
 
   const answer = latest.place === place ? latest : NO_ANSWER;
   const wanted = enabled && Boolean(projectId) && term.trim().length > 0;
-  return { symbols: answer.symbols, failed: answer.failed, loading: wanted && answer.term !== term };
+  return {
+    symbols: answer.symbols,
+    failed: answer.failed,
+    loading: wanted && answer.term !== term,
+    retry: () => setAgain((count) => count + 1),
+  };
 }

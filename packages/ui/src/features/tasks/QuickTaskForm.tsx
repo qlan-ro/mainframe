@@ -1,29 +1,16 @@
-/**
- * QuickTaskForm — the quick-add body: type, title, details (paste an image to
- * attach), priority, and ⌘↵ to create. `useQuickTask` owns the draft; the
- * dialog owns the frame and the project.
- */
-import { useEffect, useRef } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Segmented } from '@/components/ui/segmented';
 import { Textarea } from '@/components/ui/textarea';
 import type { PendingAttachment } from './sidebar/use-task-attachments';
-import { PRIORITY_NAMES, TYPE_NAMES } from './task-names';
-import type { QuickPriority, QuickType, useQuickTask } from './use-quick-task';
-
-const TYPES = (['feature', 'bug'] satisfies QuickType[]).map((id) => ({
-  id,
-  label: TYPE_NAMES[id],
-  testId: `tasks-quick-${id}`,
-}));
-const PRIORITIES = (['low', 'medium', 'high'] satisfies QuickPriority[]).map((id) => ({
-  id,
-  label: PRIORITY_NAMES[id],
-  testId: `tasks-quick-priority-${id}`,
-}));
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { KeyHints } from '../shared/KeyHints';
+import { isMacPlatform } from '../shortcuts/platform';
+import { plainText } from './quick-lines';
+import { QuickTaskLines } from './QuickTaskLines';
+import { STATUS_NAMES } from './task-names';
+import type { useQuickTask } from './use-quick-task';
 
 function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemove: (id: string) => void }) {
   if (files.length === 0) return null;
@@ -34,8 +21,9 @@ function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemo
           <img src={`data:${f.mimeType};base64,${f.data}`} alt={f.filename} className="w-16 h-16 object-cover block" />
           <button
             type="button"
+            data-testid={'tasks-quick-remove-' + f.id}
             onClick={() => onRemove(f.id)}
-            className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+            className="absolute top-0.5 right-0.5 p-0.5 rounded bg-background text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             aria-label={`Remove ${f.filename}`}
           >
             <X size={12} />
@@ -46,80 +34,147 @@ function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemo
   );
 }
 
-function QuickTaskFooter({ draft }: { draft: ReturnType<typeof useQuickTask> }) {
+type Draft = ReturnType<typeof useQuickTask>;
+
+function footerHints({ batch, changed }: Draft) {
+  const command = isMacPlatform() ? '⌘↵' : 'Ctrl+↵';
+  if (batch)
+    return [
+      ['↵', 'next task'],
+      [command, 'to create'],
+    ] as const;
+  return [['↵', 'to create'], ...(changed ? ([['Esc', 'keeps it for later']] as const) : [])] as const;
+}
+
+function QuickTaskFooter({ draft: d }: { draft: Draft }) {
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-border shrink-0">
-      <span className="text-xs text-muted-foreground">
-        <kbd className="rounded border bg-muted px-1 py-0.5 text-xs">⌘↵</kbd> to create ·{' '}
-        <kbd className="rounded border bg-muted px-1 py-0.5 text-xs">Esc</kbd> to cancel
-      </span>
+    <div className="flex items-center gap-2 border-t px-4 py-3">
+      <KeyHints className="mr-auto" hints={footerHints(d)} />
+      {d.changed && (
+        <Button variant="ghost" data-testid="tasks-quick-clear" disabled={d.saving || !!d.reading} onClick={d.clear}>
+          Clear
+        </Button>
+      )}
       <Button
-        size="sm"
+        busy={d.saving}
         data-testid="tasks-quick-create"
-        onClick={() => void draft.submit()}
-        disabled={!draft.fields.title.trim() || draft.saving}
+        disabled={d.blocked}
+        disabledReason={
+          !d.titles.length ? 'Give the task a title first' : d.reading ? 'Wait until the image is read' : undefined
+        }
+        onClick={() => void d.submit()}
       >
-        {draft.saving ? 'Creating…' : 'Create'}
+        {d.created ? 'Retry' : d.titles.length > 1 ? `Create ${d.titles.length} tasks` : 'Create'}
       </Button>
     </div>
   );
 }
 
-export function QuickTaskForm({ draft }: { draft: ReturnType<typeof useQuickTask> }) {
-  const { fields, change } = draft;
-  const titleRef = useRef<HTMLInputElement>(null);
+function Matches({ draft: d, index }: { draft: Draft; index: number }) {
+  if (!d.matches.length) return null;
+  return (
+    <section aria-label="Tasks like this one" className="-mt-1">
+      <h3 className="px-2.5 pb-1 text-meta text-muted-foreground">Tasks like this one</h3>
+      {d.matches.map((task, i) => (
+        <button
+          type="button"
+          className="flex h-7 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none hover:bg-muted focus-visible:focus-line-inset aria-current:bg-muted"
+          aria-current={index === i}
+          data-testid={'tasks-quick-match-' + task.id}
+          key={task.id}
+          onClick={() => d.show(task.id)}
+        >
+          <span className="shrink-0 text-muted-foreground tabular-nums">#{task.number}</span>
+          <FadeLabel className="flex-1">{task.title}</FadeLabel>
+          <span className="shrink-0 text-meta text-muted-foreground">{STATUS_NAMES[task.status]}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function OneTask({ draft: d }: { draft: Draft }) {
+  const [index, setIndex] = useState(-1);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => titleRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, []);
-
-  const createOnModEnter = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+  const locked = d.saving || !!d.created;
+  function key(e: React.KeyboardEvent, title = false) {
+    if (e.nativeEvent.isComposing) return;
+    if (title && d.matches.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      setIndex(Math.max(-1, Math.min(d.matches.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))));
+    }
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey || title)) return;
     e.preventDefault();
-    void draft.submit();
-  };
-
+    const match = d.matches[index];
+    if (title && match && !e.metaKey && !e.ctrlKey) d.show(match.id);
+    else void d.submit();
+  }
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-        <Segmented label="Type" options={TYPES} value={fields.type} onChange={(type) => change({ type })} />
-        <Input
-          ref={titleRef}
-          data-testid="tasks-quick-title"
-          aria-label="Title"
-          type="text"
-          value={fields.title}
-          onChange={(e) => change({ title: e.target.value })}
-          placeholder="What needs to be done?"
-          className="shrink-0"
-          onKeyDown={createOnModEnter}
+      <Textarea
+        disabled={locked}
+        ref={titleRef}
+        className="min-h-9 max-h-48 resize-none overflow-auto"
+        rows={1}
+        aria-label="Title"
+        data-testid="tasks-quick-title"
+        placeholder="What needs to be done?"
+        value={d.fields.title}
+        onChange={(e) => {
+          setIndex(-1);
+          d.change({ title: plainText(e.target.value) });
+        }}
+        onKeyDown={(e) => key(e, true)}
+        onPaste={(e) => void d.attachPasted(e)}
+      />
+      <Matches draft={d} index={index} />
+      <div className="grid gap-1">
+        <Textarea
+          data-testid="tasks-quick-body"
+          disabled={locked}
+          aria-label="Details"
+          value={d.fields.body}
+          onChange={(e) => d.change({ body: e.target.value })}
+          onPaste={(e) => void d.attachPasted(e)}
+          placeholder="Details (optional)"
+          rows={2}
+          className="max-h-[min(16rem,40dvh)] overflow-auto"
+          onKeyDown={(e) => key(e)}
         />
-        <div className="flex flex-col gap-1">
-          <Textarea
-            data-testid="tasks-quick-body"
-            aria-label="Details"
-            value={fields.body}
-            onChange={(e) => change({ body: e.target.value })}
-            onPaste={(e) => void draft.attachPasted(e)}
-            placeholder="Details (optional)"
-            rows={2}
-            className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
-            onKeyDown={createOnModEnter}
-          />
-          <span className="text-xs text-muted-foreground">Paste image to attach</span>
-        </div>
-        <PendingImages files={draft.pending} onRemove={draft.removePending} />
-        <div className="flex items-center gap-2">
-          <Label className="text-muted-foreground">Priority</Label>
-          <Segmented
-            label="Priority"
-            options={PRIORITIES}
-            value={fields.priority}
-            onChange={(priority) => change({ priority })}
-          />
-        </div>
+        <span className="text-meta text-muted-foreground">Paste image to attach</span>
       </div>
-      <QuickTaskFooter draft={draft} />
+    </>
+  );
+}
+
+export function QuickTaskForm({ draft: d }: { draft: Draft }) {
+  return (
+    <>
+      <fieldset disabled={d.saving} className="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
+        {d.batch ? (
+          <QuickTaskLines
+            lines={d.fields.title.split('\n')}
+            disabled={d.saving}
+            change={(lines) => d.change({ title: lines.join('\n') })}
+            submit={() => void d.submit()}
+            makeOne={() =>
+              d.change({
+                title: d.titles[0] ?? '',
+                body: [...d.titles.slice(1), d.fields.body].filter(Boolean).join('\n'),
+              })
+            }
+          />
+        ) : (
+          <OneTask draft={d} />
+        )}
+        {d.blocked && <FieldMessage error="Make it one task to keep details and images together." />}
+        <PendingImages files={d.pending} onRemove={d.removePending} />
+      </fieldset>
+      <QuickTaskFooter draft={d} />
     </>
   );
 }

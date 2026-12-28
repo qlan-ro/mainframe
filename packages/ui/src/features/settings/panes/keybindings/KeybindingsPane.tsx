@@ -1,16 +1,7 @@
-/**
- * Settings → Keybindings. Rebinds the shortcut registry per machine.
- *
- * The registry stays the defaults; this pane only writes overrides, so a
- * shortcut added to `registry.ts` shows up here with no change to this file —
- * the same property the cheat sheet has.
- *
- * data-testid:
- *   settings-pane-keybindings
- *   settings-keybindings-group-<group>
- *   settings-keybindings-reset-all
- */
-import { useCallback, useMemo } from 'react';
+import { SearchRows, matches } from '../../settings-search';
+
+import { SectionHeader } from '@/components/ui/section-header';
+import { useContext, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { SHORTCUTS, visibleShortcuts } from '@/features/shortcuts/registry';
 import type { Chord, ShortcutDescriptor, ShortcutGroup } from '@/features/shortcuts/shortcut-types';
@@ -21,7 +12,7 @@ import { KeybindingRow } from './KeybindingRow';
 
 const GROUP_ORDER: readonly ShortcutGroup[] = ['Sessions', 'Chat', 'Workspace', 'App'];
 
-export function KeybindingsPane() {
+function useBindings() {
   const overrides = useKeybindingsStore((s) => s.overrides);
   const setOverrides = useKeybindingsStore((s) => s.setOverrides);
   const reset = useKeybindingsStore((s) => s.reset);
@@ -48,33 +39,46 @@ export function KeybindingsPane() {
     [visible, isMac, setOverrides],
   );
 
+  const match = useShortcutMatch();
   const sections = GROUP_ORDER.map((group) => ({
     group,
-    rows: bindings.filter((binding) => binding.entry.group === group),
+    rows: bindings.filter(
+      (binding) => binding.entry.group === group && match(group, binding.entry.label, binding.isDefault ? '' : 'reset'),
+    ),
   })).filter(({ rows }) => rows.length > 0);
 
+  return { sections, bind, reset, resetAll, isMac, anyOverridden, match };
+}
+export function KeybindingsPane() {
+  const { sections, bind, reset, resetAll, isMac, anyOverridden, match } = useBindings();
   return (
     <div data-testid="settings-pane-keybindings" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">
-          Click a shortcut to change it. Shortcuts are stored on this Mac. Recording a chord another action holds offers
-          to take it.
-        </p>
-        <Button
-          data-testid="settings-keybindings-reset-all"
-          variant="ghost"
-          size="sm"
-          className="shrink-0 text-xs"
-          disabled={!anyOverridden}
-          onClick={resetAll}
-        >
-          Restore defaults
-        </Button>
-      </div>
+      {match('Restore defaults reset') && (
+        <div data-setting-row="" className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            Click a shortcut to change it. Shortcuts are stored on this Mac. Recording a chord another action holds
+            offers to take it.
+          </p>
+          <Button
+            data-testid="settings-keybindings-reset-all"
+            variant="ghost"
+            size="xs"
+            disabledReason={anyOverridden ? undefined : 'All shortcuts are the defaults'}
+            onClick={resetAll}
+          >
+            Restore defaults
+          </Button>
+        </div>
+      )}
 
       {sections.map(({ group, rows }) => (
-        <section key={group} className="-mx-2 pt-3" data-testid={`settings-keybindings-group-${group.toLowerCase()}`}>
-          <h2 className="px-2 pb-1 text-sm font-semibold text-foreground">{group}</h2>
+        <section
+          data-setting-row=""
+          key={group}
+          className="-mx-2 pt-3"
+          data-testid={`settings-keybindings-group-${group.toLowerCase()}`}
+        >
+          <SectionHeader className="pt-0">{group}</SectionHeader>
           {rows.map((binding) => (
             <KeybindingRow
               key={binding.entry.id}
@@ -88,4 +92,9 @@ export function KeybindingsPane() {
       ))}
     </div>
   );
+}
+
+function useShortcutMatch() {
+  const search = useContext(SearchRows);
+  return (...terms: string[]) => !search || matches(search.query, search.page, 'keyboard shortcuts', ...terms);
 }

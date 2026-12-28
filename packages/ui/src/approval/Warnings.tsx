@@ -26,8 +26,8 @@ export function Warnings({ view }: { view: ApprovalView }) {
         </Warning>
       )}
       {grant?.delegated && (
-        <Warning testId="approval-warning-delegated" title="Another chat gave this chat its task">
-          Approve only if you know what that task is.
+        <Warning testId="approval-warning-delegated" title="Another session assigned this task">
+          Open the session and read the task before approving.
         </Warning>
       )}
       {action === 'replace_key' && (

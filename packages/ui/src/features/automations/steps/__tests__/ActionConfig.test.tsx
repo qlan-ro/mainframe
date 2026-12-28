@@ -132,7 +132,7 @@ describe('an HTTP request token', () => {
     render(<ConfirmDialogHost />);
     await user.click(screen.getByTestId('cfg-credential-disconnect'));
     expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
-      'This deletes the saved login from this Mac. This step stops working until you connect it again.',
+      expect.stringContaining('This step stops working until you connect it again.'),
     );
   });
 

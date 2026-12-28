@@ -8,6 +8,7 @@ vi.mock('@/lib/api/todos', () => ({ listTodos: api.listTodos }));
 vi.mock('@/lib/api/git', () => ({ getGitBranch: api.getGitBranch }));
 vi.mock('../../runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
 const projects = vi.hoisted(() => ({ list: [] as { id: string; name: string; path?: string }[] }));
+vi.mock('../use-select-draft-project', () => ({ useSelectDraftProject: () => setProject }));
 vi.mock('../../use-projects', () => ({ useProjects: () => ({ projects: projects.list }) }));
 const focus = vi.hoisted(() => vi.fn());
 vi.mock('@/features/chat/composer/focus-composer', () => ({ focusVisibleComposer: focus }));

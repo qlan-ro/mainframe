@@ -1,11 +1,30 @@
-import { workerInSentence } from '@/lib/daemon/local-target';
+import { askBeside } from '@/features/settings/panes/shared/ask-beside';
 import type { ReactNode } from 'react';
-import { InfoIcon, PencilIcon, RefreshCwIcon, ShareIcon, Trash2Icon } from 'lucide-react';
+import { MoreHorizontalIcon, RefreshCwIcon, ShareIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { RowMenu } from '../../settings/panes/shared/SettingRow';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
+
 import type { Asked } from './BotDialogs';
 import type { BotRow } from './bot-rows';
+
+function RowMenu({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" data-testid={testId} aria-label={label}>
+          <MoreHorizontalIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 interface ActionProps {
   icon: ReactNode;
@@ -13,29 +32,20 @@ interface ActionProps {
   blocked?: string;
   destructive?: boolean;
   testId: string;
-  onSelect: () => void;
+  onSelect: (event: Event) => void;
   children: ReactNode;
 }
 
 function Action({ icon, blocked, destructive, testId, onSelect, children }: ActionProps) {
-  if (!blocked)
-    return (
-      <DropdownMenuItem
-        variant={destructive ? 'destructive' : 'default'}
-        data-testid={testId}
-        onSelect={() => onSelect()}
-      >
-        {icon}
-        {children}
-      </DropdownMenuItem>
-    );
   return (
-    <DropdownMenuItem disabled className="items-start data-disabled:opacity-100">
-      <span className="opacity-50">{icon}</span>
-      <span className="grid gap-0.5">
-        <span className="opacity-50">{children}</span>
-        <span className="max-w-56 text-xs text-muted-foreground">{blocked}</span>
-      </span>
+    <DropdownMenuItem
+      variant={destructive ? 'destructive' : 'default'}
+      disabledReason={blocked}
+      data-testid={testId}
+      onSelect={onSelect}
+    >
+      {icon}
+      {children}
     </DropdownMenuItem>
   );
 }
@@ -69,24 +79,9 @@ export function CoordinatorMenu({ row, role, ask }: MenuProps) {
 }
 
 function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBot) => void }) {
-  const { id, bot, shared, blocked } = row;
-  if (shared && role !== 'owner')
-    return (
-      <Action icon={<InfoIcon />} testId={`bot-about-${id}`} onSelect={() => ask({ what: 'about', row })}>
-        About
-      </Action>
-    );
-  const gone = row.state === 'missing' ? `It’s no longer on ${workerInSentence(row.worker)}.` : undefined;
+  const { id, bot, blocked } = row;
   return (
     <>
-      <Action
-        icon={<PencilIcon />}
-        blocked={gone ?? blocked}
-        testId={`bot-edit-open-${id}`}
-        onSelect={() => ask({ what: 'edit', row })}
-      >
-        Edit…
-      </Action>
       {role === 'owner' && bot && (
         <Action icon={<ShareIcon />} testId={`bot-share-${id}`} onSelect={() => share(bot)}>
           Share template…
@@ -97,7 +92,7 @@ function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBo
         destructive
         blocked={blocked}
         testId={`bot-remove-${id}`}
-        onSelect={() => ask({ what: 'remove', row })}
+        onSelect={(event) => ask({ what: 'remove', row, anchor: askBeside(event) })}
       >
         Remove…
       </Action>
@@ -107,6 +102,7 @@ function Actions({ row, role, ask, share }: MenuProps & { share: (bot: ProjectBo
 
 export function BotMenu(props: MenuProps & { share: (bot: ProjectBot) => void }) {
   const { id, name } = props.row;
+  if (props.row.shared && props.role !== 'owner') return null;
   return (
     <RowMenu label={`More for ${name}`} testId={`bot-menu-${id}`}>
       <Actions {...props} />

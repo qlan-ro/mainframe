@@ -1,3 +1,4 @@
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { useRef, useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -16,7 +17,7 @@ import { ExistingSetup, shareable, type ProjectSetup } from './ExistingSetup';
 import { InviteAccess } from './InviteAccess';
 import { useMounted } from './use-team';
 
-/** Cloud keeps only a hash, so `link` exists in this one answer and can't be read again. */
+import { retainInvitation } from './invitation-links';
 type CreatedInvitation = CloudInvitation & { link: string };
 
 interface InviteDialogProps {
@@ -59,6 +60,7 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
       if (pending.current) await setup?.share(shared, pending.current);
       pending.current = '';
       const created = await api.invite(shared.id);
+      await retainInvitation(shared, created);
       if (!mounted.current) return;
       setLink(created);
       onCreated();
@@ -112,8 +114,14 @@ function InviteActions({ made, copied, busy, ready, action, create, close }: Inv
           >
             Cancel
           </Button>
-          <Button type="button" disabled={busy || !ready} onClick={create} data-testid="cloud-team-invite-create">
-            {busy ? 'Creating…' : action}
+          <Button
+            type="button"
+            busy={busy}
+            disabledReason={ready ? undefined : 'Reconnect to Mainframe Cloud first'}
+            onClick={create}
+            data-testid="cloud-team-invite-create"
+          >
+            {action}
           </Button>
         </>
       )}
@@ -137,9 +145,9 @@ export function InviteDialog(props: InviteDialogProps) {
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogContent
+        showCloseButton={false}
         className="sm:max-w-lg"
         data-testid="cloud-team-invite-dialog"
-        // The link is shown only here, so a stray click must not lose it.
         onInteractOutside={(event) => link && !copied && event.preventDefault()}
       >
         <DialogHeader>
@@ -154,9 +162,9 @@ export function InviteDialog(props: InviteDialogProps) {
           </InviteAccess>
         )}
         {error && (
-          <p role="alert" className="text-sm text-fail" data-testid="cloud-team-invite-error">
-            {error}
-          </p>
+          <div data-testid="cloud-team-invite-error">
+            <FieldMessage error={error} />
+          </div>
         )}
         <InviteActions
           made={!!link}
@@ -212,8 +220,7 @@ function LinkReady({ link, copied, setCopied }: LinkReadyProps) {
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        It works once and expires {formatDateTime(link.expiresAt)}. Copy it now. You can’t see it again after you close
-        this window.
+        It works once and expires {formatDateTime(link.expiresAt)}. Send it only to the person you want to invite.
       </p>
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
         {failed && !copied && 'Couldn’t copy. Select the link and copy it yourself.'}

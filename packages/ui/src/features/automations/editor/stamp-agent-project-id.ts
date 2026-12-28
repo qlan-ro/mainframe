@@ -1,8 +1,7 @@
 /**
  * stampAgentProjectId — todo #234 bullet 4. `AskAgentStep.projectId` drives
- * which project the daemon's `AgentChatPort` creates the worktree/chat in
- * (`packages/core/src/automations/verbs/ask-agent.ts`); left unset, the
- * engine falls back to "the first project in the DB" (`agent-port.ts`),
+ * which project the daemon's `AgentChatPort` creates the worktree/chat in; left unset, the
+ * engine falls back to "the first project in the DB",
  * arbitrary and unrelated to where the automation itself lives. Since
  * automations are project-scoped non-configurably (bullet 1) and the step
  * carries no project picker of its own, every `ask_agent` step inherits the

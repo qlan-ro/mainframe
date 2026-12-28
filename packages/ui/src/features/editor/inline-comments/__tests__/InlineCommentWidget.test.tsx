@@ -14,16 +14,23 @@ const defaultProps = {
 };
 
 describe('InlineCommentWidget', () => {
-  it('renders both lines in the snippet block when lineContent is set', () => {
-    render(<InlineCommentWidget {...defaultProps} lineContent={'const a = 1\nconst b = 2'} lineNumber={4} />);
+  it('renders both lines in the snippet block when the quoted line has changed', () => {
+    render(
+      <InlineCommentWidget
+        {...defaultProps}
+        lineContent={'const a = 1\nconst b = 2'}
+        lineNumber={4}
+        notice="Line changed"
+      />,
+    );
     expect(screen.getByTestId('editor-comment-widget-snippet')).toBeTruthy();
     expect(screen.getByText('const a = 1')).toBeTruthy();
     expect(screen.getByText('const b = 2')).toBeTruthy();
   });
 
   it.each([
-    { name: 'a range', props: { lineNumber: 4, endLine: 5 }, label: 'L4–5' },
-    { name: 'one line', props: { lineNumber: 4 }, label: 'L4' },
+    { name: 'a range', props: { lineNumber: 4, endLine: 5 }, label: 'L4–5 · Ctrl+↩ to add' },
+    { name: 'one line', props: { lineNumber: 4 }, label: 'L4 · Ctrl+↩ to add' },
     { name: 'no position and an over-cap empty quote', props: { lineContent: '' }, label: null },
   ])('labels $name', ({ props, label }) => {
     render(<InlineCommentWidget {...defaultProps} {...props} />);
@@ -34,12 +41,13 @@ describe('InlineCommentWidget', () => {
   it.each([
     { text: '', enabled: false },
     { text: 'my review note', enabled: true },
-  ])('Send and Add comment work only with text (text=$text)', async ({ text, enabled }) => {
-    const onSend = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text={text} onSend={onSend} />);
-    expect((screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement).disabled).toBe(!enabled);
-    await userEvent.click(screen.getByTestId('editor-comment-widget-send'));
-    expect(onSend).toHaveBeenCalledTimes(enabled ? 1 : 0);
+  ])('Add to message works only with text (text=$text)', async ({ text, enabled }) => {
+    const onSave = vi.fn();
+    render(<InlineCommentWidget {...defaultProps} text={text} onSave={onSave} />);
+    expect(screen.getByTestId('editor-comment-widget-save').hasAttribute('aria-disabled')).toBe(!enabled);
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Add to message' }));
+    expect(onSave).toHaveBeenCalledTimes(enabled ? 1 : 0);
   });
 
   it('typing reports text changes, plain Enter does not save, ⌘↩ does', async () => {

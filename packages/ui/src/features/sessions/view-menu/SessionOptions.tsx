@@ -1,21 +1,19 @@
 /** Which sessions the sidebar lists, and in what order. Tag picks narrow together. */
+import { SectionHeader } from '@/components/ui/section-header';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 import { useSessionFilters } from '@/store/session-filters';
-import type { StatusFilter } from '../filter/apply-session-filters';
+import { filterNames, statuses, syntheticLabels, type statusCounts } from '../filter/sidebar-filters';
 import { TAG_DOT_STYLE } from '../tags/tag-colors';
 import type { TagRegistry } from '../tags/use-tag-registry';
-import { SESSION_SORTS, type SortMode } from '../view-model/group-sessions';
-
-const STATUSES: readonly { id: StatusFilter; label: string }[] = [
-  { id: 'all', label: 'All sessions' },
-  { id: 'running', label: 'Running' },
-  { id: 'needs-you', label: 'Needs you' },
-];
-// Sessions already sit under their project, so an earlier "By project" choice reads as the default.
-const SORTS = SESSION_SORTS.filter((sort) => sort.id !== 'project');
+const groups = [
+  { id: 'project', label: 'Project' },
+  { id: 'status', label: 'Status' },
+  { id: 'day', label: 'Day' },
+] as const;
 
 interface PickProps<T extends string> {
   label: string;
@@ -55,6 +53,7 @@ export interface TagChoices {
   names: string[];
   synthetic: (typeof SYNTHETIC_TAGS)[number][];
   registry: TagRegistry;
+  counts?: ReturnType<typeof statusCounts>;
 }
 
 const chip = 'h-6 gap-1.5 border px-2 text-meta font-normal data-[state=on]:border-primary';
@@ -74,7 +73,7 @@ function Tags({ names, synthetic, registry }: TagChoices) {
         >
           {/* Inline style, not a utility: the tag palette is user-assigned, so it has no token to name. */}
           <span className="size-2 shrink-0 rounded-full" style={TAG_DOT_STYLE(registry.colorOf(name))} />
-          <span className="max-w-40 truncate">{name}</span>
+          <FadeLabel className="max-w-40">{name}</FadeLabel>
         </Toggle>
       ))}
       {synthetic.map((kind) => (
@@ -85,7 +84,7 @@ function Tags({ names, synthetic, registry }: TagChoices) {
           data-testid={`sessions-tag-filter-synthetic-${kind}`}
           onPressedChange={() => toggleSynthetic(kind)}
         >
-          {kind}
+          {syntheticLabels[kind]}
         </Toggle>
       ))}
     </div>
@@ -93,36 +92,40 @@ function Tags({ names, synthetic, registry }: TagChoices) {
 }
 
 export function SessionOptions(tags: TagChoices) {
-  const { statusFilter, setStatusFilter, sortMode, setSortMode, clearSessionFilters } = useSessionFilters();
+  const { statuses: selected, toggleStatus, groupBy, setGroupBy, clearSessionFilters } = useSessionFilters();
   const filtered = useSessionsFiltered();
   return (
     <section aria-label="Sessions">
-      <div className="flex h-7 items-center justify-between pl-2">
-        <h3 className="text-meta font-medium text-muted-foreground">Sessions</h3>
-        {filtered && (
-          <Button variant="link" size="xs" data-testid="sessions-tag-filter-clear" onClick={clearSessionFilters}>
-            Clear filters
-          </Button>
-        )}
+      <SectionHeader
+        className="h-7 py-0 pr-0"
+        trailing={
+          filtered && (
+            <Button variant="ghost" size="xs" data-testid="sessions-tag-filter-clear" onClick={clearSessionFilters}>
+              Clear filters
+            </Button>
+          )
+        }
+      >
+        Sessions
+      </SectionHeader>
+      <div role="group" aria-label="Status" className="flex flex-wrap gap-1 px-2 py-1">
+        {statuses.map(({ id, label }) => (
+          <Toggle
+            key={id}
+            className={chip}
+            pressed={selected.has(id)}
+            data-testid={`sessions-status-filter-${id}`}
+            onPressedChange={() => toggleStatus(id)}
+          >
+            {label}
+            <span className="text-muted-foreground tabular-nums">{tags.counts?.[id] ?? 0}</span>
+          </Toggle>
+        ))}
       </div>
-      <Pick
-        label="Show"
-        testId="sessions-status-filter"
-        value={statusFilter}
-        options={STATUSES}
-        onPick={setStatusFilter}
-      />
-      <Pick<SortMode>
-        label="Sort by"
-        testId="sessions-sort"
-        value={sortMode === 'project' ? 'recent' : sortMode}
-        options={SORTS}
-        onPick={setSortMode}
-      />
+      <Pick label="Group by" testId="sessions-group" value={groupBy} options={groups} onPick={setGroupBy} />
       <Tags {...tags} />
     </section>
   );
 }
 
-export const useSessionsFiltered = () =>
-  useSessionFilters((s) => s.statusFilter !== 'all' || s.selectedTags.size > 0 || s.selectedSynthetic.size > 0);
+export const useSessionsFiltered = () => useSessionFilters((s) => filterNames(s).length > 0);

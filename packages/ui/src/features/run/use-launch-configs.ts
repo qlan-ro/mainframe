@@ -17,6 +17,7 @@ import {
   type LaunchStatusData,
 } from '@/lib/api/launch';
 import { reseedOnReconnect } from '@/app/reseed-on-reconnect';
+import { errorMessage } from '@/lib/error-message';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLayoutStore } from '@/store/layout';
@@ -31,6 +32,8 @@ export interface UseLaunchConfigsResult {
   configs: LaunchConfiguration[];
   /** Whether `configs` is this chat's list, or it is still being read or couldn't be. */
   configsState: LaunchConfigsState;
+  /** Why the last read failed. */
+  configsFailure?: string;
   /** `configs` is still the last chat's, whose worktree can be another: nothing may be started from it. */
   isLastChats: boolean;
   statusData: LaunchStatusData | null;
@@ -78,7 +81,7 @@ function seedOutputBuffer(scope: string, name: string, entries: LaunchOutputEntr
   const hasLiveEntries = sandbox.logsOutput.some((l) => l.scopeKey === scope && l.name === name);
   if (hasLiveEntries) return;
   for (const entry of entries) {
-    sandbox.appendLog(scope, name, entry.data, entry.stream);
+    sandbox.appendLog(scope, name, entry.data, entry.stream, true);
   }
 }
 
@@ -113,9 +116,10 @@ function syncLaunchStores(
     const current = reconcileFetchedStatus(name, status, scope, preScopeStatuses);
     // A running/starting config must have a tab in the workspace surface —
     // reconcile one if missing (e.g. after an app restart, where the run panes
-    // are empty but the process is still alive).
+    // are empty but the process is still alive), unless the user closed it.
     const config = configs.find((c) => c.name === name);
-    if (restore.tabs && config && isLaunchStatusLive(current) && !tabbed.has(name)) {
+    const closed = useSandboxStore.getState().closedTabs[scope]?.[name];
+    if (restore.tabs && config && isLaunchStatusLive(current) && !tabbed.has(name) && !closed) {
       useLayoutStore.getState().addRunTab(runTabForConfig(config, scope));
     }
     if (restore.output) seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
@@ -135,6 +139,7 @@ interface LaunchAnswer {
   /** The read it answers. */
   tick: number;
   state: LaunchConfigsState;
+  failure?: string;
   configs: LaunchConfiguration[];
   statusData: LaunchStatusData | null;
 }
@@ -170,15 +175,18 @@ function statusesBeforeFetch(): Record<string, Record<string, LaunchProcessStatu
 }
 
 /** Reads both. A part that failed is undefined: a deleted worktree has statuses still, and no configurations. */
-function readLaunch(port: number, projectId: string, scope: string | GitScope | undefined) {
+async function readLaunch(port: number, projectId: string, scope: string | GitScope | undefined) {
+  let failure: string | undefined;
   const failed = (err: unknown): undefined => {
     console.warn('[launch] configs/statuses fetch failed', err);
+    failure ??= errorMessage(err);
     return undefined;
   };
-  return Promise.all([
+  const [configs, statusData] = await Promise.all([
     fetchLaunchConfigs(port, projectId, scope).catch(failed),
     fetchLaunchStatuses(port, projectId, scope).catch(failed),
   ]);
+  return { configs, statusData, failure };
 }
 
 export function useLaunchConfigs(
@@ -208,12 +216,12 @@ export function useLaunchConfigs(
     let cancelled = false;
     const preFetchStatuses = statusesBeforeFetch();
 
-    void readLaunch(port, projectId, folderScope(chatId, draftFolder)).then(([configs, statusData]) => {
+    void readLaunch(port, projectId, folderScope(chatId, draftFolder)).then(({ configs, statusData, failure }) => {
       if (cancelled) return;
       setAnswer((last) => {
         const kept = last?.key === key ? last : NOTHING_READ;
         const read = statusData ? { configs: configs ?? kept.configs, statusData } : {};
-        return { ...kept, ...read, key, place, tick, state: configs && statusData ? 'ready' : 'failed' };
+        return { ...kept, ...read, key, place, tick, failure, state: configs && statusData ? 'ready' : 'failed' };
       });
       if (!statusData) return;
       const { tabs, output } = restored.current;
@@ -227,6 +235,6 @@ export function useLaunchConfigs(
     };
   }, [port, projectId, chatId, draftFolder, key, place, tick]);
 
-  const { configs, state, statusData, isLastChats } = useShownAnswer(answer, key, place);
-  return { configs, configsState: state, isLastChats, statusData, refetch };
+  const { configs, state, failure, statusData, isLastChats } = useShownAnswer(answer, key, place);
+  return { configs, configsState: state, configsFailure: failure, isLastChats, statusData, refetch };
 }

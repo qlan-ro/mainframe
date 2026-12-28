@@ -34,7 +34,7 @@ export function useAddProject(reloadProjects: () => Promise<void>): (name?: stri
         return project.id;
       } catch (error) {
         console.warn('[sessions] add project failed', error);
-        mfToast.error('Failed to add project', {
+        mfToast.error('Couldn’t add the project', {
           description: error instanceof Error ? error.message : String(error),
         });
         return undefined;

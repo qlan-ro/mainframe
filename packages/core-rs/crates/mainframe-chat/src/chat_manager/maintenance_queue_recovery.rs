@@ -78,7 +78,7 @@ impl ChatManager {
         post: &Arc<Mutex<ActiveChat>>,
         session: &Arc<dyn AdapterSession>,
         input: &mut QueuedInput,
-        prior: Option<ProcessState>,
+        prior: super::send::delivery::PriorState,
         error: AdapterError,
     ) -> Result<(), SendError> {
         session.clear_queued_write_guard(&input.uuid);
@@ -98,7 +98,7 @@ impl ChatManager {
         chat_id: &str,
         post: &Arc<Mutex<ActiveChat>>,
         input: &mut QueuedInput,
-        prior: Option<ProcessState>,
+        prior: super::send::delivery::PriorState,
         error: &AdapterError,
     ) -> Result<(), SendError> {
         if matches!(

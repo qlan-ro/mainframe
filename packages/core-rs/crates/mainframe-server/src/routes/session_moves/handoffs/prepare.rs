@@ -121,7 +121,7 @@ async fn attempt(
     let (_, row) = open_row(ctx, id, offer).await.map_err(&other)?;
     let found = match (check, advert) {
         (Some(check), _) => capture_reviewed(ctx, id, &check).await?,
-        (None, Some(advert)) => capture(ctx, id, &advert, Some(&Agreed::of(&row))).await?,
+        (None, Some(advert)) => capture(ctx, id, &advert, None, Some(&Agreed::of(&row))).await?,
         (None, None) => return Err(other(ended())),
     };
     if !found.unseen.is_empty() {

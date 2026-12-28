@@ -66,7 +66,7 @@ export function useWebhookConnection(
   }
 
   useEffect(() => {
-    void (useAutomationsNav.getState().takeWebhookToConnect(triggerId) ? connect() : check());
+    void (useAutomationsNav.getState().takeWebhookToConnect(automationId, triggerId) ? connect() : check());
   }, [automationId, triggerId]);
 
   return { state, connecting, connect: () => void connect(), check: () => void check(), consent };

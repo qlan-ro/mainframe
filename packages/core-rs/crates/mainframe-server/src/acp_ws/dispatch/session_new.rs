@@ -13,10 +13,13 @@ use mainframe_types::acp::extensions::{
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest};
 use mainframe_types::acp::session::{NewSessionRequest, NewSessionResponse};
 use mainframe_types::chat::{NO_PROJECT_ID, NewChat, ProjectKind};
+use mainframe_types::ids::is_request_id;
+use mainframe_types::task_key::is_task_key;
 use serde_json::{Value, json};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::ctx::AppCtx;
+use crate::routes::chat_create::create_once;
 use crate::routes::project_folders::{
     FolderSelectionError, SessionFolders, resolve_session_folders,
 };
@@ -74,12 +77,12 @@ async fn create(
         temporary: meta.temporary.unwrap_or(false),
         bound_project_path: home.bound_project_path,
         input_folders: home.input_folders,
+        task_key: meta.task_key,
+        request_id: meta.request_id,
         ..Default::default()
     };
-    let chat = ctx
-        .chat
-        .chat_manager
-        .create_chat_with_defaults(new_chat, worktree_path.as_deref(), branch_name.as_deref())
+    let (path, branch) = (worktree_path.as_deref(), branch_name.as_deref());
+    let chat = create_once(ctx, new_chat, path, branch)
         .await
         .map_err(|error| creation_error(&error))?;
     drop(folder_guard);
@@ -108,7 +111,15 @@ fn new_session_meta(meta: Option<&Value>) -> Result<NewSessionMeta, JsonRpcError
     let Some(namespace) = meta.and_then(|meta| meta.get(MAINFRAME_META_NAMESPACE)) else {
         return Ok(NewSessionMeta::default());
     };
-    serde_json::from_value(namespace.clone()).map_err(|err| invalid(&err.to_string()))
+    let meta: NewSessionMeta =
+        serde_json::from_value(namespace.clone()).map_err(|err| invalid(&err.to_string()))?;
+    if !meta.task_key.as_deref().is_none_or(is_task_key) {
+        return Err(invalid("taskKey names no task"));
+    }
+    if !meta.request_id.as_deref().is_none_or(is_request_id) {
+        return Err(invalid("requestId must have 1 to 128 characters"));
+    }
+    Ok(meta)
 }
 
 async fn resolve_home(

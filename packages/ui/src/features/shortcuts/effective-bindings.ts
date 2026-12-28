@@ -40,14 +40,22 @@ export function effectiveBindings(entries: readonly ShortcutDescriptor[], overri
   });
 }
 
-/** The dispatcher's view: the entries that currently have a chord to match. */
+/** Which of two actions answers a key both could claim: one the user bound, then one that goes by the character. */
+const claim = ({ isDefault, entry }: EffectiveBinding) => (isDefault ? (entry.keys ? 1 : 2) : 0);
+
+/** The dispatcher's view: the entries that currently have a chord to match, in the order they are asked. */
 export function dispatchableShortcuts(
   entries: readonly ShortcutDescriptor[],
   overrides: Overrides,
 ): ShortcutDescriptor[] {
   return effectiveBindings(entries, overrides)
     .filter((binding) => binding.chord !== null && binding.entry.fixed !== true)
-    .map((binding) => ({ ...binding.entry, chord: binding.chord as ShortcutDescriptor['chord'] }));
+    .sort((a, b) => claim(a) - claim(b))
+    .map(({ entry, chord, isDefault }) => ({
+      ...entry,
+      chord: chord as ShortcutDescriptor['chord'],
+      keys: isDefault ? entry.keys : undefined,
+    }));
 }
 
 /** Every resolved chord key an effective binding currently answers to. */

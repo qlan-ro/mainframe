@@ -1,3 +1,4 @@
+import { DeleteSharedProject } from '../../cloud-team/DeleteSharedProject';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ import { mfToast } from '@/lib/toast';
 import { useCloudAccount, type Account } from '../account';
 import { CloudAccount } from '../../settings/panes/account/CloudAccount';
 import { useKnownCloud } from '../known';
-import { People } from '../SharedWork';
+import { People } from '../People';
 import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../workspace';
 
 vi.mock('@/features/cloud/account', async (original) => ({
@@ -44,6 +45,7 @@ async function openMembers(project = ownerProject) {
   render(
     <>
       <CloudSync />
+      <DeleteSharedProject localId={local.id} />
       <People local={local} />
     </>,
   );
@@ -79,8 +81,8 @@ it('keeps members readable through an outage, changes nothing, and recovers', as
   expect(screen.getByTestId('cloud-saved-notice')).toHaveTextContent('Offline');
   expect(screen.getByTestId('cloud-team-member-mem-olivia')).toBeVisible();
   expect(screen.queryByTestId('cloud-team-manage-mem-olivia')).toBeNull();
-  expect(screen.getByTestId('cloud-team-invite-open')).toBeDisabled();
-  expect(screen.getByTestId('cloud-team-delete-project')).toBeDisabled();
+  expect(screen.getByTestId('cloud-team-invite-open')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('cloud-team-delete-project')).toHaveAttribute('aria-disabled', 'true');
   expect(projectAccess(local.id)).toBeUndefined();
   await act(refreshCloud);
   expect(screen.queryByTestId('cloud-saved-notice')).toBeNull();
@@ -94,7 +96,7 @@ it('starts offline with the last known members, without giving access', async ()
   render(<People local={local} />);
   expect(screen.getByTestId('cloud-saved-notice')).toHaveTextContent('Offline');
   expect(screen.getByTestId('cloud-team-member-mem-olivia')).toHaveTextContent('OliviaMember');
-  expect(screen.getByTestId('cloud-team-invite-open')).toBeDisabled();
+  expect(screen.getByTestId('cloud-team-invite-open')).toHaveAttribute('aria-disabled', 'true');
   expect(projectAccess(local.id)).toBeNull();
 });
 
@@ -157,7 +159,8 @@ it.each([
   const user = userEvent.setup();
   const account = await openMembers(project);
   vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
-  await user.click(screen.getByTestId(button));
+  if (button === 'cloud-team-leave') await user.click(screen.getByTestId('cloud-team-self'));
+  await user.click(await screen.findByTestId(button));
   await user.click(screen.getByTestId('cloud-team-action-confirm'));
   expect(await screen.findByTestId('cloud-access-ended')).toHaveTextContent(message);
   await waitFor(() => expect(account.api.workspace).toHaveBeenCalledTimes(2));

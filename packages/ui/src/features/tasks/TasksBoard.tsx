@@ -14,16 +14,16 @@
  *
  * data-testid="tasks-board".
  */
+import { StateRow } from '@/features/shared/StateRow';
 import React from 'react';
-import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { usePageTasks } from './use-page-tasks';
 import { useTodosStore } from './use-todos-store';
 import { extractAllLabels, hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
 import { refreshCloud } from '../cloud/workspace';
 import { confirmDeleteTask } from './confirm-delete-task';
-import { TasksEmpty } from './TasksEmpty';
 import { TasksLoadError } from './TasksLoadError';
 import { TasksFilterBar } from './TasksFilterBar';
+import { BoardEntry } from './BoardEntry';
 import { TaskBoardView } from './TaskBoardView';
 import { useTasksModal } from './use-tasks-modal';
 import { GitHubSyncControl } from './github/GitHubSyncControl';
@@ -48,6 +48,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
   const { load, sort, move, remove, setFilters, setSort } = useTodosStore();
   const todos = all.filter((t) => inProjects(t.project_id, filters));
   const shown = projectIds.filter((id) => inProjects(id, filters));
+  const targets = options.filter((p) => shown.includes(p.value));
   const singleProjectId = shown.length === 1 ? (shown[0] ?? null) : null;
   const { init: initSync, load: loadSync } = useGitHubSyncStore();
   const openEdit = useTasksModal((s) => s.openEdit);
@@ -76,8 +77,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
   // `ownShown` is already in project-list order, so the stable sort below keeps
   // that as the tie-break for equal sort keys.
   const filtered = sortTodos(ownShown, sort);
-  const nothingShown = filtered.length + sharedShown.length === 0;
-  const hidden = all.length + shared.tasks.length > 0;
+  const allHidden = filtered.length + sharedShown.length === 0 && all.length + shared.tasks.length > 0;
   const empty = todos.length === 0 && !shared.tasks.some((t) => inProjects(t.projectId, filters));
 
   const nothingLoaded = error !== null && empty;
@@ -88,7 +88,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
 
   async function handleDelete(id: string) {
     const todo = todos.find((t) => t.id === id);
-    if (todo && (await confirmDeleteTask(todo))) void remove(port, id, todo.project_id);
+    if (todo) await confirmDeleteTask(todo, () => remove(port, id, todo.project_id));
   }
 
   function handleMove(port: number, id: string, status: Todo['status'], moveProjectId: string) {
@@ -125,29 +125,27 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
           yet for ANY project in scope); a refetch (e.g. reopening the modal)
           keeps the previous list rendered. */}
       {loading && empty ? (
-        <div
-          data-testid="tasks-board-loading"
-          className="flex-1 flex items-center justify-center text-xs text-muted-foreground"
-        >
-          Loading tasks…
+        <div data-testid="tasks-board-loading" className="flex flex-1 items-center justify-center">
+          <StateRow state="loading" message="Loading tasks…" onRetry={retryAll} testId="tasks-board-loading-retry" />
         </div>
       ) : nothingLoaded ? (
         <div className="flex flex-1 items-center justify-center">
-          <LoadError message="Couldn’t load tasks." onRetry={retryAll} testId="tasks-board-retry" />
+          <StateRow
+            state="failed"
+            message="Couldn’t load tasks"
+            reason="the worker didn’t answer"
+            onRetry={retryAll}
+            testId="tasks-board-retry"
+          />
         </div>
-      ) : nothingShown && error === null && !shared.failed ? (
-        <TasksEmpty
-          projectIds={projectIds}
-          filters={filters}
-          filtered={hidden}
-          onClearFilters={() => setFilters(NO_FILTERS)}
-        />
       ) : (
         <TaskBoardView
           port={port}
+          entry={targets.length > 0 && <BoardEntry port={port} projects={targets} />}
           todos={filtered}
           shared={sharedShown}
           filtersActive={hasActiveFilters(filters)}
+          onClearFilters={allHidden ? () => setFilters(NO_FILTERS) : undefined}
           incomplete={error !== null || shared.failed}
           projects={projects}
           multi={multi}

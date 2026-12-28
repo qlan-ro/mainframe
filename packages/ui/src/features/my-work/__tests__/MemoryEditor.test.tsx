@@ -56,6 +56,6 @@ it('keeps text it could not save in the open dialog until it is saved', async ()
   expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Couldn’t save memory');
   expect(field()).toHaveValue('Keep this preference');
   failure.mockRestore();
-  await press('Save');
+  await press('Try again');
   expect(readGlobalMemory('retry-fixture')).toBe('Keep this preference');
 });

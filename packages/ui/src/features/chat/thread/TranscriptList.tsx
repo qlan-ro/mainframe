@@ -1,4 +1,5 @@
-import type { ComponentProps } from 'react';
+import { ForkHistory } from './ForkHistory';
+import { type ComponentProps } from 'react';
 import type { ThreadPrimitive } from '@assistant-ui/react';
 import { PlainMessages } from './PlainMessages';
 import { useTranscriptScroll } from './transcript-scroll-context';
@@ -11,5 +12,6 @@ export function TranscriptList({
   components: ComponentProps<typeof ThreadPrimitive.MessageByIndex>['components'];
 }) {
   const owned = useTranscriptScroll()?.owned === true;
-  return owned ? <PlainMessages components={components} /> : <VirtualMessages components={components} />;
+  const List = owned ? PlainMessages : VirtualMessages;
+  return <ForkHistory>{(offset) => <List components={components} hiddenPrefix={offset} />}</ForkHistory>;
 }

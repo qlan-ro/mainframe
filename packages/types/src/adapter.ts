@@ -161,6 +161,8 @@ export interface ContextUsage {
   maxTokens: number;
   /** What fills the window; the daemon keeps it and serves it as `ContextBreakdown`. */
   breakdown?: ContextCategory[];
+  /** Tokens at which the agent compacts by itself; absent when it does not or has not said. */
+  autoCompactTokens?: number;
 }
 
 /** How a slice occupies the window: counted as used, held back for auto-compaction, or free. */
@@ -182,6 +184,7 @@ export interface ContextCategory {
 export interface ContextBreakdown {
   totalTokens: number;
   maxTokens: number;
+  autoCompactTokens?: number;
   categories: ContextCategory[];
 }
 

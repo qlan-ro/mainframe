@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use tokio::task::JoinHandle;
 
-use super::{Inner, PushMessage, PushService, STALENESS};
+use super::{Inner, PushMessage, PushService, RequestNotice, STALENESS};
 
 /// Whether what a push asks for still waits for the user.
 pub type StillWaiting = Box<dyn Fn() -> bool + Send + Sync>;
 
 pub(super) struct HeldPush {
     message: PushMessage,
+    notice: Option<RequestNotice>,
     still_waiting: StillWaiting,
 }
 
@@ -52,6 +53,15 @@ impl PushService {
     /// Like `send_push`, but an active desktop only delays the push. It goes
     /// out when the last desktop turns idle or stale, if `still_waiting` holds then.
     pub async fn send_push_while_waiting(&self, message: PushMessage, still_waiting: StillWaiting) {
+        self.send_waiting(message, still_waiting, None).await;
+    }
+
+    pub async fn send_waiting(
+        &self,
+        message: PushMessage,
+        still_waiting: StillWaiting,
+        notice: Option<RequestNotice>,
+    ) {
         {
             let mut inner = self.lock();
             if inner.desktop_active() {
@@ -59,12 +69,15 @@ impl PushService {
                 inner.held.retain(|held| (held.still_waiting)());
                 inner.held.push(HeldPush {
                     message,
+                    notice,
                     still_waiting,
                 });
                 return;
             }
         }
-        self.send_push(message).await;
+        if still_waiting() {
+            self.send_notice(message, notice).await;
+        }
     }
 
     fn spawn_staleness_timer(self: &Arc<Self>, desktop: String) -> Option<JoinHandle<()>> {
@@ -95,13 +108,12 @@ impl PushService {
         rt.spawn(async move {
             for HeldPush {
                 message,
+                notice,
                 still_waiting,
             } in held
             {
                 if still_waiting() {
-                    service
-                        .send_push_while_waiting(message, still_waiting)
-                        .await;
+                    service.send_waiting(message, still_waiting, notice).await;
                 }
             }
         });

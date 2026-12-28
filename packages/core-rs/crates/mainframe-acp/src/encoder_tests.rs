@@ -231,7 +231,7 @@ fn content_encodes_to_segments_in_source_order() {
             json!([{"type": "provider_switch", "marker": switch}]),
             json!([said(
                 0,
-                "Switched to Codex · context handed off (4 items, 1 omitted)",
+                "Switched to Codex · it has the conversation so far, with 1 item left out",
                 json!({"kind": "system", "providerSwitch": switch})
             )]),
         ),

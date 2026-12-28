@@ -10,6 +10,8 @@ export interface BranchData {
   error: string | null;
 }
 
+export type BranchRead = BranchData & { retry: () => void };
+
 const NO_BRANCH_DATA: BranchData = { branches: null, worktrees: [], error: null };
 
 /** Branches and worktrees for the selected folder, fetched each time the picker opens. */
@@ -19,10 +21,11 @@ export function useBranchData(
   selectedFolder: string | undefined,
   actualFolder: string | undefined,
   open: boolean,
-): BranchData {
+): BranchRead {
   const daemonId = getActiveDaemon().id;
   const key = JSON.stringify([daemonId, port, projectId, actualFolder ?? null]);
   const [value, setValue] = useState<{ key: string; data: BranchData }>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open) return;
     let stale = false;
@@ -41,13 +44,17 @@ export function useBranchData(
       },
       (error: unknown) => {
         if (stale || getActiveDaemon().id !== daemonId) return;
-        const message = error instanceof Error ? error.message : 'Could not load branches';
+        const message = error instanceof Error ? error.message : 'The worker didn’t answer';
         setValue({ key, data: { ...NO_BRANCH_DATA, error: message } });
       },
     );
     return () => {
       stale = true;
     };
-  }, [open, port, projectId, selectedFolder, actualFolder, daemonId, key]);
-  return value?.key === key ? value.data : NO_BRANCH_DATA;
+  }, [open, port, projectId, selectedFolder, actualFolder, daemonId, key, attempt]);
+  const retry = () => {
+    setValue(undefined);
+    setAttempt((n) => n + 1);
+  };
+  return { ...(value?.key === key ? value.data : NO_BRANCH_DATA), retry };
 }

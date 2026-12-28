@@ -5,6 +5,7 @@
  * unavailable run has nothing to chart, so it shows its run id instead (AC 19);
  * a phase-less run falls back to the old agent-count summary.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
@@ -91,16 +92,16 @@ export function WorkflowRunPanelHeader({ run, now }: { run: ViewRun; now: number
   return (
     <header className="border-b border-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate text-sm leading-tight font-semibold text-foreground">
+        <FadeLabel className="flex-1 text-sm leading-tight font-semibold text-foreground">
           {run.workflowName ?? 'Workflow'}
-        </span>
+        </FadeLabel>
         <StatusPill status={run.status} />
       </div>
       {!unavailable && hasPhases && <ProgressRail timeline={timeline} />}
       <div className="mt-1.5 flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        <FadeLabel className="flex-1 text-xs text-muted-foreground">
           {unavailable ? runKey(run) : progressLine(run, timeline, now)}
-        </span>
+        </FadeLabel>
         {!unavailable && meta.length > 0 && (
           <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{meta.join(' · ')}</span>
         )}

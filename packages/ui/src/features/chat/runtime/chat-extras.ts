@@ -15,6 +15,7 @@ import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
 import { useAuiState } from '@assistant-ui/react';
 import { useRef } from 'react';
 import type { Chat, ControlResponse, PromptRemedy, QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import type { QueueTakeBack } from '@/lib/api/chats';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import type { ChatThreadState, ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
@@ -47,6 +48,14 @@ export interface ChatRuntimeExtras {
   readonly cancel: () => Promise<void>;
   readonly replyToPermission: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
   readonly cancelQueued: (messageId: string) => Promise<boolean>;
+  /** Take a queued message back for its text. */
+  readonly takeQueued: (messageId: string) => Promise<QueueTakeBack>;
+  /** After a Stop: mark what is still queued for the field. */
+  readonly holdParked: (place?: import('../outbox/scope').Scope) => Promise<void>;
+  /** The outbox carries a queued message from here on, until the daemon has said whether it gives it back. */
+  readonly askBack: (ref: QueuedMessageRef) => Promise<string>;
+  /** Sends not written yet stay here. */
+  readonly withholdSends: () => void;
   /** Send a message a Stop held back (C10). */
   readonly sendHeld: (messageId: string) => Promise<void>;
   /** Resume a paused queue (C10). */
@@ -57,8 +66,6 @@ export interface ChatRuntimeExtras {
   /** Re-send a failed optimistic user message (the "Failed to send" indicator),
    *  applying the failure's `remedy` (Unarchive) first when given. */
   readonly retryMessage: (clientId: string, remedy?: PromptRemedy) => Promise<void>;
-  /** Take the failed bubble of a draft's first message off the transcript. */
-  readonly dropFailedMessage: (unsentId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
   readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
@@ -98,9 +105,12 @@ export function buildChatExtras(
     resumeQueue: () => controller.resumeQueue(),
     sendQueueNow: (messageId) => controller.sendQueueNow(messageId),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
+    takeQueued: controller.takeQueued,
+    holdParked: controller.holdParked,
+    askBack: controller.askBack,
+    withholdSends: controller.withholdSends,
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
-    dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
     retry: () => controller.refresh(),
     retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
   };

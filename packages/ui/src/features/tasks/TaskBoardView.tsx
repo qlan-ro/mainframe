@@ -14,10 +14,13 @@ import { TaskColumn } from './TaskColumn';
 const COLUMNS: TodoStatus[] = ['open', 'in_progress', 'done'];
 
 interface Props {
+  entry?: React.ReactNode;
   port: number;
   todos: Todo[];
   shared?: readonly SharedTask[];
   filtersActive?: boolean;
+  /** Set when the filters hide every task there is. */
+  onClearFilters?: () => void;
   /** Some tasks did not load: the columns show no counts and do not claim to be empty. */
   incomplete?: boolean;
   /** Only needed when `multi` is true — resolves each card's project avatar. */
@@ -33,10 +36,12 @@ interface Props {
 }
 
 export function TaskBoardView({
+  entry,
   port,
   todos,
   shared = [],
   filtersActive,
+  onClearFilters,
   incomplete,
   projects = [],
   multi = false,
@@ -59,11 +64,13 @@ export function TaskBoardView({
     <div className="grid min-h-0 flex-1 grid-cols-[repeat(3,minmax(14rem,1fr))] gap-px overflow-auto bg-border">
       {COLUMNS.map((status) => (
         <TaskColumn
+          entry={status === 'open' ? entry : undefined}
           key={status}
           status={status}
           todos={todos.filter((t) => t.status === status)}
           shared={shared.filter(({ issue }) => issue.status === status)}
           filtersActive={filtersActive}
+          onClearFilters={status === 'open' ? onClearFilters : undefined}
           incomplete={incomplete}
           projects={projects}
           multi={multi}

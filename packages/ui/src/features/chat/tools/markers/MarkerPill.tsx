@@ -25,6 +25,9 @@ export interface MarkerPillProps {
   rowKey: string;
   testId: string;
   icon: LucideIcon;
+  /** A failed pill keeps its own icon. */
+  keepIcon?: boolean;
+  defaultOpen?: boolean;
   label: string;
   target?: string;
   mono?: boolean;
@@ -32,6 +35,8 @@ export interface MarkerPillProps {
   state?: 'done' | 'running' | 'failed';
   hint?: string;
   activityId?: string;
+  /** The calls its closed card holds, for a jump to open it. */
+  activityGroup?: string;
   children?: ReactNode;
 }
 
@@ -48,14 +53,19 @@ function PillLine(props: MarkerPillProps) {
       className="mf-tr-marker-label gap-1.5 text-(--mf-tr-muted) in-[button:hover]:text-foreground"
     >
       <TraceIcon className="[&_svg]:size-3.5">
-        <RowGlyph icon={props.icon} status={state === 'failed' ? 'failed' : 'success'} />
+        <RowGlyph icon={props.icon} status={state === 'failed' && !props.keepIcon ? 'failed' : 'success'} />
       </TraceIcon>
       <TraceTitle>
         {props.label}
         {target && (
           <>
             {' '}
-            <span className={cn('text-(--mf-tr-secondary)', props.mono ? 'mf-tr-mono font-normal' : 'font-medium')}>
+            <span
+              className={cn(
+                state !== 'failed' && 'text-(--mf-tr-secondary)',
+                props.mono ? 'mf-tr-mono font-normal' : 'font-medium',
+              )}
+            >
               {target}
             </span>
           </>
@@ -110,13 +120,14 @@ function StillPill(props: MarkerPillProps) {
 }
 
 export function MarkerPill(props: MarkerPillProps) {
-  const { open, setOpen } = useRowOpen(props.rowKey);
+  const { open, setOpen } = useRowOpen(props.rowKey, props.defaultOpen);
   const { rowRef, beforeToggle } = useRowAnchor(open);
   if (!props.children) return <StillPill {...props} />;
   return (
     <TraceCollapsible
       ref={rowRef}
       data-activity-id={props.activityId}
+      data-activity-group={props.activityGroup}
       retain={false}
       open={open}
       onOpenChange={(next) => {

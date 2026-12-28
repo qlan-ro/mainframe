@@ -4,7 +4,7 @@ import * as http from './http';
 export type { LaunchOutputEntry, LaunchStatusData } from '@qlan-ro/mainframe-client-core/api/launch';
 
 const api = createLaunchApi(http);
-export const { fetchLaunchStatuses, fetchLaunchConfigs, stopLaunchConfig } = api;
+export const { fetchLaunchStatuses, fetchLaunchConfigs, stopLaunchConfig, launchTerminal } = api;
 
 /** On the desktop, a start without a chat comes from a session not sent yet. */
 export const startLaunchConfig = (

@@ -7,7 +7,13 @@ const url = 'https://xyz.trycloudflare.com';
 
 it.each<[{ type: string; [field: string]: unknown }, [keyof SandboxRouterStore, ...unknown[]][]]>([
   [{ type: 'launch.output', ...dev, data: 'hi', stream: 'stderr' }, [['appendLog', 'p:/r', 'dev', 'hi', 'stderr']]],
-  [{ type: 'launch.status', ...dev, status: 'starting' }, [['setProcessStatus', 'p:/r', 'dev', 'starting']]],
+  [
+    { type: 'launch.status', ...dev, status: 'starting' },
+    [
+      ['clearLogsForProcess', 'p:/r', 'dev'],
+      ['setProcessStatus', 'p:/r', 'dev', 'starting'],
+    ],
+  ],
   [{ type: 'launch.status', ...dev, status: 'running' }, [['setProcessStatus', 'p:/r', 'dev', 'running']]],
   [
     { type: 'launch.status', ...dev, status: 'stopped' },

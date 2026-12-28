@@ -7,14 +7,14 @@
  */
 import React from 'react';
 import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
-import { runOrToast } from './run-or-toast';
 import { useGitHubSyncStore } from './use-github-sync-store';
 
 interface Props {
+  anchor?: HTMLElement;
   onDone: () => void;
 }
 
-export function UnlinkRepoConfirm({ onDone }: Props): React.ReactElement | null {
+export function UnlinkRepoConfirm({ anchor, onDone }: Props): React.ReactElement | null {
   const { link, pairs, unlinkRepo } = useGitHubSyncStore();
   if (link === null) return null;
 
@@ -24,15 +24,16 @@ export function UnlinkRepoConfirm({ onDone }: Props): React.ReactElement | null 
     <ConfirmDialog
       open
       testid="tasks-github-unlink-dialog"
-      title={`Unlink ${link.owner}/${link.repo}?`}
-      body={`${count} ${count === 1 ? 'pair stops' : 'pairs stop'} syncing. Both the tasks and the issues stay exactly as they are — unlinking never deletes anything.`}
-      confirmLabel="Unlink"
+      anchor={anchor}
+      title="Unlink repository?"
+      name={`${link.owner}/${link.repo}`}
+      body={`${count} ${count === 1 ? 'pair stops' : 'pairs stop'} syncing. The tasks and the issues stay as they are.`}
+      action={unlinkRepo}
+      confirmLabel="Unlink repository"
+      pendingLabel="Unlinking…"
       destructive
       onCancel={onDone}
-      onConfirm={() => {
-        onDone();
-        void runOrToast('Unlink failed', unlinkRepo);
-      }}
+      onConfirm={onDone}
     />
   );
 }

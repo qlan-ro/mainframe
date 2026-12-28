@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { openScreen } from '../../lib/open-screen';
 import { signOutEverywhere, signOutOfCloud, useCloudAccount, type Account } from '../../lib/cloud/account';
 import { startCloudSignIn, useCloudSignIn } from '../../lib/cloud/sign-in';
-import { showToast } from '../../store/toast';
+import { retryAlert } from '../ui/retry-alert';
 import { Group, GroupRow } from '../ui/group';
 import { Text } from '../ui/text';
 import { SignInFlow } from './SignInFlow';
@@ -11,17 +11,21 @@ import { SignInFlow } from './SignInFlow';
 const ABOUT = 'Shared projects need a Mainframe Cloud account. Your own workers stay paired without it.';
 
 async function signOut() {
-  if (!(await signOutOfCloud())) showToast('Signed out here. Cloud couldn’t be reached.');
+  await signOutOfCloud((retry) =>
+    retryAlert('Signed out on this phone', 'Cloud didn’t confirm the sign-out. Check your connection.', retry),
+  );
 }
 
-function useSignOutEverywhere() {
+function useSignOutEverywhere(account: Account) {
   const [busy, setBusy] = useState(false);
   async function run() {
+    if (account.signal.aborted) return;
     setBusy(true);
     try {
       await signOutEverywhere();
     } catch {
-      Alert.alert('Couldn’t sign out everywhere', 'You’re still signed in. Check your connection and try again.');
+      if (!account.signal.aborted)
+        retryAlert('Couldn’t sign out everywhere', 'Cloud didn’t confirm the sign-out. Check your connection.', run);
     } finally {
       setBusy(false);
     }
@@ -35,7 +39,7 @@ function useSignOutEverywhere() {
 }
 
 function SignedIn({ account }: { account: Account }) {
-  const everywhere = useSignOutEverywhere();
+  const everywhere = useSignOutEverywhere(account);
   return (
     <>
       <Group footer={ABOUT} testID="cloud-account">

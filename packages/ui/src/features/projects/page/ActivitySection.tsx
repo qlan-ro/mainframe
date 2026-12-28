@@ -14,7 +14,7 @@ export function ActivitySection({ entries, open }: Props) {
   if (!entries.length) return null;
   return (
     <OverviewSection title="Activity" testId="project-activity">
-      <OverviewList label="Activity" testId="project-activity" items={entries} plain>
+      <OverviewList label="Activity" testId="project-activity" items={entries} first={0} plain>
         {(entry) => (
           <OverviewRow
             key={entry.id}
@@ -22,7 +22,10 @@ export function ActivitySection({ entries, open }: Props) {
             title={
               <>
                 <span className="font-medium">{entry.who}</span>{' '}
-                <span className="text-muted-foreground">{entry.did}</span> {entry.what}
+                <span className="text-muted-foreground">{entry.did}</span> {entry.what}{' '}
+                {entry.excerpt && (
+                  <span className="text-muted-foreground @max-[34rem]/overview:hidden">“{entry.excerpt}”</span>
+                )}
               </>
             }
             lanes={[{ id: 'time', text: formatCompactTime(entry.at, now), className: 'w-10' }]}

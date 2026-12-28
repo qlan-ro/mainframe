@@ -1,3 +1,8 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { SurfaceRail } from '../layout/SurfaceRail';
+import { useHome } from '@/features/projects/use-home';
+import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
+import { TaskSessionIndex } from '../features/tasks/TaskSessionIndex';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
@@ -9,8 +14,9 @@ import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { WorkerLinks } from '@/features/projects/WorkerLinks';
 import { ReleaseForks } from '@/features/cloud/release-forks';
-import { lazy, Suspense, useEffect } from 'react';
-import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
+import { lazy, Suspense } from 'react';
+import { AssistantRuntimeProvider } from '@assistant-ui/react';
+import { SettingsTitle } from '@/features/settings/SettingsTitle';
 import { ListChecks, ScanSearch, Settings, type LucideIcon } from 'lucide-react';
 import { BoltIcon } from '@/components/ui/glyphs';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -20,12 +26,14 @@ import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
+import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { useSessionsThreadList } from '../features/sessions/runtime/use-sessions-thread-list';
 import { useSessionListRouter } from '../features/sessions/ws/use-session-list-router';
 import { useOffloadRelease } from '../features/sessions/runtime/use-offload-release';
 import { useStartNewSession } from '../features/sessions/new-thread/use-start-new-session';
 import { useActiveIdentity } from '../features/sessions/use-active-identity';
 import { useSyncActiveBases } from '../features/sessions/use-sync-active-bases';
+import { useSettingsStore } from '../store/settings';
 import { useUiPrefs, type SidebarView } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
@@ -34,14 +42,11 @@ import { GraphiteEffect } from '../layout/GraphiteEffect';
 import { useHeldPageFocus } from '../components/ui/page-focus';
 import { SidebarToggle, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
-import { takeTurn } from '../features/sessions/navigation-turn';
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
-import { setSessionNavigator } from '../lib/session-nav';
-import { getChat } from '../lib/api/chats';
-import { navigateToSession } from '../features/side-chat/navigate-to-session';
+import { useSessionNavigator } from '../features/side-chat/use-session-navigator';
 import { ChatsSurface } from './ChatsSurface';
 import { useOnScreenProjects } from './use-on-screen-projects';
 import { useTrackConversationFocus } from './use-track-conversation-focus';
@@ -91,7 +96,11 @@ function AuxiliaryHeader() {
     >
       <SidebarToggle />
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
+      <h1 className="min-w-0 text-sm font-semibold">
+        <FadeLabel>{view === 'settings' ? <SettingsTitle /> : label}</FadeLabel>
+      </h1>
+      <div className="flex-1" />
+      <SurfaceRail />
     </header>
   );
 }
@@ -111,14 +120,17 @@ function AuxiliaryHeader() {
  */
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
+  const settingsTab = useSettingsStore((s) => s.activeTab);
   if (view === 'chats') return <ChatsSurface />;
   return (
-    <Suspense fallback={null}>
-      {view === 'tasks' && <TasksSurface />}
-      {view === 'automations' && <AutomationsSurface />}
-      {view === 'advisor' && <AdvisorSurface />}
-      {view === 'settings' && <SettingsSurface port={port} />}
-    </Suspense>
+    <MfErrorBoundary part={VIEW_TITLES[view].label} resetKey={view === 'settings' ? settingsTab : view}>
+      <Suspense fallback={null}>
+        {view === 'tasks' && <TasksSurface />}
+        {view === 'automations' && <AutomationsSurface />}
+        {view === 'advisor' && <AdvisorSurface />}
+        {view === 'settings' && <SettingsSurface port={port} />}
+      </Suspense>
+    </MfErrorBoundary>
   );
 }
 
@@ -151,23 +163,13 @@ function ShellRuntime({ port }: { port: number }) {
   useCoordinatorSync();
   useArrivingDraft();
 
-  const aui = useAui();
-  useEffect(() => {
-    setSessionNavigator((chatId) => {
-      void navigateToSession(chatId, {
-        switchToThread: (id) => {
-          takeTurn();
-          aui.threads.switchToThread(id);
-        },
-        getChat: (id) => getChat(port, id),
-      });
-    });
-    return () => setSessionNavigator(null);
-  }, [aui, port]);
+  useSessionNavigator(port);
 
   // ⌘N, ⌘K, ⌘⇧R, ⌘,, ⌘B and ⌘/ — the chords whose owner is the always-mounted
   // shell. ⌘N resolves the same target as every other "+" entry point (pill →
   // active session's project → none) and opens the draft there.
+  const homeNavigation = useHome();
+  useNavShortcut('app.home', () => void homeNavigation.open());
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
   const identity = useActiveIdentity();
@@ -251,7 +253,9 @@ export function AppShell({ port }: { port: number }) {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <RuntimeBody port={port} />
+      <TaskSessionIndex port={port}>
+        <RuntimeBody port={port} />
+      </TaskSessionIndex>
     </AssistantRuntimeProvider>
   );
 }

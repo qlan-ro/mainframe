@@ -13,7 +13,7 @@ import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { resumedAgentId, subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
-import type { AgentStatus } from './ConversationHeader';
+import type { AgentStatus } from './ConversationFooter';
 import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 
 /** The tasks the daemon lists for a call, which can be several. Null until it has listed them. */

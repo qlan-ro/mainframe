@@ -10,6 +10,8 @@ export const CommandOriginSchema = z
     source: openString(['mainframe', 'provider', 'skill'] as const),
     adapterId: lenient(z.string()),
     displayName: lenient(z.string()),
+    /** What to type after the name, only when the provider or the skill's file says so. */
+    argumentHint: lenient(z.string()),
     scope: lenient(openString(['project', 'global', 'plugin'] as const)),
   })
   .loose();

@@ -17,6 +17,18 @@ pub(crate) fn parse_context_breakdown(response: &Value) -> Option<Vec<ContextCat
     (!categories.is_empty()).then_some(categories)
 }
 
+/// `None` when automatic compaction is off, or when an older CLI does not say.
+pub(crate) fn parse_auto_compact_tokens(response: &Value) -> Option<i64> {
+    let on = response
+        .get("isAutoCompactEnabled")
+        .and_then(Value::as_bool)
+        == Some(true);
+    let tokens = response
+        .get("autoCompactThreshold")
+        .and_then(Value::as_i64)?;
+    (on && tokens > 0).then_some(tokens)
+}
+
 fn parse_category(raw: &Value) -> Option<ContextCategory> {
     let label = raw.get("name").and_then(Value::as_str)?.to_string();
     let tokens = raw.get("tokens").and_then(Value::as_f64)?.round() as i64;

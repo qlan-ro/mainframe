@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PreviewLoading } from '@/features/url-tab/PreviewLoading';
+import { CenteredState } from '@/features/shared/CenteredState';
 import { WorkspaceDocument } from '@/features/url-tab/WorkspaceDocument';
 import { cn } from '@/lib/utils';
 import { ZoomableImage } from '../parts/ZoomableImage';
@@ -36,7 +36,11 @@ export function ChatFileView({ path, file, full = false, line, onFailure }: Prop
   return (
     <div className="relative size-full">
       <WorkspaceDocument document={file.document} title={title} onReady={() => setReady(true)} onFailure={onFailure} />
-      {!ready && <PreviewLoading />}
+      {!ready && (
+        <div className="absolute inset-0 flex bg-background">
+          <CenteredState state="loading" message="Loading the file…" onRetry={null} />
+        </div>
+      )}
     </div>
   );
 }

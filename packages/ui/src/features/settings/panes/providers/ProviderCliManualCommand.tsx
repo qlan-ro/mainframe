@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useCallback, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export function ProviderCliManualCommand({ adapterId, lead, command }: ProviderC
         data-testid={`settings-${adapterId}-cli-manual-command`}
         className="flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1.5"
       >
-        <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{command}</code>
+        <FadeLabel className="flex-1 font-mono text-xs text-foreground">{command}</FadeLabel>
         <Hint label="Copy">
           <Button
             variant="ghost"

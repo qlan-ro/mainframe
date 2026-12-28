@@ -37,16 +37,25 @@ test.describe('§bots', () => {
 
   async function openCoordinatorSettings(page: Page): Promise<void> {
     await openProjectPage(page, project.projectId);
-    await page.getByTestId('chat-header-coordinator-settings').click();
+    await page.getByTestId('chat-header-project-settings').click();
+    await page.getByTestId('project-settings-bots').click();
+    const bots = page.getByTestId('project-bots');
+    await bots
+      .getByTestId(/^bot-row-/)
+      .filter({ has: page.getByText(/^Coordinates /) })
+      .getByRole('button')
+      .click();
     await expect(page.getByTestId('coordinator-settings')).toBeInViewport();
   }
 
   test('a new bot needs a name, and then joins the project’s list', async () => {
     const { page } = app;
     await openBotList(page);
-    await expect(page.getByTestId('project-bots')).toContainText('No other bots yet.');
+    await expect(page.getByRole('list', { name: 'Your bots' })).toHaveCount(0);
     await page.getByTestId(`project-new-bot-${project.projectId}`).click();
-    await expect(page.getByTestId('bot-create')).toBeDisabled();
+    const create = page.getByTestId('bot-create');
+    await expect(create).toBeDisabled();
+    await expect(create).toHaveAccessibleDescription('Fill in the name and provider first');
     await page.getByTestId('bot-name').fill('Librarian');
     await page.getByTestId('bot-instructions').fill('Answer briefly.');
     await page.getByTestId('bot-create').click();
@@ -54,28 +63,32 @@ test.describe('§bots', () => {
     await expect(listed(page, 'Librarian')).toBeVisible();
   });
 
-  test('a bot answers in its own conversation, which is no session in the sidebar', async () => {
+  test('an idle bot keeps its row only while its conversation is open', async () => {
     const { page } = app;
     await listed(page, 'Librarian').click();
     await expect(page.getByRole('region', { name: 'Conversation with Librarian' })).toBeVisible();
     await expect(page.getByTestId('chat-header-title')).toContainText('Librarian');
     // A bot's chat stays where the bot is.
-    await expect(page.getByTestId('session-action-hand-off')).toHaveAccessibleName(/Bot chats stay on their worker/);
+    await expect(page.getByTestId('session-action-hand-off')).toHaveCount(0);
 
     await composer(page).submit('What is 2 + 2? Reply with just the number.');
     await waitForIdle(page);
     await expect(chatThread(page).assistantMessages().locator('.aui-md')).toHaveText('4');
+    await expect(page.getByTestId('sessions-row')).toContainText('Librarian');
+    await openProjectPage(page, project.projectId);
     await expect(page.getByTestId('sessions-row')).toHaveCount(0);
   });
 
-  test('project settings list both bots with their audience', async () => {
+  test('project settings group both private bots', async () => {
     const { page } = app;
     await openProjectPage(page, project.projectId);
     await page.getByTestId('chat-header-project-settings').click();
     await page.getByTestId('project-settings-bots').click();
     const rows = page.getByTestId('project-settings-page').getByTestId(/^bot-row-(?!.*-open$)/);
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Librarian' })).toContainText('Only you');
+    await expect(page.getByText('Your bots', { exact: true })).toBeVisible();
+    await rows.filter({ hasText: 'Librarian' }).getByRole('button', { name: 'Librarian' }).click();
+    await expect(page.getByTestId('bot-edit-instructions')).toHaveValue('Answer briefly.');
     await page.getByTestId('project-settings-back').click();
     await expect(page.getByTestId('project-settings-page')).toHaveCount(0);
   });
@@ -106,10 +119,11 @@ test.describe('§bots', () => {
     const { page } = app;
     const section = page.getByTestId('delegation');
     await expect(section).toContainText('Nothing starts until you approve it.');
+    await page.getByTestId('delegation-group').click();
     await page.getByTestId('delegation-manual').click();
     await expect(section).toContainText('never suggests work for your other bots');
     await page.getByTestId('project-settings-back').click();
     await openCoordinatorSettings(page);
-    await expect(page.getByTestId('delegation-manual')).toHaveAttribute('data-state', 'on');
+    await expect(page.getByTestId('delegation-group')).toContainText('Manual');
   });
 });

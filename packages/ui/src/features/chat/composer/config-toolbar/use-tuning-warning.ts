@@ -30,6 +30,7 @@ import {
 export interface TuningWarningHook {
   /** The change awaiting confirmation, or null when no dialog is open. */
   pending: TuningChange | null;
+  request?: TuningChangeRequest;
   suppressChecked: boolean;
   setSuppressChecked: (value: boolean) => void;
   guard: (request: TuningChangeRequest, apply: () => void) => boolean;
@@ -39,6 +40,7 @@ export interface TuningWarningHook {
 
 interface ParkedChange {
   change: TuningChange;
+  request: TuningChangeRequest;
   apply: () => void;
   originChatId: string | null;
 }
@@ -84,7 +86,7 @@ export function useTuningWarning(ctx: TuningWarningContext): TuningWarningHook {
         apply();
         return false;
       }
-      park({ change, apply, originChatId: live.chat?.id ?? null });
+      park({ request, change, apply, originChatId: live.chat?.id ?? null });
       return true;
     },
     [park],
@@ -101,6 +103,7 @@ export function useTuningWarning(ctx: TuningWarningContext): TuningWarningHook {
 
   return {
     pending: parked?.change ?? null,
+    request: parked?.request,
     suppressChecked,
     setSuppressChecked,
     guard,

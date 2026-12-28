@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Lock, Users } from 'lucide-react';
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -15,7 +16,7 @@ export function AudiencePart({ bot }: { bot: ProjectBot }) {
       className="flex min-w-0 items-center gap-1.5 px-1.5 text-meta text-muted-foreground"
     >
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{bot.coordinator ? `${audience} · ${place}` : audience}</span>
+      <FadeLabel>{bot.coordinator ? `${audience} · ${place}` : audience}</FadeLabel>
     </span>
   );
 }

@@ -8,7 +8,8 @@
  */
 import { useCallback } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import type { GitScope } from '@/lib/api/git';
+import { mfToast } from '@/lib/toast';
+import { failureDetails } from '@/lib/toast-failure';
 import { activeSessionCustom } from '../sessions/view-model/chat-to-thread-custom';
 import { useActiveDraftConfig } from '../sessions/use-active-draft-config';
 import { useWorktreeSession } from './use-worktree-session';
@@ -19,17 +20,21 @@ export function useNewSessionAction(
   port: number,
   projectId: string | undefined,
   onDone: () => void,
-  scope?: string | GitScope,
-): (worktreeDirName: string, branchName?: string) => void {
+): (worktreePath: string, branchName: string) => Promise<void> {
   const customAdapterId = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems)?.adapterId);
   const draft = useActiveDraftConfig();
   const adapterId = customAdapterId ?? draft?.adapterId ?? DEFAULT_ADAPTER_ID;
 
-  const newSession = useWorktreeSession(port, projectId, adapterId, scope);
+  const newSession = useWorktreeSession(port, projectId, adapterId);
   return useCallback(
-    (worktreeDirName: string, branchName?: string) => {
-      void newSession(worktreeDirName, branchName);
+    async (worktreePath: string, branchName: string) => {
       onDone();
+      try {
+        await newSession(worktreePath, branchName);
+      } catch (error) {
+        const failure = failureDetails(error, 'The worker didn’t create the session.');
+        mfToast.error(`Couldn’t start a session on ${branchName}`, failure);
+      }
     },
     [newSession, onDone],
   );

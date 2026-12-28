@@ -25,7 +25,7 @@ const RENAMED: ExternalSession = {
   modifiedAt: '2026-01-02T00:00:00.000Z',
 };
 
-it('imports a renamed session under the name the list shows', async () => {
+function open() {
   getExternalSessions.mockResolvedValue({ sessions: [RENAMED], total: 1, nextOffset: null });
   const onDone = vi.fn();
   render(
@@ -35,6 +35,11 @@ it('imports a renamed session under the name the list shows', async () => {
       </TooltipProvider>
     </VirtuosoMockContext.Provider>,
   );
+  return onDone;
+}
+
+it('imports a renamed session under the name the list shows', async () => {
+  const onDone = open();
   expect(await screen.findByText('Budget review')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('import-session-btn'));
   await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
@@ -43,4 +48,14 @@ it('imports a renamed session under the name the list shows', async () => {
     'p1',
     expect.objectContaining({ sessionId: 's1', name: 'Budget review' }),
   );
+});
+
+it('says why an import failed and lets the user try again', async () => {
+  importExternalSession.mockRejectedValueOnce(new Error('The transcript is gone'));
+  const onDone = open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Import' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The transcript is gone');
+  expect(onDone).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
 });

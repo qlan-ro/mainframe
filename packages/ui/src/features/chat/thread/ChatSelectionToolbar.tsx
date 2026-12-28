@@ -1,40 +1,25 @@
-/**
- * ChatSelectionToolbar — the floating actions offered on a text selection
- * inside a message: Quote (append to the active composition) and New session
- * (open a draft on the source chat's project, prefilled with the raw
- * selection). Neither action auto-sends (design direction, #280).
- *
- * `SelectionToolbarPrimitive.Quote` isn't used here — it writes straight into
- * the native single-quote composer state (`composer().setQuote(...)`), the
- * mechanism the multi-quote segment model replaces. Both actions instead read
- * `window.getSelection()` directly at click time; `Root`'s own `onMouseDown`
- * (and each `Action`'s) already prevents the browser from clearing the
- * selection before the click handler runs.
- *
- * Every chat on screen (the conversation, workspace chat tabs) mounts one of
- * these, and all portal to the same
- * fixed position for any selection anywhere (SelectionToolbarPrimitive.Root's
- * own behavior). `scopeRef` — the chat's own `ThreadPrimitive.Root` element —
- * lets only the toolbar whose chat holds the selection act on it; the others
- * stay mounted (so their own primitive still tracks selection info) but hidden
- * via `display: none` rather than unmounted (#359).
- */
 import type { RefObject } from 'react';
-import { QuoteIcon, MessageSquarePlusIcon } from 'lucide-react';
-import { useAui } from '@assistant-ui/react';
+import { MessagesSquare, QuoteIcon, MessageSquarePlusIcon } from 'lucide-react';
+import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { SelectionToolbar } from '@/components/ui/assistant-ui/quote';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useAppendQuoteSegment } from '../composer/segments/use-append-quote-segment';
-import { quoteSource, selectedMessageId } from './quote-source';
+import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
+import { useLinkRightClick } from './use-link-right-click';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
   const aui = useAui();
   const appendQuoteSegment = useAppendQuoteSegment();
   const openNewThreadDraft = useOpenNewThreadDraft();
-  const projectId = useChatExtras()?.state.chatConfig?.projectId;
+  const config = useChatExtras()?.state.chatConfig;
+  const projectId = config?.projectId;
+  const side = useSideChatScope();
   const inScope = useSelectionInScope(scopeRef);
+  useLinkRightClick();
 
   const handleQuote = () => {
     const text = window.getSelection()?.toString().trim();
@@ -63,6 +48,7 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
         data-testid="chat-selection-quote"
         onClick={handleQuote}
       />
+      {!side && config?.id && <SideSelection chatId={config.id} />}
       <SelectionToolbar.Action
         icon={MessageSquarePlusIcon}
         label="New session"
@@ -70,5 +56,29 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
         onClick={handleNewSession}
       />
     </SelectionToolbar.Root>
+  );
+}
+
+function SideSelection({ chatId }: { chatId: string }) {
+  const main = useAuiState(
+    (s) => s.threadListItem?.status === 'regular' && s.threadListItem.id === s.threads.mainThreadId,
+  );
+  const openSide = useOpenSideChat();
+  const aui = useAui();
+  if (!main) return null;
+  return (
+    <SelectionToolbar.Action
+      icon={MessagesSquare}
+      label="Side chat"
+      data-testid="chat-selection-side-chat"
+      onClick={() => {
+        const text = window.getSelection()?.toString().trim();
+        if (!text) return;
+        const id = selectedMessageId(window.getSelection());
+        const at = aui.thread.getState().messages.find((m) => m.id === id)?.createdAt;
+        window.getSelection()?.removeAllRanges();
+        void openSide(chatId, false, text, sourceAt('From the main chat', at));
+      }}
+    />
   );
 }

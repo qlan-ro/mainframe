@@ -97,7 +97,7 @@ export function HomeOverview({ conversation }: { conversation: string }) {
   return (
     <OverviewPage label="Home" testId="home-overview">
       {needs.length > 0 && <NeedsYouSection items={needs} acrossProjects />}
-      <NewsSection items={news} acrossProjects />
+      <NewsSection items={news} />
       <Plan key={JSON.stringify(accountId)} accountId={accountId} />
       <RecentArtifacts />
       <SharedProjects />

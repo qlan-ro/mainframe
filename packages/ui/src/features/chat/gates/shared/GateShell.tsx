@@ -1,5 +1,6 @@
 import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
 import { Item, ItemActions, ItemContent, ItemHeader, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { visibleLine } from '../visible-text';
 
@@ -65,25 +66,37 @@ export function GateCardShell({
 }
 
 /** The eyebrow and the title may be the asking agent's words: nothing in them hides, or moves the rest. */
+interface GateHeadProps {
+  icon: ReactNode;
+  eyebrow: string;
+  eyebrowClassName?: string;
+  title: string;
+  /** The title went through `visible-text` already. */
+  titleSpelledOut?: boolean;
+  /** Beside the title, such as how many lines change. */
+  titleNote?: ReactNode;
+  titleClassName?: string;
+  /** One line that fades, for a name that can be long. */
+  titleFades?: boolean;
+  subtitle?: ReactNode;
+  tileClassName?: string;
+  right?: ReactNode;
+}
+
 export function GateHead({
   icon,
   eyebrow,
   eyebrowClassName = 'text-muted-foreground',
   title,
+  titleSpelledOut,
+  titleNote,
   titleClassName,
+  titleFades,
   subtitle,
   tileClassName,
   right,
-}: {
-  icon: ReactNode;
-  eyebrow: string;
-  eyebrowClassName?: string;
-  title: string;
-  titleClassName?: string;
-  subtitle?: ReactNode;
-  tileClassName?: string;
-  right?: ReactNode;
-}) {
+}: GateHeadProps) {
+  const shownTitle = titleSpelledOut ? title : visibleLine(title);
   return (
     <ItemHeader className="justify-start gap-2.5 px-4 pt-3 pb-2">
       <ItemMedia
@@ -104,9 +117,13 @@ export function GateHead({
         <ItemTitle
           data-testid="gate-head-title"
           dir="ltr"
-          className={cn('stored-order block w-auto text-title/[1.3] font-semibold text-foreground', titleClassName)}
+          className={cn(
+            'stored-order block w-auto wrap-anywhere text-title/[1.3] font-semibold text-foreground',
+            titleClassName,
+          )}
         >
-          {visibleLine(title)}
+          {titleFades ? <FadeLabel>{shownTitle}</FadeLabel> : shownTitle}
+          {titleNote}
         </ItemTitle>
         {subtitle != null && <span className="text-meta/[1.45] text-muted-foreground">{subtitle}</span>}
       </ItemContent>

@@ -6,6 +6,7 @@
  * open-issue glyph and the icon for this feature everywhere — lucide ships no
  * GitHub brand mark, and a hand-rolled one is not worth the drift.
  */
+import { askBeside } from '@/features/settings/panes/shared/ask-beside';
 import React from 'react';
 import { ChevronDown, CircleDot, Download, FileText, KeyRound, RefreshCw, Unlink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -56,7 +57,7 @@ function LinkButton({ onClick }: { onClick: () => void }): React.ReactElement {
 
 export function GitHubSyncControl(): React.ReactElement {
   const { link, running, lastRun, openDialog, sync, checkRun } = useGitHubSyncStore();
-  const [confirmUnlink, setConfirmUnlink] = React.useState(false);
+  const [unlinking, setUnlinking] = React.useState<HTMLElement>();
   const now = useNow();
   useRunCheck(running, checkRun);
 
@@ -88,7 +89,7 @@ export function GitHubSyncControl(): React.ReactElement {
         <DropdownMenuContent align="end" sideOffset={6} className="w-52">
           <DropdownMenuItem
             data-testid="tasks-github-menu-sync"
-            disabled={running}
+            disabledReason={running ? 'A sync is running' : undefined}
             onSelect={() => void runOrToast('Sync failed', sync)}
           >
             <RefreshCw className={ITEM_ICON} aria-hidden />
@@ -102,7 +103,7 @@ export function GitHubSyncControl(): React.ReactElement {
 
           <DropdownMenuItem
             data-testid="tasks-github-menu-report"
-            disabled={lastRun === null}
+            disabledReason={lastRun === null ? 'Nothing has synced yet' : undefined}
             onSelect={() => openDialog({ kind: 'report' })}
           >
             <FileText className={ITEM_ICON} aria-hidden />
@@ -119,7 +120,7 @@ export function GitHubSyncControl(): React.ReactElement {
           <DropdownMenuItem
             data-testid="tasks-github-menu-unlink"
             variant="destructive"
-            onSelect={() => setConfirmUnlink(true)}
+            onSelect={(event) => setUnlinking(askBeside(event))}
           >
             <Unlink className="size-3.5 shrink-0" aria-hidden />
             Unlink repo…
@@ -127,7 +128,7 @@ export function GitHubSyncControl(): React.ReactElement {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {confirmUnlink && <UnlinkRepoConfirm onDone={() => setConfirmUnlink(false)} />}
+      {unlinking && <UnlinkRepoConfirm anchor={unlinking} onDone={() => setUnlinking(undefined)} />}
     </>
   );
 }

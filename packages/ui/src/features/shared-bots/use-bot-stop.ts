@@ -15,7 +15,7 @@ export function useBotStop(running: boolean, stop: () => Promise<void>) {
       setStopping(true);
       stop().catch((failure: unknown) => {
         setStopping(false);
-        mfToast.error('Could not stop the turn', { description: errorText(failure, 'Try again.') });
+        mfToast.error('Couldn’t stop the turn', { description: errorText(failure, 'Try again.') });
       });
     },
   };

@@ -8,6 +8,7 @@
  * says why still opens.
  */
 
+import { FadeName } from '@/features/chat/parts/FadeName';
 import { useState } from 'react';
 import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -45,10 +46,10 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             aria-label={[`Provider and model: ${label}`, ...notes.slice(1)].join('. ')}
             className={toolbarButton(shown, cn('overflow-hidden text-foreground', className))}
           >
-            <span className="min-w-0 truncate">
+            <FadeName>
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
-            </span>
+            </FadeName>
           </button>
         </PopoverTrigger>
       </ComposerHint>

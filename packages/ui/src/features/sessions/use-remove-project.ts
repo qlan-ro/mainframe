@@ -13,8 +13,12 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { belongs, scope } from '../chat/outbox/scope';
+import { forgetChat } from './new-thread/unsent-in-chat';
+import { forgetWaiting } from './new-thread/draft-carry';
+import { useNewThreadReady } from './runtime/new-thread-ready-store';
+import { useDraftConfigStore } from './runtime/draft-config';
+import { purge } from '@/features/chat/outbox/outbox';
 import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -40,10 +44,11 @@ function copyOn({ places }: SidebarProject): string | undefined {
 function question(project: SidebarProject, computer: string | undefined) {
   const { name, cloud } = project;
   return {
-    title: computer ? `Remove "${name}" from ${computer}?` : `Remove "${name}"?`,
+    title: computer ? `Remove this project from ${computer}?` : 'Remove this project?',
+    name,
     body: [
       'Its sessions are stopped and deleted, along with its artifact drafts, its own bots and its instructions.',
-      'This cannot be undone. Files on disk are not affected.',
+      'Files on disk stay. You can’t undo this.',
       whatRemains(project),
       cloud && 'What it shares through Mainframe Cloud stays.',
       computer && 'Its copies on other computers stay.',
@@ -53,50 +58,66 @@ function question(project: SidebarProject, computer: string | undefined) {
   };
 }
 
+/** Done here too: a socket that is down when the daemon sends `chat.ended` never gets it. */
+function forgetUnsent(place: ReturnType<typeof scope>, projectId: string, chatIds: readonly string[]) {
+  purge(
+    (record) =>
+      belongs(record, place) &&
+      (record.setup?.projectId === projectId || record.projectId === projectId || chatIds.includes(record.chat)),
+  );
+  forgetWaiting(place.worker, projectId);
+  for (const chat of chatIds) forgetChat({ ...place, chat });
+}
+
+function forgetProjectDrafts(place: ReturnType<typeof scope>, projectId: string) {
+  for (const [chat, setup] of useDraftConfigStore.getState().drafts)
+    if (setup.projectId === projectId) forgetChat({ ...place, chat });
+  for (const [chat, init] of useNewThreadReady.getState().initializations)
+    if (init.status === 'initializing' && init.projectId === projectId) forgetChat({ ...place, chat });
+}
+
 export function useRemoveProject(
   removeProjectFromList: (projectId: string) => void,
   chatIdsOf: (projectId: string) => readonly string[],
-): (project: SidebarProject) => Promise<void> {
+): (project: SidebarProject, anchor?: HTMLElement) => Promise<void> {
   const port = useDaemonPort();
 
   return useCallback(
-    async (project: SidebarProject) => {
+    async (project: SidebarProject, anchor?: HTMLElement) => {
+      const place = scope('', port);
+      const current = () => belongs(place, scope('', port));
       const computer = copyOn(project);
       const confirmed = await requestConfirm({
         ...question(project, computer),
-        confirmLabel: 'Remove',
+        anchor,
+        confirmLabel: 'Remove project',
+        pendingLabel: 'Removing…',
         destructive: true,
         testid: 'sessions-remove-project-dialog',
+        action: async () => {
+          if (!current()) throw new Error('You opened another computer meanwhile.');
+          // Before the list reloads without them.
+          const chatIds = chatIdsOf(project.id);
+          await removeProject(port, project.id);
+          forgetUnsent(place, project.id, chatIds);
+        },
       });
-      if (!confirmed) return;
-
-      // Before the list reloads without them.
-      const chatIds = chatIdsOf(project.id);
-      try {
-        await removeProject(port, project.id);
-        // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
-        useHeldQueue.getState().clearProject(project.id, chatIds);
-        for (const chatId of chatIds) dropUnsentOf(chatId);
-        removeProjectFromList(project.id);
-        useSidebarPrefs.getState().forgetProject(project.id);
-        mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
-          description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
-        });
-      } catch (error) {
-        console.warn('[sessions] remove project failed', error);
-        mfToast.error('Failed to remove project', {
-          description: error instanceof Error ? error.message : String(error),
-        });
-      }
+      if (!confirmed || !current()) return;
+      forgetProjectDrafts(place, project.id);
+      removeProjectFromList(project.id);
+      useSidebarPrefs.getState().forgetProject(project.id);
+      mfToast.success(computer ? `Project removed from ${computer}` : 'Project removed', {
+        description: computer ? `${project.name}. Its copies on other computers stay.` : project.name,
+      });
     },
     [port, removeProjectFromList, chatIdsOf],
   );
 }
 
 /** The same removal for a project in the sidebar. */
-export function useProjectRemoval(): (project: SidebarProject) => void {
+export function useProjectRemoval(): (project: SidebarProject, anchor?: HTMLElement) => void {
   const { threads } = useAui();
   const chatIdsOf = useCallback((id: string) => projectChatIds(threads.getState().threadItems, id), [threads]);
   const remove = useRemoveProject(removeProjectFromList, chatIdsOf);
-  return (project) => void remove(project);
+  return (project, anchor) => void remove(project, anchor);
 }

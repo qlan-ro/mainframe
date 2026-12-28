@@ -11,6 +11,7 @@ use crate::automation::{
 use crate::worktree_offer::{WorktreeOfferOutcome, WorktreeSwitchOffer};
 use crate::{background_task::BackgroundTask, chat::Chat, claude_workflow::ClaudeWorkflowRun};
 use crate::{cli_update::ProviderCliStatus, launch::LaunchProcessStatus, plugin::UiZone};
+use crate::{orchestration::DelegatedTask, provider_setup::LocalProviderStatus};
 use serde::{Deserialize, Serialize};
 
 mod client;
@@ -46,9 +47,7 @@ pub enum DaemonEvent {
     ChatOffloaded { chat_id: String },
     /// No top-level `chatId`: every client updates a parent's row without subscribing to the child.
     #[serde(rename = "delegated_task.updated")]
-    DelegatedTaskUpdated {
-        task: crate::orchestration::DelegatedTask,
-    },
+    DelegatedTaskUpdated { task: DelegatedTask },
     #[serde(rename = "process.started")]
     ProcessStarted {
         chat_id: String,
@@ -191,6 +190,8 @@ pub enum DaemonEvent {
     ArtifactPublished { url: String },
     #[serde(rename = "provider.cli.updated")]
     ProviderCliUpdated { status: ProviderCliStatus },
+    #[serde(rename = "provider.setup.updated")]
+    ProviderSetupUpdated { status: LocalProviderStatus },
     #[serde(rename = "chat.prDetected")]
     ChatPrDetected { chat_id: String, pr: DetectedPr },
     #[serde(rename = "worktree.offer.raised")]
@@ -252,7 +253,6 @@ pub enum DaemonEvent {
         chat_id: String,
         task: BackgroundTask,
     },
-    /// Carries a Claude CLI `/workflows` run.
     #[serde(rename = "claude_workflow.run.updated")]
     ClaudeWorkflowRunUpdated {
         chat_id: String,

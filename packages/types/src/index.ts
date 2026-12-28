@@ -8,6 +8,8 @@ export * from './cli-update.js';
 export * from './computer.js';
 export * from './content.js';
 export * from './tags.js';
+export * from './task.js';
+export * from './recent-folder.js';
 export * from './credential.js';
 export * from './device.js';
 export * from './chat.js';
@@ -43,6 +45,7 @@ export * from './host/host-contract.js';
 export * from './host/host-bridge.js';
 export * from './host/external-schemes.js';
 export * from './host/daemon-target.js';
+export * from './provider-setup.js';
 export type {
   PluginCapability,
   PluginManifest,

@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat_manager::SendError;
 use mainframe_adapter_api::AdapterError;
+use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
 use mainframe_types::orchestration::QueuedTaskResult;
 
 /// The parent is idle; its side chat's session stops only when `gate` opens.
@@ -71,6 +72,36 @@ async fn arrive(mgr: &ChatManager, input: &str) -> Result<(), SendError> {
                 .await
         }
         other => unreachable!("{other}"),
+    }
+}
+
+/// The message is in before the archive holds the chats, and its turn has not started yet.
+#[tokio::test]
+async fn an_idle_archive_leaves_a_session_or_side_chat_that_just_got_a_message() {
+    for receiver in ["solo", "side"] {
+        let (_dir, wt) = fake_worktree();
+        let (parent, side) = with_side_chat(&wt);
+        let seen = IdleArchiveRequest {
+            expected_updated_at: parent.updated_at.clone(),
+            side_chat: Some(SideChatSeen {
+                id: side.id.clone(),
+                updated_at: side.updated_at.clone(),
+            }),
+            keep_worktree: Some(wt.clone()),
+        };
+        let deps = FakeDeps::with_chats(vec![parent, side]);
+        let mgr = ChatManager::new(deps.clone());
+
+        let message = mgr.lifecycle.begin_send(receiver).await;
+        let refused = mgr.archive_idle_chat("solo", &seen).await;
+        assert!(matches!(refused, Err(ArchiveError::Changed)), "{receiver}");
+        assert_eq!(status(&deps, "solo"), ChatStatus::Active, "{receiver}");
+        assert!(deps.chats_get("side").unwrap().is_some(), "{receiver}");
+
+        drop(message);
+        mgr.archive_idle_chat("solo", &seen).await.unwrap();
+        assert_eq!(status(&deps, "solo"), ChatStatus::Archived, "{receiver}");
+        assert!(std::path::Path::new(&wt).exists(), "{receiver}");
     }
 }
 

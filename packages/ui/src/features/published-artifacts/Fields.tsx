@@ -1,4 +1,5 @@
-import { Button } from '@/components/ui/button';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import type { CloudArtifactFolder } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
@@ -47,25 +48,12 @@ export const folderOptions = (folders: readonly CloudArtifactFolder[]): ChoiceOp
 
 export function ReadState({ error, retry }: { error?: string; retry: () => void }) {
   return error ? (
-    <div className="space-y-2">
-      <p role="alert" className="text-sm text-fail">
-        {error}
-      </p>
-      <Button size="sm" variant="outline" data-testid="published-retry" onClick={retry}>
-        Retry
-      </Button>
-    </div>
+    <StateRow state="failed" message="Couldn’t load this" reason={error} onRetry={retry} testId="published-retry" />
   ) : (
-    <p role="status" className="text-sm text-muted-foreground">
-      Loading…
-    </p>
+    <StateRow state="loading" message="Loading…" onRetry={retry} testId="published-loading-retry" />
   );
 }
 
 export function ActionError({ error }: { error: string }) {
-  return error ? (
-    <p role="alert" className="break-words text-sm text-fail">
-      {error}
-    </p>
-  ) : null;
+  return <FieldMessage error={error} />;
 }

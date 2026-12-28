@@ -5,7 +5,7 @@ import React from 'react';
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { Archive: Icon, Timer: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
+  return { Archive: Icon, Pin: Icon, PinOff: Icon, Timer: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
 });
 vi.mock('react-native-reanimated', () => {
   const AnimatedView = ({ testID, children }: { testID?: string; children?: React.ReactNode }) =>
@@ -46,7 +46,6 @@ function baseSession(overrides: Partial<SessionRowVM> = {}): SessionRowVM {
   return {
     id: 's1',
     title: 'Fix login bug',
-    adapter: 'claude',
     time: '2m',
     ...overrides,
   };
@@ -78,16 +77,16 @@ describe('SessionRow', () => {
     expect(getByTestId('session-row-s1').textContent).toContain('Working');
   });
 
-  it('shows the adapter label with model when idle', () => {
+  it('names the project instead of the model when idle', () => {
     const { getByTestId } = render(
       <SessionRow
-        session={baseSession({ adapter: 'claude', model: 'Opus' })}
+        session={baseSession({ project: 'Orchard' })}
         onPress={vi.fn()}
         onLongPress={vi.fn()}
         onArchive={vi.fn()}
       />,
     );
-    expect(getByTestId('session-row-s1').textContent).toContain('Claude · Opus');
+    expect(getByTestId('session-row-s1').textContent).toContain('Orchard');
   });
 
   it('fires onPress when the row is pressed', () => {

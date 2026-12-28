@@ -1,19 +1,4 @@
-/**
- * CmDiffEditor — side-by-side diff editor using @codemirror/merge MergeView.
- *
- * Props:
- *   original  — base document string (always read-only)
- *   modified  — changed document string
- *   language  — CM6 lang-pack id (see lib/editor/file-types.ts)
- *   path      — file path; reserved for future view-state caching (unused by render)
- *   readOnly  — when true, the modified pane is also read-only (default false)
- *
- * Warm-chrome diff tints come from the existing --mf-diff-* tokens in globals.css
- * applied via an EditorView.theme overlay on both panes.
- *
- * setActiveMergeView is called on mount so that external nav controls
- * (nextChange / prevChange in diff-nav.ts) always hold the live MergeView.
- */
+import { enableFoldKeys, revealComments } from './review-folds';
 import { useEffect, useRef } from 'react';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -23,6 +8,7 @@ import type { LangPackId } from '@/lib/editor/file-types';
 import { useTheme } from '@/store/theme';
 import { buildBaseExtensions, createEditorCompartments, makeWarmTheme, resolveLanguage } from './cm-setup';
 import { setActiveMergeView, clearActiveMergeView } from './diff-nav';
+import { diffTheme } from './diff-theme';
 
 /** Line selection payload reported by onLineSelect. */
 export interface LineSelection {
@@ -31,35 +17,6 @@ export interface LineSelection {
   /** The full text of that line (without the trailing newline). */
   text: string;
 }
-
-// ── Warm-chrome diff theme overlay ──────────────────────────────────────────
-//
-// @codemirror/merge decorates changed/inserted/deleted lines with specific CSS
-// classes. We override their backgrounds + borders to match the warm-chrome
-// palette from --mf-diff-* tokens (defined in styles/domain-tokens.css).
-
-const diffTheme = EditorView.theme({
-  '.cm-insertedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
-  },
-  '.cm-deletedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--red) 15%, transparent)',
-  },
-  // The merge extension's own rules name the side, so these do too.
-  '&.cm-merge-b .cm-changedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
-  },
-  '&.cm-merge-a .cm-changedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--red) 15%, transparent)',
-  },
-  '.cm-changedText': {
-    backgroundColor: 'color-mix(in srgb, var(--mf-diff-add-bg) 60%, transparent)',
-  },
-  '.cm-mergeGap': {
-    borderLeft: '1px solid var(--mf-diff-add-border)',
-    borderRight: '1px solid var(--mf-diff-del-border)',
-  },
-});
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -71,6 +28,7 @@ export interface DiffStats {
 }
 
 export interface CmDiffEditorProps {
+  reviewRanges?: readonly { startLine: number; endLine: number }[];
   original: string;
   modified: string;
   language: LangPackId;
@@ -115,6 +73,7 @@ export function CmDiffEditor({
   modified,
   language,
   readOnly = false,
+  reviewRanges,
   onChunksChange,
   onStats,
   onLineSelect,
@@ -200,10 +159,12 @@ export function CmDiffEditor({
         ],
       },
       parent: hostRef.current,
+      collapseUnchanged: reviewRanges ? { margin: 3, minSize: 4 } : undefined,
       highlightChanges: true,
       gutter: true,
     });
 
+    const cleanup = reviewRanges ? enableFoldKeys(mv.dom) : undefined;
     mergeViewRef.current = mv;
     // @codemirror/merge forces each pane's own `.cm-scroller` to
     // `height: auto !important; overflow-y: visible !important` (so the two
@@ -238,6 +199,7 @@ export function CmDiffEditor({
     }
 
     return () => {
+      cleanup?.();
       clearActiveMergeView(mv);
       mv.destroy();
       mergeViewRef.current = null;
@@ -254,6 +216,10 @@ export function CmDiffEditor({
     applyTextEdits(mv.a, original);
     applyTextEdits(mv.b, modified);
   }, [original, modified]);
+
+  useEffect(() => {
+    if (mergeViewRef.current && reviewRanges?.length) revealComments(mergeViewRef.current, reviewRanges);
+  }, [reviewRanges, original, modified]);
 
   // ── Sync language changes ────────────────────────────────────────────────
 

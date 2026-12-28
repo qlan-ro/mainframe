@@ -1,3 +1,4 @@
+import { expandActivity } from '../helpers/tauri/activity.js';
 /**
  * §session-panel — the session panel: a "Session" card whose sections (Pull
  * requests · Plan · Activity · Launch · Memory files · Mentioned files · Skills ·
@@ -89,13 +90,13 @@
  *   session-panel-launch-set-up   — "Set up launch configurations", when the project has none
  *   session-panel-launch-empty    — why launch is off for a chat with no project
  *   session-panel-card-tasks      — Tasks section; ALWAYS rendered once the panel is open
- *   session-panel-tasks-new / -tasks-empty / -tasks-no-project / -task-row-<number>
+ *   session-panel-tasks-new / -tasks-no-project / -task-row-<number>
  *                                  — the Tasks section (its content is tasks.spec.ts's)
  *   session-panel-context-file-<path> — a memory-file row (never rendered under mock-cli)
  *   session-panel-session-item-<path> — a Session sub-group row; click emits open-file
  *   session-panel-skill-<path>    — a Skills sub-group row: a skill THIS session
  *                                    invoked; click opens its SKILL.md (unreachable here)
- *   session-panel-skills-empty / session-panel-skills-manage — its empty state / Manage link
+ *   session-panel-skills-manage   — its Manage link
  *   session-panel-attachment-grid / session-panel-attachment-<id> — attachment tiles
  *   image-lightbox-dialog         — ImageLightbox content (opened by an image tile)
  *   composer-branch / -worktree-trigger / -changes — the strip under the composer that took over
@@ -453,7 +454,6 @@ test.describe('§session-panel — sections', () => {
     // no-project note. Row/modal behavior belongs to tasks.spec.ts.
     await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible();
     await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
-    await expect(page.getByTestId('session-panel-tasks-empty')).toBeVisible();
   });
 
   test('the Launch section lists every config with a start glyph and no live rows', async () => {
@@ -500,7 +500,7 @@ test.describe('§bottom-strip — under the composer', () => {
     const branch = page.getByTestId('composer-branch');
     await expect(branch).toBeVisible({ timeout: 15_000 });
     await expect(branch).toContainText('main');
-    await expect(page.getByTestId('composer-worktree-trigger')).toContainText('Local');
+    await expect(page.getByTestId('composer-worktree-trigger')).toContainText('Your folder');
     // It IS the branch manager (git-branch.spec.ts drives it): a plain element
     // would mean the entry point regressed.
     await expect(branch).toHaveRole('button');
@@ -514,7 +514,6 @@ test.describe('§bottom-strip — under the composer', () => {
     await expect(changes).toContainText('+2');
     await expect(changes).toContainText('−0'); // U+2212 minus sign
     await changes.click();
-    await page.getByTestId('composer-changes-open-diff').click();
     await expect(page.getByTestId('review-modal')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('review-close').click();
     await expect(page.getByTestId('review-modal')).toHaveCount(0, { timeout: 5_000 });
@@ -563,8 +562,9 @@ test.describe('§session-panel — context percentage (composer)', () => {
     await sendMessage(page, 'Explain what TypeScript generics are in two sentences.');
     await waitForIdle(page, 60_000);
 
-    await expect(percentage).toHaveAccessibleName(/^Context \d+% used$/, { timeout: 15_000 });
-    const value = Number.parseInt((await percentage.getAttribute('aria-label'))?.replace(/\D+/g, '') ?? '', 10);
+    const used = /^Context (\d+)% used/;
+    await expect(percentage).toHaveAccessibleName(used, { timeout: 15_000 });
+    const value = Number((await percentage.getAttribute('aria-label'))?.match(used)?.[1]);
     expect(value).toBeGreaterThan(0);
     expect(value).toBeLessThanOrEqual(100);
   });
@@ -697,12 +697,10 @@ test.describe('§session-panel — Context section', () => {
   // shape as the memory-file sub-group above. What must hold is that the group
   // still renders: its Manage link is the only route to the advisor's skills
   // sheet, which owns the available-skills catalog this panel stopped listing.
-  test('the Skills section shows its empty state and keeps Manage reachable', async () => {
+  test('the Skills section is its name and Manage while no skill was used', async () => {
     const { page } = app;
     await ensurePanelOpen(page);
-    const empty = page.getByTestId('session-panel-skills-empty');
-    await expect(empty).toBeVisible({ timeout: 15_000 });
-    await expect(empty).toContainText('No skills used');
+    await expect(page.getByTestId('session-panel-section-skills')).toHaveText('SkillsManage', { timeout: 15_000 });
     await expect(page.locator('[data-testid^="session-panel-skill-/"]')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-skills-manage')).toBeVisible();
   });
@@ -763,6 +761,7 @@ test.describe('§session-panel — Activity section (task-subagent)', () => {
     await waitForIdle(page, 60_000);
 
     const card = await ensurePanelOpen(page).then(() => page.getByTestId('session-panel-card-activity'));
+    await expandActivity(page);
     await expect(card).toBeVisible({ timeout: 5_000 });
 
     const row = card.getByTestId('session-panel-activity-task:mock-toolu_task_1');
@@ -813,6 +812,7 @@ test.describe('§session-panel — Activity section (schedule-pills)', () => {
     await sendMessage(page, 'Schedule a wakeup, create a cron job, list schedules, delete one, and monitor the build');
     await waitForIdle(page, 60_000);
     await ensurePanelOpen(page);
+    await expandActivity(page);
 
     const row = page.getByTestId('session-panel-activity-schedule:toolu_sched_1');
     await expect(row).toContainText(/in 1h \d+m/, { timeout: 10_000 });
@@ -878,6 +878,7 @@ test.describe('§session-panel — Activity section (background-command)', () =>
     await sendMessage(app.page, 'Run the tests in the background and watch the build');
     await waitForIdle(app.page, 60_000);
     await ensurePanelOpen(app.page);
+    await expandActivity(app.page);
     await app.page.getByRole('button', { name: 'Earlier, 1 item' }).click();
   });
 

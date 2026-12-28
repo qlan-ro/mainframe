@@ -90,9 +90,9 @@ export function OfferBanner({ sent, chatId, localId }: { sent: ChatOffer; chatId
         role="status"
         data-testid="offer-banner"
         data-status={offer.status}
-        className="flex min-w-0 items-center gap-2 px-1.5 pb-2 text-xs text-muted-foreground"
+        className="flex min-w-0 flex-wrap items-center gap-2 px-1.5 pb-2 text-xs text-muted-foreground"
       >
-        <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
+        <span className="min-w-1/2 flex-1 wrap-anywhere">{text}</span>
         {offer.status === 'accepted' && <AcceptedActions sent={sent} accepted={accepted} />}
         {isOpenOffer(offer) && <TakeBack sent={sent} chatId={chatId} />}
         {answered && (

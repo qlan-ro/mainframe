@@ -1,3 +1,5 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
+
 export type BotSessionKind = 'direct' | 'consult';
 
 export type BotSessionSummary = {
@@ -9,6 +11,7 @@ export type BotSessionSummary = {
   /** Absent when the worker's list doesn't report the state. */
   running?: boolean;
   waiting?: boolean;
+  waitingReason?: Chat['waitingReason'];
   updatedAt: string;
 };
 

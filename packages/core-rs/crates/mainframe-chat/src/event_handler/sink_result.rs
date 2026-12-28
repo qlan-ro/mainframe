@@ -1,6 +1,6 @@
+use super::failure_text::{error_text, failure_reason, pause_reason};
 use super::*;
 use mainframe_db::chats::TurnResult;
-use std::borrow::Cow;
 
 enum ResultSource {
     Claude(String),
@@ -54,7 +54,10 @@ impl SessionSinkImpl {
         if reason == ChatUpdatedReason::Error {
             self.record_result_error(&data);
         }
-        let turn = self.turn_result(&data, remaining);
+        let temporary = cell.lock_recover().chat.temporary;
+        let kept = reason == ChatUpdatedReason::Completed && !temporary;
+        let answer = if kept { text.clone() } else { None };
+        let turn = self.turn_result(&data, remaining, reason, answer, temporary);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
@@ -122,9 +125,17 @@ impl SessionSinkImpl {
         }
     }
 
-    fn turn_result(&self, data: &SessionResult, remaining: usize) -> TurnResult {
+    fn turn_result(
+        &self,
+        data: &SessionResult,
+        remaining: usize,
+        reason: ChatUpdatedReason,
+        last_answer: Option<String>,
+        temporary: bool,
+    ) -> TurnResult {
         let (first_message_id, last_message_id) = self.turn_message_ids();
         let usage = data.usage.as_ref();
+        let failed = reason == ChatUpdatedReason::Error && remaining == 0;
         TurnResult {
             pending_init: self.pending_claude_init.lock_recover().clone(),
             reported_cost: data.total_cost_usd,
@@ -139,6 +150,9 @@ impl SessionSinkImpl {
             } else {
                 ProcessState::Idle
             },
+            last_answer,
+            failed_at: failed.then(now_iso8601),
+            failure_reason: (failed && !temporary).then(|| failure_reason(error_text(data))),
             updated_at: now_iso8601(),
         }
     }
@@ -177,6 +191,9 @@ impl SessionSinkImpl {
         let mut active = cell.lock_recover();
         let chat = &mut active.chat;
         chat.process_state = Some(Some(turn.process_state));
+        chat.failed_at = turn.failed_at;
+        chat.failure_reason = turn.failure_reason;
+        chat.last_answer = turn.last_answer;
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
             chat.total_cost = totals.total_cost;
@@ -207,7 +224,7 @@ impl SessionSinkImpl {
             let reason = if was_interrupted {
                 "Interrupted".into()
             } else {
-                result_error_headline(data).map_or("Error: Turn failed".into(), cap_pause_reason)
+                pause_reason(data)
             };
             self.pause_held_queue(&reason);
         }
@@ -255,28 +272,4 @@ impl SessionSinkImpl {
             self.append_and_display(timing);
         }
     }
-}
-
-fn result_error_headline(data: &SessionResult) -> Option<&str> {
-    data.result
-        .as_deref()
-        .and_then(|detail| detail.lines().map(str::trim).find(|line| !line.is_empty()))
-}
-
-const PAUSE_REASON_MAX_CHARS: usize = 60;
-
-fn cap_pause_reason(reason: &str) -> Cow<'_, str> {
-    if reason.chars().count() <= PAUSE_REASON_MAX_CHARS {
-        return Cow::Borrowed(reason);
-    }
-    let end = reason
-        .char_indices()
-        .nth(PAUSE_REASON_MAX_CHARS - 1)
-        .map_or(reason.len(), |(i, _)| i);
-    let head = &reason[..end];
-    let head = head
-        .rfind(char::is_whitespace)
-        .map_or(head, |i| &head[..i])
-        .trim_end();
-    Cow::Owned(format!("{head}…"))
 }

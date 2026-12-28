@@ -1,3 +1,4 @@
+import { useSeenFailures } from '../../../store/seen-failures';
 import { sortProjectsByRecentActivity } from '@qlan-ro/mainframe-client-core/sessions/view-model/project-activity';
 import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-probe';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
@@ -10,6 +11,7 @@ import { openScreen } from '../../../lib/open-screen';
 import { useSessionRefresh, useWholeList } from '../../../components/sessions/useSessionList';
 import { useNow } from '../../../hooks/useNow';
 import { archiveSessionWithConfirm } from '../../../lib/archive-session';
+import { useArchiving, withoutArchiving } from '../../../lib/idle-archive';
 import { SessionsHome } from '../../../components/sessions/SessionsHome';
 import { NewSessionSheet } from '../../../components/sessions/NewSessionSheet';
 import { RenameSessionSheet } from '../../../components/sessions/RenameSessionSheet';
@@ -58,7 +60,12 @@ export default function SessionsScreen() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [tags, setTags] = useState(new Set<string>());
   const [synthetic, setSynthetic] = useState(new Set<SyntheticTag>());
-  const items = useMemo(() => listedMobileSessions(chats, listedAutomationIds), [chats, listedAutomationIds]);
+  const seen = useSeenFailures();
+  const archiving = useArchiving();
+  const items = useMemo(
+    () => listedMobileSessions(withoutArchiving(chats, serverId, archiving), listedAutomationIds, seen),
+    [chats, serverId, archiving, listedAutomationIds, seen],
+  );
   const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, items), [projects, items]);
   const scope = useMemo(
     () => new Set(projects.filter((project) => projectFilter.includes(project.id)).map((project) => project.id)),

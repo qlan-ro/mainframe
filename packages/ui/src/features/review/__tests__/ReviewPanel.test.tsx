@@ -170,16 +170,16 @@ it('commits with the typed message, showing progress, a failure and the committe
   git.gitCommit.mockReturnValueOnce(new Promise((_, reject) => (fail = reject))).mockResolvedValue({ commit: 'abc' });
   await openReview();
   expect(byId('commit-submit')).toHaveTextContent('Commit 2 files');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
   await userEvent.type(byId('commit-input'), '   ');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 
   await click('commit-suggestion-feat');
   await userEvent.type(byId('commit-input'), 'do the thing');
   await click('commit-submit');
   expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'feat: do the thing', 'tree-1', 'chat-1');
-  expect(byId('commit-submit')).toHaveTextContent('Committing…');
-  expect(byId('commit-submit')).toBeDisabled();
+  expect(byId('commit-submit')).toHaveAttribute('aria-busy', 'true');
+  expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 
   await act(async () => fail(new Error('nothing to commit')));
   expect(byId('commit-error')).toHaveTextContent('nothing to commit');
@@ -240,7 +240,7 @@ it('says it is loading, then that it failed, without counts, and loads again on 
   expect(screen.getByRole('status')).toHaveTextContent('Loading changes…');
   unknown();
   await act(async () => fail(new Error('offline')));
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the changes.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the changes · offline');
   unknown();
   await click('load-retry');
   await waitFor(() => expect(rows()).toHaveLength(2));
@@ -267,11 +267,11 @@ it('says when a diff could not be loaded again, instead of showing the old one, 
   await openReview();
   git.getWorkingDiff.mockRejectedValueOnce(new Error('network error'));
   await refocus();
-  expect(screen.getByText(/failed to load diff/i)).toBeInTheDocument();
+  expect(screen.getByText('· network error')).toBeVisible();
   missing('diff');
-  await refocus();
+  await click('diff-retry');
   expect(screen.getByTestId('diff')).toHaveTextContent('old → new');
-  expect(screen.queryByText(/failed to load diff/i)).toBeNull();
+  missing('diff-retry');
 });
 
 it('asks git for nothing in a chat without a project (#346)', async () => {

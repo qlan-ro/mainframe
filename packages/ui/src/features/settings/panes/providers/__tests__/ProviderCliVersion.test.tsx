@@ -29,18 +29,19 @@ beforeEach(() => {
 it('appears with the daemon’s status, then checks for an update and starts it', async () => {
   expect(byId('version')).toBeNull();
   act(() => applyProviderCliStatus(status({ checkFailed: true })));
-  expect(byId('installed')).toHaveTextContent('Installed 1.0.0');
-  expect(byId('latest')).toHaveTextContent('Up to date');
+  expect(byId('installed')).toHaveTextContent('1.0.0');
+  expect(byId('latest')).toHaveTextContent('Couldn’t check for updates');
   expect(byId('update-button')).toBeNull();
-  expect(screen.getByText('Couldn’t check for updates')).toHaveClass('text-muted-foreground');
+  expect(screen.queryByText('Up to date')).toBeNull();
 
   let found!: (value: ProviderCliStatus) => void;
   api.checkProviderCliUpdate.mockReturnValue(new Promise((resolve) => (found = resolve)));
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Program options' }), { key: 'Enter' });
   fireEvent.click(byId('check-button')!);
   expect(api.checkProviderCliUpdate).toHaveBeenCalledWith('claude', 31415);
-  expect(byId('check-button')).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('Checking…');
   await act(async () => found(status(available)));
-  expect(byId('latest')).toHaveTextContent('Latest 2.0.0');
+  expect(byId('latest')).toBeNull();
   expect(byId('update-button')).toHaveTextContent('Update to 2.0.0');
 
   api.updateProviderCli.mockResolvedValue(status(available));
@@ -58,7 +59,7 @@ it.each<[string, boolean, Partial<ProviderCliStatus>, Record<string, string | Re
     'running',
     false,
     run({}),
-    { 'update-button': 'Updating…', output: 'Fetching…' },
+    { 'update-button': 'Update to 2.0.0', output: 'Fetching…' },
     ['manual-command', 'update-result'],
   ],
   [
@@ -92,5 +93,5 @@ it.each<[string, boolean, Partial<ProviderCliStatus>, Record<string, string | Re
   for (const [name, text] of Object.entries(shown)) expect(byId(name)).toHaveTextContent(text);
   for (const name of hidden) expect(byId(name)).toBeNull();
   const start = byId('update-button') as HTMLButtonElement | null;
-  expect(start !== null && !start.disabled).toBe(canStart);
+  expect(start !== null && start.getAttribute('aria-disabled') !== 'true').toBe(canStart);
 });

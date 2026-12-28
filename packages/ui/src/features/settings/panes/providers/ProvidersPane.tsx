@@ -1,137 +1,101 @@
-import { useState } from 'react';
+import { SettingsSection } from '../shared/SettingsSection';
+import { SearchRows, matches, topics } from '../../settings-search';
+import { useContext, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
-import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
-import { updateGeneralSettings } from '../../../../lib/api/settings';
-import { providerDotColor } from '../../../shared/provider-avatar';
-import { SaveError, saveErrorMessage } from '../shared/SaveError';
+import { useLocalSetup } from '@/features/provider-setup/use-local-setup';
+import { DefaultProvider } from './DefaultProvider';
+import { ProgramHeader } from './ProgramHeader';
 import { ProviderConfigForm } from './ProviderConfigForm';
-import { ProviderCliVersion } from './ProviderCliVersion';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SessionDefaults } from './SessionDefaults';
 
 interface ProvidersPaneProps {
   port: number;
 }
 
-const AUTO = '__auto__';
+type RowProps = { adapter: AdapterInfo; port: number; local?: ReturnType<typeof useLocalSetup> };
 
-/** Which adapter seeds a new chat. `null` (the "Auto" option) auto-picks the first installed adapter. */
-function DefaultProviderPicker({ port }: { port: number }) {
-  const defaultAdapterId = useSettingsStore((s) => s.general.defaultAdapterId);
-  const loadGeneral = useSettingsStore((s) => s.loadGeneral);
-  // The saved default stays listed while its CLI is missing, or the control would show nothing.
-  const choices = useAdapters().filter((a) => a.installed || a.id === defaultAdapterId);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  function handleChange(v: string) {
-    const value = v === AUTO ? null : v;
-    setSaveError(null);
-    updateGeneralSettings(port, { defaultAdapterId: value })
-      .then(() => loadGeneral({ ...useSettingsStore.getState().general, defaultAdapterId: value }))
-      .catch((err: unknown) => {
-        console.warn('[settings/ProvidersPane]', err);
-        setSaveError(saveErrorMessage(err));
-      });
-  }
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-sm text-muted-foreground">Default provider</span>
-        <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
-          <SelectTrigger size="sm" data-testid="settings-default-provider-select">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
-              Auto (first installed)
-            </SelectItem>
-            {choices.map((a) => (
-              <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <SaveError message={saveError} />
-    </div>
+export function ProviderRow({ adapter, port, local }: RowProps) {
+  const { id, name } = adapter;
+  const search = useContext(SearchRows);
+  const selected = useSettingsStore((s) => s.selectedProvider === id);
+  const open = search !== null || selected;
+  const select = useSettingsStore((s) => s.setSelectedProvider);
+  const [editing, setEditing] = useState(false);
+  const pathField = useRef<HTMLInputElement>(null);
+  const form = (
+    <ProviderConfigForm
+      port={port}
+      adapter={adapter}
+      editing={editing || !!search}
+      choosePath={() => {
+        flushSync(() => setEditing(true));
+        pathField.current?.focus();
+      }}
+      pathField={pathField}
+      local={local}
+    />
   );
-}
-
-interface CliStatus {
-  text: string;
-  tone: 'ok' | 'broken' | 'absent';
-}
-
-/** The last check's verdict. Sessions start exactly the path the user set, so a broken one is
- *  reported even when PATH holds a working CLI. */
-function cliStatus({ installed, executableSource }: AdapterInfo): CliStatus {
-  if (executableSource === 'config') {
-    return installed ? { text: 'Using your path', tone: 'ok' } : { text: 'Your path does not work', tone: 'broken' };
-  }
-  if (!installed) return { text: 'Not installed', tone: 'absent' };
-  return { text: executableSource === 'fallback' ? 'Installed' : 'Found on PATH', tone: 'ok' };
-}
-
-const DOT_TONE = { ok: 'bg-success', broken: 'bg-fail', absent: 'bg-muted-foreground' };
-
-/** Avatar tile + name + CLI status row that anchors each provider pane. */
-function ProviderHeader({ adapter }: { adapter: AdapterInfo }) {
-  const { text, tone } = cliStatus(adapter);
+  if (search && !matches(search.query, search.page, name, 'program update version install sign in path'))
+    return <SettingsSection title={name}>{form}</SettingsSection>;
   return (
-    <div data-testid={`settings-provider-header-${adapter.id}`} className="flex items-center gap-3">
-      <span
-        // Brand hue inline: it is a literal in provider-avatar.ts, not a token.
-        style={{ backgroundColor: providerDotColor(adapter.id) ?? 'var(--muted-foreground)' }}
-        className="inline-flex size-[30px] shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
-      >
-        {adapter.name.charAt(0).toUpperCase()}
-      </span>
-      <div className="min-w-0">
-        <h3 className="text-base font-semibold text-foreground">{adapter.name}</h3>
-        <div className="flex items-center gap-1.5">
-          <span className={cn('size-1.5 rounded-full', DOT_TONE[tone])} />
-          <span role="status" className={cn('text-xs', tone === 'broken' ? 'text-fail' : 'text-muted-foreground')}>
-            {text}
-          </span>
+    <section data-setting-row="" className="border-t py-2 first:border-t-0">
+      <ProgramHeader
+        adapter={adapter}
+        port={port}
+        local={local}
+        open={open}
+        edit={() => {
+          select(id);
+          setEditing(true);
+        }}
+        focusEdited={() => pathField.current?.focus()}
+        toggle={() => {
+          setEditing(false);
+          select(open && !search ? null : id);
+          if (search) useSettingsStore.getState().setActiveTab('providers');
+        }}
+      />
+      {open && (
+        <div className="pl-9.5">
+          {search ? <SearchRows.Provider value={{ ...search, group: name }}>{form}</SearchRows.Provider> : form}
         </div>
-      </div>
+      )}
+    </section>
+  );
+}
+
+export function ProvidersPane({ port }: ProvidersPaneProps) {
+  const adapters = useAdapters();
+  const search = useContext(SearchRows);
+  const filtered = adapters.filter((a) => !search || matches(search.query, search.page, a.name, topics.providers));
+  return (
+    <div data-testid="settings-pane-providers" className="flex flex-col gap-3">
+      <SessionDefaults adapters={adapters} port={port}>
+        <DefaultProvider port={port} />
+      </SessionDefaults>
+      {filtered.length > 0 && (
+        <EachProvider plain={!!search}>
+          <ProviderList adapters={filtered} port={port} />
+        </EachProvider>
+      )}
     </div>
   );
 }
 
-/** Reads `selectedProvider` from the store, fetches the adapter list from the daemon,
- *  finds the matching AdapterInfo, and renders the form. */
-export function ProvidersPane({ port }: ProvidersPaneProps) {
-  const selectedProvider = useSettingsStore((s) => s.selectedProvider);
-  const adapters = useAdapters();
-
-  const adapter = adapters.find((a) => a.id === selectedProvider);
-
+function EachProvider({ plain, children }: { plain: boolean; children: ReactNode }) {
+  if (plain) return children;
   return (
-    <div data-testid="settings-pane-providers" className="flex flex-col gap-4">
-      <DefaultProviderPicker port={port} />
-      {!selectedProvider && (
-        <p className="text-sm text-muted-foreground">Select a provider from the sidebar to configure it.</p>
-      )}
-      {selectedProvider && !adapter && adapters.length > 0 && (
-        <p className="text-sm text-muted-foreground">Provider &ldquo;{selectedProvider}&rdquo; not found.</p>
-      )}
-      {selectedProvider && adapter && (
-        <>
-          <ProviderHeader adapter={adapter} />
-          <ProviderCliVersion port={port} adapterId={selectedProvider} />
-          <ProviderConfigForm
-            key={adapter.id}
-            port={port}
-            adapterId={adapter.id}
-            label={adapter.name}
-            adapter={adapter}
-          />
-        </>
-      )}
-    </div>
+    <section className="border-t pt-5">
+      <h3 className="text-label font-medium text-muted-foreground">Each provider</h3>
+      <div>{children}</div>
+    </section>
   );
+}
+
+function ProviderList({ adapters, port }: ProvidersPaneProps & { adapters: AdapterInfo[] }) {
+  const local = useLocalSetup();
+  return adapters.map((adapter) => <ProviderRow local={local} key={adapter.id} adapter={adapter} port={port} />);
 }

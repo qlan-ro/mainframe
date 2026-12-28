@@ -1,20 +1,14 @@
-/**
- * Right-click menu for a session row: pin, rename, tags, archive, copy id.
- *
- * Wraps its child — the row is the trigger — so the whole row area responds,
- * including the parts the hover actions overlay.
- */
 import type { ReactNode } from 'react';
 import {
   ArchiveIcon,
   CopyIcon,
-  MessageSquarePlus,
   PanelRight,
   PencilIcon,
   PinIcon,
   PinOffIcon,
   Split,
   TagIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import {
   ContextMenu,
@@ -23,7 +17,8 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { Hint } from '@/components/ui/hint';
+
+import { copySessionId } from '@/lib/clipboard/copy-session-id';
 import type { ForkAvailability } from './view-model/fork-availability';
 
 interface SessionContextMenuProps {
@@ -42,16 +37,11 @@ interface SessionContextMenuProps {
   onCloseAutoFocus?: () => boolean;
   onTags: () => void;
   onArchive: () => void;
-  onOpenBeside: () => void;
+  onOpenBeside?: () => void;
   forkAvailability: ForkAvailability;
   onFork: () => void;
-  /**
-   * True for a real, non-archived, non-side-chat row (todo #344) — a draft has
-   * no chat id to attach a side chat to, an archived parent 409s the daemon
-   * open route, and a side chat can't itself get a side chat (no nesting).
-   */
-  canOpenSideChat: boolean;
-  onOpenSideChat: () => void;
+  extra?: ReactNode;
+  /** Given only where the menu is the open session's own; the sidebar's rows leave copying to search. */
   vendorSessionId?: string;
   children: ReactNode;
 }
@@ -69,20 +59,15 @@ export function SessionContextMenu({
   onOpenBeside,
   forkAvailability,
   onFork,
-  canOpenSideChat,
-  onOpenSideChat,
+  extra,
   vendorSessionId,
   children,
 }: SessionContextMenuProps) {
-  function handleCopyId() {
-    if (vendorSessionId != null) void navigator.clipboard.writeText(vendorSessionId);
-  }
-
   return (
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent
-        className="w-44"
+        className="w-56"
         onCloseAutoFocus={(e) => {
           if (onCloseAutoFocus?.()) e.preventDefault();
         }}
@@ -103,43 +88,31 @@ export function SessionContextMenu({
             Tags
           </ContextMenuItem>
         )}
-        <ContextMenuItem data-testid="sessions-ctx-open-workspace" onSelect={onOpenBeside}>
-          <PanelRight />
-          Open in Workspace
+        <ContextMenuSeparator />
+        {onOpenBeside && (
+          <ContextMenuItem data-testid="sessions-ctx-open-workspace" onSelect={onOpenBeside}>
+            <PanelRight />
+            Open in Workspace
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem
+          data-testid="sessions-ctx-fork"
+          disabledReason={forkAvailability.enabled ? undefined : forkAvailability.reason}
+          onSelect={onFork}
+        >
+          <Split className="rotate-90" />
+          Fork
         </ContextMenuItem>
-        {forkAvailability.enabled ? (
-          <ContextMenuItem data-testid="sessions-ctx-fork" onSelect={onFork}>
-            <Split className="rotate-90" />
-            Fork
-          </ContextMenuItem>
-        ) : (
-          // A disabled item carries `data-disabled:pointer-events-none`, so the
-          // Hint has to wrap the whole item (RunningHint's established idiom) —
-          // triggering on the item itself would never fire.
-          <Hint label={forkAvailability.reason}>
-            <span className="flex">
-              <ContextMenuItem data-testid="sessions-ctx-fork" disabled>
-                <Split className="rotate-90" />
-                Fork
-              </ContextMenuItem>
-            </span>
-          </Hint>
-        )}
-        {canOpenSideChat && (
-          <ContextMenuItem data-testid="sessions-ctx-side-chat" onSelect={onOpenSideChat}>
-            <MessageSquarePlus />
-            Open side chat
-          </ContextMenuItem>
-        )}
+        {extra}
         <ContextMenuSeparator />
         <ContextMenuItem data-testid="sessions-ctx-archive" onSelect={onArchive}>
-          <ArchiveIcon />
+          {temporary ? <Trash2Icon /> : <ArchiveIcon />}
           {temporary ? 'Discard' : 'Archive'}
         </ContextMenuItem>
-        {vendorSessionId != null && (
+        {vendorSessionId && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem data-testid="sessions-ctx-copy-id" onSelect={handleCopyId}>
+            <ContextMenuItem data-testid="sessions-ctx-copy-id" onSelect={() => void copySessionId(vendorSessionId)}>
               <CopyIcon />
               Copy Session ID
             </ContextMenuItem>

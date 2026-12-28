@@ -75,6 +75,8 @@ export function useEditorSource(
       ? { status: 'ready', bufferKey: key, writePath: path, value: cached.value, external: false }
       : { status: 'loading' };
   });
+  const [again, setAgain] = useState(0);
+  const retryLoad = useCallback(() => setAgain((count) => count + 1), []);
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const bufferKey = state.status === 'ready' ? state.bufferKey : key;
   const writePath = state.status === 'ready' ? state.writePath : path;
@@ -103,10 +105,10 @@ export function useEditorSource(
         setState(reportFileLoadError(key, path, error instanceof Error ? error.message : String(error)));
       });
     return () => controller.abort();
-  }, [key, path, port, projectId, chatId, draftFolder, retry, resolveTab, tabId, base]);
+  }, [key, path, port, projectId, chatId, draftFolder, retry, again, resolveTab, tabId, base]);
 
   useCleanBufferOnUnmount(bufferKey);
-  return { state, reload, bufferKey, writePath };
+  return { state, reload, retryLoad, bufferKey, writePath };
 }
 
 function useCleanBufferOnUnmount(bufferKey: string) {

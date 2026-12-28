@@ -6,6 +6,7 @@ export interface SegmentedOption<T extends string> {
   id: T;
   label?: string;
   icon?: ReactNode;
+  disabled?: boolean;
   testId?: string;
 }
 
@@ -55,6 +56,7 @@ export function Segmented<T extends string>({
         <ToggleGroupItem
           key={option.id}
           value={option.id}
+          disabled={option.disabled}
           data-testid={option.testId}
           className={cn(
             'h-full min-w-0',

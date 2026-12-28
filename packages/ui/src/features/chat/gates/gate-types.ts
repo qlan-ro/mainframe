@@ -18,6 +18,8 @@ export interface GateContext {
   title?: string;
   /** How many more requests wait. */
   more: number;
+  /** Asked by another chat than the one on show, which may work in another folder. */
+  elsewhere?: boolean;
 }
 
 /**

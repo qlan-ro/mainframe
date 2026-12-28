@@ -8,10 +8,10 @@ import {
 } from '@assistant-ui/react';
 import type { AssistantRuntime, ThreadMessage } from '@assistant-ui/react';
 import { render } from '@testing-library/react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { VirtuosoMockContext } from 'react-virtuoso';
 import { vi } from 'vitest';
-import type { Chat, DaemonEvent, Project } from '@qlan-ro/mainframe-types';
+import type { Chat, DaemonEvent, IdleArchiveRequest, Project, ProjectBot } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useComposerDraft } from '@/features/chat/runtime/use-composer-draft';
@@ -20,10 +20,10 @@ import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
+import { useSessionNavigator } from '@/features/side-chat/use-session-navigator';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
-import { setSessionNavigator } from '@/lib/session-nav';
 import { useLastSessionStore } from '@/store/last-session';
 import { useArrivingDraft } from '../new-thread/arriving-draft';
 import { useAwaySession } from '../new-thread/away-session';
@@ -32,10 +32,9 @@ import { useColumnGuest } from '../new-thread/column-guest';
 import { useColumnGuests } from '../new-thread/use-column-guests';
 import { useNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import { makeChatsRemoteAdapter } from '../runtime/chats-remote-adapter';
-import { DaemonPortProvider } from '../runtime/daemon-port-context';
+import { DaemonPortProvider, useDaemonPort } from '../runtime/daemon-port-context';
 import { useWorkerIndex } from '../runtime/use-worker-index';
 import { SessionSidebar } from '../SessionSidebar';
-import { takeTurn } from '../navigation-turn';
 import { useSessionListRouter } from '../ws/use-session-list-router';
 
 export const NOW = Date.now();
@@ -45,8 +44,10 @@ type Pushed = Partial<Chat> & { id: string };
 
 export class FakeWorker {
   online = true;
+  old = false;
   projects: Project[] = [];
   chats: Chat[] = [];
+  bots: ProjectBot[] = [];
   /** Every change asked of it, as `METHOD path body`. */
   changes: string[] = [];
   reads = 0;
@@ -70,26 +71,40 @@ export class FakeWorker {
     if (path === '/health') return Response.json({ status: 'ok' });
     if (path === '/api/chats') this.reads++;
     if (method !== 'GET') this.changes.push([method, path, body].filter(Boolean).join(' '));
-    const data = this.route(method, path);
+    const data = this.route(method, path, body);
     return data === undefined
       ? Response.json({ error: 'Not found' }, { status: 404 })
       : Response.json({ success: true, data });
   }
-  private route(method: string, path: string): unknown {
+  private route(method: string, path: string, body?: string): unknown {
+    if (path === '/api/projects/continuation-worker-id') return { id: this.baseUrl };
     if (path === '/api/projects') return this.projects;
-    if (path === '/api/chats') return this.chats;
-    if (/\/bots$/.test(path)) return { bots: [], instructions: '' };
+    if (path === '/api/chats') return this.chats.filter((c) => !(c.temporary && c.parentChatId)).map(this.shown);
+    if (/\/bots$/.test(path)) return { bots: this.bots, instructions: '' };
+    const talkingTo = /\/bots\/([^/]+)\/conversation$/.exec(path)?.[1];
+    if (talkingTo) return this.chats.find((c) => c.id === this.bots.find((b) => b.id === talkingTo)?.chatId);
     if (path === '/api/tags') return [];
-    const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/(\w+))?$/.exec(path) ?? [];
+    const [, id, action] = /^\/api\/chats\/([^/]+)(?:\/([\w-]+))?$/.exec(path) ?? [];
     const chat = this.chats.find((c) => c.id === id);
-    if (action === 'archive') return {};
+    const seen = action === 'archive-idle' ? (JSON.parse(body!) as IdleArchiveRequest) : undefined;
+    const side = seen?.sideChat;
+    if (side && !this.chats.some((c) => c.id === side.id && c.updatedAt === side.updatedAt)) return undefined;
+    if ((action === 'archive' || seen) && chat) {
+      chat.status = 'archived';
+      return {};
+    }
     if (action === 'tags') return ['release'];
-    return method === 'GET' && action ? undefined : chat;
+    return method === 'GET' && action ? undefined : chat && this.shown(chat);
   }
+  private shown = (chat: Chat): Chat => {
+    const side = this.chats.find((c) => c.id === chat.sideChatId);
+    return side && !this.old ? { ...chat, sideChatUpdatedAt: side.updatedAt } : chat;
+  };
   /** The daemon's own change: it stores it and tells everyone connected. */
   update(change: Pushed): void {
     this.chats = this.chats.map((c) => (c.id === change.id ? { ...c, ...change } : c));
-    this.send({ type: 'chat.updated', chat: this.chats.find((c) => c.id === change.id)! } as DaemonEvent);
+    const chat = this.shown(this.chats.find((c) => c.id === change.id)!);
+    this.send({ type: 'chat.updated', chat } as DaemonEvent);
   }
   send(event: DaemonEvent): void {
     this.sockets.forEach((socket) => socket.onmessage?.({ data: JSON.stringify(event) }));
@@ -179,20 +194,13 @@ function useStubThreadRuntime(): AssistantRuntime {
 
 /** What `AppShell` mounts beside the chrome. */
 function Runtime() {
-  const { threads } = useAui();
   useSessionListRouter();
   useColumnGuests();
   useWorkerIndex();
   useArrivingDraft();
   useRecentChatNavigation();
   useShortcutDispatcher();
-  useEffect(() => {
-    setSessionNavigator((id) => {
-      takeTurn();
-      threads.switchToThread(id);
-    });
-    return () => setSessionNavigator(null);
-  }, [threads]);
+  useSessionNavigator(useDaemonPort());
   return null;
 }
 
@@ -212,7 +220,7 @@ function Column() {
   );
 }
 
-function Shell({ port }: { port: number }) {
+function Shell({ port, extra }: { port: number; extra: ReactNode }) {
   const adapter = useMemo(() => makeChatsRemoteAdapter(port), [port]);
   const runtime = useRemoteThreadListRuntime({ runtimeHook: useStubThreadRuntime, adapter });
   return (
@@ -221,6 +229,7 @@ function Shell({ port }: { port: number }) {
         <SessionSidebar />
         <Column />
         <Runtime />
+        {extra}
       </AssistantRuntimeProvider>
     </SidebarProvider>
   );
@@ -237,20 +246,20 @@ function Registry() {
   return null;
 }
 
-function App() {
+function App({ extra }: { extra: ReactNode }) {
   const { target } = useActiveDaemon();
   const port = Number(new URL(target.baseUrl).port) || 443;
   return (
     <DaemonPortProvider port={port}>
       <Registry />
-      <Shell key={target.id} port={port} />
+      <Shell key={target.id} port={port} extra={extra} />
     </DaemonPortProvider>
   );
 }
 
 export async function installWorkers() {
   for (const worker of Object.values(workers)) {
-    Object.assign(worker, { online: true, projects: [], chats: [], changes: [], reads: 0 });
+    Object.assign(worker, { online: true, projects: [], chats: [], bots: [], changes: [], reads: 0 });
     worker.sockets.clear();
   }
   useLastSessionStore.setState({ lastSessionId: null });
@@ -270,12 +279,13 @@ export async function installWorkers() {
   setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: workers.local.baseUrl, token: null });
 }
 
-export const show = () =>
+/** `extra` stands in the window beside the sidebar and the chat. */
+export const show = (extra: ReactNode = null) =>
   render(
     <VirtuosoMockContext.Provider value={{ viewportHeight: 900, itemHeight: 28 }}>
       <TooltipProvider>
         <ActiveDaemonProvider>
-          <App />
+          <App extra={extra} />
         </ActiveDaemonProvider>
       </TooltipProvider>
     </VirtuosoMockContext.Provider>,

@@ -7,6 +7,9 @@ use mainframe_types::http_status::StatusKind;
 #[path = "chat_manager_tests_side_chat_worktree.rs"]
 mod worktree;
 
+#[path = "chat_manager_tests_side_chat_on_parent.rs"]
+mod on_parent;
+
 fn parent_chat(id: &str) -> Chat {
     // `enrich_chat`'s directory-missing check stats the real filesystem against
     // FakeDeps's fixed "/tmp/test" project path — make sure it exists so every
@@ -261,6 +264,14 @@ async fn side_chat_waiting_follows_a_pending_gate_on_the_side_chat_not_the_paren
 
     let idle = mgr.get_chat("c1").unwrap();
     assert_eq!(idle.side_chat_waiting, Some(false));
+    assert_eq!(idle.side_chat_running, Some(false));
+    let mut running = side.clone();
+    running.process_state = Some(Some(ProcessState::Working));
+    mgr.shared.active_chats.insert(
+        side.id.clone(),
+        Arc::new(Mutex::new(ActiveChat::new(running, None))),
+    );
+    assert_eq!(mgr.get_chat("c1").unwrap().side_chat_running, Some(true));
 
     mgr.shared.permissions.lock().unwrap().enqueue(
         &side.id,

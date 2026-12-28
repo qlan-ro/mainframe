@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, Local, TimeZone};
 
 use crate::domain::{OnMissed, ScheduleTrigger, Trigger};
 use crate::ports::Clock;
@@ -24,14 +24,24 @@ const FRESH_WINDOW_MS: i64 = 5 * 60_000;
 
 pub const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
-pub struct ScheduleSweeper {
+pub struct ScheduleSweeper<Tz: TimeZone = Local> {
     automations: AutomationStore,
     firer: Arc<TriggerFirer>,
+    /// Occurrences need the zone's rules: a bare offset knows no clock changes.
+    zone: Tz,
 }
 
-impl ScheduleSweeper {
-    pub fn new(automations: AutomationStore, firer: Arc<TriggerFirer>) -> Self {
-        Self { automations, firer }
+impl<Tz> ScheduleSweeper<Tz>
+where
+    Tz: TimeZone + Send + Sync + 'static,
+    Tz::Offset: Send + Sync,
+{
+    pub fn new(automations: AutomationStore, firer: Arc<TriggerFirer>, zone: Tz) -> Self {
+        Self {
+            automations,
+            firer,
+            zone,
+        }
     }
 
     /// Offers every enabled schedule's current slot. All failures log and
@@ -44,10 +54,11 @@ impl ScheduleSweeper {
                 return;
             }
         };
+        let now = now.with_timezone(&self.zone);
         for automation in &enabled {
             for trigger in &automation.definition.triggers {
                 if let Trigger::Schedule(schedule) = trigger {
-                    self.sweep_trigger(automation, schedule, now).await;
+                    self.sweep_trigger(automation, schedule, &now).await;
                 }
             }
         }
@@ -57,9 +68,9 @@ impl ScheduleSweeper {
         &self,
         automation: &AutomationRecord,
         trigger: &ScheduleTrigger,
-        now: DateTime<FixedOffset>,
+        now: &DateTime<Tz>,
     ) {
-        let latest = match latest_occurrence_at_or_before(&trigger.schedule, &now) {
+        let latest = match latest_occurrence_at_or_before(&trigger.schedule, now) {
             Ok(Some(latest)) => latest,
             Ok(None) => return,
             Err(err) => {
@@ -73,15 +84,14 @@ impl ScheduleSweeper {
             }
         };
 
-        let late_ms = now.signed_duration_since(latest).num_milliseconds();
-        let stale = late_ms > FRESH_WINDOW_MS;
-        if latest.timestamp_millis() < automation.updated_at
-            || (stale && trigger.on_missed == OnMissed::Skip)
-        {
+        if !eligible(
+            automation.updated_at,
+            trigger,
+            latest.timestamp_millis(),
+            now.timestamp_millis(),
+        ) {
             return;
         }
-        // A slot after the last save, fresh or made up under run_once: fire
-        // the latest slot only, one make-up however many were missed.
 
         let scheduled_for = scheduled_for_string(&latest);
         let dedup_key = format!("{}|{}", trigger.id, scheduled_for);
@@ -118,4 +128,8 @@ impl ScheduleSweeper {
             }
         })
     }
+}
+
+pub(crate) fn eligible(updated: i64, trigger: &ScheduleTrigger, slot: i64, now: i64) -> bool {
+    slot >= updated && (now - slot <= FRESH_WINDOW_MS || trigger.on_missed != OnMissed::Skip)
 }

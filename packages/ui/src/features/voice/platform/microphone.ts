@@ -1,8 +1,10 @@
+import { measureInput, stopMeasuring } from './input-level';
 import { MicrophoneDenied } from '@qlan-ro/mainframe-client-core/voice/ports';
 
 const CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
 export function release(stream: MediaStream): void {
+  stopMeasuring(stream);
   stream.getTracks().forEach((track) => track.stop());
 }
 
@@ -18,13 +20,18 @@ export async function openMicrophone(signal?: AbortSignal): Promise<MediaStream>
     console.warn('[voice] microphone unavailable', error);
     throw new MicrophoneDenied();
   });
-  if (!signal) return opening;
+  if (!signal) {
+    const stream = await opening;
+    measureInput(stream);
+    return stream;
+  }
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
     opening
       .then((stream) => {
-        if (signal.aborted) release(stream);
+        if (signal.aborted) return release(stream);
+        measureInput(stream);
         resolve(stream);
       }, reject)
       .finally(() => signal.removeEventListener('abort', abort));

@@ -109,6 +109,7 @@ pub fn map_model_info(info: &Value) -> AdapterModel {
 pub struct ProbeResult {
     pub models: Vec<AdapterModel>,
     pub resolved_model: Option<String>,
+    pub commands: Vec<mainframe_types::command::ProviderCommand>,
 }
 
 fn separate_default_selection(mut models: Vec<AdapterModel>) -> Vec<AdapterModel> {
@@ -172,6 +173,7 @@ pub fn extract_probe_payload(event: &Value) -> Option<ProbeResult> {
     Some(ProbeResult {
         models,
         resolved_model,
+        commands: crate::slash_catalog::reported_commands(payload),
     })
 }
 

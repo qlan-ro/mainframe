@@ -73,6 +73,8 @@ enum Arrival {
         adapter_id: String,
         branch: Option<String>,
         remote: Option<Remote>,
+        /// New files its owner left out.
+        left_out: Vec<String>,
         fingerprint: String,
     },
 }
@@ -127,6 +129,7 @@ async fn arrived(ctx: &AppCtx, offer: &str) -> Result<Option<Arrival>, ApiError>
             adapter_id: parcel.adapter_id,
             branch: parcel.branch,
             remote: parcel.remote,
+            left_out: parcel.left_out,
             fingerprint: files.manifest.fingerprint,
         }));
     }
@@ -145,6 +148,7 @@ async fn arrived(ctx: &AppCtx, offer: &str) -> Result<Option<Arrival>, ApiError>
             adapter_id: contents.adapter_id,
             branch: copy.branch,
             remote: None,
+            left_out: contents.left_out,
             fingerprint: copy.fingerprint,
         })
     }))

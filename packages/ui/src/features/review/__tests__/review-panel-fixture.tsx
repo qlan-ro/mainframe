@@ -21,10 +21,13 @@ export const { git, files, session } = fakes;
 
 vi.mock('@/lib/api/git', () => fakes.git);
 vi.mock('@/lib/api/files', async (orig) => ({ ...(await orig<object>()), ...fakes.files }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => fakes.session.identity }));
 vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => fakes.session.thread }));
-vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
+vi.mock('@assistant-ui/react', async (orig) => ({ ...(await orig<object>()), useAuiState: () => undefined }));
 vi.mock('@/features/editor/CmDiffEditor', () => ({
   CmDiffEditor: (props: { original: string; modified: string }) => (
     <div data-testid="diff">

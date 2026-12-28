@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { VariantProps } from 'class-variance-authority';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -35,16 +36,12 @@ const KIND_CLASS: Partial<Record<PermissionOptionKind, string>> = {
 
 /** What an "always" answer saves, on its own button: the rule, or how many changes. */
 function SavedBadge({ grants }: { grants: readonly GrantLine[] }) {
-  const badge = 'truncate rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
+  const badge = 'rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
   const [only] = grants;
   if (!only) return null;
   return grants.length === 1 ? (
-    <code
-      data-testid="chat-permission-rule"
-      dir="ltr"
-      className={cn(badge, 'stored-order max-w-60 font-mono whitespace-pre')}
-    >
-      {only.subject}
+    <code data-testid="chat-permission-rule" dir="ltr" className={cn(badge, 'stored-order max-w-60 min-w-0 font-mono')}>
+      <FadeLabel className="whitespace-pre">{only.subject}</FadeLabel>
     </code>
   ) : (
     <span data-testid="chat-permission-grant-count" className={cn(badge, 'tabular-nums')}>
@@ -89,7 +86,6 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
     <div className="basis-full">
       <Button
         variant="outline"
-        size="sm"
         data-testid="chat-permission-show-rest"
         data-gate-show-rest
         onClick={(event) => {
@@ -106,38 +102,37 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
 function PermissionAnswer({
   option,
   grants,
-  lockedId,
+  locked,
   onSelect,
 }: Pick<FooterProps, 'grants' | 'onSelect'> & {
   option: PermissionOption;
-  lockedId: string | undefined;
+  /** What to read to its end first. */
+  locked: string | undefined;
 }) {
-  const blocked = lockedId !== undefined && !REFUSING.includes(option.kind);
+  const reason = REFUSING.includes(option.kind) ? undefined : locked;
   return (
     <Button
       variant={KIND_VARIANT[option.kind as PermissionOptionKind] ?? 'secondary'}
-      size="sm"
-      className={cn(
-        GATE_BUTTON,
-        'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100',
-        KIND_CLASS[option.kind as PermissionOptionKind],
-      )}
+      className={cn(GATE_BUTTON, KIND_CLASS[option.kind as PermissionOptionKind])}
       data-permission-kind={option.kind}
       data-testid={`chat-permission-option-${option.optionId}`}
-      aria-disabled={blocked || undefined}
-      aria-describedby={blocked ? lockedId : undefined}
-      onClick={() => {
-        if (!blocked) onSelect(option);
-      }}
+      disabledReasonSide="bottom"
+      disabledReason={reason}
+      onClick={() => onSelect(option)}
     >
-      {option.name}
+      {(
+        {
+          'accept:Accept': 'Allow once',
+          'acceptForSession:Accept for session': 'Allow for this session',
+          'decline:Decline': 'Reject',
+        } as Record<string, string>
+      )[`${option.optionId}:${option.name}`] ?? option.name}
       {option.kind === 'allow_always' && <SavedBadge grants={grants} />}
     </Button>
   );
 }
 
 export function OptionsFooter({ options, grants, parts, shown, onSelect }: FooterProps) {
-  const lockedId = useId();
   const { rest, locked } = shown;
   const footer = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLElement | null>(null);
@@ -171,17 +166,12 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
           onRead={() => shown.confirmRest(reading)}
         />
       )}
-      {locked && (
-        <span id={lockedId} className="sr-only">
-          Not available until you have seen the end of {rest?.name ?? 'the request'}.
-        </span>
-      )}
       {orderedOptions.map((option) => (
         <PermissionAnswer
           key={option.optionId}
           option={option}
           grants={grants}
-          lockedId={locked ? lockedId : undefined}
+          locked={locked ? `Read ${rest?.name ?? 'the request'} to the end first` : undefined}
           onSelect={onSelect}
         />
       ))}

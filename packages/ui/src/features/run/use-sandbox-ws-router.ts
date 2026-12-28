@@ -28,6 +28,7 @@ import { useLayoutStore } from '../../store/layout';
 
 /** Minimal store interface required by the router (testable without Zustand). */
 export interface SandboxRouterStore {
+  clearLogsForProcess: (scopeKey: string, name: string) => void;
   appendLog: (scopeKey: string, name: string, data: string, stream: 'stdout' | 'stderr') => void;
   setProcessStatus: (scopeKey: string, name: string, status: LaunchProcessStatus) => void;
   releaseRunScope: (scopeKey: string) => void;
@@ -46,6 +47,7 @@ export function routeLaunchEvent(event: DaemonEvent, store: SandboxRouterStore):
     }
     case 'launch.status': {
       const scope = buildLaunchScope(event.projectId, event.effectivePath);
+      if (event.status === 'starting') store.clearLogsForProcess(scope, event.name);
       store.setProcessStatus(scope, event.name, event.status);
       // Tunnel dies with the process — clear its URL/error so the next run starts clean.
       if (event.status !== 'running' && event.status !== 'starting') {
@@ -83,6 +85,7 @@ export function routeLaunchEvent(event: DaemonEvent, store: SandboxRouterStore):
 export function useSandboxWsRouter(): void {
   useEffect(() => {
     const store: SandboxRouterStore = {
+      clearLogsForProcess: (...args) => useSandboxStore.getState().clearLogsForProcess(...args),
       appendLog: (...args) => useSandboxStore.getState().appendLog(...args),
       setProcessStatus: (...args) => useSandboxStore.getState().setProcessStatus(...args),
       releaseRunScope: (scopeKey) => useLayoutStore.getState().releaseRunScope(scopeKey),

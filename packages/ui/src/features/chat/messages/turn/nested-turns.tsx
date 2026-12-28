@@ -21,6 +21,7 @@ import { WorkHeader } from './WorkHeader';
 
 interface NestedTurns {
   readonly value: TurnContextValue;
+  readonly counts?: string;
 }
 
 const Context = createContext<NestedTurns | null>(null);
@@ -56,18 +57,26 @@ function useNestedTurnValue(model: TurnModel, children: LiveChildren): TurnConte
   }, [model, children, flipped, keepOpen]);
 }
 
+/** The agent's last finished turn that has a record: the one its counts stand beside. */
+export function finishedTurn(model: TurnModel): string | undefined {
+  return [...model.slices.values()].filter((slice) => slice.header && slice.turnKey !== model.runningKey).pop()
+    ?.turnKey;
+}
+
 /** The agent's turn model (`buildTurns` over its messages, running while the agent goes on). */
 export function NestedTurnsProvider({
   model,
   liveChildren,
+  counts,
   children,
 }: {
+  counts?: string;
   model: TurnModel;
   liveChildren: LiveChildren;
   children: ReactNode;
 }) {
   const value = useNestedTurnValue(model, liveChildren);
-  const turns = useMemo(() => ({ value }), [value]);
+  const turns = useMemo(() => ({ value, counts }), [value, counts]);
   return <Context.Provider value={turns}>{children}</Context.Provider>;
 }
 
@@ -78,7 +87,7 @@ export function NestedTurnsProvider({
 export function useNestedSlice(messageId: string): { record?: ReactNode; shown: boolean } {
   const turns = useContext(Context);
   if (!turns) return { shown: true };
-  const { value } = turns;
+  const { value, counts } = turns;
   const slice = value.model.slices.get(messageId);
   if (!slice) return { shown: true };
   const running = slice.turnKey === value.model.runningKey;
@@ -86,7 +95,7 @@ export function useNestedSlice(messageId: string): { record?: ReactNode; shown: 
   const record =
     slice.header && turn && !running ? (
       <TurnProvider value={value}>
-        <WorkHeader turn={turn} />
+        <WorkHeader turn={turn} counts={finishedTurn(value.model) === slice.turnKey ? counts : undefined} />
       </TurnProvider>
     ) : undefined;
   return { record, shown: value.open(slice.turnKey) };

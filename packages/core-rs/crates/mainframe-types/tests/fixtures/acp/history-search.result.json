@@ -5,12 +5,15 @@
     {
       "containerId": "message-1",
       "itemId": "message-1",
-      "occurrence": 0
+      "occurrence": 0,
+      "role": "user",
+      "timestamp": "2026-07-04T09:12:00.000Z"
     },
     {
       "containerId": "message-1",
       "itemId": "message-1",
-      "occurrence": 1
+      "occurrence": 1,
+      "role": "assistant"
     }
   ]
 }

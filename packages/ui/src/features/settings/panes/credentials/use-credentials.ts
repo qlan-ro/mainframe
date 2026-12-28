@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Credential, CredentialGrant, CredentialStatus } from '@qlan-ro/mainframe-types';
 import { NativeProblem, problemCode } from '@/features/credentials/problems';
 import { syncRequests, useCredentialRequests } from '@/features/credentials/requests';
+import { listAutomations } from '@/lib/api/automations';
 import { credentialsApi } from '@/lib/api/credentials';
 import { getHost } from '@/lib/host';
 import { loadGrantees, type Grantees } from './grantees';
@@ -11,6 +12,8 @@ export interface Credentials {
   /** Why this app cannot approve changes here, or null. */
   blocked: unknown;
   list: Credential[];
+  keys: Credential[];
+  automations: Awaited<ReturnType<typeof listAutomations>> | null;
   grants: ReadonlyMap<string, CredentialGrant[]>;
   names: Grantees;
 }
@@ -43,6 +46,8 @@ async function load(port: number, workerId: string): Promise<State> {
   if (NO_ANSWER.has(code)) return { phase: 'failed', error: blocked };
   const [status, all] = await Promise.all([credentialsApi.status(), credentialsApi.list(), syncRequests()]);
   const list = all.filter((credential) => credential.purpose !== 'automation');
+  const keys = all.filter((c) => c.purpose === 'automation');
+  const automations = keys.length ? await listAutomations().catch(() => null) : [];
   const grants = await Promise.all(
     list.map(async ({ id }) => [id, await credentialsApi.grants(id)] as [string, CredentialGrant[]]),
   );
@@ -50,7 +55,7 @@ async function load(port: number, workerId: string): Promise<State> {
     port,
     grants.flatMap(([, of]) => of),
   );
-  return { phase: 'ready', data: { status, blocked, list, grants: new Map(grants), names } };
+  return { phase: 'ready', data: { status, blocked, list, keys, automations, grants: new Map(grants), names } };
 }
 
 /** What the page shows for one worker. Mount it once per worker. */

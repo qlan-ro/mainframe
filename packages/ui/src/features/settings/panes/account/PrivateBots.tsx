@@ -1,4 +1,6 @@
-/** Where new private bot conversations start (D57). A choice here never moves one that already has a message. */
+import { useRowMatch } from '../../settings-search';
+import { SearchItem } from '../shared/SearchItem';
+import { SettingRow } from '../shared/SettingRow';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { useDirectoryEntries } from '@/features/projects/bot-directory';
@@ -21,39 +23,57 @@ function useAssistantLock() {
   return useStartedLock(ASSISTANT, { workerId, projectId: MY_WORK }, home?.chatId);
 }
 
-export function PrivateBots() {
+function usePlacements() {
   const choices = useWorkerChoices();
   const placement = usePlacement();
   const fallback = defaultWorkerOf(placement);
   const pinned = useAssistantLock();
+  return { choices, placement, fallback, pinned };
+}
+
+export function PrivateBots() {
+  const { choices, placement, fallback, pinned } = usePlacements();
+  const matches = useRowMatch('Private bots', 'Default worker Personal assistant');
+  if (!matches) return null;
+  if (
+    choices.length === 1 &&
+    [fallback, pinned?.workerId, placement.assistantWorker].every((id) => !id || id === choices[0]?.id)
+  )
+    return null;
   return (
     <section aria-labelledby="private-bots" className="border-t border-border pt-5">
-      <h3 id="private-bots" className="mb-1 text-sm font-semibold text-foreground">
+      <h3 id="private-bots" className="mb-1 text-label font-medium text-muted-foreground">
         Private bots
       </h3>
       <div className="divide-y divide-border *:py-3">
-        <WorkerSelect
-          label="Default worker"
-          note="For new private bots. Existing conversations stay where they are."
-          testId="placement-default-worker"
-          choices={choices}
-          value={fallback}
-          onChange={(id) => id && setDefaultWorker(id)}
-        />
-        <WorkerSelect
-          label="Personal assistant"
-          note={
-            pinned
-              ? `Your chat started on ${workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.`
-              : 'Where your assistant runs.'
-          }
-          testId="placement-assistant-worker"
-          choices={choices}
-          value={pinned?.workerId ?? placement.assistantWorker}
-          defaultWorker={fallback}
-          disabled={!!pinned}
-          onChange={setAssistantWorker}
-        />
+        <SearchItem words="Private bots Default worker">
+          <WorkerSelect
+            label="Default worker"
+            note="For new private bots. Existing conversations stay where they are."
+            testId="placement-default-worker"
+            choices={choices}
+            value={fallback}
+            onChange={(id) => id && setDefaultWorker(id)}
+          />
+        </SearchItem>
+        <SearchItem words="Private bots Personal assistant">
+          {pinned ? (
+            <SettingRow
+              label="Personal assistant"
+              description={`Your chat started on ${workerInSentence(choiceLabel(choices, pinned.workerId))} and stays there.`}
+            />
+          ) : (
+            <WorkerSelect
+              label="Personal assistant"
+              note="Where your assistant runs."
+              testId="placement-assistant-worker"
+              choices={choices}
+              value={placement.assistantWorker}
+              defaultWorker={fallback}
+              onChange={setAssistantWorker}
+            />
+          )}
+        </SearchItem>
       </div>
     </section>
   );

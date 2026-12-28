@@ -121,6 +121,27 @@ it.each([
   expect(cloud.state.offers[0]!.status).toBe('declined');
 });
 
+it('keeps the dialog open with the reason when declining fails', async () => {
+  const cloud = fakeCloud([inbound()]);
+  await signIn(cloud);
+  const { transport } = cloud.account;
+  let lost = true;
+  Object.assign(cloud.account, {
+    transport: ((request) =>
+      lost && request.path.endsWith('/decline')
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : transport(request)) satisfies typeof transport,
+  });
+  const close = vi.fn();
+  show(<TakeOverDialog offer={inbound()} close={close} />);
+  press('Decline');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t decline. Couldn’t connect');
+  expect(close).not.toHaveBeenCalled();
+  lost = false;
+  press('Try again');
+  await waitFor(() => expect(close).toHaveBeenCalled());
+});
+
 it('tells the recipient when the sender withdrew the offer', async () => {
   const cloud = fakeCloud([inbound()]);
   await signIn(cloud);
