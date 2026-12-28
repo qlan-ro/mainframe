@@ -20,6 +20,8 @@ const prelude =
   JSON.stringify(listMode) +
   ';\nwindow.__benchScope = ' +
   JSON.stringify(env.BENCH_SCOPE || '') +
+  ';\nwindow.__benchPress = ' +
+  (env.BENCH_PRESS === '1') +
   ';\n';
 const inpageSource = prelude + fs.readFileSync(path.join(__dirname, 'inpage.js'), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -237,7 +239,7 @@ async function webkitEngine() {
           await sleep(900);
         }
     } else if (mode === 'mem') {
-      // MB of the page's own WebContent process: long chat open, then the small chat, then long again
+      // MB of the page's own WebContent process: long chat open, then the small chat, then long again, then the small one after two long ones
       await E.goto(url);
       await E.box.next('nav');
       await sleep(1500);
@@ -258,6 +260,12 @@ async function webkitEngine() {
       await click(chat);
       await E.box.next('click');
       t.back = await mb();
+      // The small chat open with two long ones visited before it.
+      await click(env.BENCH_CHAT2);
+      await E.box.next('click');
+      await click('bench-small');
+      await E.box.next('click');
+      t.two = await mb();
       out('mem', 0, { t });
     } else if (mode === 'warm') {
       await E.goto(url);

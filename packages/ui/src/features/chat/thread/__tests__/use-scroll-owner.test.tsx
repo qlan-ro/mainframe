@@ -5,12 +5,14 @@ import { emitUserSent } from '../../controller/user-sent';
 import { DOWN_INTENT_MS } from '../use-scroll-owner';
 import {
   clamp,
+  comeBack,
   driveLayout,
   following,
   grow,
   layout,
   mountOwner,
   owner,
+  putAway,
   rerenderOwner,
   scrollTo,
   viewport,
@@ -40,6 +42,27 @@ it('opens at the tail, follows growth in the resize callback, and opens another 
   rerenderOwner({ thread: 'other' });
   expect(following()).toBe(true);
   expect(layout.top).toBe(2500);
+});
+
+it('comes back to the block the reader was on, though the content around it changed height', () => {
+  mountOwner();
+  wheel(-40);
+  scrollTo(900);
+  putAway();
+  Object.assign(layout, { height: 2600, top: 0, row: layout.row + 250 });
+  comeBack();
+  expect(following()).toBe(false);
+  expect(layout.top).toBe(1150);
+});
+
+it('comes back at the bottom when it was there, past what arrived meanwhile, and goes on following', () => {
+  mountOwner();
+  putAway();
+  Object.assign(layout, { height: 3000, top: 0 });
+  comeBack();
+  expect(layout.top).toBe(2500);
+  grow(100);
+  expect(layout.top).toBe(2600);
 });
 
 it.each<[string, () => void]>([

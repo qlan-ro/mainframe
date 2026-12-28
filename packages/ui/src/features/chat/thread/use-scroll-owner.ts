@@ -51,6 +51,7 @@ import { ACTIVITY_JUMP_EVENT, type ActivityJump } from '@/features/session-panel
 import { onUserSent } from '../controller/user-sent';
 import { isAtBottom } from './bottom-pin';
 import { HISTORY_PREPEND_EVENT } from './history-prepend-event';
+import { readingPlace, returnToPlace, type ReadingPlace } from './reading-place';
 import { anchoringSupported } from './scroll-anchoring';
 import { observeScrollOwner } from './scroll-owner-observe';
 import { cancelRecovery, createFlag, createOwnerState, readerAnchor, seen } from './scroll-owner-state';
@@ -77,15 +78,18 @@ export function useScrollOwner(
   const viewportElement = useRef<HTMLDivElement | null>(null);
   const contentElement = useRef<HTMLDivElement | null>(null);
   // Set when the element attaches, so layout effects of this component already see it.
+  // A kept chat that leaves the screen lets go of its refs and gets the same elements back: its rows must not see that.
   const setViewport = useCallback((element: HTMLDivElement | null) => {
     viewportElement.current = element;
-    setViewportState(element);
+    if (element) setViewportState(element);
   }, []);
   const setContent = useCallback((element: HTMLDivElement | null) => {
     contentElement.current = element;
-    setContentState(element);
+    if (element) setContentState(element);
   }, []);
   const state = useRef(createOwnerState(atTail && !away, away));
+  /** Where the reader was when this chat left the screen; null for one who followed the bottom. */
+  const place = useRef<(ReadingPlace & { threadId: string | null }) | null>(null);
   const publish = useCallback(() => {
     const current = state.current;
     const el = viewportElement.current;
@@ -155,10 +159,22 @@ export function useScrollOwner(
     seen(state.current, el);
   }, []);
   useLayoutEffect(() => {
-    state.current.near = null;
-    state.current.restore = null;
-    cancelAnimationFrame(state.current.staleFrame);
-    if (atTail && !state.current.away) pin('open');
+    const current = state.current;
+    current.near = null;
+    current.restore = null;
+    cancelAnimationFrame(current.staleFrame);
+    const left = place.current;
+    place.current = null;
+    const el = viewportElement.current;
+    if (el && left && left.threadId === threadId) {
+      returnToPlace(el, left);
+      seen(current, el);
+    } else if (atTail && !current.away) pin('open');
+    // Runs as the chat leaves the screen, while its rows are still laid out.
+    return () => {
+      const leaving = viewportElement.current;
+      place.current = leaving && !current.following ? { threadId, ...readingPlace(leaving) } : null;
+    };
   }, [threadId, pin, atTail]);
   const wasAway = useRef(away);
   useLayoutEffect(() => {

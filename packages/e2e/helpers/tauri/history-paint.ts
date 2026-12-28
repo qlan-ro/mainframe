@@ -24,20 +24,21 @@ export async function installHistoryPaintProbe(page: Page): Promise<void> {
       replays: {},
       ready(kind, chatId, replays, edited) {
         if (kind === 'key') return edited;
+        const column = document.querySelector('[data-kept-chat="open"]');
         if (kind === 'page')
           return (
-            document.querySelector('[data-testid="chat-message-list"]')?.getAttribute('data-loaded-count') === count &&
-            document.querySelector('[data-testid="chat-history-boundary"]')?.getAttribute('aria-busy') === 'false' &&
-            Boolean(document.querySelector('[data-testid="chat-message-list"] [data-message-id]'))
+            column?.querySelector('[data-testid="chat-message-list"]')?.getAttribute('data-loaded-count') === count &&
+            column?.querySelector('[data-testid="chat-history-boundary"]')?.getAttribute('aria-busy') === 'false' &&
+            Boolean(column?.querySelector('[data-testid="chat-message-list"] [data-message-id]'))
           );
-        const tail = Array.from(document.querySelectorAll('[data-testid="chat-user-message"]')).find((node) =>
+        const tail = Array.from(column?.querySelectorAll('[data-testid="chat-user-message"]') ?? []).find((node) =>
           node.textContent?.includes('Needle turn 249'),
         );
         const rect = tail?.getBoundingClientRect();
-        const viewport = document.querySelector('[data-testid="chat-thread-viewport"]')?.getBoundingClientRect();
+        const viewport = column?.querySelector('[data-testid="chat-thread-viewport"]')?.getBoundingClientRect();
         return Boolean(
           (window.historyPaintProbe.replays[chatId] ?? 0) > replays &&
-          !document.querySelector('[data-testid="chat-thread-loading"]') &&
+          !column?.querySelector('[data-testid="chat-thread-loading"]') &&
           tail &&
           getComputedStyle(tail).visibility === 'visible' &&
           rect &&

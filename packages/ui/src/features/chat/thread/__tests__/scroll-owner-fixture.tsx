@@ -1,5 +1,5 @@
 /** The scroll owner over a layout the test drives: jsdom lays nothing out. */
-import { useLayoutEffect, type ReactNode } from 'react';
+import { Activity, useLayoutEffect, type ReactNode } from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { useScrollOwner } from '../use-scroll-owner';
@@ -110,8 +110,17 @@ function Harness({ thread = 'thread', away, openAt, children }: HarnessProps) {
   );
 }
 
+const stage = (props: HarnessProps, mode: 'visible' | 'hidden' = 'visible') => (
+  <Activity mode={mode}>
+    <Harness {...props} />
+  </Activity>
+);
+/** Another chat opens and this one is kept behind it, then it comes back. */
+export const putAway = () => view.rerender(stage({}, 'hidden'));
+export const comeBack = () => view.rerender(stage({}));
+
 export function mountOwner(props: HarnessProps = {}) {
-  view = render(<Harness {...props} />);
+  view = render(stage(props));
   viewport = view.getByTestId('viewport');
   const row = viewport.querySelector('p')!;
   scrolledBy = [];
@@ -122,10 +131,11 @@ export function mountOwner(props: HarnessProps = {}) {
   viewport.getBoundingClientRect = () => ({ top: 0, left: 0, width: 800, height: layout.client }) as DOMRect;
   view.getByTestId('content').getBoundingClientRect = () => ({ top: -layout.top }) as DOMRect;
   row.getBoundingClientRect = () => ({ top: layout.row - layout.top }) as DOMRect;
+  view.getByTestId('footer').querySelector('p')!.getBoundingClientRect = () => ({ top: layout.client }) as DOMRect;
   document.elementFromPoint = () => row;
   return view;
 }
-export const rerenderOwner = (props: HarnessProps) => view.rerender(<Harness {...props} />);
+export const rerenderOwner = (props: HarnessProps) => view.rerender(stage(props));
 
 export const following = () => owner.controller.isFollowing();
 export const wheel = (deltaY: number) => fireEvent.wheel(viewport, { deltaY });

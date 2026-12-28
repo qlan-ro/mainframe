@@ -1,5 +1,6 @@
 import { useContext, type RefCallback } from 'react';
 import { ReadingBar } from '@/features/voice/ReadingBar';
+import { VisitContext } from '@/lib/ui/put-away';
 import { ChatGateMount } from '../gates/ChatGateMount';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ThreadComposerContext } from './thread-composer-context';
@@ -19,11 +20,15 @@ export function ThreadFooter({
 }) {
   const ThreadComposer = useContext(ThreadComposerContext);
   const threadId = useActiveThreadId();
+  const visit = useContext(VisitContext);
+  if (!visit) return null;
   // A plain div, not `ThreadPrimitive.ViewportFooter`: from 0.15.38 aui counts a
   // registered footer's height as "at bottom", which hid the scroll-to-bottom
   // button until the reader was a whole composer-height up.
   return (
     <div
+      // The message box, its menus and a pending question start fresh each time the chat comes back.
+      key={visit.count}
       ref={footerRef}
       // The footer leaves a strip of transcript above it; a pending question may take that
       // strip too, so a short window still shows it whole (ChatGateMount).

@@ -1,5 +1,8 @@
+import { Activity } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { isLargeCode, languageOfPath, loadHighlighter, PLAIN_CODE_MAX_LINES } from '../highlighter';
+import { useHighlightedCode } from '../use-highlighted-code';
 
 it.each([
   ['src/a.tsx', 'tsx'],
@@ -45,4 +48,21 @@ it('still colours code with the JavaScript engine when WebAssembly may not run',
     vi.doUnmock('shiki/engine/oniguruma');
     warn.mockRestore();
   }
+});
+
+it('does not colour a block again when its kept chat comes back', async () => {
+  let renders = 0;
+  function Block() {
+    renders++;
+    return <code data-testid="block">{useHighlightedCode('const a = 1;', 'ts')}</code>;
+  }
+  const chat = (mode: 'visible' | 'hidden') => <Activity mode={mode}>{block}</Activity>;
+  const block = <Block />;
+  const view = render(chat('visible'));
+  await waitFor(() => expect(screen.getByTestId('block').innerHTML).toContain('--mf-code-kw'));
+  view.rerender(chat('hidden'));
+  const before = renders;
+  view.rerender(chat('visible'));
+  await act(async () => void (await loadHighlighter('ts')));
+  expect(renders).toBe(before);
 });

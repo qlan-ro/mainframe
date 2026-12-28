@@ -53,7 +53,7 @@ test.describe('§messaging', () => {
     const { page } = app;
     await sendMessage(page, 'What is 2 + 2? Reply with just the number.');
     await waitForIdle(page, 60_000);
-    await expect(page.locator('[data-testid="chat-assistant-message"]').first()).toBeVisible();
+    await expect(page.getByTestId('chat-assistant-message').first()).toBeVisible();
     await expect(page.getByText('4', { exact: true }).first()).toBeVisible();
   });
 

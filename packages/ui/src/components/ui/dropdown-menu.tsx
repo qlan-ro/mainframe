@@ -1,6 +1,7 @@
 import { useMenuReason } from './menu-reason';
 import * as React from 'react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { holdForQuestion } from './use-dialog-anchor';
 import { CheckIcon, ChevronRightIcon } from 'lucide-react';
@@ -17,6 +18,7 @@ function DropdownMenuContent({
   className,
   align = 'start',
   sideOffset = 6,
+  children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -31,7 +33,10 @@ function DropdownMenuContent({
         )}
         {...props}
         onFocusOutside={holdForQuestion(props.onFocusOutside)}
-      />
+      >
+        {children}
+        <ClosesWithChat />
+      </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   );
 }

@@ -1,6 +1,7 @@
 import { useMenuReason } from './menu-reason';
 import * as React from 'react';
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { holdForQuestion } from './use-dialog-anchor';
 import { ChevronRightIcon, CheckIcon } from 'lucide-react';
@@ -30,6 +31,7 @@ function ContextMenuRadioGroup({ ...props }: React.ComponentProps<typeof Context
 }
 function ContextMenuContent({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left';
@@ -44,7 +46,10 @@ function ContextMenuContent({
         )}
         {...props}
         onFocusOutside={holdForQuestion(props.onFocusOutside)}
-      />
+      >
+        {children}
+        <ClosesWithChat />
+      </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>
   );
 }

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useComposedRefs } from 'radix-ui/internal';
 import { Slot, Tooltip as TooltipPrimitive } from 'radix-ui';
 
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 
 import { HoverDelayGroup } from './hover-delay';
@@ -78,6 +79,7 @@ function TooltipPopup({ className, sideOffset = 0, container, children, ...props
       >
         {children}
         <TooltipPrimitive.Arrow className="pointer-events-none z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-tooltip fill-tooltip" />
+        <ClosesWithChat />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );

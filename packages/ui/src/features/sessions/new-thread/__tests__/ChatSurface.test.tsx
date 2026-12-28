@@ -45,6 +45,8 @@ vi.mock('../../../chat/thread/ChatThread', () => ({
     );
   },
 }));
+// What a view reads is bound to its own chat; `kept-chats.test.tsx` covers that over the real runtime.
+vi.mock('../kept-chats/chat-scope', () => ({ ChatScope: ({ children }: { children: ReactNode }) => children }));
 vi.mock('../../../projects/BotWorkspace', () => ({
   BotWorkspace: ({ children }: { children: ReactNode }) => children,
 }));

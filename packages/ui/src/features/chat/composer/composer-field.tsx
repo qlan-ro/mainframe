@@ -23,6 +23,7 @@ import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 import { useBotMentions } from './bot-mentions';
 import { composerCame, leavesFocus } from '@/features/sessions/navigation-turn';
+import { VisitContext } from '@/lib/ui/put-away';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ComposerAutofocus } from './composer-autofocus';
@@ -130,8 +131,10 @@ function ComposerInputField({
 
 function useMountsUnfocused(): boolean {
   const threadId = useActiveThreadId();
-  const [unfocused] = useState(() => leavesFocus(threadId));
+  const visit = useContext(VisitContext);
+  const [unfocused] = useState(() => leavesFocus(threadId) || visit?.leavesKeyboard() === true);
   useEffect(() => composerCame(threadId), [threadId]);
+  useEffect(() => visit?.composerCame(), [visit]);
   return unfocused;
 }
 

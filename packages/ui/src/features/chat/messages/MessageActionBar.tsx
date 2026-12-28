@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type FC } from 'react';
+import { useContext, useEffect, useState, type FC } from 'react';
 import { ActionBarPrimitive } from '@assistant-ui/react';
 import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import {
@@ -39,20 +39,22 @@ const COPIED_MS = 3000;
 /** Copies the whole reply, which the primitive can't: it knows one message. */
 const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
   const replyText = useReplyText();
-  const [status, setStatus] = useState('');
+  const [note, setNote] = useState({ status: '' });
+  const { status } = note;
   const copied = status === 'Copied';
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!note.status) return undefined;
+    const timer = setTimeout(() => setNote({ status: '' }), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
   const copy = async () => {
     try {
       const text = replyText();
       await navigator.clipboard.writeText(text);
-      setStatus('Copied');
+      setNote({ status: 'Copied' });
     } catch {
-      setStatus('Copy failed');
+      setNote({ status: 'Copy failed' });
     }
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setStatus(''), COPIED_MS);
   };
   const hasText = useMessageSelector((message) =>
     message.content.some((part) => part.type === 'text' && part.text.length > 0),

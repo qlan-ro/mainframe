@@ -120,7 +120,7 @@ function lastReplyMarkdown(page: Page): Locator {
  */
 async function selectTextInLastAssistantMessage(page: Page, needle: string): Promise<string> {
   return page.evaluate((target) => {
-    const messages = document.querySelectorAll('[data-testid="chat-assistant-message"]');
+    const messages = document.querySelectorAll('[data-kept-chat="open"] [data-testid="chat-assistant-message"]');
     const last = messages[messages.length - 1];
     if (!last) throw new Error('no assistant message found');
     const markdown = last.querySelector('.aui-md');

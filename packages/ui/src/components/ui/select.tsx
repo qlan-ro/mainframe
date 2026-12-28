@@ -3,6 +3,7 @@ import { FadeLabel } from './fade-label';
 import * as React from 'react';
 import { Select as SelectPrimitive } from 'radix-ui';
 
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
 
@@ -70,6 +71,7 @@ function SelectContent({
         <SelectScrollUpButton />
         <SelectOptions>{children}</SelectOptions>
         <SelectScrollDownButton />
+        <ClosesWithChat />
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );

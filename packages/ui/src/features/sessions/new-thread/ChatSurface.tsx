@@ -1,6 +1,6 @@
 import { CenteredState } from '@/features/shared/CenteredState';
 import { errorMessage } from '@/lib/error-message';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
 import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
@@ -19,11 +19,13 @@ import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
 import { useFollowedShare } from '@/features/branch-view/navigation';
 import { OpenedBot, SharedBotMain } from '@/features/shared-bots';
 import { usePreload } from '@/lib/load-on-open';
+import { VisitContext } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { useAwaySession } from './away-session';
 import { AwaySession } from './AwaySession';
 import { useColumnGuest } from './column-guest';
 import { BotWorkspace } from '../../projects/BotWorkspace';
+import { KeptChats } from './kept-chats/KeptChats';
 import { ChatThread } from '../../chat/thread/ChatThread';
 
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
@@ -119,6 +121,31 @@ export function ChatSurface() {
   );
 }
 
+function SessionView() {
+  const onScreen = useContext(VisitContext) !== null;
+  const itemId = useAuiState((s) => s.threadListItem?.id);
+  const conversation = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
+  const { firstRun, isNewLocal } = useDraftSurface(itemId);
+  const empty = isNewLocal ? <ChatEmptyState variant={firstRun ? 'firstrun' : 'welcome'} /> : <BotEmptyState />;
+  return (
+    <MfErrorBoundary part="the chat" resetKey={conversation}>
+      <BotWorkspace conversation={conversation}>
+        <ChatThread
+          emptyState={empty}
+          header={
+            onScreen && (
+              <>
+                <FindBar />
+                <DaemonFind />
+              </>
+            )
+          }
+        />
+      </BotWorkspace>
+    </MfErrorBoundary>
+  );
+}
+
 function OpenSession() {
   const panelState = useSessionPanelState('main');
 
@@ -130,41 +157,25 @@ function OpenSession() {
   useEffect(() => {
     useFindInChatStore.getState().close();
   }, [mainThreadId]);
-  const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
-
-  if (waiting) return <DraftInitializationView initialization={initialization} />;
-  const empty = isNewLocal ? (
-    <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
-  ) : (
-    <BotEmptyState />
-  );
+  const { firstRun, waiting, initialization } = useDraftSurface(mainThreadId);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        ref={firstRun ? undefined : panelState.hostRef}
+        ref={firstRun || waiting ? undefined : panelState.hostRef}
         data-chat-column
         {...conversationProps(conversation)}
         className="relative flex min-h-0 flex-1 overflow-hidden"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {waiting && <DraftInitializationView initialization={initialization} />}
           <PanelColumnContext.Provider value="main">
-            <MfErrorBoundary part="the chat" resetKey={conversation}>
-              <BotWorkspace conversation={conversation}>
-                <ChatThread
-                  emptyState={empty}
-                  header={
-                    <>
-                      <FindBar />
-                      <DaemonFind />
-                    </>
-                  }
-                />
-              </BotWorkspace>
-            </MfErrorBoundary>
+            <KeptChats open={waiting ? null : (mainThreadId ?? null)}>
+              <SessionView />
+            </KeptChats>
           </PanelColumnContext.Provider>
         </div>
-        {!firstRun && (
+        {!firstRun && !waiting && (
           <MfErrorBoundary part="the session panel" resetKey={conversation}>
             <SessionPanel state={panelState} />
           </MfErrorBoundary>

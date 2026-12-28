@@ -1,4 +1,5 @@
 import { EarlierMessages } from './EarlierMessages';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
@@ -58,6 +59,7 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);
   return (
     <TranscriptScrollProvider value={scroll}>
+      <ClosesWithChat />
       {/* WebKit loses scroll offsets when size containment is on the viewport itself. */}
       <div
         ref={rootRef}

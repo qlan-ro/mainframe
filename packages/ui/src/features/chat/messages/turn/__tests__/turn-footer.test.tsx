@@ -1,9 +1,10 @@
 /** The footer sits on the message with the answer; what it offers is the turn's: Copy, Fork, its time (T1b). */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Activity } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useAdaptersStore } from '@/store/adapters';
-import { assistant, bash, prompt, stamp, stamps, system, text, user } from './fixtures';
+import { assistant, bash, prompt, stamp, stamps, system, text, TurnFixture, user } from './fixtures';
 import { show } from './transcript-harness';
 
 const { fork, session, item } = vi.hoisted(() => ({
@@ -145,4 +146,29 @@ it('announces a clipboard failure instead of leaving a stale success', async () 
   await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copied'));
   fireEvent.click(copy);
   await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copy failed'));
+});
+
+it('stops saying Copied in a chat that was left right after the copy and opened again', async () => {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+  });
+  const chat = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <TurnFixture rootId="left-after-copy" messages={ended} />
+    </Activity>
+  );
+  const view = render(chat('visible'));
+  const status = () => footerOf('a1').getAllByRole('status', { hidden: true })[0];
+  fireEvent.click(footerOf('a1').getByTestId('chat-message-copy'));
+  await waitFor(() => expect(status()).toHaveTextContent('Copied'));
+  vi.useFakeTimers();
+  try {
+    view.rerender(chat('hidden'));
+    view.rerender(chat('visible'));
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(status()).toBeEmptyDOMElement();
+  } finally {
+    vi.useRealTimers();
+  }
 });

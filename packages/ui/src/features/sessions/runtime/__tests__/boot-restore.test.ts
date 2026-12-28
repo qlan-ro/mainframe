@@ -117,6 +117,15 @@ it.each<[string, () => void]>([
     () => withList(40, 12, { 'data-rows-pending': '' }).scroll(2000, 1900),
   ],
   [
+    'a chat kept behind it is away from its tail',
+    () => {
+      const kept = withList(40, 12);
+      kept.scroll(3000, 0);
+      add(kept.host, { 'data-kept-chat': 'hidden' }).append(kept.el);
+      withList(1, 1);
+    },
+  ],
+  [
     'a side chat in a tab is still loading, away from its tail',
     () => {
       add(transcript('side-1', 'tab').el, { 'data-testid': 'chat-thread-loading' });

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
 import { Button } from '@/components/ui/button';
@@ -88,6 +89,7 @@ function DialogContent({
             </Button>
           </DialogPrimitive.Close>
         )}
+        <ClosesWithChat />
       </DialogPrimitive.Content>
     </DialogPortal>
   );

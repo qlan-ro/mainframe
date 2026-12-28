@@ -12,6 +12,7 @@ import { ConsultScope } from './consults/ConsultScope';
 import { PageFrame } from './page/PageFrame';
 import { ProjectOverview } from './ProjectOverview';
 import { WithProjectSettings } from './settings/WithProjectSettings';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 
 interface Props {
   children: ReactNode;
@@ -26,6 +27,7 @@ function BotThread({ name, testId, children }: { name: string; testId?: string; 
       data-bot-thread
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
+      <ClosesWithChat />
       <BotThreadName value={name}>{children}</BotThreadName>
     </section>
   );

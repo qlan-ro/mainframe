@@ -1,7 +1,8 @@
 /**
  * shadcn Code Block's `useHighlightedCode` (`hooks/use-highlighted-code.ts` from the
- * registry), unchanged but for the import path, the highlighter's type, and its loading
- * step lifted out as `useHighlighter` so a diff can highlight each side on its own.
+ * registry), unchanged but for the import path, the highlighter's type, its loading
+ * step lifted out as `useHighlighter` so a diff can highlight each side on its own, and
+ * keeping a highlighter it already has.
  */
 import * as React from 'react';
 
@@ -21,7 +22,8 @@ export function useHighlighter(language: string) {
     loadHighlighter(language)
       .then((next) => {
         if (!cancelled) {
-          setLoaded({ language, highlighter: next });
+          // A kept chat runs this again when it comes back. A new highlighter would tokenize every block anew.
+          setLoaded((current) => (current?.language === language ? current : { language, highlighter: next }));
         }
       })
       .catch(() => {});

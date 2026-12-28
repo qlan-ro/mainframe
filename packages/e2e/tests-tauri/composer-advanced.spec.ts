@@ -268,7 +268,7 @@ test.describe('§composer quote + worktree mid-session warning', () => {
     // toolbar — which is what made this test look like a product bug. The assertion below the
     // evaluate pins the non-empty selection so a regression here can't be misread again.
     const selected = await page.evaluate(() => {
-      const messages = document.querySelectorAll('[data-testid="chat-assistant-message"]');
+      const messages = document.querySelectorAll('[data-kept-chat="open"] [data-testid="chat-assistant-message"]');
       const last = messages[messages.length - 1];
       if (!last) throw new Error('no assistant message found');
       const markdown = last.querySelector('.aui-md');

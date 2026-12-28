@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { holdForQuestion } from './use-dialog-anchor';
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
@@ -15,6 +16,7 @@ function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
+  children,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
@@ -29,7 +31,10 @@ function PopoverContent({
         )}
         {...props}
         onFocusOutside={holdForQuestion(props.onFocusOutside)}
-      />
+      >
+        {children}
+        <ClosesWithChat />
+      </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );
 }

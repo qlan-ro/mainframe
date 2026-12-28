@@ -2,7 +2,8 @@
 import { AT_BOTTOM_PX } from './bottom-pin';
 import type { ScrollTrace } from './scroll-owner-trace';
 
-const BLOCKS = 'p, pre, table, li, h2, h3, img, [data-message-id], [data-history-item-id]';
+/** What a reader's place is measured by. */
+export const BLOCKS = 'p, pre, table, li, h2, h3, img, [data-message-id], [data-history-item-id]';
 /** How long the reader's downward input may take to bring the position to the bottom (a flick's momentum sends wheel events throughout). */
 export const DOWN_INTENT_MS = 1000;
 

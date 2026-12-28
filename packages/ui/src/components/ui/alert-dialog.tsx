@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
+import { ClosesWithChat } from '@/lib/ui/put-away';
 import { cn } from '@/lib/utils';
 import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
 import { buttonVariants } from '@/components/ui/button';
@@ -38,6 +39,7 @@ function AlertDialogContent({
   className,
   onCloseAutoFocus,
   ref,
+  children,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   const returnFocus = useFocusReturn(onCloseAutoFocus);
@@ -54,7 +56,10 @@ function AlertDialogContent({
         )}
         onCloseAutoFocus={returnFocus}
         {...props}
-      />
+      >
+        {children}
+        <ClosesWithChat />
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   );
 }

@@ -1,10 +1,11 @@
-import { useRef, type ComponentType, type ReactNode, type RefObject } from 'react';
+import { useContext, useRef, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { ThreadPrimitive } from '@assistant-ui/react';
 import { ThreadComposerProvider } from '../composer/thread-composer';
 import { SkillsProvider } from '@/features/skills/use-chat-skills';
 import { RootTranscriptScope } from '../messages/turn/transcript-scope';
 import { ChatThreadViewport } from './ChatThreadViewport';
 import { ThreadComposerContext, type ThreadComposer } from './thread-composer-context';
+import { VisitContext } from '@/lib/ui/put-away';
 import '../transcript.css';
 
 export type ChatThreadVariant = 'main' | 'side';
@@ -27,6 +28,7 @@ export function TranscriptThread({
   SelectionToolbar?: ComponentType<{ scopeRef: RefObject<HTMLDivElement | null> }>;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const visit = useContext(VisitContext);
   return (
     <ThreadComposerProvider>
       <SkillsProvider>
@@ -40,7 +42,7 @@ export function TranscriptThread({
             <ThreadComposerContext.Provider value={composer}>
               <ChatThreadViewport emptyState={emptyState} variant={variant} />
             </ThreadComposerContext.Provider>
-            {SelectionToolbar && <SelectionToolbar scopeRef={rootRef} />}
+            {SelectionToolbar && visit && <SelectionToolbar key={visit.count} scopeRef={rootRef} />}
           </ThreadPrimitive.Root>
         </RootTranscriptScope>
       </SkillsProvider>

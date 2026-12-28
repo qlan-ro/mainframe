@@ -1,5 +1,11 @@
 const COMPOSER = '[data-mf-composer-input]';
 
+/** Whether the keyboard is in the main column's composer. */
+export function composerHasKeyboard(): boolean {
+  const at = document.activeElement;
+  return at !== null && at.matches(COMPOSER) && at.closest('[data-conversation-tab]') === null;
+}
+
 /** The composer of what the main column shows: not a workspace tab's, and not that of a session behind something else. */
 function conversationComposer(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>(COMPOSER)].find(

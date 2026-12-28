@@ -88,7 +88,11 @@ function chatLoaded(chatId: string): boolean {
 
 /** Every transcript in the chat column (the conversation's own, never a workspace tab's side chat). */
 function mainTranscripts(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[data-surface="chat"] [data-mf-chat-thread]')];
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-surface="chat"] [data-mf-chat-thread]:not([data-kept-chat="hidden"] *)',
+    ),
+  ];
 }
 
 /** No chat column at all: nothing on screen to settle. A mounted column with no transcript (initializing, the first-run hero) is not that. */

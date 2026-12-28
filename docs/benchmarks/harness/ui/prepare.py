@@ -20,15 +20,17 @@ def main(run):
     db = sqlite3.connect(run / 'instance/mainframe.db')
     source.backup(db)
     source.close()
-    session = db.execute('select claude_session_id from chats where id=?', (CHAT,)).fetchone()[0]
-    db.execute('update projects set path=?,parent_project_id=null', (str(project),))
+    if not db.execute('select 1 from chats where id=?', (CHAT,)).fetchone():
+        sys.exit(f'{CHAT} is not in the fixture')
+    db.execute('update projects set path=?,parent_project_id=null where id in (select project_id from chats)',
+               (str(project),))
     src = next((FIXTURE / 'home/.claude/projects').iterdir())
     dest = run / 'home/.claude/projects' / str(project).replace('/', '-')
     dest.parent.mkdir(parents=True)
     subprocess.run(['cp', '-Rc', str(src), str(dest)], check=True)
-    transcript = dest / (session + '.jsonl')
-    for table in ('chats', 'chat_native_sessions'):
-        db.execute(f'update {table} set session_file_path=? where session_file_path is not null', (str(transcript),))
+    for table, session in (('chats', 'claude_session_id'), ('chat_native_sessions', 'native_session_id')):
+        db.execute(f"update {table} set session_file_path=?||'/'||{session}||'.jsonl' where session_file_path is not null",
+                   (str(dest),))
     db.execute("update chats set worktree_path=null,scratch_path=null,process_state='idle'")
     db.commit()
     db.close()

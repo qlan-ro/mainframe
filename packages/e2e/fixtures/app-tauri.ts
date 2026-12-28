@@ -2,6 +2,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from '@playwri
 import { startDaemon, stopDaemon, type DaemonHandle } from './daemon.js';
 import { PREVIEW_BASE, assertOwnPreview } from './global-setup.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
+import { findOnScreen } from './on-screen.js';
 
 export interface TauriAppFixture {
   browser: Browser;
@@ -76,6 +77,7 @@ export async function launchTauriApp(opts?: {
       await context.addInitScript((value: string) => localStorage.setItem('mf:tutorial', value), TOUR_SUPPRESS);
     }
     const page = await context.newPage();
+    findOnScreen(page);
     // Echo the app's warnings/errors to stdout, where the CI job log keeps them.
     // Without this the renderer's side of a failure is invisible on CI — every
     // client-side theory this suite has produced was inferred from the DOM alone.
