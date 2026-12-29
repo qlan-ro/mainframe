@@ -6,7 +6,6 @@ import { useAutomationsNav } from '@/features/automations/data/use-automations-n
 import { EMPTY_LIBRARY } from '@/features/automations/data/library-cache';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { setProjectBranch, useProjectBranches } from '@/features/chat/composer/strips/project-branches';
 import { sessionListEpoch, useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { useSkillsNonce } from '@/features/skills/use-skills-revalidation';
@@ -32,7 +31,6 @@ const STATE: [string, () => unknown, unknown][] = [
   ['tag filter', () => useSessionFilters.getState().selectedTags, new Set()],
   ['synthetic filter', () => useSessionFilters.getState().selectedSynthetic, new Set()],
   ['quota', () => useQuotaStore.getState().byId, {}],
-  ['composer segments', () => useComposerSegments.getState().byThread, {}],
   ['draft content', () => useDraftContent.getState().byThread, {}],
   ['project branches', () => useProjectBranches.getState().byProject, {}],
   ['session list loaded', () => useSessionListLoadState.getState().loaded, false],
@@ -65,7 +63,7 @@ function fillFromOtherDaemon() {
     selectedSynthetic: new Set(['has-pr']),
   });
   applyProviderQuota('claude', { status: 'ok', observedAt: 1, modelWindows: [] });
-  useComposerSegments.getState().append('t1', { quote: 'Q1', liveText: 'intro' });
+  useDraftContent.getState().add('t1', [{ kind: 'quote', quote: 'Q1', note: '' }]);
   useDraftContent
     .getState()
     .add('t1', [{ kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,A', note: '' }]);

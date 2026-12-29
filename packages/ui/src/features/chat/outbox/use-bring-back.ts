@@ -7,7 +7,7 @@ import { useChatExtras } from '../runtime/chat-extras';
 import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { focusVisibleComposer } from '../composer/focus-composer';
-import { useHasDraft } from '../composer/segments/use-submit-composition';
+import { useHasDraft } from '../composer/send/use-submit-composition';
 import { collect, editRecord, takeBack, type BoxHost } from './bring-back';
 import { inOrder } from './collection';
 import { clearPlaced, OutboxSaveError, useRecordsOf } from './outbox';

@@ -106,25 +106,11 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the composer card’s or the edit card’s line while its contenteditable is focused',
     frame: 'features/chat/composer/Composer.tsx',
   },
-  'features/chat/composer/draft-content/NoteTile.tsx': {
-    count: 1,
-    shownBy: 'the composer card’s `focus-within` line',
-    frame: 'features/chat/composer/Composer.tsx',
-  },
-  'features/chat/composer/segments/ComposerSegments.tsx': {
-    count: 1,
-    shownBy: 'the composer card’s `focus-within` line',
-    frame: 'features/chat/composer/Composer.tsx',
-  },
   'features/chat/composer/config-toolbar/model-picker/ModelPicker.tsx': {
     count: 1,
     shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
   },
   'features/chat/find/FindBar.tsx': { count: 1, shownBy: 'the find field’s line, around its search icon too' },
-  'features/editor/inline-comments/InlineCommentWidget.tsx': {
-    count: 1,
-    shownBy: 'the comment card’s `focus-within` line',
-  },
   'features/automations/editor/ConditionRow.tsx': { count: 1, shownBy: 'the value field’s line' },
   'features/automations/fields/TriggerTextField.tsx': {
     count: 1,
@@ -148,6 +134,7 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the ring its `after` draws around the whole row',
   },
+  'features/shared/NoteBox.tsx': { count: 1, shownBy: 'the box’s line while its field is focused' },
   'features/tasks/BoardEntry.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/QuickTaskLines.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/sidebar/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },
@@ -194,7 +181,6 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
   expect(files.map(({ rel }) => rel).sort()).toEqual([
     'features/chat/composer/composer-field.tsx',
     // In the composer card, which draws the line.
-    'features/chat/composer/lexical/ChipTextEditor.tsx',
     'features/my-work/PersonalItemEdit.tsx',
     'features/session-panel/TasksSection.tsx',
     'features/tasks/BoardEntry.tsx',

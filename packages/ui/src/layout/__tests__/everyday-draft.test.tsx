@@ -119,7 +119,9 @@ const revised = 'Look at the blue button';
 
 async function queueAndEdit(chat: string, thread: string) {
   await capture();
-  expect(contentOf(thread).items).toMatchObject([{ kind: 'capture' }]);
+  fireEvent.change(await screen.findByTestId('picked-note-input'), { target: { value: 'Too dark' } });
+  await press('picked-note-save');
+  expect(contentOf(thread).items).toMatchObject([{ kind: 'capture', note: 'Too dark' }]);
   write('Look at the button');
   await press('chat-composer-send-running');
   await waitFor(() => expect(acp.promptCalls).toHaveLength(2));
@@ -135,11 +137,12 @@ async function queueAndEdit(chat: string, thread: string) {
     acp.emitQueueState(chat, []);
   });
   await waitFor(() => expect(text()).toBe('Look at the button'));
-  expect(contentOf(thread).items).toMatchObject([{ kind: 'capture' }]);
+  expect(contentOf(thread).items).toMatchObject([{ kind: 'capture', note: 'Too dark' }]);
   write(revised);
   await press('chat-composer-send-running');
   await waitFor(() => expect(acp.promptCalls).toHaveLength(3));
   expect(acp.promptCalls[2]!.text).toContain(revised);
+  expect(acp.promptCalls[2]!.text).toContain('Too dark');
   await press('chat-composer-cancel');
   await waitFor(() => expect(acp.cancelCalls).toContain(chat));
   await act(async () => acp.promptCalls[2]!.refuse(withdrawal('session_cancel')));

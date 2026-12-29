@@ -17,7 +17,7 @@ import { InputGroupButton } from '@/components/ui/input-group';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { useHasBotMention, type LexicalComposerBridge } from '../lexical/lexical-bridge';
 import { ComposerHint } from '../composer-card-context';
-import { useHasDraft, useSendBlock, type SubmitComposition } from '../segments/use-submit-composition';
+import { useHasDraft, useSendBlock, type SubmitComposition } from './use-submit-composition';
 import { deliveries, runningHint } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop } from './use-stop';

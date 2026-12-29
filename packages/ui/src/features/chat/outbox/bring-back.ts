@@ -6,7 +6,9 @@ import { getAttachment } from '@/lib/api/attachments';
 import { queuedMessageStatus, type QueueTakeBack } from '@/lib/api/chats';
 
 import { mfToast } from '@/lib/toast';
+import { withId } from '../composer/attachment-adapter';
 import { isCapture } from '../composer/draft-content/compose-message';
+import { isOwn } from '../composer/draft-content/draft-content-store';
 import { useFileReferences } from '../file-reference/file-reference-store';
 import { accept, change, consumeAnswer, getRecord, OutboxSaveError, reserve, isHere, useOutbox } from './outbox';
 import { givenBack, type OutboxRecord } from './record';
@@ -60,7 +62,11 @@ async function draftOf(record: OutboxRecord, filesOf: () => Promise<LoadedFile[]
     const items = draft.items.map((item) =>
       isCapture(item) ? { ...item, imageDataUrl: pictures.get(item.id)! } : item,
     );
-    return { ...draft, items, attachments: files.slice(captures.length).map(({ file }) => file) };
+    return {
+      ...draft,
+      items,
+      attachments: files.slice(captures.length).map(({ file }, i) => withId(file, draft.files?.[i])),
+    };
   }
   // The pictures are gone; what was written about them is not.
   const notes = lost ? captures.flatMap(({ note }) => note || []) : [];
@@ -77,16 +83,12 @@ function fitted(threadId: string, { setup, message, worker }: OutboxRecord, draf
   }
   const text = [draft.text, setup?.task?.prompt].filter(Boolean).join('\n\n');
   if (!setup || !here || samePlace(setup, here)) return { draft: { ...draft, text } };
-  const { items, references } = draft;
+  const { references } = draft;
+  const items = draft.items.filter((item) => !isOwn(item));
   const reference = message?.sendMeta?.turnContext?.fileReference;
   const then = () =>
-    sayRemoved(
-      threadId,
-      { items: [...items], references: { ...references } },
-      setup,
-      reference && { reference, workerId: worker },
-    );
-  return { draft: { ...draft, text, items: [], references: {} }, then };
+    sayRemoved(threadId, { items, references: { ...references } }, setup, reference && { reference, workerId: worker });
+  return { draft: { ...draft, text, items: draft.items.filter(isOwn), references: {} }, then };
 }
 
 function reserveEdit(record: OutboxRecord) {

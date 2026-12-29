@@ -12,7 +12,6 @@ vi.mock('../../runtime/chat-controller-registry', () => ({
 }));
 
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useProjectsStore } from '@/store/projects';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
@@ -27,7 +26,7 @@ const BEACON: DraftCfg = { projectId: 'beacon', adapterId: 'claude', model: 'opu
 const CAPTURE = { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,A', note: 'c' } as const;
 const CODE = { kind: 'code', filePath: 'a.ts', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' } as const;
 
-const items = () => draftItemsOf(ID).map(({ note }) => note);
+const items = () => draftItemsOf(ID).flatMap(({ note }) => note || []);
 const move = (to: DraftCfg) => moveDraft(ID, getDraftConfig(ID), to, () => setDraftConfig(ID, to));
 const lastToast = () =>
   toast.info.mock.lastCall as [
@@ -42,7 +41,6 @@ beforeEach(() => {
   create.isCreatePending.mockReturnValue(false);
   adopted.mockReturnValue(false);
   useDraftContent.setState({ byThread: {} });
-  useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });
   useProjectsStore.setState({
     projects: [
@@ -54,8 +52,7 @@ beforeEach(() => {
 });
 
 it('leaves what belongs to the old project, says so, and Undo restores it', () => {
-  useComposerSegments.getState().append(ID, { quote: 'quoted', liveText: 'prose' });
-  const quotes = useComposerSegments.getState().byThread[ID];
+  useDraftContent.getState().add(ID, [{ kind: 'quote', quote: 'quoted', note: '' }]);
   move(BEACON);
   move(ATLAS);
   expect(toast.info).not.toHaveBeenCalled();
@@ -63,9 +60,8 @@ it('leaves what belongs to the old project, says so, and Undo restores it', () =
   useDraftContent.getState().add(ID, [CAPTURE, CODE]);
   useSessionReferences.getState().record(ID, 'Prior', '/logs/prior.jsonl');
   move(BEACON);
-  expect(items()).toEqual([]);
+  expect(draftItemsOf(ID)).toEqual([expect.objectContaining({ quote: 'quoted' })]);
   expect(sessionReferencesFor(ID).size).toBe(0);
-  expect(useComposerSegments.getState().byThread[ID]).toBe(quotes);
   expect(lastToast()[1].description).toBe('Removed 1 capture, 1 code note and 1 session mention from atlas-web');
   expect(lastToast()[1].duration).toBeGreaterThan(10_000);
 

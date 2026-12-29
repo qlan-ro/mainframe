@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { UnattendedConfirmDialog } from '../composer/config-toolbar/UnattendedConfirmDialog';
 import { useUnattendedGuard } from '../composer/config-toolbar/use-unattended-confirm';
 import {
+  GATE_BODY_INSET,
   GateActions,
   GateCardShell,
   GateHead,
@@ -52,7 +53,10 @@ function PlanBody({ plan }: { plan: string }) {
   return (
     <div
       data-gate-plan-body
-      className="aui-md scroll-fade-y max-h-[clamp(5rem,calc(45vh_-_12rem),19rem)] overflow-auto border-t border-border px-4 py-3 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-5!"
+      className={cn(
+        GATE_BODY_INSET,
+        'aui-md scroll-fade-y max-h-[clamp(5rem,calc(45vh_-_12rem),19rem)] overflow-auto pr-4 pb-2 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-4!',
+      )}
     >
       <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={markdownComponents}>
         {plan}
@@ -79,7 +83,7 @@ function ControlsPanel({
   autoAllowed?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 border-t px-4 py-3">
+    <div className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-1 pr-4 pb-2', GATE_BODY_INSET)}>
       <PlanExecModeControl value={execMode} onChange={setExecMode} autoAllowed={autoAllowed} />
       <PlanClearContextCheck checked={clearContext} onChange={setClearContext} />
     </div>
@@ -107,13 +111,13 @@ function ActionRow({
       ref={approveRef}
       data-testid="chat-plan-approve"
       onClick={onApprove}
-      className={cn('flex-1', GATE_BUTTON, GATE_PRIMARY)}
+      className={cn(GATE_BUTTON, GATE_PRIMARY)}
     >
       Approve &amp; run
     </Button>
   );
   return (
-    <GateActions className={cn('flex-nowrap', GATE_PINNED)}>
+    <GateActions className={GATE_PINNED}>
       {!touch && approve}
       <Button
         variant="outline"
@@ -154,7 +158,8 @@ function ReviseRow({
   return (
     <div
       className={cn(
-        'flex animate-in flex-col gap-2 bg-card px-4 pt-2 pb-3 duration-150 fade-in-0 slide-in-from-top-1',
+        'flex animate-in flex-col gap-2 bg-card pt-1 pr-4 pb-3 duration-150 fade-in-0 slide-in-from-top-1',
+        GATE_BODY_INSET,
         GATE_PINNED,
       )}
     >

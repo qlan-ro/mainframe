@@ -1,4 +1,5 @@
 import { unplacedNotes } from '@/features/editor/inline-comments/pending-notes-store';
+import { settlePicks } from '../composer/draft-content/open-picks';
 import { watchOwner } from '../outbox/scope';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { writtenThreads, readDraft } from './take-drafts';
@@ -145,6 +146,7 @@ function save(entry: Box) {
 }
 
 export function saveRestartDrafts(notify?: (files: string[]) => void): () => void {
+  settlePicks();
   const entries = restartBoxes();
   const problem = restartProblem(entries);
   if (problem) throw new RestartBlocked(problem);

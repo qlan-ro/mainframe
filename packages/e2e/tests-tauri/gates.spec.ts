@@ -236,8 +236,10 @@ test.describe('§permission gate many suggestions', () => {
     const optionsBox = (await page.getByTestId('chat-permission-options').boundingBox())!;
     expect(Math.abs(optionsBox.y + optionsBox.height - (slotBox.y + slotBox.height))).toBeLessThanOrEqual(1);
 
-    await slot.hover();
+    // The list scrolls by itself: what it is for stays in view above it.
+    await first.hover();
     await page.mouse.wheel(0, 5_000);
+    await expect(page.getByTestId('chat-permission-command')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('chat-permission-omitted')).toBeInViewport({ ratio: 1 });
     await expect(last).toBeInViewport({ ratio: 1 });
     await expect(last).toContainText('Bash(cargo metadata -p mainframe-types *)');

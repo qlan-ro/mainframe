@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
-import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
-import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import {
+  PickedNote,
+  pickTarget,
+  regionPlace,
+  type Picked,
+  type PickTarget,
+} from '@/features/chat/composer/draft-content/PickedNote';
 import { mfToast } from '@/lib/toast';
 
 type Point = { x: number; y: number };
@@ -35,12 +38,10 @@ function crop(image: HTMLImageElement, area: ReturnType<typeof rect>) {
   return { imageDataUrl, region: { w: canvas.width, h: canvas.height } };
 }
 
-const destination = (thread?: string) => ({ thread, generation: draftGeneration(thread ?? '') });
-type Destination = ReturnType<typeof destination>;
 function useSelection() {
   const thread = useActiveThreadId();
   const [area, setArea] = useState<ReturnType<typeof rect>>();
-  const [selected, setSelected] = useState<{ target: Destination; image: ReturnType<typeof crop> }>();
+  const [selected, setSelected] = useState<Picked>();
 
   function point(e: React.PointerEvent<HTMLButtonElement>) {
     const box = e.currentTarget.getBoundingClientRect();
@@ -49,13 +50,18 @@ function useSelection() {
       y: Math.max(0, Math.min(box.height, e.clientY - box.top)),
     };
   }
-  function pick(button: HTMLButtonElement, target: Destination, selection?: ReturnType<typeof rect>) {
+  function pick(button: HTMLButtonElement, target: PickTarget, selection?: ReturnType<typeof rect>) {
     const img = button.parentElement?.querySelector('img');
     if (!img) return;
     try {
+      const [w, h] = [img.clientWidth, img.clientHeight];
+      const { left, top, width, height } = selection ?? { left: 0, top: 0, width: w, height: h };
+      const part = crop(img, { left, top, width, height });
       setSelected({
         target,
-        image: crop(img, selection ?? { left: 0, top: 0, width: img.clientWidth, height: img.clientHeight }),
+        item: { kind: 'capture', type: 'screenshot', ...part, note: '' },
+        place: selection ? regionPlace(part.region) : 'Whole picture',
+        at: { x: left / w, y: top / h, w: width / w, h: height / h },
       });
     } catch {
       mfToast.error('Couldn’t copy this region', { description: 'Try a smaller selection.' });
@@ -66,20 +72,7 @@ function useSelection() {
 
 export function ImageRegion({ close }: { close: () => void }) {
   const { thread, area, setArea, selected, point, pick } = useSelection();
-  const start = useRef<(Point & Destination) | null>(null);
-  const add = useAddToDraft();
-  const [note, setNote] = useState('');
-  function attach() {
-    if (!selected) return;
-    const { target } = selected;
-    if (thread !== target.thread || target.generation !== draftGeneration(thread ?? '')) {
-      mfToast.warning('This picture belongs to another session or folder', {
-        description: 'Copy your note, then select the picture again.',
-      });
-      return;
-    }
-    if (add([{ kind: 'capture', type: 'screenshot', ...selected.image, note }])) close();
-  }
+  const start = useRef<(Point & PickTarget) | null>(null);
   return (
     <>
       <button
@@ -92,11 +85,14 @@ export function ImageRegion({ close }: { close: () => void }) {
         className="absolute inset-0 cursor-crosshair touch-none focus-visible:focus-line-inset"
         onKeyDown={(e) => {
           if (e.key === 'Escape') close();
-          if (e.key === 'Enter') pick(e.currentTarget, destination(thread));
+          if (e.key !== 'Enter') return;
+          // Its key press would land in the note.
+          e.preventDefault();
+          pick(e.currentTarget, pickTarget(thread));
         }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          start.current = { ...point(e), ...destination(thread) };
+          start.current = { ...point(e), ...pickTarget(thread) };
         }}
         onPointerMove={(e) => {
           if (start.current) setArea(rect(start.current, point(e)));
@@ -110,38 +106,13 @@ export function ImageRegion({ close }: { close: () => void }) {
           const target = start.current;
           const box = rect(target, point(e));
           start.current = null;
+          setArea(undefined);
           if (box.width && box.height) pick(e.currentTarget, target, box);
         }}
       >
         {area && <span className="absolute border border-primary bg-primary/10" style={area} />}
       </button>
-      {selected && imageNote(note, setNote, close, attach)}
+      {selected && <PickedNote picked={selected} close={close} />}
     </>
-  );
-}
-
-function imageNote(note: string, setNote: (value: string) => void, close: () => void, attach: () => void) {
-  return (
-    <div className="fixed bottom-12 right-6 z-50 flex w-64 flex-col gap-2 rounded-md border border-border bg-card p-2 shadow-md">
-      <span className="text-xs font-medium">Add annotations</span>
-      <Textarea
-        autoFocus
-        data-testid="image-note"
-        aria-label="Picture note"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') close();
-        }}
-      />
-      <div className="flex justify-end gap-1">
-        <Button size="xs" variant="outline" data-testid="image-cancel" onClick={close}>
-          Cancel
-        </Button>
-        <Button size="xs" data-testid="image-add" onClick={attach}>
-          Add to message
-        </Button>
-      </div>
-    </div>
   );
 }

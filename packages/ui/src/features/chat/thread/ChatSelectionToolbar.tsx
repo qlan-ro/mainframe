@@ -6,14 +6,14 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { SelectionToolbar } from '@/components/ui/assistant-ui/quote';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
 import { useChatExtras } from '../runtime/chat-extras';
-import { useAppendQuoteSegment } from '../composer/segments/use-append-quote-segment';
+import { useAddQuote } from '../composer/draft-content/use-add-to-draft';
 import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
 import { useLinkRightClick } from './use-link-right-click';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
   const aui = useAui();
-  const appendQuoteSegment = useAppendQuoteSegment();
+  const addQuote = useAddQuote();
   const openNewThreadDraft = useOpenNewThreadDraft();
   const config = useChatExtras()?.state.chatConfig;
   const projectId = config?.projectId;
@@ -26,7 +26,7 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
     if (!text) return;
     const messageId = selectedMessageId(window.getSelection());
     const message = messageId && aui.thread.getState().messages.find((m) => m.id === messageId);
-    appendQuoteSegment(text, message ? quoteSource(message) : undefined);
+    addQuote(text, message ? quoteSource(message) : undefined);
     window.getSelection()?.removeAllRanges();
   };
 

@@ -89,15 +89,6 @@ export function takeStash(chatId: string, worker = workerId()): DraftStash | und
   return stash.take(worker, chatId);
 }
 
-/** The stashed message's text alone, for the quote it answered. Its files wait on for the composer. */
-export function takeStashedText(chatId: string): string {
-  const stashed = stash.take(workerId(), chatId);
-  if (!stashed) return '';
-  const rest = { ...stashed, text: '' };
-  if (!isEmptyDraft(rest)) stash.keep(workerId(), chatId, rest);
-  return stashed.text;
-}
-
 /** The active worker's chats with a stashed message. */
 export function stashedChats(): string[] {
   return stash.ids(workerId());
@@ -141,7 +132,7 @@ export interface ParkedAt {
 export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
   const parked = stash.take(from.workerId, from.chatId);
   if (!parked) return;
-  const draft = { ...parked, parked: undefined, setup: undefined, rest: proseOnly(parked.rest?.composition) };
+  const draft = { ...parked, parked: undefined, setup: undefined, rest: proseOnly(parked.rest?.own) };
   if (!isEmptyDraft(draft)) park(to.workerId, to.chatId, draft);
 }
 

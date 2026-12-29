@@ -144,54 +144,80 @@ export interface GrantLine {
   /** The rule, the directory or the mode, in full and with nothing hidden in it. */
   subject: string;
   where: string;
+  /** The verb and the place, over the subjects that share them. */
+  heading: string;
+  /** The heading says it all: there is no subject to list. */
+  whole?: true;
+  /** Undoes what came before, so it never joins the group above it. */
+  startsOver?: true;
+  /** The tool of a rule with content, as `subject` spells it. */
+  tool?: string;
 }
 
 const RULE_VERB: Record<Behavior, string> = { allow: 'Allow', deny: 'Deny', ask: 'Ask before' };
+const RULE_HEADING: Record<Behavior, string> = { allow: 'Allow', deny: 'Deny', ask: 'Ask first' };
+
+function ruleSubject(rule: Rule): Pick<GrantLine, 'subject' | 'tool'> {
+  const subject = ruleText(rule);
+  const tool = visibleLine(rule.toolName);
+  return subject.startsWith(`${tool}(`) ? { subject, tool } : { subject };
+}
+
+function ruleLines(update: Extract<ControlUpdate, { rules: unknown }>): GrantLine[] {
+  const { behavior, rules, type } = update;
+  const place = where(update.destination);
+  if (type === 'addRules') {
+    const heading = `${RULE_HEADING[behavior]} ${place}`;
+    return rules.map((rule) => ({ verb: RULE_VERB[behavior], where: place, heading, ...ruleSubject(rule) }));
+  }
+  if (type === 'removeRules') {
+    const heading = `Remove “${behavior}” rules ${place}`;
+    return rules.map((rule) => ({
+      verb: `Remove the “${behavior}” rule`,
+      where: place,
+      heading,
+      ...ruleSubject(rule),
+    }));
+  }
+  const every = `every “${behavior}” rule`;
+  if (rules.length === 0) {
+    const heading = `Remove ${every} ${place}`;
+    return [{ verb: 'Remove every', subject: `“${behavior}” rule`, where: place, heading, whole: true }];
+  }
+  return rules.map((rule, index) => ({
+    verb: index === 0 ? `Replace ${every} with` : 'and with',
+    where: place,
+    heading: `Replace ${every} ${place} with`,
+    ...(index === 0 && { startsOver: true as const }),
+    ...ruleSubject(rule),
+  }));
+}
 
 function linesFor(update: ControlUpdate): GrantLine[] {
   switch (update.type) {
     case 'addRules':
-      return update.rules.map((rule) => ({
-        verb: RULE_VERB[update.behavior],
-        subject: ruleText(rule),
-        where: where(update.destination),
-      }));
     case 'replaceRules':
-      if (update.rules.length === 0) {
-        return [{ verb: 'Remove every', subject: `“${update.behavior}” rule`, where: where(update.destination) }];
-      }
-      return update.rules.map((rule, index) => ({
-        verb: index === 0 ? `Replace every “${update.behavior}” rule with` : 'and with',
-        subject: ruleText(rule),
-        where: where(update.destination),
-      }));
     case 'removeRules':
-      return update.rules.map((rule) => ({
-        verb: `Remove the “${update.behavior}” rule`,
-        subject: ruleText(rule),
-        where: where(update.destination),
-      }));
-    case 'setMode':
+      return ruleLines(update);
+    case 'setMode': {
       // The daemon keeps a suggested mode to the session, whatever destination it names.
+      const place = where('session');
       return [
         {
           verb: 'Switch permissions to',
           subject: update.mode === 'plan' ? 'Planning' : permissionLabel(update.mode),
-          where: where('session'),
+          where: place,
+          heading: `Switch permissions ${place} to`,
         },
       ];
+    }
     case 'addDirectories':
-      return update.directories.map((dir) => ({
-        verb: 'Work in',
-        subject: visibleName(dir),
-        where: where(update.destination),
-      }));
-    case 'removeDirectories':
-      return update.directories.map((dir) => ({
-        verb: 'Stop working in',
-        subject: visibleName(dir),
-        where: where(update.destination),
-      }));
+    case 'removeDirectories': {
+      const verb = update.type === 'addDirectories' ? 'Work in' : 'Stop working in';
+      const place = where(update.destination);
+      const heading = `${verb} ${update.directories.length === 1 ? 'this folder' : 'these folders'} ${place}`;
+      return update.directories.map((dir) => ({ verb, subject: visibleName(dir), where: place, heading }));
+    }
     default:
       return [];
   }

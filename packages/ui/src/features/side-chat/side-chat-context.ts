@@ -1,6 +1,5 @@
 import { mfToast } from '@/lib/toast';
-import { takeText } from '../chat/outbox/open-composers';
-import { useComposerSegments } from '../chat/composer/segments/segment-store';
+import { useDraftContent } from '../chat/composer/draft-content/draft-content-store';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
 import { mainChatHeading } from './main-chat-quote';
 import { readMainChat } from './main-chat-text';
@@ -28,8 +27,8 @@ export async function prepareSideChat(parentId: string, selection?: string, sour
   const known = knownSideChats(parentId);
   const main = await mainQuote(parentId);
   return (id: string) => {
-    const { append, byThread } = useComposerSegments.getState();
-    if (main && !known.has(id) && !byThread[id]) append(id, { ...main, liveText: '' });
-    if (selection) append(id, { quote: selection, liveText: takeText(id), source });
+    const { add, byThread } = useDraftContent.getState();
+    if (main && !known.has(id) && !byThread[id]) add(id, [{ kind: 'quote', ...main, note: '' }], true);
+    if (selection) add(id, [{ kind: 'quote', quote: selection, source, note: '' }]);
   };
 }

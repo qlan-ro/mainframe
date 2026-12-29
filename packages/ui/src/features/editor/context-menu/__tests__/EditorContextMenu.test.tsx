@@ -20,13 +20,15 @@ vi.mock('@assistant-ui/react', () => ({
   ComposerPrimitive: { Attachments: () => null },
   useAui: () => ({ composer }),
   useAuiState: (sel: (s: unknown) => unknown) =>
-    sel({ threadListItem: __threadId ? { id: __threadId, custom: { delegation: __delegation } } : undefined }),
+    sel({
+      threadListItem: __threadId ? { id: __threadId, custom: { delegation: __delegation } } : undefined,
+      composer: { attachments: [] },
+    }),
 }));
 const toast = vi.hoisted(() => ({ warning: vi.fn(), success: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
 import { draftItemsOf, useDraftContent } from '../../../chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '../../../chat/composer/segments/segment-store';
 import { createNavigationKeymap } from '../../lsp/navigation';
 import { EditorContextMenu } from '../EditorContextMenu';
 
@@ -57,17 +59,14 @@ function choose(view: EditorView, item: string, providers?: Partial<LspProviders
 }
 
 describe('EditorContextMenu — Quote reference', () => {
-  it('quotes path:line (word), after what was typed, and adds no annotation', () => {
+  it('quotes path:line (word), leaves what was typed, and adds no annotation', () => {
     __threadId = 'thread-1';
-    useComposerSegments.setState({ byThread: {} });
     useDraftContent.setState({ byThread: {} });
     choose(viewOf(5), 'editor-context-menu-quote-ref');
-    expect(useComposerSegments.getState().byThread['thread-1']).toMatchObject({
-      committed: [{ text: 'typed' }],
-      liveQuote: { text: 'src/auth.ts:2 (two)' },
-    });
-    expect(composer.setText).toHaveBeenCalledExactlyOnceWith('');
-    expect(draftItemsOf('thread-1')).toEqual([]);
+    expect(draftItemsOf('thread-1')).toEqual([
+      expect.objectContaining({ kind: 'quote', quote: 'src/auth.ts:2 (two)' }),
+    ]);
+    expect(composer.setText).not.toHaveBeenCalled();
   });
 });
 
@@ -106,7 +105,6 @@ describe('EditorContextMenu — Add to message', () => {
       {
         id: expect.any(String),
         kind: 'code',
-        selection: true,
         filePath: 'src/auth.ts',
         startLine: 2,
         endLine: 3,

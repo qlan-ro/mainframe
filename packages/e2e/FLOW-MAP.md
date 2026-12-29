@@ -164,7 +164,7 @@ preconditions that make a row's disabled/hidden state easy to get wrong in a new
 | M7 | Queue while running | P1 | agent running | composer-attachments (queued row) | sending while running queues at the thread tail; editing a queued message and saving (⌘/Ctrl+Enter) updates its content; a second queued message gets FIFO position 2; the queue is consumed by the CLI once the run ends |
 | M8 | @ mention popover | P1 | composer focused | composer-add-mention | typing `@` opens the file-mention popover; picking a directory keeps the token open for drill-down (vs. a file, which closes it); Escape closes without clearing the typed text; ARIA combobox wiring (`aria-controls`) resolves to the portalled listbox |
 | M9 | / skill popover | P1 | composer focused, project has skills | composer-trigger-popover | picking a skill inserts the literal `/skill` token, not a directive chip |
-| M10 | Quote from selection | P1 | assistant text selected | composer-quote-preview, composer-quote-dismiss | selecting text shows a floating selection toolbar; clicking Quote adds a preview pill above the composer; dismissing clears it |
+| M10 | Quote from selection | P1 | assistant text selected | composer-quote-card, composer-draft-item-remove | selecting text shows a floating selection toolbar; clicking Quote adds a preview pill above the composer; dismissing clears it |
 | M11 | Attach / dropzone | P1 | composer not in error state | composer-add-attachment, composer-dropzone, composer-attachment-tile | attaching an image shows a thumbnail; removing clears it; oversize attachments (>5MB) show an error banner |
 
 ## Editor, diff & review

@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import type { ExtraProps } from 'react-markdown';
 import { MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { getBlockRange, hasAnnotatedDescendantWithSameRange } from './markdown-block-range';
+import { placeOfBlock } from './markdown-block-place';
 import { useMarkdownNotesContext } from './markdown-notes-context';
 import { InlineCommentWidget } from './inline-comments/InlineCommentWidget';
 import { NoteRow } from './inline-comments/NoteRow';
@@ -101,6 +102,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
               lineNumber={note.startLine}
               endLine={note.endLine}
               lineContent={note.lineContent}
+              place={note.startLine === startLine && note.endLine === endLine ? placeOfBlock(node) : undefined}
               onTextChange={(text) => ctx.model.setText(note.id, text)}
               notice={note.notice}
               onSave={() => void (ctx.model.addToMessage(note.id) && ctx.openNote(NO_OPEN_NOTE))}

@@ -29,6 +29,13 @@ interface View {
   bottom: number;
 }
 
+/** A part that scrolls by itself shows only what is inside its own box. */
+function viewThrough(part: HTMLElement, view: View): View {
+  if (!part.hasAttribute('data-part-scrolls')) return view;
+  const box = part.getBoundingClientRect();
+  return { ...view, top: Math.max(view.top, box.top), bottom: Math.min(view.bottom, box.bottom) };
+}
+
 /** What shows of the gate: its slot, down to the answers pinned in it. Null outside a slot. */
 function viewOf(gate: HTMLElement): View | null {
   const slot = gate.closest('[data-chat-gate]');
@@ -53,11 +60,16 @@ export function lastLine(element: HTMLElement): { top: number; bottom: number } 
 
 function endInView(element: HTMLElement | null, view: View): boolean {
   const line = element && lastLine(element);
-  return !!line && line.top >= view.top - 1 && line.bottom <= view.bottom + 1;
+  if (!line) return false;
+  const { top, bottom } = viewThrough(element, view);
+  return line.top >= top - 1 && line.bottom <= bottom + 1;
 }
 
 /** The end of `part` into view, and as much of what follows as leaves it there. */
 function scrollToEnd(view: View, part: HTMLElement, last: HTMLElement): void {
+  if (part.hasAttribute('data-part-scrolls')) {
+    part.scrollTop += (lastLine(part)?.bottom ?? 0) - part.getBoundingClientRect().bottom;
+  }
   const end = lastLine(part)?.bottom ?? part.getBoundingClientRect().bottom;
   const lastEnd = last.getBoundingClientRect().bottom;
   view.slot.scrollTop += Math.max(end - view.bottom, Math.min(lastEnd - view.bottom, end - view.top - CONTEXT_PX));
@@ -99,7 +111,8 @@ export function useShownToEnd(
     measure();
     setLookedFor((prev) => union(prev, unshownKeys));
     const slot = gate.closest('[data-chat-gate]');
-    slot?.addEventListener('scroll', measure, { passive: true });
+    // `scroll` does not bubble: capture hears a part that scrolls by itself too.
+    slot?.addEventListener('scroll', measure, { capture: true, passive: true });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     if (slot) observer?.observe(slot);
     observer?.observe(gate);
@@ -109,7 +122,7 @@ export function useShownToEnd(
     }
     window.addEventListener('resize', measure);
     return () => {
-      slot?.removeEventListener('scroll', measure);
+      slot?.removeEventListener('scroll', measure, { capture: true });
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };

@@ -2,6 +2,7 @@ import { contentOf, flush, mount, openDraft, prompts, send, toast, type, SETUP }
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
+  addPicked,
   capture,
   comment,
   Controls,
@@ -15,11 +16,13 @@ import {
 } from './draft-workspace';
 import { getDraftConfig, patchDraftConfig } from '../draft-config';
 import { moveDraft } from '../../new-thread/move-draft';
+import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { usePendingNotesStore } from '@/features/editor/inline-comments/pending-notes-store';
 
 import { nameWorkerDatabase } from '@/lib/daemon/worker-database';
 import { acp, startDaemon, stopDaemon } from '@/features/chat/outbox/__tests__/every-send-kit';
 import { readLocalKnowledge } from '@/features/projects/knowledge-command';
+import { saveRestartDrafts } from '@/features/chat/runtime/restart-drafts';
 import { deferred } from '@/features/chat/controller/__tests__/acp-plane-kit';
 
 vi.mock('@/lib/api/files', () => ({ getFileForView: async () => ({ content: 'hello' }) }));
@@ -42,6 +45,7 @@ it('captures after setup and a worktree pick without reopening the preview', asy
   choose(id, '/tree');
   nameWorkerDatabase('primary');
   await capture();
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
   expect(toast.warning).not.toHaveBeenCalled();
 });
@@ -68,31 +72,54 @@ it('adds a capture that finishes after the first message went out', async () => 
   await send();
   expect(prompts()).toEqual(['start']);
   await act(async () => image.resolve(new Uint8Array([0])));
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
 });
 
-it('adds a picture note written before the first message went out', async () => {
+it('sends a picture note that was written and not added, and closes its box', async () => {
   stubPictures();
   mount(<Picture />);
   const id = await openDraft();
   notePicture('make this blue');
   await type('start');
   await send();
-  expect(prompts()).toEqual(['start']);
-  fireEvent.click(screen.getByTestId('image-add'));
-  expect(contentOf(id).items).toMatchObject([{ kind: 'capture', note: 'make this blue' }]);
+  expect(prompts()).toEqual([expect.stringMatching(/make this blue[^]*start/)]);
+  expect(screen.queryByTestId('picked-note-input')).toBeNull();
+  expect(contentOf(id).items).toEqual([]);
 });
 
-it('keeps a picture note on screen, and says why, when the folder changed under it', async () => {
+it('offers Undo for a picture note that was not added when the folder changes', async () => {
   stubPictures();
   mount(<Picture />);
   const id = await openDraft();
   notePicture('make this blue');
   choose(id, '/tree');
-  fireEvent.click(screen.getByTestId('image-add'));
   expect(contentOf(id).items).toEqual([]);
-  expect(screen.getByDisplayValue('make this blue')).toBeVisible();
-  expect(toast.warning).toHaveBeenCalledWith('This picture belongs to another session or folder', expect.anything());
+  expect(screen.queryByTestId('picked-note-input')).toBeNull();
+  act(() => toast.info.mock.lastCall![1].action.onClick());
+  expect(contentOf(id).items).toMatchObject([{ kind: 'capture', note: 'make this blue' }]);
+});
+
+it('leaves one card and no open box for a picture note when a restart is refused', async () => {
+  stubPictures();
+  mount(<Picture />);
+  const id = await openDraft();
+  notePicture('make this blue');
+  act(() => patchDraftConfig(id, { temporary: true }));
+  act(() => expect(() => saveRestartDrafts()).toThrow());
+  expect(screen.queryByTestId('picked-note-input')).toBeNull();
+  expect(contentOf(id).items).toMatchObject([{ kind: 'capture', note: 'make this blue' }]);
+});
+
+it('says so when a picture note goes with a draft that was replaced', async () => {
+  stubPictures();
+  const { unmount } = mount(<Picture />);
+  const id = await openDraft();
+  notePicture('make this blue');
+  act(() => resetNewThreadDraft(id));
+  unmount();
+  expect(contentOf(id).items).toEqual([]);
+  expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/not added/), { description: 'make this blue' });
 });
 
 it('offers Undo for a comment typed after picking a worktree', async () => {
@@ -128,6 +155,7 @@ it('shows a pending file comment on reopen after first send and accepts a captur
   fireEvent.click(screen.getByText('Toggle file'));
   expect(screen.getByDisplayValue('unfinished')).toBeVisible();
   await capture();
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
 });
 

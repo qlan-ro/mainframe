@@ -13,6 +13,7 @@ import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/control
 import { GateCardShell, GateHead, GATE_BODY_INSET } from './shared/GateShell';
 import { buildOptionResponse } from './build-control-response';
 import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
+import { GrantList, OmittedList } from './GrantList';
 import { grantLines, readSuggestions, type GrantLine } from './permission-grants';
 import { OptionsFooter } from './PermissionOptions';
 import { useShownToEnd, type AllowedPart } from './use-shown-to-end';
@@ -28,7 +29,7 @@ export type { ReplyFn } from './gate-types';
 const allowedPart = (id: string) => ({ 'data-allowed-part': id, tabIndex: -1 });
 const ALLOWED_PART = 'rounded-sm focus-visible:focus-line-inset';
 
-/** Shells whose name adds nothing to "Run a command". */
+/** Shells whose name needs no line of its own beside "Run a command". */
 const SHELLS = new Set(['Bash', 'command_execution']);
 
 /** The tool and its command are shown whole: the gate's slot scrolls them, and the count says how far they go. */
@@ -50,7 +51,7 @@ function ToolRequest({ toolName, command }: { toolName: string; command?: string
         <p
           data-testid="chat-permission-command"
           dir="ltr"
-          className="stored-order mt-1 font-mono text-small/[1.5] wrap-anywhere whitespace-pre-wrap text-foreground"
+          className="stored-order font-mono text-command wrap-anywhere whitespace-pre-wrap text-foreground"
         >
           {visibleText(command)}
         </p>
@@ -75,32 +76,34 @@ function CommandLines({ command }: { command: string }) {
   );
 }
 
-/** Whole when open, like the command: no scroller of its own. */
-function DetailsDisclosure({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
+function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <div className={cn('px-4 pt-1.5 pb-2', GATE_BODY_INSET)}>
-      <button
-        data-testid="chat-permission-details-toggle"
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="-mt-[3px] -mb-[1.5px] flex min-h-6 items-center gap-1 text-meta/[1.45] text-muted-foreground hover:text-foreground"
+    <button
+      data-testid="chat-permission-details-toggle"
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="-mr-1 flex min-h-6 items-center gap-1 rounded-sm px-1 text-meta/[1.45] text-muted-foreground hover:text-foreground focus-visible:focus-line"
+    >
+      Details
+      <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
+    </button>
+  );
+}
+
+/** Whole, like the command: no scroller of its own. */
+function Details({ text }: { text: string }) {
+  return (
+    <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+      {/* `bg-code-surface`, not the terminal palette: a JSON payload is no terminal output. */}
+      <pre
+        {...allowedPart('details')}
+        data-testid="chat-permission-details-pre"
+        dir="ltr"
+        className="stored-order animate-in rounded-sm bg-code-surface p-3 font-mono text-meta/[1.5] wrap-anywhere whitespace-pre-wrap text-foreground duration-150 fade-in-0 focus-visible:focus-line-inset"
       >
-        <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
-        Details
-      </button>
-      {open && (
-        // `bg-muted`, not the terminal palette: this is a JSON payload dump, the
-        // same surface ToolFallback's args pre sits on — not terminal output.
-        <pre
-          {...allowedPart('details')}
-          data-testid="chat-permission-details-pre"
-          dir="ltr"
-          className="stored-order mt-2 animate-in rounded-sm bg-code-surface p-3 font-mono text-meta/[1.5] wrap-anywhere whitespace-pre-wrap text-foreground duration-150 fade-in-0 focus-visible:focus-line-inset"
-        >
-          {text}
-        </pre>
-      )}
+        {text}
+      </pre>
     </div>
   );
 }
@@ -119,62 +122,6 @@ export interface PermissionGateProps {
 /** The command a shell-like request runs, shown without opening the details. */
 function commandOf(input: Record<string, unknown>): string | undefined {
   return typeof input.command === 'string' && input.command.trim() ? input.command : undefined;
-}
-
-/**
- * Everything "Always allow" saves, in full, before it is pressed. The list has
- * no scroller of its own: the gate's slot scrolls, down to the last line.
- */
-function GrantList({ grants }: { grants: readonly GrantLine[] }) {
-  if (grants.length === 0) return null;
-  return (
-    <div
-      data-testid="chat-permission-grants"
-      className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
-    >
-      <div {...allowedPart('grants')} className={ALLOWED_PART}>
-        <span>{grants.length === 1 ? 'Always allow saves:' : `Always allow saves ${grants.length} changes:`}</span>
-        <ul className="mt-0.5 flex flex-col gap-0.5">
-          {grants.map(({ verb, subject, where }, index) => (
-            <li key={index}>
-              {verb}{' '}
-              <code
-                dir="ltr"
-                className="stored-order rounded-sm bg-code-surface box-decoration-clone px-[5px] font-mono wrap-anywhere whitespace-pre-wrap text-ink-secondary"
-              >
-                {subject}
-              </code>{' '}
-              {where}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-/** What was suggested and is never saved from here, so nothing is dropped in silence. */
-function OmittedList({ omitted, offersAlways }: { omitted: readonly string[]; offersAlways: boolean }) {
-  if (omitted.length === 0) return null;
-  return (
-    <div
-      data-testid="chat-permission-omitted"
-      className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
-    >
-      <span>
-        {offersAlways
-          ? 'Left out of Always allow, and not saved:'
-          : 'Always allow is not offered. The agent’s suggestion is not saved from here:'}
-      </span>
-      <ul className="mt-0.5 flex flex-col gap-0.5">
-        {omitted.map((line, index) => (
-          <li key={index} dir="ltr" className="stored-order wrap-anywhere whitespace-pre-wrap">
-            {line}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 /**
@@ -252,10 +199,19 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
         <GateHead
           icon={<ShieldIcon className="size-3.5" />}
           tileClassName="bg-warning-surface text-warning"
-          eyebrow={gateEyebrow('Permission required', context, { withTitle: action != null })}
+          eyebrow={gateEyebrow(
+            command && name === 'Bash' ? 'Permission required · Bash' : 'Permission required',
+            context,
+            { withTitle: action != null },
+          )}
           title={action ?? context?.title ?? 'Permission Required'}
           titleSpelledOut={action != null}
           titleNote={command ? <CommandLines command={command} /> : edits && <EditStats edits={edits} />}
+          right={
+            hasHiddenDetails(details, { command, edits }) && (
+              <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+            )
+          }
           titleClassName={action == null && context?.title == null ? 'gate-default-permission-title' : undefined}
         />
         <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
@@ -276,9 +232,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           </p>
         )}
         {folder && <RequestedFolder folder={folder} />}
-        {hasHiddenDetails(details, { command, edits }) && (
-          <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
-        )}
+        {detailsOpen && <Details text={detailsText} />}
         {offersAlways && <GrantList grants={grants} />}
         <OmittedList omitted={omitted} offersAlways={offersAlways} />
         <OptionsFooter

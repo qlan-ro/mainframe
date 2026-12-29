@@ -137,13 +137,14 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'draft-quote',
-        caption: '**A quote** sits right above the field: one line, where it is from, the whole of it in its tooltip.',
+        caption: '**A quote** is a card with its note. Where it is from is in its tooltip and its popover.',
         crop: around(24),
         setup: async ({ page }) => {
           await page.getByTestId('chat-assistant-message').last().locator('p').first().selectText();
           await page.mouse.up();
           await page.getByTestId('chat-selection-quote').click();
-          await page.getByTestId('composer-quote-preview').waitFor();
+          await page.getByTestId('composer-quote-card').waitFor();
+          await page.keyboard.press('Enter');
           await field(page).fill('And keep the reset time.');
           await parkPointer(page);
         },

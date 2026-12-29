@@ -3,10 +3,11 @@ import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'reac
 import { useAui, useAuiEvent } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import { LONG_TEXT_THRESHOLD, PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
-import { FILE_SIZE_LIMIT_MB, MAX_ATTACHMENT_SIZE } from '../attachment-adapter';
+import { FILE_SIZE_LIMIT_MB, MAX_ATTACHMENT_SIZE, withId } from '../attachment-adapter';
+import { useDraftContent } from '../draft-content/draft-content-store';
 import { readLiveComposerState } from '../read-live-composer-state';
 
-const FIELD = '[data-mf-composer-input], [data-testid="composer-segment-input"]';
+const FIELD = '[data-mf-composer-input]';
 let lastPaste = 0;
 
 function longClipboardText(clipboard: DataTransfer): string | undefined {
@@ -74,7 +75,8 @@ function asText(
   threadId: string | undefined,
   remember: ReturnType<typeof usePasteUndo>['remember'],
 ): InsertPasteAsText {
-  return (file, text, remove) => {
+  return ({ file, id, note }, pasted, remove) => {
+    const text = note.trim() ? `${pasted}\n\n${note}` : pasted;
     const target = threadId && composer.__internal_getRuntime?.();
     const current = watchPlace(threadId ?? '');
     void remove()
@@ -86,7 +88,8 @@ function asText(
         field.setText(after);
         remember(before, after, () => {
           field.setText(before);
-          void field.addAttachment(file).catch(() => {});
+          void field.addAttachment(withId(file, id)).catch(() => {});
+          if (threadId) useDraftContent.getState().noteOn(threadId, { on: 'file', id, name: file.name }, note);
         });
       })
       .catch(() => {});
@@ -153,4 +156,9 @@ export function useLongTextPaste(threadId?: string) {
   };
 }
 
-export type InsertPasteAsText = (file: File, text: string, remove: () => Promise<void>) => void;
+/** The note on its card goes into the text too. */
+export type InsertPasteAsText = (
+  paste: { file: File; id: string; note: string },
+  text: string,
+  remove: () => Promise<void>,
+) => void;

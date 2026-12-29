@@ -1,6 +1,7 @@
 import type { LoadedAttachment } from '@/lib/api/attachments';
 import type { ParkedAt } from '../runtime/draft-stash';
 import { MISSING_AFTER_MOVE } from './report-unsent';
+import { isOwn } from '../composer/draft-content/draft-content-store';
 import { messageOf } from './keep-box';
 import { answerFields, consumeAnswer, drop, getRecord, reserve, useOutbox } from './outbox';
 import type { OutboxRecord } from './record';
@@ -58,19 +59,26 @@ async function portable(r: OutboxRecord, load: LoadFile) {
   for (const picture of pictures) lost.add(picture.name);
   const files = message?.attachments?.slice(pictures.length) ?? [];
   const ids = message?.attachmentIds?.slice(pictures.length) ?? [];
+  const uploaded = draft?.files ?? draft?.attachments.map((file) => file.id) ?? [];
+  const kept = files.length ? [...(draft?.cards ?? uploaded)] : [];
   if (!files.length)
     for (const [i, id] of ids.entries()) {
       try {
         files.push(await load(r.chat, id));
+        kept.push(uploaded[i] ?? '');
       } catch {
         lost.add(r.fileNames?.[i + pictures.length] ?? id);
       }
     }
-  const plain = draft && { ...draft, items: [], references: {} };
-  const notes = !box && draft?.items.map((item) => item.note).filter(Boolean);
+  // Quotes and notes on files go along. What is about the old checkout leaves its words.
+  const plain = draft && { ...draft, items: draft.items.filter(isOwn), files: kept, cards: kept, references: {} };
+  const besides = {
+    files: files.map(({ name, mediaType }, i) => ({ id: kept[i] ?? '', name, image: mediaType.startsWith('image/') })),
+  };
+  const notes = !box && draft?.items.flatMap((item) => (isOwn(item) || !item.note ? [] : [item.note]));
   const text =
     plain && (box || pictures.length || Object.keys(draft.references).length || draft.items.length)
-      ? [messageOf(plain).body, ...(notes || [])].filter(Boolean).join('\n\n')
+      ? [messageOf(plain, besides).body, ...(notes || [])].filter(Boolean).join('\n\n')
       : message?.text;
   return {
     draft: notes && notes.length ? undefined : plain,

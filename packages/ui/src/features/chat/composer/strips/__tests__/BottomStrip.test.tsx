@@ -1,6 +1,10 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
+import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { Account } from '@/features/cloud/account';
+import { useKnownCloud, type KnownCloud, type KnownMember } from '@/features/cloud/known';
+import { bindLocalProject } from '@/features/cloud/workspace';
 import { useDirectory } from '@/features/projects/bot-listings';
 import { CHAT, changesOptions, renderStrip, state } from './bottom-strip-fixture';
 
@@ -105,17 +109,54 @@ it('identifies the remote worker after the first message', async () => {
 
 const bot = { id: 'b', chatId: 'chat-1', name: 'Atlas' } as ProjectBot;
 
-it.each<[string, Partial<ProjectBot>, Partial<typeof state>, string]>([
-  ['Home’s assistant', { coordinator: true }, chat({ noProject: true }), 'Private to you · This Mac'],
-  ['a project’s coordinator', { coordinator: true }, chat(), 'Private to you · This Mac'],
-  ['a private specialist', {}, chat(), 'Private to youYour folder·feat/quota'],
-  ['a shared bot', { shared: true }, chat(), 'Shared with the projectYour folder·feat/quota'],
-])('says who reads the conversation of %s', (_, over, session, expected) => {
+/** The project of the session, as Cloud last listed it, with these members. */
+function shareWith(names: string[] | null) {
+  const project = { id: 'shared', name: 'Atlas Web', membershipId: 'mine', role: 'owner' } as CloudProject;
+  const known = { profile: { id: 'me', name: 'Ana' }, projects: [project], savedAt: '', members: {} } as KnownCloud;
+  if (names) known.members.mine = { savedAt: '', list: names.map((name) => ({ name }) as KnownMember) };
+  bindLocalProject({ profile: known.profile, signal: new AbortController().signal } as Account, project, 'p1');
+  act(() => useKnownCloud.setState({ known }));
+}
+const STUDIO = {
+  id: 'studio',
+  kind: 'remote',
+  label: 'Studio',
+  baseUrl: 'https://studio.example',
+  token: 't',
+} as const;
+const ATLAS = { coordinator: true };
+const ALONE = undefined;
+const TEAM = ['Ana', 'Olivia'];
+
+it.each<[string, Partial<ProjectBot>, string[] | null | undefined, boolean, string]>([
+  ['Atlas in a project only you use', ATLAS, ALONE, false, ''],
+  ['Atlas in a shared project nobody joined yet', ATLAS, ['Ana'], false, ''],
+  ['Atlas in a project with a teammate', ATLAS, TEAM, false, 'Private to you'],
+  ['Atlas in a shared project whose members are not known', ATLAS, null, false, 'Private to you'],
+  ['Atlas on another computer', ATLAS, ALONE, true, 'Studio'],
+  ['Atlas on another computer, with a teammate', ATLAS, TEAM, true, 'Private to you · Studio'],
+  ['a private specialist only you use', {}, ALONE, false, 'Your folder·feat/quota'],
+  ['a private specialist, with a teammate', {}, TEAM, false, 'Private to youYour folder·feat/quota'],
+  ['a shared bot', { shared: true }, TEAM, false, 'Shared with the projectYour folder·feat/quota'],
+])('says who reads the conversation where others could: %s', async (_, over, members, remote, expected) => {
+  const { getActiveDaemon, setActiveDaemon } = await import('@/lib/daemon/active-daemon');
+  const original = getActiveDaemon();
+  onTestFinished(() => {
+    setActiveDaemon(original);
+    localStorage.clear();
+    act(() => {
+      useKnownCloud.setState({ known: null });
+      useDirectory.setState({ entries: new Map() });
+    });
+  });
+  if (remote) setActiveDaemon(STUDIO);
+  if (members !== undefined) shareWith(members);
   const bots = [{ ...bot, ...over }];
   act(() => useDirectory.setState({ entries: new Map([['p1', { data: { bots } as BotDirectory, loading: false }]]) }));
-  Object.assign(state, session, { mockChanges: CHANGED });
+  Object.assign(state, chat(), { mockChanges: CHANGED });
   renderStrip();
-  expect(screen.getByTestId('composer-bottom-strip')).toHaveTextContent(new RegExp(`^${expected}`));
+  expect(screen.queryByTestId('composer-bottom-strip')?.textContent ?? '').toMatch(
+    expected && !over.coordinator ? new RegExp(`^${expected}`) : new RegExp(`^${expected}$`),
+  );
   expect(screen.queryByTestId('composer-changes') !== null).toBe(!over.coordinator);
-  act(() => useDirectory.setState({ entries: new Map() }));
 });

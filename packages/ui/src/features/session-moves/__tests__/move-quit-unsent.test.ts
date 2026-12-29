@@ -96,10 +96,11 @@ describe('quitting', () => {
   it('keeps a message that no message box shows, with its quotes', async () => {
     const app = await start();
     app.parkDraft('c1', { text: 'typed earlier', attachments: [] });
-    app.useComposerSegments.getState().append('c1', { quote: 'the total', liveText: 'Two things.' });
-    const composition = { committed: [{ quote: null, text: 'Two things.' }], liveQuote: { text: 'the total' } };
+    app.useDraftContent.getState().add('c1', [{ kind: 'quote', quote: 'the total', note: '' }]);
     const next = await quitAt(app, 'stage');
-    expect(copies(next)).toMatchObject([{ ...HERE, draft: { text: 'typed earlier', composition } }]);
+    expect(copies(next)).toMatchObject([
+      { ...HERE, draft: { text: 'typed earlier', items: [{ kind: 'quote', quote: 'the total' }] } },
+    ]);
   });
 
   it('keeps comments on their lines while the chat stays, also one that was not added yet', async () => {
@@ -115,6 +116,12 @@ describe('quitting', () => {
   });
 });
 
+const PLAN = { name: 'plan.txt', mediaType: 'text/plain', data: 'YQ==' };
+const asAttachment = ({ name, mediaType, data }: typeof PLAN) => ({
+  ...{ id: `card of ${name}`, name, contentType: mediaType },
+  content: [{ type: 'text', text: `data:${mediaType};base64,${data}` }],
+});
+
 describe('quitting before arrival', () => {
   it('takes the words of a message along without its comments once the chat moved', async () => {
     const app = await start();
@@ -127,27 +134,55 @@ describe('quitting before arrival', () => {
     ]);
   });
 
-  const PLAN = { name: 'plan.txt', mediaType: 'text/plain', data: 'YQ==' };
-  const asAttachment = ({ name, mediaType, data }: typeof PLAN) => ({
-    ...{ name, contentType: mediaType },
-    content: [{ type: 'text', text: `data:${mediaType};base64,${data}` }],
-  });
   it.each([
     ['stage', { ...HERE, message: { attachmentIds: ['up-1'] } }],
     ['activate', { ...THERE, message: { attachments: [PLAN] } }],
-  ])('at %s keeps the file its worker has, and the name of the one it has not', async (step, kept) => {
-    const app = await start();
-    putBack(app, 'see the plan', { attachmentIds: ['up-1'], attachments: [PLAN] });
-    typeIn(app, 'see the plan', [asAttachment(PLAN), asAttachment({ ...PLAN, name: 'new.txt' })]);
-    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
-      url === 'http://mac/api/chats/c1/attachments/up-1'
-        ? Promise.resolve(Response.json({ success: true, data: PLAN }))
-        : workers.fetch(url, init),
-    );
-    expect(app.leftBehind('c1').filesAtRisk).toBe('some');
-    const next = await quitAt(app, step);
-    expect(copies(next)).toMatchObject([{ ...kept, draft: { text: 'see the plan' }, lost: ['new.txt'] }]);
-  });
+  ])(
+    'at %s keeps the file its worker has, the name of the one it has not, and the notes on both',
+    async (step, kept) => {
+      const app = await start();
+      putBack(app, 'see the plan', { attachmentIds: ['up-1'], attachments: [PLAN] });
+      typeIn(app, 'see the plan', [asAttachment(PLAN), asAttachment({ ...PLAN, name: 'new.txt' })]);
+      const notes = ['plan.txt', 'new.txt'].map((name) => ({ on: 'file' as const, id: `card of ${name}`, name }));
+      for (const target of notes) app.useDraftContent.getState().noteOn('c1', target, `about ${target.name}`);
+      vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+        url === 'http://mac/api/chats/c1/attachments/up-1'
+          ? Promise.resolve(Response.json({ success: true, data: PLAN }))
+          : workers.fetch(url, init),
+      );
+      expect(app.leftBehind('c1').filesAtRisk).toBe('some');
+      const next = await quitAt(app, step);
+      expect(copies(next)).toMatchObject([
+        {
+          ...kept,
+          draft: {
+            text: 'see the plan',
+            files: ['card of plan.txt'],
+            items: notes.map((target) => ({ ...target, note: `about ${target.name}` })),
+          },
+          lost: ['new.txt'],
+        },
+      ]);
+    },
+  );
+});
+
+it('keeps each note on its own file when a new file stands before one its worker has', async () => {
+  const app = await start();
+  const message = { attachmentIds: ['up-1'], attachments: [PLAN] };
+  putBack(app, 'see the plan', message);
+  typeIn(app, 'see the plan', [asAttachment({ ...PLAN, name: 'new.txt', data: 'Yg==' }), asAttachment(PLAN)]);
+  const target = { on: 'file' as const, id: 'card of plan.txt', name: 'plan.txt' };
+  app.useDraftContent.getState().noteOn('c1', target, 'the second step');
+  await handOff(app);
+  await wait();
+  expect(copies(app)).toMatchObject([
+    {
+      ...THERE,
+      draft: { files: ['card of new.txt', 'card of plan.txt'], items: [{ ...target, note: 'the second step' }] },
+      message: { attachments: [{ name: 'new.txt' }, { name: 'plan.txt' }] },
+    },
+  ]);
 });
 
 describe('when the chat stays', () => {

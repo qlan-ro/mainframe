@@ -1,7 +1,6 @@
 /** assistant-ui reuses one `__LOCALID_*` slot until a message is sent, so an abandoned draft must not leak into the next New. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useLayoutStore } from '@/store/layout';
@@ -30,8 +29,8 @@ function fill(id: string): void {
   markDraftDiscarded(id);
   useLayoutStore.getState().setActiveSession(id);
   useLayoutStore.getState().toggleSurface('workspace');
-  useComposerSegments.getState().append(id, { quote: 'first', liveText: '' });
-  useComposerSegments.getState().append(id, { quote: 'second', liveText: 'about the first' });
+  useDraftContent.getState().add(id, [{ kind: 'quote', quote: 'first', note: '' }]);
+  useDraftContent.getState().add(id, [{ kind: 'quote', quote: 'second', note: '' }]);
   useSessionReferences.getState().record(id, 'Quota', '/x/quota.jsonl');
   const reference = { name: 'brief.md', text: 'the brief' };
   useFileReferences.getState().choose(id, { reference, workerId: 'studio' });
@@ -47,17 +46,15 @@ const setupOf = (id: string) => ({
   laidOut: useLayoutStore.getState().sessions.has(id),
 });
 const writtenIn = (id: string) => ({
-  quotes: useComposerSegments.getState().byThread[id]?.committed.map(({ quote, text }) => [quote, text]),
-  liveQuote: useComposerSegments.getState().byThread[id]?.liveQuote?.text,
+  quotes: draftItemsOf(id).flatMap((item) => (item.kind === 'quote' ? [item.quote] : [])),
   references: useSessionReferences.getState().byThread[id],
-  notes: draftItemsOf(id).map(({ note }) => note),
+  notes: draftItemsOf(id).flatMap(({ note }) => note || []),
   file: chosenFileFor(id)?.reference.name,
 });
 
 const SETUP = { project: 'proj-A', ready: true, discarded: true, laidOut: true };
 const WRITTEN = {
-  quotes: [['first', 'about the first']],
-  liveQuote: 'second',
+  quotes: ['first', 'second'],
   references: { Quota: '/x/quota.jsonl' },
   notes: ['too wide'],
   file: 'brief.md',

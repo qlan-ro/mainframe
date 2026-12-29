@@ -21,7 +21,7 @@ import { useCloudAccount } from '@/features/cloud/account';
 import { getProviderSettings } from '@/lib/api/settings';
 import { saveRestartDrafts } from '@/features/chat/runtime/restart-drafts';
 import { readAll } from '@/features/chat/outbox/disk';
-import { patchDraftConfig, getDraftConfig } from '../../runtime/draft-config';
+import { patchDraftConfig, getDraftConfig, useDraftConfig } from '../../runtime/draft-config';
 import { useOpenNewThreadDraft } from '../use-open-new-thread-draft';
 import { DraftTask } from '../DraftTask';
 
@@ -36,10 +36,11 @@ vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn(async () => ({
 function New() {
   const open = useOpenNewThreadDraft();
   const id = useAuiState((s) => s.threads.mainThreadId);
+  const task = useDraftConfig(id)?.task;
   return (
     <TooltipProvider>
       <button onClick={() => void open({ projectId: 'p1' })}>New in P1</button>
-      <DraftTask threadId={id} />
+      {task && <DraftTask threadId={id} task={task} editing={false} setEditing={() => {}} />}
     </TooltipProvider>
   );
 }

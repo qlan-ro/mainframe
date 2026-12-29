@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { QueueTakeBack } from '@/lib/api/chats';
 import { drop, REMOVABLE, recordsOf } from '../../../outbox/outbox';
 import { hold, windowGone } from '../../../outbox/__tests__/outbox-kit';
-import { useComposerSegments } from '../../segments/segment-store';
+import { draftItemsOf } from '../../draft-content/draft-content-store';
 import {
   composer,
   fieldNow,
@@ -158,13 +158,12 @@ it('returns everything a Stop took back in order, with files and one line, and a
 });
 
 it('gives back the quotes of a message nobody edited', async () => {
-  const quote = { id: 'q', quote: 'the answer', text: 'why?' };
-  const composition = { committed: [quote], liveQuote: null };
-  const draft = { text: 'tail', composition, items: [], attachments: [], references: {} };
+  const quote = { kind: 'quote', id: 'q', quote: 'the answer', note: 'why?' } as const;
+  const draft = { text: 'tail', items: [quote], attachments: [], references: {} };
   hold('chat-1', ref('m1', 1), { draft });
   renderRows();
   await waitFor(() => expect(fieldNow().text).toBe('tail'));
-  expect(useComposerSegments.getState().byThread['chat-1']?.committed).toEqual([quote]);
+  expect(draftItemsOf('chat-1')).toEqual([quote]);
 });
 
 it('waits for the first queue removal before returning both stopped messages', async () => {

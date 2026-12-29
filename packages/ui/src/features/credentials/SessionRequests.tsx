@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   GATE_BODY_INSET,
   GATE_BUTTON,
-  GATE_DANGER,
+  GATE_OUTLINE,
   GATE_PRIMARY,
   GateActions,
   GateCardShell,
@@ -63,7 +63,8 @@ function RequestCard({ request }: { request: CredentialRequest }) {
           Review
         </Button>
         <Button
-          className={cn(GATE_BUTTON, GATE_DANGER)}
+          variant="outline"
+          className={cn(GATE_BUTTON, GATE_OUTLINE)}
           data-testid={'credential-decline-' + request.id}
           busy={pending}
           onClick={() => void decline()}

@@ -91,7 +91,7 @@ async page => {
   await page.waitForTimeout(1300);
   await tap(quoteButton, 'pointer', 'quote it');
   await quoteMark.dispose();
-  await page.getByTestId('composer-quote-preview').waitFor({ timeout: 10000 });
+  await page.getByTestId('composer-quote-card').waitFor({ timeout: 10000 });
   await page.waitForTimeout(1500);
 
   // ---- The session rail ----------------------------------------------------

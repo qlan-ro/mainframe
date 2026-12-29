@@ -19,7 +19,6 @@ import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { QueuedRows } from '@/features/chat/composer/queue/QueuedRows';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { add, onDisk, restartOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { useOutbox } from '@/features/chat/outbox/outbox';
 import { parkDraft } from '@/features/chat/runtime/draft-stash';
@@ -69,7 +68,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 const TYPED = { id: 'typed', filePath: 'b', startLine: 3, endLine: 3, lineContent: 'b', text: 'not added yet' };
 async function write(text: string) {
   act(() => {
-    useComposerSegments.getState().append(main(), { quote: 'quoted', liveText: '' });
+    useDraftContent.getState().add(main(), [{ kind: 'quote', quote: 'quoted', note: '' }]);
     useDraftContent.getState().add(main(), [codeNote('a comment')]);
     usePendingNotesStore.getState().put(noteSessionKey(main(), 'p1'), TYPED);
   });
@@ -79,8 +78,10 @@ async function write(text: string) {
 const box = () => ({
   text: client.composer.getState().text,
   files: client.composer.getState().attachments.map(({ name }) => name),
-  quote: useComposerSegments.getState().byThread[main()]?.liveQuote?.text,
-  comments: draftItemsOf(main()).map(({ note }) => note),
+  quote: draftItemsOf(main())
+    .flatMap((item) => (item.kind === 'quote' ? [item] : []))
+    .slice(-1)[0]?.quote,
+  comments: draftItemsOf(main()).flatMap((item) => (item.kind === 'quote' ? [] : [item.note])),
 });
 const EMPTY = { text: '', files: [], comments: [] };
 const back = (text: string) => ({ text, files: [], quote: 'quoted', comments: ['not added yet', 'a comment'] });
@@ -92,7 +93,6 @@ async function relaunch({ target = LOCAL, late = false } = {}) {
   chatControllerRegistry.disposeAll();
   forgetWorkers(() => true);
   useDraftContent.setState({ byThread: {} });
-  useComposerSegments.setState({ byThread: {} });
   usePendingNotesStore.setState({ bySession: {} });
   useDraftConfigStore.setState({ drafts: new Map() });
   useNewThreadReady.setState({ readyIds: new Set(), initializations: new Map() });

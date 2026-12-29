@@ -6,6 +6,7 @@ import {
   takeBound,
   type BoundContent,
 } from '@/features/chat/composer/draft-content/bound-content';
+import { settlePicks } from '@/features/chat/composer/draft-content/open-picks';
 import { watchOwner } from '@/features/chat/outbox/scope';
 import { mfToast } from '@/lib/toast';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
@@ -47,6 +48,7 @@ export function moveDraft(
     keepOffer();
     return;
   }
+  settlePicks(threadId);
   const bound = takeBound(threadId, from);
   const file = chosenFileFor(threadId);
   useFileReferences.getState().clear(threadId);
