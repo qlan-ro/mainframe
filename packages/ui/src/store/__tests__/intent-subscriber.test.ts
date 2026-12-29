@@ -32,7 +32,7 @@ beforeEach(() => {
   useFilesStore.setState({ revealTarget: null });
   useActiveBasesStore.setState({ bases: {}, scopeKey: null });
   useRightColumn.setState({ floating: false, side: 'session', sides: ['session', 'files'] });
-  useOverlaysStore.setState({ paletteOpen: false, findInPath: null, reviewOpen: false });
+  useOverlaysStore.setState({ paletteOpen: false, reviewOpen: false });
   unsub = subscribeToFileIntents();
 });
 afterEach(() => unsub());
@@ -212,13 +212,11 @@ describe('scope stamping', () => {
 });
 
 describe('overlay and command intents', () => {
-  it('opens the palette, find-in-path and review overlays', () => {
+  it('opens the palette and review overlays', () => {
     emit({ type: 'open-search-palette' });
-    emit({ type: 'open-find-in-path', scopePath: 'src', scopeType: 'directory' });
     emit({ type: 'open-review' });
     expect(useOverlaysStore.getState()).toMatchObject({
       paletteOpen: true,
-      findInPath: { scopePath: 'src', scopeType: 'directory' },
       reviewOpen: true,
     });
   });

@@ -95,7 +95,6 @@ vi.mock('@/features/recent-chats/use-recent-chats', () => ({ useRecentChatNaviga
 vi.mock('@/features/terminal/use-waiting-terminals', () => ({ useWaitingTerminals: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
-vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));
 vi.mock('@/features/palette/SpotlightPalette', () => ({ SpotlightPalette: counted('SpotlightPalette') }));
 vi.mock('@/features/request-toasts/RequestToasts', () => ({ RequestToasts: () => null }));
 vi.mock('@/features/chat/orchestration/TaskResultToasts', () => ({ TaskResultToasts: () => null }));
@@ -132,7 +131,6 @@ const CHROME = [
   'SurfaceHost',
   'ArchiveWorktreeDialog',
   'SpotlightPalette',
-  'FindInPathModal',
   'DirectoryPickerModal',
   'ReviewPanel',
   'TagPopoverHost',

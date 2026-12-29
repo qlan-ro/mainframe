@@ -174,7 +174,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await expect(strip.getByRole('tab', { selected: true })).toContainText('CLAUDE.md');
   });
 
-  test('the refresh button re-fetches the tree and shows a newly created file', async () => {
+  test('Refresh in the right-click menu re-fetches the tree and shows a newly created file', async () => {
     const { page } = app;
     await showFilesTree(page);
     await expect(page.getByTestId('file-tree-row-runtime-file.txt')).toHaveCount(0);
@@ -185,23 +185,18 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await expect(page.getByTestId('file-tree-row-runtime-file.txt')).toBeVisible({ timeout: 10_000 });
   });
 
-  test('revealing a file from its viewer highlights it in the tree', async () => {
+  test('the tree follows the open file', async () => {
     const { page } = app;
     await page.getByTestId('file-tree-row-data.csv').click();
     await expect(page.getByTestId('viewer-csv')).toBeVisible({ timeout: 10_000 });
-
-    await page.getByTestId('viewer-menu').click();
-    await page.getByTestId('viewer-shell-reveal').click();
-    const row = page.getByTestId('file-tree-row-data.csv');
-    await expect(row).toHaveAttribute('data-highlighted', 'true', { timeout: 10_000 });
+    await expect(page.getByTestId('file-tree-row-data.csv')).toHaveAttribute('aria-current', 'true');
   });
 
   // ── Context menus ─────────────────────────────────────────────────────────
 
-  test('the file row context menu offers find-in-file, reveal, and copy actions', async () => {
+  test('the file row context menu offers reveal and copy actions', async () => {
     const { page } = app;
     await page.getByTestId('file-tree-row-index.ts').click({ button: 'right' });
-    await expect(page.getByTestId('file-tree-find-in-file')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('file-tree-find-in-folder')).toHaveCount(0);
     await expect(page.getByTestId('file-tree-reveal')).toBeVisible();
     await expect(page.getByTestId('file-tree-copy-path')).toBeVisible();
@@ -209,11 +204,11 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await closeMenus(page);
   });
 
-  test('the folder row context menu offers find-in-folder instead of find-in-file', async () => {
+  test('the folder row context menu offers find-in-folder and refresh', async () => {
     const { page } = app;
     await page.getByTestId('file-tree-row-src').click({ button: 'right' });
     await expect(page.getByTestId('file-tree-find-in-folder')).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByTestId('file-tree-find-in-file')).toHaveCount(0);
+    await expect(page.getByTestId('file-tree-refresh')).toBeVisible();
     await closeMenus(page);
   });
 

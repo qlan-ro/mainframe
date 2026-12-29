@@ -34,8 +34,6 @@ export type SurfaceIntent =
   | { type: 'open-url-tab'; url?: string; paneId?: string; title?: string }
   /** Open the global search / command palette overlay. */
   | { type: 'open-search-palette' }
-  /** Open the find-in-path overlay scoped to a file or directory. */
-  | { type: 'open-find-in-path'; scopePath: string; scopeType: 'file' | 'directory' }
   /** Open the review modal overlay. */
   | { type: 'open-review' }
   /** Open Settings, at `tab` when given. */

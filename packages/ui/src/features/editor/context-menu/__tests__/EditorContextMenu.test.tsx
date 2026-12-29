@@ -1,5 +1,5 @@
 /**
- * Quote reference and Add to message run against a real CM6 state and the real stores;
+ * Add to message runs against a real CM6 state and the real stores;
  * only the app around them is stubbed.
  */
 import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
@@ -58,16 +58,20 @@ function choose(view: EditorView, item: string, providers?: Partial<LspProviders
   fireEvent.click(screen.getByTestId(item));
 }
 
-describe('EditorContextMenu — Quote reference', () => {
-  it('quotes path:line (word), leaves what was typed, and adds no annotation', () => {
-    __threadId = 'thread-1';
-    useDraftContent.setState({ byThread: {} });
-    choose(viewOf(5), 'editor-context-menu-quote-ref');
-    expect(draftItemsOf('thread-1')).toEqual([
-      expect.objectContaining({ kind: 'quote', quote: 'src/auth.ts:2 (two)' }),
-    ]);
-    expect(composer.setText).not.toHaveBeenCalled();
-  });
+it('offers code navigation only in a language that has a server', () => {
+  const menu = (lspConfig?: typeof LSP) => (
+    <EditorContextMenu filePath="src/auth.rs" viewRef={{ current: viewOf(5) }} lspConfig={lspConfig}>
+      <div>editor content</div>
+    </EditorContextMenu>
+  );
+  const rows = () => screen.getAllByRole('menuitem').map((row) => row.textContent);
+  const { rerender } = render(menu());
+  fireEvent.contextMenu(screen.getByTestId('editor-context-menu'));
+  expect(rows()).toEqual(['Copy⌘C', 'Copy reference', 'Add to message']);
+  rerender(menu(LSP));
+  expect(rows()).toEqual(
+    expect.arrayContaining([expect.stringMatching('Go to definition'), expect.stringMatching('Find all references')]),
+  );
 });
 
 describe('EditorContextMenu — Add to message', () => {

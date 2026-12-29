@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e references
-(641). Unused: 1628._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2263) minus e2e references
+(641). Unused: 1622._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -1404,17 +1404,14 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `take-over-worker`
 - `take-over-worker-${…}`
 
-## image (11)
+## image (8)
 
-- `image-add`
-- `image-cancel`
 - `image-context-menu`
 - `image-copy`
 - `image-lightbox-counter`
 - `image-lightbox-current`
 - `image-lightbox-next`
 - `image-lightbox-prev`
-- `image-note`
 - `image-select`
 
 ## placement (11)
@@ -1824,11 +1821,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `news`
 - `news-${…}`
 
-## page (2)
-
-- `page-tab-chat`
-- `page-tab-other`
-
 ## pairing (2)
 
 - `pairing-code-copy`
@@ -1896,10 +1888,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 ## embed (1)
 
 - `embed-file`
-
-## find (1)
-
-- `find-in-path-retry`
 
 ## fork (1)
 

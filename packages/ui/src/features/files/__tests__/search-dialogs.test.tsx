@@ -1,10 +1,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useFilesStore } from '@/store/files';
-import { useOverlaysStore } from '@/store/overlays';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
-import { FindInPathModal } from '../FindInPathModal';
-import { SearchFiles, useFindFile } from '../FilesList';
+import { FindResults } from '../FindResults';
+import { useFindInFiles } from '../use-find-in-files';
 import { useFileSearch } from '../use-file-search';
 
 const { searchFiles, searchContent, emit, identity } = vi.hoisted(() => ({
@@ -42,7 +41,6 @@ beforeEach(() => {
   emit.mockReset();
   identity.current = { projectId: 'proj-1', chatId: 'chat-1' };
   useFilesStore.setState({ pickerOpen: false });
-  useOverlaysStore.setState({ findInPath: null });
 });
 
 afterEach(() => vi.useRealTimers());
@@ -109,19 +107,6 @@ describe('SpotlightPalette', () => {
   });
 });
 
-it('shows search progress while retrying a failed file search', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  searchFiles.mockRejectedValueOnce(new Error('offline'));
-  const Search = () => <SearchFiles find={useFindFile({ port: 42100, projectId: 'p', query: 'App' })} />;
-  render(<Search />);
-  await debounce();
-  const settle = hold(searchFiles);
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  expect(screen.getByText('Searching…')).toBeVisible();
-  await settle([found('App.tsx')]);
-  expect(screen.getByText('App.tsx')).toBeVisible();
-});
-
 it('useFileSearch waits for two characters by default and drops a response that lands after the query shrinks', async () => {
   const { result, rerender } = renderHook(({ q }) => useFileSearch(31415, 'proj-1', undefined, undefined, q), {
     initialProps: { q: 'a' },
@@ -139,73 +124,85 @@ it('useFileSearch waits for two characters by default and drops a response that 
   expect(result.current).toMatchObject({ results: [], failed: false, searched: false, loading: false });
 });
 
-describe('FindInPathModal', () => {
-  const type = (value: string) => search('find-in-path-input', value);
-  const hit = { file: 'src/a.ts', line: 10, column: 4, text: 'foo' };
-  const row = () => screen.queryByTestId('find-in-path-result-src/a.ts:10:4');
+describe('the search of Files', () => {
+  const hit = (file: string, line: number, column = 4, text = 'let foo = foo') => ({ file, line, column, text });
+  const Find = (props: { query: string; folder?: string; draftFolder?: string }) => (
+    <FindResults find={useFindInFiles({ port: 42100, projectId: 'p', folder: null, ...props })} />
+  );
+  const rows = () =>
+    screen.queryAllByTestId(/^files-(match|line)-/).map((row) => row.dataset.testid!.replace(/^files-/, ''));
 
-  function open(scopePath: string, scopeType: 'file' | 'directory') {
-    const { rerender } = render(<FindInPathModal />);
-    expect(screen.queryByTestId('find-in-path-input')).toBeNull();
-    act(() => useOverlaysStore.getState().setFindInPath({ scopePath, scopeType }));
-    return rerender;
-  }
+  beforeEach(() => {
+    searchFiles.mockResolvedValue([]);
+    searchContent.mockResolvedValue([]);
+  });
 
-  it('searches a directory, says when that fails, and opens the clicked hit at its 0-based position', async () => {
-    open('src', 'directory');
-    expect(screen.getByTestId('find-in-path-include-ignored')).toBeInTheDocument();
-    searchContent.mockRejectedValueOnce(new Error('daemon error'));
-    await type('fo');
-    expect(screen.getByTestId('find-in-path-error')).toHaveTextContent('Couldn’t search');
-    searchContent.mockResolvedValueOnce([hit]);
-    fireEvent.click(screen.getByTestId('find-in-path-retry'));
+  it('lists file names first, then each line with the word once, and opens a line at its 0-based position', async () => {
+    searchFiles.mockResolvedValue([found('src/foo.ts')]);
+    searchContent.mockResolvedValue([hit('src/a.ts', 10, 5), hit('src/a.ts', 10, 11), hit('b.ts', 2)]);
+    render(<Find query="foo" />);
     await debounce();
-    expect(screen.queryByTestId('find-in-path-error')).toBeNull();
-    fireEvent.click(row()!);
+    expect(rows()).toEqual(['match-src/foo.ts', 'line-src/a.ts:10', 'line-b.ts:2']);
+    expect(searchContent).toHaveBeenCalledExactlyOnceWith(42100, 'p', 'foo', '.', {});
+    fireEvent.click(screen.getByRole('button', { name: 'a.ts, line 10: let foo = foo' }));
     expect(emit).toHaveBeenCalledExactlyOnceWith({
       type: 'open-file',
       path: 'src/a.ts',
       resolved: true,
       line: 9,
-      character: 3,
+      character: 4,
     });
-    expect(useOverlaysStore.getState().findInPath).toBeNull();
+  });
+
+  it('shows a match far along a line', async () => {
+    const text = `  ${'x'.repeat(80)}foo()`;
+    searchContent.mockResolvedValue([hit('a.ts', 1, 83, text)]);
+    render(<Find query="foo" />);
+    await debounce();
+    expect(screen.getByTestId('files-line-a.ts:1')).toHaveTextContent('1…xxxxxxxxfoo()');
+  });
+
+  it('looks only in the folder it is limited to', async () => {
+    searchFiles.mockResolvedValue([found('src/foo.ts'), found('srcs/foo.ts'), found('src/sub/foo.ts')]);
+    render(<Find query="foo" folder="src" />);
+    await debounce();
+    expect(rows()).toEqual(['match-src/foo.ts', 'match-src/sub/foo.ts']);
+    expect(searchContent.mock.lastCall?.[3]).toBe('src');
+  });
+
+  it('shows the names while the text is still searched, then says why that failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    searchFiles.mockResolvedValue([found('foo.ts')]);
+    let fail!: () => void;
+    searchContent.mockReturnValueOnce(new Promise((_, reject) => (fail = () => reject(new Error('offline')))));
+    render(<Find query="foo" />);
+    await debounce();
+    expect(rows()).toEqual(['match-foo.ts']);
+    expect(screen.getByText('Searching…')).toBeVisible();
+    await act(async () => fail());
+    expect(screen.getByText('Couldn’t search the text')).toBeVisible();
+    searchContent.mockResolvedValue([hit('a.ts', 1)]);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(rows()).toEqual(['match-foo.ts', 'line-a.ts:1']);
   });
 
   it('hides the hits of the folder picked before as soon as another is picked', async () => {
-    identity.current = { projectId: 'proj-1', draftFolder: '/src/web' };
-    const rerender = open('src', 'directory');
-    searchContent.mockResolvedValueOnce([hit]).mockReturnValue(new Promise(() => {}));
-    await type('foo');
-    expect(row()).toBeInTheDocument();
-    identity.current = { projectId: 'proj-1', draftFolder: '/src/api' };
-    rerender(<FindInPathModal />);
-    expect(row()).toBeNull();
+    searchContent.mockResolvedValueOnce([hit('a.ts', 1)]).mockReturnValue(new Promise(() => {}));
+    const { rerender } = render(<Find query="foo" draftFolder="/src/web" />);
+    await debounce();
+    expect(rows()).toEqual(['line-a.ts:1']);
+    rerender(<Find query="foo" draftFolder="/src/api" />);
+    expect(rows()).toEqual([]);
     expect(screen.getByText('Searching…')).toBeInTheDocument();
   });
 
-  it('says it is searching until the answer for what is typed arrives, then that nothing matches', async () => {
-    open('src', 'directory');
-    const settle = hold(searchContent);
-    await type('zz');
-    expect(screen.getByText('Searching…')).toBeInTheDocument();
-    expect(screen.queryByText('No matches')).toBeNull();
-    await settle([]);
-    expect(screen.getByText('No matches')).toBeInTheDocument();
-    expect(screen.queryByText('Searching…')).toBeNull();
-  });
-
-  it('searches a file from two characters and drops a response that lands after the query is cleared', async () => {
-    open('src/a.ts', 'file');
-    expect(screen.queryByTestId('find-in-path-include-ignored')).toBeNull();
-    await type('f');
-    expect(screen.getByText(/at least 2 characters/)).toBeInTheDocument();
+  it('searches the text from two characters', async () => {
+    const { rerender } = render(<Find query="f" />);
+    await debounce();
     expect(searchContent).not.toHaveBeenCalled();
-    const settle = hold(searchContent);
-    await type('fo');
-    expect(searchContent).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'fo', 'src/a.ts', { chatId: 'chat-1' });
-    await type('');
-    await settle([hit]);
-    expect(row()).toBeNull();
+    expect(screen.getByText('No file has this in its name')).toBeInTheDocument();
+    rerender(<Find query="fo" />);
+    await debounce();
+    expect(screen.getByText('No file has this in its name or its text')).toBeInTheDocument();
   });
 });

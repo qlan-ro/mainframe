@@ -155,11 +155,6 @@ export function subscribeToFileIntents(): () => void {
       return;
     }
 
-    if (intent.type === 'open-find-in-path') {
-      useOverlaysStore.getState().setFindInPath({ scopePath: intent.scopePath, scopeType: intent.scopeType });
-      return;
-    }
-
     if (intent.type === 'open-review') {
       useOverlaysStore.getState().setReviewOpen(true);
       return;

@@ -166,25 +166,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toHaveCount(0);
   });
 
-  test('right-click → Quote reference quotes "path:line (word)" in the message', async () => {
-    const { page } = app;
-    const line2 = page.getByTestId('editor-code').locator('.cm-line').nth(1);
-    await line2.click();
-    await page.keyboard.press('Home');
-    await line2.click({ button: 'right' });
-
-    await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId('editor-context-menu-quote-ref').click();
-
-    const quote = page.getByTestId('composer-quote-card');
-    await expect(quote).toContainText('review.ts:2 (return)', { timeout: 5_000 });
-
-    await page.keyboard.press('Escape');
-    await quote.getByTestId('composer-draft-item-remove').click();
-    await expect(quote).toHaveCount(0);
-  });
-
-  test('Go to definition / Find all references are disabled for a file type with no LSP language mapping', async () => {
+  test('Go to definition / Find all references are not offered for a file type with no LSP language mapping', async () => {
     const { page } = app;
     await openInspectorAndFile(app, 'readme.txt');
 
@@ -192,8 +174,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await firstLine.click({ button: 'right' });
     await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
 
-    await expect(page.getByTestId('editor-context-menu-go-to-def')).toBeDisabled();
-    await expect(page.getByTestId('editor-context-menu-find-refs')).toBeDisabled();
+    await expect(page.getByTestId('editor-context-menu-go-to-def')).toHaveCount(0);
+    await expect(page.getByTestId('editor-context-menu-find-refs')).toHaveCount(0);
     await page.keyboard.press('Escape');
   });
 

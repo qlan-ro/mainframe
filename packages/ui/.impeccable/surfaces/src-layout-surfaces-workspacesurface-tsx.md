@@ -46,6 +46,14 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Show "unsaved" in the line under the file and a dot on the tab’s icon while a file has unsaved edits, Markdown included. A saved file shows neither.
 - Find is a button in every file’s bar. In a table it keeps only the rows that match. Fit keeps the whole image in view. A table row opens to show its full contents.
 
+## Files
+
+- All files unfolds to the file in front, marks it and follows the next one. Changed marks it too and stays in place. A folder the person closes stays closed until another file opens.
+- What an agent adds or deletes appears by itself. Refresh is in a folder’s right-click menu for the rest.
+- One field searches names from the first letter and text from the second. Names come first, then “In the text” with one row per line under its file. Enter opens the marked row. Escape clears the field.
+- “Find in folder” limits the same field to that folder and says “Only in …” under it, until × or Escape.
+- A right-click in code offers “Go to definition” and “Find all references” only in a language Mainframe has a server for.
+
 ## HTML files
 
 Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the folder and word count under the page. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.

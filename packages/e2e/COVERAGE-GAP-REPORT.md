@@ -16,16 +16,13 @@ read in both directions._
 | Defined | 2269 |
 | Referenced | 641 |
 | Unused | 1628 |
-| Dead selectors | 22 |
+| Dead selectors | 19 |
 
 ## Dead selectors
 
 - `chat-plan-gate` — referenced by: chat.spec.ts, gates.spec.ts, plan-clear-context.spec.ts, tool-cards-history.spec.ts, tool-cards.spec.ts
 - `delegation-group` — referenced by: bots.spec.ts
 - `delegation-manual` — referenced by: bots.spec.ts
-- `find-in-path-empty` — referenced by: find-in-path.spec.ts
-- `find-in-path-hint` — referenced by: find-in-path.spec.ts
-- `find-in-path-idle-hint` — referenced by: find-in-path.spec.ts
 - `my-work-add` — referenced by: home.spec.ts
 - `my-work-add-title` — referenced by: home.spec.ts
 - `probe-input` — referenced by: windowed-history-measurement.spec.ts
@@ -70,7 +67,6 @@ read in both directions._
 | facade-reconnect-mid-stream.spec.ts | 1 | 0 |
 | facade-streaming-segments.spec.ts | 0 | 0 |
 | files-tree.spec.ts | 53 | 0 |
-| find-in-path.spec.ts | 50 | 5 |
 | focus-line.spec.ts | 5 | 0 |
 | fork-from-message.spec.ts | 22 | 0 |
 | gates.spec.ts | 118 | 1 |
