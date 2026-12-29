@@ -68,6 +68,7 @@ chat_row! {
     base_branch: Option<String> = "base_branch",
     failed_at: Option<String> = "failed_at",
     failure_reason: Option<String> = "failure_reason",
+    stopped_by: Option<String> = "stopped_by",
     last_answer: Option<String> = "last_answer",
     process_state: Option<String> = "process_state",
     transcript_missing: Option<i64> = "transcript_missing",
@@ -145,6 +146,7 @@ impl ChatRow {
         Chat {
             failed_at: self.failed_at.take(),
             failure_reason: self.failure_reason.take(),
+            stopped_by: JsonCol::or_default("stopped_by", self.stopped_by.take(), None),
             last_answer: self.last_answer.take(),
             process_state: Some(parse_process_state(self.process_state.take())),
             ..Chat::default()

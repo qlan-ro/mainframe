@@ -188,6 +188,7 @@ fn chat_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::task_sessions::router())
         .merge(routes::chat_native_session::router())
         .merge(routes::chat_side_chat::router())
+        .merge(routes::chat_continue::router())
         .merge(routes::chat_switch::router())
         .merge(routes::chat_workflow_runs::router())
         .merge(routes::computer::router())

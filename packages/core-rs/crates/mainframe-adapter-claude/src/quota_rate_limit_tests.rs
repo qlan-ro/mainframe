@@ -72,3 +72,26 @@ fn returns_none_for_the_overage_window() {
 fn returns_none_when_rate_limit_info_is_missing() {
     assert!(normalize_rate_limit_event(None, NOW).is_none());
 }
+
+#[test]
+fn a_failed_turn_names_the_plan_limit_that_ended_it() {
+    let rejected = json!({"status": "rejected", "rateLimitType": "five_hour", "resetsAt": 100});
+    let warning = json!({"status": "allowed_warning", "resetsAt": 100});
+    let paid = json!({"status": "rejected", "resetsAt": 100, "isUsingOverage": true});
+    let at = |ms| Some(LimitReached { resets_at: ms });
+    for (event, text, expected) in [
+        (
+            Some(&rejected),
+            "You've hit your limit \u{b7} resets 3pm",
+            at(Some(100_000)),
+        ),
+        (Some(&warning), "You've hit your session limit", at(None)),
+        (Some(&paid), "API Error: 500", None),
+        (None, "Claude AI usage limit reached|200", at(Some(200_000))),
+        (None, "API Error: 429 rate limited", None),
+        (None, "Prompt is too long", None),
+    ] {
+        let rejected = event.and_then(rejected_limit);
+        assert_eq!(limit_reached(Some(text), rejected), expected, "{text}");
+    }
+}

@@ -257,6 +257,7 @@ impl Handoff {
 
     pub(super) fn end_turn(&self, chat_id: &str) {
         self.live().sink(chat_id).on_result(SessionResult {
+            limit: None,
             total_cost_usd: None,
             usage: None,
             context_tokens: None,

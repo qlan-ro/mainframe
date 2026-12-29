@@ -113,6 +113,12 @@ const FULL_ROW: &[(&str, &str, &str, &str)] = &[
     ("process_state", "'idle'", "processState", r#""idle""#),
     ("failed_at", "'then'", "failedAt", r#""then""#),
     ("failure_reason", "'why'", "failureReason", r#""why""#),
+    (
+        "stopped_by",
+        r#"'{"by":"restart","at":5}'"#,
+        "stoppedBy",
+        r#"{"at":5,"by":"restart"}"#,
+    ),
     ("last_answer", "'done'", "lastAnswer", r#""done""#),
     ("transcript_missing", "1", "transcriptMissing", "true"),
     ("pinned", "1", "pinned", "true"),

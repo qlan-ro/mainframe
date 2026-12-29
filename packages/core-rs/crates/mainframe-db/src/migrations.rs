@@ -262,6 +262,8 @@ const MIGRATIONS: &[Migration] = &[
     column!(97, "chats", "last_answer", "TEXT"),
     Migration::new(98, v98_task_started::up),
     column!(99, "chats", "failure_reason", "TEXT"),
+    // What cut the last run off, as JSON.
+    column!(100, "chats", "stopped_by", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

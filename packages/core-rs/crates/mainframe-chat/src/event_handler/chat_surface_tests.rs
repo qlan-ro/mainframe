@@ -46,6 +46,7 @@ fn harness_with_surface(process_state: ProcessState) -> (Harness, Arc<RecordingS
 
 fn result(is_error: Option<bool>, subtype: Option<&str>) -> SessionResult {
     SessionResult {
+        limit: None,
         total_cost_usd: Some(0.0),
         usage: Some(MessageUsage {
             input_tokens: Some(0),

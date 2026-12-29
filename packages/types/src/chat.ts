@@ -52,6 +52,9 @@ export interface MovedTo {
   chatId?: string;
 }
 
+/** Times are epoch ms. A chat at its limit goes on by itself at `resetsAt` unless it waits for the person. */
+export type StoppedBy = { by: 'limit'; resetsAt?: number; waitsForYou: boolean } | { by: 'restart'; at: number };
+
 export interface Chat {
   id: string;
   adapterId: string;
@@ -106,6 +109,8 @@ export interface Chat {
   failedAt?: string;
   /** Why it failed, in one plain line without raw output or secrets. Absent for a temporary chat. */
   failureReason?: string;
+  /** What cut the last run off, while the chat waits to go on. */
+  stoppedBy?: StoppedBy;
   lastAnswer?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */

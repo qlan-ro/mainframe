@@ -93,6 +93,7 @@ fn maintenance_result(
     success: bool,
 ) -> mainframe_types::adapter::SessionResult {
     mainframe_types::adapter::SessionResult {
+        limit: None,
         subtype: subtype.map(str::to_owned),
         is_error: Some(!success),
         total_cost_usd: None,

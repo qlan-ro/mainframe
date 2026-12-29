@@ -94,6 +94,7 @@ impl LiveStub {
     pub(crate) fn end_turn(&self, chat_id: &str, subtype: &str) {
         self.running.lock().unwrap().remove(chat_id);
         self.sink(chat_id).on_result(SessionResult {
+            limit: None,
             total_cost_usd: None,
             usage: None,
             context_tokens: None,

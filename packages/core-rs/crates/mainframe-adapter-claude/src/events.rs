@@ -8,7 +8,7 @@ use mainframe_types::adapter::{
 };
 
 use crate::assistant_event::handle_assistant_event;
-use crate::quota_rate_limit::normalize_rate_limit_event;
+use crate::quota_rate_limit::{normalize_rate_limit_event, rejected_limit};
 use crate::session::ClaudeSession;
 use crate::task_events::{
     TaskNotificationPayload, TaskNotificationUsage, TaskStartedCtx, TaskStartedPayload,
@@ -152,6 +152,7 @@ fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn Se
     }
     let info = event.get("rate_limit_info");
     let now = mainframe_types::time::now_ms();
+    session.state.lock_recover().limit_reached = info.and_then(rejected_limit);
     if let Some(quota) = normalize_rate_limit_event(info, now) {
         sink.on_provider_quota("claude", quota);
     }

@@ -27,7 +27,15 @@ pub(super) fn handle_result_event(
         "handling result event for parent session"
     );
 
+    let result = result_errors_detail(event);
+    let rejected = session.state.lock_recover().limit_reached.take();
+    let failed = event.get("is_error").and_then(Value::as_bool) == Some(true);
+    let limit = failed
+        .then(|| crate::quota_rate_limit::limit_reached(result.as_deref(), rejected))
+        .flatten();
+
     sink.on_result(SessionResult {
+        limit,
         total_cost_usd: session_cost(event),
         usage: usage.as_ref().map(|u| MessageUsage {
             input_tokens: Some(tokens_input),
@@ -44,7 +52,7 @@ pub(super) fn handle_result_event(
                 .and_then(Value::as_str)
                 .map(str::to_string)
         },
-        result: result_errors_detail(event),
+        result,
         is_error: event.get("is_error").and_then(Value::as_bool),
     });
     session.request_context_usage();

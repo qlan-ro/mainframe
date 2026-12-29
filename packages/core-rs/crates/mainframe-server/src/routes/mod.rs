@@ -24,6 +24,7 @@ pub mod bundle_previews;
 #[cfg(test)]
 mod chat_actions_tests;
 pub mod chat_commands;
+pub mod chat_continue;
 pub mod chat_create;
 pub mod chat_discard;
 pub mod chat_fork;

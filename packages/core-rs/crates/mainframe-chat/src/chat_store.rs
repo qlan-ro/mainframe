@@ -106,8 +106,12 @@ impl ChatStore for Db {
         self.call_blocking(move |d| d.chats.list_filtered(&filters))
             .map_err(store_error)
     }
-    fn chats_reset_working_to_idle(&self) -> Result<i64, SeamError> {
-        self.call_blocking(move |d| d.chats.reset_working_to_idle())
+    fn chats_reset_working_to_idle(&self, at: i64) -> Result<i64, SeamError> {
+        self.call_blocking(move |d| d.chats.reset_working_to_idle(at))
+            .map_err(store_error)
+    }
+    fn chats_stopped(&self) -> Result<Vec<String>, SeamError> {
+        self.call_blocking(move |d| d.chats.stopped())
             .map_err(store_error)
     }
     #[tracing::instrument(skip_all, fields(chat_id))]

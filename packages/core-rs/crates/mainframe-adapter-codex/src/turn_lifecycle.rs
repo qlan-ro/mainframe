@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use mainframe_adapter_api::{ControlRequest, SessionSink};
 use mainframe_types::adapter::{ContextUsage, MessageUsage, SessionResult};
+use mainframe_types::stopped::LimitReached;
 use nanoid::nanoid;
 use serde_json::json;
 
+use crate::codex_error_info::is_usage_limit;
 use crate::collab_activity::end_all_activity;
 use crate::collab_card;
 use crate::context_window::known_context_window;
@@ -221,6 +223,11 @@ fn emit_parent_turn_result(
         cache_read_input_tokens: lu.cache_read_input_tokens,
     });
     sink.on_result(SessionResult {
+        limit: turn
+            .error
+            .as_ref()
+            .filter(|error| is_usage_limit(error.codex_error_info.as_ref()))
+            .map(|_| LimitReached::default()),
         total_cost_usd: Some(0.0),
         usage,
         // Codex has no distinct per-turn context total (#423 is Claude-only), so the

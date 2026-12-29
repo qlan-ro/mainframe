@@ -51,13 +51,13 @@ impl SessionSinkImpl {
         };
         let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
-        if reason == ChatUpdatedReason::Error {
-            self.record_result_error(&data);
-        }
+        let limit = self.record_failure(&cell, &data, reason, remaining);
+        let limited = limit.is_some();
         let temporary = cell.lock_recover().chat.temporary;
         let kept = reason == ChatUpdatedReason::Completed && !temporary;
         let answer = if kept { text.clone() } else { None };
         let turn = self.turn_result(&data, remaining, reason, answer, temporary);
+        let turn = limit.into_iter().fold(turn, super::sink_limit::at_limit);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
@@ -66,6 +66,7 @@ impl SessionSinkImpl {
         self.emit_result_state(update, &cell, reason);
         self.emit_turn_duration(&cell);
         match reason {
+            ChatUpdatedReason::Error if limited => self.notify_limit(&cell),
             ChatUpdatedReason::Error => self.notify_turn_error(),
             ChatUpdatedReason::Completed => self.notify_result_complete(text, cost),
             ChatUpdatedReason::Interrupted => {}
@@ -153,6 +154,7 @@ impl SessionSinkImpl {
             last_answer,
             failed_at: failed.then(now_iso8601),
             failure_reason: (failed && !temporary).then(|| failure_reason(error_text(data))),
+            stopped_by: None,
             updated_at: now_iso8601(),
         }
     }
@@ -193,6 +195,7 @@ impl SessionSinkImpl {
         chat.process_state = Some(Some(turn.process_state));
         chat.failed_at = turn.failed_at;
         chat.failure_reason = turn.failure_reason;
+        chat.stopped_by = turn.stopped_by;
         chat.last_answer = turn.last_answer;
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
@@ -223,6 +226,8 @@ impl SessionSinkImpl {
             self.finish_tool_timing();
             let reason = if was_interrupted {
                 "Interrupted".into()
+            } else if data.limit.is_some() {
+                crate::chat_manager::LIMIT_PAUSE.into()
             } else {
                 pause_reason(data)
             };

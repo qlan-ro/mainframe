@@ -8,6 +8,7 @@
 use serde_json::Value;
 
 use mainframe_types::adapter::{ProviderQuota, ProviderQuotaStatus, QuotaWindow, QuotaWindowKind};
+use mainframe_types::stopped::LimitReached;
 
 struct KindMapping {
     kind: QuotaWindowKind,
@@ -69,6 +70,38 @@ pub(crate) fn normalize_rate_limit_event(info: Option<&Value>, now: i64) -> Opti
         QuotaWindowKind::WeeklyModel => quota.model_windows = vec![window],
     }
     Some(quota)
+}
+
+/// The plan limit a `rate_limit_event` says refused the request.
+pub(crate) fn rejected_limit(info: &Value) -> Option<LimitReached> {
+    let paid = info.get("isUsingOverage").and_then(Value::as_bool) == Some(true);
+    if paid || info.get("status")?.as_str()? != "rejected" {
+        return None;
+    }
+    let resets_at = info.get("resetsAt").and_then(Value::as_i64);
+    Some(LimitReached {
+        resets_at: resets_at.map(|seconds| seconds * 1000),
+    })
+}
+
+/// The limit that ended a failed turn: the one its event named, or one the CLI
+/// only put in words ("You've hit your limit", "usage limit reached|<epoch>").
+pub(crate) fn limit_reached(
+    result: Option<&str>,
+    rejected: Option<LimitReached>,
+) -> Option<LimitReached> {
+    let line = result?.lines().find(|line| !line.trim().is_empty())?;
+    let lower = line.to_lowercase();
+    let said = (lower.contains("hit your") || lower.contains("reached")) && lower.contains("limit");
+    if !said {
+        return rejected;
+    }
+    let stamp = line
+        .rsplit_once('|')
+        .and_then(|(_, at)| at.trim().parse::<i64>().ok());
+    Some(rejected.unwrap_or(LimitReached {
+        resets_at: stamp.map(|seconds| seconds * 1000),
+    }))
 }
 
 #[cfg(test)]

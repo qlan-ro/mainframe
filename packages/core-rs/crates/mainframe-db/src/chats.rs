@@ -12,6 +12,7 @@ mod release_forks;
 mod requests;
 mod result;
 pub(crate) mod row;
+mod stopped;
 mod task_links;
 mod vendor_store;
 
@@ -268,16 +269,6 @@ impl ChatsRepository {
             rusqlite::params![id],
         )?;
         Ok(())
-    }
-
-    /// Bulk-reset every chat whose process_state is 'working' to 'idle'.
-    /// Returns the number of rows affected.
-    pub fn reset_working_to_idle(&self) -> Result<i64, DbError> {
-        let changes = self.db.execute(
-            "UPDATE chats SET process_state = 'idle' WHERE process_state = 'working'",
-            [],
-        )?;
-        Ok(changes as i64)
     }
 }
 
