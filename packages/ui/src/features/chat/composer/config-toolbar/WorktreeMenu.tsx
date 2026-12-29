@@ -6,9 +6,10 @@ import { useBranchSelection } from '../strips/use-branch-selection';
 import { FolderPlus } from 'lucide-react';
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
 import { MenuSearch } from '@/components/ui/menu-search';
-import { MENU_ITEM, MENU_DETAIL } from '@/components/ui/menu-item';
+import { MENU_DETAIL } from '@/components/ui/menu-item';
 import { cn } from '@/lib/utils';
 import type { WorktreeEntry } from '@/lib/api/git';
+import { GROUP, ITEM, MENU_GROUPS, PLAIN_ITEM } from '../strips/draft-branch-rows';
 import { matchesSearch, validateBranchName } from '../strips/branch-menu-list';
 import { worktreeNames } from '../strips/draft-branch-labels';
 import { DETACHED_WORKTREE_REASON, suggestBranchName } from '../strips/draft-environment';
@@ -21,8 +22,6 @@ interface Props {
   onEnable: (base: string, branch: string) => void;
   onAttach: (tree: WorktreeEntry) => void;
 }
-
-const item = cn(MENU_ITEM, 'min-w-0 data-selected:bg-sidebar-accent');
 
 function destinations({ branches, current, worktrees }: Props, query: string) {
   const matches = worktrees.filter(
@@ -56,15 +55,13 @@ function WorktreeOption({
   return (
     <CommandItem
       value={tree.path}
-      className={item}
+      className={cn(ITEM, PLAIN_ITEM)}
       disabled={disabled || !name}
       data-testid={`composer-worktree-attach-${tree.path}`}
       onSelect={() => onAttach(tree)}
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <FadeLabel tooltip={tree.path} className="font-mono text-xs">
-          {title}
-        </FadeLabel>
+        <FadeLabel tooltip={tree.path}>{title}</FadeLabel>
         <FadeLabel className={MENU_DETAIL}>{name ? tree.path : DETACHED_WORKTREE_REASON}</FadeLabel>
       </span>
     </CommandItem>
@@ -80,7 +77,7 @@ function CreateWorktree({
 }: Pick<Props, 'current' | 'disabled' | 'onEnable'> & { name: string; query: string }) {
   return (
     <CommandItem
-      className={item}
+      className={ITEM}
       value="create"
       disabled={disabled}
       data-testid="composer-worktree-enable"
@@ -110,7 +107,7 @@ export function WorktreeMenu(props: Props) {
   };
   const label = current ? 'Find a worktree or name a branch' : 'Find a worktree';
   return (
-    <Command shouldFilter={false} {...selection} className="bg-transparent p-0">
+    <Command shouldFilter={false} {...selection} className="overflow-visible rounded-none! bg-transparent p-0">
       <MenuSearch
         data-testid="composer-worktree-branch-name"
         autoFocus
@@ -123,9 +120,9 @@ export function WorktreeMenu(props: Props) {
           setQuery(next);
         }}
       />
-      <CommandList>
+      <CommandList className={cn(MENU_GROUPS, 'mt-1.5')}>
         {hint && (
-          <p className="px-2 py-1 text-xs text-muted-foreground" role="status">
+          <p className="px-2 text-xs text-muted-foreground" role="status">
             {hint}
           </p>
         )}
@@ -142,7 +139,7 @@ export function WorktreeMenu(props: Props) {
           />
         )}
         {matches.length > 0 && (
-          <CommandGroup heading="Previous worktrees">
+          <CommandGroup heading="Previous worktrees" className={GROUP}>
             {matches.map((tree) => (
               <WorktreeOption key={tree.path} tree={tree} disabled={disabled} onAttach={onAttach} />
             ))}

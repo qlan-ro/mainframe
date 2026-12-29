@@ -39,12 +39,15 @@ export interface StepSliderProps {
   onHover?: (id: string | null) => void;
   onAsk?: (id: string | null) => void;
   onCommit: (id: string) => void;
+  /** From the track's ends to the middle of the first and last stop. With more than half a thumb, every name is centred. */
+  edge?: number;
 }
 
+const HALF_THUMB = 12.5;
 const at = (index: number, count: number) => (count > 1 ? index / (count - 1) : 0);
 const pos = (value: number): CSSProperties => ({ '--i': value }) as CSSProperties;
 const KNOB = 'absolute top-[3px] flex size-[19px] items-center justify-center rounded-[7px]';
-const ON_TRACK = 'left-[calc(3px+(100%-25px)*var(--i))]';
+const ON_TRACK = 'left-[calc(var(--edge)-9.5px+(100%-2*var(--edge))*var(--i))]';
 
 /** Every name up to six stops; from seven on, the ends and the one shown. */
 const named = (index: number, count: number, shown: number) =>
@@ -61,6 +64,7 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
     count,
     index,
     disabled: disabled || locked,
+    edge: props.edge ?? HALF_THUMB,
     resendsSame: props.resendsSame || look === 'inherit',
     commit: (to) => props.onCommit(stops[to]!.id),
   });
@@ -76,7 +80,7 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
 }
 
 export function StepSlider(props: StepSliderProps) {
-  const { stops, look = 'set', disabled = false } = props;
+  const { stops, look = 'set', disabled = false, edge = HALF_THUMB } = props;
   const locked = look === 'locked';
   const { track, handlers, drag, asked, count, index, askIndex, shown, applied, progress } = useSliderPosition(
     props,
@@ -91,6 +95,7 @@ export function StepSlider(props: StepSliderProps) {
       data-testid={props.testId}
       data-look={look}
       className="group/step"
+      style={{ '--edge': `${edge}px` } as CSSProperties}
       onPointerLeave={() => props.onHover?.(null)}
     >
       <div
@@ -98,7 +103,7 @@ export function StepSlider(props: StepSliderProps) {
         onPointerMoveCapture={(event) => {
           if (!props.onHover) return;
           const rect = event.currentTarget.getBoundingClientRect();
-          const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left - 12.5) / (rect.width - 25)));
+          const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left - edge) / (rect.width - 2 * edge)));
           props.onHover(stops[Math.round(fraction * (count - 1))]?.id ?? null);
         }}
         role="slider"
@@ -150,7 +155,7 @@ function Fill({ tone, dragging }: { tone?: string; dragging: boolean }) {
     <i
       aria-hidden
       className={cn(
-        'absolute inset-y-0 left-0 w-[calc(25px+(100%-25px)*var(--i))] rounded-[13px]',
+        'absolute inset-y-0 left-[calc(var(--edge)-12.5px)] w-[calc(25px+(100%-2*var(--edge))*var(--i))] rounded-[13px]',
         tone
           ? 'bg-warning-surface ring-1 ring-warning-border ring-inset'
           : 'bg-linear-to-r from-picker-fill-from to-picker-fill-to',
@@ -218,7 +223,7 @@ function Thumb({
       data-testid="step-slider-thumb"
       className={cn(
         KNOB,
-        'left-[calc(3px+(100%-25px)*var(--i))]',
+        ON_TRACK,
         look === 'inherit'
           ? 'border-[1.5px] border-dashed border-picker-sub bg-picker text-picker-sub'
           : 'bg-picker-knob text-picker-knob-ink shadow-picker-knob',
@@ -244,8 +249,10 @@ function Names({
   resendsSame,
   onHover,
   onCommit,
+  edge = HALF_THUMB,
 }: StepSliderProps & { count: number; shown: number; tone?: string }) {
   const inert = disabled || look === 'locked';
+  const centred = edge > HALF_THUMB;
   return (
     <div aria-hidden className="relative mt-1.5 h-4 text-xs/4 text-picker-sub">
       {stops.map((stop, i) =>
@@ -259,11 +266,11 @@ function Names({
             onClick={() => !inert && (stop.id !== value || resendsSame || look === 'inherit') && onCommit(stop.id)}
             className={cn(
               'absolute whitespace-nowrap',
-              i === 0
+              i === 0 && !centred
                 ? 'left-0.5'
-                : i === count - 1
+                : i === count - 1 && !centred
                   ? 'right-0.5'
-                  : 'left-[calc(12.5px+(100%-25px)*var(--i))] -translate-x-1/2',
+                  : 'left-[calc(var(--edge)+(100%-2*var(--edge))*var(--i))] -translate-x-1/2',
               !inert && 'cursor-pointer',
               i === shown
                 ? cn('font-semibold text-picker-ink', tone && 'text-warning')

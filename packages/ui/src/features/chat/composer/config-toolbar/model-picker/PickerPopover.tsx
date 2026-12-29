@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The picker's floating surface: 412 px (320 for permissions alone), its own palette, above the
+ * The picker's floating surface: 412 px (312 for permissions alone), its own palette, above the
  * composer, and never taller than the room Radix measures there. A question opened from inside it (the cache warning, Unattended) takes the focus
  * without closing it, so the menu stays behind the question. Escape first takes back what an
  * element holding it has open (a sweep, an ask, the permissions panel).

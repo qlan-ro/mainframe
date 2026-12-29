@@ -117,8 +117,8 @@ export function PermissionSelect({ chat, control, className }: PermissionSelectP
           </button>
         </PopoverTrigger>
       </ComposerHint>
-      <PickerPopover align="start" aria-label="Permissions" data-testid="composer-permission-popover" className="w-80">
-        <PermissionSection control={control} />
+      <PickerPopover align="start" aria-label="Permissions" data-testid="composer-permission-popover" className="w-78">
+        <PermissionSection alone control={control} />
       </PickerPopover>
     </Popover>
   );
