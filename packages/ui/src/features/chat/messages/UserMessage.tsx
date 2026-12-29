@@ -31,6 +31,7 @@ import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Wrench, Zap } from 'lucide-react';
 import { Message, MessageContent } from '@/components/ui/message';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { withParseCache } from '../parts/markdown-parse-cache';
@@ -176,7 +177,7 @@ function UserMessageImpl() {
       data-queued={meta.queued ? '' : undefined}
       data-search-item-id={userMessageWireId(messageId)}
       data-tr-message
-      className="pt-1 pb-1"
+      className={cn('pt-1 pb-1', !planBody && agentText?.type !== 'task-results' && '-mr-(--mf-tr-outset)')}
     >
       <Message align="end">
         <MessageContent>

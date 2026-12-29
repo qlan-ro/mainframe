@@ -48,7 +48,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
       <div
         ref={setStrip}
         data-testid="composer-bottom-strip"
-        className="@container/composer flex min-h-7.5 min-w-0 shrink-0 items-center gap-0.5 px-1.5 pt-1.5"
+        className="@container/composer flex min-h-7.5 min-w-0 shrink-0 items-center gap-0.5 px-2.5 pt-1.5"
       >
         {bot && <AudiencePart bot={bot} />}
         {placed && (

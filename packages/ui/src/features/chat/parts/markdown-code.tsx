@@ -57,7 +57,11 @@ export function MarkdownCodeBlock({ code, language, compact }: { code: string; l
   const short = compact && code.split('\n', 4).length <= 3;
   const copy = <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />;
   return (
-    <CodeBlock size="sm" className="my-3" data-testid="chat-code-block">
+    <CodeBlock
+      size="sm"
+      className="mf-tr-fence my-3 rounded-[16px] border-0 bg-bubble-tinted"
+      data-testid="chat-code-block"
+    >
       {short ? (
         <CodeBlockActions>{copy}</CodeBlockActions>
       ) : (
