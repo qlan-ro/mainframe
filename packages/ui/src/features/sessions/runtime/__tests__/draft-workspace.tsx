@@ -40,7 +40,7 @@ export function Picture() {
   return (
     <div>
       <img alt="" />
-      {open && <ImageRegion close={() => setOpen(false)} />}
+      {open && <ImageRegion mode="comment" close={() => setOpen(false)} />}
     </div>
   );
 }

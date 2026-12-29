@@ -28,6 +28,7 @@ function CommentMark(props: RowProps) {
   return (
     <button
       type="button"
+      data-comment-button
       data-testid={`csv-note-${existing ? 'marker' : 'add'}-${props.row.startLine}`}
       aria-label={existing ? 'Open comment' : 'Add comment'}
       className={cn(
@@ -49,6 +50,7 @@ function CommentButton(props: RowProps) {
     <Button
       size="xs"
       variant="outline"
+      data-comment-button
       data-testid={existing ? 'csv-edit-comment' : 'csv-add-comment'}
       className="self-end"
       onClick={open}
@@ -116,6 +118,7 @@ export function CsvTableRow({ even, open, onToggle, numericCols, ...props }: Csv
   }
   return (
     <tr
+      data-comment-target
       data-testid={'csv-row-' + startLine}
       tabIndex={0}
       aria-expanded={open}

@@ -78,7 +78,7 @@ function renderParentLinks() {
 }
 
 function edit(text: string) {
-  fireEvent.click(screen.getByTestId('markdown-mode-edit'));
+  fireEvent.click(screen.getByTestId('markdown-source-toggle'));
   const view = EditorView.findFromDOM(screen.getByRole('textbox'))!;
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }));
   return view.contentDOM;

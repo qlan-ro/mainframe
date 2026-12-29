@@ -7,7 +7,6 @@ import { setOpenComments } from './comment-range';
 import { useFileNotes, type UseFileNotesResult } from './use-file-notes';
 import { InlineCommentWidget } from './InlineCommentWidget';
 import { resolveCommentRange } from './resolve-comment-range';
-import { MessageNotesBar } from './message-notes';
 import { NoteRow } from './NoteRow';
 import { useCommentPortals } from './use-comment-portals';
 import { useCommentViewSync } from './use-comment-view-sync';
@@ -31,7 +30,6 @@ export interface UseCommentGutterResult {
   /** Pass to the host view's `onViewReady` so gutter callbacks resolve the view. */
   handleViewReady: (view: EditorView) => void;
 
-  commentsBar: ReactNode;
   /** The open per-comment widget portals. */
   portals: ReactNode;
 }
@@ -64,9 +62,8 @@ export function useCommentGutter({
     view?.dispatch({ effects: setOpenComments.of(portalEntries.map(({ commentId }) => commentId)) });
   }, [view, portalEntries]);
 
-  const commentsBar = !injectedModel && enableComments ? <MessageNotesBar /> : null;
   const portals = useNoteRows(view, widgets, model, portalEntries, closePortal, onOpenComment);
-  return { commentExtensions, handleViewReady, commentsBar, portals };
+  return { commentExtensions, handleViewReady, portals };
 }
 
 function useGutterView(onViewReady: UseCommentGutterOptions['onViewReady']) {

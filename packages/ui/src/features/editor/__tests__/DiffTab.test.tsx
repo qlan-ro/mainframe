@@ -22,7 +22,8 @@ vi.mock('../CmDiffEditor', () => ({
     return <div data-testid="cm-diff-editor-mock" />;
   },
 }));
-vi.mock('../DiffHeader', () => ({ DiffHeader: () => null }));
+vi.mock('@/features/workspace-tab/CommentsButton', () => ({ CommentsButton: () => null }));
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 vi.mock('../diff-nav', () => ({ nextChange: vi.fn(), prevChange: vi.fn() }));
 
 import { getWorkingDiff } from '@/lib/api/git';

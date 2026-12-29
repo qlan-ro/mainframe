@@ -1,10 +1,10 @@
-import { createElement, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { useDraftContent, type DraftCodeNote } from '@/features/chat/composer/draft-content/draft-content-store';
 import { locateNote } from '@/features/review/locate-note';
 import { useActiveBasesStore } from '@/store/active-bases-store';
-import { MessageNotesBar, useMessageComments } from './message-notes';
+import { useMessageComments } from './message-notes';
 import { useNoteKey, usePendingNotes, usePendingNotesStore, type PendingNote } from './pending-notes-store';
 
 export interface FileNote {
@@ -157,7 +157,6 @@ export function useFileNotes(options: UseFileNotesOptions): UseFileNotesResult {
 export interface UseFileTabNotesResult {
   /** The owned note set; pass to CmEditorWithComments' `model` prop for a Source mode. */
   model: UseFileNotesResult;
-  commentsBar: ReactNode;
   /** Marks a note as the one whose widget should be visible on a non-CM surface. */
   openNote: (id: string) => void;
   /** The note id a non-CM surface should currently render its widget for, if any. */
@@ -168,5 +167,5 @@ export function useFileTabNotes(options: UseFileNotesOptions): UseFileTabNotesRe
   const model = useFileNotes(options);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const openNote = useCallback((id: string) => setOpenNoteId(id), []);
-  return { model, commentsBar: createElement(MessageNotesBar), openNote, openNoteId };
+  return { model, openNote, openNoteId };
 }

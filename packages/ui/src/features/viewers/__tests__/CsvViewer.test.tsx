@@ -35,14 +35,14 @@ import { CsvViewer } from '../CsvViewer';
 
 const render = (content: string | null) =>
   rtlRender(<CsvViewer content={content} path="/data/table.csv" />, { wrapper: TooltipProvider });
-const footer = () => screen.getByTestId('viewer-shell').firstElementChild;
+const footer = () => screen.getByTestId('tab-facts');
 /** Each body row as its gutter line number followed by its cells. */
 const rows = () =>
   Array.from(document.querySelectorAll('tbody tr'), (row) =>
     Array.from(row.querySelectorAll('td'), (cell) => cell.textContent).slice(0, -1),
   );
 const sortBy = (header: string) => fireEvent.click(screen.getByTestId(`viewer-csv-header-${header}`));
-const filter = (value: string) => fireEvent.change(screen.getByTestId('viewer-csv-filter'), { target: { value } });
+const filter = (value: string) => fireEvent.change(screen.getByTestId('viewer-csv-find-field'), { target: { value } });
 function draftNote(line: number, text: string) {
   fireEvent.click(screen.getByTestId(`csv-note-add-${line}`));
   fireEvent.change(screen.getByTestId('editor-comment-widget-input'), { target: { value: text } });
@@ -71,17 +71,17 @@ it('shows each row beside its source line, which follows the row through a sort 
   ];
   expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['#', 'name', 'score', '']);
   expect(rows()).toEqual([zoe, abe, mae]);
-  expect(footer()).toHaveTextContent('3 rows, 2 columns');
+  expect(footer()).toHaveTextContent('3 rows·2 columns');
 
   sortBy('name');
   expect(rows()).toEqual([abe, mae, zoe]);
   sortBy('score'); // by value: as text, 10 would come before 9
   expect(rows()).toEqual([abe, zoe, mae]);
 
-  fireEvent.click(screen.getByTestId('viewer-filter'));
+  fireEvent.click(screen.getByTestId('viewer-csv-find'));
   filter('zoe');
   expect(rows()).toEqual([zoe]);
-  expect(footer()).toHaveTextContent('1 of 3 rows, 2 columns');
+  expect(footer()).toHaveTextContent('1 of 3 rows·2 columns');
 });
 
 it('keeps React keys unique when headers repeat, before and after a sort', () => {
@@ -111,7 +111,7 @@ it('closes the card of a row the filter hides, but still counts and keeps its no
   render('name,note\nAlice,keep\nBob,hide');
   draftNote(3, 'flag this one');
   fireEvent.click(screen.getByTestId('editor-comment-widget-save'));
-  fireEvent.click(screen.getByTestId('viewer-filter'));
+  fireEvent.click(screen.getByTestId('viewer-csv-find'));
   filter('Alice');
   expect(screen.queryByTestId('csv-note-marker-3')).toBeNull();
   expect(screen.getByTestId('message-comments')).toHaveTextContent('1 comment');
@@ -125,4 +125,18 @@ it('opens a row with Enter and offers a comment on its original lines', () => {
   expect(screen.getAllByRole('definition')[1]).toHaveTextContent('one two');
   fireEvent.click(screen.getByTestId('csv-add-comment'));
   expect(screen.getByText(/^L2–3 /)).toBeInTheDocument();
+});
+
+it('Comment opens a note on the row that is pressed, and Escape ends picking', async () => {
+  render('name,score\nZoe,10');
+  const comment = screen.getByRole('button', { name: 'Comment' });
+  fireEvent.click(comment);
+  expect(comment).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(comment).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(comment);
+  fireEvent.click(screen.getByText('Zoe'));
+  expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  expect(screen.getByTestId('csv-row-2')).toHaveAttribute('aria-expanded', 'false');
+  expect(comment).toHaveAttribute('aria-pressed', 'false');
 });

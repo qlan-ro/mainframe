@@ -162,10 +162,12 @@ code {
 
 /* In-chat Find (FindBar) — CSS Custom Highlight API paint. Only
    background-color is settable on ::highlight(). */
-::highlight(mf-find-match) {
+::highlight(mf-find-match),
+::highlight(mf-document-match) {
   background-color: var(--mf-find-tint);
 }
-::highlight(mf-find-active) {
+::highlight(mf-find-active),
+::highlight(mf-document-active) {
   background-color: var(--mf-find-active);
 }
 

@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
 import { getHost } from '@/lib/host';
 
+vi.mock('@/features/workspace-tab/CommentsButton', () => ({ CommentsButton: () => null }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 // The note model's send path reads these; nothing here sends.
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -30,7 +31,7 @@ import { PdfViewer } from '../PdfViewer';
 import { SvgViewer } from '../SvgViewer';
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
-const footer = () => screen.getByTestId('viewer-shell').firstElementChild;
+const footer = () => screen.getByTestId('tab-facts');
 // Radix tabs activate on mouse-down, not click.
 const choose = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 
@@ -40,15 +41,14 @@ beforeEach(() => {
 });
 
 it.each([
-  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading the picture…', 'Loading…'],
-  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading the picture…', 'Loading…'],
-  ['pdf', <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />, 'Loading the PDF…', 'Loading…'],
-])('the %s viewer says it is loading until its file arrives', (kind, viewer, placeholder, status) => {
+  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading the picture…'],
+  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading the picture…'],
+  ['pdf', <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />, 'Loading the PDF…'],
+])('the %s viewer says it is loading until its file arrives', (kind, viewer, placeholder) => {
   render(viewer);
   const root = screen.getByTestId(`viewer-${kind}`);
   expect(root).toHaveTextContent(placeholder);
   expect(root.querySelector('img, embed')).toBeNull();
-  expect(screen.getByTestId('viewer-shell-status')).toHaveTextContent(status);
 });
 
 const PNG = `data:image/png;base64,${'A'.repeat(8192)}`;
@@ -57,14 +57,13 @@ it('an image reports its size once loaded, and can zoom from Fit', () => {
   render(<ImageViewer src={PNG} path="/a/photo.png" />);
   const image = screen.getByTestId('viewer-image').querySelector('img')!;
   expect(image).toHaveAttribute('src', PNG);
-  expect(footer()).toHaveTextContent('Loading…');
   Object.defineProperties(screen.getByTestId('viewer-image'), {
     clientWidth: { value: 432 },
     clientHeight: { value: 1000 },
   });
   Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
   fireEvent.load(image);
-  expect(footer()).toHaveTextContent('800×600, 6 KB, 50%');
+  expect(footer()).toHaveTextContent('800 × 600·6 KB50%');
 
   const [zoomIn, zoomOut] = ['viewer-image-zoom-in', 'viewer-image-zoom-out'].map((id) => screen.getByTestId(id));
   expect(zoomIn).toBeEnabled();
@@ -99,7 +98,7 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   expect(selected()).toEqual(['true', 'false']);
   expect(image()).toHaveAttribute('src', 'blob:file');
   expect(screen.queryByTestId('editor')).toBeNull();
-  expect(footer()).toHaveTextContent('10×10, 0.1 KB');
+  expect(footer()).toHaveTextContent('10 × 10·0.1 KB');
 
   choose('viewer-svg-source-toggle');
   expect(selected()).toEqual(['false', 'true']);
@@ -123,12 +122,11 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
 
 it.each([
   ['no size', '<svg xmlns="http://www.w3.org/2000/svg"><path stroke-width="2"/></svg>', '0.1 KB'],
-  ['a width and height only', "<svg width='24' height='12'></svg>", '24×12, 0 KB'],
-  ['a relative width', '<svg width="100%" viewBox="0,0,96,48"></svg>', '96×48, 0 KB'],
-])('an SVG with %s is not "loading"', (_, svg, text) => {
+  ['a width and height only', "<svg width='24' height='12'></svg>", '24 × 12·0 KB'],
+  ['a relative width', '<svg width="100%" viewBox="0,0,96,48"></svg>', '96 × 48·0 KB'],
+])('an SVG with %s says its size', (_, svg, text) => {
   render(<SvgViewer content={svg} path="/a/icon.svg" />);
   expect(footer()).toHaveTextContent(text);
-  expect(footer()).not.toHaveTextContent('Loading');
 });
 
 it('a PDF embeds inline and opens in its default app', () => {
@@ -144,5 +142,4 @@ it('explains a damaged image instead of waiting forever', () => {
   render(<ImageViewer src={PNG} path="/broken.png" />);
   fireEvent.error(screen.getByTestId('viewer-image').querySelector('img')!);
   expect(screen.getByRole('alert')).toHaveTextContent('damaged');
-  expect(screen.getByTestId('viewer-shell-status')).not.toHaveTextContent('Loading');
 });

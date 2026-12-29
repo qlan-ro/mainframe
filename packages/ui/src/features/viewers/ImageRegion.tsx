@@ -4,6 +4,7 @@ import { draftGeneration } from '@/features/sessions/new-thread/draft-generation
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import type { PointMode } from '@/features/workspace-tab/use-pointing';
 import { mfToast } from '@/lib/toast';
 
 type Point = { x: number; y: number };
@@ -32,12 +33,18 @@ function crop(image: HTMLImageElement, area: ReturnType<typeof rect>) {
   );
   const imageDataUrl = canvas.toDataURL();
   if (!imageDataUrl.startsWith('data:image/')) throw new Error();
-  return { imageDataUrl, region: { w: canvas.width, h: canvas.height } };
+  return {
+    kind: 'capture' as const,
+    type: 'screenshot' as const,
+    imageDataUrl,
+    region: { w: canvas.width, h: canvas.height },
+  };
 }
 
 const destination = (thread?: string) => ({ thread, generation: draftGeneration(thread ?? '') });
 type Destination = ReturnType<typeof destination>;
-function useSelection() {
+/** `take` gets the part at once. Without it, the part waits for its note. */
+function useSelection(take?: (image: ReturnType<typeof crop>) => void) {
   const thread = useActiveThreadId();
   const [area, setArea] = useState<ReturnType<typeof rect>>();
   const [selected, setSelected] = useState<{ target: Destination; image: ReturnType<typeof crop> }>();
@@ -53,10 +60,9 @@ function useSelection() {
     const img = button.parentElement?.querySelector('img');
     if (!img) return;
     try {
-      setSelected({
-        target,
-        image: crop(img, selection ?? { left: 0, top: 0, width: img.clientWidth, height: img.clientHeight }),
-      });
+      const image = crop(img, selection ?? { left: 0, top: 0, width: img.clientWidth, height: img.clientHeight });
+      if (take) take(image);
+      else setSelected({ target, image });
     } catch {
       mfToast.error('Couldn’t copy this region', { description: 'Try a smaller selection.' });
     }
@@ -64,11 +70,14 @@ function useSelection() {
   return { thread, area, setArea, selected, point, pick };
 }
 
-export function ImageRegion({ close }: { close: () => void }) {
-  const { thread, area, setArea, selected, point, pick } = useSelection();
+/** Comment: a press takes the whole picture, a drag a part, and a note goes with it. Capture: a drag adds the part at once. */
+export function ImageRegion({ mode, close }: { mode: PointMode; close: () => void }) {
   const start = useRef<(Point & Destination) | null>(null);
   const add = useAddToDraft();
   const [note, setNote] = useState('');
+  const { thread, area, setArea, selected, point, pick } = useSelection(
+    mode === 'capture' ? (image) => add([{ ...image, note: '' }]) && close() : undefined,
+  );
   function attach() {
     if (!selected) return;
     const { target } = selected;
@@ -78,7 +87,7 @@ export function ImageRegion({ close }: { close: () => void }) {
       });
       return;
     }
-    if (add([{ kind: 'capture', type: 'screenshot', ...selected.image, note }])) close();
+    if (add([{ ...selected.image, note }])) close();
   }
   return (
     <>
@@ -111,6 +120,7 @@ export function ImageRegion({ close }: { close: () => void }) {
           const box = rect(target, point(e));
           start.current = null;
           if (box.width && box.height) pick(e.currentTarget, target, box);
+          else if (mode === 'comment') pick(e.currentTarget, target);
         }}
       >
         {area && <span className="absolute border border-primary bg-primary/10" style={area} />}
@@ -123,7 +133,7 @@ export function ImageRegion({ close }: { close: () => void }) {
 function imageNote(note: string, setNote: (value: string) => void, close: () => void, attach: () => void) {
   return (
     <div className="fixed bottom-12 right-6 z-50 flex w-64 flex-col gap-2 rounded-md border border-border bg-card p-2 shadow-md">
-      <span className="text-xs font-medium">Add annotations</span>
+      <span className="text-xs font-medium">Comment</span>
       <Textarea
         autoFocus
         data-testid="image-note"

@@ -2,15 +2,13 @@ import { CenteredState } from '@/features/shared/CenteredState';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { ImageRegion } from './ImageRegion';
 import { useRef, useLayoutEffect, useState } from 'react';
-import { ZoomOut, ZoomIn, Maximize2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
+import { ZoomOut, ZoomIn } from 'lucide-react';
 import { ZoomableImage } from '@/features/chat/parts/ZoomableImage';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from '@/components/ui/segmented';
+import { TabChoice, TabTool } from '@/features/workspace-tab/TabButtons';
+import { usePointing } from '@/features/workspace-tab/use-pointing';
 import { checkerStyle } from './viewer-checker';
-import { PickButton } from '@/features/shared/PickButton';
-import { pictureStatus } from './viewer-status';
+import { pictureFacts } from './viewer-status';
 
 interface ImageViewerProps {
   src: string | null;
@@ -19,7 +17,6 @@ interface ImageViewerProps {
   extra?: React.ReactNode;
   /** Known before the picture loads, for one that is drawn from text. */
   facts?: { w?: number; h?: number; bytes: number };
-  children?: React.ReactNode;
 }
 
 interface ImgMeta {
@@ -42,14 +39,14 @@ function base64ByteLength(src: string): number {
   return Math.floor((b64.length * 3) / 4) - padding;
 }
 
-export function ImageViewer({ src, alt = '', path, extra, facts, children }: ImageViewerProps) {
+export function ImageViewer({ src, alt = '', path, extra, facts }: ImageViewerProps) {
   const [meta, setMeta] = useState<ImgMeta | null>(null);
   const [fitMode, setFitMode] = useState<FitMode>('fit');
   const [zoom, setZoom] = useState(1);
 
   const frame = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  const [select, setSelect] = useState(false);
+  const pointing = usePointing();
   const [fit, setFit] = useState(1);
   useLayoutEffect(() => {
     const node = frame.current;
@@ -64,7 +61,6 @@ export function ImageViewer({ src, alt = '', path, extra, facts, children }: Ima
   const isFit = fitMode === 'fit';
 
   const scale = isFit ? fit : zoom;
-  const status = meta || facts ? pictureStatus({ ...(facts ?? meta!), scale: meta ? scale : undefined }) : 'Loading…';
 
   function handleLoad(e: React.SyntheticEvent<HTMLImageElement>) {
     const img = e.currentTarget;
@@ -82,60 +78,44 @@ export function ImageViewer({ src, alt = '', path, extra, facts, children }: Ima
   }
 
   const off = failed ? 'This picture can’t be shown' : meta ? undefined : 'The picture is still loading';
-  // Header controls: zoom out, zoom in, Fit/100% segmented toggle.
-  const actions = (
-    <div className="flex items-center gap-1">
-      <Hint label="Zoom out">
-        <Button
-          data-testid="viewer-image-zoom-out"
-          variant="ghost"
-          size="icon-xs"
-          disabledReason={off}
-          onClick={() => zoomBy(-ZOOM_STEP)}
-        >
-          <ZoomOut aria-hidden />
-        </Button>
-      </Hint>
-      <Hint label="Zoom in">
-        <Button
-          data-testid="viewer-image-zoom-in"
-          variant="ghost"
-          size="icon-xs"
-          disabledReason={off}
-          onClick={() => zoomBy(ZOOM_STEP)}
-        >
-          <ZoomIn aria-hidden />
-        </Button>
-      </Hint>
-      <PickButton
-        hint="Drag over a part or press Enter for the whole picture. Escape to finish."
-        testId="image-region"
-        active={select}
+  const tools = (
+    <>
+      {extra}
+      <TabTool
+        icon={ZoomOut}
+        label="Zoom out"
+        testId="viewer-image-zoom-out"
         disabledReason={off}
-        onClick={() => setSelect(!select)}
+        onClick={() => zoomBy(-ZOOM_STEP)}
       />
-      <Segmented
-        size="sm"
+      <TabTool
+        icon={ZoomIn}
+        label="Zoom in"
+        testId="viewer-image-zoom-in"
+        disabledReason={off}
+        onClick={() => zoomBy(ZOOM_STEP)}
+      />
+      <TabChoice
+        label="Size"
         value={fitMode}
         onChange={handleFitToggle}
         options={[
-          { id: 'fit', label: 'Fit', icon: <Maximize2 aria-hidden />, testId: 'viewer-image-fit-toggle' },
+          { id: 'fit', label: 'Fit', testId: 'viewer-image-fit-toggle' },
           { id: 'actual', label: '100%', testId: 'viewer-image-actual-toggle' },
         ]}
       />
-    </div>
+    </>
   );
 
   return (
     <ViewerShell
       path={path}
-      status={failed ? 'Image unavailable' : status}
-      actions={
-        <>
-          {actions}
-          {extra}
-        </>
-      }
+      tools={tools}
+      pointing={pointing}
+      comment={{ off, hint: 'Comment on this picture' }}
+      capture={{ off, hint: 'Capture a part of this picture' }}
+      facts={pictureFacts(facts ?? meta ?? { bytes: 0 })}
+      end={meta && !failed ? `${Math.round(scale * 100)}%` : undefined}
     >
       <div ref={frame} data-testid="viewer-image" className="relative flex min-h-0 flex-1 overflow-auto bg-muted p-4">
         {failed ? (
@@ -156,11 +136,10 @@ export function ImageViewer({ src, alt = '', path, extra, facts, children }: Ima
               onLoad={handleLoad}
               onError={() => setFailed(true)}
             />
-            {select && <ImageRegion close={() => setSelect(false)} />}
+            {pointing.mode && <ImageRegion key={pointing.mode} mode={pointing.mode} close={pointing.stop} />}
           </div>
         )}
       </div>
-      {children}
     </ViewerShell>
   );
 }

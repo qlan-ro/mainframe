@@ -1,5 +1,5 @@
 import { CenteredState } from '@/features/shared/CenteredState';
-import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
@@ -19,7 +19,7 @@ import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanne
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
 import { useEditorSource } from './use-editor-source';
-import { SaveStatusChip } from './SaveStatusChip';
+import { EDITOR_COMMENT, EditorFind, Unsaved } from './EditorFind';
 import { useFileWatchReload } from './use-file-watch-reload';
 import { useLspDocument } from './use-lsp-document';
 
@@ -30,6 +30,9 @@ interface EditorTabProps {
   openRequest?: number;
   /** When true, the editor is opened in read-only mode and a visual indicator is shown. */
   readOnly?: boolean;
+  /** For a file that also has a preview: the choice between the two, and what the preview offers. */
+  view?: ReactNode;
+  extraTools?: ReactNode;
 }
 
 export function EditorTab(props: EditorTabProps) {
@@ -141,7 +144,7 @@ function useFileEditor(props: EditorFileProps) {
 }
 
 function EditorFile(props: EditorFileProps) {
-  const { path } = props;
+  const { path, view, extraTools } = props;
   const editor = useFileEditor(props);
   const { state, watch, saveError, retryLoad } = editor;
   if (state.status !== 'ready') {
@@ -170,21 +173,28 @@ function EditorFile(props: EditorFileProps) {
       <ViewerRouter
         path={path}
         renderCode={() => (
-          <SourceEditor path={path} value={state.value} outsideProject={outsideProject} editor={editor} />
+          <SourceEditor
+            path={path}
+            value={state.value}
+            outsideProject={outsideProject}
+            editor={editor}
+            view={view}
+            extraTools={extraTools}
+          />
         )}
       />
     </div>
   );
 }
 
-interface SourceProps {
+interface SourceProps extends Pick<EditorTabProps, 'view' | 'extraTools'> {
   path: string;
   value: string;
   outsideProject: boolean;
   editor: ReturnType<typeof useFileEditor>;
 }
 
-function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
+function SourceEditor({ path, value, outsideProject, editor, view, extraTools }: SourceProps) {
   const { buffer, edits, viewRef, lspConfig, lsp } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
@@ -199,7 +209,18 @@ function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
     );
   }
   return (
-    <ViewerShell path={path} status={`Ln ${cursor.line}, Col ${cursor.col}`} actions={<SaveStatusChip dirty={dirty} />}>
+    <ViewerShell
+      path={path}
+      tools={
+        <>
+          {view}
+          <EditorFind />
+          {extraTools}
+        </>
+      }
+      comment={EDITOR_COMMENT}
+      facts={[`Ln ${cursor.line}, Col ${cursor.col}`, dirty && <Unsaved key="unsaved" />]}
+    >
       {readOnlyBanner}
       <EditorContextMenu
         filePath={path}

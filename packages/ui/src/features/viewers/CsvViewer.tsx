@@ -1,14 +1,13 @@
 import { CenteredState } from '@/features/shared/CenteredState';
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
 import { parseCsv, isNumericColumn, type CsvRow } from './csv-parser';
 import { CsvTable, type SortState } from './CsvTable';
 import { CsvSource } from './CsvSource';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from '@/components/ui/segmented';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
-import { tableStatus } from './viewer-status';
+import { EDITOR_COMMENT, EditorFind } from '@/features/editor/EditorFind';
+import { FindField } from '@/features/workspace-tab/FindTool';
+import { ViewChoice } from '@/features/workspace-tab/TabButtons';
+import { tableFacts } from './viewer-status';
 import { useFileTabNotes } from '@/features/editor/inline-comments/use-file-notes';
 
 interface CsvViewerProps {
@@ -26,11 +25,10 @@ function nextSortDir(current: SortState['dir']): SortState['dir'] {
 
 export function CsvViewer({ content, path }: CsvViewerProps) {
   const [mode, setMode] = useState<CsvMode>('preview');
-  const [filtering, setFiltering] = useState(false);
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<SortState>({ colIndex: -1, dir: null });
 
-  const { model, commentsBar } = useFileTabNotes({ filePath: path, source: content ?? '' });
+  const { model } = useFileTabNotes({ filePath: path, source: content ?? '' });
 
   const parsed = useMemo(() => (content !== null ? parseCsv(content) : null), [content]);
 
@@ -74,61 +72,24 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
   const totalRows = parsed?.rows.length ?? 0;
   const cols = parsed?.headers.length ?? 0;
 
-  const filterControl = !filtering ? (
-    <Hint label="Filter rows">
-      <Button
-        data-testid="viewer-filter"
-        aria-label="Filter rows"
-        variant="ghost"
-        size="icon-xs"
-        onClick={() => setFiltering(true)}
-      >
-        <Search />
-      </Button>
-    </Hint>
-  ) : (
-    <div className="inline-flex h-5 items-center gap-1 rounded-sm bg-muted px-2 has-[input:focus-visible]:focus-line-inset">
-      <Search className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
-      <input
-        type="text"
-        autoFocus
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setFilter('');
-            setFiltering(false);
-          }
-        }}
-        data-testid="viewer-csv-filter"
-        placeholder="Filter rows"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        className="w-24 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
-      />
-    </div>
-  );
-
-  const toggle = (
-    <Segmented
-      size="sm"
-      value={mode}
-      onChange={setMode}
-      options={[
-        { id: 'preview', label: 'Preview', testId: 'viewer-csv-preview-toggle' },
-        { id: 'source', label: 'Source', testId: 'viewer-csv-source-toggle' },
-      ]}
-    />
+  const source = mode === 'source';
+  const tools = (
+    <>
+      <ViewChoice value={mode} onChange={setMode} testId="viewer-csv" />
+      {source ? (
+        <EditorFind />
+      ) : (
+        <FindField testId="viewer-csv" placeholder="Find rows" value={filter} onChange={setFilter} />
+      )}
+    </>
   );
 
   return (
     <ViewerShell
       path={path}
-      status={parsed ? tableStatus({ rows: totalRows, cols, shown: displayRows.length }) : 'Loading…'}
-      actions={
-        <>
-          {mode === 'preview' && filterControl}
-          {toggle}
-        </>
-      }
+      tools={tools}
+      comment={source ? EDITOR_COMMENT : undefined}
+      facts={parsed ? tableFacts({ rows: totalRows, cols, shown: displayRows.length }) : []}
     >
       <div data-testid="viewer-csv" className="flex h-full flex-col">
         {content === null ? (
@@ -149,7 +110,6 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
             model={model}
           />
         )}
-        {commentsBar}
       </div>
     </ViewerShell>
   );

@@ -1,6 +1,6 @@
 import { enableFoldKeys, revealComments } from './review-folds';
 import { useEffect, useRef } from 'react';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState, type Extension, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { MergeView } from '@codemirror/merge';
 import { applyTextEdits } from '@/lib/editor/apply-text-edits';
@@ -66,6 +66,11 @@ export interface CmDiffEditorProps {
    * read state fields on the pane that carries `extraExtensions`.
    */
   onViewReady?: (view: EditorView) => void;
+}
+
+/** `to` is one past the last line's end, or the same as `from` when this side has none of the change. */
+function changedLines(doc: Text, from: number, to: number, end: number): number {
+  return from === to ? 0 : doc.lineAt(end).number - doc.lineAt(from).number + 1;
 }
 
 export function CmDiffEditor({
@@ -192,8 +197,8 @@ export function CmDiffEditor({
       let additions = 0;
       let deletions = 0;
       for (const chunk of mv.chunks) {
-        additions += chunk.toB - chunk.fromB;
-        deletions += chunk.toA - chunk.fromA;
+        additions += changedLines(mv.b.state.doc, chunk.fromB, chunk.toB, chunk.endB);
+        deletions += changedLines(mv.a.state.doc, chunk.fromA, chunk.toA, chunk.endA);
       }
       onStats({ additions, deletions });
     }

@@ -61,26 +61,37 @@ function MessageNote({ note, onJump, onRemove }: { note: DraftCodeNote; onJump: 
   );
 }
 
+const openAtLine = ({ filePath, startLine }: DraftCodeNote) =>
+  emitSurfaceIntent({ type: 'open-file', path: filePath, line: startLine });
+
+/** The comments of all files in the message. A press goes to the code. */
+export function MessageNotesList({ onJump = openAtLine }: { onJump?: (note: DraftCodeNote) => void }) {
+  const { comments, thread } = useMessageComments();
+  if (!thread) return null;
+  return (
+    <div className="grid max-h-44 grid-cols-[fit-content(40%)_minmax(0,1fr)_auto] gap-x-3 overflow-auto">
+      {[...comments].sort(byPlace).map((c) => (
+        <MessageNote
+          key={c.id}
+          note={c}
+          onJump={() => onJump(c)}
+          onRemove={() => useDraftContent.getState().remove(thread, c.id)}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function MessageNotesBar({ onJump }: { onJump?: (note: DraftCodeNote) => void }) {
   const { comments, thread } = useMessageComments();
   const [expanded, setExpanded] = useState(false);
   if (!thread || !comments.length) return null;
   const files = new Set(comments.map((c) => c.filePath)).size;
-  const jump =
-    onJump ??
-    ((note: DraftCodeNote) => emitSurfaceIntent({ type: 'open-file', path: note.filePath, line: note.startLine }));
   return (
     <div className="shrink-0 border-t border-border bg-card px-1.5 py-1">
       {expanded && (
-        <div className="grid max-h-44 grid-cols-[fit-content(40%)_minmax(0,1fr)_auto] gap-x-3 overflow-auto pb-1">
-          {[...comments].sort(byPlace).map((c) => (
-            <MessageNote
-              key={c.id}
-              note={c}
-              onJump={() => jump(c)}
-              onRemove={() => useDraftContent.getState().remove(thread, c.id)}
-            />
-          ))}
+        <div className="pb-1">
+          <MessageNotesList onJump={onJump} />
         </div>
       )}
       <Button

@@ -19,8 +19,10 @@ import { getWorkingDiff } from '@/lib/api/git';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { CmDiffEditorWithComments } from './inline-comments/CmDiffEditorWithComments';
-import { DiffHeader } from './DiffHeader';
-import { nextChange, prevChange } from './diff-nav';
+import { ViewerShell } from '@/features/viewers/ViewerShell';
+import type { DiffStats } from './CmDiffEditor';
+import { DiffTools, LineCounts } from './DiffTools';
+import { EDITOR_COMMENT } from './EditorFind';
 
 interface DiffTabProps {
   path: string;
@@ -40,6 +42,8 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
   const port = useDaemonPort();
   const { projectId, chatId, draftFolder } = useActiveIdentity();
   const [changeCount, setChangeCount] = useState(0);
+  const [place, setPlace] = useState<number | null>(null);
+  const [stats, setStats] = useState<DiffStats>();
 
   // When both sides are pre-resolved, skip the fetch entirely.
   const hasPreResolved = origProp !== undefined && modProp !== undefined;
@@ -95,6 +99,7 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
   // mounts so the header stays correct without polling a global singleton.
   const handleChunksChange = useCallback((count: number) => {
     setChangeCount(count);
+    setPlace(null);
   }, []);
 
   if (fetchState.status === 'unavailable') {
@@ -128,28 +133,30 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
   }
 
   const { original, modified } = fetchState;
-  const language = inferLanguage(path);
-  const fileName = path.split('/').pop() ?? path;
 
   return (
     <div data-testid="diff-tab" className="flex h-full flex-col overflow-hidden">
-      <DiffHeader
-        fileName={fileName}
-        changeCount={changeCount}
-        filePath={path}
-        onPrev={prevChange}
-        onNext={nextChange}
-      />
-      <CmDiffEditorWithComments
-        key={`${original}\x00${modified}`}
-        original={original}
-        modified={modified}
-        language={language}
+      <ViewerShell
         path={path}
-        filePath={path}
-        readOnly
-        onChunksChange={handleChunksChange}
-      />
+        tools={<DiffTools path={path} count={changeCount} onStep={setPlace} />}
+        comment={EDITOR_COMMENT}
+        facts={[
+          stats && <LineCounts key="lines" {...stats} />,
+          place ? `change ${place} of ${changeCount}` : `${changeCount} change${changeCount === 1 ? '' : 's'}`,
+        ]}
+      >
+        <CmDiffEditorWithComments
+          key={`${original}\x00${modified}`}
+          original={original}
+          modified={modified}
+          language={inferLanguage(path)}
+          path={path}
+          filePath={path}
+          readOnly
+          onChunksChange={handleChunksChange}
+          onStats={setStats}
+        />
+      </ViewerShell>
     </div>
   );
 }
