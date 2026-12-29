@@ -54,9 +54,10 @@ const CAPS = [
   { kind: 'code', filePath: 'src/codex.rs', startLine: 32, endLine: 38, lineContent: 'x', note: 'Keep resets_at when the window resets' },
   { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=', region: { w: 640, h: 180 }, note: '' },
 ];
-const quotes = `(() => { const s = window.__STORES__.segments.getState();
-  s.append('s1', { quote: 'snapshot() in codex.rs returns the last rate_limits event as-is, and Codex only sends one while a turn runs', liveText: '', source: 'From the reply at 11:19 PM' });
-  s.append('s1', { quote: 'QuotaWindow::reset drops resets_at, so the tooltip loses the next reset time until the following turn.', liveText: 'Does that also hold for the 5-hour window?', source: 'From the reply at 11:27 PM' }); })()`;
+const quotes = draft([
+  { kind: 'quote', quote: 'snapshot() in codex.rs returns the last rate_limits event as-is, and Codex only sends one while a turn runs', source: 'From the reply at 11:19 PM', note: 'Does that also hold for the 5-hour window?' },
+  { kind: 'quote', quote: 'QuotaWindow::reset drops resets_at, so the tooltip loses the next reset time until the following turn.', source: 'From the reply at 11:27 PM', note: '' },
+]);
 
 const S = (id, title, o) => ({ id, title, ...base, views: wide, shot, ...o });
 

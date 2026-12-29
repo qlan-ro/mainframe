@@ -14,7 +14,6 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { createHttpGateway } from '@/features/automations/data/http-gateway';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { App } from '@/app/App';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
@@ -37,7 +36,6 @@ setHostForTesting(host);
 // For the states a user reaches through another surface (a preview capture, a quoted selection).
 Object.assign(window, {
   __STORES__: {
-    segments: useComposerSegments,
     draft: useDraftContent,
     outbox: useOutbox,
     bases: useActiveBasesStore,
