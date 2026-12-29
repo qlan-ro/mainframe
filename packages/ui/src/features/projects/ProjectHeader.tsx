@@ -73,7 +73,7 @@ function Summary({ group, name, openChat }: Pick<Props, 'group' | 'openChat'> & 
       <Button
         variant="ghost"
         size="xs"
-        className="relative -mr-1.25 ml-auto min-w-6 px-1 font-normal text-warning hover:text-warning"
+        className="relative min-w-6 px-1 font-normal text-warning hover:text-warning"
         aria-label={label}
         data-testid={`project-status-${group.id}`}
         data-state-of={summary.state}
@@ -114,20 +114,21 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
   const cloud = group.project?.cloud;
   const shared = !!work?.project || (!!cloud && !!work?.snapshot?.projects.some((p) => p.id === cloud));
   const offline = isOffline(group);
+  const states = [name, group.pinned && 'pinned', shared && 'shared', offline && 'offline'];
   return (
     <button
       type="button"
       data-testid={`project-home-${group.id}`}
       data-active={group.open || undefined}
-      aria-label={group.project ? name : 'No project. Open Home'}
+      aria-label={group.project ? states.filter(Boolean).join(', ') : 'No project. Open Home'}
       className="flex min-w-0 items-center gap-2 text-left text-title font-medium text-sidebar-foreground outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-line-inset"
       onClick={() => openHome(group)}
     >
       <Mark group={group} />
       <FadeLabel className={cn(offline && 'text-muted-foreground')}>{name}</FadeLabel>
-      {shared && <Cloud aria-label="Shared project" className="size-3.5 shrink-0 text-muted-foreground" />}
-      {offline && <CloudOff aria-label="Offline" className="size-3.5 shrink-0 text-muted-foreground" />}
-      {group.pinned && <Pin aria-label="Pinned" className="size-3 shrink-0 fill-current text-muted-foreground" />}
+      {shared && <Cloud aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+      {offline && <CloudOff aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+      {group.pinned && <Pin aria-hidden className="size-3 shrink-0 fill-current text-muted-foreground" />}
     </button>
   );
 }
@@ -155,11 +156,17 @@ function openMenu(e: React.MouseEvent<HTMLButtonElement>) {
   e.currentTarget.closest('[data-project-trigger]')?.dispatchEvent(new MouseEvent('contextmenu', at));
 }
 
-type ToolsProps = Pick<Props, 'group' | 'showBots' | 'startSession'> & { name: string };
+type ToolsProps = Pick<Props, 'group' | 'showBots' | 'startSession'> & { name: string; reserved: boolean };
 
-function Tools({ group, name, showBots, startSession }: ToolsProps) {
+function Tools({ group, name, reserved, showBots, startSession }: ToolsProps) {
   return (
-    <div className={cn('absolute inset-y-0 right-1 flex items-center', ON_HOVER)}>
+    <div
+      className={cn(
+        'flex items-center',
+        reserved ? 'relative' : 'absolute right-0 group-hover/head:relative group-has-focus-visible/head:relative',
+        ON_HOVER,
+      )}
+    >
       {group.project && isHere(group.project) && (
         <Tool
           label={`${name} bots`}
@@ -198,6 +205,7 @@ export const PARKED =
 
 export function ProjectHeader({ group, foldable, openHome, showBots, startSession, openChat, remove }: Props) {
   const name = group.project?.name ?? 'No project';
+  const folds = foldable && !group.empty;
   return (
     <ProjectMenu group={group} remove={remove}>
       <div className={cn(!group.rows.length && 'pb-3.5')}>
@@ -206,15 +214,15 @@ export function ProjectHeader({ group, foldable, openHome, showBots, startSessio
             className={cn(
               'relative flex h-full min-w-0 flex-1 items-center gap-1 rounded-md px-2 group-hover/head:bg-sidebar-accent group-data-[state=open]/trigger:bg-sidebar-accent',
               group.open && 'bg-chrome-selected group-hover/head:bg-chrome-selected',
-              group.project
-                ? 'group-hover/head:pr-20 group-has-focus-visible/head:pr-20'
-                : 'group-hover/head:pr-14 group-has-focus-visible/head:pr-14',
             )}
           >
             <HomeButton group={group} name={name} openHome={openHome} />
-            {foldable && !group.empty && <Fold group={group} name={name} />}
-            <Summary group={group} name={name} openChat={openChat} />
-            <Tools {...{ group, name, showBots, startSession }} />
+            {folds && <Fold group={group} name={name} />}
+            <div className="-mr-1.25 ml-auto flex shrink-0 items-center">
+              {/* A folded project shows its arrow at rest, so the tools' room is kept: a long name can't push it away. */}
+              <Tools {...{ group, name, showBots, startSession }} reserved={folds && group.folded} />
+              <Summary group={group} name={name} openChat={openChat} />
+            </div>
           </div>
         </SidebarGroupLabel>
       </div>

@@ -1,14 +1,16 @@
 /** Opening an archived session on purpose stays on it and restores nothing, from wherever it was opened. */
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { SessionLink } from '@/features/tasks/SessionLink';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { resetHostForTesting } from '@/lib/host';
 import { useOverlaysStore } from '@/store/overlays';
+import { useConsultChats } from '../../projects/consults/consult-chats';
+import { useArchiving } from '../sidebar/undo-archive';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useWorkerSessions } from '../runtime/worker-sessions';
-import { chat, installWorkers, project, show, workers } from './workers-fixture';
+import { chat, installWorkers, NOW, project, show, workers } from './workers-fixture';
 
 const { local } = workers;
 const current = () => screen.getByTestId('on-screen').textContent;
@@ -88,4 +90,26 @@ it('leaves a session that is archived while it is on screen, also one restored j
   expect(current()).toBe('local/old');
   act(() => local.update({ id: 'old', status: 'archived' }));
   await waitFor(() => expect(current()).toBe('local/other'));
+});
+
+const KEY = JSON.stringify(['local', 'unlisted']);
+it.each<[string, () => void]>([
+  [
+    'a failed answer of a bot',
+    () => useConsultChats.setState({ asking: { [KEY]: { workerId: 'local', projectId: 'p', chatId: 'other' } } }),
+  ],
+  ['a failed session whose archive can still be undone', () => useArchiving.setState(new Set([KEY]), true)],
+])('goes on to a session the sidebar lists, not to %s', async (_what, leaveOut) => {
+  onTestFinished(() => {
+    useConsultChats.setState({ asking: {} });
+    useArchiving.setState(new Set(), true);
+  });
+  const failedAt = new Date(NOW).toISOString();
+  local.chats.push(chat('other', 'Ideas', 'p', 30), chat('unlisted', 'Review', 'p', 25, { failedAt }));
+  leaveOut();
+  await start();
+  act(() => local.update({ id: 'live', status: 'archived' }));
+  await waitFor(() => expect(current()).not.toBe('local/live'));
+  await settle();
+  expect(current()).toBe('local/other');
 });

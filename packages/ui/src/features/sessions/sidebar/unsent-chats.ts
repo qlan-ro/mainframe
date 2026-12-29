@@ -8,6 +8,7 @@ import { isEmptyDraft, onStash, parkedDrafts } from '@/features/chat/runtime/dra
 import { subscribeDrafts } from '@/features/chat/runtime/take-drafts';
 import { useMountedConversations } from '@/features/workspace-chat/mounted-conversations';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useColumnGuest } from '../new-thread/column-guest';
 import { boxOf, writtenChats } from '../new-thread/unsent-in-chat';
 
 const SETTLE_MS = 100;
@@ -35,6 +36,7 @@ function refresh(): void {
 export function WatchUnsentChats(): null {
   const main = useAuiState((s) => s.threads.mainThreadId);
   const inTabs = useMountedConversations((s) => s.viewed);
+  const covered = useColumnGuest() !== undefined;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => {
@@ -47,7 +49,7 @@ export function WatchUnsentChats(): null {
       clearTimeout(timer);
       stops.forEach((stop) => stop());
     };
-  }, [main, inTabs]);
+  }, [main, inTabs, covered]);
   return null;
 }
 

@@ -2,6 +2,7 @@
 import { useLastSessionStore } from '@/store/last-session';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
+import { listedNow } from '../../projects/consults/consult-chats';
 import { unseenFailure, useSeenFailures } from '../seen-failures';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { pickArchiveFallback, pickNextNew } from '../view-model/session-fallback';
@@ -19,7 +20,8 @@ function pick(items: readonly SessionItem[]): string | null {
 }
 
 /** One that is new: waiting, then failed, then finished. Else the last-used or most recent. Sessions of hidden projects come last. */
-export function nextSession(items: readonly SessionItem[]): string | null {
+export function nextSession(loaded: readonly SessionItem[], leaving?: string): string | null {
+  const items = listedNow(loaded).filter(({ remoteId }) => leaving === undefined || remoteId !== leaving);
   const { hiddenProjects } = useSidebarPrefs.getState();
   const { lastSessionId } = useLastSessionStore.getState();
   const shown = items.filter((item) => item.custom.noProject || !hiddenProjects.includes(item.custom.projectId));

@@ -1,8 +1,8 @@
 ---
 version: 1
-slug: "src-features-sessions"
-primary_target: "src/features/sessions"
-related_targets: ["src/layout/AppSidebar.tsx"]
+slug: 'src-features-sessions'
+primary_target: 'src/features/sessions'
+related_targets: ['src/layout/AppSidebar.tsx']
 ---
 
 # Sidebar
@@ -33,7 +33,7 @@ Home, Tasks and New session come first, then Projects. Home shows how many thing
 
 - A project's name opens its page. Only its chevron folds it. A folded project shows the chevron beside its name, an open one on hover or focus. Mainframe never folds or unfolds a project by itself. Keep the open conversation visible even for a bot or a folded project.
 - A session rises when the person writes in it. It keeps its place while agents work, finish or fail. The project with the highest session comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
-- Hover or focus reveals Bots, New session and More. More and right-click open the same project menu. Show Reveal in Finder only for a local project.
+- Hover or focus reveals Bots, New session and More. The arrow of a folded project and its status sign stay where they are, so a long name leaves room for the three buttons at rest. More and right-click open the same project menu. Show Reveal in Finder only for a local project.
 - A project without sessions is only its name, without a chevron. Its Bots button stays on hover and focus.
 - Chats without a project stand under No project, which shows only while there are any.
 - View groups sessions by project by default. Status and Day combine projects and put a project mark on each row. Only Project offers activity in folded projects.
