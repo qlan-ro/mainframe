@@ -64,7 +64,8 @@ function SharedBotFooter() {
   const writable = !bot.removedAt && (!session || (session.kind === 'direct' && mine));
   return (
     <>
-      <BotStopped session={session} />
+      {/* An answer that came says so itself. */}
+      {session?.rows[session.rows.length - 1]?.role === 'user' && <BotStopped session={session} />}
       <div className="min-h-0 overflow-y-auto">
         {writable ? (
           <BotComposer

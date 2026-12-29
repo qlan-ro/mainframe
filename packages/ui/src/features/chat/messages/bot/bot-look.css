@@ -2,11 +2,11 @@
 [data-bot-look='answers'] {
   & .mf-tr-bubble {
     --mf-tr-bubble: var(--accent-fill);
-    --mf-tr-ink: white;
-    --mf-tr-link: white;
-    --mf-tr-secondary: white;
-    --mf-tr-muted: color-mix(in srgb, white 82%, var(--accent-fill));
-    --mf-tr-code: color-mix(in srgb, white 18%, var(--accent-fill));
+    --mf-tr-ink: var(--primary-foreground);
+    --mf-tr-link: var(--primary-foreground);
+    --mf-tr-secondary: var(--primary-foreground);
+    --mf-tr-muted: color-mix(in srgb, var(--primary-foreground) 82%, var(--accent-fill));
+    --mf-tr-code: color-mix(in srgb, var(--primary-foreground) 18%, var(--accent-fill));
   }
   & [data-testid].mf-tr-time.mf-tr-clock {
     margin-block: 16px 22px;

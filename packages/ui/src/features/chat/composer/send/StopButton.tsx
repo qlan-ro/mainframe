@@ -31,7 +31,7 @@ export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: St
           (stop.count ?? 1) > 1 && !stop.stopping && 'w-auto pr-3 pl-2 text-xs',
           stop.stopping
             ? 'border-input text-muted-foreground'
-            : 'bg-crit text-white hover:bg-crit/90 dark:text-background',
+            : 'bg-crit text-primary-foreground hover:bg-crit/90 hover:text-primary-foreground dark:text-background',
         )}
       >
         {stop.stopping ? null : (stop.count ?? 1) > 1 ? (
