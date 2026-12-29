@@ -7,7 +7,7 @@ import type { ChatComputer } from '../../hooks/useChatComputer';
 import { showToast } from '../../store/toast';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
-import { TRAY_ROW_HEIGHT, TrayCard, useTrayTheme } from './activity/ComposerTray';
+import { TRAY_END, TRAY_ICON, TRAY_INSET, TRAY_ROW_HEIGHT, TrayCard, useTrayTheme } from './activity/ComposerTray';
 
 const MODES: Record<ComputerMode, string> = {
   seeOnly: 'The agent can only see it.',
@@ -43,14 +43,20 @@ export function ComputerStrip({ notice, stop, dismiss }: ChatComputer) {
     <TrayCard testID="chat-computer-strip">
       <View
         className="flex-row items-center"
-        style={{ gap: 8, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, paddingVertical: 6 }}
+        style={{
+          gap: 8,
+          minHeight: TRAY_ROW_HEIGHT,
+          paddingLeft: TRAY_INSET,
+          paddingRight: TRAY_END,
+          paddingVertical: 6,
+        }}
       >
-        <MousePointerClick size={14} color={notice.kind === 'waiting' ? t.amber : t.text3} />
+        <MousePointerClick size={TRAY_ICON} color={notice.kind === 'waiting' ? t.amber : t.text3} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text accessibilityLiveRegion="polite" style={{ color: ended ? t.text2 : t.text, fontSize: ended ? 13 : 14 }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: ended ? t.text2 : t.text, fontSize: 15 }}>
             {title}
           </Text>
-          {detail && <Text style={{ color: t.text3, fontSize: 12.5 }}>{detail}</Text>}
+          {detail && <Text style={{ color: t.text3, fontSize: 13 }}>{detail}</Text>}
         </View>
         {ended ? (
           <Btn small testID="chat-computer-dismiss" onPress={dismiss}>

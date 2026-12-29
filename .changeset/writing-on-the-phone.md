@@ -8,3 +8,7 @@ On the phone, the model sheet starts with the newest model of each kind and the 
 The phone asks before a session runs Unattended, once per session, and names the computer.
 
 A phone screenshot you tap in an answer opens at the size it had on the phone.
+
+Running tasks, undelivered results and queued messages share one white drawer behind the message box. Each queued message shows two lines of its text with Edit, Copy and Remove below. A picture in the message box is smaller and shows its full name.
+
+The keyboard comes back when you close the window you opened while writing, and it opens when you quote a reply.

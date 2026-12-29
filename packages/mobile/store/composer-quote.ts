@@ -3,6 +3,8 @@ import { create } from 'zustand';
 interface ComposerQuoteState {
   /** Text pending as a quote on the next send, or null when nothing is quoted. */
   quote: string | null;
+  /** Counts the quotes the person asked for, not one put back after an edit. */
+  asked: number;
   setQuote: (text: string) => void;
   clearQuote: () => void;
 }
@@ -13,10 +15,11 @@ interface ComposerQuoteState {
  */
 export const useComposerQuoteStore = create<ComposerQuoteState>((set) => ({
   quote: null,
+  asked: 0,
   setQuote: (text) => set({ quote: text }),
   clearQuote: () => set({ quote: null }),
 }));
 
 export function setComposerQuote(text: string): void {
-  useComposerQuoteStore.getState().setQuote(text);
+  useComposerQuoteStore.setState(({ asked }) => ({ quote: text, asked: asked + 1 }));
 }

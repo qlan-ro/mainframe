@@ -141,6 +141,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
   return (
     <Composer
       shared
+      takesQuotes={current}
       voice={{ button: voice.button, panel: null }}
       onFocusChange={setFocused}
       contextPercent={current ? state.contextPercent : undefined}
@@ -197,13 +198,19 @@ export function EmbeddedComposer(props: Props) {
   const { current, voice, focused, state, editing, stop, draftKey } = model;
   return (
     <>
-      <ChatActivity chatId={chatId} writable={current}>
-        {activity}
-        {current && <Queue model={model} />}
-      </ChatActivity>
       {voice.panel}
-      <GateDock focused={focused} pending={current && state.gatePending && !editing} stop={stop}>
-        <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
+      <GateDock
+        focused={focused}
+        pending={current && state.gatePending && !editing}
+        stop={stop}
+        notes={<ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />}
+        drawer={
+          <ChatActivity chatId={chatId} writable={current}>
+            {activity}
+            {current && <Queue model={model} />}
+          </ChatActivity>
+        }
+      >
         <MessageBox model={model} onWrote={onWrote} />
       </GateDock>
     </>

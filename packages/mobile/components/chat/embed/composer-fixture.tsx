@@ -64,16 +64,11 @@ vi.mock('../AttachmentSheet', () => ({
 }));
 vi.mock('../ImageLightbox', () => ({ ImageLightbox: () => null }));
 vi.mock('../composer/ComposerToolbar', () => ({
-  ComposerToolbar: ({ onSend, onCancel, onAttach, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
+  ComposerToolbar: ({ onSend, onAttach, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
     <>
       <button type="button" onClick={onAttach}>
         Attach
       </button>
-      {isEditing && (
-        <button data-testid="composer-cancel-edit" onClick={onCancel}>
-          Cancel
-        </button>
-      )}
       <button type="button" onClick={onSend}>
         {isEditing ? 'Save edit' : 'Send'}
       </button>
@@ -116,7 +111,6 @@ export const draftField = () => screen.getByTestId('composer-input');
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 export const editRow = (n: number) => {
   click('Show queued messages');
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Queued message ${n},`) }));
   click(`Edit queued message ${n}`);
 };
 
@@ -138,8 +132,9 @@ export function deferBridge() {
   return (outcome: () => boolean) => act(async () => settle(outcome));
 }
 
-export async function attachPhoto() {
+export async function attachPhoto(sheetOpens = () => {}) {
   click('Attach');
+  act(sheetOpens);
   click('Photo library');
   await waitFor(() => expect(screen.getByTestId('composer-thumbs')).toBeTruthy());
 }

@@ -1,9 +1,9 @@
-import { View, Image, Pressable, ScrollView } from 'react-native';
-import { Text } from '../../ui/text';
+import { View, Image, Pressable } from 'react-native';
 import { X } from 'lucide-react-native';
-import { useUniwind } from 'uniwind';
-import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
+import { FadingName } from '../../ui/fading-name';
+import { useTrayTheme } from '../activity/ComposerTray';
 import type { SelectedImage } from '../Composer';
+import { BOX_INSET } from './BoxLine';
 
 interface AttachmentThumbsProps {
   images: SelectedImage[];
@@ -12,73 +12,39 @@ interface AttachmentThumbsProps {
   testID?: string;
 }
 
-/** Horizontal strip of image attachment thumbnails inside the composer card. */
+/** The pictures of the message, each with its full name beside it. */
 export function AttachmentThumbs({ images, onPreview, onRemove, testID = 'composer-thumbs' }: AttachmentThumbsProps) {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-
+  const t = useTrayTheme();
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 2 }}
-      testID={testID}
-    >
+    <View testID={testID} style={{ paddingLeft: BOX_INSET, paddingRight: BOX_INSET - 17, paddingTop: 2 }}>
       {images.map((img, idx) => (
-        <View key={img.uri} style={{ position: 'relative' }}>
+        <View key={img.uri} className="min-h-11 flex-row items-center">
           <Pressable
             testID={`${testID}-item-${idx}`}
             accessibilityRole="button"
             accessibilityLabel={`Preview ${img.name}`}
             disabled={!img.mediaType.startsWith('image/')}
             onPress={() => onPreview(idx)}
+            className="min-h-11 min-w-0 shrink flex-row items-center gap-2.5"
           >
             {img.mediaType.startsWith('image/') && (
-              <Image
-                source={{ uri: img.uri }}
-                style={{ width: 60, height: 60, borderRadius: 12, backgroundColor: t.chipBg }}
-              />
+              <Image source={{ uri: img.uri }} className="size-9 rounded-[8px] bg-mv-chip-bg" />
             )}
-            <Text
-              testID={`${testID}-name-${idx}`}
-              numberOfLines={2}
-              style={{ width: 60, marginTop: 4, color: t.text3, fontSize: 12, fontWeight: '500' }}
-            >
+            <FadingName surface="card" testID={`${testID}-name-${idx}`} style={{ color: t.text2, fontSize: 14 }}>
               {img.name}
-            </Text>
+            </FadingName>
           </Pressable>
-          <RemoveImage testID={`${testID}-remove-${idx}`} name={img.name} onPress={() => onRemove(idx)} />
+          <Pressable
+            testID={`${testID}-remove-${idx}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${img.name}`}
+            onPress={() => onRemove(idx)}
+            className="size-11 items-center justify-center"
+          >
+            <X size={16} color={t.text3} />
+          </Pressable>
         </View>
       ))}
-    </ScrollView>
-  );
-}
-
-function RemoveImage({ name, testID, onPress }: { name: string; testID: string; onPress: () => void }) {
-  const { theme } = useUniwind();
-  const t = theme === 'dark' ? MV_DARK : MV_LIGHT;
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={`Remove ${name}`}
-      hitSlop={12}
-      onPress={onPress}
-      style={{
-        position: 'absolute',
-        top: -6,
-        right: -6,
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        backgroundColor: t.raised,
-        borderWidth: 0.5,
-        borderColor: t.border,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <X color={t.text2} size={11} />
-    </Pressable>
+    </View>
   );
 }
