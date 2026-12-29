@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clock } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import { Button } from '@/components/ui/button';
 import { waitForAnswer } from '@/lib/api/chats';
@@ -23,8 +23,10 @@ export function QuestionClock(props: {
   requestId: string;
   goesOnAt: number;
   questions: readonly AskQuestion[];
+  /** The person has begun to answer, which stops the clock too. */
+  answering: boolean;
 }) {
-  const { chatId, requestId, goesOnAt, questions } = props;
+  const { chatId, requestId, goesOnAt, questions, answering } = props;
   const port = useChatExtrasSelector((extras) => extras?.port);
   const [busy, setBusy] = useState(false);
   const wait = () => {
@@ -33,6 +35,12 @@ export function QuestionClock(props: {
       .catch((error: unknown) => mfToast.error('Couldn’t make it wait', { description: errorMessage(error) }))
       .finally(() => setBusy(false));
   };
+  const stopped = useRef(false);
+  useEffect(() => {
+    if (!answering || stopped.current) return;
+    stopped.current = true;
+    wait();
+  });
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-x-2 pr-4 pb-2', GATE_BODY_INSET)}>
       <span role="status" data-testid="chat-question-clock" className="text-meta text-muted-foreground">

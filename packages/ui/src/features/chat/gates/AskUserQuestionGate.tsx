@@ -24,7 +24,7 @@ import {
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { QuestionClock } from './QuestionClock';
 import { AskQuestionStep } from './AskQuestionStep';
-import { assembleAnswers, questionField, readEntries, readPicks, type AskQuestion } from './answers';
+import { assembleAnswers, hasEntries, questionField, readEntries, readPicks, type AskQuestion } from './answers';
 import { questionDrafts } from './gate-drafts';
 import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine } from './visible-text';
@@ -168,6 +168,7 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
   const { statuses, onStatusChange } = useStatuses();
   const waiting = (statuses[Number(item.slice(1))] ?? 'unanswered') === 'unanswered';
   const several = questions.length > 1;
+  const [answering, setAnswering] = useState(() => hasEntries(draft?.picks));
   const writing = useHasDraft();
   const card = useRef<HTMLDivElement>(null);
   useKeysToCard(card, writing);
@@ -200,6 +201,7 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
           item={item}
           onItemChange={setItem}
           shortcuts="numbers"
+          onChange={() => setAnswering(true)}
           onSubmit={(event) => {
             event.preventDefault();
             sendAnswers(event.currentTarget);
@@ -223,6 +225,7 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
               requestId={entry.request.requestId}
               goesOnAt={context.goesOnAt}
               questions={questions}
+              answering={answering}
             />
           )}
           <GateActions

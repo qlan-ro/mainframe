@@ -260,3 +260,21 @@ it('shows no clock for a question that waits', () => {
   ask([PICKED]);
   expect(screen.queryByTestId('chat-question-clock')).toBeNull();
 });
+
+it('beginning to answer stops the clock once, and so does an answer kept from before', () => {
+  const front = gate({ questions: [FORMAT] }, { toolName: 'AskUserQuestion', chatId: 'back', goesOnAt: Date.now() });
+  const waits = () => vi.mocked(waitForAnswer).mock.calls.length;
+  const before = waits();
+  const { next } = show(front);
+  screen.getByRole('radio', { name: 'MP4' }).focus();
+  expect(waits()).toBe(before);
+  type('a');
+  type('a GIF');
+  click('chat-question-option-0-MP4');
+  expect(waits()).toBe(before + 1);
+  expect(waitForAnswer).toHaveBeenLastCalledWith(1, 'back', 'r1');
+
+  next(undefined);
+  next(front);
+  expect(waits()).toBe(before + 2);
+});
