@@ -27,12 +27,8 @@ const SCAN_INTERVAL_MS: u64 = 5 * 60 * 1000;
 /// abstracted here as `external_session_adapter_ids` +
 /// `list_external_sessions(...)`.
 pub trait ExternalSessionDeps: ChatManagerDeps {
-    fn create_imported_chat(&self, project_id: &str, adapter_id: &str) -> Result<Chat, SeamError> {
-        self.chats_create(&NewChat {
-            project_id: project_id.into(),
-            adapter_id: adapter_id.into(),
-            ..Default::default()
-        })
+    fn create_imported_chat(&self, new_chat: NewChat) -> Result<Chat, SeamError> {
+        self.chats_create(&new_chat)
     }
     /// Adapter ids that support `listExternalSessions`, in registry order.
     fn external_session_adapter_ids(&self) -> Vec<String>;
@@ -98,29 +94,38 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
     pub async fn import_session(
         &self,
         project_id: &str,
-        session_id: &str,
-        adapter_id: &str,
-        title: Option<ImportTitle<'_>>,
-        created_at: Option<&str>,
-        modified_at: Option<&str>,
+        from: ImportRequest<'_>,
     ) -> Result<Chat, SeamError> {
+        let ImportRequest {
+            session_id,
+            adapter_id,
+            ..
+        } = from;
+        let (worktree_path, branch_name) = self.ran_in(project_id, from.cwd).await.unzip();
         let importing = self.importing.lock_recover();
         if let Some(existing) = self.deps.find_by_external_session_id(session_id)? {
             return Ok(existing);
         }
 
-        let mut chat = self.deps.create_imported_chat(project_id, adapter_id)?;
+        let mut chat = self.deps.create_imported_chat(NewChat {
+            project_id: project_id.into(),
+            adapter_id: adapter_id.into(),
+            model: from.model.map(str::to_owned),
+            worktree_path,
+            branch_name: branch_name.flatten(),
+            ..Default::default()
+        })?;
         let mut updates = ChatPatch {
             vendor_session_id: Some(session_id.to_string()),
             ..Default::default()
         };
 
-        let (title, prompt) = resolve_title(title);
+        let (title, prompt) = resolve_title(from.title);
         updates.title = title;
-        if let Some(created) = created_at {
+        if let Some(created) = from.created_at {
             updates.created_at = Some(created.to_string());
         }
-        if let Some(modified) = modified_at {
+        if let Some(modified) = from.modified_at {
             updates.updated_at = Some(modified.to_string());
         }
         self.deps.chats_update(&chat.id, &updates)?;
@@ -139,6 +144,16 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
         self.schedule_import_title(&chat, adapter_id, prompt);
 
         Ok(chat)
+    }
+
+    async fn ran_in(
+        &self,
+        project_id: &str,
+        cwd: Option<&str>,
+    ) -> Option<(String, Option<String>)> {
+        let project = self.deps.projects_get_path(project_id)?;
+        let worktrees = self.deps.list_worktrees(&project).await;
+        import::worktree_around(&worktrees, &project, cwd?)
     }
 
     fn schedule_import_title(&self, chat: &Chat, adapter_id: &str, prompt: Option<String>) {
@@ -201,6 +216,8 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
     }
 }
 
+mod import;
+pub use import::ImportRequest;
 mod scan;
 use scan::{emit_count, generate_import_title, scan_page_impl, strip_xml_tags};
 

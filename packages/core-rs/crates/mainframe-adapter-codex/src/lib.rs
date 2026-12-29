@@ -34,6 +34,7 @@ mod context_window;
 mod effective_model;
 mod error_notification;
 pub mod event_mapper;
+mod external_session_details;
 mod external_session_parse;
 pub mod external_sessions;
 mod fork;

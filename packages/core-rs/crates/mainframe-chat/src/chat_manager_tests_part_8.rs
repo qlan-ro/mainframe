@@ -1,3 +1,5 @@
+use crate::external_session_service::{ImportRequest, ImportTitle};
+
 // ── external_session_service() facade wiring ────────────────────────────────
 
 fn external_session(id: &str) -> mainframe_types::adapter::ExternalSession {
@@ -34,16 +36,21 @@ async fn with_external_sessions_wires_scan_page_through_the_facade() {
     assert_eq!(page.sessions[0].session_id, "s1");
 }
 
+fn request(session_id: &str) -> ImportRequest<'_> {
+    ImportRequest {
+        session_id,
+        adapter_id: "claude",
+        ..Default::default()
+    }
+}
+
 #[tokio::test]
 async fn with_external_sessions_wires_import_session_through_the_facade() {
     let ext = Arc::new(FakeDeps::default());
     let mgr = ChatManager::new(ext.clone()).with_external_sessions(ext.clone());
 
     let facade = mgr.external_session_service().expect("service injected");
-    let chat = facade
-        .import_session("p1", "s1", "claude", None, None, None)
-        .await
-        .unwrap();
+    let chat = facade.import_session("p1", request("s1")).await.unwrap();
 
     assert_eq!(chat.project_id, "p1");
     assert_eq!(chat.adapter_id, "claude");
@@ -68,13 +75,12 @@ async fn import_session_title_drops_the_session_reference_preamble() {
     let chat = facade
         .import_session(
             "p1",
-            "s1",
-            "claude",
-            Some(crate::external_session_service::ImportTitle::FirstPrompt(
-                "Referenced session @session[Model Identity]: /repo/a.jsonl\n\nlook at this",
-            )),
-            None,
-            None,
+            ImportRequest {
+                title: Some(ImportTitle::FirstPrompt(
+                    "Referenced session @session[Model Identity]: /repo/a.jsonl\n\nlook at this",
+                )),
+                ..request("s1")
+            },
         )
         .await
         .unwrap();

@@ -259,7 +259,7 @@ pub(crate) async fn enrich_session(
         created_at: created_at.unwrap_or_else(|| modified_at.clone()),
         modified_at,
         git_branch,
-        model: None,
+        model: last_model(&all),
     })
 }
 
@@ -275,6 +275,15 @@ async fn modification_time(candidate: &Candidate) -> String {
         },
         Err(_) => fallback_from_ms(candidate.mtime_ms),
     }
+}
+
+/// The CLI names its own notices `<synthetic>`.
+fn last_model(entries: &[Value]) -> Option<String> {
+    let messages = entries.iter().rev().filter_map(|e| e.get("message"));
+    let mut models = messages.filter_map(|m| m.get("model").and_then(Value::as_str));
+    models
+        .find(|model| !model.is_empty() && !model.starts_with('<'))
+        .map(str::to_owned)
 }
 
 fn first_prompt(head_entries: &[Value]) -> Option<String> {

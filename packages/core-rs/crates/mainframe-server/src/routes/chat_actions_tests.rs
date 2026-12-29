@@ -1,11 +1,13 @@
 //! What a client can do to one existing chat, over the mounted app and the
 //! real `ChatManager`.
 
+use mainframe_chat::external_session_service::ImportRequest;
 use mainframe_types::chat_patch::ChatPatch;
 use serde_json::{Value, json};
 
 use super::route_test_support::{RouteClient, create_project, new_chat};
 use crate::chat_test_support::StubAdapter;
+use crate::git_test_support::{git, repository};
 
 #[tokio::test]
 async fn queue_actions_on_a_message_that_is_gone_say_so() {
@@ -110,7 +112,14 @@ async fn one_chat_owns_an_imported_session_across_projects() {
     let racing = (0..16).map(|i| {
         let (service, project) = (service.clone(), [&first, &second][i % 2].id.clone());
         tokio::spawn(async move {
-            let imported = service.import_session(&project, "def-456", "claude", None, None, None);
+            let imported = service.import_session(
+                &project,
+                ImportRequest {
+                    session_id: "def-456",
+                    adapter_id: "claude",
+                    ..Default::default()
+                },
+            );
             imported.await.unwrap().id
         })
     });
@@ -119,6 +128,50 @@ async fn one_chat_owns_an_imported_session_across_projects() {
         owners.insert(task.await.unwrap());
     }
     assert_eq!(owners.len(), 1);
+}
+
+/// The person who worked in a worktree in the terminal finds the session there.
+#[tokio::test]
+async fn an_imported_session_goes_on_where_it_ran_with_its_model() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let repo = root.join("shop").to_string_lossy().into_owned();
+    std::fs::create_dir(&repo).unwrap();
+    repository(&repo, "main");
+    let tree = format!("{repo}/.worktrees/cart");
+    git(&repo, &["worktree", "add", "-q", "-b", "fix/cart", &tree]);
+    std::fs::create_dir(format!("{tree}/src")).unwrap();
+    let body = json!({ "path": repo, "name": "shop" });
+    let project = client.data("POST /api/projects", body).await["id"].clone();
+    let route = format!(
+        "POST /api/projects/{}/external-sessions/import",
+        project.as_str().unwrap()
+    );
+    let model = "claude-opus-5-5";
+    for (session, cwd, worktree, branch) in [
+        ("in-tree", tree.clone(), json!(tree), json!("fix/cart")),
+        (
+            "below-it",
+            format!("{tree}/src"),
+            json!(tree),
+            json!("fix/cart"),
+        ),
+        ("in-project", repo.clone(), Value::Null, Value::Null),
+        (
+            "gone",
+            format!("{repo}/.worktrees/old"),
+            Value::Null,
+            Value::Null,
+        ),
+    ] {
+        let body =
+            json!({ "sessionId": session, "adapterId": "claude", "cwd": cwd, "model": model });
+        let chat = client.data(&route, body).await;
+        assert_eq!(chat["worktreePath"], worktree, "{session}");
+        assert_eq!(chat["branchName"], branch, "{session}");
+        assert_eq!(chat["model"], model, "{session}");
+    }
 }
 
 #[tokio::test]

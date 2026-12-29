@@ -81,3 +81,25 @@ async fn a_session_is_hidden_or_titled_by_its_best_source() {
         assert_eq!(name, title.filter(|_| named), "{case}");
     }
 }
+
+#[tokio::test]
+async fn a_session_is_listed_with_the_model_that_answered_last() {
+    let answer =
+        |model: &str| json!({"type": "assistant", "message": {"model": model}}).to_string();
+    let lines = [
+        json!({"type": "user", "cwd": "/p", "message": {"content": "Hi"}}).to_string(),
+        answer("claude-haiku-4-5"),
+        answer("claude-opus-5-5"),
+        answer("<synthetic>"),
+    ];
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), lines.join("\n")).unwrap();
+    let candidate = Candidate {
+        session_id: "abc".to_string(),
+        file_path: file.path().to_string_lossy().to_string(),
+        mtime_ms: 1000.0,
+        size: 0,
+    };
+    let session = enrich_session(&candidate, "/p").await.unwrap();
+    assert_eq!(session.model.as_deref(), Some("claude-opus-5-5"));
+}

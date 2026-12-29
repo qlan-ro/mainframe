@@ -7,6 +7,15 @@ fn service(deps: &Arc<FakeDeps>) -> ExternalSessionService<FakeDeps> {
     ExternalSessionService::new(deps.clone(), ChatShared::new(deps.clone()))
 }
 
+fn titled(title: Option<ImportTitle<'_>>) -> ImportRequest<'_> {
+    ImportRequest {
+        session_id: "native",
+        adapter_id: "claude",
+        title,
+        ..Default::default()
+    }
+}
+
 #[tokio::test]
 async fn a_sweep_marks_only_open_chats_whose_transcript_is_known_to_be_gone() {
     for (present, changes) in [(Some(false), 1), (None, 0)] {
@@ -62,7 +71,7 @@ async fn imported_creation_and_generated_title_share_enrichment() {
     *deps.adapters.generated_title.lock().unwrap() = Some("Generated title".into());
     let prompt = Some(ImportTitle::FirstPrompt("hello"));
     service(&deps)
-        .import_session("p1", "native", "claude", prompt, None, None)
+        .import_session("p1", titled(prompt))
         .await
         .unwrap();
     mainframe_runtime::test_support::poll_until(
@@ -92,7 +101,7 @@ async fn an_import_keeps_the_name_its_session_already_has() {
     *deps.adapters.generated_title.lock().unwrap() = Some("Generated title".into());
     let name = Some(ImportTitle::Name("Budget review"));
     let chat = service(&deps)
-        .import_session("p1", "native", "claude", name, None, None)
+        .import_session("p1", titled(name))
         .await
         .unwrap();
     tokio::task::yield_now().await;

@@ -8,7 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
-use mainframe_chat::external_session_service::ImportTitle;
+use mainframe_chat::external_session_service::{ImportRequest, ImportTitle};
 use serde::Deserialize;
 
 use crate::ctx::AppCtx;
@@ -54,6 +54,8 @@ struct ImportBody {
     created_at: Option<String>,
     #[serde(rename = "modifiedAt")]
     modified_at: Option<String>,
+    cwd: Option<String>,
+    model: Option<String>,
 }
 
 fn session_id_ok(id: &str) -> bool {
@@ -88,11 +90,15 @@ async fn import(
     let chat = service
         .import_session(
             &project_id,
-            &session_id,
-            &adapter_id,
-            name.or(prompt),
-            body.created_at.as_deref(),
-            body.modified_at.as_deref(),
+            ImportRequest {
+                session_id: &session_id,
+                adapter_id: &adapter_id,
+                title: name.or(prompt),
+                created_at: body.created_at.as_deref(),
+                modified_at: body.modified_at.as_deref(),
+                cwd: body.cwd.as_deref(),
+                model: body.model.as_deref(),
+            },
         )
         .await;
     crate::respond::storage(chat)
