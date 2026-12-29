@@ -19,9 +19,9 @@ import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { subscribeToTerminalIntents } from '@/store/terminal-intent-subscriber';
 import { subscribeToUrlTabIntents } from '@/store/url-tab-intent-subscriber';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
+import { SplitDivider } from '@/components/ui/split-divider';
 import { cn } from '@/lib/utils';
 import { surfaceNavigation } from './surface-navigation';
-import { SurfDivider } from './SurfDivider';
 import { useWorkspaceSlide, type SlidePhase } from './use-workspace-slide';
 
 import { ChatColumnHeader } from '@/features/chat/thread/ChatColumnHeader';
@@ -249,7 +249,10 @@ function SurfaceHostImpl() {
         <div ref={rowRef} style={row} className="@container relative flex min-w-0 flex-1 overflow-hidden">
           {chatLit && <ChatPanel single={single} last={!beside} hidden={hideChat} select={select} />}
           {beside && (
-            <SurfDivider
+            <SplitDivider
+              label="Resize the workspace"
+              testId="surf-divider-x"
+              headers
               containerRef={rowRef}
               frac={1 - workspaceFrac}
               minLeft={MIN_CHAT}

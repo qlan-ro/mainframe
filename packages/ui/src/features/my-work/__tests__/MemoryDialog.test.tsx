@@ -1,19 +1,29 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
-import { MemoryEditor } from '../MemoryEditor';
-import { readGlobalMemory } from '../my-work-storage';
+import { MemoryDialog } from '../MemoryDialog';
+import { readGlobalMemory, writeGlobalMemory } from '../my-work-storage';
 
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
 
+function Opener({ accountId }: { accountId: string | null }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Memory</button>
+      {open && <MemoryDialog accountId={accountId} close={() => setOpen(false)} />}
+    </>
+  );
+}
 const memory = (accountId: string | null) => (
   <TooltipProvider>
-    <MemoryEditor key={accountId} accountId={accountId} />
+    <Opener key={accountId} accountId={accountId} />
   </TooltipProvider>
 );
 const user = userEvent.setup();
@@ -58,4 +68,19 @@ it('keeps text it could not save in the open dialog until it is saved', async ()
   failure.mockRestore();
   await press('Try again');
   expect(readGlobalMemory('retry-fixture')).toBe('Keep this preference');
+});
+
+it('opens a longer memory from before whole, and saves it once it is short enough', async () => {
+  const before = '記'.repeat(3000);
+  writeGlobalMemory(null, before);
+  render(memory(null));
+  await press('Memory');
+  expect(field()).toHaveValue(before);
+  expect(screen.getByTestId('my-work-memory-budget')).toHaveTextContent('Remove about 1,667 characters.');
+  expect(screen.getByTestId('my-work-memory-save')).toHaveAttribute('aria-disabled', 'true');
+
+  fireEvent.change(field(), { target: { value: '記'.repeat(1200) } });
+  expect(screen.getByTestId('my-work-memory-budget')).toHaveTextContent('90% of the space is used.');
+  await user.click(screen.getByTestId('my-work-memory-save'));
+  expect(readGlobalMemory(null)).toBe('記'.repeat(1200));
 });

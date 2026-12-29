@@ -7,13 +7,14 @@ import { useProjectPeople } from '@/features/cloud/use-project-people';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SessionActions } from '@/features/session-actions/SessionActions';
-import { PageHeaderTools } from '@/features/projects/page/PageHeaderTools';
+import { CoordinatorMenu, OverviewToggle } from '@/features/projects/page/PageHeaderTools';
 import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
 import { cn } from '@/lib/utils';
 import { SessionTitle } from './SessionTitle';
 import { ConversationTitleButton } from './ConversationTitleButton';
 import { GuestHeaderSlot } from './GuestHeader';
-import { useConversationTitle } from './use-conversation-title';
+import { useConversationTitle, type ConversationTitle } from './use-conversation-title';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 
 function audience(names: string[]) {
   if (names.length > 3) return `${names.length} people`;
@@ -65,8 +66,22 @@ function BotSettings({ projectId, chatId }: { projectId: string; chatId?: string
   );
 }
 
-function SessionHeader() {
-  const title = useConversationTitle();
+/** One header over the Overview and the chat of Home or a project. */
+function PageHeader({ title, bot }: { title: ConversationTitle; bot: ProjectBot }) {
+  return (
+    <>
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <ConversationTitleButton title={title} />
+        <OverviewToggle />
+      </div>
+      <CoordinatorMenu bot={bot} projectId={title.projectId} />
+      {title.projectId && <ProjectTools projectId={title.projectId} />}
+      <SessionActions />
+    </>
+  );
+}
+
+function SessionHeader({ title }: { title: ConversationTitle }) {
   return (
     <>
       <div className="flex min-w-0 flex-1">
@@ -79,11 +94,15 @@ function SessionHeader() {
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
         <SessionActions collapse={title.kind === 'session'} />
       </div>
-      {title.kind === 'project' && title.projectId && <ProjectTools projectId={title.projectId} />}
       {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
-      <PageHeaderTools />
     </>
   );
+}
+
+function OpenConversationHeader() {
+  const title = useConversationTitle();
+  const bot = useDirectBot(title.chatId);
+  return bot?.coordinator ? <PageHeader title={title} bot={bot} /> : <SessionHeader title={title} />;
 }
 
 export function ChatColumnHeader({ className }: { className?: string }) {
@@ -97,7 +116,7 @@ export function ChatColumnHeader({ className }: { className?: string }) {
       <SidebarToggle />
       {/* Measured without the sidebar's controls, which grow when it is hidden. */}
       <div className="@container/trailing flex min-w-0 flex-1 items-center gap-1">
-        {hasGuest ? <GuestHeaderSlot /> : <SessionHeader />}
+        {hasGuest ? <GuestHeaderSlot /> : <OpenConversationHeader />}
         <SurfaceRail />
       </div>
     </header>

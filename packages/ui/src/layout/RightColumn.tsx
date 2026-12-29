@@ -78,7 +78,7 @@ function ColumnToggle({ side }: { side: ColumnSide | null }) {
       label={`${side ? 'Hide' : 'Show'} ${name}`}
       shortcut={(side ?? last) === 'session' ? 'chat.session-details' : undefined}
       on={side != null}
-      className="absolute top-2 right-1 z-40 aria-pressed:text-accent-ink"
+      className="absolute top-2 right-1 z-40"
       onClick={() => toggle()}
     >
       <PanelRight className="size-4" />
@@ -124,7 +124,7 @@ export function RightColumn({ host, workspace }: { host: HTMLElement | null; wor
           aria-label={NAMES[side]}
           style={{ width: WIDTH }}
           className={cn(
-            'flex min-h-0 shrink-0 flex-col border-l border-(--pane-line) bg-sidebar',
+            'flex min-h-0 shrink-0 flex-col border-l border-(--pane-line) bg-(--right-column,var(--sidebar))',
             !fits &&
               'absolute inset-y-0 right-0 z-30 max-w-full shadow-mf-pop transition-transform duration-200 ease-out motion-reduce:transition-none starting:translate-x-full',
           )}
