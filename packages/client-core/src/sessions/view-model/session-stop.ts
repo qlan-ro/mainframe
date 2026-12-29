@@ -1,5 +1,5 @@
 /** What the clients say about a chat that a usage limit, a restart or a refused login stopped. */
-import type { ProviderQuota, StoppedBy } from '@qlan-ro/mainframe-types';
+import type { ProviderQuota, QueuedMessageRef, StoppedBy } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from './session-custom';
 import { QUOTA_PROVIDERS } from '../../side-band/quota';
 
@@ -19,6 +19,10 @@ export function limitStop(stopped: StoppedBy | undefined, now: number): LimitSto
   const byItself = resetsAt != null && !waitsForYou;
   return { byItself, resetsAt: resetsAt != null && (byItself || resetsAt > now) ? resetsAt : undefined };
 }
+
+/** Why a queued message waits for the person, or undefined when the chat sends it on by itself after the reset. */
+export const queuePause = (ref: QueuedMessageRef, stopped: StoppedBy | undefined): string | undefined =>
+  !ref.heldByWork && limitStop(stopped, 0)?.byItself ? undefined : ref.pauseReason;
 
 /** `15:00` within a day, else `Friday at 15:00`: a weekly limit resets days from now. */
 function resetTime(resetsAt: number, now: number): string {

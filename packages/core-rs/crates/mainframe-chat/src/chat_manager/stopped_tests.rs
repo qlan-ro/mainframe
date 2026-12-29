@@ -133,10 +133,10 @@ async fn a_chat_that_did_not_start_says_what_kept_it_from_starting() {
     manager.save_stop("c", Some(StoppedBy::Restart { at: 1 }), None);
     manager.get_active("c").unwrap().lock_recover().session = None;
     let error = manager.continue_stopped("c", false).await.unwrap_err();
-    assert!(matches!(error, SendError::NotRunning(_)), "{error}");
     let reason = manager.get_chat("c").unwrap().failure_reason.unwrap();
     let cause = reason.strip_prefix("Couldn’t continue. ").unwrap();
     assert!(!cause.contains("didn’t start"), "{reason}");
+    assert_eq!(error.to_string(), cause, "whoever asked hears the same");
 }
 
 #[tokio::test(flavor = "multi_thread")]

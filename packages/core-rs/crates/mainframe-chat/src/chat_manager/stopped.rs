@@ -2,6 +2,7 @@
 use super::*;
 use crate::event_handler::failure_reason;
 use crate::segments::switch_rules::SwitchError;
+use mainframe_adapter_api::AdapterError;
 use mainframe_types::stopped::{CutOff, StoppedBy, switched_continuation};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::time::{now_iso8601, now_ms};
@@ -137,15 +138,17 @@ impl ChatManager {
         self.lifecycle.take_start_failure(chat_id);
         let shown = self.last_error_id(chat_id).await;
         if let Err(error) = self.send_agent_message(chat_id, text).await {
-            let cause = match &error {
+            let error = match error {
                 // This error only names the chat.
-                SendError::NotRunning(_) => self
-                    .lifecycle
-                    .take_start_failure(chat_id)
-                    .unwrap_or_else(|| "The agent didn’t start.".to_owned()),
-                error => error.to_string(),
+                SendError::NotRunning(_) => AdapterError::DeliveryRejected(
+                    self.lifecycle
+                        .take_start_failure(chat_id)
+                        .unwrap_or_else(|| "The agent didn’t start.".to_owned()),
+                )
+                .into(),
+                error => error,
             };
-            let reason = format!("Couldn’t continue. {cause}");
+            let reason = format!("Couldn’t continue. {error}");
             let stopped_by = match stopped {
                 StoppedBy::Limit { resets_at, .. } => StoppedBy::Limit {
                     resets_at,

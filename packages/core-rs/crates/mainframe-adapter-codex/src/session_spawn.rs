@@ -166,7 +166,9 @@ impl CodexSession {
             options.orchestration_mcp.as_ref(),
             other_servers,
         );
-        let child = cmd.spawn()?;
+        let child = cmd
+            .spawn()
+            .map_err(|error| AdapterError::cli_spawn("Codex", error))?;
         self.pid
             .store(child.id().map(|p| p as i64).unwrap_or(0), Ordering::SeqCst);
         *self.status.lock_recover() = AdapterProcessStatus::Starting;

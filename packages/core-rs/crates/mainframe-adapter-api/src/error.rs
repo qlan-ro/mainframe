@@ -30,6 +30,9 @@ pub enum AdapterError {
     Unsupported(&'static str),
     #[error("Project directory does not exist or is not accessible: {0}")]
     ProjectDirMissing(String),
+    /// The provider's CLI, by its product name.
+    #[error("{0} isn’t installed, or Mainframe has the wrong path for it.")]
+    CliMissing(&'static str),
     /// A helper process could not be started (`"title binary"`).
     #[error("failed to spawn {what} {binary}: {source}")]
     Spawn {
@@ -63,6 +66,16 @@ pub enum AdapterError {
     /// process info). Never the user's doing.
     #[error("{0}")]
     Invariant(&'static str),
+}
+
+impl AdapterError {
+    /// Why `cli` could not be spawned in a folder known to exist.
+    pub fn cli_spawn(cli: &'static str, error: std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::CliMissing(cli),
+            _ => Self::Io(error),
+        }
+    }
 }
 
 fn io_message(error: &std::io::Error) -> String {
