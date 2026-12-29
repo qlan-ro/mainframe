@@ -25,7 +25,7 @@ export function CredentialList({ data, canApprove, canStore, onAction }: Props) 
       </p>
     );
   return (
-    <ul className="divide-y divide-border">
+    <ul>
       {data.list.map((credential) => (
         <Row
           key={credential.id}
@@ -63,7 +63,9 @@ function Row({ credential, grants, names, ...menu }: RowProps) {
           {' · '}
           {lastUsedAt ? `Last used ${formatShortDate(lastUsedAt)}` : 'Not used yet'}
         </p>
-        {storedIn === 'plaintext' && <p className="mt-0.5 text-xs text-warning">In a file without encryption</p>}
+        {storedIn === 'plaintext' && (
+          <p className="mt-0.5 text-xs text-muted-foreground">In a file without encryption</p>
+        )}
       </div>
       <Menu credential={credential} {...menu} />
     </li>

@@ -62,7 +62,7 @@ export function AutomationCredentials({
     <section className="grid gap-1">
       <h2 className="text-label font-medium text-muted-foreground">For automations</h2>
       <p className="text-meta text-muted-foreground">You connect these in an automation’s steps.</p>
-      <ul className="divide-y divide-border">
+      <ul>
         {data.keys.map((key) => {
           const name = providerDisplayName(key.name);
           return (

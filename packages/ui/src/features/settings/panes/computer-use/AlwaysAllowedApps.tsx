@@ -29,7 +29,7 @@ export function AlwaysAllowedApps() {
           No apps yet. When an agent asks for one, you can choose “Always allow this app”.
         </p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul>
           {apps.map((app) => (
             <AppRow key={app.entryId} app={app} onRemoved={refresh} />
           ))}

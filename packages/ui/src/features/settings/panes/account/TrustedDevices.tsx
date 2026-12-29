@@ -123,7 +123,7 @@ export function TrustedDevices() {
   const loading = lists.some((l) => !l.peers && !l.failed);
   const devices = found.map((device) => ({ ...device, owner: deviceOwner(known, device.peers) }));
   return (
-    <section aria-labelledby="trusted-devices" className="flex flex-col gap-1 border-t border-border py-5">
+    <section aria-labelledby="trusted-devices" className="flex flex-col gap-1 py-5">
       <div>
         <SectionHeader className="p-0">
           <span id="trusted-devices">Trusted devices</span>

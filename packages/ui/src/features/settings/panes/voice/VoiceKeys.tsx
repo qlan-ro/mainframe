@@ -98,7 +98,7 @@ export function VoiceKeys() {
   const { rows, check } = useVoiceKeys();
   const [entering, setEntering] = useState<WorkerChoice | null>(null);
   return (
-    <div className="divide-y divide-border">
+    <div>
       {rows.map((row) => (
         <KeyRow
           key={row.worker.id}

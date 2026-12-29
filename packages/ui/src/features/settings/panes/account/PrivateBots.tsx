@@ -41,11 +41,11 @@ export function PrivateBots() {
   )
     return null;
   return (
-    <section aria-labelledby="private-bots" className="border-t border-border pt-5">
+    <section aria-labelledby="private-bots" className="pt-5">
       <h3 id="private-bots" className="mb-1 text-label font-medium text-muted-foreground">
         Private bots
       </h3>
-      <div className="divide-y divide-border *:py-3">
+      <div className="*:py-3">
         <SearchItem words="Private bots Default worker">
           <WorkerSelect
             label="Default worker"

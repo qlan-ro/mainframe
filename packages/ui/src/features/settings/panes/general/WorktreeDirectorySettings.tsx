@@ -49,7 +49,7 @@ export function WorktreeDirectorySettings({ port }: { port: number }) {
   const { displayDir, isDirty, busy, saved, saveError, handleDirChange, handleSave } = useWorktreeDirectory(port);
   const savedNow = useSavedMoment(saved);
   return (
-    <section className="flex flex-col gap-3 border-t border-border py-5 first:border-t-0 first:pt-0">
+    <section className="flex flex-col gap-3 py-5 first:pt-0">
       <h3 id="worktree-directory" className="text-label font-medium text-muted-foreground">
         Worktree directory
       </h3>

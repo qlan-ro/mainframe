@@ -86,7 +86,7 @@ export function ProgramHeader({ adapter, port, local, open, toggle, edit, focusE
           aria-expanded={open}
           onClick={toggle}
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+          <span className="shrink-0">
             <ProviderLogo
               muted
               adapterId={id}
