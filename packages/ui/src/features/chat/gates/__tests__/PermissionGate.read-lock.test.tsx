@@ -213,3 +213,22 @@ it('brings rules that fit behind the command’s end into view with it', () => {
 
   expect(locked()).toEqual(FREE);
 });
+
+it('counts only what the chat shows of a card that scrolls with it', () => {
+  layout.cap = 2000;
+  layout.chat = 300;
+  layout.parts = { tool: 400, grants: 400 };
+  show(gate({ command: COMMAND }, { suggestions: [rule('a')] }), 0, undefined, true);
+  const chat = slot().closest('[data-mf-chat-thread]')!;
+  expect(locked()).toEqual(LOCKED);
+
+  // Past the end of the command to the end of the card.
+  chat.scrollTop = 700;
+  fireEvent.scroll(chat);
+  expect(showRest()).toHaveAccessibleName('Show the rest of the command');
+  expect(locked()).toEqual(LOCKED);
+
+  press(showRest()!);
+  expect(chat.scrollTop).toBeLessThan(450);
+  expect(locked()).toEqual(FREE);
+});

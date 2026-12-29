@@ -9,7 +9,8 @@ export const ACTIVITY_JUMP_EVENT = 'mainframe:activity-jump';
 
 export interface ActivityJump {
   chatId: string;
-  source: { messageId: string; toolCallId?: string };
+  /** `itemId`: the item whose text is looked for (Find). */
+  source: { messageId: string; toolCallId?: string; itemId?: string };
   /** The transcript leaves its scroll position alone until this settles. */
   settled?: Promise<void>;
 }
@@ -208,6 +209,8 @@ export async function showActivityRow(
   const isCurrent = () => jump === latestJump && transcript(chatId) !== undefined;
   const { toolCallId } = source;
   window.dispatchEvent(new CustomEvent<ActivityJump>(ACTIVITY_JUMP_EVENT, { detail: { chatId, source } }));
+  // A bot's chat may change to its steps, which draws its rows anew.
+  await nextFrame();
   const row = await revealRow(chatId, toolCallId, isCurrent);
   if (!row) return undefined;
   const trigger = open ? openDisclosure(row) : row.querySelector<HTMLElement>('[aria-expanded]');
@@ -220,9 +223,11 @@ export async function showActivityRow(
   return row;
 }
 
-/** Moves focus to the request above this chat's composer. False when none is showing. */
-export function focusPendingRequest(chatId: string): boolean {
-  const gate = transcript(chatId)?.querySelector<HTMLElement>('[data-chat-gate]');
+/** Moves focus to the request this chat waits on. False when none is showing. */
+export const focusPendingRequest = (chatId: string): boolean => focusRequestIn(transcript(chatId));
+
+export function focusRequestIn(viewport: HTMLElement | undefined): boolean {
+  const gate = viewport?.querySelector<HTMLElement>('[data-chat-gate]');
   const control = gate?.querySelector<HTMLElement>('button, input, textarea, [tabindex="0"]');
   control?.focus();
   return control != null;

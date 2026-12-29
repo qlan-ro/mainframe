@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2315 |
+| Defined | 2323 |
 | Referenced | 614 |
-| Unused | 1701 |
+| Unused | 1709 |
 | Dead selectors | 20 |
 
 ## Dead selectors
@@ -151,15 +151,15 @@ read in both directions._
 
 | Surface | Defined | Unused |
 |---|---|---|
-| chat | 309 | 199 |
+| chat | 308 | 198 |
 | composer | 153 | 105 |
 | automations | 101 | 90 |
 | artifact | 89 | 89 |
 | project | 104 | 82 |
 | cloud | 80 | 80 |
 | tasks | 122 | 80 |
+| bot | 69 | 64 |
 | shared | 61 | 61 |
-| bot | 58 | 53 |
 | worker | 51 | 48 |
 | session | 82 | 44 |
 | voice | 42 | 42 |
@@ -182,9 +182,9 @@ read in both directions._
 | take | 12 | 12 |
 | viewer | 24 | 12 |
 | cleanup | 11 | 11 |
-| coordinator | 12 | 11 |
 | placement | 11 | 11 |
 | consult | 10 | 10 |
+| coordinator | 10 | 9 |
 | directory | 22 | 9 |
 | git | 40 | 9 |
 | remote | 9 | 9 |

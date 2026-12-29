@@ -22,6 +22,8 @@ import { useChatExtras } from '../runtime/chat-extras';
 import { formatElapsedSeconds } from '../format-duration';
 import { Spinner } from '../messages/turn/RowGlyph';
 import { useRunElapsed } from './use-run-elapsed';
+import { BotWorking } from '../messages/bot/BotWorking';
+import { useAnswersOnly } from '../messages/bot/bot-look';
 import { useTurnSelector } from '../messages/turn/turn-context';
 import { useTurnProgress } from '../messages/turn/use-turn-progress';
 import { isReconnectText, retryStatusTestId } from './retry-status';
@@ -172,6 +174,9 @@ export function TurnStatusRow() {
   );
   const count = useRunningTasks();
   const finished = useFinishedFlash(count);
+  const answersOnly = useAnswersOnly();
+  const phase = useTurnProgress(true);
+  if (answersOnly) return isRunning || waiting ? <BotWorking phase={phase} /> : null;
   if (!isRunning && !waiting && !count && !finished) return null;
   return (
     <div

@@ -52,7 +52,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.
 - In both scrollers, keep the end of an overflowing transcript within 2 px of the bottom while following. Keep following as a visible reply grows, tools fold and the composer resizes. Scrolling inside command output leaves transcript follow unchanged.
 - Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Ease the plain list’s top and bottom fades over 1 rem on desktop and 2 rem on touch screens. On touch screens each fade holds solid background for its outer 0.25 rem, then eases in and out, so a row fades before the WebView edge instead of being cut there. Pad the ends of both owned scrollers by the fade size so the first and last lines remain readable at rest.
-- Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and Beginning of conversation.
+- Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and the start. A chat without older pages has no band: the date comes first, and screen readers still hear “Beginning of conversation”.
 - Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain unavailable search on desktop. On mobile, show Find only when the daemon can search the full history.
 - A call to a Computer Use tool is the daemon’s one line, such as "Pressed Save in Notes". Its row has nothing to open unless the call failed, and never shows a picture, an argument or what was typed. An action that was refused, or whose result is unknown, says so at the end of the row.
 - Mark tool rows with `data-activity-id` (space-separated for groups). Make the row disclosure the first `aria-expanded` control. Put unmounted call IDs in `data-activity-group` so jumps can reveal them.
@@ -192,6 +192,14 @@ the WebView boundary. The composer and queue sit outside that boundary.
 
 ## Bot conversations and shared sessions
 
-Keep the conversation with a bot compact. Show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
+On desktop a chat with a bot shows questions and answers only (`messages/bot/`). The person's messages are blue, the answers grey.
+
+- While the bot works, one grey line says what it does now. Remarks between steps show in that line and nowhere else.
+- Under an answer, on hover or focus: its time, how long it took and See N steps, which opens the full session view on that turn. Back to the answers leads out.
+- A session the bot starts is a card with its name and state. Files, artifacts, saved drafts, errors and a stopped turn stay in sight.
+- A permission, question or plan is a card at the end of the chat, shown whole. An answered permission leaves one line until the window closes. While the card is out of view, the jump button says “Waiting for you” and leads to it. Its Allow answers stay locked until the chat has shown the end of everything they allow.
+- Find and Activity jumps change the chat to its steps when what they look for only shows there.
+
+The phone keeps the full transcript until its own version is built. In a session that asks a bot, show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
 
 A follower can read the chosen branch and fork completed turns privately. Hide the transcript if the connection drops. Keep controls for a shared bot’s tool request with the member who started the turn.

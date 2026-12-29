@@ -15,6 +15,8 @@ export interface TranscriptScrollController {
    * nothing about where they read (it is still the one from before the rows, so 0 for a reader who was at the top).
    */
   landing?: () => boolean;
+  /** Stop following, before the app scrolls away from the tail. */
+  leaveTail?: () => void;
   /** While following, move to the tail now (from a layout effect, before paint). */
   followNow?: () => void;
   /** The chat this list belongs to (a jump or Find names a chat; a list answers only its own). */

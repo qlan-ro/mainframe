@@ -1,14 +1,14 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2315) minus e2e references
-(614). Unused: 1701._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2323) minus e2e references
+(614). Unused: 1709._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## chat (199)
+## chat (198)
 
 - `chat-agent-batch-`
 - `chat-agent-earlier-${…}`
@@ -84,8 +84,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2315) minus e2e ref
 - `chat-finished-${…}`
 - `chat-finished-opener`
 - `chat-footnote-link`
-- `chat-header-bot-settings`
-- `chat-header-coordinator`
+- `chat-header-bot`
 - `chat-header-note`
 - `chat-header-share-project`
 - `chat-history-details`
@@ -754,6 +753,73 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2315) minus e2e ref
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
+## bot (64)
+
+- `bot-answer`
+- `bot-audience`
+- `bot-audience-open-workers`
+- `bot-audience-workers-retry`
+- `bot-cancel`
+- `bot-edit-cancel`
+- `bot-edit-loading-retry`
+- `bot-edit-memory`
+- `bot-edit-name`
+- `bot-edit-provider`
+- `bot-edit-reload`
+- `bot-edit-save`
+- `bot-edit-worker`
+- `bot-exchange-${…}`
+- `bot-mention-note`
+- `bot-menu-${…}`
+- `bot-menu-find`
+- `bot-menu-memory`
+- `bot-menu-model`
+- `bot-menu-permissions`
+- `bot-open-chat`
+- `bot-provider`
+- `bot-provider-${…}`
+- `bot-purpose`
+- `bot-remove`
+- `bot-remove-${…}`
+- `bot-request-answered`
+- `bot-row-`
+- `bot-scope`
+- `bot-scope-all`
+- `bot-scope-project`
+- `bot-see-steps-${…}`
+- `bot-session-${…}`
+- `bot-share-${…}`
+- `bot-skill-${…}`
+- `bot-skill-remove-${…}`
+- `bot-skills`
+- `bot-skills-add`
+- `bot-skills-option-${…}`
+- `bot-skills-retry`
+- `bot-steps-bar`
+- `bot-steps-close`
+- `bot-template-copy-${…}`
+- `bot-template-menu-${…}`
+- `bot-template-no-bots`
+- `bot-template-publish-cancel`
+- `bot-template-publish-confirm`
+- `bot-template-publish-dialog`
+- `bot-template-publish-error`
+- `bot-template-replace-${…}`
+- `bot-template-review-excluded`
+- `bot-template-review-shared`
+- `bot-template-row-${…}`
+- `bot-template-source-bot`
+- `bot-template-source-bot-${…}`
+- `bot-template-target`
+- `bot-template-target-${…}`
+- `bot-template-target-new`
+- `bot-templates-error`
+- `bot-templates-retry`
+- `bot-turn-end`
+- `bot-worker`
+- `bot-working`
+- `bot-workspace`
+
 ## shared (61)
 
 - `shared-bot-ask`
@@ -817,62 +883,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2315) minus e2e ref
 - `shared-steps-`
 - `shared-tool-`
 - `shared-transcript`
-
-## bot (53)
-
-- `bot-audience`
-- `bot-audience-open-workers`
-- `bot-audience-workers-retry`
-- `bot-cancel`
-- `bot-chat-empty`
-- `bot-edit-cancel`
-- `bot-edit-loading-retry`
-- `bot-edit-memory`
-- `bot-edit-name`
-- `bot-edit-provider`
-- `bot-edit-reload`
-- `bot-edit-save`
-- `bot-edit-worker`
-- `bot-exchange-${…}`
-- `bot-mention-note`
-- `bot-menu-${…}`
-- `bot-open-chat`
-- `bot-provider`
-- `bot-provider-${…}`
-- `bot-purpose`
-- `bot-remove`
-- `bot-remove-${…}`
-- `bot-row-`
-- `bot-scope`
-- `bot-scope-all`
-- `bot-scope-project`
-- `bot-share-${…}`
-- `bot-skill-${…}`
-- `bot-skill-remove-${…}`
-- `bot-skills`
-- `bot-skills-add`
-- `bot-skills-option-${…}`
-- `bot-skills-retry`
-- `bot-template-copy-${…}`
-- `bot-template-menu-${…}`
-- `bot-template-no-bots`
-- `bot-template-publish-cancel`
-- `bot-template-publish-confirm`
-- `bot-template-publish-dialog`
-- `bot-template-publish-error`
-- `bot-template-replace-${…}`
-- `bot-template-review-excluded`
-- `bot-template-review-shared`
-- `bot-template-row-${…}`
-- `bot-template-source-bot`
-- `bot-template-source-bot-${…}`
-- `bot-template-target`
-- `bot-template-target-${…}`
-- `bot-template-target-new`
-- `bot-templates-error`
-- `bot-templates-retry`
-- `bot-worker`
-- `bot-workspace`
 
 ## worker (48)
 
@@ -1479,20 +1489,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2315) minus e2e ref
 - `cleanup-preview`
 - `cleanup-retry`
 
-## coordinator (11)
-
-- `coordinator-elsewhere`
-- `coordinator-elsewhere-open`
-- `coordinator-find`
-- `coordinator-memory`
-- `coordinator-name`
-- `coordinator-provider`
-- `coordinator-provider-${…}`
-- `coordinator-replace`
-- `coordinator-replace-cancel`
-- `coordinator-replace-confirm`
-- `coordinator-replace-open`
-
 ## placement (11)
 
 - `placement-assistant-worker`
@@ -1519,6 +1515,18 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2315) minus e2e ref
 - `consult-reload`
 - `consult-return`
 - `consult-stop-${…}`
+
+## coordinator (9)
+
+- `coordinator-elsewhere`
+- `coordinator-elsewhere-open`
+- `coordinator-name`
+- `coordinator-provider`
+- `coordinator-provider-${…}`
+- `coordinator-replace`
+- `coordinator-replace-cancel`
+- `coordinator-replace-confirm`
+- `coordinator-replace-open`
 
 ## directory (9)
 

@@ -119,7 +119,7 @@ function Limit({ word, byItself }: { word: string; byItself: boolean }) {
       className={cn('flex items-center gap-1 whitespace-nowrap tabular-nums', !byItself && 'text-fail')}
     >
       {byItself && <ClockIcon aria-hidden className="size-3" />}
-      {byItself && <span className="sr-only">Continues</span>}
+      {byItself && <span className="sr-only">{'Continues '}</span>}
       {byItself ? word.replace(/^(at|on) /, '') : word}
     </span>
   );

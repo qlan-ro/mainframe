@@ -15,7 +15,8 @@ const state = vi.hoisted(() => ({
   queued: {},
 }));
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (selector: (s: unknown) => unknown) => selector({ message: state.message }),
+  useAuiState: (selector: (s: unknown) => unknown) =>
+    selector({ message: state.message, thread: { messages: [state.message] } }),
   MessagePrimitive: { Root: (props: HTMLAttributes<HTMLDivElement>) => <div {...props} /> },
 }));
 vi.mock('../../runtime/chat-extras', () => ({

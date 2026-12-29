@@ -138,7 +138,7 @@ it.each<[string, Move['state'], string, string]>([
 });
 
 it.each([
-  ['goes on by itself', { resetsAt: Date.now() + 3_600_000, waitsForYou: false }, /^at \d/, 'continues at'],
+  ['goes on by itself', { resetsAt: Date.now() + 3_600_000, waitsForYou: false }, /^Continues \d/, 'continues at'],
   ['waits for the person', { resetsAt: Date.now() + 3_600_000, waitsForYou: true }, /^Limit$/, 'resets at'],
   ['has no known reset', { waitsForYou: false }, /^Limit$/, 'Limit reached'],
 ])('says when a chat at its limit continues: it %s', (_, stop, value, card) => {
