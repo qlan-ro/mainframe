@@ -77,12 +77,7 @@ export function ModelSheetBody(props: ModelSheetBodyProps) {
 function ModelSettings({ config, onNavigate, testID }: ModelSheetBodyProps) {
   return (
     <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
-      <Text
-        className="uppercase text-mv-text-3"
-        style={{ fontSize: 13, fontWeight: '600', letterSpacing: 0.04 * 13, paddingHorizontal: 4, paddingBottom: 7 }}
-      >
-        Permissions &amp; features
-      </Text>
+      <Text className="px-1 pb-[7px] text-mv-13 font-semibold text-mv-text-3">Permissions &amp; features</Text>
       <View className="overflow-hidden rounded-r13 border-hairline border-mv-border bg-mv-content">
         <SheetRow
           first
@@ -174,7 +169,7 @@ export function MoreModels({ config, browsingId, onDone, testID = 'model-sheet' 
             testID={`${testID}-model-${m.id}`}
             first={i === 0}
             model={m}
-            purpose={purposeOf(m, active.models)}
+            purpose={purposeOf(m)}
             selected={false}
             onSelect={choose}
           />

@@ -38,10 +38,10 @@ export function shortList(models: readonly CatalogModel[], currentId: string | u
 
 const taglineOf = ({ description }: CatalogModel) => description?.split('·').slice(1).join('·').trim() || undefined;
 
-/** What a model is good for, in the provider's words: its own, or those of another current model of its kind. */
-export function purposeOf(model: CatalogModel, models: readonly CatalogModel[]): string | undefined {
+/** What a model is good for, in the provider's words: its own, or those of another current one of its kind in `kin`. */
+export function purposeOf(model: CatalogModel, kin: readonly CatalogModel[] = []): string | undefined {
   const own = taglineOf(model) ?? (model.isOlder ? undefined : model.description?.trim());
   if (own || folds(model)) return own;
-  const kin = models.find((other) => !other.isOlder && kindOf(other) === kindOf(model) && taglineOf(other));
-  return kin && taglineOf(kin);
+  const named = kin.find((other) => !other.isOlder && kindOf(other) === kindOf(model) && taglineOf(other));
+  return named && taglineOf(named);
 }
