@@ -64,7 +64,7 @@ function SmartActionSpan({ children, ...props }: React.ComponentProps<'span'>) {
 type Props = { node?: unknown; className?: string };
 
 /** Both parsers pass the hast `node` to every component; it must not reach the DOM. */
-function withoutNode<P extends object>(Component: ComponentType<P> | string, className?: string) {
+export function withoutNode<P extends object>(Component: ComponentType<P> | string, className?: string) {
   const Rendered = ({ node: _node, ...props }: Props) =>
     createElement(Component, {
       ...props,
@@ -124,6 +124,7 @@ interface MarkdownBodyProps {
   /** The text is still streaming: close unfinished syntax at its end. */
   running?: boolean;
   remarkPlugins?: PluggableList;
+  components?: typeof markdownComponents;
   /**
    * Keep parsed blocks for the next mount (`markdown-parse-cache.ts`). Pass it for the part's whole
    * life: the block still growing is left out by itself (`parse-cache-block.tsx`).
@@ -137,13 +138,14 @@ export function MarkdownBody({
   text,
   running = false,
   remarkPlugins = REPLY_PLUGINS,
+  components = markdownComponents,
   cacheParse = false,
   growing = running,
 }: MarkdownBodyProps) {
   const body = (
     <Streamdown
       className={MARKDOWN_ROOT_CLASS}
-      components={markdownComponents}
+      components={components}
       remarkPlugins={cacheParse ? withParseCache(remarkPlugins) : remarkPlugins}
       BlockComponent={cacheParse ? ParseCacheBlock : undefined}
       rehypePlugins={NO_REHYPE_PLUGINS}

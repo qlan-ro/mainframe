@@ -10,10 +10,12 @@ import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcrip
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
 import { sessionRuns } from './agent-status';
 import { AgentStatusLabel, ConversationFooter } from './ConversationFooter';
+import { AgentBrief } from './AgentBrief';
 import { OwnFiles } from './OwnFiles';
+import { useAgentPageBar } from '@/features/chat/agent-pages';
 import { SubagentScroller } from './SubagentScroller';
 import { ModelFact } from './ModelFact';
-import { AskedMessage, ProseAnswer, TextAnswer } from './SubagentTextBlocks';
+import { ProseAnswer, TextAnswer } from './SubagentTextBlocks';
 import { useWorkflowAgentFiles, type WorkflowAgentFilesState } from './use-workflow-agent-files';
 import {
   NOTE_TEXT,
@@ -64,6 +66,8 @@ export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active
   const read = useWorkflowAgentFiles(chatId, target, active);
   const status = workflowAgentStatus(run, agent);
   const title = agent.label || 'Workflow agent';
+  const working = status === 'running';
+  useAgentPageBar({ title, working });
   return (
     <>
       <ConversationFooter
@@ -84,7 +88,7 @@ export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active
           />
         )}
       </ConversationFooter>
-      <SubagentScroller label={title}>
+      <SubagentScroller label={title} working={working}>
         <Scope chatId={chatId} state={state}>
           <AgentBody chatId={chatId} run={run} agent={agent} testKey={testKey} read={read} />
         </Scope>
@@ -110,7 +114,7 @@ function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
   const ResultAnswer = result?.verbatim ? TextAnswer : ProseAnswer;
   return (
     <>
-      <AskedMessage testId={`workspace-agent-brief-${testKey}`} source={prompt} />
+      <AgentBrief rowKey={testKey} testId={`workspace-agent-brief-${testKey}`} source={prompt} />
       {error && files === undefined && (
         <StateRow
           state="failed"

@@ -103,12 +103,39 @@ and denied rows and desktop keep the command line. Inset nested groups by 10 px 
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
 
+A table of sentences reads as one block for each row: the first cell names it and the other columns stand below
+with their headings. A table with mostly numbers stays a table, and its first column stays while the rest slides.
+A drawing or folder tree made of characters never wraps. It has no bar and no line numbers, reaches past the text
+on both sides and slides when it is wider. A tap shows Copy, which a screen reader always finds.
+
+## Pages over the phone's transcript
+
+A file, a picture and a sub-agent each open as a page over the transcript. The transcript stays mounted under them, so
+leaving a page shows the same place. The app draws one bar for the page on top in place of the chat's header, and the
+message box steps aside with its draft kept. Back, the edge swipe and Android's Back each leave one page. A page opened
+from another page also has ×, which goes straight to the chat.
+
+- **File:** a link in a Markdown file starts from that file's folder and opens over it. Its pictures load the same way.
+  A local picture that fails says "Couldn’t load" with its file name, and offers Try again.
+- **Picture:** the bar has the file name and ×. It opens at the tapped spot, at the size it has on a desktop display;
+  a screenshot over 1800 px wide counts as two pixels to the point. One finger moves it. Whole picture fits it to the
+  screen, and a tap on it goes back in at that spot. A gallery opens whole, with its arrows.
+- **Sub-agent:** a sub-agent, a delegated task and a workflow's agent each keep two lines in the chat: the name with how
+  it stands (its running time, done, failed, needs you), then what it does now or what it found. Nothing unfolds there.
+  A tap opens its page: one line with what it was asked, which unfolds, then its steps. A working agent opens at its
+  latest step. The app's footer says "Read-only. The main agent leads it." with a red Stop where the agent can be stopped
+  alone; a workflow's agent can't. A delegated task opens as its own session, with the same footer.
+
 ## Find on iOS
 
 Open Find from the chat header. Replace the composer and its trays with a
 native search field, count, Previous, Next and Done. Keep the draft, quote
 and attachments intact. Typing updates the count. Stepping through matches
 moves the transcript. Done leaves it at the last reading position.
+While the person types, the matches around the current one stand above the field, each with who said it and when.
+Choosing one, an arrow or Search puts the list and the keyboard away, and the word, the count and the arrows stay.
+A tap on the field brings both back. Quoting while Find is open closes it, so the message box shows the quote. The
+transcript stays where it was, and Find opens with the same word the next time.
 
 ## Composer on iOS
 

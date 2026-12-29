@@ -65,6 +65,8 @@ Open HTML and HTM files in permanent browser tabs. Show the filename in the tab 
 
 ## Agent tabs
 
+The phone shows the same agents on pages of its own, described in the chat brief.
+
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
 
 - Offer the full history, including nested saved agents. Restore top-level tabs after reload. Reopen nested tabs from their parent. Keep live steps during permission requests.

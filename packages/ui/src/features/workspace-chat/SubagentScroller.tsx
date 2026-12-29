@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useOnAgentPage } from '@/features/chat/agent-pages';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { TranscriptScrollProvider } from '@/features/chat/thread/transcript-scroll-context';
 import { useScrollOwner } from '@/features/chat/thread/use-scroll-owner';
@@ -8,6 +9,7 @@ const SCROLLER =
 
 interface Props {
   label: string;
+  working?: boolean;
   children: ReactNode;
 }
 
@@ -16,9 +18,14 @@ interface Props {
  * (`use-scroll-owner.ts`), opened at the top: older pages of the agent's steps land without moving
  * the reader, at offset 0 as well, where the browser does not anchor.
  */
-export function SubagentScroller({ label, children }: Props) {
+export function SubagentScroller({ label, working = false, children }: Props) {
   const plain = useUiPrefs(usesMountedTranscript);
-  if (plain) return <OwnedScroller label={label}>{children}</OwnedScroller>;
+  if (plain)
+    return (
+      <OwnedScroller label={label} working={working}>
+        {children}
+      </OwnedScroller>
+    );
   return (
     <div data-conversation-scroller role="region" aria-label={label} tabIndex={-1} className={SCROLLER}>
       {children}
@@ -26,8 +33,10 @@ export function SubagentScroller({ label, children }: Props) {
   );
 }
 
-function OwnedScroller({ label, children }: Props) {
-  const owner = useScrollOwner(null, undefined, { openAt: 'top' });
+function OwnedScroller({ label, working, children }: Props) {
+  // The phone's page of a working agent opens at what it does now, as a chat does.
+  const [openAt] = useState<'tail' | 'top'>(useOnAgentPage() && working ? 'tail' : 'top');
+  const owner = useScrollOwner(null, undefined, { openAt });
   return (
     <TranscriptScrollProvider value={owner.controller}>
       <div

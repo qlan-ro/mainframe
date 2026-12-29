@@ -1,5 +1,5 @@
 import { ConversationMenu } from './ConversationMenu';
-import { AskedMessage, StartedAt, ProseAnswer, TextAnswer } from './SubagentTextBlocks';
+import { ProseAnswer, TextAnswer } from './SubagentTextBlocks';
 import { SubagentCallSteps, text } from './SubagentCallSteps';
 import { ModelFact } from './ModelFact';
 import { ChatSelectionToolbar } from '@/features/chat/thread/ChatSelectionToolbar';
@@ -39,7 +39,9 @@ import {
 import { AgentStatusLabel, ConversationFooter, StopButton } from './ConversationFooter';
 import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { useHoldConversation } from './mounted-conversations';
+import { AgentBrief } from './AgentBrief';
 import { OwnFiles } from './OwnFiles';
+import { useAgentPageBar, useOnAgentPage } from '@/features/chat/agent-pages';
 import { useChatTasks } from './use-chat-tasks';
 import { useKeepAttached } from './use-conversation-thread';
 import { CallState } from './SubagentCallState';
@@ -123,6 +125,7 @@ export function SubagentTabBody({
   savedNestedCall,
 }: SubagentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
+  const onPage = useOnAgentPage();
   const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
   useShortcutAction('chat.stop', ignore, inTab);
   const controller = useChatController(chatId, useDaemonPort());
@@ -176,6 +179,8 @@ export function SubagentTabBody({
     task ? taskStop(adapterId, chatId, task) : undefined,
     backgroundStopKey(chatId, task),
   );
+  const working = shown?.status === 'running';
+  useAgentPageBar({ title: shownTitle, working, stop: onStop && { busy: stopping, run: onStop } });
   return (
     <div
       ref={root}
@@ -209,13 +214,17 @@ export function SubagentTabBody({
           />
         )}
       </ConversationFooter>
-      <SubagentScroller label={shownTitle}>
+      <SubagentScroller label={shownTitle} working={working}>
         {call == null || place == null ? (
           <CallState error={error} retry={retry} toolCallId={toolCallId} />
         ) : (
           <ParentScope chatId={chatId} state={state} world={world} pending={place.pending}>
-            <StartedAt at={call.part.timing?.startedAt ?? (tasks?.length ? timing?.startedAt : undefined)} />
-            <AskedMessage testId={`workspace-agent-brief-${toolCallId}`} source={text(args['prompt'])} />
+            <AgentBrief
+              rowKey={toolCallId}
+              testId={`workspace-agent-brief-${toolCallId}`}
+              source={text(args['prompt'])}
+              startedAt={call.part.timing?.startedAt ?? (tasks?.length ? timing?.startedAt : undefined)}
+            />
             <SubagentCallSteps
               chatId={chatId}
               call={call}
@@ -234,7 +243,7 @@ export function SubagentTabBody({
           </ParentScope>
         )}
       </SubagentScroller>
-      <ChatSelectionToolbar scopeRef={root} />
+      {!onPage && <ChatSelectionToolbar scopeRef={root} />}
     </div>
   );
 }

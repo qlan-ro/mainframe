@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { useOnAgentPage } from '@/features/chat/agent-pages';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { TabFacts } from '@/features/workspace-tab/TabFacts';
@@ -73,7 +74,9 @@ interface ConversationFooterProps {
   children?: ReactNode;
 }
 
+/** Under a tab. A phone's page has the app's own footer. */
 export function ConversationFooter({ testId, title, facts, children }: ConversationFooterProps) {
+  if (useOnAgentPage()) return null;
   return (
     <div className="order-last shrink-0">
       <TabFacts facts={facts} end={children} testId={testId} label={title} />

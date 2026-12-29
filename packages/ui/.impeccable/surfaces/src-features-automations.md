@@ -23,7 +23,7 @@ Build the automation from top to bottom. One trigger and the project read as one
 
 Click a trigger or step to open and close it. A new step opens ready for typing. Drag the step to reorder it or use its menu to move it, insert a step above it or remove it.
 
-- The title bar says New automation or Edit automation. A step shows its summary while it is closed. Open, its fields say the same. A closed block shows its condition and how many problems wait inside.
+- The top bar says New automation or Edit automation. A step shows its summary while it is closed. Open, its fields say the same. A closed block shows its condition and how many problems wait inside.
 - Create stays off until every step and trigger is filled in. What is missing follows the card’s name, after one triangle. The bar at the bottom names each unfinished card once, from top to bottom. A name opens that card and focuses its first empty part.
 - An agent step, a command, or a file step with a short path needs a project. With "All projects" selected, the bar says so and Create stays off. The project picker also shows when the only project is not selected, and calls a removed project “Unknown project”.
 - "Looks good" shows only when nothing is missing. Red blocks Create and Save. Amber asks for a look and lets the person save.

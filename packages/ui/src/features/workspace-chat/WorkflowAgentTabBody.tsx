@@ -14,6 +14,7 @@ import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runt
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { ChatSelectionToolbar } from '@/features/chat/thread/ChatSelectionToolbar';
+import { useOnAgentPage } from '@/features/chat/agent-pages';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { getChatWorkflowRuns } from '@/lib/api/chats';
 import { ConversationFooter } from './ConversationFooter';
@@ -67,6 +68,7 @@ export interface WorkflowAgentTabBodyProps {
 
 export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title, active }: WorkflowAgentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
+  const onPage = useOnAgentPage();
   // As a sub-agent's tab: no Find of its own, and the chat's Find must not open on another transcript.
   const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
   useShortcutAction('chat.find', ignore, inTab);
@@ -90,7 +92,7 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
           <RunStatus read={read} retry={retry} testKey={testKey} />
         </>
       )}
-      <ChatSelectionToolbar scopeRef={root} />
+      {!onPage && <ChatSelectionToolbar scopeRef={root} />}
     </div>
   );
 }

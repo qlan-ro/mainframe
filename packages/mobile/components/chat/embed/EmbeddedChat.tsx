@@ -13,7 +13,8 @@ import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
 import { KeyboardDock } from '../KeyboardDock';
-import { ReadOnlyFooter } from '../ReadOnlyFooter';
+import { AgentFooter, TaskFooter } from '../AgentFooter';
+import { PageBar } from '../PageBar';
 import { OfferNote, TakeBack } from './OfferNote';
 import { ReadOnlyChat } from './ReadOnlyChat';
 import { useChatsStore } from '../../../store/chats';
@@ -25,6 +26,7 @@ import { useChatComputer } from '../../../hooks/useChatComputer';
 import { useChatStanding } from '../../../hooks/useChatStanding';
 import { useFollowMove } from '../../../hooks/useFollowMove';
 import { useChatFind } from './useChatFind';
+import { useChatPage } from './useChatPage';
 import { ReadingBar } from '../../voice/ReadingBar';
 
 export function EmbeddedChat({
@@ -45,8 +47,9 @@ export function EmbeddedChat({
   const hostName = useId();
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
-  const { activate, state, failure, retry, find } = useTranscriptHost();
+  const { activate, state, failure, retry, find, pages } = useTranscriptHost();
   const search = useChatFind(chatId, focused, find);
+  const { page, back, close, stop } = useChatPage(chatId, pages, focused && !readOnly && !standing.readOnly);
   useTaskResultToasts(chatId, focused);
   useFollowMove(chatId, chat, focused);
   useFocusEffect(
@@ -59,18 +62,25 @@ export function EmbeddedChat({
 
   return (
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
-      <ChatHeader
-        openedTask={openedTask}
-        readOnly={readOnly || !!standing.readOnly}
-        shared={shared}
-        fromChat={fromChat}
-        chat={chat}
-        isWorking={state.chatId === chatId && state.running}
-        onSearch={search.available && !search.searching ? search.open : undefined}
-      />
-      <ChatQuotaPill adapterId={chat?.adapterId} />
+      {page ? (
+        <PageBar page={page} chatTitle={chat?.title ?? 'this session'} onBack={back} onClose={close} />
+      ) : (
+        <ChatHeader
+          openedTask={openedTask}
+          readOnly={readOnly || !!standing.readOnly}
+          shared={shared}
+          fromChat={fromChat}
+          chat={chat}
+          isWorking={state.chatId === chatId && state.running}
+          onSearch={search.available && !search.searching ? search.open : undefined}
+        />
+      )}
+      {!page && <ChatQuotaPill adapterId={chat?.adapterId} />}
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      <ChatDock {...{ chatId, chat, readOnly, search, standing }} command={find.command} />
+      <ChatDock {...{ chatId, chat, readOnly, search, standing }} covered={page !== null} command={find.command} />
+      {page?.kind === 'agent' && (
+        <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
+      )}
     </SafeAreaView>
   );
 }
@@ -79,32 +89,36 @@ type DockProps = {
   chatId: string;
   chat: Chat | undefined;
   readOnly: boolean;
+  /** A page over the transcript has the screen. */
+  covered: boolean;
   search: ReturnType<typeof useChatFind>;
   standing: Omit<ReturnType<typeof useChatStanding>, 'shared'>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 };
 
-function ChatDock({ chatId, chat, readOnly, search, standing: state, command }: DockProps) {
+function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, command }: DockProps) {
   const { readOnly: stopped, offer, ...standing } = state;
   const computer = useChatComputer(chatId);
   return (
     <KeyboardDock>
       {search.searching && (
-        <ChatFindBar
-          state={search.state}
-          query={search.query}
-          onQuery={search.search}
-          onStep={(direction) => command(chatId, direction)}
-          onClose={search.close}
-        />
+        <View style={covered ? styles.hidden : undefined}>
+          <ChatFindBar
+            state={search.state}
+            query={search.query}
+            onQuery={search.search}
+            onStep={(direction) => command(chatId, direction)}
+            onClose={search.close}
+          />
+        </View>
       )}
-      {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
-      <View style={search.searching ? styles.hidden : styles.dockBody}>
+      {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar or the page to close. */}
+      <View style={search.searching || covered ? styles.hidden : styles.dockBody}>
         <ComputerStrip {...computer} />
         <ReadingBar chatId={chatId} />
         {(readOnly || stopped) && <ActiveTasksStrip chatId={chatId} />}
         {readOnly ? (
-          <ReadOnlyFooter />
+          <TaskFooter chat={chat} />
         ) : stopped ? (
           <ReadOnlyChat chatId={chatId} note={stopped}>
             <TakeBack takeBack={offer?.takeBack} />

@@ -1,13 +1,11 @@
 import { OpenedConversation } from '../conversations/OpenedConversation';
 import { memo, useContext } from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View } from 'react-native';
 import { Text } from '../ui/text';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useUniwind } from 'uniwind';
-import { ChevronLeft } from 'lucide-react-native';
 import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { MV_LIGHT, MV_DARK } from '../../theme/tokens';
+import type { MV_DARK, MV_LIGHT } from '../../theme/tokens';
+import { BackButton, HeaderFrame, ParentLine, useHeaderTheme } from './HeaderFrame';
 import { SessionMenu } from './SessionMenu';
 import { Spin } from '../ui/spin';
 import { ChatWorktreeLine } from './ChatWorktreeLine';
@@ -28,51 +26,29 @@ interface ChatHeaderProps {
   onSearch?: () => void;
 }
 
-const BUTTON_SIZE = 44;
-const SIDE_PADDING = 8;
-
 export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const { chat, onSearch, openedTask, fromChat, readOnly } = props;
   const opened = useContext(OpenedConversation);
-  const insets = useSafeAreaInsets();
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const t = useHeaderTheme();
   const back = useChatsStore((s) => backHref(chat, s.chats));
+  const parent = useChatsStore((s) => chat?.delegation && s.chats.find((c) => c.id === chat.parentChatId)?.title);
   const session = !readOnly && !props.shared ? writableSession(opened, chat) : undefined;
   const menuChat = openedTask || (opened && !session) ? undefined : chat;
 
   return (
-    <View
-      style={{
-        paddingTop: insets.top + 6,
-        backgroundColor: t.windowBg,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: t.hairline,
-      }}
+    <HeaderFrame
+      left={
+        <BackButton
+          onPress={() => {
+            if ((fromChat || opened) && router.canGoBack()) router.back();
+            else router.dismissTo(back);
+          }}
+        />
+      }
+      right={<SessionMenu key={chat?.id} chat={menuChat} onSearch={onSearch} />}
     >
-      <View className="min-h-11 flex-row items-center" style={{ paddingHorizontal: SIDE_PADDING }}>
-        <View style={{ width: BUTTON_SIZE }}>
-          <Pressable
-            testID="chat-header-back"
-            onPress={() => {
-              if ((fromChat || opened) && router.canGoBack()) router.back();
-              else router.dismissTo(back);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            className="h-11 w-11 items-center justify-center"
-          >
-            <ChevronLeft size={24} strokeWidth={2.5} color={t.accentInk} />
-          </Pressable>
-        </View>
-
-        {headerTitle(props, opened, session, t)}
-
-        <View style={{ width: BUTTON_SIZE }}>
-          <SessionMenu key={chat?.id} chat={menuChat} onSearch={onSearch} />
-        </View>
-      </View>
-    </View>
+      {headerTitle(props, parent, opened, session, t)}
+    </HeaderFrame>
   );
 });
 
@@ -85,6 +61,7 @@ function writableSession(opened: Opened, chat?: Chat) {
 
 function headerTitle(
   { chat, isWorking, title, openedTask }: ChatHeaderProps,
+  parent: string | null | undefined,
   opened: Opened,
   session: NonNullable<Opened>['session'],
   t: typeof MV_LIGHT | typeof MV_DARK,
@@ -116,6 +93,8 @@ function headerTitle(
         <Text numberOfLines={2} className="text-center text-mv-13 text-mv-text-2">
           {opened.subtitle}
         </Text>
+      ) : parent ? (
+        <ParentLine title={parent} />
       ) : (
         <ChatWorktreeLine chat={chat} session={session} />
       )}

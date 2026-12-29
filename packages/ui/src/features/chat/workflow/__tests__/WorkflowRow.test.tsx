@@ -22,6 +22,7 @@ vi.mock('../../messages/turn/turn-context', async (original) => ({
 import { TranscriptScopeProvider } from '../../messages/turn/transcript-scope';
 import { WorkflowRow } from '../WorkflowRow';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { OpenAgentPage } from '../../agent-pages';
 import { agent, phases, run } from './workflow-fixtures';
 
 let rows = 0;
@@ -43,7 +44,9 @@ function Row({ result, isError, turnKey, live = true }: RowProps) {
     ...(result === undefined ? { providerMetadata: { mainframe: { acpStatus: 'in_progress' } } } : { result }),
   } as unknown as ToolPart;
   return (
-    <TranscriptScopeProvider value={{ rootThreadId: 'r', ancestors: [], pendingToolIds: new Set(), live }}>
+    <TranscriptScopeProvider
+      value={{ rootThreadId: 'r', chatId: 'c1', ancestors: [], pendingToolIds: new Set(), live }}
+    >
       <WorkflowRow unit={{ key: `row-${++rows}`, messageId: 'm', index: 0, part }} part={part} turnKey={turnKey} />
     </TranscriptScopeProvider>
   );
@@ -118,4 +121,18 @@ it('opens a launch that failed in prose on what it said', async () => {
   expect(row.querySelector('[data-slot=trace-title]')).toHaveTextContent('Failed to start Workflow');
   await userEvent.click(launcher('tc-wf-1-toggle'));
   expect(row).toHaveTextContent('Permission to use Workflow was denied');
+});
+
+it('opens an agent of the run as a page on the phone', async () => {
+  __run = run({ status: 'running', phases: phases('Plan'), agents: [agent({ label: 'Read the notes' })] });
+  const open = vi.fn();
+  render(
+    <OpenAgentPage value={open}>
+      <Row result={launched} />
+    </OpenAgentPage>,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Open the run of deploy' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Open Read the notes/ }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1', title: 'Read the notes' }));
+  expect(screen.getByRole('button', { name: /^Open Read the notes/ })).toBeVisible();
 });
