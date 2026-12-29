@@ -105,7 +105,7 @@ it('keeps an allowed alias for reload and source and reuses the authorized targe
   expect(pane().tabs).toHaveLength(1);
 });
 
-it('keeps a literal picker name through preview, native open, source, reveal and line links', async () => {
+it('keeps a literal picker name through preview, native open, source, Files and line links', async () => {
   const absolute = basePath + '/' + literal;
   await pick(absolute, absolute);
   const frame = await loaded(markup);
@@ -117,8 +117,7 @@ it('keeps a literal picker name through preview, native open, source, reveal and
   source();
   const view = await editor();
   expect(pane().tabs.map((tab) => tab.path)).toEqual([literal]);
-  fireEvent.keyDown(screen.getByTestId('viewer-menu'), { key: 'Enter' });
-  fireEvent.click(await screen.findByTestId('viewer-shell-reveal'));
+  act(() => emitSurfaceIntent({ type: 'toggle-workspace-files' }));
   const row = await screen.findByTestId('file-tree-row-' + literal);
   await waitFor(() => expect(row).toHaveAttribute('data-highlighted', 'true'));
   act(() => emitSurfaceIntent({ type: 'open-file', path: literal, resolved: true, line: 3, character: 2 }));

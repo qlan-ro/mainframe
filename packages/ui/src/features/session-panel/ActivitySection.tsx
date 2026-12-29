@@ -122,12 +122,12 @@ function EarlierHeader({ open, onToggle, ...props }: EarlierProps & { open: bool
   );
 }
 
-function groupRow(group: ActivityEntry[], scope: EntryScope) {
+function groupRow(group: ActivityEntry[], scope: EntryScope, startsOpen = false) {
   const rows = group.map((row) => <Entry key={row.id} row={row} scope={scope} />);
   return group.length === 1 ? (
     rows[0]
   ) : (
-    <ActivityBatch key={group[0]!.source!.messageId} rows={group}>
+    <ActivityBatch key={`agents-${startsOpen}`} rows={group} startsOpen={startsOpen} onFocusLost={scope.onFocusLost}>
       {rows}
     </ActivityBatch>
   );
@@ -262,7 +262,7 @@ export function ActivitySection() {
       data-testid="session-panel-card-activity"
     >
       {ongoing.length === 0 && !loadError && !known && <ActivityLoading retry={retry} />}
-      {(open ? groups : glance(groups)).map((group) => groupRow(group, scope))}
+      {(open ? groups : glance(groups)).map((group) => groupRow(group, scope, open))}
       {open && (
         <Earlier
           earlier={prior}

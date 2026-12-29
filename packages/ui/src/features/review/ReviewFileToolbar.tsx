@@ -14,7 +14,8 @@ interface ReviewFileToolbarProps {
   additions?: number;
   deletions?: number;
   viewed: boolean;
-  onToggleViewed: () => void;
+  /** Absent for a file nobody has to read. */
+  onToggleViewed?: () => void;
   onOpenInWorkspace: () => void;
 }
 
@@ -52,17 +53,19 @@ export function ReviewFileToolbar({
         <span className="@max-[1000px]/review:hidden">Open in workspace</span>
       </Button>
 
-      <Toggle
-        variant="outline"
-        size="sm"
-        data-testid="review-viewed-toggle"
-        pressed={viewed}
-        onPressedChange={onToggleViewed}
-        className="shrink-0 data-[state=on]:border-success/40 data-[state=on]:bg-success/10 data-[state=on]:text-foreground"
-      >
-        {viewed && <Check strokeWidth={2.6} className="text-success" aria-hidden />}
-        {viewed ? 'Viewed' : 'Mark viewed'}
-      </Toggle>
+      {onToggleViewed && (
+        <Toggle
+          variant="outline"
+          size="sm"
+          data-testid="review-viewed-toggle"
+          pressed={viewed}
+          onPressedChange={onToggleViewed}
+          className="shrink-0 data-[state=on]:border-success/40 data-[state=on]:bg-success/10 data-[state=on]:text-foreground"
+        >
+          {viewed && <Check strokeWidth={2.6} className="text-success" aria-hidden />}
+          {viewed ? 'Viewed' : 'Mark viewed'}
+        </Toggle>
+      )}
     </div>
   );
 }

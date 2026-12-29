@@ -294,6 +294,16 @@ export const groups: CaptureArea['groups'] = [
         },
         wait: 800,
       },
+      {
+        id: 'workspace-files-search',
+        caption: '**Search in Files.** File names first, then the lines that contain the word.',
+        crop: [780, 0, 660, 360],
+        setup: async ({ page }) => {
+          await page.getByTestId('files-find').fill('quota');
+          await page.locator('[data-testid^="files-line-"]').first().waitFor();
+        },
+        wait: 800,
+      },
     ],
   },
 ];

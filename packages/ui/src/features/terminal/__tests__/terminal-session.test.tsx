@@ -2,13 +2,19 @@
 import { readFileSync } from 'node:fs';
 import { act, render, screen } from '@testing-library/react';
 import type { ITerminalOptions } from '@xterm/xterm';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // xterm draws on a canvas jsdom does not have.
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     constructor(public options: ITerminalOptions) {}
-    write = vi.fn();
+    private parsed = new Set<() => void>();
+    write = vi.fn(() => this.parsed.forEach((heard) => heard()));
+    input = vi.fn();
+    onWriteParsed = (heard: () => void) => {
+      this.parsed.add(heard);
+      return { dispose: () => this.parsed.delete(heard) };
+    };
     focus = vi.fn();
     open = vi.fn((wrapper: HTMLElement) => {
       wrapper.append(document.createElement('style'), document.createElement('style'));
@@ -92,6 +98,24 @@ describe('createTerminalSession', () => {
     toA!(new Uint8Array([0xac]));
     expect(written(a.id)).toBe('€');
     expect(written(b.id)).toBe('A');
+  });
+
+  it('types a command once the shell has drawn its prompt, and never presses Enter', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { id } = await createTerminalSession({ cwd: '/wd', cols: 80, rows: 24, typed: 'pnpm test' });
+    const { input } = getCachedTerminal(id)!.term;
+    const print = (text: string) => create.mock.calls[0]![1].onData(new TextEncoder().encode(text));
+    vi.advanceTimersByTime(1000);
+    print('Welcome');
+    vi.advanceTimersByTime(100);
+    print('shop % ');
+    vi.advanceTimersByTime(100);
+    expect(input).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    print('pnpm test');
+    vi.advanceTimersByTime(3000);
+    expect(input).toHaveBeenCalledExactlyOnceWith('pnpm test');
   });
 
   it('leaves no terminal behind when the PTY cannot be created', async () => {

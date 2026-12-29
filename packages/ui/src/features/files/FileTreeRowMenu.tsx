@@ -1,15 +1,11 @@
 /**
- * FileTreeRowMenu — the right-click context menu shared by file-tree rows
- * (files, folders, and the project root header). Parity with the desktop
- * FilesTab menu: Find in file/folder · Reveal in Finder · Copy path · Copy
- * Relative Path. `fullPath` is the absolute on-disk path (worktree/project base
- * + relative); the Copy/Reveal actions need it, Find scopes by the relative path.
+ * The right-click menu of the tree's files, folders and header. `fullPath` is the
+ * absolute path on disk, which Copy path and Reveal need.
  *
- * Reveal in Finder is local-only — it opens the OS file manager on the *app's*
- * machine, which only makes sense when the daemon shares that filesystem. On
- * another worker the row says so and does nothing.
+ * Reveal in Finder opens the file manager of the app's own machine, so on another
+ * worker the row says so and does nothing.
  */
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { FileTreeEntry } from '@/lib/api/files';
 import {
   ContextMenu,
@@ -34,6 +30,7 @@ interface FileTreeRowMenuProps {
   /** Absolute on-disk path for Reveal/Copy path; falls back to the relative path when no base is known. */
   fullPath: string;
   children: ReactNode;
+  onFindInFolder?: () => void;
   onRefresh?: () => void;
   onCollapseAll?: () => void;
 }
@@ -61,27 +58,30 @@ function KeepOpenMenuItem({ entry }: { entry: FileTreeEntry }) {
   );
 }
 
-export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll, onRefresh }: FileTreeRowMenuProps) {
+export function FileTreeRowMenu(props: FileTreeRowMenuProps) {
+  const { entry, fullPath, children, onFindInFolder, onCollapseAll, onRefresh } = props;
+  const finding = useRef(false);
   const host = useHost();
   const isLocalDaemon = useDaemonIsLocal();
-  const isDir = entry.type === 'directory';
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem
-          data-testid={isDir ? 'file-tree-find-in-folder' : 'file-tree-find-in-file'}
-          onSelect={() =>
-            emitSurfaceIntent({
-              type: 'open-find-in-path',
-              scopePath: entry.path,
-              scopeType: isDir ? 'directory' : 'file',
-            })
-          }
-        >
-          {isDir ? 'Find in folder' : 'Find in file'}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
+      <ContextMenuContent
+        onCloseAutoFocus={(event) => {
+          if (!finding.current) return;
+          finding.current = false;
+          event.preventDefault();
+          onFindInFolder?.();
+        }}
+      >
+        {onFindInFolder && (
+          <>
+            <ContextMenuItem data-testid="file-tree-find-in-folder" onSelect={() => void (finding.current = true)}>
+              Find in folder
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
         {onRefresh && (
           <ContextMenuItem data-testid="file-tree-refresh" onSelect={onRefresh}>
             Refresh

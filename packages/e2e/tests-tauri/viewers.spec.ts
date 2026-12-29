@@ -18,7 +18,6 @@
  *   WORKSPACE.strip              — a pane's tab-strip row (pane-id-keyed; see testids.ts)
  *   viewer-shell                 — ViewerShell root (wraps every non-code viewer)
  *   tab-facts          — the line under the content: folder, sizes and counts
- *   viewer-shell-reveal          — "Reveal in file tree" menu item
  *   viewer-image                 — ImageViewer root
  *   viewer-image-zoom-in / -out  — zoom buttons (available after image load)
  *   viewer-image-fit-toggle / viewer-image-actual-toggle — Segmented Fit/100% (aria-checked)
@@ -314,20 +313,5 @@ test.describe('§viewers', () => {
     await expect(page.getByTestId('markdown-preview')).toBeVisible();
     await expect(page.getByTestId('markdown-preview')).toContainText('Hello world.');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);
-  });
-
-  // ── ViewerShell chrome — reveal ──────────────────────────────────────────
-
-  test('the viewer shell reveal button highlights the open file in the file tree', async () => {
-    const { page } = app;
-    await showFilesTree(page);
-    await page.getByTestId('file-tree-row-image.png').click();
-    await expect(tabByTitle(page, 'image.png')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('viewer-shell')).toBeVisible({ timeout: 10_000 });
-
-    await page.getByTestId('viewer-menu').click();
-    await page.getByTestId('viewer-shell-reveal').click();
-    const row = page.getByTestId('file-tree-row-image.png');
-    await expect(row).toHaveAttribute('data-highlighted', 'true', { timeout: 10_000 });
   });
 });

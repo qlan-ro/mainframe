@@ -1,5 +1,6 @@
 import { askBeside } from '@/features/settings/panes/shared/ask-beside';
 import { requestConfirm } from '@/lib/confirm-bridge';
+import { SaveArtifactFile, type ArtifactFile } from './SaveArtifactFile';
 import { MoreHorizontal, Trash2 } from 'lucide-react';
 import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { mfToast } from '@/lib/toast';
@@ -19,6 +21,8 @@ interface Props {
   draft: ArtifactDraftSummary;
   onDiscarded: () => void;
   className?: string;
+  /** The file on screen. A row in the list has none. */
+  file?: ArtifactFile;
 }
 
 async function askDiscard({ source, draft, onDiscarded }: Props, anchor: HTMLElement) {
@@ -45,7 +49,7 @@ async function askDiscard({ source, draft, onDiscarded }: Props, anchor: HTMLEle
 }
 
 export function DraftMenu(props: Props) {
-  const { draft, className } = props;
+  const { draft, className, file } = props;
 
   const id = `artifact-draft-menu-${draft.id}`;
   return (
@@ -63,6 +67,12 @@ export function DraftMenu(props: Props) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
+          {file && (
+            <>
+              <SaveArtifactFile {...file} testId={`${id}-save`} />
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem
             variant="destructive"
             data-testid={`${id}-discard`}

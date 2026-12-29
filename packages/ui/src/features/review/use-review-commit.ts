@@ -1,30 +1,19 @@
-/**
- * Commits from Review, and continues a stopped rebase. The result shows in the
- * panel that asked for it, or in a toast once that panel is gone.
- */
+/** Commits from Review, and continues a stopped rebase. A finished one closes Review and says so in a notice. */
 import { useEffect, useRef, useState } from 'react';
 import { gitCommit, gitContinueRebase } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
 import { announceTreeChange } from './use-tree-signals';
 
-export interface CommittedChanges {
-  fileCount: number;
-  totalLines: number;
-}
-
-/** What was done. The changes themselves are gone from the list by then. */
-export type Finished = { kind: 'commit'; changes: CommittedChanges } | { kind: 'merge' } | { kind: 'rebase' };
-
 interface CommitState {
   busy: boolean;
-  finished: Finished | null;
   /** The files of the next conflict the rebase stopped at. */
   conflicts: readonly string[] | null;
   error: string | null;
 }
 
 interface Outcome {
-  state: Partial<CommitState>;
+  /** Set when there is more to do. Otherwise the work is finished. */
+  conflicts?: readonly string[];
   toast: () => void;
 }
 
@@ -36,17 +25,19 @@ interface ReviewCommitOptions {
   chatId: string | undefined;
   /** Where an unsent session will run. */
   draftFolder: string | undefined;
+  onFinished: () => void;
 }
 
 export interface ReviewCommit extends CommitState {
-  commit: (message: string, treeState: string, changes: CommittedChanges) => void;
+  /** `fileCount` is 0 for a merge that changes nothing. */
+  commit: (message: string, treeState: string, fileCount: number) => void;
   continueRebase: (treeState: string) => void;
 }
 
-const IDLE: CommitState = { busy: false, finished: null, conflicts: null, error: null };
+const IDLE: CommitState = { busy: false, conflicts: null, error: null };
 
 /** Runs one request at a time and says how it went where the person is by then. */
-function useAttempt(open: boolean, session: string) {
+function useAttempt(open: boolean, session: string, onFinished: () => void) {
   const [state, setState] = useState(IDLE);
   /** One opening of the panel in one session. */
   const visit = useRef<object | null>(null);
@@ -65,8 +56,10 @@ function useAttempt(open: boolean, session: string) {
     setState({ ...IDLE, busy: true });
     try {
       const outcome = await ask();
-      if (visit.current === asked) setState({ ...IDLE, ...outcome.state });
-      else outcome.toast();
+      const here = visit.current === asked;
+      if (here) setState({ ...IDLE, conflicts: outcome.conflicts ?? null });
+      if (!here || !outcome.conflicts) outcome.toast();
+      if (here && !outcome.conflicts) onFinished();
     } catch (err: unknown) {
       console.warn('[review]', failure, err);
       const error = err instanceof Error ? err.message : failure;
@@ -81,17 +74,17 @@ function useAttempt(open: boolean, session: string) {
 }
 
 export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
-  const { session, open, port, projectId, chatId, draftFolder } = options;
-  const { state, attempt } = useAttempt(open, session);
+  const { session, open, port, projectId, chatId, draftFolder, onFinished } = options;
+  const { state, attempt } = useAttempt(open, session, onFinished);
   const checkout = draftFolder ? { folder: draftFolder } : chatId;
 
-  function commit(message: string, treeState: string, changes: CommittedChanges) {
+  function commit(message: string, treeState: string, fileCount: number) {
     if (!projectId) return;
     const subject = message.split('\n', 1)[0];
-    const finished: Finished = changes.fileCount > 0 ? { kind: 'commit', changes } : { kind: 'merge' };
+    const title = fileCount ? `Committed ${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : 'Merge finished';
     void attempt(async () => {
       await gitCommit(port, projectId, message, treeState, checkout);
-      return { state: { finished }, toast: () => mfToast.success(`Committed “${subject}”`) };
+      return { toast: () => mfToast.success(title, { description: subject }) };
     }, `Couldn’t commit “${subject}”`);
   }
 
@@ -99,15 +92,10 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
     if (!projectId) return;
     void attempt(async () => {
       const result = await gitContinueRebase(port, projectId, treeState, checkout);
-      if (result.status === 'success') {
-        return { state: { finished: { kind: 'rebase' } }, toast: () => mfToast.success('Rebase finished') };
-      }
+      if (result.status === 'success') return { toast: () => mfToast.success('Rebase finished') };
       const { conflicts } = result;
       const description = conflicts.join(', ');
-      return {
-        state: { conflicts },
-        toast: () => mfToast.info('The rebase stopped at another conflict', { description }),
-      };
+      return { conflicts, toast: () => mfToast.info('The rebase stopped at another conflict', { description }) };
     }, 'Couldn’t continue the rebase');
   }
 

@@ -5,12 +5,14 @@ import { TabFrame } from '@/features/workspace-tab/TabFrame';
 
 interface ViewerShellProps extends Omit<ComponentProps<typeof TabFrame>, 'menu' | 'testId' | 'foot'> {
   path: string;
+  /** More items for its … menu. */
+  menuItems?: ReactNode;
 }
 
 export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
 
 /** The two lines of a tab that shows a file: its folder comes first in the facts, its comments last. */
-export function ViewerShell({ path, facts, end, ...frame }: ViewerShellProps) {
+export function ViewerShell({ path, facts, end, menuItems, ...frame }: ViewerShellProps) {
   const both: ReactNode = (
     <>
       {end}
@@ -21,7 +23,7 @@ export function ViewerShell({ path, facts, end, ...frame }: ViewerShellProps) {
     <TabFrame
       {...frame}
       testId="viewer-shell"
-      menu={<FileMenu path={path} />}
+      menu={<FileMenu path={path}>{menuItems}</FileMenu>}
       facts={[folderOf(path), ...facts]}
       end={both}
     />

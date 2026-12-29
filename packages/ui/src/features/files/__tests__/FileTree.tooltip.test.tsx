@@ -7,6 +7,7 @@ import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { FileTreeNode } from '../FileTreeNode';
+import { useFolderListings } from '../use-folder-listings';
 
 vi.mock('@/lib/api/files', () => ({ getFileTree: vi.fn() }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: vi.fn() }));
@@ -33,12 +34,13 @@ beforeEach(() => {
   document.head.append(style);
   vi.mocked(getFileTree).mockResolvedValue([{ name: 'child.ts', path: 'src/child.ts', type: 'file' }]);
   vi.mocked(emitSurfaceIntent).mockClear();
-  const place = { port: 1, projectId: 'p', draftFolder: undefined, base: '/workspace' };
-  const common = { ...place, depth: 0, revealPath: null, activeFilePath: null };
-  render(
-    entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...common} />),
-    { wrapper: TooltipProvider },
-  );
+  const Rows = () => {
+    const folders = useFolderListings({ port: 1, projectId: 'p', draftFolder: undefined });
+    const shared = { folders, base: '/workspace', depth: 0, reveal: null, visible: true, activeFilePath: null };
+    const menu = { statuses: new Map(), onFindInFolder: () => {}, onRefresh: () => {} };
+    return entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...shared} {...menu} />);
+  };
+  render(<Rows />, { wrapper: TooltipProvider });
 });
 
 afterEach(() => {

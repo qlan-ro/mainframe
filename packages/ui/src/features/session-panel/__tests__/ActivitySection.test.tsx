@@ -37,8 +37,8 @@ describe('ActivitySection', () => {
       [...document.querySelectorAll('[data-activity-row]')].map((el) => el.getAttribute('aria-label'));
     const ongoing = [
       'Agent: asking, needs you',
-      'Background command: build, running, 5m',
       'Delegated task: line, queued',
+      'Background command: build, running, 5m',
       'Scheduled: soon, in 20m',
       'Scheduled: overdue, due',
       'Scheduled: nightly, recurring',
@@ -50,9 +50,11 @@ describe('ActivitySection', () => {
     expect(button('Earlier, 4 items, 1 failed')).toHaveTextContent('1 failed');
     expect(earlier()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(earlier());
+    expect(names()).toEqual([...ongoing, 'Scheduled: gone, removed']);
+    fireEvent.click(screen.getByRole('button', { name: /3 agents/ }));
     expect(names()).toEqual([
       ...ongoing,
-      expect.stringMatching(/^Agent: done, 0?9:31/),
+      expect.stringMatching(/^Agent: done, \d+h/),
       'Agent: broken, failed',
       'Agent: quit, stopped',
       'Scheduled: gone, removed',
@@ -242,17 +244,22 @@ describe('ActivitySection — a jump that waits for history', () => {
   });
 });
 
-it('keeps finished siblings with the running agent when activity is collapsed', () => {
+it('puts running agents into one group, with those the same message started, and folds it with the section', () => {
+  const other = { ...source, messageId: 'earlier' };
   renderSection(
     row('active', { source }),
     row('done', { state: 'completed', startedAt: 0, endedAt: 300_000, source: { ...source, toolCallId: 'two' } }),
-    row('older', { startedAt: 1 }),
+    row('elsewhere', { source: other }),
+    row('over', { state: 'completed', endedAt: 1, source: { ...other, messageId: 'long ago' } }),
   );
-  fireEvent.click(screen.getByTestId('session-panel-activity-toggle'));
-  expect(screen.queryByTestId('session-panel-activity-older')).toBeNull();
-  fireEvent.click(screen.getByText('2 agents'));
+  const group = () => screen.getByRole('button', { name: /3 agents/ });
+  expect(group()).toHaveAttribute('aria-expanded', 'true');
   expect(rowOf('done')).toHaveTextContent(/5m$/);
-  expect(rowOf('active')).toBeVisible();
+  expect(rowOf('elsewhere')).toBeVisible();
+  expect(button('Earlier, 1 item')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('session-panel-activity-toggle'));
+  expect(group()).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByTestId('session-panel-activity-active')).toBeNull();
 });
 
 it.each([

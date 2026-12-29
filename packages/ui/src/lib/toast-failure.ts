@@ -1,4 +1,5 @@
 import { errorMessage } from './error-message';
+import { overwriteRefusal } from './git-refusal';
 
 export function failureDetails(error: unknown, fallback: string) {
   const details = errorMessage(error);
@@ -8,7 +9,8 @@ export function failureDetails(error: unknown, fallback: string) {
 
 function readableReason(output: string) {
   if (/not a git repository/i.test(output)) return 'This folder isn’t a Git repository.';
-  if (/would be overwritten/i.test(output)) return 'Local changes would be overwritten.';
+  const refusal = overwriteRefusal(output);
+  if (refusal) return refusal;
   if (/permission denied|EACCES|EPERM/i.test(output) && !/publickey/i.test(output))
     return 'The worker doesn’t have permission.';
   if (/no such file|ENOENT/i.test(output)) return 'The file or folder is missing.';

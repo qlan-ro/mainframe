@@ -5,14 +5,11 @@
  * behavior (lazy expand, reveal auto-expand/scroll/highlight) is unchanged.
  */
 import { StateRow } from '@/features/shared/StateRow';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { WorkingChangeFile } from '@/features/review/use-working-changes';
 import { ChangeBadge } from '@/features/shared/ChangeBadge';
 import { ChevronRight, ChevronDown } from 'lucide-react';
-import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
-import { errorMessage } from '@/lib/error-message';
-import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
-import type { FileTreeListings } from '@/store/files';
+import type { FileTreeEntry } from '@/lib/api/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import type { TabMode } from '@/store/run-pane';
 import { isMacPlatform } from '@/features/shortcuts/platform';
@@ -21,6 +18,8 @@ import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { openModeForMouseEvent } from './open-mode-from-mouse';
 import { isAncestorOf, sortEntries, toFullPath } from './file-tree-utils';
 import { useFolderExpansion, usePruneFileTreeListing } from './use-file-tree-memory';
+import type { Reveal } from './use-file-tree-reveal';
+import type { FolderListings } from './use-folder-listings';
 import './file-tree.css';
 
 const ROW =
@@ -32,21 +31,19 @@ function emitOpenFile(path: string, mode: TabMode): void {
 
 interface NodeProps {
   entry: FileTreeEntry;
-  statuses?: Map<string, WorkingChangeFile['status']>;
+  statuses: Map<string, WorkingChangeFile['status']>;
   joined?: { name: string; path: string; close: () => void };
   depth: number;
-  port: number;
-  projectId: string;
-  chatId?: string;
-  draftFolder: string | undefined;
   /** Absolute workspace base (worktree/project path) for Reveal/Copy path actions. */
   base: string | undefined;
-  /** Normalized relative path to reveal, or null when no reveal is pending. */
-  revealPath: string | null;
-  listings?: FileTreeListings;
-  onVerifiedRow?: (row: HTMLButtonElement) => (() => void) | undefined;
+  folders: FolderListings;
+  reveal: Reveal | null;
+  /** Off while another list covers the tree. */
+  visible: boolean;
   /** Path of the file currently open in the active tab. */
   activeFilePath: string | null;
+  onFindInFolder: (path: string) => void;
+  onRefresh: () => void;
 }
 
 export function FileTreeNode(props: NodeProps) {
@@ -54,12 +51,13 @@ export function FileTreeNode(props: NodeProps) {
 }
 
 function FolderNode(props: NodeProps) {
-  const { entry, depth, base, revealPath, onVerifiedRow } = props;
+  const { entry, depth, base, folders, reveal, visible } = props;
   const [expanded, setOpen] = useFolderExpansion(entry.path);
   const open = !!props.joined || expanded;
-  const { children, failed, retry } = useFolderChildren(props, open);
-  const rowRef = useRevealRow(entry.path === revealPath, onVerifiedRow);
-  useRevealFolder(entry.path, revealPath, onVerifiedRow, open, setOpen);
+  const children = useFolderChildren(entry.path, folders, open);
+  const failed = folders.failures.get(entry.path);
+  const rowRef = useRevealRow(entry.path, reveal, visible);
+  useRevealFolder(entry.path, reveal, open, setOpen);
   const indent = 6 + depth * 16;
   const fullPath = toFullPath(base, entry.path);
   const Icon = open ? ChevronDown : ChevronRight;
@@ -67,12 +65,17 @@ function FolderNode(props: NodeProps) {
   const path = props.joined?.path ?? entry.path;
   const close = props.joined?.close ?? (() => setOpen(false));
   const only = children?.length === 1 ? children[0] : null;
-  if (open && only?.type === 'directory' && revealPath !== entry.path && only.path.startsWith(entry.path + '/')) {
+  if (open && only?.type === 'directory' && reveal?.path !== entry.path && only.path.startsWith(entry.path + '/')) {
     return <FolderNode {...props} entry={only} joined={{ name, path, close }} />;
   }
   return (
     <>
-      <FileTreeRowMenu entry={entry} fullPath={fullPath}>
+      <FileTreeRowMenu
+        entry={entry}
+        fullPath={fullPath}
+        onFindInFolder={() => props.onFindInFolder(entry.path)}
+        onRefresh={props.onRefresh}
+      >
         <button
           data-testid={`file-tree-row-${path}`}
           ref={rowRef}
@@ -102,7 +105,7 @@ function FolderNode(props: NodeProps) {
             state="failed"
             message="Couldn’t load this folder"
             reason={failed}
-            onRetry={retry}
+            onRetry={() => folders.load(entry.path)}
             testId={`file-tree-retry-${entry.path}`}
           />
         </div>
@@ -116,15 +119,12 @@ function FolderNode(props: NodeProps) {
   );
 }
 
-/** As wide as a folder's arrow, so names of one level line up. */
-const ARROW_SLOT = 'flex w-4 shrink-0 justify-center';
-
-function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRow, statuses }: NodeProps) {
+function FileNode({ entry, depth, base, reveal, visible, activeFilePath, statuses }: NodeProps) {
   const indent = 6 + depth * 16;
-  const status = statuses?.get(entry.path);
-  const isRevealTarget = entry.path === revealPath;
+  const status = statuses.get(entry.path);
+  const isRevealTarget = entry.path === reveal?.path;
   const isSelected = entry.path === activeFilePath;
-  const rowRef = useRevealRow(isRevealTarget, onVerifiedRow);
+  const rowRef = useRevealRow(entry.path, reveal, visible);
   const fullPath = toFullPath(base, entry.path);
   return (
     <FileTreeRowMenu entry={entry} fullPath={fullPath}>
@@ -133,6 +133,7 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
         data-testid={`file-tree-row-${entry.path}`}
         data-kind="file"
         data-highlighted={isRevealTarget ? 'true' : undefined}
+        aria-current={isSelected || undefined}
         type="button"
         onClick={(e) => emitOpenFile(entry.path, openModeForMouseEvent(e, isMacPlatform()))}
         onDoubleClick={() => emitOpenFile(entry.path, 'permanent')}
@@ -147,8 +148,9 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
           .filter(Boolean)
           .join(' ')}
       >
-        <span className={ARROW_SLOT}>{status && <ChangeBadge status={status} aria-label={status} />}</span>
+        <span className="w-4 shrink-0" />
         <FadeLabel
+          className="flex-1"
           tooltip={fullPath}
           tooltipSide="top"
           contentClassName="file-tree-path-tooltip font-mono break-all"
@@ -156,69 +158,42 @@ function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRo
         >
           {entry.name}
         </FadeLabel>
+        {status && <ChangeBadge status={status} aria-label={status} />}
       </button>
     </FileTreeRowMenu>
   );
 }
 
-function useRevealRow(isRevealTarget: boolean, onVerifiedRow: NodeProps['onVerifiedRow']) {
+function useRevealRow(path: string, reveal: Reveal | null, visible: boolean) {
   const rowRef = useRef<HTMLButtonElement>(null);
+  const scrolledFor = useRef<Reveal | null>(null);
   useEffect(() => {
-    if (!isRevealTarget || rowRef.current === null) return;
-    if (onVerifiedRow) return onVerifiedRow(rowRef.current);
-    rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [isRevealTarget, onVerifiedRow]);
-
+    if (!visible || reveal?.path !== path || scrolledFor.current === reveal) return;
+    // After the tree has put back its own place.
+    const frame = requestAnimationFrame(() => {
+      scrolledFor.current = reveal;
+      rowRef.current?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [path, reveal, visible]);
   return rowRef;
 }
 
-function useFolderChildren({ entry, port, projectId, chatId, draftFolder, listings }: NodeProps, open: boolean) {
-  const [cachedChildren, setChildren] = useState<FileTreeEntry[] | null>(null);
-  const children = listings?.get(entry.path) ?? cachedChildren;
-  usePruneFileTreeListing(entry.path, children);
-  const loading = useRef(false);
-  const [failed, setFailed] = useState<string>();
-  const fetchChildren = useCallback(async () => {
-    if (children !== null || loading.current) return;
-    loading.current = true;
-    try {
-      setChildren(await getFileTree(port, projectId, entry.path, folderScope(chatId, draftFolder)));
-      setFailed(undefined);
-    } catch (err) {
-      setFailed(errorMessage(err));
-      console.warn('[FileTree] failed to load', entry.path, err);
-    } finally {
-      loading.current = false;
-    }
-  }, [children, port, projectId, entry.path, chatId, draftFolder]);
-
+function useFolderChildren(path: string, { listings, load, revision }: FolderListings, open: boolean) {
+  const children = listings.get(path) ?? null;
+  usePruneFileTreeListing(path, children);
   useEffect(() => {
-    if (open) void fetchChildren();
-  }, [open, fetchChildren]);
-
-  return { children, failed, retry: fetchChildren };
+    if (open) void load(path);
+  }, [open, load, path, revision]);
+  return children;
 }
 
-function useRevealFolder(
-  path: string,
-  revealPath: string | null,
-  onVerifiedRow: NodeProps['onVerifiedRow'],
-  open: boolean,
-  setOpen: (open: boolean) => void,
-) {
-  const isRevealAncestor = revealPath !== null && isAncestorOf(path, revealPath);
-  // Auto-expand ancestor directories to reach the reveal target — but only ONCE
-  // per reveal. The latch is load-bearing: without it, collapsing an ancestor of
-  // the last-revealed file re-fires this effect (open flips to false while the
-  // node is still a reveal-ancestor) and immediately re-opens it, making the
-  // folder impossible to collapse. Keyed on revealPath so a NEW reveal re-arms it.
-  const reveal = onVerifiedRow ?? revealPath;
-  const autoExpandedRevealRef = useRef<typeof reveal>(null);
+function useRevealFolder(path: string, reveal: Reveal | null, open: boolean, setOpen: (open: boolean) => void) {
+  // Once per reveal, or a folder above the file could never be collapsed.
+  const openedFor = useRef<Reveal | null>(null);
   useEffect(() => {
-    if (!isRevealAncestor || revealPath === null) return;
-    if (autoExpandedRevealRef.current === reveal) return;
-    autoExpandedRevealRef.current = reveal;
-    if (open) return;
-    setOpen(true);
-  }, [isRevealAncestor, revealPath, reveal, open, setOpen]);
+    if (!reveal || !isAncestorOf(path, reveal.path) || openedFor.current === reveal) return;
+    openedFor.current = reveal;
+    if (!open) setOpen(true);
+  }, [path, reveal, open, setOpen]);
 }

@@ -13,6 +13,9 @@ vi.mock('@/features/terminal/terminal-cache-lifecycle', () => ({
   disposeCachedTerminal: (...a: unknown[]) => disposeSpy(...a),
 }));
 
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: toast }));
+
 const requestFocusSpy = vi.fn();
 vi.mock('@/features/terminal/terminal-focus', () => ({
   requestTerminalFocus: (...a: unknown[]) => requestFocusSpy(...a),
@@ -73,6 +76,17 @@ describe('subscribeToTerminalIntents', () => {
         'pane-x',
       ),
     );
+  });
+
+  it('types a command in the folder it is meant for, and says when no terminal could be opened', async () => {
+    useActiveBasesStore.setState({ bases: { projectPath: '/proj' }, scopeKey: 'proj-1:/proj' });
+    vi.spyOn(useLayoutStore.getState(), 'addRunTab').mockReturnValue(true);
+    createSessionSpy.mockRejectedValueOnce(new Error('No shell found'));
+    emitSurfaceIntent({ type: 'new-terminal', folder: '/other', command: 'pnpm test' });
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Couldn’t open a terminal', { description: 'No shell found' }),
+    );
+    expect(createSessionSpy).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/other', typed: 'pnpm test' }));
   });
 
   describe('when what is on screen changes while the terminal is created', () => {

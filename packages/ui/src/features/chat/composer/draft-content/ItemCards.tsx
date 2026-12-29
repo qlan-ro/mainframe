@@ -45,14 +45,14 @@ const Small = ({ children }: { children: ReactNode }) => (
 
 export function CaptureCard({ label, ...card }: { label: string } & CardOf<DraftCapture>) {
   const { imageDataUrl, selector, region } = card.item;
-  const size = region && regionPlace(region);
-  const where = [label, selector ?? size].filter(Boolean).join(' · ');
+  const place = selector ?? (region ? regionPlace(region) : 'Whole page');
+  const where = `${label} · ${place}`;
   return (
     <ItemCard
       {...card}
       testId="composer-capture-tile"
       lead={<ThumbLead src={imageDataUrl} />}
-      title={selector ?? size ?? label}
+      title={place}
       subject={label}
       where={where}
       preview={
