@@ -75,7 +75,7 @@ function ScopedPopover({
     handleDeleteWorktree,
     handleAbort,
     handleCreateBranch,
-  } = useBranchActions({ port, projectId, chatId, folder, menu });
+  } = useBranchActions({ port, projectId, chatId, folder, menu, onSwitchedBack: onBranchChanged });
 
   const sessions = useBranchSessions({ port, projectId, chatId, folder });
   const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);

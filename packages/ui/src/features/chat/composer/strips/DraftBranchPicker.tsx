@@ -60,7 +60,13 @@ function useBranchPicker({ localId, projectId, draft }: BranchProps) {
   const offer = busy.length > 0 && draftEnvironment(draft).kind === 'local';
   const data = useBranchData(port, projectId, selectedFolder, actualFolder, open || offer);
   const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
-  const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
+  const { handleCheckout } = useBranchActions({
+    port,
+    projectId,
+    folder: selectedFolder,
+    current,
+    onSwitchedBack: reload,
+  });
   const env = draftEnvironment(draft);
   const canUseGit = data.branches != null && data.error == null;
   const worktrees = useMemo(

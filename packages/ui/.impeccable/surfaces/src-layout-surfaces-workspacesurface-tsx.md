@@ -102,6 +102,7 @@ Open Activity agents with their live transcript steps and status. Use the task t
 ## Branch menu
 
 - Search branches from newest to oldest. Pick a branch to switch or use its arrow for more actions. Confirm switching while an agent works. Preview merge conflicts in a temporary repository before changing the checkout. If that check fails, say so and offer “Merge anyway”.
+- Switch, merge and rebase start at once with uncommitted files, because Git keeps them or refuses. After a switch the notice counts the files that came along and offers Switch back. A refusal names the files in the way.
 - Each row ends with the age of its last commit. When a search is needed to reach more branches on the server, the last line says how many.
 - New branch names the folder that switches and counts the other sessions in it. A refusal names the files in the way and keeps the form open.
 - Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.
