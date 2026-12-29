@@ -47,7 +47,7 @@ beforeEach(() => {
   host.fs.showItemInFolder = reveal;
   setHostForTesting(host);
   useActiveBasesStore.setState({ bases: { worktreePath: '/wt' }, scopeKey: 'p1:/wt' });
-  useFileTreeMemory.setState({ roots: [] });
+  useFileTreeMemory.setState({ choices: {}, roots: [] });
   useLayoutStore.setState({ run: null });
 });
 
@@ -145,6 +145,38 @@ it('reveals a target through collapsed folders, lets the user collapse them agai
   expect(second).toHaveAttribute('data-highlighted', 'true');
   expect(scroll.mock.contexts).toEqual([deep, second]);
   expect(useFilesStore.getState().revealTarget).toBeNull();
+});
+
+it('keeps All files, once picked, for when the panel comes back', async () => {
+  getFileTree.mockResolvedValue([file('a.ts')]);
+  const tree = (chatId: string) => (
+    <FileTree
+      port={1}
+      projectId="p1"
+      chatId={chatId}
+      draftFolder={undefined}
+      changes={[{ path: 'a.ts', status: 'modified', additions: 8, deletions: 1 }]}
+    />
+  );
+  const first = render(tree('one'));
+  fireEvent.click(screen.getByTestId('files-all'));
+  first.unmount();
+  const again = render(tree('one'));
+  expect(await row('a.ts')).toBeVisible();
+  expect(screen.queryByTestId('files-changes')).toBeNull();
+  again.unmount();
+  render(tree('two'));
+  expect(screen.getByTestId('files-changes')).toBeVisible();
+});
+
+it('uses Escape up only while it has a search to clear', async () => {
+  getFileTree.mockResolvedValue([]);
+  render(<FileTree port={1} projectId="p1" draftFolder={undefined} />);
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'index' } });
+  expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(false);
+  expect(search).toHaveValue('');
+  expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(true);
 });
 
 it('opens a changed file as a diff and a search match as a file', async () => {

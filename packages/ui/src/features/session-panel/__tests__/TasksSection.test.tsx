@@ -20,6 +20,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useQuickAddDrafts } from '@/features/tasks/quick-add-drafts';
 import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../cloud-team/__tests__/fixtures';
@@ -38,7 +39,7 @@ const todo = (number: number, title: string, status: Todo['status'] = 'open') =>
 
 function mount(...todos: Todo[]) {
   fake.api.listTodos.mockResolvedValue(todos);
-  render(
+  return render(
     <DaemonPortProvider port={31415}>
       <TooltipProvider>
         <TasksSection />
@@ -54,6 +55,7 @@ beforeEach(() => {
   fake.projectId = 'proj-1';
   fake.work = null;
   useTodosStore.setState({ entries: {} });
+  useQuickAddDrafts.setState({ drafts: {} });
   useTasksModal.setState({ quickOpen: false, edit: null, shared: null });
 });
 
@@ -137,6 +139,22 @@ describe('TasksSection — adding a task', () => {
       requestId: expect.any(String),
       projectId: 'proj-1',
     });
+  });
+
+  it('keeps the title and the images of each project while the panel is away', async () => {
+    const view = mount();
+    fireEvent.change(input(), { target: { value: 'Check the limits' } });
+    paste('shot.png');
+    await waitFor(() => expect(chip()).not.toBeNull());
+    view.unmount();
+    fake.projectId = 'proj-2';
+    const other = mount();
+    expect(input()).toHaveValue('');
+    other.unmount();
+    fake.projectId = 'proj-1';
+    mount();
+    expect(input()).toHaveValue('Check the limits');
+    expect(chip()).toHaveTextContent('1 attachment');
   });
 
   it('says under the row why it failed, keeps the title, and forgets the failure on the next edit', async () => {

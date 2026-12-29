@@ -48,6 +48,7 @@ import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-cont
 import { useDirectory, type Listing } from '@/features/projects/bot-listings';
 import { useLayoutStore } from '@/store/layout';
 import { useRightColumn } from '@/store/right-column';
+import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { RightColumn } from '../RightColumn';
@@ -68,7 +69,8 @@ function setWidth(next: number) {
   act(() => observers.forEach((tell) => tell()));
 }
 
-function Window({ workspace }: { workspace: boolean }) {
+function Window() {
+  const workspace = useLayoutStore((s) => s.layout.top.includes('workspace'));
   const [host, setHost] = useState<HTMLElement | null>(null);
   return (
     <div ref={setHost}>
@@ -84,7 +86,7 @@ function show({ workspace = false } = {}) {
       layout: { top: workspace ? ['chat', 'workspace'] : ['chat'], topFlex: {} },
     }),
   );
-  return render(<Window workspace={workspace} />, {
+  return render(<Window />, {
     wrapper: ({ children }) => (
       <DaemonPortProvider port={31415}>
         <TooltipProvider>{children}</TooltipProvider>
@@ -98,6 +100,8 @@ const sections = () => [...document.querySelectorAll('[data-section]')].map((el)
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => DOMRect.fromRect({ width }));
+  width = 0;
   observers.clear();
   Object.assign(identity, { chatId: 'chat-9', projectId: 'p', noProject: false });
   context.skillFiles = [];
@@ -133,6 +137,35 @@ it('opens on the side used last, with Files only beside an open workspace', asyn
   setWidth(1400);
   expect(screen.queryByRole('tab')).toBeNull();
   expect(screen.getByRole('complementary', { name: 'Session' })).toBeVisible();
+});
+
+describe('beside the chat alone, once the workspace opens', () => {
+  let unsubscribe: () => void;
+  beforeEach(() => {
+    unsubscribe = subscribeToFileIntents();
+    show();
+  });
+  afterEach(() => unsubscribe());
+
+  it.each([
+    ['a file to reveal', 1100, 'overlay', () => emitSurfaceIntent({ type: 'reveal-file', path: 'a.ts' })],
+    ['a file to reveal', 1400, 'inline', () => emitSurfaceIntent({ type: 'reveal-file', path: 'a.ts' })],
+    ['Show or hide files', 1100, 'overlay', () => emitSurfaceIntent({ type: 'toggle-workspace-files' })],
+  ])('shows Files for %s at %i px', (_name, room, expected, ask) => {
+    setWidth(room);
+    expect(mode()).toBe('inline');
+    act(ask);
+    expect(screen.getByRole('complementary', { name: 'Files' })).toBeVisible();
+    expect(mode()).toBe(expected);
+  });
+
+  it('gives its place up when nobody asked for it', () => {
+    setWidth(1100);
+    fireEvent.click(toggle());
+    fireEvent.click(toggle());
+    act(() => useLayoutStore.getState().toggleSurface('workspace'));
+    expect(mode()).toBe('away');
+  });
 });
 
 describe('floating over a narrow window', () => {

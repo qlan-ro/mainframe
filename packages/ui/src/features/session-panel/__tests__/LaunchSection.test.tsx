@@ -139,8 +139,10 @@ it('stays away without a project, and asks for nothing', () => {
 it('stays away in a project that has no configurations', async () => {
   fake.api.fetchLaunchConfigs.mockResolvedValue([]);
   render(<LaunchSection port={31415} />);
-  expect(screen.getByRole('region', { name: 'Launch' })).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
+  expect(screen.queryByRole('region')).toBeNull();
+  await act(async () => {});
+  expect(fake.api.fetchLaunchConfigs).toHaveBeenCalled();
+  expect(screen.queryByRole('region')).toBeNull();
 });
 
 it('says so when the configurations could not be read, and reads them again', async () => {
@@ -158,7 +160,6 @@ const secondList = () => {
   return () => answer;
 };
 const rowNames = () => screen.queryAllByTestId(/launch-row/).map((el) => el.getAttribute('aria-label'));
-const LOADING = 'session-panel-launch-loading';
 
 it.each([
   ['project', { port: 31415, projectId: 'proj-2', chatId: 'chat-2' }],
@@ -169,8 +170,7 @@ it.each([
   const answer = secondList();
   fake.identity = { ...next, noProject: false };
   view.rerender(<LaunchSection port={port} />);
-  expect(rowNames()).toEqual([]);
-  expect(screen.getByTestId(LOADING)).toBeInTheDocument();
+  expect(screen.queryByRole('region')).toBeNull();
   await act(async () => answer().refuse(new Error('two previews')));
   expect(screen.getByText('Couldn’t load the launches')).toBeInTheDocument();
   expect(rowNames()).toEqual([]);
@@ -189,7 +189,6 @@ async function switchChat(statuses: Record<string, LaunchProcessStatus> = {}) {
 it('keeps the list over a switch to another chat of the project, and starts nothing from it', async () => {
   const answer = await switchChat({ worker: 'running' });
   expect(rowNames()).toHaveLength(4);
-  expect(screen.queryByTestId(LOADING)).toBeNull();
   fireEvent.click(row('api'));
   fireEvent.click(row('worker'));
   fireEvent.click(screen.getByRole('button', { name: 'Stop worker' }));
@@ -211,14 +210,13 @@ it('drops the kept list when the other chat’s could not be read', async () => 
   expect(rowNames()).toEqual([]);
 });
 
-it('says that it loads once the other chat’s list takes long', async () => {
+it('drops the kept list once the other chat’s takes long', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   try {
     await switchChat();
-    expect(screen.queryByTestId(LOADING)).toBeNull();
+    expect(rowNames()).toHaveLength(4);
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByTestId(LOADING)).toBeInTheDocument();
-    expect(rowNames()).toEqual([]);
+    expect(screen.queryByRole('region')).toBeNull();
   } finally {
     vi.useRealTimers();
   }

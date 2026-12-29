@@ -5,11 +5,10 @@ import { Hint } from '@/components/ui/hint';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { LAUNCH_ROW, LAUNCH_VALUE_AWAY, LaunchStop } from '@/features/run/LaunchStop';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
-import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
 import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import { deriveLaunchRows, type LaunchRow } from './launch-view';
-import { PanelNote, PanelRow, PanelSection } from './PanelSection';
+import { PanelRow, PanelSection } from './PanelSection';
 import { useFocusReturn } from './use-row-focus';
 
 function LaunchValue({ row }: { row: LaunchRow }) {
@@ -106,25 +105,17 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
   );
 }
 
-/** The launches aren't known yet. */
-function LaunchesPending({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => void }) {
-  if (state === 'failed') {
-    return (
-      <div className="px-4 py-1">
-        <StateRow
-          state="failed"
-          message="Couldn’t load the launches"
-          reason="The worker didn’t answer"
-          onRetry={onRetry}
-          testId="session-panel-launch-retry"
-        />
-      </div>
-    );
-  }
+function LaunchesFailed({ onRetry }: { onRetry: () => void }) {
   return (
-    <PanelNote data-testid="session-panel-launch-loading">
-      <StateRow state="loading" message="Loading launches…" onRetry={onRetry} testId="session-panel-launch-retry" />
-    </PanelNote>
+    <div className="px-4 py-1">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the launches"
+        reason="The worker didn’t answer"
+        onRetry={onRetry}
+        testId="session-panel-launch-retry"
+      />
+    </div>
   );
 }
 
@@ -141,12 +132,12 @@ export function LaunchSection({ port }: { port: number }) {
     refetch,
   } = useLaunchActions(port, projectId, chatId, draftFolder);
   const rows = deriveLaunchRows(configs, scopeStatuses, selectedConfigName);
-  if (rows.length === 0 && (projectId == null || configsState === 'ready')) return null;
+  if (rows.length === 0 && (projectId == null || configsState !== 'failed')) return null;
 
   return (
     <PanelSection section="launch" data-testid="session-panel-card-launch">
       {rows.length === 0 ? (
-        <LaunchesPending state={configsState} onRetry={refetch} />
+        <LaunchesFailed onRetry={refetch} />
       ) : (
         rows.map((row) => (
           <LaunchRowView

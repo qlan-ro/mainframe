@@ -17,8 +17,10 @@ interface RightColumnState {
   fits: boolean;
   /** What the window has to show in it now. */
   sides: readonly ColumnSide[];
-  /** Counts the requests to bring Activity into view. */
-  activityReveals: number;
+  /** Asked for before the window has it: Files, while the workspace it stands beside opens. */
+  asked: boolean;
+  /** Activity still has to be brought into view. */
+  activityRequested: boolean;
   measure: (fits: boolean) => void;
   offer: (sides: readonly ColumnSide[]) => void;
   show: (side?: ColumnSide) => void;
@@ -27,6 +29,7 @@ interface RightColumnState {
   dismiss: () => void;
   toggle: (side?: ColumnSide) => void;
   revealActivity: () => void;
+  activityRevealed: () => void;
 }
 
 type Shown = Pick<RightColumnState, 'side' | 'open' | 'floating' | 'fits' | 'sides'>;
@@ -45,18 +48,24 @@ export const useRightColumn = create<RightColumnState>()(
       floating: false,
       fits: false,
       sides: [],
-      activityReveals: 0,
+      asked: false,
+      activityRequested: false,
 
       measure: (fits) => {
-        if (get().fits !== fits) set({ fits, floating: false });
+        if (get().fits !== fits) set(({ asked }) => ({ fits, floating: !fits && asked }));
       },
       offer: (sides) => {
-        if (get().sides.join() !== sides.join()) set({ sides });
+        if (get().sides.join() !== sides.join()) set({ sides, asked: false });
       },
-      show: (side = get().side) => set(({ fits }) => ({ side, ...(fits ? { open: true } : { floating: true }) })),
-      hide: () => set(({ fits }) => (fits ? { open: false } : { floating: false })),
+      show: (side = get().side) =>
+        set(({ fits, sides }) => ({
+          side,
+          asked: !sides.includes(side),
+          ...(fits ? { open: true } : { floating: true }),
+        })),
+      hide: () => set(({ fits }) => ({ asked: false, ...(fits ? { open: false } : { floating: false }) })),
       dismiss: () => {
-        if (get().floating) set({ floating: false });
+        if (get().floating || get().asked) set({ floating: false, asked: false });
       },
       toggle: (side) => {
         const shown = shownSide(get());
@@ -67,8 +76,9 @@ export const useRightColumn = create<RightColumnState>()(
         // The viewer may have turned the section off; a panel without it shows nothing they asked for.
         useUiPrefs.getState().setSessionPanelSectionShown('activity', true);
         get().show('session');
-        set((s) => ({ activityReveals: s.activityReveals + 1 }));
+        set({ activityRequested: true });
       },
+      activityRevealed: () => set({ activityRequested: false }),
     }),
     {
       name: 'mf:right-column',

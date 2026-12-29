@@ -1,14 +1,20 @@
 import { errorMessage } from '@/lib/error-message';
+import type { KeyboardEvent } from 'react';
 import { BookmarkX } from 'lucide-react';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
-import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
+import { useBookmarks, type TurnBookmark } from '@/features/turn-bookmarks/use-bookmarks';
 import { mfToast } from '@/lib/toast';
 import { PanelRow, PanelSection } from './PanelSection';
 import { jumpToActivitySource } from './activity-source';
 import { useRightColumn } from '@/store/right-column';
 
 const clock = (time: string | number) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** What takes the focus when a row goes: the next one, the one before it, or the column's button. */
+const neighbour = (row: HTMLElement) =>
+  [row.nextElementSibling, row.previousElementSibling].find((el) => el instanceof HTMLButtonElement) ??
+  document.querySelector<HTMLElement>('[data-right-column-toggle]');
 
 export function BookmarksSection() {
   const { chatId } = useActiveIdentity();
@@ -23,6 +29,13 @@ export function BookmarksSection() {
       mfToast.error('Couldn’t open the bookmarked turn', { description: errorMessage(error) });
     }
   };
+  const removeWithKey = async (event: KeyboardEvent<HTMLButtonElement>, row: TurnBookmark) => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+    event.preventDefault();
+    const next = neighbour(event.currentTarget);
+    await change(row, false);
+    if (document.activeElement === document.body) next?.focus();
+  };
   return (
     <PanelSection section="bookmarks" data-testid="session-panel-bookmarks">
       {rows.map((row) => (
@@ -32,7 +45,9 @@ export function BookmarksSection() {
               data-testid="session-panel-bookmark-jump"
               label={row.excerpt}
               value={row.turnTime ? clock(row.turnTime) : undefined}
+              aria-keyshortcuts="Delete"
               onClick={() => void jump(row.messageId)}
+              onKeyDown={(event) => void removeWithKey(event, row)}
             />
           </ContextMenuTrigger>
           <ContextMenuContent>

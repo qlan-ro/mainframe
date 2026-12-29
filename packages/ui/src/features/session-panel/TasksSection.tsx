@@ -4,8 +4,7 @@
  * loader harmless rather than racy.
  *
  * Reminder-style entry: the first row IS the create input — type a title,
- * Enter adds the task and keeps focus for the next one (`useQuickAddTodo`,
- * shared with the sidebar Tasks list). Rows open the ONE task edit modal
+ * Enter adds the task and keeps focus for the next one (`useQuickAddTodo`). Rows open the ONE task edit modal
  * (`useTasksModal.openEdit`, mounted in `TasksModalHost`). Away without an active project.
  */
 import { FieldMessage } from '@/components/ui/field-feedback';

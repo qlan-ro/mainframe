@@ -78,9 +78,9 @@ describe('context sections', () => {
     expect(state.openSheet).toHaveBeenCalledWith('skills');
   });
 
-  it('says the skills are loading or could not be loaded, not that there are none', () => {
+  it('stays away while the skills load, and says when they could not be', () => {
     const show = renderSections(null);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading skills…');
+    expect(screen.queryByRole('region')).toBeNull();
     state.failed = true;
     show(null);
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the skills · The worker didn’t answer');

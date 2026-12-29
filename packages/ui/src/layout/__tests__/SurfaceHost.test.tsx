@@ -5,6 +5,7 @@ import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore, type SurfaceId } from '@/store/layout';
 import { emitSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { useRightColumn } from '@/store/right-column';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
 
 vi.mock('@/layout/RightColumn', () => ({ PANE_BESIDE_COLUMN: 480, RightColumn: () => null }));
@@ -54,6 +55,7 @@ const emit = (intent: SurfaceIntent) => act(() => emitSurfaceIntent(intent));
 
 beforeEach(() => {
   useLayoutStore.setState({ run: null, sessions: new Map() });
+  useRightColumn.setState({ sides: [], fits: false });
   place(['chat']);
   act(() => useUiPrefs.getState().setSidebarView('chats'));
   vi.stubGlobal(
@@ -185,6 +187,18 @@ describe('the slide (W4)', () => {
       advance(320);
       expect(screen.queryByTestId('surf-divider-x')).toBeNull();
       expect(document.body.style.cursor).toBe('');
+    });
+
+    it('leaves both panes 480 px while the right column has its own place', () => {
+      act(() => useRightColumn.setState({ sides: ['session'], fits: true, open: true }));
+      render(<SurfaceHost />);
+      place(BOTH);
+      fireEvent.pointerDown(divider());
+      pointer('pointermove', 0);
+      expect(share()).toBeCloseTo(0.52);
+      pointer('pointermove', 1000);
+      expect(share()).toBeCloseTo(0.48);
+      pointer('pointerup');
     });
 
     it('steps with the arrow keys within the same limits, from a handle that clears the workspace', () => {

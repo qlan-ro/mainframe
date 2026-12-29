@@ -151,13 +151,16 @@ function Earlier(props: EarlierProps) {
   );
 }
 
-/** Scrolls the section into view each time the column's footer asks to reveal Activity. */
+/** Scrolls the section into view once for each request to reveal Activity. */
 function useActivityReveal() {
   const ref = useRef<HTMLElement>(null);
-  const reveals = useRightColumn((s) => s.activityReveals);
+  const requested = useRightColumn((s) => s.activityRequested);
+  const revealed = useRightColumn((s) => s.activityRevealed);
   useEffect(() => {
-    if (reveals) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [reveals]);
+    if (!requested) return;
+    ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    revealed();
+  }, [requested, revealed]);
   return ref;
 }
 

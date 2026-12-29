@@ -18,7 +18,7 @@ import { deriveContextFiles, type ContextFileRow } from './context-groups';
 import { deriveSessionItems } from './derive-session-items';
 import { formatTokens } from './context-tokens';
 import { PanelAttachmentsGrid } from './PanelAttachmentsGrid';
-import { PanelNote, PanelRow, PanelSection, ShowAllRow } from './PanelSection';
+import { PanelRow, PanelSection, ShowAllRow } from './PanelSection';
 
 const PanelContext = createContext<SessionContextState>({
   context: null,
@@ -86,32 +86,25 @@ export function MentionsSection() {
   );
 }
 
-/** The skills aren't known yet. */
-function SkillsPending() {
-  const { failed, retry } = useContext(PanelContext);
-  if (failed)
-    return (
-      <div className="px-4 py-1">
-        <StateRow
-          state="failed"
-          message="Couldn’t load the skills"
-          reason="The worker didn’t answer"
-          onRetry={retry}
-          testId="session-panel-skills-retry"
-        />
-      </div>
-    );
+function SkillsFailed() {
+  const { retry } = useContext(PanelContext);
   return (
-    <PanelNote data-testid="session-panel-skills-loading">
-      <StateRow state="loading" message="Loading skills…" onRetry={retry} testId="session-panel-skills-retry" />
-    </PanelNote>
+    <div className="px-4 py-1">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the skills"
+        reason="The worker didn’t answer"
+        onRetry={retry}
+        testId="session-panel-skills-retry"
+      />
+    </div>
   );
 }
 
 export function SkillsSection() {
-  const { context, chatId } = useContext(PanelContext);
+  const { context, failed } = useContext(PanelContext);
   const openSheet = useSetupAdvisor((s) => s.openSheet);
-  if (context ? context.skillFiles.length === 0 : chatId == null) return null;
+  if (context ? context.skillFiles.length === 0 : !failed) return null;
   return (
     <PanelSection
       section="skills"
@@ -138,7 +131,7 @@ export function SkillsSection() {
           />
         ))
       ) : (
-        <SkillsPending />
+        <SkillsFailed />
       )}
     </PanelSection>
   );

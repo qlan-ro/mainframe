@@ -34,7 +34,7 @@ const savedPreferences = {
 
 beforeEach(() => localStorage.clear());
 
-it('v4 → v5 turns the Activity/Launch section bits and the card collapse into the panel bit', async () => {
+it('v4 → v5 drops the Activity and Launch section bits and the card collapse', async () => {
   seed(
     {
       sidebarWidth: 300,
@@ -60,12 +60,11 @@ it.each([
   [4, { sessionPanelSections: { context: false }, sessionPanelCollapsed: false }],
   [5, { sessionPanelOpen: { tasks: true, session: false }, sessionPanelSections: {} }],
   [1, { sessionPanelSections: { launch: true }, sessionPanelCollapsed: true }],
-])('a v%i payload with a card left open collapses through to an open panel', async (version, state) => {
+])('a v%i payload loses the open bits of the old panels', async (version, state) => {
   seed({ sidebarWidth: 300, ...state }, version);
-  expect((await reloadStore()).getState()).toMatchObject({
-    sidebarWidth: 356,
-    dontWarnOnTuningChange: false,
-  });
+  const { getState } = await reloadStore();
+  expect(getState()).toMatchObject({ sidebarWidth: 356, dontWarnOnTuningChange: false });
+  expect(getState()).not.toHaveProperty('sessionPanelOpen');
 });
 
 it('v10 → v11 gives the sidebar the rail’s column, once, and leaves the rest alone', async () => {

@@ -39,7 +39,8 @@ const PANEL_LAYOUT = 'flex flex-col overflow-hidden bg-background';
 const MIN_CHAT = 320;
 const MIN_WORKSPACE = 320;
 const SPLIT_MIN_WIDTH = MIN_CHAT + MIN_WORKSPACE + 1;
-const PANEL_WIDTH = 'w-[max(var(--mf-workspace-min),min(var(--mf-workspace-frac)*100cqw-1px,100cqw-321px))]';
+const PANEL_WIDTH =
+  'w-[max(var(--mf-workspace-min),min(var(--mf-workspace-frac)*100cqw-1px,100cqw-var(--mf-chat-min)-1px))]';
 /** Room for the right column's button, which stands over the last header while the column is away. */
 const EDGE_ROOM = 'pr-[calc(var(--mf-edge-room)+0.25rem)]';
 const SINGLE_PANE = 'absolute inset-0 w-full';
@@ -236,10 +237,12 @@ function SurfaceHostImpl() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const docked = useRightColumn((s) => s.fits && shownSide(s) != null);
   const edge = useRightColumn((s) => s.sides.length > 0) && !docked;
+  const minChat = docked ? PANE_BESIDE_COLUMN : MIN_CHAT;
   const minWorkspace = docked ? PANE_BESIDE_COLUMN : MIN_WORKSPACE;
   const workspace = phase !== 'closed' && phase !== 'closing';
   const row = {
     '--mf-workspace-frac': workspaceFrac,
+    '--mf-chat-min': `${minChat}px`,
     '--mf-workspace-min': `${minWorkspace}px`,
     '--mf-edge-room': edge ? '2.25rem' : '0px',
   } as CSSProperties;
@@ -255,7 +258,7 @@ function SurfaceHostImpl() {
               headers
               containerRef={rowRef}
               frac={1 - workspaceFrac}
-              minLeft={MIN_CHAT}
+              minLeft={minChat}
               minRight={minWorkspace}
               onGrab={settle}
               onFrac={setTopFrac}

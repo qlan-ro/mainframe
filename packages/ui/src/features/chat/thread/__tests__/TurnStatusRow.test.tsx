@@ -143,7 +143,7 @@ it.each([
 const task = { id: 't1', kind: 'command', description: 'dev server', startedAt: 0 };
 it('outlives the turn while tasks run, reveals them in Activity, and says when they finished', () => {
   turn.set({ isRunning: false, state: { backgroundTasks: { t1: task, t2: task } } });
-  useRightColumn.setState({ activityReveals: 0 });
+  useRightColumn.setState({ activityRequested: false });
   render(
     <MainColumnContext.Provider value>
       <TurnStatusRow />
@@ -152,7 +152,7 @@ it('outlives the turn while tasks run, reveals them in Activity, and says when t
   expect(screen.queryByTestId('chat-thread-running')).toBeNull();
   expect(screen.getByTestId('chat-thread-running-tasks')).toHaveTextContent('2 running tasks');
   fireEvent.click(screen.getByTestId('chat-thread-running-tasks'));
-  expect(useRightColumn.getState().activityReveals).toBe(1);
+  expect(useRightColumn.getState().activityRequested).toBe(true);
   change({ state: { backgroundTasks: {} } });
   expect(screen.getByTestId('chat-thread-tasks-finished')).toHaveTextContent('2 tasks finished');
   wait(1500);

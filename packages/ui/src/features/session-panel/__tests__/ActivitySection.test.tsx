@@ -1,6 +1,6 @@
 /** What the Activity section lists, and what a click on one of its rows does. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import {
   NOW,
   button,
@@ -62,8 +62,8 @@ describe('ActivitySection', () => {
     expect(names()).toEqual(ongoing);
   });
 
-  it('stays away without entries, scrolls into view when asked for, and loads an open-ended history from Earlier', () => {
-    const show = renderSection();
+  it('stays away without entries, scrolls into view once when asked for, and loads an open-ended history from Earlier', () => {
+    let show = renderSection();
     expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
     show(row('now'));
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
@@ -71,6 +71,9 @@ describe('ActivitySection', () => {
       act(() => useRightColumn.getState().revealActivity());
       expect(scrolled.mock.instances).toEqual(Array(times).fill(screen.getByTestId('session-panel-card-activity')));
     }
+    cleanup();
+    show = renderSection(row('now'));
+    expect(scrolled).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('session-panel-activity-earlier')).toBeNull();
 
     state.history = { hasMore: true, loading: false };
