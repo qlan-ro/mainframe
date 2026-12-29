@@ -15,6 +15,7 @@ import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
 import { SessionsEmpty } from './SessionsEmpty';
 import { SessionListRow } from './SessionListRow';
+import { RestartCard } from './RestartCard';
 import { SessionListControls, type SessionListControlProps } from './SessionListControls';
 import type { MobileSessionGroup } from '../../lib/session-list';
 
@@ -199,6 +200,7 @@ export function SessionsHome({
         </View>
       ) : null}
 
+      <RestartCard />
       <FlatList
         data={rows}
         keyExtractor={rowKey}

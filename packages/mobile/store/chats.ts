@@ -38,6 +38,7 @@ interface ChatsState {
 const LIVE_SNAPSHOT_FIELDS = [
   'failedAt',
   'failureReason',
+  'stoppedBy',
   'waitingReason',
   'waitingText',
   'sideChatRunning',

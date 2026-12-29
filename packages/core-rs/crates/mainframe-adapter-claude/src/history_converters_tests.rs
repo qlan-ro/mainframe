@@ -164,3 +164,24 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
             .is_none()
     );
 }
+
+#[test]
+fn a_stored_usage_limit_loads_as_the_error_that_stopped_the_turn() {
+    let entry = |text: &str, api_error: bool| {
+        json!({"type": "assistant", "uuid": "a", "timestamp": "2026-12-04T00:00:00Z",
+            "isApiErrorMessage": api_error, "message": {"id": "m", "role": "assistant",
+            "content": [{"type": "text", "text": text}]}})
+    };
+    let limit = "You've hit your limit · resets 3pm (Europe/Paris)";
+    let message = convert(&entry(limit, true)).unwrap();
+    assert_eq!(message.r#type, ChatMessageType::Error);
+    let shown = json!(message.content).to_string();
+    assert!(
+        shown.contains("Claude’s limit is reached. It resets at 3pm."),
+        "{shown}"
+    );
+    for (text, api_error) in [(limit, false), ("API Error: 500", true)] {
+        let message = convert(&entry(text, api_error)).unwrap();
+        assert_eq!(message.r#type, ChatMessageType::Assistant, "{text}");
+    }
+}

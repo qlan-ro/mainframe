@@ -24,6 +24,8 @@ export interface SessionRowVM {
   attention?: boolean;
   reason?: string;
   failed?: boolean;
+  /** What a session at its usage limit says instead of its state. */
+  limit?: string;
   temporary?: boolean;
   unread?: boolean;
   /** Nesting level under a parent chat (forks); 0 = top level. */
@@ -52,11 +54,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
   const statusText = [
     session.attention
       ? (session.reason ?? 'Needs you')
-      : session.failed
-        ? 'Failed'
-        : session.working
-          ? 'Working'
-          : null,
+      : (session.limit ?? (session.failed ? 'Failed' : session.working ? 'Working' : null)),
     session.project ?? 'No project',
   ]
     .filter(Boolean)

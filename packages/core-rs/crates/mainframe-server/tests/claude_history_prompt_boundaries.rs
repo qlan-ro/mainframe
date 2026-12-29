@@ -27,7 +27,7 @@ use mainframe_types::chat::ChatMessage;
 const SESSION: &str = "s-prompt-groups";
 const FIXTURE: &str =
     include_str!("../../mainframe-adapter-claude/src/__fixtures__/hidden-prompt-groups.jsonl");
-const LIMIT: &str = "You've hit your session limit · resets 4:20pm (Europe/Bucharest)";
+const LIMIT: &str = "Claude’s limit is reached. It resets at 4:20pm.";
 
 async fn reload() -> Vec<ChatMessage> {
     let dir = tempfile::tempdir().unwrap();

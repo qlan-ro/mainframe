@@ -86,6 +86,31 @@ it('keeps new failures above pinned work until read and sends plans to the whole
   ]);
 });
 
+it('says when a session at its limit continues, and asks for the person only when it waits', () => {
+  const stopped = (id: string, waitsForYou: boolean) =>
+    chat(id, {
+      failedAt: '2026-12-07T12:00:00Z',
+      stoppedBy: { by: 'limit', resetsAt: now + 3_600_000, waitsForYou },
+    });
+  const all = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const chats = listedMobileSessions([stopped('Goes on', false), stopped('Waits', true)], new Set(), new Map());
+  const groups = mobileSessionGroups(chats, [], all, 'recent', '', { now });
+  expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
+    ['Needs you', ['Waits']],
+    ['Today', ['Goes on']],
+  ]);
+  expect(groups[0]?.rows[0]).toMatchObject({ limit: 'Limit', failed: true });
+  expect(groups[1]?.rows[0]).toMatchObject({
+    limit: expect.stringMatching(/^Continues at 1/) as string,
+    failed: false,
+  });
+});
+
 it('marks a chat with a proposal or a suggested hand-off like one that asks for permission', () => {
   const chats = [chat('Home', { decisionWaiting: true }), chat('Asks', { displayStatus: 'waiting' }), chat('Quiet')];
   const all = {

@@ -4,6 +4,7 @@ import type { SessionItem } from './session-custom';
 import { QUOTA_PROVIDERS } from '../../side-band/quota';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export interface LimitStop {
   /** Epoch ms. Absent when the provider named no reset, or it has passed. */
@@ -20,27 +21,27 @@ export function limitStop(stopped: StoppedBy | undefined, now: number): LimitSto
 }
 
 /** `15:00` within a day, else `Friday at 15:00`: a weekly limit resets days from now. */
-function resetTime(resetsAt: number, now: number, clock: (at: number) => string): string {
+function resetTime(resetsAt: number, now: number): string {
   if (resetsAt - now < DAY_MS) return clock(resetsAt);
   return `${new Date(resetsAt).toLocaleDateString([], { weekday: 'long' })} at ${clock(resetsAt)}`;
 }
 
 /** `at 15:00` or `on Friday at 15:00`. */
-export const resetWhen = (resetsAt: number, now: number, clock: (at: number) => string): string =>
-  `${resetsAt - now < DAY_MS ? 'at' : 'on'} ${resetTime(resetsAt, now, clock)}`;
+export const resetWhen = (resetsAt: number, now: number): string =>
+  `${resetsAt - now < DAY_MS ? 'at' : 'on'} ${resetTime(resetsAt, now)}`;
 
 /** The list's word for it: `at 15:00`, `on Fri`, or `Limit` when it waits. */
-export function limitWord({ byItself, resetsAt }: LimitStop, now: number, clock: (at: number) => string): string {
+export function limitWord({ byItself, resetsAt }: LimitStop, now: number): string {
   if (!byItself || resetsAt == null) return 'Limit';
   if (resetsAt - now < DAY_MS) return `at ${clock(resetsAt)}`;
   return `on ${new Date(resetsAt).toLocaleDateString([], { weekday: 'short' })}`;
 }
 
 /** The line above the message box. */
-export function limitLine(stop: LimitStop, provider: string, now: number, clock: (at: number) => string): string {
+export function limitLine(stop: LimitStop, provider: string, now: number): string {
   if (stop.resetsAt == null) return `${provider} was at its limit`;
-  if (!stop.byItself) return `${provider} is at its limit until ${resetTime(stop.resetsAt, now, clock)}`;
-  return `Limit reached. Continues ${resetWhen(stop.resetsAt, now, clock)}`;
+  if (!stop.byItself) return `${provider} is at its limit until ${resetTime(stop.resetsAt, now)}`;
+  return `Limit reached. Continues ${resetWhen(stop.resetsAt, now)}`;
 }
 
 const isFull = (quota: ProviderQuota, now: number) =>

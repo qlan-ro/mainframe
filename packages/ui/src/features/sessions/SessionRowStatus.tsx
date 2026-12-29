@@ -16,7 +16,6 @@ import { CloudOffIcon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
 import { StateIcon } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
-import { formatClock } from '@/lib/format-clock';
 import { useNow } from '@/lib/use-now';
 import type { ChatState } from '../projects/project-tree';
 import type { MoveMark } from '../session-moves/moves';
@@ -89,7 +88,7 @@ function Value(value: ValueProps) {
   if (limit)
     return (
       <span data-testid="sessions-row-limit" className={cn('whitespace-nowrap', !limit.byItself && 'text-fail')}>
-        {limitWord(limit, now, formatClock)}
+        {limitWord(limit, now)}
       </span>
     );
   if (failed && state === 'unread') return <StateIcon state="failed" />;

@@ -8,7 +8,12 @@ use super::PromptGroups;
 use crate::history::load_history_in_dir;
 
 const SESSION: &str = "s-prompt-groups";
-const LIMIT: &str = "You've hit your session limit · resets 4:20pm (Europe/Bucharest)";
+const LIMIT: &str = "Claude’s limit is reached. It resets at 4:20pm.";
+
+fn shows_limit(message: &ChatMessage) -> bool {
+    use mainframe_types::chat::{MessageContent, MessageContentNode};
+    matches!(&message.content[..], [MessageContent::Node(MessageContentNode::Error { message, .. })] if message == LIMIT)
+}
 
 async fn load_fixture() -> Vec<ChatMessage> {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +65,7 @@ async fn each_hidden_task_notification_reply_gets_its_own_prompt_group() {
     let messages = load_fixture().await;
     let limits: Vec<_> = messages
         .iter()
-        .filter(|m| first_text(m) == Some(LIMIT))
+        .filter(|m| shows_limit(m))
         .map(turn_group)
         .collect();
     assert_eq!(
@@ -164,7 +169,7 @@ async fn task_event_follows_the_prompt_ancestry_without_labeling_meta_resumes() 
     let event = |answer| {
         messages
             .iter()
-            .find(|m| first_text(m) == Some(answer))
+            .find(|m| first_text(m) == Some(answer) || (answer == LIMIT && shows_limit(m)))
             .and_then(|message| {
                 message
                     .metadata

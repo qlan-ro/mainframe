@@ -11,7 +11,6 @@ import { ClockIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { continueChat, waitForMe } from '@/lib/api/chats';
 import { errorMessage } from '@/lib/error-message';
-import { formatClock } from '@/lib/format-clock';
 import { mfToast } from '@/lib/toast';
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
@@ -65,7 +64,7 @@ export function LimitRow({ chat, port }: LimitedChat) {
     <div role="listitem" data-testid="composer-limit" className={cn(STRIP_ROW, 'col-span-full flex flex-wrap gap-x-2')}>
       <ClockIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span role="status" className="min-w-40 flex-1 py-1 text-foreground">
-        {limitLine(limit, providerName(chat.adapterId), now, formatClock)}
+        {limitLine(limit, providerName(chat.adapterId), now)}
       </span>
       <span className="ml-auto flex items-center">
         {limit.byItself && action('Wait for me', 'composer-limit-wait', () => wait(true))}
