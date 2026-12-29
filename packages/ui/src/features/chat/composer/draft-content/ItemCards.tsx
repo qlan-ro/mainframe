@@ -51,7 +51,7 @@ export function CaptureCard({ label, ...card }: { label: string } & CardOf<Draft
       {...card}
       testId="composer-capture-tile"
       lead={<ThumbLead src={imageDataUrl} />}
-      title={selector ?? label}
+      title={selector ?? size ?? label}
       subject={label}
       where={where}
       preview={

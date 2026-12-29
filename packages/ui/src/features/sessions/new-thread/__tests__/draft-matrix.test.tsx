@@ -17,6 +17,7 @@ import { createRef, useImperativeHandle } from 'react';
 import { act } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
+import { referenceId } from '@/features/chat/composer/draft-content/compose-message';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { sessionReferencesFor } from '@/features/chat/composer/sessions/session-reference-store';
 import {
@@ -37,16 +38,16 @@ const stays = 'stays',
   left = 'named as left behind',
   erased = 'erased';
 const matrix = {
-  //                      text  quote  note  capture pending edit  upload session file   task
-  'change project': [goes, goes, left, left, left, left, goes, left, left, left],
-  'folder disappears': [goes, goes, left, left, left, left, goes, left, left, stays],
-  'switch back': [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
-  'start task': [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
-  'move to worker': [goes, goes, left, left, left, left, goes, left, left, left],
-  restart: [goes, goes, goes, left, goes, goes, left, goes, left, goes],
-  Temporary: [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
-  'delete session': [erased, erased, erased, erased, erased, erased, erased, erased, erased, erased],
-  'archive and Undo': [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
+  //                      text  quote  note  capture pending edit  upload session file   task  note on upload, on file
+  'change project': [goes, goes, left, left, left, left, goes, left, left, left, goes, left],
+  'folder disappears': [goes, goes, left, left, left, left, goes, left, left, stays, goes, left],
+  'switch back': [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
+  'start task': [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
+  'move to worker': [goes, goes, left, left, left, left, goes, left, left, left, goes, left],
+  restart: [goes, goes, goes, left, goes, goes, left, goes, left, goes, goes, goes],
+  Temporary: [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
+  'delete session': [erased, erased, erased, erased, erased, erased, erased, erased, erased, erased, erased, erased],
+  'archive and Undo': [stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays, stays],
 } as const;
 type Action = keyof typeof matrix;
 const task = { task: { title: 'Ferns', prompt: 'Water plants' }, taskKey: 'todo:1' as const };
@@ -71,6 +72,9 @@ async function write(id: string) {
       { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,AAAA', note: 'screen' },
     ]);
     useFileReferences.getState().choose(id, { workerId: LOCAL.id, reference: { name: 'source.md', text: 'contents' } });
+    const { noteOn } = useDraftContent.getState();
+    noteOn(id, { on: 'file', id: client.composer.getState().attachments[0]!.id, name: 'notes.txt' }, 'on the upload');
+    noteOn(id, { on: 'reference', id: referenceId(chosenFileFor(id)!), name: 'source.md' }, 'on the file');
   });
 }
 
@@ -89,6 +93,8 @@ function present(id: string) {
     sessionReferencesFor(id).get('Prior') === '/logs/prior.jsonl',
     chosenFileFor(id)?.reference.name === 'source.md',
     getDraftConfig(id)?.taskKey === task.taskKey,
+    items.some((item) => item.note === 'on the upload' && box.attachments.some((file) => file.id === item.id)),
+    items.some((item) => item.note === 'on the file'),
   ];
 }
 
@@ -151,6 +157,8 @@ function onRestart() {
     draft.references.Prior === '/logs/prior.jsonl',
     !!record?.message?.sendMeta?.turnContext?.fileReference,
     record?.setup?.taskKey === task.taskKey,
+    has('on the upload'),
+    has('on the file'),
   ];
 }
 

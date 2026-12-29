@@ -45,10 +45,11 @@ class FakeImage {
   }
 }
 
-function tile(next: Pending, imageSrc?: string) {
+function tile(next: Pending, imageSrc?: string, before = () => {}) {
   attachment = { id: 'f1', type: 'document', ...next };
   useDraftContent.setState({ byThread: {} });
   src = imageSrc;
+  before();
   render(
     <TooltipProvider>
       <ComposerAttachments />
@@ -122,4 +123,16 @@ it('previews pasted text, and removing the file takes its note along', async () 
   fireEvent.click(screen.getByLabelText('Remove pasted-text-1.txt'));
   expect(remove).toHaveBeenCalledOnce();
   expect(draftItemsOf('t1')).toEqual([]);
+});
+
+it.each([
+  ['the same file', 'plan.txt', 'plan.txtUse this one'],
+  ['another file', 'other.txt', 'other.txtAdd a note'],
+])('a note that lost its file goes to %s when that is added', (_what, name, shown) => {
+  const note = { on: 'file' as const, id: 'gone', name: 'plan.txt' };
+  const el = tile({ id: `new ${name}`, name }, undefined, () => {
+    useDraftContent.getState().noteOn('t1', note, 'Use this one');
+  });
+  expect(el).toHaveTextContent(shown);
+  expect(screen.queryAllByTestId('composer-left-note')).toHaveLength(name === note.name ? 0 : 1);
 });

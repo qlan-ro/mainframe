@@ -130,25 +130,40 @@ describe('quitting before arrival', () => {
 
   const PLAN = { name: 'plan.txt', mediaType: 'text/plain', data: 'YQ==' };
   const asAttachment = ({ name, mediaType, data }: typeof PLAN) => ({
-    ...{ name, contentType: mediaType },
+    ...{ id: `card of ${name}`, name, contentType: mediaType },
     content: [{ type: 'text', text: `data:${mediaType};base64,${data}` }],
   });
   it.each([
     ['stage', { ...HERE, message: { attachmentIds: ['up-1'] } }],
     ['activate', { ...THERE, message: { attachments: [PLAN] } }],
-  ])('at %s keeps the file its worker has, and the name of the one it has not', async (step, kept) => {
-    const app = await start();
-    putBack(app, 'see the plan', { attachmentIds: ['up-1'], attachments: [PLAN] });
-    typeIn(app, 'see the plan', [asAttachment(PLAN), asAttachment({ ...PLAN, name: 'new.txt' })]);
-    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
-      url === 'http://mac/api/chats/c1/attachments/up-1'
-        ? Promise.resolve(Response.json({ success: true, data: PLAN }))
-        : workers.fetch(url, init),
-    );
-    expect(app.leftBehind('c1').filesAtRisk).toBe('some');
-    const next = await quitAt(app, step);
-    expect(copies(next)).toMatchObject([{ ...kept, draft: { text: 'see the plan' }, lost: ['new.txt'] }]);
-  });
+  ])(
+    'at %s keeps the file its worker has, the name of the one it has not, and the notes on both',
+    async (step, kept) => {
+      const app = await start();
+      putBack(app, 'see the plan', { attachmentIds: ['up-1'], attachments: [PLAN] });
+      typeIn(app, 'see the plan', [asAttachment(PLAN), asAttachment({ ...PLAN, name: 'new.txt' })]);
+      const notes = ['plan.txt', 'new.txt'].map((name) => ({ on: 'file' as const, id: `card of ${name}`, name }));
+      for (const target of notes) app.useDraftContent.getState().noteOn('c1', target, `about ${target.name}`);
+      vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+        url === 'http://mac/api/chats/c1/attachments/up-1'
+          ? Promise.resolve(Response.json({ success: true, data: PLAN }))
+          : workers.fetch(url, init),
+      );
+      expect(app.leftBehind('c1').filesAtRisk).toBe('some');
+      const next = await quitAt(app, step);
+      expect(copies(next)).toMatchObject([
+        {
+          ...kept,
+          draft: {
+            text: 'see the plan',
+            files: ['card of plan.txt'],
+            items: notes.map((target) => ({ ...target, note: `about ${target.name}` })),
+          },
+          lost: ['new.txt'],
+        },
+      ]);
+    },
+  );
 });
 
 describe('when the chat stays', () => {

@@ -45,11 +45,11 @@ export function DraftTile({ testId, state, lead, title, detail, invites, full, r
         size="sm"
         state={state}
         data-testid={testId}
-        className="group/tile h-10 w-43 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well has-[>[data-state=open]]:bg-sidebar-accent has-data-[slot=attachment-content]:px-0 has-data-[slot=attachment-content]:py-0 has-data-[slot=attachment-media]:p-[0_1px_0_7px]"
+        className="group/tile h-10 w-43 min-w-0 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well has-[>button]:hover:bg-foreground/6 has-[>[data-state=open]]:bg-foreground/8! has-data-[slot=attachment-content]:px-0 has-data-[slot=attachment-content]:py-0 has-data-[slot=attachment-media]:p-[0_1px_0_7px]"
       >
         {children}
         {lead}
-        <AttachmentContent>
+        <AttachmentContent className="group-hover/tile:pr-6 group-focus-within/tile:pr-6">
           <AttachmentTitle className="text-small/tight font-normal">
             <FadeLabel className={cn(FADE, 'block')}>{title}</FadeLabel>
           </AttachmentTitle>
@@ -119,7 +119,7 @@ export function RemoveTileButton({
       variant="ghost"
       size="icon-xs"
       aria-label={label}
-      className="absolute top-2 right-1 z-20 size-6 bg-queue-well opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
+      className="absolute top-2 right-1 z-20 size-6 opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 rounded-sm text-muted-foreground hover:bg-foreground/8"
       {...props}
     >
       <XIcon className="size-4" />

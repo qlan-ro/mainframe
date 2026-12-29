@@ -66,7 +66,7 @@ it('say what an element, a region and code lines are, with the rest in the toolt
   expect(element).toHaveTextContent('Show the next reset');
   expect(element).toHaveTextContent('.capsule .reset');
   expect(element!.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
-  expect(region).toHaveTextContent('screenshot1Add a note');
+  expect(region).toHaveTextContent('Region 640×180Add a note');
   const [code] = screen.getAllByTestId('composer-code-tile');
   expect(code).toHaveTextContent(/^rs.*codex\.rs:32–38Keep resets_at$/);
 
