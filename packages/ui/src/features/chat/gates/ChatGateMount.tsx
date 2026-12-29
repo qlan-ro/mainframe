@@ -1,6 +1,7 @@
 import { DelegatedGateProbes } from './DelegatedGateProbes';
 import { GateCard } from './GateCard';
 import { GateSlot, useReplyOnce } from './GateSlot';
+import type { AnswerListener } from './gate-types';
 import { useGateQueue, type PendingGate } from './use-gate-queue';
 
 /**
@@ -18,8 +19,17 @@ import { useGateQueue, type PendingGate } from './use-gate-queue';
  * prop-driven: the plan gate offers the CLI's `auto` execution mode only when
  * that adapter advertises `capabilities.autoMode`.
  */
-function FrontGate({ gate, more }: { gate: PendingGate; more: number }) {
-  const reply = useReplyOnce(gate.reply);
+interface FrontGateProps {
+  gate: PendingGate;
+  more: number;
+  onAnswered?: AnswerListener;
+}
+
+function FrontGate({ gate, more, onAnswered }: FrontGateProps) {
+  const reply = useReplyOnce(async (...answer) => {
+    await gate.reply(...answer);
+    onAnswered?.(gate.entry, ...answer);
+  });
   return (
     <GateCard
       entry={gate.entry}
@@ -32,15 +42,21 @@ function FrontGate({ gate, more }: { gate: PendingGate; more: number }) {
   );
 }
 
-export function ChatGateMount() {
+/** `onAnswered`: the gate stands in the chat itself, which keeps a line of what was answered. */
+export function ChatGateMount({ onAnswered }: { onAnswered?: AnswerListener }) {
   const { front, more } = useGateQueue();
   return (
     <>
       <DelegatedGateProbes />
       {front && (
         // Keyed by request: the next one starts at its top, with nothing chosen, and arms itself.
-        <GateSlot key={front.key} question={front.entry.request.toolName === 'AskUserQuestion'}>
-          <FrontGate gate={front} more={more} />
+        <GateSlot
+          key={front.key}
+          question={front.entry.request.toolName === 'AskUserQuestion'}
+          inChat={onAnswered !== undefined}
+          wide={front.entry.request.toolName === 'ExitPlanMode'}
+        >
+          <FrontGate gate={front} more={more} onAnswered={onAnswered} />
         </GateSlot>
       )}
     </>

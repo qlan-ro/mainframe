@@ -49,7 +49,15 @@ export function useReplyOnce(send: ReplyFn): ReplyFn {
  * on it (`GateGuard`): the press that answered the last one can't answer it too.
  * Key it by its request.
  */
-export function GateSlot({ question = false, children }: { question?: boolean; children: ReactNode }) {
+interface GateSlotProps {
+  question?: boolean;
+  /** Whole among the messages, which scroll it. */
+  inChat?: boolean;
+  wide?: boolean;
+  children: ReactNode;
+}
+
+export function GateSlot({ question = false, inChat = false, wide = false, children }: GateSlotProps) {
   return (
     <div
       data-testid="chat-thread-gate-slot"
@@ -60,9 +68,12 @@ export function GateSlot({ question = false, children }: { question?: boolean; c
       // `ThreadFooter` gives a pending question more room.
       data-gate-kind={question ? 'question' : undefined}
       className={cn(
-        '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
+        inChat
+          ? ['mf-bot-request mt-1.5 -ml-(--mf-tr-outset)', !wide && 'max-w-90']
+          : '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
         // A 40 px ramp, at full depth until the first 16 px of scroll: a short overflow still reads as cut.
-        question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]',
+        !inChat &&
+          (question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]'),
       )}
     >
       <GateGuard>{children}</GateGuard>

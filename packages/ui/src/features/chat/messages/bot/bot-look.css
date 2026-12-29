@@ -1,0 +1,106 @@
+/* A chat with a bot: the person's messages in blue at the right, the answers in grey at the left. */
+[data-bot-look='answers'] {
+  & .mf-tr-bubble {
+    --mf-tr-bubble: var(--accent-fill);
+    --mf-tr-ink: white;
+    --mf-tr-link: white;
+    --mf-tr-secondary: white;
+    --mf-tr-muted: color-mix(in srgb, white 82%, var(--accent-fill));
+    --mf-tr-code: color-mix(in srgb, white 18%, var(--accent-fill));
+  }
+  & [data-testid].mf-tr-time.mf-tr-clock {
+    margin-block: 16px 22px;
+    justify-content: center;
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+  /* The line under a message shows over the space below it. */
+  & [data-tr-message]:not(:hover, :focus-within) > .mf-tr-footer {
+    pointer-events: none;
+  }
+  padding-bottom: 20px;
+  & [data-tr-user],
+  & [data-tr-user='work-below'] {
+    padding-block: 14px 4px;
+  }
+  & [data-tr-user] > .mf-tr-footer {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 1;
+    height: 24px;
+    margin: 0;
+    background: var(--background);
+  }
+}
+.mf-bot-bubble {
+  --mf-tr-outset: 0px;
+  --mf-tr-code: var(--background);
+  --code-surface: var(--background);
+  background: var(--bubble-tinted);
+  & > * {
+    margin-top: 0;
+  }
+  & .aui-md > :last-child {
+    margin-bottom: 0 !important;
+  }
+}
+.mf-bot-dots > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  animation: mf-bot-dot 1.2s ease-in-out infinite;
+  &:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  &:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+@keyframes mf-bot-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-bot-dots > i {
+    animation: none;
+  }
+}
+/* A request in the chat: grey like an answer, its choices as rows. */
+.mf-bot-request {
+  & [data-slot='item'] {
+    border-color: transparent;
+    border-radius: 16px;
+    background: var(--bubble-tinted);
+    box-shadow: none;
+  }
+  & [data-gate-actions] {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px 10px 10px;
+    background: none;
+    & > button {
+      height: auto;
+      min-height: 34px;
+      justify-content: flex-start;
+      border-color: transparent;
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--foreground);
+      &:hover {
+        background: var(--sidebar-accent);
+      }
+    }
+  }
+}

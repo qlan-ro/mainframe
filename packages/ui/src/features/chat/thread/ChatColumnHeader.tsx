@@ -1,5 +1,5 @@
 import { SurfaceRail } from '@/layout/SurfaceRail';
-import { Brain, Settings2, UserRound, UsersRound } from 'lucide-react';
+import { Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { TitleBarButton } from '@/layout/TitleBarButton';
 import { cloudConfigured } from '@/features/cloud/account';
@@ -7,7 +7,9 @@ import { useProjectPeople } from '@/features/cloud/use-project-people';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SessionActions } from '@/features/session-actions/SessionActions';
-import { CoordinatorMenu, OverviewToggle } from '@/features/projects/page/PageHeaderTools';
+import { Separator } from '@/components/ui/separator';
+import { BotMenu } from '@/features/projects/page/BotMenu';
+import { OverviewToggle } from '@/features/projects/page/PageHeaderTools';
 import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
 import { cn } from '@/lib/utils';
 import { SessionTitle } from './SessionTitle';
@@ -51,21 +53,6 @@ function ProjectTools({ projectId }: { projectId: string }) {
   );
 }
 
-function BotSettings({ projectId, chatId }: { projectId: string; chatId?: string }) {
-  const bot = useDirectBot(chatId);
-  const show = useProjectSettings((s) => s.showBot);
-  if (!bot) return null;
-  return (
-    <TitleBarButton
-      testId="chat-header-bot-settings"
-      label={bot.name + ' memory and settings'}
-      onClick={() => show(projectId, 'own:' + bot.id)}
-    >
-      <Brain />
-    </TitleBarButton>
-  );
-}
-
 /** One header over the Overview and the chat of Home or a project. */
 function PageHeader({ title, bot }: { title: ConversationTitle; bot: ProjectBot }) {
   return (
@@ -74,27 +61,29 @@ function PageHeader({ title, bot }: { title: ConversationTitle; bot: ProjectBot 
         <ConversationTitleButton title={title} />
         <OverviewToggle />
       </div>
-      <CoordinatorMenu bot={bot} projectId={title.projectId} />
+      <BotMenu bot={bot} projectId={title.projectId} />
+      <Separator orientation="vertical" className="mx-1 h-4! self-center!" />
       {title.projectId && <ProjectTools projectId={title.projectId} />}
       <SessionActions />
     </>
   );
 }
 
-function SessionHeader({ title }: { title: ConversationTitle }) {
+/** `project / name`: the project switches the conversation, the name is the bot's own menu. */
+function SessionHeader({ title, bot }: { title: ConversationTitle; bot?: ProjectBot }) {
   return (
     <>
-      <div className="flex min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 items-center">
         {title.kind === 'session' && title.chatId ? (
           <SessionTitle key={title.chatId} title={title} />
         ) : (
-          <ConversationTitleButton title={title} />
+          <ConversationTitleButton title={title} nameElsewhere={bot !== undefined} />
         )}
+        {bot && <BotMenu bot={bot} projectId={title.projectId} />}
       </div>
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
         <SessionActions collapse={title.kind === 'session'} />
       </div>
-      {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
     </>
   );
 }
@@ -102,7 +91,7 @@ function SessionHeader({ title }: { title: ConversationTitle }) {
 function OpenConversationHeader() {
   const title = useConversationTitle();
   const bot = useDirectBot(title.chatId);
-  return bot?.coordinator ? <PageHeader title={title} bot={bot} /> : <SessionHeader title={title} />;
+  return bot?.coordinator ? <PageHeader title={title} bot={bot} /> : <SessionHeader title={title} bot={bot} />;
 }
 
 export function ChatColumnHeader({ className }: { className?: string }) {

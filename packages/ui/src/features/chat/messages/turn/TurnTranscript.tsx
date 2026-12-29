@@ -14,6 +14,9 @@ import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { CoordinatorForks } from '../CoordinatorForks';
 import { AssistantMessage } from '../AssistantMessage';
+import { BotRequests } from '../bot/BotRequests';
+import { BotSlice } from '../bot/BotSlice';
+import { useAnswersOnly, useBotLook } from '../bot/bot-look';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
 import { TaskResultOpener, isDeliveredResult } from './LateResults';
@@ -41,10 +44,19 @@ function AssistantSlice() {
   const slice = useTurnSelector(({ model }) => model.slices.get(id), undefined);
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
   const placeholder = useMessageSelector(isPlaceholder);
+  const answersOnly = useAnswersOnly();
   if (placeholder) return <ReplyPending messageId={id} />;
   return (
     <MessageRenderBoundary>
-      <DisclosureScope id={id}>{!slice || failed ? <AssistantMessage /> : <TurnSlice slice={slice} />}</DisclosureScope>
+      <DisclosureScope id={id}>
+        {!slice || failed ? (
+          <AssistantMessage />
+        ) : answersOnly ? (
+          <BotSlice slice={slice} />
+        ) : (
+          <TurnSlice slice={slice} />
+        )}
+      </DisclosureScope>
     </MessageRenderBoundary>
   );
 }
@@ -120,6 +132,7 @@ export function TurnTranscript() {
   const scope = useTranscriptScope();
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatId);
   const root = useRef<HTMLDivElement>(null);
+  const bot = useBotLook();
   const turnScope = useMemo(() => ({ ...scope, isRunning, runAfter, rows }), [scope, isRunning, runAfter, rows]);
   // Kept per chat across switches (`use-transcript-turns.ts`): coming back reuses the turns.
   const model = useTranscriptTurns(messages, turnScope, () =>
@@ -133,9 +146,10 @@ export function TurnTranscript() {
   return (
     <TurnProvider value={value}>
       <AgentWorldProvider value={world}>
-        <div ref={root} data-testid="chat-transcript">
+        <div ref={root} data-testid="chat-transcript" data-bot-look={bot?.view}>
           <CoordinatorForks chatId={chatId}>
             {owned ? <TurnProgressProvider>{list}</TurnProgressProvider> : list}
+            {bot && <BotRequests />}
           </CoordinatorForks>
         </div>
       </AgentWorldProvider>

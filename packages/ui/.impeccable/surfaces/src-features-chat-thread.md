@@ -159,6 +159,13 @@ the WebView boundary. The composer and queue sit outside that boundary.
 
 ## Bot conversations and shared sessions
 
-Keep the conversation with a bot compact. Show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
+On desktop a chat with a bot shows questions and answers only (`messages/bot/`). The person's messages are blue, the answers grey.
+
+- While the bot works, one grey line says what it does now. Remarks between steps show in that line and nowhere else.
+- Under an answer, on hover or focus: its time, how long it took and See N steps, which opens the full session view on that turn. Back to the answers leads out.
+- A session the bot starts is a card with its name and state. Files, artifacts, saved drafts, errors and a stopped turn stay in sight.
+- A permission, question or plan is a card at the end of the chat, shown whole. An answered permission leaves one line until the window closes.
+
+The phone keeps the full transcript until its own version is built. In a session that asks a bot, show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
 
 A follower can read the chosen branch and fork completed turns privately. Hide the transcript if the connection drops. Keep controls for a shared bot’s tool request with the member who started the turn.
