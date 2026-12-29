@@ -195,7 +195,12 @@ export const Composer = memo(function Composer({
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
 
             {images.length > 0 ? (
-              <AttachmentThumbs images={images} onPreview={setPreviewIndex} onRemove={removeImage} />
+              <AttachmentThumbs
+                images={images}
+                draftKey={draftKey}
+                onPreview={setPreviewIndex}
+                onRemove={removeImage}
+              />
             ) : null}
 
             <View style={compact ? { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 } : undefined}>

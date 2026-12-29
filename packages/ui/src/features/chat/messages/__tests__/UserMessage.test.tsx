@@ -1,10 +1,11 @@
 /** The user's turn: what its text, chips, metadata and a failed send draw. The runtime, footer and attachments are stubs. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { HTMLAttributes } from 'react';
 import type { Skill } from '@qlan-ro/mainframe-types';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { usePhoneUploads } from '../../controller/phone-uploads';
 import { UserMessage } from '../UserMessage';
 
 const state = vi.hoisted(() => ({ message: {}, skills: [] as object[], retry: vi.fn() }));
@@ -59,6 +60,18 @@ describe('UserMessage', () => {
     expect(screen.queryByTestId('chat-user-readmore-toggle')).toBeNull();
     expect(screen.getByTestId('attachments-stub')).toBeInTheDocument();
     expect(screen.getByTestId('footer-stub')).toBeInTheDocument();
+  });
+
+  it('says which picture is on its way under a message whose pictures the phone still sends', () => {
+    const upload = { key: 'k1', chatId: 'c1', at: 3, total: 3, part: 0.4 };
+    usePhoneUploads.setState({ uploads: [{ ...upload, key: 'another' }] });
+    show('The total jumps', { clientId: 'k1' });
+    expect(screen.queryByText(/Sending picture/)).toBeNull();
+    act(() => usePhoneUploads.setState({ uploads: [upload] }));
+    expect(screen.getByText('Sending picture 3 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Sending picture 3 of 3' })).toHaveAttribute('aria-valuenow', '40');
+    act(() => usePhoneUploads.setState({ uploads: [] }));
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('keeps bare paths and inline code in a prompt unlinked', () => {

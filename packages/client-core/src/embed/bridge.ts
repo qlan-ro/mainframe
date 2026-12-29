@@ -89,6 +89,10 @@ const send = z.object({
   chatId: chatId.optional(),
   text: z.string(),
   images: z.array(image).max(5).optional(),
+  /** The images are on the computer already, in this order. */
+  attachmentIds: z.array(z.string().min(1)).optional(),
+  /** The app is still sending them and says how far they are in `uploads`. */
+  uploading: z.boolean().optional(),
   steer: z.boolean().optional(),
 });
 

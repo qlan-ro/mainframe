@@ -49,6 +49,7 @@ import { ReviewCommentCard } from './ReviewCommentCard';
 import { PlanApprovedMarker } from './PlanApprovedMarker';
 import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
+import { PhoneUploadLine } from './PhoneUploadLine';
 import { SendFailureNotice } from './SendFailureNotice';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
@@ -203,6 +204,7 @@ function UserMessageImpl() {
             </>
           )}
 
+          {meta.clientId && <PhoneUploadLine clientId={meta.clientId} />}
           {meta.error != null && (
             <SendFailureNotice
               error={meta.error}

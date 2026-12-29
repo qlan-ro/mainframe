@@ -11,6 +11,8 @@ import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBrid
 import { useTranscriptDocument } from './useTranscriptDocument';
 import { useTranscriptFind } from './useTranscriptFind';
 import { useTranscriptPages } from './useTranscriptPages';
+import type { UploadsReport } from './picture-send';
+import { EMBED_VERSION } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 const TranscriptWebView = lazy(() =>
   import('./TranscriptWebView').then(({ TranscriptWebView }) => ({
@@ -26,6 +28,8 @@ type Host = {
   retry: () => void;
   request: ReturnType<typeof useTranscriptBridge>['chatRequest'];
   find: Pick<ReturnType<typeof useTranscriptFind>, 'state' | 'command'>;
+  /** Says to the page how far a message's pictures are. */
+  tellUploads: (report: UploadsReport) => void;
   pages: Pick<ReturnType<typeof useTranscriptPages>, 'state' | 'command'>;
 };
 
@@ -120,6 +124,15 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
       } true;`,
     );
   }, [bridge.state.chatId, bridge.web, document, generation, theme, fontScale]);
+  const tellUploads = useCallback(
+    (report: UploadsReport) => {
+      const message = JSON.stringify({ version: EMBED_VERSION, type: 'uploads', ...report });
+      bridge.web.current?.injectJavaScript(
+        `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
+      );
+    },
+    [bridge.web, document],
+  );
   const [failedDocument, setFailedDocument] = useState(-1);
   const fail = () => setFailedDocument(attempt);
   const failure = failed ? 'assets' : failedDocument === attempt ? 'document' : bridge.failure;
@@ -135,7 +148,7 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
 
   return (
     <Context.Provider
-      value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest, find, pages }}
+      value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest, find, pages, tellUploads }}
     >
       {document && (
         <TranscriptSlot

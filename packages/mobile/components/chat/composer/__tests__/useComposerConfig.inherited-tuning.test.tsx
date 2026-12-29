@@ -6,7 +6,6 @@ import { getCliDefaults } from '../../../../lib/api';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore, type ComposerAdapter } from '../../../../store/adapters';
 import { useProviderSettingsStore } from '../../../../store/provider-settings';
-import type { CatalogModel } from '../config-data';
 import { useComposerConfig } from '../useComposerConfig';
 
 describe('a chat that leaves its model or effort to the CLI', () => {

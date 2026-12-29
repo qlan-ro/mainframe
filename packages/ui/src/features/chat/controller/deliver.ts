@@ -3,7 +3,6 @@ import { wireDelivery } from '@qlan-ro/mainframe-client-core';
 import type { PromptOutcome } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { previewsById } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
-import { uploadAttachments } from '@/lib/api/attachments';
 import { unarchiveNativeSession } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { rememberRemoval } from './remove-queued';
@@ -14,6 +13,8 @@ import { reportUnsent } from '../outbox/report-unsent';
 import type { ChatActionHost } from './chat-actions';
 import { sendErrorMessage, sendFailureReason, sendRefusal, sendRemedyOf } from './describe-send-error';
 import { keyedMessageId } from './keyed-message-id';
+import { awaitsPhoneUpload } from './phone-uploads';
+import { uploadOnce } from './upload-once';
 import { assertLive, StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 
 /** Withdrawals a person asked for: what they removed stays removed. */
@@ -53,7 +54,9 @@ function show(host: ChatActionHost, record: OutboxRecord, queueing?: boolean): v
 export async function deliver(host: ChatActionHost, first: OutboxRecord, how: Delivery = {}): Promise<void> {
   const { id } = first;
   let active = first;
-  show(host, first, how.queueing);
+  // No queue row shows it before it is out, which its pictures can hold up for minutes.
+  const held = how.queueing && awaitsPhoneUpload(id);
+  show(host, first, how.queueing && !held);
   if (!first.queued && !how.attempt) host.dispatch({ type: 'run.started', optimistic: true });
   const attempt = how.attempt ?? host.beginSend();
   if (!how.quiet) host.announceUserSend();
@@ -64,8 +67,9 @@ export async function deliver(host: ChatActionHost, first: OutboxRecord, how: De
     if (!isHere(first, host.getDaemonId()) || first.lost?.length) throw new Error('Couldn’t send this message.');
     if (consumeAnswer(id, first.token)) return;
     learnChat(host, first);
-    await uploadOnce(host, first);
+    await uploadOnce(host, first, attempt.live);
     assertLive(attempt.live);
+    if (held) show(host, getRecord(id) ?? first, true);
     if (!isHere(first, host.getDaemonId())) throw new Error('Another computer was opened before it was sent.');
     if (consumeAnswer(id, first.token)) return;
     // The earlier prompt can still answer while this retry waits for the session to reconnect.
@@ -128,26 +132,6 @@ function learnChat(host: ChatActionHost, { id, token }: OutboxRecord): void {
     false,
     true,
   );
-}
-
-/** Uploads its files once: every later attempt names the ids recorded here. */
-async function uploadOnce(host: ChatActionHost, { id, token, chat }: OutboxRecord): Promise<void> {
-  const { attachments = [], attachmentIds: known } = getRecord(id)?.message ?? {};
-  if (attachments.length === 0 || known?.length) return;
-  const attachmentIds = await uploadAttachments(host.getPort(), chat, [...attachments]);
-  if (attachmentIds.length !== attachments.length) throw new Error('Couldn’t upload all the files.');
-  change(
-    id,
-    ['sending'],
-    ({ message }) => ({
-      message: message && { ...message, attachmentIds },
-      fileNames: attachments.map((file) => file.name),
-    }),
-    token,
-    false,
-    true,
-  );
-  host.dispatch({ type: 'local.message.uploaded', clientId: id, attachmentIds });
 }
 
 async function write(host: ChatActionHost, record: OutboxRecord, attempt: SendAttempt, queueing?: boolean) {

@@ -7,6 +7,7 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
 
+vi.mock('../../../lib/upload-picture', () => ({ uploadPicture: () => new Promise(() => {}) }));
 vi.mock('../AllTasks', () => ({ AllTasks: () => null }));
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
 vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
@@ -93,6 +94,7 @@ async function pendingImageSend() {
     text: 'Look at this',
     steer: undefined,
     images: [{ name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }],
+    uploading: true,
   });
   return { ...view, answerSend: (confirmed: boolean) => act(async () => answerSend(confirmed)) };
 }

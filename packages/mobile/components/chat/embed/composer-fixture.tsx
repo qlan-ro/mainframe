@@ -8,7 +8,9 @@ import { useComposerDrafts } from '../../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { useServersStore } from '../../../store/servers';
 
-const { request, rows, voice, gate } = vi.hoisted(() => ({
+const { request, rows, voice, gate, tellUploads, uploadPicture } = vi.hoisted(() => ({
+  tellUploads: vi.fn(),
+  uploadPicture: vi.fn(),
   gate: { pending: false },
   voice: { panel: null as React.ReactNode, send: vi.fn((_text: string) => false), expect: vi.fn() },
   request: vi.fn(),
@@ -18,6 +20,7 @@ const { request, rows, voice, gate } = vi.hoisted(() => ({
   ],
 }));
 
+vi.mock('../../../lib/upload-picture', () => ({ uploadPicture }));
 vi.mock('../AllTasks', () => ({ AllTasks: () => null }));
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
 vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => voice }));
@@ -78,6 +81,7 @@ vi.mock('../composer/ComposerToolbar', () => ({
 vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     request,
+    tellUploads,
     failure: null,
     state: {
       gatePending: gate.pending,
@@ -95,6 +99,8 @@ beforeEach(() => {
   voice.panel = null;
   gate.pending = false;
   request.mockReset().mockResolvedValue(true);
+  tellUploads.mockReset();
+  uploadPicture.mockReset().mockRejectedValue(new Error('offline'));
   voice.send.mockReset().mockReturnValue(false);
   voice.expect.mockReset();
   useComposerQuoteStore.setState({ quote: null });
@@ -105,7 +111,7 @@ beforeEach(() => {
 
 const worker = (id: string) => ({ id, label: id, host: `https://${id}.example`, pairedAt: 1 });
 
-export { request, voice, gate };
+export { request, voice, gate, tellUploads, uploadPicture };
 export const savedStorage = disk;
 export const draftField = () => screen.getByTestId('composer-input');
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));

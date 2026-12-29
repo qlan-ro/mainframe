@@ -13,21 +13,21 @@ function startsPull(target: EventTarget, slot: HTMLElement) {
  * On a phone a request can be put away to one line, to read what it asks about. The card stays mounted, so what
  * was picked, typed and scrolled is there when it comes back.
  */
-export function useGateFold(slot: RefObject<HTMLDivElement | null>) {
+export function useGateFold(slotRef: RefObject<HTMLDivElement | null>) {
   const [folded, setFolded] = useState(false);
   const from = useRef<number | null>(null);
   const scrolled = useRef(0);
 
   useLayoutEffect(() => {
-    if (!folded && slot.current) slot.current.scrollTop = scrolled.current;
-  }, [folded, slot]);
+    if (!folded && slotRef.current) slotRef.current.scrollTop = scrolled.current;
+  }, [folded, slotRef]);
 
   const fold = () => {
-    scrolled.current = slot.current?.scrollTop ?? 0;
+    scrolled.current = slotRef.current?.scrollTop ?? 0;
     setFolded(true);
   };
   const follow = (distance: number) => {
-    if (slot.current) slot.current.style.translate = distance > 0 ? `0 ${distance}px` : '';
+    if (slotRef.current) slotRef.current.style.translate = distance > 0 ? `0 ${distance}px` : '';
   };
   const distance = (event: TouchEvent) => (event.changedTouches[0]?.clientY ?? 0) - (from.current ?? 0);
   const end = (event: TouchEvent, counts: boolean) => {

@@ -17,3 +17,5 @@ The keyboard comes back when you close the window you opened while writing, and 
 A question, a permission request or a plan has a small handle on the phone. Pull it down or tap it, and the card shrinks to one line so you can read the chat. Tap the line and it is back with what you had picked or typed.
 
 Voice on the phone has a Hear the answer button when an answer came during a call or you didn't catch it. It says the answer from the start and leaves the microphone off if it was off.
+
+In an existing chat, a picture goes to your computer as soon as you add it, and the message box says how far it is. If you send before it is there, the message moves to the chat with its progress below, and the box is free for the next one. The agent gets the message once the last picture is there.

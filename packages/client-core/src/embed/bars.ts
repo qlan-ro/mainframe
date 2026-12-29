@@ -1,4 +1,4 @@
-/** What the app's own bars and the page tell each other: Find, and the pages open over the transcript. */
+/** What the app and the page tell each other outside requests: Find, the pages open over the transcript, uploads. */
 import { z } from 'zod';
 
 export const EMBED_VERSION = 1;
@@ -59,4 +59,20 @@ export const embedPageCommand = z.object({
   action: z.enum(['back', 'close', 'stop']),
 });
 
-export const embedBarCommand = z.discriminatedUnion('type', [embedFindCommand, embedPageCommand]);
+/** How far the pictures are that the app sends itself, for the message sent as `key`. */
+export const embedUploadsCommand = z.object({
+  version,
+  type: z.literal('uploads'),
+  chatId,
+  key: z.string().min(1),
+  /** The picture under way, counted from 1, and how much of it is there. */
+  at: z.number().int().min(1),
+  total: z.number().int().min(1),
+  part: z.number().min(0).max(1),
+  /** All are there, in the message's order. */
+  attachmentIds: z.array(z.string().min(1)).optional(),
+  /** Picture `at` did not get through. */
+  failed: z.boolean().optional(),
+});
+
+export const embedBarCommand = z.discriminatedUnion('type', [embedFindCommand, embedPageCommand, embedUploadsCommand]);
