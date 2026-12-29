@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useTurnSelector, type TurnContextValue } from '../messages/turn/turn-context';
 import { useAnswersOnly } from '../messages/bot/bot-look';
 import { useAnsweredRequests } from '../messages/bot/answered-requests';
-import { isResult, startsSession } from '../messages/bot/bot-turns';
+import { standsOut } from '../messages/bot/bot-turns';
 import { foldsAway, leftOut } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/folded-away';
 
 /** Ids of the messages whose folded turn draws nothing for them, joined by `\0` (a string, so the selector compares by value). */
@@ -20,8 +20,7 @@ function withoutSteps({ model }: TurnContextValue): string {
   let ids = '';
   for (const slice of model.slices.values()) {
     if (slice.turnKey === model.runningKey || !foldsAway(slice) || byMessage[slice.messageId]) continue;
-    if (!slice.work.some((unit) => texts.has(unit.key) || isResult(unit) || startsSession(unit)))
-      ids += `${slice.messageId}\0`;
+    if (!slice.work.some((unit) => texts.has(unit.key) || standsOut(unit))) ids += `${slice.messageId}\0`;
   }
   return ids;
 }

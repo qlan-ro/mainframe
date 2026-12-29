@@ -19,7 +19,7 @@ import { TranscriptScopeProvider, useTranscriptScope } from '../turn/transcript-
 import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { useAnsweredRequests, type AnsweredRequest } from './answered-requests';
 import { BotFooter, TurnEnd } from './BotFooter';
-import { asksPerson, botTurns, isResult, readsAsAnswer, startsSession, unitsOf } from './bot-turns';
+import { botTurns, readsAsAnswer, standsOut, unitsOf } from './bot-turns';
 import { SessionCard } from './SessionCard';
 
 const NONE: readonly AnsweredRequest[] = [];
@@ -77,15 +77,16 @@ interface Shown {
 
 function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): ReactNode {
   const { part, key } = unit;
-  if (part.type === 'image') return <TextUnit key={key} unit={unit} />;
   if (part.type === 'text') {
     const shown = running ? readsAsAnswer(unit) && answers.has(unit) : answers.has(unit);
     return (shown || asking.has(key)) && <Answer key={key} unit={unit} />;
   }
+  const kind = standsOut(unit);
+  if (kind === 'picture') return <TextUnit key={key} unit={unit} />;
   if (part.type !== 'tool-call') return null;
-  if (asksPerson(unit)) return <EventMarker key={key} unit={unit} part={part} />;
-  if (startsSession(unit)) return running && <SessionCard key={key} unit={unit} part={part} />;
-  if (isResult(unit)) return <StepEntry key={key} step={{ type: 'single', key, unit }} turnKey={turnKey} />;
+  if (kind === 'event') return <EventMarker key={key} unit={unit} part={part} />;
+  if (kind === 'session') return running && <SessionCard key={key} unit={unit} part={part} />;
+  if (kind === 'result') return <StepEntry key={key} step={{ type: 'single', key, unit }} turnKey={turnKey} />;
   return null;
 }
 

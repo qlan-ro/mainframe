@@ -15,6 +15,8 @@ export interface GateLayout {
   inside: Record<string, number>;
   answers: number;
   button: number;
+  /** Px of the chat that show, for a card that stands in it and scrolls with it. */
+  chat: number;
 }
 
 const LINE = 20;
@@ -22,10 +24,21 @@ const selectNodeContents = Range.prototype.selectNodeContents;
 
 /** A layout every gate fits in, unless told otherwise. Restored by `vi.restoreAllMocks`. */
 export function installGateLayout(overrides: Partial<GateLayout> = {}): GateLayout {
-  const layout: GateLayout = { cap: 1000, head: 50, parts: {}, inside: {}, answers: 44, button: 40, ...overrides };
-  const box = (top: number, height: number) => new DOMRect(0, top, 600, height);
+  const layout: GateLayout = {
+    cap: 1000,
+    head: 50,
+    parts: {},
+    inside: {},
+    answers: 44,
+    button: 40,
+    chat: 1000,
+    ...overrides,
+  };
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.hasAttribute('data-mf-chat-thread')) return new DOMRect(0, 0, 600, layout.chat);
     const slot = this.closest('[data-chat-gate]');
+    const gone = slot?.closest('[data-mf-chat-thread]')?.scrollTop ?? 0;
+    const box = (top: number, height: number) => new DOMRect(0, top - gone, 600, height);
     if (!slot) return box(0, 0);
     const parts = [...slot.querySelectorAll<HTMLElement>('[data-allowed-part]')];
     const heights = parts.map((part) => layout.parts[part.dataset.allowedPart!] ?? LINE);
@@ -47,8 +60,9 @@ export function installGateLayout(overrides: Partial<GateLayout> = {}): GateLayo
         const part = node as HTMLElement;
         const rect = part.getBoundingClientRect();
         const inside = layout.inside[part.dataset.allowedPart!] ?? rect.height;
-        const last = box(rect.top + inside - Math.min(part.scrollTop, inside - rect.height) - 12, 12);
-        return rect.height > LINE ? [box(rect.top, 12), last] : [last];
+        const line = (top: number) => new DOMRect(0, top, 600, 12);
+        const last = line(rect.top + inside - Math.min(part.scrollTop, inside - rect.height) - 12);
+        return rect.height > LINE ? [line(rect.top), last] : [last];
       },
     });
   });

@@ -211,6 +211,7 @@ export function useScrollOwner(
   const tailPending = useMemo(() => createFlag(), []);
   const isFollowing = useCallback(() => state.current.following, []);
   const isPinned = useCallback(() => state.current.published, []);
+  const leaveTail = useCallback(() => release('jump'), [release]);
   const pinned = useMemo(() => ({ get: isPinned, subscribe: subscribePinned }), [isPinned, subscribePinned]);
   const controller: TranscriptScrollController = useMemo(
     () => ({
@@ -223,13 +224,26 @@ export function useScrollOwner(
       beginInteraction: () => () => undefined,
       beforePrepend,
       landing,
+      leaveTail,
       followNow,
       chatId,
       findOwner,
       tailPending,
       pinned,
     }),
-    [viewport, isFollowing, beforePrepend, landing, followNow, chatId, findOwner, shadcn, tailPending, pinned],
+    [
+      viewport,
+      isFollowing,
+      beforePrepend,
+      landing,
+      leaveTail,
+      followNow,
+      chatId,
+      findOwner,
+      shadcn,
+      tailPending,
+      pinned,
+    ],
   );
   return { controller, setViewport, setContent, setFooter, isPinned, subscribePinned, pinToBottom };
 }

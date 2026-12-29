@@ -13,9 +13,38 @@ const toolName = ({ part }: TurnUnit) => (part.type === 'tool-call' ? part.toolN
 
 export const startsSession = (unit: TurnUnit) =>
   toolKind(toolName(unit)) === 'delegate' || toolName(unit) === LAUNCH_TOOL;
-export const isResult = (unit: TurnUnit) => RESULT_KINDS.has(toolKind(toolName(unit)));
-export const asksPerson = (unit: TurnUnit) =>
-  ASKING_TOOLS.has(toolName(unit)) || toolKind(toolName(unit)) === 'move-request';
+const isResult = (unit: TurnUnit) => RESULT_KINDS.has(toolKind(toolName(unit)));
+const asksPerson = (unit: TurnUnit) => ASKING_TOOLS.has(toolName(unit)) || toolKind(toolName(unit)) === 'move-request';
+
+/** How a step shows beside the answers. Every other step only shows in the steps view. */
+export function standsOut(unit: TurnUnit): 'picture' | 'event' | 'session' | 'result' | undefined {
+  if (unit.part.type === 'image') return 'picture';
+  if (asksPerson(unit)) return 'event';
+  if (startsSession(unit)) return 'session';
+  return isResult(unit) ? 'result' : undefined;
+}
+
+interface Sought {
+  toolCallId?: string;
+  /** The item whose text is looked for. */
+  itemId?: string;
+}
+
+/** Whether what a jump looks for only shows in the steps view. `texts`: the remarks kept beside the answers. */
+export function onlyInSteps(
+  { work, answer }: { work: readonly TurnUnit[]; answer: readonly TurnUnit[] },
+  { toolCallId, itemId }: Sought,
+  texts: ReadonlySet<string>,
+): boolean {
+  if (toolCallId) {
+    const call = work.find(({ part }) => part.type === 'tool-call' && part.toolCallId === toolCallId);
+    // A card doesn't show the text it stands for.
+    return call !== undefined && (itemId !== undefined || !standsOut(call));
+  }
+  const text = itemId === undefined ? undefined : work.find((unit) => unit.itemId === itemId);
+  return text ? !texts.has(text.key) : !answer.length && !work.some(standsOut);
+}
+
 export const readsAsAnswer = ({ part }: TurnUnit) => part.type === 'text' && part.text.length > ANSWER_LENGTH;
 
 export interface BotTurn {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useTranscriptScroll } from '../thread/transcript-scroll-context';
 
 /** A block of what is allowed. Its element carries `data-allowed-part` with the id. */
 export interface AllowedPart {
@@ -22,27 +23,56 @@ export interface ShownToEnd {
 
 /** Kept in view above the end of a part when the scroll goes on to the next. */
 const CONTEXT_PX = 56;
+/** The edge of a chat fades: an end that is scrolled to stays clear of it. */
+const FADE_PX = 16;
 
 interface View {
-  slot: Element;
   top: number;
   bottom: number;
+}
+
+/** What scrolls the parts, and how far down it can show them. */
+interface Scroller extends View {
+  element: Element;
+  end: number;
+}
+
+/** The chat a card stands in and scrolls with; null for a slot above the composer, which scrolls by itself. */
+const chatOf = (slot: Element) =>
+  slot.closest('[data-chat-footer]') ? null : slot.closest<HTMLElement>('[data-mf-chat-thread]');
+
+function chatView(chat: HTMLElement): View {
+  const { top, bottom } = chat.getBoundingClientRect();
+  return { top, bottom: bottom - (chat.querySelector<HTMLElement>('[data-chat-footer]')?.offsetHeight ?? 0) };
 }
 
 /** A part that scrolls by itself shows only what is inside its own box. */
 function viewThrough(part: HTMLElement, view: View): View {
   if (!part.hasAttribute('data-part-scrolls')) return view;
   const box = part.getBoundingClientRect();
-  return { ...view, top: Math.max(view.top, box.top), bottom: Math.min(view.bottom, box.bottom) };
+  return { top: Math.max(view.top, box.top), bottom: Math.min(view.bottom, box.bottom) };
 }
 
-/** What shows of the gate: its slot, down to the answers pinned in it. Null outside a slot. */
+/** What shows of the gate: its slot, down to the answers in it, as far as its chat shows it. Null outside a slot. */
 function viewOf(gate: HTMLElement): View | null {
   const slot = gate.closest('[data-chat-gate]');
   const answers = gate.querySelector('[data-gate-answers]');
   if (!slot || !answers) return null;
   const box = slot.getBoundingClientRect();
-  return { slot, top: box.top, bottom: Math.min(box.bottom, answers.getBoundingClientRect().top) };
+  const bottom = Math.min(box.bottom, answers.getBoundingClientRect().top);
+  const chat = chatOf(slot);
+  if (!chat) return { top: box.top, bottom };
+  const seen = chatView(chat);
+  return { top: Math.max(box.top, seen.top), bottom: Math.min(bottom, seen.bottom) };
+}
+
+function scrollerOf(gate: HTMLElement, view: View, last: HTMLElement): Scroller | null {
+  const slot = gate.closest('[data-chat-gate]');
+  if (!slot) return null;
+  const chat = chatOf(slot);
+  if (!chat) return { element: slot, ...view, end: last.getBoundingClientRect().bottom };
+  const { top, bottom } = chatView(chat);
+  return { element: chat, top, bottom: bottom - FADE_PX, end: slot.getBoundingClientRect().bottom };
 }
 
 const partElement = (gate: HTMLElement, id: string) => gate.querySelector<HTMLElement>(`[data-allowed-part="${id}"]`);
@@ -66,13 +96,12 @@ function endInView(element: HTMLElement | null, view: View): boolean {
 }
 
 /** The end of `part` into view, and as much of what follows as leaves it there. */
-function scrollToEnd(view: View, part: HTMLElement, last: HTMLElement): void {
+function scrollToEnd({ element, top, bottom, end: follows }: Scroller, part: HTMLElement): void {
   if (part.hasAttribute('data-part-scrolls')) {
     part.scrollTop += (lastLine(part)?.bottom ?? 0) - part.getBoundingClientRect().bottom;
   }
   const end = lastLine(part)?.bottom ?? part.getBoundingClientRect().bottom;
-  const lastEnd = last.getBoundingClientRect().bottom;
-  view.slot.scrollTop += Math.max(end - view.bottom, Math.min(lastEnd - view.bottom, end - view.top - CONTEXT_PX));
+  element.scrollTop += Math.max(end - bottom, Math.min(follows - bottom, end - top - CONTEXT_PX));
 }
 
 const union = (a: ReadonlySet<string>, b: readonly string[]): ReadonlySet<string> =>
@@ -83,6 +112,7 @@ export function useShownToEnd(
   requestId: string,
   parts: readonly AllowedPart[],
 ): ShownToEnd {
+  const transcript = useTranscriptScroll();
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
   // The button takes room itself: it waits until the gate was measured without it.
   const [lookedFor, setLookedFor] = useState<ReadonlySet<string>>(() => new Set());
@@ -111,10 +141,13 @@ export function useShownToEnd(
     measure();
     setLookedFor((prev) => union(prev, unshownKeys));
     const slot = gate.closest('[data-chat-gate]');
+    const chat = slot && chatOf(slot);
+    const scrolls = chat ?? slot;
     // `scroll` does not bubble: capture hears a part that scrolls by itself too.
-    slot?.addEventListener('scroll', measure, { capture: true, passive: true });
+    scrolls?.addEventListener('scroll', measure, { capture: true, passive: true });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     if (slot) observer?.observe(slot);
+    if (chat) observer?.observe(chat);
     observer?.observe(gate);
     for (const part of unshown) {
       const element = partElement(gate, part.id);
@@ -122,7 +155,7 @@ export function useShownToEnd(
     }
     window.addEventListener('resize', measure);
     return () => {
-      slot?.removeEventListener('scroll', measure, { capture: true });
+      scrolls?.removeEventListener('scroll', measure, { capture: true });
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
@@ -137,7 +170,11 @@ export function useShownToEnd(
     const view = viewOf(gate);
     const element = partElement(gate, rest.id);
     const last = partElement(gate, parts[parts.length - 1]!.id);
-    if (view && element && last) scrollToEnd(view, element, last);
+    const scroller = view && last && scrollerOf(gate, view, last);
+    if (scroller && element) {
+      if (!scroller.element.hasAttribute('data-chat-gate')) transcript?.leaveTail?.();
+      scrollToEnd(scroller, element);
+    }
     countShown();
     const after = viewOf(gate);
     return !!after && endInView(element, after);

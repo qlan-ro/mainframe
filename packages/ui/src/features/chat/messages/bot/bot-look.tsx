@@ -6,6 +6,8 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { goToAnswers } from './steps-focus';
+import { WaitingCardProvider } from './waiting-card';
 import './bot-look.css';
 
 export interface BotLook {
@@ -20,19 +22,16 @@ export interface BotLook {
 const Look = createContext<BotLook | null>(null);
 
 interface StepsViews {
-  chats: ReadonlySet<string>;
-  show: (chatId: string, steps: boolean) => void;
+  /** Chats that show their steps, each with the turn they were opened from. */
+  chats: ReadonlyMap<string, string | undefined>;
+  open: (chatId: string, turnKey?: string) => void;
+  close: (chatId: string) => void;
 }
 
 export const useStepsViews = create<StepsViews>((set) => ({
-  chats: new Set(),
-  show: (chatId, steps) =>
-    set(({ chats }) => {
-      const next = new Set(chats);
-      if (steps) next.add(chatId);
-      else next.delete(chatId);
-      return { chats: next };
-    }),
+  chats: new Map(),
+  open: (chatId, turnKey) => set(({ chats }) => ({ chats: new Map(chats).set(chatId, turnKey) })),
+  close: (chatId) => set(({ chats }) => ({ chats: new Map([...chats].filter(([id]) => id !== chatId)) })),
 }));
 
 interface ProviderProps {
@@ -48,7 +47,11 @@ export function BotLookProvider({ chatId, name, request, children }: ProviderPro
     () => (chatId && name ? { chatId, name, view: steps ? 'steps' : 'answers', request } : null),
     [chatId, name, steps, request],
   );
-  return <Look.Provider value={value}>{children}</Look.Provider>;
+  return (
+    <Look.Provider value={value}>
+      <WaitingCardProvider>{children}</WaitingCardProvider>
+    </Look.Provider>
+  );
 }
 
 export const useBotLook = () => useContext(Look);
@@ -57,16 +60,22 @@ export const useAnswersOnly = () => useContext(Look)?.view === 'answers';
 /** Says that the steps show, and leads back to the answers. */
 export function StepsBar() {
   const look = useBotLook();
-  const show = useStepsViews((s) => s.show);
   if (look?.view !== 'steps') return null;
+  const { chatId } = look;
+  function back(button: HTMLElement) {
+    const { chats, close } = useStepsViews.getState();
+    close(chatId);
+    void goToAnswers(button, chats.get(chatId));
+  }
   return (
     <div data-testid="bot-steps-bar" className="flex shrink-0 items-center px-2 pt-1.5">
       <Button
         variant="ghost"
         size="sm"
         data-testid="bot-steps-close"
+        data-steps-back
         className="text-muted-foreground"
-        onClick={() => show(look.chatId, false)}
+        onClick={(event) => back(event.currentTarget)}
       >
         <ArrowLeft data-icon="inline-start" />
         Back to the answers

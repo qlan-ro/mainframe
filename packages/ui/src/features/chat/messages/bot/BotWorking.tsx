@@ -7,7 +7,8 @@ import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { botTurns, readsAsAnswer } from './bot-turns';
 import { SeeSteps } from './BotFooter';
 
-function Line({ words, turnKey }: { words: string; turnKey?: string }) {
+/** `status`: what a screen reader hears, once per step. A remark that is being written would be read again and again. */
+function Line({ words, status = words, turnKey }: { words: string; status?: string; turnKey?: string }) {
   return (
     <div data-testid="bot-working" className="group/working flex min-h-7 min-w-0 items-center gap-2.5 pt-1.5">
       <span aria-hidden className="mf-bot-dots flex shrink-0 gap-1">
@@ -15,7 +16,10 @@ function Line({ words, turnKey }: { words: string; turnKey?: string }) {
         <i />
         <i />
       </span>
-      <span role="status" className="min-w-0">
+      <span role="status" className="sr-only">
+        {status}
+      </span>
+      <span aria-hidden className="min-w-0">
         <FadeLabel className="text-body text-muted-foreground">{words}</FadeLabel>
       </span>
       {turnKey && (
@@ -60,5 +64,5 @@ export function BotWorking({ phase }: { phase: TurnPhase | null }) {
   if (last.part.type === 'tool-call' && last.part.result === undefined)
     return <ToolLine unit={last} part={last.part} turnKey={turnKey} />;
   const words = last.part.type === 'text' && !readsAsAnswer(last) ? remark(last.part.text) : '';
-  return <Line words={words || 'Thinking'} turnKey={turnKey} />;
+  return <Line words={words || 'Thinking'} status="Thinking" turnKey={turnKey} />;
 }

@@ -16,7 +16,9 @@ import { CoordinatorForks } from '../CoordinatorForks';
 import { AssistantMessage } from '../AssistantMessage';
 import { BotRequests } from '../bot/BotRequests';
 import { BotSlice } from '../bot/BotSlice';
-import { useAnswersOnly, useBotLook } from '../bot/bot-look';
+import { useAnsweredRequests } from '../bot/answered-requests';
+import { useAnswersOnly, useBotLook, useStepsViews } from '../bot/bot-look';
+import { onlyInSteps } from '../bot/bot-turns';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
 import { TaskResultOpener, isDeliveredResult } from './LateResults';
@@ -100,19 +102,21 @@ function SystemSlice() {
 const components = { UserMessage: UserSlice, AssistantMessage: AssistantSlice, SystemMessage: SystemSlice };
 
 /** A jump opens the turn it lands in: the call's when it names one, else every turn of its message. */
-function useJumps(model: TurnModel, chatId: string | undefined): void {
+function useJumps(model: TurnModel, chatId: string | undefined, answersOnly: boolean): void {
   useEffect(() => {
     const onJump = (event: Event) => {
       const { chatId: target, source } = (event as CustomEvent<ActivityJump>).detail;
       if (target !== chatId) return;
       const slice = model.slices.get(source.messageId);
       if (!slice?.work.length) return;
+      if (answersOnly && target && onlyInSteps(slice, source, useAnsweredRequests.getState().texts))
+        useStepsViews.getState().open(target);
       const holds = slice.work.some(({ part }) => part.type === 'tool-call' && part.toolCallId === source.toolCallId);
       if (!source.toolCallId || holds) turnDisclosureStore.set(slice.turnKey, 'open');
     };
     window.addEventListener(ACTIVITY_JUMP_EVENT, onJump);
     return () => window.removeEventListener(ACTIVITY_JUMP_EVENT, onJump);
-  }, [model, chatId]);
+  }, [model, chatId, answersOnly]);
 }
 
 /** A thread that waits on a request reports itself idle; its run state still says whether the agent works on. */
@@ -139,7 +143,7 @@ export function TurnTranscript() {
     chatId ? chatControllerRegistry.get(chatId) : undefined,
   );
   const { children, world } = useLiveChildren(model, chatId, isRunning);
-  useJumps(model, chatId);
+  useJumps(model, chatId, bot?.view === 'answers');
   const state = useTurnState(model, children, root);
   const value: TurnContextValue = { model, children, ...state };
   const list = <TranscriptList components={components} />;

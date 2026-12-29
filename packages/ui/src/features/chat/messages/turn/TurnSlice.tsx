@@ -1,8 +1,7 @@
 import { EventRun, eventRunFrom, foldsAway, watchedMonitors } from './EventRun';
 import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
-import { BotThreadName } from '../bot-thread-context';
-import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { shallow } from 'zustand/shallow';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
@@ -16,7 +15,7 @@ import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { StepEntry } from './StepList';
-import { TextUnit } from './TextUnit';
+import { AnswerUnit, TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
 import { TRACE_GUIDE } from './RowDisclosure';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
@@ -103,12 +102,10 @@ function stepEntries(
   { open, mounted, ended, running, retained, batched = false, afterSteps = false }: StepState,
 ): ReactNode[] {
   const unit = step.type === 'single' ? step.unit : step.units[0]!;
-  if (slice.answer.includes(unit))
-    return [
-      <div key={unit.key} className={cn('min-w-0', afterSteps && unit === slice.answer[0] && 'mf-tr-after-steps')}>
-        <TextUnit unit={unit} />
-      </div>,
-    ];
+  if (slice.answer.includes(unit)) {
+    const starts = slice.startsAnswer === true && unit === slice.answer[0];
+    return [<AnswerUnit key={unit.key} unit={unit} starts={starts} afterSteps={starts && afterSteps} />];
+  }
   if (slice.markers.includes(unit) && unit.part.type === 'tool-call')
     return [
       <div key={unit.key} className="min-w-0 py-[3px]">
@@ -241,7 +238,6 @@ function useEntries(slice: MessageSlice): ReactNode[] {
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
-  const name = useContext(BotThreadName);
   const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
@@ -273,7 +269,6 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
         final && slice.header && !running && 'mf-tr-last-turn',
       )}
     >
-      {name && slice.startsAnswer && <span className="mb-1 text-body font-medium">{name}</span>}
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>
       {slice.footer && (
         <>

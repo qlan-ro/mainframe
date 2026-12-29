@@ -1,36 +1,43 @@
 import { turnState } from '../turn/live-children';
 import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { turnDisclosureStore } from '../turn/turn-disclosure-store';
-import { showActivityRow } from '@/features/session-panel/activity-source';
 import { formatTurnDuration } from '../../format-step';
 import { MessageActionBar } from '../MessageActionBar';
 import { MessageTime } from '../MessageFooter';
+import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { useBotLook, useStepsViews } from './bot-look';
 import { botTurns } from './bot-turns';
+import { goToSteps } from './steps-focus';
 
 /** Opens the full session view on one turn. */
 export function SeeSteps({ turnKey, className }: { turnKey: string; className?: string }) {
   const look = useBotLook();
-  const show = useStepsViews((s) => s.show);
+  const leaveTail = useTranscriptScroll()?.leaveTail;
   const { model } = useTurnActions();
   const steps = useTurnSelector((state) => botTurns(state.model).get(turnKey)?.steps ?? 0, 0);
   const hasWork = useTurnSelector((state) => state.model.turns.get(turnKey)?.hasWork === true, false);
   if (!look || (!steps && !hasWork)) return null;
   const { chatId } = look;
-  function open() {
-    const first = botTurns(model()).get(turnKey)?.first;
+  function open(button: HTMLElement) {
+    const turns = model();
+    const first = botTurns(turns).get(turnKey)?.first;
+    const header = [...turns.slices.values()].find((slice) => slice.turnKey === turnKey && slice.header);
     turnDisclosureStore.set(turnKey, 'open');
-    show(chatId, true);
-    if (first?.part.type !== 'tool-call') return;
-    const target = { messageId: first.messageId, toolCallId: first.part.toolCallId };
-    requestAnimationFrame(() => void showActivityRow(chatId, target, { open: false, focus: true }));
+    useStepsViews.getState().open(chatId, turnKey);
+    void goToSteps(button, {
+      chatId,
+      messageId: first?.messageId ?? header?.messageId ?? '',
+      toolCallId: first?.part.type === 'tool-call' ? first.part.toolCallId : undefined,
+      leaveTail,
+    });
   }
   return (
     <button
       type="button"
       data-testid={`bot-see-steps-${encodeURIComponent(turnKey)}`}
       className={`shrink-0 rounded-md px-1 text-meta text-accent-ink hover:underline focus-visible:focus-line ${className ?? ''}`}
-      onClick={open}
+      data-see-steps={turnKey}
+      onClick={(event) => open(event.currentTarget)}
     >
       {steps ? `See ${steps} ${steps === 1 ? 'step' : 'steps'}` : 'See the steps'}
     </button>
