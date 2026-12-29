@@ -39,23 +39,20 @@ beforeEach(() => {
 afterEach(() => unsub());
 
 describe('open-file', () => {
-  it.each(['report.HtMl', 'report.HTM'])('keeps saved %s beside its source in each root', (name) => {
+  it.each(['report.HtMl', 'report.HTM'])('shows saved %s and its source in one tab for each root', (name) => {
     useActiveBasesStore.setState({ bases: { worktreePath: WORKTREE, projectPath: PROJECT }, scopeKey: 'worktree' });
     const main = PROJECT + '/' + name;
     emit({ type: 'open-file', path: name });
     const first = activeTabId();
     emit({ type: 'open-file', path: main });
     emit({ type: 'open-file', path: name, source: true });
-    const source = activeTabId();
-    emit({ type: 'open-file', path: main, line: 3, character: 2 });
-    emit({ type: 'open-file', path: WORKTREE + '/' + name, line: 0 });
-    expect(activeTabId()).toBe(source);
+    expect(activeTabId()).toBe(first);
+    expect(tabs()[0]!.kind).toBe('code');
     emit({ type: 'open-file', path: 'file://' + WORKTREE + '/' + name });
     expect(activeTabId()).toBe(first);
+    emit({ type: 'open-file', path: main, line: 3, character: 2 });
     expect(tabs().map((tab) => [tab.kind, tab.path, tab.mode])).toEqual([
       ['html', name, 'permanent'],
-      ['html', main, 'permanent'],
-      ['code', name, 'permanent'],
       ['code', main, 'permanent'],
     ]);
     emit({ type: 'open-diff', path: name });

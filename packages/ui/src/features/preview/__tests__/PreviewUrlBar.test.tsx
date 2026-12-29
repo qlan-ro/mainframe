@@ -59,18 +59,11 @@ it('follows the webview through its history and reloads the page it is on', () =
   fireEvent.click(get('back'));
   fireEvent.click(get('forward'));
   expect(handle.goHistory.mock.calls).toEqual([[-1], [1]]);
-  fireEvent.contextMenu(get('reload'));
-  fireEvent.click(get('clear-cache'));
-  expect(handle.clearCache).toHaveBeenCalledTimes(1);
-  expect(handle.navigate).not.toHaveBeenCalled();
 
   act(() => page.navigated(`${SEED}/deep/page`));
   expect(get('input')).toHaveValue(`${SEED}/deep/page`);
   fireEvent.click(get('reload'));
   expect(handle.navigate).toHaveBeenCalledExactlyOnceWith(`${SEED}/deep/page`);
-  fireEvent.contextMenu(get('reload'));
-  fireEvent.click(get('reload-item'));
-  expect(handle.navigate).toHaveBeenCalledTimes(2);
 });
 
 it('shows a new seed, and keeps the last one when its seed goes away', () => {

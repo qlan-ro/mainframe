@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { MessageSquarePlus, SquareDashed } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CaptureRegion } from './CaptureRegion';
@@ -36,12 +36,12 @@ interface TabFrameProps {
 }
 
 const PICKING =
-  '[&_[data-comment-target]:hover]:bg-primary/10 [&_.cm-line:hover]:bg-primary/10 [&_.xterm-rows>div:hover]:bg-primary/10 [&_*]:cursor-pointer!';
+  '[&_[data-comment-target]:hover]:bg-primary/10 [&_.cm-line:hover]:bg-primary/10 [&_.xterm-rows]:pointer-events-auto! [&_.xterm-rows>div:hover]:bg-primary/10 [&_*]:cursor-pointer!';
 
 function useEscape({ mode, stop }: Pointing) {
   useEffect(() => {
     if (!mode) return undefined;
-    const end = (event: KeyboardEvent) => {
+    const end = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') stop();
     };
     window.addEventListener('keydown', end);
@@ -59,11 +59,24 @@ export function TabFrame(props: TabFrameProps) {
   useEscape(pointing);
   const picking = mode === 'comment' && !props.pointing;
 
+  function takeWhole(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Enter' || !mode || !pointing.whole) return;
+    event.preventDefault();
+    pointing.whole();
+  }
+
   function press(event: MouseEvent<HTMLElement>) {
     if (!picking || !content.current) return;
     event.preventDefault();
     event.stopPropagation();
     if ((comment.pick ?? pickMarkedTarget)(event, content.current)) stop();
+  }
+
+  /** The press belongs to the pick: an editor or a terminal would move its cursor or start a selection. */
+  function hold(event: MouseEvent<HTMLElement>) {
+    if (!picking) return;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   return (
@@ -81,6 +94,7 @@ export function TabFrame(props: TabFrameProps) {
           testId="tab-comment"
           on={mode === 'comment'}
           disabledReason={comment.off}
+          onKeyDown={takeWhole}
           onClick={(event) => {
             const now = mode !== 'comment' && content.current && comment.now?.(content.current, event.detail === 0);
             if (!now) toggle('comment');
@@ -93,6 +107,7 @@ export function TabFrame(props: TabFrameProps) {
           testId="tab-capture"
           on={mode === 'capture'}
           disabledReason={capture.off}
+          onKeyDown={takeWhole}
           onClick={() => toggle('capture')}
         />
         {menu}
@@ -101,7 +116,7 @@ export function TabFrame(props: TabFrameProps) {
         ref={content}
         data-picking={picking || undefined}
         onClickCapture={press}
-        onMouseDownCapture={(event) => picking && event.preventDefault()}
+        onMouseDownCapture={hold}
         className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', picking && PICKING)}
       >
         {children}

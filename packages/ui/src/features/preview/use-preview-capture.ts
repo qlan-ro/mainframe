@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { draftGeneration } from '@/features/sessions/new-thread/draft-generation';
 import { useAddToDraft } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { usePointing, type Pointing } from '@/features/workspace-tab/use-pointing';
 import { mfToast } from '@/lib/toast';
 
 function bytesToDataUrl(bytes: Uint8Array) {
@@ -51,26 +52,12 @@ async function captureItem(handle: PreviewHandle, region?: Region, selector?: st
   return { kind: 'capture' as const, note: '', imageDataUrl, ...item };
 }
 
-const isOnPickButton = ({ target }: KeyboardEvent) =>
-  target instanceof HTMLElement && target.closest('[data-testid="preview-toolbar-inspect"]') !== null;
-
-function listenForKeys(stop: () => void, take: () => Promise<void>) {
-  function key(event: KeyboardEvent) {
-    if (event.key === 'Escape') stop();
-    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
-    event.preventDefault();
-    void take();
-  }
-  window.addEventListener('keydown', key);
-  return () => window.removeEventListener('keydown', key);
-}
-
 function startPicking(
   thread: string | undefined,
   handle: PreviewHandle,
   add: ReturnType<typeof useAddToDraft>,
   stop: () => void,
-): () => void {
+) {
   let alive = true;
   let busy = false;
   function fail() {
@@ -108,27 +95,35 @@ function startPicking(
     if (!region) stop();
     else if (gate.admits()) void take(region);
   });
-  const unlisten = listenForKeys(stop, take);
   gate.arm();
-  return () => {
+  function end() {
     alive = false;
     gate.close();
     inspect();
     region();
-    unlisten();
     void handle.cancelInspect?.().catch(() => undefined);
-  };
+  }
+  return { end, takeAll: () => void take() };
 }
 
-export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean) {
+/** The page's own picker reports a click on an element and a drag alike, so both buttons start it. */
+export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean): Pointing {
   const thread = useActiveThreadId();
   const add = useAddToDraft();
-  const [owner, setOwner] = useState<typeof add | null>(null);
-  const active = owner === add;
-  const setActive = (value: boolean) => setOwner(value ? () => add : null);
+  const { mode, toggle, stop } = usePointing();
+  const takeAll = useRef<(() => void) | null>(null);
+  const picking = mode !== null;
   useEffect(() => {
-    if (handle && visible && active) return startPicking(thread, handle, add, () => setOwner(null));
-    setOwner(null);
-  }, [handle, visible, active, add, thread]);
-  return { inspectActive: active, onInspectClick: () => setActive(!active) };
+    if (!picking) return undefined;
+    if (!handle || !visible) return stop();
+    const picker = startPicking(thread, handle, add, stop);
+    takeAll.current = picker.takeAll;
+    return () => {
+      takeAll.current = null;
+      picker.end();
+    };
+  }, [handle, visible, picking, add, thread, stop]);
+  useEffect(() => stop, [add, stop]);
+  const whole = useCallback(() => takeAll.current?.(), []);
+  return useMemo(() => ({ mode, toggle, stop, whole }), [mode, toggle, stop, whole]);
 }

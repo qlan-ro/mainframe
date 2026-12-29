@@ -21,7 +21,7 @@ const alias = 'docs/../' + file;
 const absolute = '/repo/wt/' + file;
 const jump = (path: string) => act(() => emitSurfaceIntent({ type: 'open-file', path, line: 3, character: 2 }));
 
-it('keeps an unfinished comment across preview and after its source tab closes', async () => {
+it('keeps an unfinished comment across preview and after its tab closes', async () => {
   open();
   render(show());
   await loaded(markup);
@@ -37,6 +37,8 @@ it('keeps an unfinished comment across preview and after its source tab closes',
   fireEvent.click(screen.getByText('Check heading'));
   expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('Check heading');
   act(() => useLayoutStore.getState().closeRunTab(pane().id, pane().active!));
+  open();
+  await loaded(markup);
   source();
   await editor();
   expect(await screen.findByText('Check heading')).toBeEnabled();
@@ -62,7 +64,7 @@ it.each([
   expect(draft.state.doc.toString()).toBe('Draft' + markup);
   expect(draft.state.selection.main.head).toBe(('Draft' + markup).indexOf('Worktree'));
   expect(pane().active).toBe(original);
-  expect(pane().tabs).toHaveLength(2);
+  expect(pane().tabs).toHaveLength(1);
   await saveKey(draft);
   expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', file, 'Draft' + markup, 'c');
 });

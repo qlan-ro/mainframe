@@ -13,6 +13,7 @@
  *  - double-clicking a tab, or the first edit, promotes preview → permanent
  */
 import type { WorkspaceHtmlSource } from '@qlan-ro/mainframe-types';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import {
   activateRunTab,
   closeRunTab,
@@ -87,9 +88,14 @@ function buildFileTab(target: OpenFileTarget, mode: TabMode): RunTab {
 /** Identity of an open file tab: kind + path within one launch scope. */
 export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'alternatePath' | 'scopeKey' | 'daemonId'>;
 
+/** An HTML file has one tab: `html` while it shows the page, `code` while it shows the source. */
+const sameKind = (tab: RunTab, { kind, path }: Pick<FileTabIdentity, 'kind' | 'path'>) =>
+  tab.kind === kind ||
+  (isHtmlFile(path) && (kind === 'html' || kind === 'code') && (tab.kind === 'html' || tab.kind === 'code'));
+
 function sameFile(target: FileTabIdentity): (t: RunTab) => boolean {
   return (t) =>
-    t.kind === target.kind &&
+    sameKind(t, target) &&
     t.daemonId === target.daemonId &&
     t.path != null &&
     (t.path === target.path || t.path === target.alternatePath) &&
@@ -117,7 +123,7 @@ export function findOpenFileTab(run: RunState | null, target: FileTabIdentity): 
  */
 function focusExisting(run: RunState, paneId: string, existing: RunTab, target: OpenFileTarget, mode: TabMode) {
   const nextMode: TabMode = mode === 'permanent' ? 'permanent' : (existing.mode ?? 'permanent');
-  const patched: RunTab = { ...existing, mode: nextMode };
+  const patched: RunTab = { ...existing, kind: target.kind, mode: nextMode };
   if (target.kind === 'diff') {
     patched.title = target.title;
     patched.original = target.original;
@@ -211,7 +217,8 @@ export function resolveHtmlTab(run: RunState, tab: RunTab, location: HtmlLocatio
   const htmlIdentity = location ? JSON.stringify([location.access, location.absolutePath]) : undefined;
   if (tab.htmlIdentity === htmlIdentity) return { run, tabId: tab.id };
   const duplicate = (t: RunTab) =>
-    t.kind === tab.kind &&
+    t !== tab &&
+    sameKind(t, { kind: tab.kind as FileTabKind, path: tab.path! }) &&
     t.daemonId === tab.daemonId &&
     t.scopeKey === tab.scopeKey &&
     t.htmlIdentity === htmlIdentity;

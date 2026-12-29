@@ -37,6 +37,8 @@ function appendOutput(logs: LogEntry[], entry: LogEntry) {
 interface SandboxState {
   /** Keyed by scopeKey (= projectId:effectivePath), then by process name. */
   processStatuses: Record<string, Record<string, LaunchProcessStatus>>;
+  /** When each launch was seen to start running. Absent for one that ran already. Keyed as `processStatuses`. */
+  runningSince: Record<string, Record<string, number | undefined>>;
   logsOutput: LogEntry[];
   /**
    * Selected launch config name, keyed by scopeKey (= projectId:effectivePath)
@@ -70,6 +72,7 @@ interface SandboxState {
 
 export const useSandboxStore = create<SandboxState>()((set, get) => ({
   processStatuses: {},
+  runningSince: {},
   closedTabs: {},
   logsOutput: [],
   selectedConfigByScope: {},
@@ -78,12 +81,18 @@ export const useSandboxStore = create<SandboxState>()((set, get) => ({
   tunnelErrors: {},
 
   setProcessStatus: (scopeKey, name, status) => {
-    set((state) => ({
-      processStatuses: {
-        ...state.processStatuses,
-        [scopeKey]: { ...(state.processStatuses[scopeKey] ?? {}), [name]: status },
-      },
-    }));
+    set((state) => {
+      const before = state.processStatuses[scopeKey]?.[name];
+      const kept = before === 'running' ? state.runningSince[scopeKey]?.[name] : before && Date.now();
+      const since = status === 'running' ? kept : undefined;
+      return {
+        processStatuses: {
+          ...state.processStatuses,
+          [scopeKey]: { ...(state.processStatuses[scopeKey] ?? {}), [name]: status },
+        },
+        runningSince: { ...state.runningSince, [scopeKey]: { ...state.runningSince[scopeKey], [name]: since } },
+      };
+    });
     if ((status === 'stopped' || status === 'failed') && get().closedTabs[scopeKey]?.[name])
       get().setTabClosed(scopeKey, name, false);
   },

@@ -6,6 +6,8 @@ export interface Pointing {
   mode: PointMode | null;
   toggle: (mode: PointMode) => void;
   stop: () => void;
+  /** Takes everything at once: Enter on the button that is on. */
+  whole?: () => void;
 }
 
 /** Which of the two buttons is on. */

@@ -83,7 +83,7 @@ function respond(url: string, init: RequestInit): Response | Promise<Response> {
 export const fetchFile = vi.fn(respond);
 export const pane = () => useLayoutStore.getState().run!.panes[0]!;
 export const open = (path = file) => act(() => emitSurfaceIntent({ type: 'open-file', path }));
-export const source = () => fireEvent.click(screen.getByRole('button', { name: 'Open source' }));
+export const source = () => fireEvent.click(screen.getByRole('radio', { name: 'Source' }));
 export const reload = () => fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 export const native = () => screen.getByRole('button', { name: 'Open in browser' });
 

@@ -61,7 +61,7 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
 
   if (mode === 'preview' && facts)
     return (
-      <div data-testid="viewer-svg" className="flex min-h-0 min-w-0 flex-1">
+      <div data-testid="viewer-svg" className="flex h-full min-h-0 min-w-0 flex-1">
         <ImageViewer src={objectUrl} path={path} alt="SVG preview" extra={view} facts={facts} />
       </div>
     );

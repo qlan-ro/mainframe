@@ -33,8 +33,8 @@ vi.mock('@/features/workspace-chat/ConversationTabBody', () => ({ ConversationTa
 vi.mock('@/features/files/FileTree', () => ({ FileTree: stub('tree') }));
 vi.mock('@/features/preview/PreviewInstance', () => ({ PreviewInstance: stub('preview') }));
 vi.mock('@/features/url-tab/UrlTabInstance', () => ({ UrlTabInstance: stub('url') }));
-vi.mock('@/features/terminal/TerminalInstance', () => ({ TerminalInstance: stub('terminal') }));
-vi.mock('@/features/run/ConsolePane', () => ({ ConsolePane: stub('console') }));
+vi.mock('@/features/terminal/TerminalTab', () => ({ TerminalTab: stub('terminal') }));
+vi.mock('@/features/run/ConsoleTab', () => ({ ConsoleTab: stub('console') }));
 vi.mock('@/features/editor/EditorTab', () => ({ EditorTab: stub('editor') }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -85,8 +85,8 @@ it("mounts each tab of the session's scope in the body for its kind, and no tab 
   await screen.findByTestId('terminal-body');
   const scope = { scopeKey: SCOPE, projectId: 'proj-A' };
   expect(bodies('preview')).toEqual([{ tabId: 'web', config: 'dev', visible: true, port: null, ...scope }]);
-  expect(bodies('console')).toEqual([{ scopeKey: SCOPE, processName: 'dev', variant: 'full' }]);
-  expect(bodies('terminal')).toEqual([{ terminalId: 'shell', visible: false }]);
+  expect(bodies('console')).toEqual([{ processName: 'dev', ...scope }]);
+  expect(bodies('terminal')).toEqual([{ tab: expect.objectContaining({ id: 'shell' }), visible: false }]);
   expect(bodies('url')).toEqual([{ tabId: 'site', url, visible: false, ...scope }]);
   expect(bodies('editor')).toEqual([]);
 

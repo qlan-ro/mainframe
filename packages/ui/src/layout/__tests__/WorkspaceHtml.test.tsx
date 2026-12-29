@@ -45,9 +45,9 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   expect(frame.getAttribute('sandbox')).toBe('');
   expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
   expect(screen.queryByRole('status')).toBeNull();
-  const location = screen.getByRole('textbox', { name: 'Document location' });
-  expect(location).toHaveValue(file);
-  expect(location).toHaveAttribute('readonly');
+  expect(screen.getByRole('group', { name: 'About this tab' })).toHaveTextContent('1 word');
+  for (const name of ['Comment', 'Capture'])
+    expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(/sealed off/);
   fireEvent.click(native());
   expect(openPath).toHaveBeenCalledWith('/repo/wt/' + file);
   const [url, init] = fetchFile.mock.calls[0]!;
@@ -178,7 +178,7 @@ it('keeps unsaved source across reload, follows inline code positions, and reloa
   open();
   reload();
   await loaded('Draft' + markup);
-  expect(pane().tabs).toHaveLength(2);
+  expect(pane().tabs).toHaveLength(1);
 });
 
 it('keeps the main checkout read-only on a line jump and reopen even with an old buffer', async () => {
@@ -215,11 +215,7 @@ it('uses the directly selected file for source and reload after its original lin
   source();
   expect((await editor()).state.doc.toString()).toBe(markup);
   open(file);
-  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(file);
-  expect(pane().tabs).toMatchObject([
-    { id: preview, title: file },
-    { kind: 'code', path: file },
-  ]);
+  expect(pane().tabs).toMatchObject([{ id: preview, kind: 'html', title: file, path: file }]);
   setSaved('<p>Updated</p>');
   reload();
   expect(await loaded('<p>Updated</p>')).toBeVisible();
@@ -236,7 +232,6 @@ it('opens a valid target independently after its symlink preview fails to reload
   open();
   const frame = await loaded('<p>Current</p>');
   expect(frame).toBeVisible();
-  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(file);
   expect(pane().tabs.map((tab) => tab.path)).toEqual(['shortcut.html', file]);
 });
 

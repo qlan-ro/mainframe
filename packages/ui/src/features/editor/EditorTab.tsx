@@ -1,6 +1,7 @@
 import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
+import { openSearchPanel } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { saveProjectFile } from '@/lib/api/files';
@@ -30,9 +31,10 @@ interface EditorTabProps {
   openRequest?: number;
   /** When true, the editor is opened in read-only mode and a visual indicator is shown. */
   readOnly?: boolean;
-  /** For a file that also has a preview: the choice between the two, and what the preview offers. */
+  /** For a file that also has a preview: the choice between the two. */
   view?: ReactNode;
-  extraTools?: ReactNode;
+  /** Opens with its search. */
+  startFind?: boolean;
 }
 
 export function EditorTab(props: EditorTabProps) {
@@ -144,7 +146,7 @@ function useFileEditor(props: EditorFileProps) {
 }
 
 function EditorFile(props: EditorFileProps) {
-  const { path, view, extraTools } = props;
+  const { path, view, startFind } = props;
   const editor = useFileEditor(props);
   const { state, watch, saveError, retryLoad } = editor;
   if (state.status !== 'ready') {
@@ -179,7 +181,7 @@ function EditorFile(props: EditorFileProps) {
             outsideProject={outsideProject}
             editor={editor}
             view={view}
-            extraTools={extraTools}
+            startFind={startFind}
           />
         )}
       />
@@ -187,14 +189,14 @@ function EditorFile(props: EditorFileProps) {
   );
 }
 
-interface SourceProps extends Pick<EditorTabProps, 'view' | 'extraTools'> {
+interface SourceProps extends Pick<EditorTabProps, 'view' | 'startFind'> {
   path: string;
   value: string;
   outsideProject: boolean;
   editor: ReturnType<typeof useFileEditor>;
 }
 
-function SourceEditor({ path, value, outsideProject, editor, view, extraTools }: SourceProps) {
+function SourceEditor({ path, value, outsideProject, editor, view, startFind }: SourceProps) {
   const { buffer, edits, viewRef, lspConfig, lsp } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
@@ -215,7 +217,6 @@ function SourceEditor({ path, value, outsideProject, editor, view, extraTools }:
         <>
           {view}
           <EditorFind />
-          {extraTools}
         </>
       }
       comment={EDITOR_COMMENT}
@@ -241,6 +242,7 @@ function SourceEditor({ path, value, outsideProject, editor, view, extraTools }:
           extraExtensions={lsp.extraExtensions}
           onViewReady={(v) => {
             viewRef.current = v;
+            if (startFind) openSearchPanel(v);
           }}
         />
       </EditorContextMenu>

@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { defaultCloneFolder, repositoryFolder } from '../session-moves/clone-project';
 import { repositoryAddress } from './clone-address';
-import { shortPath } from './home-folder';
+import { shortPath } from '@/lib/files/short-path';
 
 /** The repository a new project is cloned from, and where its code goes. */
 export function useRepository(projects: Project[]) {

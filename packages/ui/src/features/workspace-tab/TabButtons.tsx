@@ -27,7 +27,7 @@ export function TabTool({ icon: Icon, label, testId, hint, worded, on, className
         aria-label={label}
         aria-pressed={on}
         className={cn(
-          'font-normal text-ink-secondary',
+          'font-normal text-ink-secondary aria-disabled:not-aria-busy:bg-transparent!',
           on && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary',
           className,
         )}

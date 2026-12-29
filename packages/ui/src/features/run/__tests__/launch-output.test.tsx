@@ -1,13 +1,19 @@
-import { StrictMode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode, type ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSandboxStore } from '@/store/sandbox';
 import { resetConsoleDrawers } from '../console-drawer';
-import { ConsolePane } from '../ConsolePane';
+import { ConsoleDrawer } from '../ConsoleDrawer';
+import { ConsoleTab } from '../ConsoleTab';
 
 import { cache } from '@/features/terminal/terminal-cache-lifecycle';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
+const quote = vi.hoisted(() => vi.fn());
+vi.mock('@/features/chat/composer/segments/use-append-quote-segment', () => ({ useAppendQuoteSegment: () => quote }));
+vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({ useOpenNewThreadDraft: () => vi.fn() }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ projectId: 'proj-1' }) }));
 
 const lines = () =>
   [...screen.getByTestId('run-console-log-lines').querySelectorAll('.xterm-rows > div')]
@@ -19,6 +25,11 @@ afterEach(() => {
 });
 
 const SCOPE = 'proj-1:/repo';
+const Daemon = ({ children }: { children: ReactNode }) => (
+  <TooltipProvider>
+    <DaemonPortProvider port={3001}>{children}</DaemonPortProvider>
+  </TooltipProvider>
+);
 
 beforeEach(() => {
   const metrics = { width: 7, fontBoundingBoxAscent: 11, fontBoundingBoxDescent: 3 };
@@ -29,6 +40,7 @@ beforeEach(() => {
   );
   resetConsoleDrawers();
   useSandboxStore.setState({
+    processStatuses: {},
     logsOutput: [
       { seq: 1, scopeKey: SCOPE, name: 'dev', data: 'Starting server…\r\n', stream: 'stdout' },
       { seq: 2, scopeKey: SCOPE, name: 'dev', data: 'Error: port in use', stream: 'stderr' },
@@ -39,7 +51,7 @@ beforeEach(() => {
 });
 
 it('shows only this launch in a terminal and clears only its output', async () => {
-  render(<ConsolePane scopeKey={SCOPE} processName="dev" />);
+  render(<ConsoleTab scopeKey={SCOPE} processName="dev" />, { wrapper: Daemon });
   await waitFor(() => expect(lines()).toEqual(['Starting server…', 'Error: port in use']), { timeout: 8000 });
   fireEvent.click(screen.getByTestId('run-console-clear'));
   await waitFor(() => expect(lines()).toEqual([]));
@@ -47,7 +59,7 @@ it('shows only this launch in a terminal and clears only its output', async () =
 });
 
 it('keeps the drawer folded to its last line, then opens it to a log that can be dragged taller, down to 60px', async () => {
-  render(<ConsolePane scopeKey={SCOPE} processName="dev" variant="drawer" />);
+  render(<ConsoleDrawer scopeKey={SCOPE} processName="dev" />, { wrapper: Daemon });
   expect(screen.getByText('Error: port in use')).toBeInTheDocument();
   expect(screen.queryByText('Starting server…')).toBeNull();
   expect(screen.queryByTestId('run-console-resize')).toBeNull();
@@ -77,7 +89,7 @@ it('breaks lines only where the process did, and folds to the last of them', asy
       chunk(4, '\n'),
     ],
   });
-  render(<ConsolePane scopeKey={SCOPE} processName="dev" variant="drawer" />);
+  render(<ConsoleDrawer scopeKey={SCOPE} processName="dev" />, { wrapper: Daemon });
   expect(screen.getByText('Local: http://localhost:5173/')).toBeInTheDocument();
 
   fireEvent.click(screen.getByTestId('run-console-drawer-toggle'));
@@ -90,9 +102,9 @@ it('detaches launch input on a scope switch and releases the display on close', 
   vi.spyOn(api, 'launchTerminal').mockReturnValue({ attach: async () => 'first', write });
   useSandboxStore.getState().setProcessStatus(SCOPE, 'dev', 'running');
   const pane = (scope: string) => (
-    <DaemonPortProvider port={3001}>
-      <ConsolePane scopeKey={scope} processName="dev" />
-    </DaemonPortProvider>
+    <Daemon>
+      <ConsoleTab scopeKey={scope} processName="dev" />
+</Daemon>
   );
   const { rerender, unmount } = render(pane(SCOPE));
   await waitFor(() => expect(lines()[0]).toBe('Starting server…'));
@@ -114,9 +126,9 @@ it('answers a cursor query of the running program, but not one in old output', a
   setProcessStatus(SCOPE, 'dev', 'running');
   appendLog(SCOPE, 'dev', 'old\x1b[6n', 'stdout');
   render(
-    <DaemonPortProvider port={3001}>
-      <ConsolePane scopeKey={SCOPE} processName="dev" />
-    </DaemonPortProvider>,
+    <Daemon>
+      <ConsoleTab scopeKey={SCOPE} processName="dev" />
+</Daemon>,
   );
   await waitFor(() => expect(lines()[1]).toContain('old'));
   appendLog(SCOPE, 'dev', 'kept\x1b[6n', 'stdout', true);
@@ -132,9 +144,9 @@ describe('a large paste', () => {
   const encoder = new TextEncoder();
   const paste = `${'é€😀x'.repeat(20_000)}\r`;
   const dev = (
-    <DaemonPortProvider port={3001}>
-      <ConsolePane scopeKey={SCOPE} processName="dev" />
-    </DaemonPortProvider>
+    <Daemon>
+      <ConsoleTab scopeKey={SCOPE} processName="dev" />
+</Daemon>
   );
   /** `run` takes `room` pieces, then refuses. */
   async function openWith(run: { id: string; room: number }) {
@@ -191,7 +203,7 @@ it('ends the output with a line that says the program is gone, once per run', as
   const lastShown = () => lines().slice(-1)[0];
   const gone = () => lines().filter((line) => line === '[process exited]').length;
   act(() => setProcessStatus(SCOPE, 'dev', 'failed'));
-  render(<ConsolePane scopeKey={SCOPE} processName="dev" />);
+  render(<ConsoleTab scopeKey={SCOPE} processName="dev" />, { wrapper: Daemon });
   await waitFor(() => expect(lastShown()).toBe('[process exited]'));
   act(() => setProcessStatus(SCOPE, 'dev', 'running'));
   act(() => appendLog(SCOPE, 'dev', 'again', 'stdout'));
@@ -199,4 +211,43 @@ it('ends the output with a line that says the program is gone, once per run', as
   act(() => setProcessStatus(SCOPE, 'dev', 'stopped'));
   await waitFor(() => expect(lastShown()).toBe('[process exited]'));
   expect(gone()).toBe(2);
+});
+
+it('comments on the pressed line, on the selection, and by keyboard on the last line', async () => {
+  quote.mockClear();
+  render(<ConsoleTab scopeKey={SCOPE} processName="dev" />, { wrapper: Daemon });
+  await waitFor(() => expect(lines()).toHaveLength(2), { timeout: 8000 });
+  const comment = screen.getByRole('button', { name: 'Comment' });
+  const from = expect.stringContaining('From the output of dev');
+  fireEvent.click(comment, { detail: 1 });
+  expect(comment).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByTestId('run-console-log-lines').querySelector('.xterm-rows > div')!);
+  expect(quote).toHaveBeenLastCalledWith('Starting server…', from);
+  expect(comment).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(comment, { detail: 0 });
+  expect(quote).toHaveBeenLastCalledWith('Error: port in use', from);
+  [...cache.values()][0]!.term.select(0, 0, 8);
+  fireEvent.click(comment, { detail: 1 });
+  expect(quote).toHaveBeenLastCalledWith('Starting', from);
+});
+
+it('says what runs, on which port and for how long, once it saw the launch start', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval'] });
+  onTestFinished(() => {
+    // jsdom's frame loop stalls if a frame it queued on the fake clock never runs.
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+  const { setProcessStatus } = useSandboxStore.getState();
+  const scope = 'proj-1:/timed';
+  const facts = () => screen.getByRole('group', { name: 'About this tab' });
+  act(() => setProcessStatus(scope, 'dev', 'running'));
+  render(<ConsoleTab scopeKey={scope} processName="dev" command="pnpm dev" port={4010} />, { wrapper: Daemon });
+  act(() => void vi.advanceTimersByTime(12 * 60_000));
+  expect(facts()).toHaveTextContent('pnpm dev·port 4010running');
+  expect(facts()).not.toHaveTextContent('min');
+  act(() => setProcessStatus(scope, 'dev', 'starting'));
+  act(() => setProcessStatus(scope, 'dev', 'running'));
+  act(() => void vi.advanceTimersByTime(12 * 60_000));
+  expect(facts()).toHaveTextContent('running 12 min');
 });

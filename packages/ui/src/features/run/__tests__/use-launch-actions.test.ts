@@ -68,8 +68,18 @@ it('opens a tab for each live config that has none in this project and worktree'
   expect(tabs()).toEqual([
     ...open,
     // The id is the Tauri webview's label, which allows no space.
-    { ...tab('', 'dev', SCOPE), id: expect.stringMatching(/^preview-dev-\w{8}$/), port: 5357 },
-    { ...tab('', 'API server', SCOPE), id: expect.stringMatching(/^console-API_server-\w{8}$/), kind: 'console' },
+    {
+      ...tab('', 'dev', SCOPE),
+      id: expect.stringMatching(/^preview-dev-\w{8}$/),
+      port: 5357,
+      command: expect.any(String),
+    },
+    {
+      ...tab('', 'API server', SCOPE),
+      id: expect.stringMatching(/^console-API_server-\w{8}$/),
+      kind: 'console',
+      command: expect.any(String),
+    },
   ]);
 });
 

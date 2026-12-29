@@ -35,6 +35,10 @@ export interface RunTab {
   config?: string;
   /** Resolved dev-server port for a preview tab (the webview loads localhost:port). */
   port?: number;
+  /** `preview` and `console`: what the launch runs. */
+  command?: string;
+  /** `terminal`: the folder it was opened in, with ~ for the home folder. */
+  folder?: string;
   /** Normalized address for a `url` tab (http/https only — see normalizePreviewUrl). */
   url?: string;
   /** `chat`: the chat shown. `agent`: the chat whose transcript holds the sub-agent's call. */

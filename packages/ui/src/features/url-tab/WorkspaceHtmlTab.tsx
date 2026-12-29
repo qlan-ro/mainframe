@@ -1,5 +1,6 @@
 import { CenteredState } from '@/features/shared/CenteredState';
-import { useLayoutEffect, useReducer, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useReducer, useState, type ReactNode } from 'react';
+import { ExternalLink, RotateCw, Search } from 'lucide-react';
 import type { WorkspaceHtmlPreview } from '@qlan-ro/mainframe-types';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { getWorkspaceHtmlPreview } from '@/lib/api/workspace-html';
@@ -9,12 +10,19 @@ import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { ViewerShell } from '@/features/viewers/ViewerShell';
+import { useNativeFileAction } from '@/features/viewers/viewer-file-path';
+import { textFacts } from '@/features/viewers/viewer-status';
+import { TabTool, ViewChoice } from '@/features/workspace-tab/TabButtons';
 import { desktopPreviewHtml } from './workspace-html-styles';
 import { WorkspaceDocument } from './WorkspaceDocument';
-import { WorkspaceHtmlToolbar } from './WorkspaceHtmlToolbar';
+
+const EditorTab = lazy(() => import('@/features/editor/EditorTab').then((m) => ({ default: m.EditorTab })));
 
 interface HtmlTabProps {
   tab: RunTab;
+  active: boolean;
   visible: boolean;
 }
 
@@ -81,16 +89,35 @@ function useDocument(tab: RunTab, path: string) {
   return { state, loaded, failed, reload };
 }
 
-function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
+const words = (html: string) => {
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  for (const hidden of body.querySelectorAll('script, style, template')) hidden.remove();
+  return textFacts(body.textContent ?? '')[0];
+};
+
+const textOf = (document: WorkspaceHtmlPreview) => ('report' in document ? document.report.html : document.srcDoc);
+
+const SEALED = 'The page is sealed off from the app. Open its source to comment on a line.';
+const SEALED_PICTURE = 'The page is sealed off from the app, so it can’t be captured';
+
+function HtmlDocument({ tab, path, view, find }: { tab: RunTab; path: string; view: ReactNode; find: () => void }) {
   const { state, loaded, failed, reload } = useDocument(tab, path);
   const ready = state.status === 'ready';
   return (
-    <>
-      <WorkspaceHtmlToolbar
-        path={path}
-        verifiedPath={ready ? state.document.absolutePath : undefined}
-        reload={reload}
-      />
+    <ViewerShell
+      path={path}
+      comment={{ off: SEALED }}
+      capture={{ off: SEALED_PICTURE }}
+      facts={['document' in state && words(textOf(state.document))]}
+      tools={
+        <>
+          {view}
+          <TabTool worded icon={Search} label="Find" hint="Find in the source" testId="html-find" onClick={find} />
+          <TabTool icon={RotateCw} label="Reload" testId="html-reload" onClick={reload} />
+          <OpenInBrowser verifiedPath={ready ? state.document.absolutePath : undefined} />
+        </>
+      }
+    >
       <div className="relative min-h-0 flex-1">
         {'document' in state && (
           <WorkspaceDocument
@@ -116,22 +143,66 @@ function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
           )
         )}
       </div>
-    </>
+    </ViewerShell>
   );
 }
 
-export function WorkspaceHtmlTab({ tab, visible }: HtmlTabProps) {
+function OpenInBrowser({ verifiedPath }: { verifiedPath?: string }) {
+  const { disabledReason: reason, run } = useNativeFileAction(verifiedPath ?? null, 'browser');
+  return (
+    <TabTool
+      icon={ExternalLink}
+      label="Open in browser"
+      testId="html-open-in-browser"
+      disabledReason={reason ?? undefined}
+      onClick={() => void run()}
+    />
+  );
+}
+
+/** An HTML file: its page (`html`) or its source (`code`), in one tab. */
+export function WorkspaceHtmlTab({ tab, active, visible }: HtmlTabProps) {
   const { projectId, chatId } = useActiveIdentity();
   const [opened, setOpened] = useState(visible);
+  const [finding, setFinding] = useState(false);
   if (visible && !opened) setOpened(true);
-  if (!opened || !tab.path) return null;
+  const source = tab.kind === 'code';
+  // Once opened, the source stays mounted without its editor: it keeps the notes and what Undo knows.
+  const [edited, setEdited] = useState(source);
+  if (source && !edited) setEdited(true);
+  const { path } = tab;
+  if (!opened || !path) return null;
+
+  function show(next: 'preview' | 'source', find = false) {
+    setFinding(find);
+    emitSurfaceIntent({ type: 'open-file', path: path!, resolved: true, source: next === 'source' || undefined });
+  }
+  const view = <ViewChoice value={source ? 'source' : 'preview'} onChange={show} testId="html" />;
   return (
     <div className="absolute inset-0 flex flex-col" style={{ visibility: visible ? 'visible' : 'hidden' }}>
-      <HtmlDocument
-        key={JSON.stringify([tab.id, tab.path, tab.daemonId, tab.scopeKey, projectId, chatId])}
-        tab={tab}
-        path={tab.path}
-      />
+      {edited && (
+        <div className="absolute inset-0" hidden={!source}>
+          <Suspense fallback={<CenteredState state="loading" message="Loading…" onRetry={null} />}>
+            <EditorTab
+              active={active && source}
+              tabId={tab.id}
+              path={path}
+              openRequest={tab.openRequest}
+              view={view}
+              startFind={finding}
+            />
+          </Suspense>
+        </div>
+      )}
+      {!source && (
+        <HtmlDocument
+          key={JSON.stringify([tab.id, path, tab.daemonId, tab.scopeKey, projectId, chatId])}
+          tab={tab}
+          path={path}
+          view={view}
+          find={() => show('source', true)}
+        />
+      )}
     </div>
   );
 }

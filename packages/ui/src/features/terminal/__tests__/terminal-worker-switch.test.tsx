@@ -20,7 +20,7 @@ import { useLayoutStore } from '@/store/layout';
 
 const hiddenTab = ({ id }: Pty) => screen.queryByTestId(`run-terminal-${id}`);
 async function expectUsable(server: Pty) {
-  expect((await visibleTab(server)).style.visibility).toBe('visible');
+  expect(await visibleTab(server)).toBeVisible();
   expect(server.alive).toBe(true);
   pressEnterIn(server);
   expect(server.typed).toBe('\r');
@@ -34,7 +34,7 @@ it('leaves a server running while a session on another worker is open, and its t
   server.handlers.onData(new TextEncoder().encode('GET / 200\r\n'));
 
   await open('s');
-  expect((await visibleTab(server)).style.visibility).toBe('visible');
+  expect(await visibleTab(server)).toBeVisible();
   await waitFor(() => expect(linesOf(server)).toBe('ready on :3000\nGET / 200'));
   pressEnterIn(server);
   expect(server.typed).toBe('\r');

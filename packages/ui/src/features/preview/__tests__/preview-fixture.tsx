@@ -1,5 +1,5 @@
 /** The real preview tab of config `web`, over a fake native webview (`native`) and launch API. */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -59,3 +59,9 @@ export const renderPreview = () =>
 
 export const get = (name: string) => screen.getByTestId(`preview-${name}`);
 export const query = (name: string) => screen.queryByTestId(`preview-${name}`);
+
+/** Picks a row of the page's … menu. */
+export async function pickRow(name: string) {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name }));
+}

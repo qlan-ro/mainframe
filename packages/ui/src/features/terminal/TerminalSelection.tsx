@@ -3,9 +3,8 @@ import { MessageSquarePlus, Quote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppendQuoteSegment } from '@/features/chat/composer/segments/use-append-quote-segment';
 import { outputSource } from '@/features/chat/thread/quote-source';
-import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
-import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { getCachedTerminal } from './terminal-cache-lifecycle';
+import { useSessionFromOutput } from './terminal-comment';
 
 interface Props {
   terminalId: string;
@@ -14,8 +13,7 @@ interface Props {
 
 export default function Selection({ terminalId, source, text, style }: Props & { text: string; style: CSSProperties }) {
   const append = useAppendQuoteSegment();
-  const open = useOpenNewThreadDraft();
-  const { projectId } = useActiveIdentity();
+  const { start, off } = useSessionFromOutput(source);
   const clear = () => getCachedTerminal(terminalId)?.term.clearSelection();
   return (
     <div
@@ -40,9 +38,9 @@ export default function Selection({ terminalId, source, text, style }: Props & {
         variant="ghost"
         size="xs"
         data-testid="terminal-new-session"
-        disabledReason={projectId ? undefined : 'Choose a project first'}
+        disabledReason={off}
         onClick={() => {
-          if (projectId) void open({ projectId, prefill: `${outputSource(source)}\n${text}` });
+          start(text);
           clear();
         }}
       >

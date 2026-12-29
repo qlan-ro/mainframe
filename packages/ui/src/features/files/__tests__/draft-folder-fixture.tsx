@@ -184,7 +184,7 @@ function Body() {
     <>
       {draft && <DraftFolderPicker localId={aui.threads.getState().mainThreadId} projectId="p1" draft={draft} />}
       <WorkspaceFilesPanel />
-      {tab && <EditorTabBody key={tab.id} tab={tab} active />}
+      {tab && <EditorTabBody key={tab.id} tab={tab} />}
     </>
   );
 }
