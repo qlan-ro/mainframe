@@ -183,7 +183,7 @@ export function openFileTab(
  * Promote a preview tab to permanent (double-click, or the first edit). Returns
  * the same reference when the tab is unknown or already permanent.
  */
-export function promoteFileTab(run: RunState, tabId: string): RunState {
+export function keepTab(run: RunState, tabId: string): RunState {
   let changed = false;
   const panes = run.panes.map((p) => ({
     ...p,

@@ -910,7 +910,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2263) minus e2e ref
 - `session-panel-activity-loading`
 - `session-panel-activity-retry`
 - `session-panel-activity-stop-${…}`
-- `session-panel-agents-`
+- `session-panel-agents`
 - `session-panel-attachments-more`
 - `session-panel-bookmark-jump`
 - `session-panel-bookmark-remove`
