@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use mainframe_types::background_task::{BackgroundTask, BackgroundTaskStatus};
 
 use crate::process::Writers;
-use crate::servers::{runs_tests, served_port};
+use crate::servers::{runs_tests_or_builds, served_port};
 use crate::tracker::{BackgroundTaskTracker, TerminalUpdate};
 
 const TICK: Duration = Duration::from_secs(5);
@@ -142,7 +142,7 @@ async fn note_servers(tracker: &BackgroundTaskTracker, due: &[Run], writers: &Wr
         let Some(pids) = writers.get(&run.file).filter(|pids| !pids.is_empty()) else {
             continue;
         };
-        let task = current(tracker, run).filter(|task| !runs_tests(&task.command));
+        let task = current(tracker, run).filter(|task| !runs_tests_or_builds(&task.command));
         if task.is_some() {
             let port = served_port(processes, &listeners, pids);
             tracker.set_port(&run.chat_id, &run.task_id, port);

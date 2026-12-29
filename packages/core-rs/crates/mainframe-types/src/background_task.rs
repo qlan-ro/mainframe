@@ -152,7 +152,7 @@ pub fn to_activity_task(task: &BackgroundTask) -> BackgroundActivityTask {
 }
 
 /// The command a chain such as `cd app && pnpm preview > log 2>&1` ends in.
-fn last_command(line: &str) -> &str {
+pub fn last_command(line: &str) -> &str {
     let last = line.trim().rsplit(['\n', ';']).next().unwrap_or(line);
     let last = last.rsplit("&&").next().unwrap_or(last);
     let end = [" >", " 2>", " &", " |"]

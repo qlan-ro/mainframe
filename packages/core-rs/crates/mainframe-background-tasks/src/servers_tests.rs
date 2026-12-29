@@ -27,14 +27,27 @@ fn the_daemon_s_own_port_is_never_a_task_s() {
 }
 
 #[test]
-fn a_test_run_is_told_from_a_server_by_its_command() {
-    for (command, tests) in [
+fn a_test_run_or_a_build_is_told_from_a_server_by_its_command() {
+    for (command, ends) in [
         ("pnpm test:e2e", true),
         ("npx playwright test --ui=false", true),
         ("cd web && ./gradlew test", true),
         ("pnpm preview --port 4173", false),
         ("node contest/latest.js", false),
+        ("npx jest --watch", true),
+        ("./venv/bin/pytest -x", true),
+        ("cargo nextest run", true),
+        ("npx mocha", true),
+        ("bundle exec rspec", true),
+        ("mvn verify", true),
+        ("./gradlew :app:assembleDebug assemble", true),
+        ("pnpm build > build.log 2>&1", true),
+        ("cd e2e && pnpm dev", false),
+        ("pnpm build && pnpm preview", false),
+        ("NODE_ENV=test pnpm dev", false),
+        ("node tests/fixtures/api.js", false),
+        ("npx serve build", false),
     ] {
-        assert_eq!(runs_tests(command), tests, "{command}");
+        assert_eq!(runs_tests_or_builds(command), ends, "{command}");
     }
 }
