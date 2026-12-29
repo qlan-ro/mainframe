@@ -2,7 +2,6 @@ import { StateRow } from '@/features/shared/StateRow';
 import { useForkFolded } from './ForkHistory';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { ConversationStart } from '@/features/side-chat/SideChatStart';
 import { ArrowUpIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
@@ -131,7 +130,7 @@ function OwnedBoundary({
           Earlier messages
         </Button>
       )}
-      {state === 'start' && !forkFolded && <ConversationStart />}
+      {state === 'start' && !forkFolded && <span>Beginning of conversation</span>}
     </div>
   );
 }

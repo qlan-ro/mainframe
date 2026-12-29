@@ -55,7 +55,7 @@ describe('subscribeToTerminalIntents', () => {
     expect(createSessionSpy).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/me' }));
     await vi.waitFor(() => expect(addSpy).toHaveBeenCalled());
     expect(addSpy).toHaveBeenCalledWith(
-      { id: 'term-1', kind: 'terminal', title: 'Terminal', daemonId: 'local' },
+      { id: 'term-1', kind: 'terminal', title: 'Terminal', daemonId: 'local', folder: '~' },
       undefined,
     );
     await vi.waitFor(() => expect(requestFocusSpy).toHaveBeenCalledWith('term-1'));

@@ -5,7 +5,7 @@ import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { formatCompactTime } from '../../sessions/compact-time';
 import { folderName, folderParent } from '../../projects/folder-name';
-import { shortPath } from '../../projects/home-folder';
+import { shortPath } from '@/lib/files/short-path';
 
 export interface FolderItem {
   path: string;

@@ -175,7 +175,7 @@ _Specs: `editor.spec.ts`, `editor-diff.spec.ts`, `editor-comments-review.spec.ts
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
 | ED1 | Diff navigation | P0 | diff open, >1 hunk | diff-next-change, diff-prev-change | both disabled when `changeCount === 0`; scroll a far-apart chunk into view |
-| ED2 | Reveal in tree | P1 | diff tab ready | diff-reveal | `DiffHeader` always receives a `filePath`, so the button mounts as soon as the tab is ready, not after an async resolve |
+| ED2 | Open file | P1 | diff tab ready | diff-open-file | opens the working file from the diff's bar |
 | ED3 | Disk-change banner | P0 | dirty editor file, `file:changed` event | editor-tab-disk-conflict, editor-tab-reload, editor-tab-keep-mine | reload discards local edits; keep-mine preserves them; a non-dirty file reloads silently with no banner |
 | ED4 | Save-error banner | P1 | save fails | editor-tab-save-error | persists until the next successful save or the tab closes |
 | ED5 | Inline comment lifecycle | P0 | editor open | editor-comment-widget, editor-comment-widget-save | Escape closes the comment and keeps typed text. Closing a blank comment removes it |
@@ -251,13 +251,13 @@ _Specs: `viewers.spec.ts`, `preview.spec.ts` — thorough; rows below name the s
 |---|------|-----|---------------|--------------|---------------|
 | V1 | Image viewer zoom | P1 | image file open | viewer-image-zoom-in, viewer-image-zoom-out | opens in Fit mode with zoom controls disabled; switching to 100% enables them |
 | V2 | SVG preview/code toggle | P1 | svg file open | viewer-svg-source | opens in Preview mode by default; Code toggle shows the raw source |
-| V3 | CSV table | P1 | csv file open | viewer-csv-filter, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
+| V3 | CSV table | P1 | csv file open | viewer-csv-find, viewer-csv-find-field, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
 | V4 | Unsupported file | P2 | file type with no viewer | viewer-unsupported, viewer-unsupported-open, viewer-unsupported-reveal | offers open-externally and reveal-in-tree instead of a preview |
 | V5 | Reveal in tree | P1 | any viewer open | viewer-shell-reveal | highlights the open file in the Files panel (see WS5) |
 | P1 | Launch state machine | P0 | launch config exists | preview-body-starting, preview-body-running, preview-body-stopped, preview-body-failed | toolbar controls stay locked through Starting; unlock only once Running; a nonexistent executable reaches Failed, not a silent hang |
-| P2 | Device toggle | P2 | preview running | preview-device-desktop, preview-device-mobile | switches the frame between the desktop and a 390×844 mobile frame |
-| P3 | Inspect | P0 | preview running | preview-toolbar-inspect, preview-inspect-active-indicator | toggles its own active indicator as local UI state — there is no native element pick without a live webview |
-| P4 | Screenshot / region capture | P0 | preview running | preview-toolbar-capture, preview-toolbar-region | both open the annotation popover on completion; both need the native `webview.capture`/region-select bridge to produce a real result |
+| P2 | Phone width | P2 | preview running | preview-device-mobile | one toggle between the full width and at most 390 px |
+| P3 | Comment on the page | P0 | preview running | tab-comment | stays pressed as local UI state — there is no native element pick without a live webview |
+| P4 | Capture | P0 | preview running | tab-capture | a drag takes a part, Enter the whole page; needs the native `webview.capture` bridge to produce a real result |
 | P5 | Stop / restart | P0 | preview running | preview-run-stop, preview-run-restart | Stop returns the body to the stopped CTA and re-locks the toolbar; clicking the stopped-body CTA restarts back to running |
 | P6 | URL bar | P1 | preview running | preview-url-input | normalizes valid input; flags invalid input inline |
 
@@ -304,10 +304,10 @@ WS1/WS7 for how a tab of each kind is created._
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
 | RT1 | Terminal tab | P1 | terminal tab active | run-terminal-${…} | PTY instance; only the active tab in a pane is visible, mounted lazily like every other file/process tab |
-| RT2 | Console drawer | P1 | process tab with log output | run-console-drawer-toggle, run-console-clear | clear button hidden when the log is empty (`count === 0` → renders nothing); drawer resize is draggable and its height persists |
+| RT2 | Output of a page | P1 | page tab with output | run-console-drawer-toggle, page-menu, run-console-clear | Clear output and Restart are in the … menu; the drawer’s height is draggable and persists |
 | RT3 | URL tab body states | P1 | url tab active | url-tab-body-loaded, url-tab-body-failed, url-tab-body-invalid, url-tab-body-pending, url-tab-body-rejected, url-tab-body-stopped | a corrupt persisted tab with no URL resolves to the `invalid` state, never a placeholder; retry is available from the failed state |
 | RT4 | URL tab toolbar | P2 | url tab active | url-tab-toolbar | controls that need a process (reload/clear-cache) are hidden rather than disabled — a URL tab has no process behind it |
-| RT5 | URL tab inspect | P2 | url tab active, preview-style inspect available | url-tab-inspect-active-indicator | same local-state toggle pattern as the preview surface's Inspect (see Viewers & preview P3) |
+| RT5 | Comment on a web page | P2 | url tab active | tab-comment | same local pressed state as in a preview (see Viewers & preview P3) |
 
 ## ACP façade (protocol-level)
 

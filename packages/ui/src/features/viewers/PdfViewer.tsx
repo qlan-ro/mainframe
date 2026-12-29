@@ -19,10 +19,13 @@
  */
 import { CenteredState } from '@/features/shared/CenteredState';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { ExternalLink } from 'lucide-react';
+import { TabTool } from '@/features/workspace-tab/TabButtons';
 import { ViewerShell } from './ViewerShell';
 import { formatBytes } from './viewer-status';
 import { useNativeFileAction } from './viewer-file-path';
+
+const NOT_IN_A_PDF = 'The system draws PDFs, and Mainframe can’t see into them';
 
 interface PdfViewerProps {
   base64: string | null;
@@ -66,22 +69,26 @@ export function PdfViewer({ base64, mimeType, path }: PdfViewerProps) {
   }, [base64, mimeType]);
 
   const bytes = base64 ? base64ByteLength(base64) : 0;
-  const status = base64 ? formatBytes(bytes) : 'Loading…';
 
-  const actions = (
-    <Button
-      data-testid="viewer-pdf-fallback"
-      variant="ghost"
-      size="xs"
+  const tools = (
+    <TabTool
+      worded
+      icon={ExternalLink}
+      label="Open externally"
+      testId="viewer-pdf-fallback"
       onClick={() => void openFile.run()}
       disabledReason={openFile.disabledReason ?? undefined}
-    >
-      Open externally
-    </Button>
+    />
   );
 
   return (
-    <ViewerShell path={path} status={status} actions={actions}>
+    <ViewerShell
+      path={path}
+      tools={tools}
+      comment={{ off: NOT_IN_A_PDF }}
+      capture={{ off: NOT_IN_A_PDF }}
+      facts={base64 ? [formatBytes(bytes)] : []}
+    >
       <div data-testid="viewer-pdf" className="flex h-full flex-col bg-mf-viewer-matte">
         {base64 === null ? (
           <CenteredState state="loading" message="Loading the PDF…" onRetry={null} />

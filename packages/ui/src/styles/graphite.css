@@ -1,4 +1,5 @@
-html[data-graphite], html[data-graphite] body {
+html[data-graphite],
+html[data-graphite] body {
   background: transparent;
 }
 
@@ -6,13 +7,11 @@ html[data-graphite] {
   --sidebar: transparent;
   /* It can float over the chat. */
   --right-column: #fafafa;
-  --tab-fill: color-mix(in srgb, var(--foreground) 9%, transparent);
-  --chrome-chip: var(--tab-fill);
+  --chrome-chip: color-mix(in srgb, var(--foreground) 9%, transparent);
 }
 
 html.dark[data-graphite] {
   --right-column: #1d1d1d;
-  --tab-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
   --chrome-chip: color-mix(in srgb, var(--foreground) 11%, transparent);
 }
 

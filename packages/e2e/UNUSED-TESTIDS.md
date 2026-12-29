@@ -1304,7 +1304,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `url-tab-body-stopped`
 - `url-tab-dns-notice`
 - `url-tab-dns-retry`
-- `url-tab-inspect-active-indicator`
 - `url-tab-instance-${…}`
 - `url-tab-retry`
 - `url-tab-toolbar`
@@ -1416,7 +1415,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `image-lightbox-next`
 - `image-lightbox-prev`
 - `image-note`
-- `image-region`
 - `image-select`
 
 ## placement (11)
@@ -1521,9 +1519,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 
 ## html (8)
 
-- `html-location`
 - `html-open-in-browser`
-- `html-open-source`
 - `html-preview-${…}`
 - `html-preview-frame`
 - `html-preview-result`
@@ -1548,7 +1544,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `preview-url-back`
 - `preview-url-clear-cache`
 - `preview-url-forward`
-- `preview-url-reload-item`
 
 ## sidebar (7)
 

@@ -70,7 +70,7 @@ function around({ done, steps = ['s1', 's2'], facts, title = 'Agent', more, at, 
   return { updates, hasBefore: true, hasAfter: true, hasMoreDescendants: more } as HistoryAroundResult;
 }
 
-const FOUND = 'ResultFound two races.';
+const FOUND = 'Found two races.';
 const OMITTED = 'Earlier steps are not shown.';
 it.each([
   ['an agent of an earlier turn', { more: true }, [null, 's1,s2', null, OMITTED, 'reviewer', undefined]],
@@ -94,9 +94,9 @@ it.each([
   await show(null);
   const footer = screen.getByTestId('workspace-agent-footer-call-1');
   expect(footer).toHaveAccessibleName('Review the diff');
-  expect(brief()).toBe('BriefLook for races.');
+  expect(brief()).toBe('Look for races.');
   const omitted = screen.queryByTestId('workspace-agent-steps-omitted-call-1')?.textContent ?? null;
-  const kind = /Sub-agent · (reviewer|Codex agent)/.exec(footer.textContent)?.[1];
+  const kind = /Sub-agent·(reviewer|Codex agent)/.exec(footer.textContent)?.[1];
   const [paged] = (controller.subagentHistory.page.mock.calls[0] ?? []) as string[];
   expect([status(), steps(), result(), omitted, kind, paged]).toEqual(shown);
   expect(fetchCall).toHaveBeenCalledExactlyOnceWith('call-1');
@@ -172,15 +172,15 @@ it('reads the stream while the window holds the call, and keeps its last copy un
   world.messages = windowWith({ args: { prompt: 'Live brief.' } });
   view.rerender(body());
   await settle();
-  expect(brief()).toBe('BriefLive brief.');
+  expect(brief()).toBe('Live brief.');
   expect(fetchCall).not.toHaveBeenCalled();
 
   world.messages = [];
   view.rerender(body());
   await settle();
-  expect(brief()).toBe('BriefLive brief.');
+  expect(brief()).toBe('Live brief.');
   await act(async () => answer(around({ done: true })));
-  expect(brief()).toBe('BriefLook for races.');
+  expect(brief()).toBe('Look for races.');
   expect(controller.loadEarlierLive).not.toHaveBeenCalled();
 });
 
@@ -217,7 +217,7 @@ it('takes only the steps above the floor from its own copy of a context item, wh
   world.messages = live(['s2', 's3', 's4'], { result: 'Live result.' });
   view.rerender(body());
   await settle();
-  expect([status(), steps(), result()]).toEqual([null, 's1,s2,s3,s4', 'ResultLive result.']);
+  expect([status(), steps(), result()]).toEqual([null, 's1,s2,s3,s4', 'Live result.']);
   expect(controller.loadEarlierLive).not.toHaveBeenCalled();
 });
 
@@ -237,7 +237,7 @@ it.each([
   });
   fetchCall.mockResolvedValue(around({ at }));
   await show(null);
-  expect(brief()).toBe('BriefLook for races.');
+  expect(brief()).toBe('Look for races.');
   expect(status()).toBe(expected);
 });
 

@@ -40,6 +40,7 @@ vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
   useOpenNewThreadDraft: () => f.openDraft,
 }));
 
+import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { ChatSelectionToolbar } from '../ChatSelectionToolbar';
 
 const select = (id: string) => window.getSelection()!.selectAllChildren(document.getElementById(id)!);
@@ -55,6 +56,21 @@ it('offers Quote then New session, neither of which takes the selection away whe
   const buttons = screen.getAllByRole('button');
   expect(buttons.map((button) => button.textContent)).toEqual(['Quote', 'New session']);
   for (const button of buttons) expect(fireEvent.mouseDown(button)).toBe(false);
+});
+
+it('leaves the screen with its tab, and is back with it while the text is still selected', () => {
+  const tab = (shown: boolean) => (
+    <ConversationVisibility.Provider value={shown}>
+      <ChatSelectionToolbar />
+    </ConversationVisibility.Provider>
+  );
+  select('in');
+  const { rerender } = render(tab(true));
+  expect(screen.getByTestId('toolbar')).toBeVisible();
+  rerender(tab(false));
+  expect(screen.getByTestId('toolbar')).not.toBeVisible();
+  rerender(tab(true));
+  expect(screen.getByTestId('toolbar')).toBeVisible();
 });
 
 it('opens a side chat with selected text without changing the main draft', () => {

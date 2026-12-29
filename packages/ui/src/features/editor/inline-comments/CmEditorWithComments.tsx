@@ -41,7 +41,7 @@ export function CmEditorWithComments({
         useDraftContent.getState().locate(thread, item.id, locateNote(item.anchor, source));
     }
   }, [thread, filePath, source, enableComments]);
-  const { commentExtensions, handleViewReady, commentsBar, portals } = useCommentGutter({
+  const { commentExtensions, handleViewReady, portals } = useCommentGutter({
     source,
     enableComments,
     extraExtensions,
@@ -54,7 +54,6 @@ export function CmEditorWithComments({
     <>
       <CmEditor {...editorProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
-      {commentsBar}
     </>
   );
 }

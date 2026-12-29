@@ -89,7 +89,7 @@ it('keeps an allowed alias for reload and source and reuses the authorized targe
   await pick(basePath + '/' + alias, basePath + '/' + file);
   await loaded(markup);
   const id = pane().active;
-  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(alias);
+  expect(pane().tabs[0]!.path).toBe(alias);
   denied.add(alias);
   reload();
   expect(await screen.findByRole('alert')).toHaveTextContent('Access denied');
@@ -98,11 +98,11 @@ it('keeps an allowed alias for reload and source and reuses the authorized targe
   await loaded(markup);
   source();
   expect((await editor()).state.doc.toString()).toBe(markup);
-  expect(pane().tabs.map((tab) => tab.path)).toEqual([alias, alias]);
+  expect(pane().tabs.map((tab) => tab.path)).toEqual([alias]);
   open(file);
   await waitFor(() => expect(pane().active).toBe(id));
   await loaded(markup);
-  expect(pane().tabs).toHaveLength(2);
+  expect(pane().tabs).toHaveLength(1);
 });
 
 it('keeps a literal picker name through preview, native open, source, reveal and line links', async () => {
@@ -111,13 +111,12 @@ it('keeps a literal picker name through preview, native open, source, reveal and
   const frame = await loaded(markup);
   open('file:///repo/wt/quota%5Cdaily%20%23%252F%3F%2B.htm');
   expect(screen.getByTestId('html-preview-frame')).toBe(frame);
-  expect(pane().tabs).toHaveLength(1);
-  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(literal);
+  expect(pane().tabs.map((tab) => tab.path)).toEqual([literal]);
   fireEvent.click(native());
   expect(openPath).toHaveBeenCalledWith(absolute);
   source();
   const view = await editor();
-  expect(pane().tabs.map((tab) => tab.path)).toEqual([literal, literal]);
+  expect(pane().tabs.map((tab) => tab.path)).toEqual([literal]);
   fireEvent.keyDown(screen.getByTestId('viewer-menu'), { key: 'Enter' });
   fireEvent.click(await screen.findByTestId('viewer-shell-reveal'));
   const row = await screen.findByTestId('file-tree-row-' + literal);
@@ -127,6 +126,5 @@ it('keeps a literal picker name through preview, native open, source, reveal and
   await saveKey(view);
   expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', literal, markup, 'c');
   fireEvent.click(row);
-  expect(pane().tabs).toHaveLength(2);
-  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(literal);
+  expect(pane().tabs).toMatchObject([{ kind: 'html', path: literal }]);
 });

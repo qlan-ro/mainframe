@@ -17,12 +17,20 @@ vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: (
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { resetConsoleDrawers } from '@/features/run/console-drawer';
-import { ConsolePane } from '@/features/run/ConsolePane';
+import { ConsoleDrawer } from '@/features/run/ConsoleDrawer';
 import { useLayoutStore } from '@/store/layout';
 import { useSandboxStore } from '@/store/sandbox';
 import { LaunchSection } from '../LaunchSection';
 
-const config = (name: string, preview = false) => ({ name, preview, port: null }) as LaunchConfiguration;
+const config = (name: string, preview = false) =>
+  ({
+    name,
+    preview,
+    port: null,
+    url: null,
+    runtimeExecutable: 'pnpm',
+    runtimeArgs: [name],
+  }) satisfies LaunchConfiguration;
 const SCOPE = 'proj-1:/repo';
 const start = fake.api.startLaunchConfig;
 const stop = fake.api.stopLaunchConfig;
@@ -98,7 +106,7 @@ it('opens the console of a live one, and neither stops, starts nor selects it', 
   fireEvent.click(row('api'));
   expect(tabs().map((tab) => tab.config)).toEqual(['api', 'preview-app']);
   // A preview's console is folded under its page until it is asked for.
-  render(<ConsolePane scopeKey={SCOPE} processName="preview-app" variant="drawer" />);
+  render(<ConsoleDrawer scopeKey={SCOPE} processName="preview-app" />);
   expect(screen.getByTestId('run-console-log-area')).toBeInTheDocument();
   expect(start).not.toHaveBeenCalled();
   expect(stop).not.toHaveBeenCalled();

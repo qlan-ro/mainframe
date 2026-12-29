@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect, useRef, type CSSProperties } from 
 import { ArrowDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Picked } from '@/features/chat/composer/draft-content/PickedNote';
+import { onOutputNote } from './output-note';
 import { selectionArea, selectionPlace } from './selection-place';
 import { getCachedTerminal } from './terminal-cache-lifecycle';
 
@@ -60,6 +61,7 @@ export function TerminalActions({ terminalId, source, visible }: Props) {
   const { top, text, place, area, above } = useSelected(terminalId);
   const [picked, setPicked] = useState<Omit<Picked, 'at'> | null>(null);
   if (picked && !visible) setPicked(null);
+  useEffect(() => onOutputNote(terminalId, setPicked), [terminalId]);
   function close() {
     setPicked(null);
     getCachedTerminal(terminalId)?.term.clearSelection();

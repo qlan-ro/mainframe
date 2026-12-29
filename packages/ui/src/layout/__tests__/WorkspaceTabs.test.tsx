@@ -265,6 +265,30 @@ it.each([
   expect(tabIds()).toEqual(['web']);
 });
 
+it('makes room for the folder that tells two files of one name apart', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: ResizeObserverCallback) {}
+      observe = () => this.report([{ contentRect: { width: 350 } } as ResizeObserverEntry], this as never);
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const files = (...paths: string[]) =>
+    paths.map((path): RunTab => ({ id: path, kind: 'code', title: path.split('/').pop()!, path }));
+  const shown = () => screen.getAllByRole('tab').length;
+  openTabs(...files('a.ts', 'b.ts', 'c.ts', 'd.ts'));
+  const { unmount } = render();
+  expect(shown()).toBe(4);
+  unmount();
+  openTabs(...files('api/a.ts', 'lib/a.ts', 'src/a.ts', 'web/a.ts'));
+  render();
+  expect(shown()).toBeLessThan(4);
+  expect(screen.getByTestId('workspace-more')).toBeVisible();
+  vi.unstubAllGlobals();
+});
+
 it('opens a hidden tab by typing a path and pressing Enter', async () => {
   const tabs = Array.from({ length: 9 }, (_, i): RunTab => ({
     kind: 'diff',

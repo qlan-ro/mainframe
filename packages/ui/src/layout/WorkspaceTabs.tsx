@@ -1,5 +1,5 @@
+import type { CSSProperties } from 'react';
 import { WorkspaceMoreTabs } from './WorkspaceMoreTabs';
-import { useEffect, useRef, useState } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
@@ -8,29 +8,10 @@ import { WorkspaceAddMenu } from './WorkspaceAddMenu';
 import { WorkspaceTabPill } from './WorkspaceTabPill';
 import { ConversationMenuSlot } from '@/features/workspace-chat/ConversationMenu';
 import type { RunPane } from '@/store/run-pane';
+import { useFittingTabs } from './fitting-tabs';
 
 /** Closing the last tab collapses the workspace and its `+`; the toggle that reopens it stays. */
 const workspaceToggle = () => document.querySelector<HTMLElement>('[data-tut="workspace"]');
-
-function useFittingTabs(pane: RunPane | null) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(Infinity);
-  useEffect(() => {
-    const row = rowRef.current;
-    if (!row) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry?.contentRect.width) setWidth(entry.contentRect.width);
-    });
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [pane?.id]);
-  const tabs = pane?.tabs ?? [];
-  const count = tabs.length * 108 <= width - 36 ? tabs.length : Math.max(1, Math.floor((width - 132) / 108));
-  const shown = tabs.slice(0, count);
-  const active = tabs.find((t) => t.id === pane?.active);
-  if (active && !shown.includes(active)) shown[count - 1] = active;
-  return { rowRef, shown, hidden: tabs.filter((t) => !shown.includes(t)) };
-}
 
 export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
   const { projectId, chatId, draftFolder } = useActiveIdentity();
@@ -38,7 +19,7 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
   const { configs, configsState, configsFailure, refetch, scopeStatuses, handleActivate, handleStop } =
     useLaunchActions(port, projectId, chatId, draftFolder);
 
-  const { rowRef, shown, hidden } = useFittingTabs(pane);
+  const { rowRef, shown, hidden, openMax } = useFittingTabs(pane, scopeStatuses);
   if (!pane) return null;
   return (
     <div ref={rowRef} data-workspace-pane={pane.id} className="flex h-full min-w-0 flex-1 items-center">
@@ -48,6 +29,7 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         data-scrollbar="none"
         role="tablist"
         aria-label="Workspace tabs"
+        style={{ '--open-tab': openMax } as CSSProperties}
         onMouseDown={keepFocusOnTabPress}
         onKeyDown={(event) => onTabListKeyDown(event, workspaceToggle)}
         className="group/tabs flex h-full min-w-0 flex-initial items-center gap-1 overflow-hidden"

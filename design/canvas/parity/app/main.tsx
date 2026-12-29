@@ -18,7 +18,7 @@ import { useDraftContent } from '@/features/chat/composer/draft-content/draft-co
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 import { mfToast } from '@/lib/toast';
 import { useOutbox } from '@/features/chat/outbox/outbox';
 import { FAKE_PORT } from './fixtures';
@@ -41,7 +41,7 @@ Object.assign(window, {
     bases: useActiveBasesStore,
     layout: useLayoutStore,
     sheet: useCheatSheetStore,
-    files: useWorkspaceFilesPanel,
+    column: useRightColumn,
     toast: mfToast,
   },
 });

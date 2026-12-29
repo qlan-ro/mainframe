@@ -25,6 +25,7 @@ export function runTabForConfig(config: LaunchConfiguration, scopeKey?: string |
     title: config.name,
     config: config.name,
     port: config.port ?? undefined,
+    command: [config.runtimeExecutable, ...config.runtimeArgs].join(' ').trim() || undefined,
     scopeKey: scopeKey ?? undefined,
   };
 }

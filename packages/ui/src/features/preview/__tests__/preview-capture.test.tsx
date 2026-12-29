@@ -7,7 +7,7 @@ import { PreviewInstance } from '../PreviewInstance';
 
 let view: ReturnType<typeof renderPreview>;
 const PNG = 'data:image/png;base64,iVBORw==';
-const picker = () => get('toolbar-inspect');
+const picker = () => screen.getByRole('button', { name: 'Comment' });
 const pointAtPage = () => vi.setSystemTime(Date.now() + 1000);
 /** What the page reports, whether a person picked it or a script made it up. */
 const element = () =>
@@ -52,8 +52,6 @@ it('asks for a note beside each pick, over a still of the page, until Escape', a
   const layout = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
   onTestFinished(() => layout.mockRestore());
   fireEvent.click(picker());
-  // The native page view covers the body, so a hint in there is never seen.
-  expect(get('body-running')).not.toContainElement(get('inspect-active-indicator'));
   pointAtPage();
   await act(async () => element());
   expect(native.handle.capture).toHaveBeenCalledWith({ x: 0, y: 0, w: 800, h: 600 });

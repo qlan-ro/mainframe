@@ -1,3 +1,4 @@
+import { showFiles } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import {
   escape,
   openSession,
@@ -64,11 +65,11 @@ export const groups: CaptureArea['groups'] = [
       const { chats } = await seedWorkbench(page, VIEWER_FILES);
       await openSession(page, chats.at(-1)!);
       await fileBesideTree(page, 'UsageCapsule.tsx');
-      await page.getByTestId('workspace-files-open').click();
+      await showFiles(page);
       await parkPointer(page);
     },
     states: [
-      { id: 'file-tree', caption: '**A file and the docked tree** (W3). The tree pushes the content.', wait: 1_200 },
+      { id: 'file-tree', caption: '**A file and the tree** in the right column (W3).', wait: 1_200 },
       { id: 'file-tree-dark', caption: '**Dark.**', theme: 'dark' },
     ],
   },
@@ -100,11 +101,11 @@ export const groups: CaptureArea['groups'] = [
         crop: [860, 0, 580, 640],
         // Project search leaves images out, so the tree opens it.
         setup: async ({ page }) => {
-          await page.getByTestId('workspace-files-open').click();
+          await showFiles(page);
           await page.getByTestId('files-all').click();
           await page.getByTestId('file-tree-row-logo.svg').dblclick();
           await page.getByTestId('viewer-svg').waitFor();
-          await page.getByTestId('workspace-files-open').click();
+          await page.getByTestId('right-column-toggle').click();
           await parkPointer(page);
         },
         wait: 1_200,
@@ -280,7 +281,7 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'workspace-files',
-        caption: '**Files on.** The toggle keeps a soft fill while the tree is docked.',
+        caption: '**Files on**, in the right column.',
         crop: [780, 0, 660, 360],
         setup: async ({ page }) => {
           const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
@@ -288,7 +289,7 @@ export const groups: CaptureArea['groups'] = [
           await page.mouse.down();
           await page.mouse.move(800, 500, { steps: 4 });
           await page.mouse.up();
-          await page.getByTestId('workspace-files-open').click();
+          await showFiles(page);
           await parkPointer(page);
         },
         wait: 800,

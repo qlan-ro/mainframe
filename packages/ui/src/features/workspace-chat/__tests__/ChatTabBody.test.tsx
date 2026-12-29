@@ -174,9 +174,11 @@ it.each([
   'a delegated task that is %s %j reads as %s, and stops on its parent’s behalf (T1c)',
   (status, over, shown, stoppable) => {
     const delegation = { taskId: 'task-1', role: 'review', status } as SessionCustom['delegation'];
-    list({ parentChatId: 'main', delegation, ...over });
+    list({ parentChatId: 'main', delegation, adapterId: 'claude', branchName: 'coupons', ...over });
     render(body({ role: 'task' }));
-    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · read-only');
+    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent(
+      'Delegated task·Claude·coupons·read-only',
+    );
     expect(screen.getByTestId('workspace-chat-status-kid').dataset.status).toBe(shown);
     openMenu();
     expect(screen.queryByTestId('side-toggle')).toBeNull();

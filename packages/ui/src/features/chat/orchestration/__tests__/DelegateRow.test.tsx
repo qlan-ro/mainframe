@@ -60,6 +60,7 @@ vi.mock('../use-task-chat', async () => {
   };
 });
 vi.mock('@/features/chat/thread/ChatThread', () => ({ ChatThread: () => null }));
+vi.mock('@/features/chat/thread/ChatSelectionToolbar', () => ({ ChatSelectionToolbar: () => null }));
 vi.mock('@/features/workspace-chat/use-conversation-thread', () => ({ useConversationThread: () => ({}) }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/runtime/use-chat-controller', async () => {

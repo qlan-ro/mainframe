@@ -1,10 +1,13 @@
 import { GutterMarker, gutter, EditorView, keymap, ViewPlugin } from '@codemirror/view';
-import { StateField, StateEffect } from '@codemirror/state';
+import { Facet, StateField, StateEffect } from '@codemirror/state';
 import type { EditorState, Extension } from '@codemirror/state';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { commentField } from './comment-gutter-state';
 import { commentRange, draggedLinesField, dragLines } from './comment-range';
 import { resolveCommentRange } from './resolve-comment-range';
+
+/** Opens a note on lines, for a button outside the editor. */
+export const commentOpener = Facet.define<(line: number, end?: number) => void>();
 
 // ── Hovered-line StateField ──────────────────────────────────────────────────
 
@@ -183,6 +186,7 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
   const { onAddComment, onOpenComment } = callbacks;
 
   return [
+    commentOpener.of(onAddComment),
     hoveredLineField,
     commentField,
     visibleWidth,

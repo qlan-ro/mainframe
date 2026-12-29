@@ -16,6 +16,8 @@ import { UnsupportedViewer } from '../UnsupportedViewer';
 let daemonIsLocal = true;
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemonIsLocal }));
 
+vi.mock('@/features/workspace-tab/CommentsButton', () => ({ CommentsButton: () => null }));
+
 const openPath = vi.fn();
 const showItemInFolder = vi.fn();
 
@@ -68,7 +70,6 @@ it('names the file it cannot preview, and reveals it in the tree from the card a
   render('/a/archive.zip');
   expect(screen.getByText('No preview available')).toBeInTheDocument();
   expect(screen.getByText(/can't render/i)).toHaveTextContent('archive.zip');
-  expect(screen.getByTestId('viewer-shell-status')).toHaveTextContent('ZIP · No preview');
 
   await userEvent.click(screen.getByTestId('viewer-unsupported-reveal'));
   await userEvent.click(screen.getByTestId('viewer-menu'));

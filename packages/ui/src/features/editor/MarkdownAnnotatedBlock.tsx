@@ -54,7 +54,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
   }
 
   return (
-    <div data-md-block className="relative">
+    <div data-md-block data-comment-target className="relative rounded-sm">
       <span
         aria-hidden
         className="md-note-reveal pointer-events-none absolute inset-y-0 -inset-x-2 rounded-sm bg-primary/5 opacity-0 transition-opacity"
@@ -62,6 +62,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
       {!hasNote && (
         <button
           type="button"
+          data-comment-button
           data-testid={`md-note-add-${rangeKey}`}
           aria-label="Add comment"
           onClick={handleAdd}
@@ -73,6 +74,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
       {hasNote && (
         <button
           type="button"
+          data-comment-button
           data-testid={`md-note-marker-${rangeKey}`}
           aria-label="Open comment"
           onClick={() => ctx.openNote(overlapping[0]!.id)}

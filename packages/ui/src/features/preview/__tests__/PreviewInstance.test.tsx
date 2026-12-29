@@ -2,7 +2,19 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useSandboxStore } from '@/store/sandbox';
-import { get, host, mocks, mount, native, query, renderPreview, sandbox, SCOPE, setStatus } from './preview-fixture';
+import {
+  get,
+  host,
+  pickRow,
+  mocks,
+  mount,
+  native,
+  query,
+  renderPreview,
+  sandbox,
+  SCOPE,
+  setStatus,
+} from './preview-fixture';
 
 const TUNNEL = 'https://web.trycloudflare.com';
 
@@ -26,9 +38,12 @@ it.each([
   await setStatus('running');
   expect(query('run-start')).not.toBeInTheDocument();
   expect(query('run-stop')).toBeNull();
-  fireEvent.click(screen.getByTestId('run-console-restart'));
+  await pickRow('Restart');
   await waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
   expect(mocks.stop).toHaveBeenCalledExactlyOnceWith(...call);
+
+  await pickRow('Clear saved data and reload');
+  expect(native.handle.clearCache).toHaveBeenCalledTimes(1);
 });
 
 it('keeps a webview up only while its own process runs, re-anchored when the device frame changes', async () => {
@@ -109,12 +124,11 @@ it.each([
   renderPreview();
   await act(() => vi.advanceTimersByTimeAsync(after));
   expect(get('body-tunnel-failed').textContent).toBe(
-    `Couldn’t open the tunnel to this page · ${error ?? 'It took too long'}RetryRetry restarts the server. Its output is in the console below.`,
+    `Couldn’t open the tunnel to this page · ${error ?? 'It took too long'}RetryRetry restarts the server. Its output is below.`,
   );
   expect(query('body-running')).not.toBeInTheDocument();
   expect(mount).not.toHaveBeenCalled();
   expect(screen.getByTestId('run-console-drawer')).toBeInTheDocument();
-  expect(screen.queryByTestId('run-console-pane')).not.toBeInTheDocument();
   expect(mocks.toastError.mock.calls).toEqual([
     ['Couldn’t open the tunnel to this page', { description: reason, details: error ?? undefined }],
   ]);

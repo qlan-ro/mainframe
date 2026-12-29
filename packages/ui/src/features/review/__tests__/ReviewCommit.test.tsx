@@ -102,7 +102,7 @@ it('continues a stopped rebase without a message, through another conflict, to i
   git.getGitWorkingTree.mockResolvedValue({ files: conflict, treeState: 'tree-2', activeOperation: 'rebase' });
   git.gitContinueRebase.mockResolvedValueOnce({ status: 'conflict', conflicts: ['src/b.ts'], message: 'CONFLICT' });
   await userEvent.click(screen.getByRole('button', { name: 'Continue rebase' }));
-  await waitFor(() => expect(rows()).toEqual(['Mb.tssrc']));
+  await waitFor(() => expect(rows()).toEqual(['Mb.ts']));
   expect(screen.getByRole('status')).toHaveTextContent(/The rebase stopped at another conflict\..*src\/b\.ts$/);
   expect(byId('file-row-src/b.ts')).toHaveAttribute('aria-current', 'true');
   missing('review-commit-error');

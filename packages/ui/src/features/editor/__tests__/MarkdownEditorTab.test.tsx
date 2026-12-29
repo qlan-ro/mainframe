@@ -39,10 +39,10 @@ function Harness({ initialValue }: { initialValue: string }) {
 }
 
 function toSource() {
-  fireEvent.click(screen.getByTestId('markdown-mode-edit'));
+  fireEvent.click(screen.getByTestId('markdown-source-toggle'));
 }
 function toPreview() {
-  fireEvent.click(screen.getByTestId('markdown-mode-preview'));
+  fireEvent.click(screen.getByTestId('markdown-preview-toggle'));
 }
 
 /** Clicks the CM6 gutter's add-button for a 1-based document line (real gutter, jsdom-clickable regardless of hover-only visual opacity). */

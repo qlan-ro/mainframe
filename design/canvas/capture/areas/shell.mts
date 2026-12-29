@@ -2,6 +2,7 @@ import { addNotices } from '../components/boards.mts';
 import { addShellFlow } from './groups/navigation.mts';
 import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
 import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
+import { showFiles } from '../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   escape,
@@ -185,11 +186,11 @@ const area: CaptureArea = {
         {
           id: 'title-bar-workspace',
           caption:
-            '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel. Both sidebar toggles are pressed.',
+            '**Workspace open (W1–W3).** Its tabs and `+` stand over the panel. Files shows in the right column.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
             await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
-            await page.getByTestId('workspace-files-open').click();
+            await showFiles(page);
             await parkPointer(page);
           },
         },
@@ -198,7 +199,7 @@ const area: CaptureArea = {
           caption: '**Sidebar collapsed.** Usage is hidden. Show sidebar leads the first pane.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
-            await page.getByTestId('workspace-files-open').click();
+            await page.getByTestId('right-column-toggle').click();
             await page.getByTestId('surface-rail-workspace').click();
             await page.keyboard.press('Meta+b');
             await parkPointer(page);

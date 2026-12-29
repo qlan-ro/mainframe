@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { PreviewHandle, Region } from '@qlan-ro/mainframe-types';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { pickTarget, regionPlace, type PickTarget } from '@/features/chat/composer/draft-content/PickedNote';
+import { usePointing, type Pointing } from '@/features/workspace-tab/use-pointing';
 import { getUiZoom } from '@/lib/tauri/bridge';
 import { mfToast } from '@/lib/toast';
 import { PagePick, type PickOnPage } from './PagePick';
@@ -69,24 +70,12 @@ async function takePicture(handle: PreviewHandle, { at, selector, view }: Pick, 
   };
 }
 
-const isOnPickButton = ({ target }: KeyboardEvent) =>
-  target instanceof HTMLElement && target.closest('[data-testid="preview-toolbar-inspect"]') !== null;
-
-function listenForKeys(stop: () => void, take: () => Promise<void>) {
-  function key(event: KeyboardEvent) {
-    if (event.key === 'Escape') stop();
-    if (event.key !== 'Enter' || !isOnPickButton(event)) return;
-    event.preventDefault();
-    void take();
-  }
-  window.addEventListener('keydown', key);
-  return () => window.removeEventListener('keydown', key);
-}
-
 interface Picker {
   end: () => void;
   /** Takes the next pick, once the last one has its note. */
   next: () => void;
+  /** Takes the whole page. */
+  whole: () => void;
 }
 
 function startPicking(
@@ -131,17 +120,15 @@ function startPicking(
     if (!region) stop();
     else if (gate.admits()) void take({ at: region, view: page() });
   });
-  const unlisten = listenForKeys(stop, () => take({ view: page() }));
   gate.arm();
   function end() {
     alive = false;
     gate.close();
     inspect();
     region();
-    unlisten();
     void handle.cancelInspect?.().catch(() => undefined);
   }
-  return { end, next: gate.arm };
+  return { end, next: gate.arm, whole: () => void take({ view: page() }) };
 }
 
 function sizeOf(page: HTMLElement | null): Pick['view'] {
@@ -149,30 +136,30 @@ function sizeOf(page: HTMLElement | null): Pick['view'] {
   return { w: (page?.clientWidth || 1) * zoom, h: (page?.clientHeight || 1) * zoom };
 }
 
-/** `page`: the element the page is drawn over. Each pick gets the box for its note there, in `note`. */
+/**
+ * The page's own picker reports a click on an element and a drag alike, so both buttons start it.
+ * `page`: the element the page is drawn over. Each pick gets the box for its note there, in `note`.
+ */
 export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean, page: RefObject<HTMLElement | null>) {
   const thread = useActiveThreadId();
-  const [owner, setOwner] = useState<{ thread?: string } | null>(null);
+  const { mode, toggle, stop } = usePointing();
   const [pick, setPick] = useState<PickOnPage | null>(null);
   const picker = useRef<Picker | null>(null);
-  const active = owner !== null && owner.thread === thread;
-  const setActive = (value: boolean) => setOwner(value ? { thread } : null);
+  const picking = mode !== null;
   useEffect(() => {
-    if (!handle || !visible || !active) return setOwner(null);
-    const started = startPicking(
-      thread,
-      handle,
-      () => sizeOf(page.current),
-      setPick,
-      () => setOwner(null),
-    );
+    if (!picking) return undefined;
+    if (!handle || !visible) return stop();
+    const started = startPicking(thread, handle, () => sizeOf(page.current), setPick, stop);
     picker.current = started;
     return () => {
       picker.current = null;
       started.end();
       setPick(null);
     };
-  }, [handle, visible, active, thread, page]);
+  }, [handle, visible, picking, thread, page, stop]);
+  useEffect(() => stop, [thread, stop]);
+  const whole = useCallback(() => picker.current?.whole(), []);
+  const pointing: Pointing = useMemo(() => ({ mode, toggle, stop, whole }), [mode, toggle, stop, whole]);
   function close() {
     setPick(null);
     picker.current?.next();
@@ -180,5 +167,5 @@ export function usePreviewCapture(handle: PreviewHandle | null, visible: boolean
   const note = pick && handle && visible && page.current && (
     <PagePick page={page.current} picked={pick} close={close} />
   );
-  return { inspectActive: active, onInspectClick: () => setActive(!active), note };
+  return { pointing, note };
 }

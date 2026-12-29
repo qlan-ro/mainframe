@@ -5,7 +5,7 @@ import { ImageRegion } from '@/features/viewers/ImageRegion';
 import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
 import { usePreviewCapture } from '@/features/preview/use-preview-capture';
-import { PreviewCaptureCluster } from '@/features/preview/PreviewCaptureCluster';
+import { PageFrame } from '@/features/preview/PageFrame';
 import { fakePreviewHandle } from '@/features/preview/__tests__/fake-preview-handle';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { usePlaceDraftNotes } from '@/features/review/use-place-draft-notes';
@@ -16,18 +16,24 @@ import { ComposerPrimitive } from '@assistant-ui/react';
 export const preview = fakePreviewHandle();
 export function Preview() {
   const page = useRef<HTMLDivElement>(null);
-  const { note, ...capture } = usePreviewCapture(preview.handle, true, page);
+  const { pointing, note } = usePreviewCapture(preview.handle, true, page);
   return (
-    <>
-      <PreviewCaptureCluster isRunning {...capture} />
+    <PageFrame
+      address={{ seedUrl: null, enabled: true }}
+      handle={preview.handle}
+      device="desktop"
+      onDeviceChange={() => undefined}
+      pointing={pointing}
+      facts={[]}
+    >
       <div ref={page} />
       {note}
-    </>
+    </PageFrame>
   );
 }
 
 export async function capture() {
-  const inspect = screen.getByTestId('preview-toolbar-inspect');
+  const inspect = screen.getByTestId('tab-capture');
   fireEvent.click(inspect);
   await act(async () => void fireEvent.keyDown(inspect, { key: 'Enter' }));
 }
@@ -49,7 +55,7 @@ export function Picture() {
   return (
     <div>
       <img alt="" />
-      {open && <ImageRegion close={() => setOpen(false)} />}
+      {open && <ImageRegion mode="comment" close={() => setOpen(false)} />}
     </div>
   );
 }

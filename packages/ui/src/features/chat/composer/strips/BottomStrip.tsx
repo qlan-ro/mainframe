@@ -32,7 +32,8 @@ function useListedSession(): StripSession | null {
   return { id, projectId, temporary, noProject, worktreePath, branchName, baseBranch };
 }
 
-export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
+/** `inside`: in the toolbar of a message box that has no row under it, where only the branch has a name. */
+export function BottomStrip({ fixed = false, inside = false }: { fixed?: boolean; inside?: boolean }) {
   const port = useDaemonPort();
   const [strip, setStrip] = useState<HTMLElement | null>(null);
   const chat = useChatExtrasSelector((extras) => extras?.state.chatConfig ?? null);
@@ -45,6 +46,23 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
   const placed = !bot?.coordinator && (session.temporary || !session.noProject);
   if (!placed && !audience) return null;
 
+  const parts = (
+    <>
+      {audience && <AudiencePart audience={audience} />}
+      {placed && (
+        <>
+          <SessionLocation session={session} chat={fixed ? null : chat} port={port} hasComposer={!fixed} />
+          <SessionInputs chat={chat} />
+        </>
+      )}
+    </>
+  );
+  if (inside)
+    return (
+      <div data-testid="composer-bottom-strip" data-inside className="flex max-w-48 min-w-6 items-center">
+        {parts}
+      </div>
+    );
   return (
     <ComposerCardProvider value={strip}>
       <div
@@ -52,13 +70,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
         data-testid="composer-bottom-strip"
         className="@container/composer flex min-h-7.5 min-w-0 shrink-0 items-center gap-0.5 px-2.5 pt-1.5"
       >
-        {audience && <AudiencePart audience={audience} />}
-        {placed && (
-          <>
-            <SessionLocation session={session} chat={fixed ? null : chat} port={port} hasComposer={!fixed} />
-            <SessionInputs chat={chat} />
-          </>
-        )}
+        {parts}
         {placed && !session.noProject && inColumn && (
           <ChangesButton port={port} projectId={session.projectId} chatId={session.id} />
         )}

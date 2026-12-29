@@ -118,6 +118,7 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
           <OwnFiles chatId={chatId} chat={view.state.chatConfig}>
             <AgentSteps
               {...steps}
+              asChat={fullTranscript}
               outcome={fullTranscript && isRunningFromState(view.state) ? 'going' : steps.outcome}
               messages={view.messages}
               startsLate={view.hiddenCount > 0}

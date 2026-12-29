@@ -30,8 +30,8 @@
  *   editor-tab-reload          — disk-conflict "Reload" button
  *   editor-tab-keep-mine       — disk-conflict "Keep mine" button
  *   editor-tab-readonly        — read-only banner (NOT reachable today — see skipped test)
- *   viewer-shell-status         — footer status string ("Ln x, Col y" for code files)
- *   markdown-mode-preview / markdown-mode-edit — MarkdownEditorTab Segmented toggle.
+ *   tab-facts         — footer status string ("Ln x, Col y" for code files)
+ *   markdown-preview-toggle / markdown-source-toggle — MarkdownEditorTab Segmented toggle.
  *                                `Segmented` is the Radix Tabs List+Trigger recipe now
  *                                (features/viewers/Segmented.tsx), so a segment is a
  *                                `role="tab"` carrying `aria-selected` + `data-state`
@@ -287,7 +287,7 @@ test.describe('§editor', () => {
     await page.getByTestId('file-tree-row-search.ts').click();
     await expect(tabByTitle(page, 'search.ts')).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 });
 
-    const status = page.getByTestId('viewer-shell-status');
+    const status = page.getByTestId('tab-facts');
     await page.getByTestId('editor-code').click();
     await page.keyboard.press('ControlOrMeta+Home'); // cursorDocStart — deterministic anchor
     await expect(status).toHaveText('Ln 1, Col 1', { timeout: 5_000 });
@@ -306,14 +306,14 @@ test.describe('§editor', () => {
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
 
     // `Segmented` is a radio group: `aria-checked` marks the chosen option.
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('markdown-preview-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-source-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('markdown-preview')).toContainText('Notes');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);
 
-    await page.getByTestId('markdown-mode-edit').click();
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'false');
+    await page.getByTestId('markdown-source-toggle').click();
+    await expect(page.getByTestId('markdown-source-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-preview-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('editor-code')).toBeVisible();
   });
 
@@ -324,13 +324,13 @@ test.describe('§editor', () => {
   test('edits typed in Source mode reflect back in Preview mode', async () => {
     const { page } = app;
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-source-toggle')).toHaveAttribute('aria-checked', 'true');
 
     await page.getByTestId('editor-code').click();
     await page.keyboard.press('ControlOrMeta+End'); // cursorDocEnd — deterministic anchor
     await page.keyboard.type('\n\nAppended paragraph.');
 
-    await page.getByTestId('markdown-mode-preview').click();
+    await page.getByTestId('markdown-preview-toggle').click();
     await expect(page.getByTestId('markdown-preview')).toContainText('Appended paragraph.');
   });
 });

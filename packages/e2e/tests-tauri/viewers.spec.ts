@@ -17,7 +17,7 @@
  *   file-tree-row-${path}        — a tree row; opens the file on click
  *   WORKSPACE.strip              — a pane's tab-strip row (pane-id-keyed; see testids.ts)
  *   viewer-shell                 — ViewerShell root (wraps every non-code viewer)
- *   viewer-shell-status          — footer left status string
+ *   tab-facts          — the line under the content: folder, sizes and counts
  *   viewer-shell-reveal          — "Reveal in file tree" menu item
  *   viewer-image                 — ImageViewer root
  *   viewer-image-zoom-in / -out  — zoom buttons (available after image load)
@@ -26,12 +26,12 @@
  *   viewer-svg-preview-toggle / viewer-svg-source-toggle — Segmented Preview/Code (aria-checked)
  *   viewer-svg-source            — raw <pre> source (Code mode only)
  *   viewer-csv                   — CsvViewer root
- *   viewer-csv-filter            — filter input
+ *   viewer-csv-find-field            — filter input
  *   viewer-csv-header-${header}  — a sortable column header (click cycles asc→desc→off)
  *   viewer-csv-empty             — "no rows match" row (shown only when filter has no results)
  *   viewer-pdf                   — PdfViewer root
  *   viewer-pdf-fallback          — "Open externally" button (disabled only when fileUrl is null)
- *   markdown-mode-preview        — MarkdownEditorTab's Segmented Preview segment
+ *   markdown-preview-toggle        — MarkdownEditorTab's Segmented Preview segment
  *   markdown-preview             — rendered markdown body (MarkdownEditorTab default mode)
  *
  * GROUND-TRUTH FINDING (see report): `viewer-unsupported*` testids exist on
@@ -86,10 +86,6 @@ function tabByTitle(page: Page, title: string) {
   return page.locator(`${WORKSPACE.strip} [role="tab"]`).filter({ hasText: title });
 }
 
-function viewerFooter(page: Page) {
-  return page.getByTestId('viewer-shell-status').locator('..');
-}
-
 test.describe('§viewers', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
@@ -136,7 +132,7 @@ test.describe('§viewers', () => {
     await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
     await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('1×1, 0.1 KB, 100%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/1 × 1·0.1 KB100%/);
   });
 
   test('switching to 100% enables zoom in/out and updates the displayed zoom level', async () => {
@@ -149,14 +145,14 @@ test.describe('§viewers', () => {
     await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
     await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
-    await expect(viewerFooter(page)).toContainText('0.1 KB, 100%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/0\.1 KB100%$/);
 
     await page.getByTestId('viewer-image-zoom-in').click();
-    await expect(viewerFooter(page)).toContainText('0.1 KB, 125%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/0\.1 KB125%$/);
 
     await page.getByTestId('viewer-image-zoom-out').click();
     await page.getByTestId('viewer-image-zoom-out').click();
-    await expect(viewerFooter(page)).toContainText('0.1 KB, 75%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/0\.1 KB75%$/);
   });
 
   // ── SVG viewer ───────────────────────────────────────────────────────────
@@ -174,7 +170,7 @@ test.describe('§viewers', () => {
     // Preview mode renders the SVG via an <img src="blob:...">.
     await expect(page.locator('[data-testid="viewer-svg"] img[alt="SVG preview"]')).toBeVisible();
 
-    await expect(page.getByTestId('viewer-shell-status')).toContainText('100×50, 0.1 KB');
+    await expect(page.getByTestId('tab-facts')).toContainText('100 × 50·0.1 KB');
 
     await page.getByTestId('viewer-svg-source-toggle').click();
     await expect(page.getByTestId('viewer-svg-source-toggle')).toHaveAttribute('aria-checked', 'true');
@@ -204,21 +200,21 @@ test.describe('§viewers', () => {
     await expect(rows.nth(1)).toContainText('Alice');
     await expect(rows.nth(2)).toContainText('Bob');
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('3 rows, 2 columns');
+    await expect(page.getByTestId('tab-facts')).toHaveText('3 rows·2 columns');
   });
 
   test('filter input narrows rows; an unmatched query shows the empty-filter row', async () => {
     const { page } = app;
     await expect(tabByTitle(page, 'data.csv')).toHaveAttribute('aria-selected', 'true');
 
-    await page.getByTestId('viewer-filter').click();
-    const filterInput = page.getByTestId('viewer-csv-filter');
+    await page.getByTestId('viewer-csv-find').click();
+    const filterInput = page.getByTestId('viewer-csv-find-field');
     await filterInput.fill('Bob');
 
     const rows = page.locator('[data-testid="viewer-csv"] tbody tr');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Bob');
-    await expect(viewerFooter(page)).toContainText('1 of 3 rows, 2 columns');
+    await expect(page.getByTestId('tab-facts')).toHaveText('1 of 3 rows·2 columns');
 
     await filterInput.fill('zzznomatch');
     await expect(page.getByTestId('viewer-csv-empty')).toBeVisible();
@@ -232,7 +228,7 @@ test.describe('§viewers', () => {
     const { page } = app;
     await expect(tabByTitle(page, 'data.csv')).toHaveAttribute('aria-selected', 'true');
     // Filter must be clear from the previous test for these row-order assertions to hold.
-    await expect(page.getByTestId('viewer-csv-filter')).toHaveValue('');
+    await expect(page.getByTestId('viewer-csv-find-field')).toHaveValue('');
 
     const rows = page.locator('[data-testid="viewer-csv"] tbody tr');
     const ageHeader = page.getByTestId('viewer-csv-header-age');
@@ -285,7 +281,7 @@ test.describe('§viewers', () => {
     await expect(fallback).toBeVisible();
     await expect(fallback).toBeEnabled();
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('0.2 KB');
+    await expect(page.getByTestId('tab-facts')).toHaveText('0.2 KB');
   });
 
   // ── Unsupported viewer — BLOCKED, see header comment ────────────────────
@@ -314,7 +310,7 @@ test.describe('§viewers', () => {
     await page.getByTestId('file-tree-row-notes.md').click();
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
 
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-preview-toggle')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('markdown-preview')).toBeVisible();
     await expect(page.getByTestId('markdown-preview')).toContainText('Hello world.');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);

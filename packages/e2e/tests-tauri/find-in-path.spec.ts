@@ -30,7 +30,7 @@
  *   find-in-path-result-${file}:${line}:${column} — a result row (`CommandItem`)
  *   WORKSPACE.strip                 — a workspace pane's tab-strip row (pane-id-keyed;
  *                                     see helpers/tauri/testids.ts)
- *   viewer-shell-status             — footer status string ("Ln x, Col y" for code files)
+ *   tab-facts             — footer status string ("Ln x, Col y" for code files)
  *
  * One `CommandGroup` per matched file supplies the per-file grouping: cmdk renders the
  * heading as an aria-hidden div and its items wrapper as `role="group"` labelled by that
@@ -225,7 +225,7 @@ test.describe('§find-in-path', () => {
     const strip = page.locator(WORKSPACE.strip);
     await expect(strip.getByRole('tab', { selected: true })).toContainText('alpha.ts', { timeout: 10_000 });
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('Ln 3, Col 7', { timeout: 5_000 });
+    await expect(page.getByTestId('tab-facts')).toHaveText('src·Ln 3, Col 7', { timeout: 5_000 });
   });
 
   test('Enter opens the active result via the keyboard', async () => {
@@ -246,7 +246,7 @@ test.describe('§find-in-path', () => {
     const strip = page.locator(WORKSPACE.strip);
     await expect(strip.getByRole('tab', { selected: true })).toContainText('gamma.ts', { timeout: 10_000 });
 
-    await expect(page.getByTestId('viewer-shell-status')).toHaveText('Ln 2, Col 7', { timeout: 5_000 });
+    await expect(page.getByTestId('tab-facts')).toHaveText('src·Ln 2, Col 7', { timeout: 5_000 });
   });
 
   test('Escape closes the dialog', async () => {

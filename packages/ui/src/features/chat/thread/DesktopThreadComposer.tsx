@@ -1,9 +1,11 @@
 import { RestoreSession } from '@/features/sessions/RestoreSession';
 import { SessionRequests } from '@/features/credentials/SessionRequests';
+import { useContext } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareChatId, useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useIsUnplaced } from '@/features/sessions/new-thread/unplaced-draft';
 import { Composer } from '../composer/Composer';
+import { SecondChat } from '../composer/second-chat';
 import { BottomStrip } from '../composer/strips/BottomStrip';
 
 import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
@@ -27,10 +29,13 @@ function ThreadFooterInput({ variant }: { variant: ChatThreadVariant }) {
 
 export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThreadVariant; readOnly: boolean }) {
   const directoryMissing = useDirectoryMissing();
+  const second = useContext(SecondChat);
   const chatId = useSideAwareChatId();
   const archived = useAuiState((s) =>
     s.threadListItem?.status === 'archived' ? s.threadListItem.remoteId : undefined,
   );
+  // The line under a task's tab says that it is read-only, and its branch.
+  if (readOnly && second) return <SessionRequests chatId={chatId} />;
   if (archived && variant === 'main' && !readOnly) return <RestoreSession key={archived} chatId={archived} />;
   return (
     <div className="flex min-h-0 flex-col">
@@ -45,7 +50,7 @@ export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThre
           <ThreadFooterInput variant={variant} />
         </>
       )}
-      {variant === 'main' && <BottomStrip fixed={readOnly || directoryMissing} />}
+      {variant === 'main' && (!second || directoryMissing) && <BottomStrip fixed={readOnly || directoryMissing} />}
     </div>
   );
 }
