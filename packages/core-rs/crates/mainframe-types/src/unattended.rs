@@ -70,40 +70,18 @@ pub fn answer_alone(
         let key = question["id"].as_str().unwrap_or(text).to_owned();
         let multi_select = question["multiSelect"] == true;
         let options = offered(question);
-        let mut picks: Vec<&str> = options
-            .iter()
-            .map(|option| option.label.as_str())
-            .filter(|label| without_mark(label) != *label)
-            .collect();
-        if !multi_select {
-            picks.truncate(1);
-        }
-        let selection = if picks.is_empty() {
-            json!({ "options": [], "other": NO_RECOMMENDATION })
-        } else {
-            json!({ "options": picks })
-        };
-        let given = picks.first().copied().unwrap_or(NO_RECOMMENDATION);
-        let given = if multi_select && !picks.is_empty() {
-            json!(picks)
-        } else if multi_select {
-            json!([given])
-        } else {
-            json!(given)
-        };
+        let picks = recommended(&options, multi_select);
+        let (given, selection) = answer_with(&picks, multi_select);
         answers.insert(key.clone(), given);
         saved.insert(key, selection);
         decided.push(DecidedAlone {
             id: format!("{}-{index}", request.request_id),
             question: text.to_owned(),
-            answers: picks
-                .iter()
-                .map(|pick| without_mark(pick).to_owned())
-                .collect(),
+            answers: picks.iter().map(|pick| unmarked(pick)).collect(),
             options: options
                 .iter()
                 .map(|option| OfferedAnswer {
-                    label: without_mark(&option.label).to_owned(),
+                    label: unmarked(&option.label),
                     ..option.clone()
                 })
                 .collect(),
@@ -127,6 +105,38 @@ pub fn answer_alone(
         scope: None,
     };
     Some((response, decided))
+}
+
+fn recommended(options: &[OfferedAnswer], multi_select: bool) -> Vec<&str> {
+    let labels = options.iter().map(|option| option.label.as_str());
+    let marked = labels.filter(|label| without_mark(label) != *label);
+    marked
+        .take(if multi_select { usize::MAX } else { 1 })
+        .collect()
+}
+
+/// The answer the agent reads, and the one the chat keeps.
+fn answer_with(picks: &[&str], multi_select: bool) -> (Value, Value) {
+    let given = if picks.is_empty() {
+        &[NO_RECOMMENDATION]
+    } else {
+        picks
+    };
+    let selection = if picks.is_empty() {
+        json!({ "options": [], "other": NO_RECOMMENDATION })
+    } else {
+        json!({ "options": picks })
+    };
+    let given = if multi_select {
+        json!(given)
+    } else {
+        json!(given.first())
+    };
+    (given, selection)
+}
+
+fn unmarked(label: &str) -> String {
+    without_mark(label).to_owned()
 }
 
 fn offered(question: &Value) -> Vec<OfferedAnswer> {

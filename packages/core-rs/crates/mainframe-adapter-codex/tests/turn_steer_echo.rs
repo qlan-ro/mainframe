@@ -90,6 +90,22 @@ fn spawn_options(executable_path: String) -> SessionSpawnOptions {
     }
 }
 
+fn session_in(project: &std::path::Path) -> CodexSession {
+    CodexSession::new(
+        SessionOptions {
+            codex_home: None,
+            project_path: project.to_str().unwrap().to_string(),
+            chat_id: Some("thread_1".to_string()),
+            mainframe_chat_id: "chat-1".to_string(),
+            session_file_path: None,
+            fork_source: None,
+        },
+        None,
+        ResolvedPath::from_value("/usr/bin:/bin"),
+        std::sync::Arc::new(BackgroundTaskTracker::new()),
+    )
+}
+
 /// Steer as soon as the session has seen its turn start.
 async fn steer_when_running(session: &CodexSession, uuid: &str) {
     let steer = async {
@@ -144,19 +160,7 @@ async fn a_steered_prompt_keeps_the_daemons_id_through_the_echo() {
     let bin = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
     let fake = fake_app_server(bin.path());
-    let session = CodexSession::new(
-        SessionOptions {
-            codex_home: None,
-            project_path: project.path().to_str().unwrap().to_string(),
-            chat_id: Some("thread_1".to_string()),
-            mainframe_chat_id: "chat-1".to_string(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        None,
-        ResolvedPath::from_value("/usr/bin:/bin"),
-        std::sync::Arc::new(BackgroundTaskTracker::new()),
-    );
+    let session = session_in(project.path());
     let rec = Recorder::new();
     session
         .spawn(

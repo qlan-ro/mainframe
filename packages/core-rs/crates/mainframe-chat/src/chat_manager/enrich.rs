@@ -66,7 +66,7 @@ impl ChatShared {
         self.enrich_with(chat, &mut EnrichCache::default());
     }
 
-    pub(crate) fn enrich_with(&self, chat: &mut Chat, cache: &mut EnrichCache) {
+    fn show_session(&self, chat: &mut Chat) {
         let session = self
             .active(&chat.id)
             .and_then(|cell| cell.lock_recover().session.clone());
@@ -74,6 +74,10 @@ impl ChatShared {
             .as_ref()
             .and_then(|session| session.effective_permission_mode());
         chat.session_effort = session.and_then(|session| session.effort().next);
+    }
+
+    pub(crate) fn enrich_with(&self, chat: &mut Chat, cache: &mut EnrichCache) {
+        self.show_session(chat);
         // A credential request waits for the user like a permission prompt.
         let credential_chats = cache
             .credential_chats
