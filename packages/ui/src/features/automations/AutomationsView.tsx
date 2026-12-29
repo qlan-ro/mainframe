@@ -13,6 +13,7 @@
  * `AutomationEditor.tsx`/`describe/DescribeFlow.tsx` — so this view's header
  * stays hidden while either is open, rather than doubling up.
  */
+import { useProjects } from '@/features/sessions/use-projects';
 import { CenteredState } from '@/features/shared/CenteredState';
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -51,7 +52,7 @@ function EmptyBody({ hasAny }: { hasAny: boolean }): React.ReactElement {
   );
 }
 
-/** The first visit goes straight to the form of a new automation. */
+/** The first visit goes straight to the form of a new automation, which starts in one of the projects. */
 function useFirstVisit(loaded: boolean, hasAny: boolean): void {
   const introduce = useAutomationsNav((s) => s.introduce);
   useEffect(() => {
@@ -65,7 +66,8 @@ export function AutomationsView(): React.ReactElement {
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const library = useAutomationsStore(selectModalLibrary);
   const reload = useReloadLibrary();
-  useFirstVisit(library.loadedAt != null && library.error == null, library.definitions.length > 0);
+  const { listed } = useProjects();
+  useFirstVisit(library.loadedAt != null && library.error == null && listed, library.definitions.length > 0);
 
   // Only Details uses the shared header slot — editor/describe draw their own.
   const showDetailsHeader = editorTarget == null && !describeOpen && detailsAutomationId != null;

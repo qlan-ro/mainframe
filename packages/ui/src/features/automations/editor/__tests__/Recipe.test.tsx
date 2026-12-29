@@ -91,9 +91,10 @@ it('an action that cannot run here says why and cannot be picked', async () => {
   );
   const steps = renderRecipe([], { catalog });
   await click('root-add');
-  const row = screen.getByTestId('root-add-action-create_pr');
-  expect(row).toHaveTextContent(REASON);
-  expect(row).toHaveAttribute('aria-disabled', 'true');
+  const row = screen.getByRole('option', { name: new RegExp(REASON) });
+  for (let i = 0; i < 20 && row.getAttribute('aria-selected') !== 'true'; i++) await userEvent.keyboard('{ArrowDown}');
+  expect(row).toHaveAttribute('aria-selected', 'true');
+  await userEvent.keyboard('{Enter}');
   fireEvent.click(row);
   expect(steps()).toEqual([]);
 });
@@ -103,6 +104,11 @@ it('Change puts another action in the same step, or another kind of step in its 
     catalog: CATALOG,
   });
   await click('automations-step-setup-r1');
+  await click('automations-step-config-r1-change');
+  await click('automations-step-config-r1-change-action-create_pr');
+  expect(steps()).toMatchObject([{ actionId: 'create_pr', params: { title: ['Hi'] } }]);
+  await waitFor(() => expect(screen.getByTestId('automations-step-config-r1-change')).toHaveFocus());
+
   await click('automations-step-config-r1-change');
   await click('automations-step-config-r1-change-action-run_command');
   expect(steps()).toEqual([{ id: 'r1', kind: 'run_action', actionId: 'run_command', params: {} }]);

@@ -6,6 +6,7 @@ import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
+import { useIntroducedWorkers } from './introduced-workers';
 
 /**
  * `draft` lets Describe-it's "Open in editor" hand its canned draft straight
@@ -44,9 +45,7 @@ export const waitingEditor = {
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
   describeOpen: boolean;
-  /** The first automation's form opened by itself, or there was no need for it. It does so once per worker. */
-  introduced: boolean;
-  /** Opens the form for the first automation, unless that happened already. */
+  /** Opens the form for the first automation, once per worker. */
   introduce: (hasAny: boolean) => void;
   detailsAutomationId: string | null;
   /** The recent runs's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
@@ -88,11 +87,11 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
   return {
     editorTarget: null,
     describeOpen: false,
-    introduced: false,
     introduce(hasAny) {
-      const { introduced, editorTarget, openEditor } = get();
-      if (introduced) return;
-      set({ introduced: true });
+      const { editorTarget, openEditor } = get();
+      const { id } = getActiveDaemon();
+      if (useIntroducedWorkers.getState()[id]) return;
+      useIntroducedWorkers.setState({ [id]: true });
       if (!hasAny && !editorTarget) openEditor({ mode: 'new' });
     },
     detailsAutomationId: null,
@@ -155,7 +154,6 @@ export function resetAutomationsNav(): void {
     editorDirty: parkedEditor != null,
     parkedEditor,
     describeOpen: false,
-    introduced: false,
     detailsAutomationId: null,
     selectedRunId: null,
     webhooksToConnect: {},

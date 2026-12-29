@@ -68,7 +68,9 @@ for (const [file, title] of [
   addStaticState(area, file, title, async ({ page }) => {
     await openView(page, 'automations');
     if (file === 'Automations-Empty') {
-      await page.getByTestId('automations-blank-build').waitFor();
+      await page.getByTestId('automations-editor').waitFor();
+      await page.getByTestId('automations-editor-cancel').click();
+      await page.getByTestId('automations-empty-new').waitFor();
       return;
     }
     await page.getByTestId('automations-sidebar-new').click();

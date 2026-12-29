@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry } from '../contract';
 import { AddButton } from '../parts/AddButton';
 import { actionLook } from '../steps/action-look';
@@ -24,26 +25,26 @@ interface RowProps {
   iconClass?: string;
   label: string;
   hint?: string;
-  /** Why it can't be picked. */
+  /** Why it can't be picked. The arrow keys still reach it, which cmdk's `disabled` and `aria-disabled` prevent. */
   reason?: string;
   testId: string;
   onPick: () => void;
 }
 
 function Row({ icon: Icon, iconClass, label, hint, reason, testId, onPick }: RowProps) {
+  const dimmed = reason !== undefined && 'opacity-50';
   return (
     <CommandItem
       value={testId}
       keywords={[label, hint ?? '']}
-      disabled={reason !== undefined}
       data-testid={testId}
-      onSelect={onPick}
+      onSelect={() => reason === undefined && onPick()}
       className="flex-wrap gap-x-2.5 gap-y-0 data-selected:**:[svg]:text-inherit [&>svg:last-child]:hidden"
     >
-      <span className={iconClass ?? 'text-muted-foreground'}>
+      <span className={cn(iconClass ?? 'text-muted-foreground', dimmed)}>
         <Icon className="size-4" aria-hidden />
       </span>
-      <FadeLabel className="flex-1 text-body font-medium">{label}</FadeLabel>
+      <FadeLabel className={cn('flex-1 text-body font-medium', dimmed)}>{label}</FadeLabel>
       {hint && <span className="shrink-0 text-xs text-muted-foreground">{hint}</span>}
       {reason && <span className="basis-full pl-[26px] text-xs text-muted-foreground">{reason}</span>}
     </CommandItem>
@@ -103,12 +104,14 @@ function StepList({ catalog, onPick, inLoop, testId }: StepMenuProps) {
 
 interface StepMenuPopoverProps extends StepMenuProps {
   startOpen?: boolean;
+  /** The action the step already is. Choosing it again keeps everything filled in. */
+  current?: string;
   onClose?: (picked: boolean) => void;
   /** The button that opens the list. */
   children: ReactNode;
 }
 
-export function StepMenu({ startOpen = false, onClose, children, onPick, ...list }: StepMenuPopoverProps) {
+export function StepMenu({ startOpen = false, current, onClose, children, onPick, ...list }: StepMenuPopoverProps) {
   const [open, setOpen] = useState(startOpen);
   const picked = useRef(false);
 
@@ -131,8 +134,9 @@ export function StepMenu({ startOpen = false, onClose, children, onPick, ...list
         <StepList
           {...list}
           onPick={(choice) => {
-            onPick(choice);
-            changeOpen(false, true);
+            const same = choice.kind === 'run_action' && choice.actionId === current;
+            if (!same) onPick(choice);
+            changeOpen(false, !same);
           }}
         />
       </PopoverContent>

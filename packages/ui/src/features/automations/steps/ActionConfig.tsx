@@ -34,7 +34,7 @@ const OUTPUT_AS_OPTIONS: Array<{ id: NonNullable<RunActionStep['outputAs']>; lab
 
 export function ActionConfig({ step, onChange, tokens, catalog, onReplace, inLoop, testId }: ActionConfigProps) {
   const action = catalog.find((a) => a.id === step.actionId);
-  const menu = { catalog, inLoop, onPick: onReplace, testId: `${testId}-change` };
+  const menu = { catalog, inLoop, current: step.actionId, onPick: onReplace, testId: `${testId}-change` };
 
   if (!action) {
     return (
