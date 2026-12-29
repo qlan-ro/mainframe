@@ -30,6 +30,8 @@ export interface VoiceSnapshot {
   /** Messages that got no answer. `retryUnconfirmed` sends them again without a duplicate. */
   readonly unconfirmed: readonly string[];
   readonly canRetryRecording: boolean;
+  /** The latest answer can be said again. `unheard`: some of it came while the voice was kept quiet. */
+  readonly answer: 'said' | 'unheard' | null;
   readonly notice: VoiceNotice | VoiceErrorCode | 'unreachable' | null;
   readonly ended: VoiceEnd | null;
 }
@@ -43,6 +45,7 @@ export const OFF: VoiceSnapshot = {
   audience: null,
   unconfirmed: [],
   canRetryRecording: false,
+  answer: null,
   notice: null,
   ended: null,
 };

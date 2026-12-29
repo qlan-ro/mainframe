@@ -17,6 +17,8 @@ export type VoiceNotice =
 export interface ConversationHost {
   /** New paragraphs of a reply, each given once. */
   paragraphs(texts: readonly string[], sentKey: string): void;
+  /** The voice is kept quiet, so paragraphs given now go unheard. */
+  quiet(): boolean;
   attention(waiting: boolean): void;
   notSent(sentKey: string): void;
   activity(running: boolean): void;
@@ -27,6 +29,14 @@ export interface ConversationHost {
   /** Sent without an answer. It may be in the chat, so only `resend` may send it again. */
   unconfirmed(message: VoiceMessage): void;
   keepDraft(text: string): void;
+}
+
+/** The latest answer, kept until the person says something new. */
+export interface VoiceAnswer {
+  readonly sentKey: string;
+  readonly texts: readonly string[];
+  /** Some of it came while the voice was kept quiet. */
+  readonly unheard: boolean;
 }
 
 export interface VoiceMessage {
@@ -40,6 +50,7 @@ export class Conversation {
   running = false;
   steps = 0;
   waiting = false;
+  answer: VoiceAnswer | null = null;
   private readonly used = new Set<string>();
   private readonly reader = new ReplyReader();
   private unfollow: (() => void) | null = null;
@@ -62,6 +73,7 @@ export class Conversation {
   async send(text: string, key: string): Promise<void> {
     if (this.used.has(key)) return;
     this.used.add(key);
+    this.forgetAnswer();
     if (this.waiting || this.closed) return this.host.keepDraft(text);
     await this.deliver({ text, key });
   }
@@ -69,6 +81,21 @@ export class Conversation {
   /** The same message under its own key, so the chat takes it at most once. */
   resend(message: VoiceMessage): Promise<void> {
     return this.deliver(message);
+  }
+
+  /** The person talks again: the last answer is behind them. */
+  forgetAnswer(): void {
+    if (!this.answer) return;
+    this.answer = null;
+    this.host.changed();
+  }
+
+  /** The paragraphs of a finished answer, to be said again. */
+  takeAnswer(): readonly string[] | null {
+    if (this.running || !this.answer) return null;
+    this.answer = { ...this.answer, unheard: false };
+    this.host.changed();
+    return this.answer.texts;
   }
 
   close(): void {
@@ -92,12 +119,20 @@ export class Conversation {
     this.host.changed();
   }
 
+  private keepAnswer(texts: readonly string[], sentKey: string): void {
+    const before = this.answer?.sentKey === sentKey ? this.answer : null;
+    const unheard = this.host.quiet() || before?.unheard === true;
+    this.answer = { sentKey, texts: [...(before?.texts ?? []), ...texts], unheard };
+    this.host.changed();
+  }
+
   private receive(event: TargetEvent): void {
     if (this.closed) return;
     if (event.type === 'reply') {
       const texts = this.reader.take(event.reply);
-      if (texts.length) this.host.paragraphs(texts, event.reply.sentKey);
-      return;
+      if (!texts.length) return;
+      this.keepAnswer(texts, event.reply.sentKey);
+      return this.host.paragraphs(texts, event.reply.sentKey);
     }
     if (event.type === 'access-lost') return this.host.cut('access-lost');
     if (event.type === 'attention') {

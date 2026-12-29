@@ -93,6 +93,24 @@ it('explains a held microphone and takes the sound back on Unmute', async () => 
   expect(state()).toBe('Listening');
 });
 
+it('offers the answer that came during a call, and says it without opening the microphone', async () => {
+  await open();
+  act(() => {
+    voiceEngine.setMuted(true);
+    voiceEngine.pause('call');
+    useVoiceUi.setState({ held: 'call' });
+  });
+  expect(screen.queryByTestId('voice-hear-answer')).toBeNull();
+  act(() => target.reply('All green.', { id: 'during-call' }));
+  expect(detail()).toBe('The agent answered during your call. The microphone stays off until you unmute.');
+
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hear the answer' })));
+  expect(phone.resumed).toBe(1);
+  expect(far.media.live.contents('commentary')).toEqual(['All green.']);
+  expect(state()).toBe('Muted');
+  expect(far.media.live.microphone).toBe(false);
+});
+
 it.each([
   ['no key', () => (far.api.hasKey = false), 'No OpenAI key', 'Add it in Mainframe on your computer', 'voice-retry'],
   [
