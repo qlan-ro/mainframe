@@ -108,6 +108,19 @@ with their headings. A table with mostly numbers stays a table, and its first co
 A drawing or folder tree made of characters never wraps. It has no bar and no line numbers, reaches past the text
 on both sides and slides when it is wider. A tap shows Copy, which a screen reader always finds.
 
+## Pages over the phone's transcript
+
+A file, a picture and a sub-agent each open as a page over the transcript. The transcript stays mounted under them, so
+leaving a page shows the same place. The app draws one bar for the page on top in place of the chat's header, and the
+message box steps aside with its draft kept. Back, the edge swipe and Android's Back each leave one page. A page opened
+from another page also has ×, which goes straight to the chat.
+
+- **File:** a link in a Markdown file starts from that file's folder and opens over it. Its pictures load the same way.
+  A local picture that fails says "Couldn’t load" with its file name, and offers Try again.
+- **Picture:** the bar has the file name and ×. It opens at the tapped spot, at the size it has on a desktop display;
+  a screenshot over 1800 px wide counts as two pixels to the point. One finger moves it. Whole picture fits it to the
+  screen, and a tap on it goes back in at that spot. A gallery opens whole, with its arrows.
+
 ## Find on iOS
 
 Open Find from the chat header. Replace the composer and its trays with a

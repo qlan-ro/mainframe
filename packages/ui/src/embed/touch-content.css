@@ -66,13 +66,13 @@
   & [data-pinned][data-slid] tr > :first-child {
     border-right: 1px solid var(--mf-tr-table-rule);
     clip-path: inset(0 -0.75rem 0 0);
-    box-shadow: 0 0 0.5rem rgb(0 0 0 / 0.16);
+    box-shadow: 0 0 0.5rem color-mix(in srgb, var(--foreground) 16%, transparent);
   }
 
   & [data-slot='markdown-table-blocks'] {
     display: block;
-    font-size: 1.0625rem;
-    line-height: 1.375;
+    font-size: inherit;
+    line-height: var(--leading-snug);
 
     & tbody {
       display: block;
@@ -118,9 +118,15 @@
       content: attr(data-label);
       padding-top: 0.125rem;
       color: var(--muted-foreground);
-      font-size: 0.875rem;
+      font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+  }
+
+  & .aui-md .mf-link code {
+    padding: 0;
+    background: none;
+    color: inherit;
   }
 
   /* Out to the edges of the page's column. Menlo's lines join only at its own line height. */
@@ -135,8 +141,8 @@
 
   & [data-text-drawing] [data-slot='code-block-content'] {
     font-family: Menlo, ui-monospace, monospace;
-    font-size: 0.75rem;
-    line-height: 1.164;
+    font-size: var(--text-xs);
+    line-height: var(--leading-drawing);
   }
 
   & [data-slot='code-block-content'][data-wrap] {
@@ -182,4 +188,18 @@
     -webkit-user-select: none;
     user-select: none;
   }
+}
+
+/* The iOS app starts the page 12px in, beside its edge swipe, so a page over the chat adds the rest of the margin. */
+[data-native-page] [data-file-markdown] {
+  padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+
+  @supports (-webkit-touch-callout: none) {
+    padding-left: 0.25rem;
+  }
+}
+
+/* A report opens once, so its pictures take the height they need. */
+[data-native-page] [data-file-markdown] [data-image-frame]:has(img) {
+  height: auto;
 }

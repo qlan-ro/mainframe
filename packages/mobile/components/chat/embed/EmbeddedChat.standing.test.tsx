@@ -42,11 +42,12 @@ vi.mock('../KeyboardDock', () => ({ KeyboardDock: ({ children }: React.PropsWith
 vi.mock('../ChatFindBar', () => ({ ChatFindBar: () => null }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
 vi.mock('expo-secure-store', () => ({}));
-vi.mock('expo-router', () => ({ useFocusEffect() {}, useIsFocused: () => true }));
+vi.mock('expo-router', () => ({ useFocusEffect() {}, useIsFocused: () => true, usePreventRemove: () => undefined }));
 vi.mock('react-native-teleport', () => ({ PortalHost: () => null }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
+vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => null }));
 vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () => undefined }));
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => <p>Held messages</p> }));
@@ -63,6 +64,7 @@ vi.mock('./TranscriptHost', () => ({
     failure: null,
     state: { chatId: 'c1', running: false, queueRows: page.queueRows, heldRows: [] },
     find: { state: null, command() {} },
+    pages: { state: null },
   }),
 }));
 

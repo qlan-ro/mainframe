@@ -1,7 +1,7 @@
 import {
   EMBED_VERSION,
   embedCommand,
-  embedFindCommand,
+  embedBarCommand,
   embedRequestId,
   type EmbedEvent,
   type EmbedComposerCommand,
@@ -18,6 +18,8 @@ import type {
   embedBotChat,
   embedBotDisplay,
   embedConfig,
+  embedFindCommand,
+  embedPageCommand,
   embedPreferences,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import type { RulesAnswer } from './host-rules';
@@ -167,14 +169,20 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
   }
 }
 
-/** Find follows typing, so it is fire-and-forget: no result, and it never waits behind a send. */
-function routeFind(input: unknown, controller: Controller | undefined, find?: FindHandler) {
-  const command = embedFindCommand.safeParse(input);
-  if (command.success && controller?.getState().chatId === command.data.chatId) find?.(command.data);
-  return command.success;
+/** The app's Find and page bars answer at once: no result, and they never wait behind a send. */
+function routeBar(input: unknown, controller: Controller | undefined, { find, page }: BarHandlers) {
+  const command = embedBarCommand.safeParse(input).data;
+  if (command && controller?.getState().chatId === command.chatId) {
+    if (command.type === 'find') find?.(command);
+    else page?.(command);
+  }
+  return command !== undefined;
 }
 
-type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
+interface BarHandlers {
+  find?: (command: z.output<typeof embedFindCommand>) => void;
+  page?: (command: z.output<typeof embedPageCommand>) => void;
+}
 
 type Session = {
   controller: () => Controller | undefined;
@@ -185,16 +193,15 @@ type Session = {
   showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
 };
 
-interface BridgeOptions {
+interface BridgeOptions extends BarHandlers {
   initialConfig?: z.output<typeof embedConfig>;
   init: (config: z.output<typeof embedConfig>) => Controller;
   openChat: (chatId: string) => Controller;
-  find?: FindHandler;
   rules?: Session['rules'];
   showBot?: Session['showBot'];
 }
 
-export function installBridge({ init, initialConfig, openChat, find, rules, showBot }: BridgeOptions) {
+export function installBridge({ init, initialConfig, openChat, find, page, rules, showBot }: BridgeOptions) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
   let sends: SendFollower | undefined;
@@ -221,7 +228,7 @@ export function installBridge({ init, initialConfig, openChat, find, rules, show
   };
   const sendOnce = answeredSends((command) => ({ result: execute(session, command), sends }), post);
   window.mainframeTranscriptReceive = async (input) => {
-    if (routeFind(input, controller, find)) return;
+    if (routeBar(input, controller, { find, page })) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );

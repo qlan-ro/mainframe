@@ -5,6 +5,7 @@ import {
   embedLinkActions,
   embedMessageActions,
   embedOpenSession,
+  embedPageState,
   embedHeldRows,
   embedQueueRows,
   embedRulesRequest,
@@ -55,6 +56,7 @@ export type BridgeEvent =
   | ReturnType<typeof embedSessionCommands.parse>
   | ReturnType<typeof embedSessionConfig.parse>
   | ReturnType<typeof embedFindState.parse>
+  | ReturnType<typeof embedPageState.parse>
   | ReturnType<typeof embedRulesRequest.parse>
   | ReturnType<typeof embedSends.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
@@ -99,6 +101,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedSends.safeParse(event).data;
       case 'find-state':
         return embedFindState.safeParse(event).data;
+      case 'page':
+        return embedPageState.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':

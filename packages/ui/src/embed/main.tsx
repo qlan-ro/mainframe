@@ -6,7 +6,8 @@ import { BotTranscript } from './BotTranscript';
 import { ChatFileBases } from './ChatFileBases';
 import { NativeActions } from './NativeActions';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
-import { EmbedFileDialog } from './EmbedFileDialog';
+import { EmbedFiles } from './EmbedFiles';
+import { EmbedPages, applyPageCommand } from './EmbedPages';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
@@ -53,19 +54,21 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
           <ChatFileBases />
           <TooltipProvider>
             <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
-              <NativeActions chatId={chatId}>
-                <NativeSessionNavigation.Provider
-                  value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
-                >
-                  <DelegatedGateSessions.Provider value={{ chatId, items }}>
-                    <EmbedBotExchanges controller={controller}>
-                      <TranscriptThread header={<EmbedFind chatId={chatId} />} />
-                    </EmbedBotExchanges>
-                    <EmbedFileDialog />
-                  </DelegatedGateSessions.Provider>
-                  <Toaster position="bottom-center" />
-                </NativeSessionNavigation.Provider>
-              </NativeActions>
+              <EmbedPages chatId={chatId}>
+                <NativeActions chatId={chatId}>
+                  <NativeSessionNavigation.Provider
+                    value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
+                  >
+                    <DelegatedGateSessions.Provider value={{ chatId, items }}>
+                      <EmbedBotExchanges controller={controller}>
+                        <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                      </EmbedBotExchanges>
+                      <EmbedFiles />
+                    </DelegatedGateSessions.Provider>
+                    <Toaster position="bottom-center" />
+                  </NativeSessionNavigation.Provider>
+                </NativeActions>
+              </EmbedPages>
             </TranscriptQuoteContext.Provider>
           </TooltipProvider>
         </AssistantRuntimeProvider>
@@ -135,6 +138,7 @@ function boot() {
   if (injected !== undefined && !parsed.success) post({ type: 'error', code: 'invalid-config' });
   installBridge({
     find: applyFindCommand,
+    page: applyPageCommand,
     rules: receiveRules,
     initialConfig: parsed.success ? parsed.data : undefined,
     openChat: chats.open,

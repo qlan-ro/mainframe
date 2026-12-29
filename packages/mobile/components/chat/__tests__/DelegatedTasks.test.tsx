@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -29,7 +29,7 @@ import { showToast } from '../../../store/toast';
 import { useChatsStore } from '../../../store/chats';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
-import { ReadOnlyFooter } from '../ReadOnlyFooter';
+import { TaskFooter } from '../AgentFooter';
 
 function task(id: string, status: string, extra: Record<string, unknown> = {}): Chat {
   return {
@@ -232,9 +232,15 @@ describe('AgentOutboxChip', () => {
   });
 });
 
-describe('ReadOnlyFooter', () => {
-  it('explains why a task chat has no composer', () => {
-    const { getByTestId } = render(<ReadOnlyFooter />);
-    expect(getByTestId('chat-read-only-note').textContent).toContain('read-only');
+describe('TaskFooter', () => {
+  it('says who leads the task, and stops it while it runs', async () => {
+    const { rerender } = render(<TaskFooter chat={task('a', 'running')} />);
+    expect(screen.getByText('Read-only. The main agent leads it.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop Task a' }));
+    expect(screen.getByRole('button', { name: 'Stop Task a' })).toBeDisabled();
+    await waitFor(() => expect(cancelDelegatedTask).toHaveBeenCalledWith('parent', 'task-a'));
+
+    rerender(<TaskFooter chat={task('a', 'completed')} />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

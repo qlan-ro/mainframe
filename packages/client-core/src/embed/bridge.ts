@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
 import { SHOW_RUNNING_STEPS_DEFAULT } from '../transcript/running-steps';
+import { EMBED_VERSION, chatId, version, type embedFindState, type embedPageState } from './bars';
 import { embedEarlierSends, embedSendKey, embedUnsettledSend, type EmbedUnsettledSend } from './unsettled-send';
 
-export const EMBED_VERSION = 1;
-const version = z.literal(EMBED_VERSION);
+export * from './bars';
 export const embedRequestId = z.string().min(1).max(128);
 
 export function httpUrl(value: string): URL | undefined {
@@ -17,7 +17,6 @@ export function httpUrl(value: string): URL | undefined {
 }
 
 const requestId = embedRequestId;
-const chatId = z.string().regex(/^[a-zA-Z0-9_-]+$/);
 
 export const embedOpenSession = z.object({
   version,
@@ -157,35 +156,6 @@ type ComposerCommand<T> = T extends {
   : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
 
-/** The longest find query the page accepts; native find fields cap their input here. */
-export const FIND_QUERY_MAX_LENGTH = 1000;
-
-export const embedFindCommand = z.object({
-  version,
-  type: z.literal('find'),
-  chatId,
-  action: z.enum(['query', 'next', 'prev', 'close']),
-  query: z.string().max(FIND_QUERY_MAX_LENGTH).optional(),
-  /** A replayed query's 1-based match to land on again, as the page last reported it. */
-  current: z.number().int().min(1).optional(),
-});
-
-export const embedFindState = z.object({
-  version,
-  type: z.literal('find-state'),
-  chatId,
-  available: z.boolean(),
-  open: z.boolean(),
-  query: z.string(),
-  current: z.number().int().min(0),
-  total: z.number().int().min(0),
-  loading: z.boolean(),
-  truncated: z.boolean(),
-  /** The page lists the matches above the field. It ends when the person chooses one there. */
-  listing: z.boolean().optional(),
-  error: z.string().optional(),
-});
-
 export const embedMessageActions = z.object({
   version,
   type: z.literal('message-actions'),
@@ -262,6 +232,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedOpenSession>
   | z.output<typeof embedRulesRequest>
   | z.output<typeof embedFindState>
+  | z.output<typeof embedPageState>
   | z.output<typeof embedSends>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }

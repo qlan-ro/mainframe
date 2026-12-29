@@ -25,10 +25,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
-vi.mock('expo-router', () => ({
-  useFocusEffect: focus,
-  useIsFocused: focused,
-}));
+vi.mock('expo-router', () => ({ useFocusEffect: focus, useIsFocused: focused, usePreventRemove: () => undefined }));
 vi.mock('react-native-teleport', () => ({
   PortalHost: ({ name }: { name: string }) => <div data-testid="transcript-slot" data-host={name} />,
 }));
@@ -52,7 +49,7 @@ vi.mock('../ChatHeader', () => ({
     ) : null,
 }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
-vi.mock('../ReadOnlyFooter', () => ({ ReadOnlyFooter: () => null }));
+vi.mock('../AgentFooter', () => ({ TaskFooter: () => null }));
 vi.mock('./EmbeddedComposer', () => ({
   EmbeddedComposer: ({ activity }: { activity: React.ReactNode }) => {
     const [draft, setDraft] = useState('');
@@ -71,6 +68,7 @@ vi.mock('./TranscriptHost', () => ({
     failure: host.failure,
     retry,
     find: { state: host.find, command: host.command },
+    pages: { state: null },
   }),
 }));
 
