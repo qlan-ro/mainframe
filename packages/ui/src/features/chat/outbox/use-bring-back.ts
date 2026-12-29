@@ -8,6 +8,7 @@ import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { focusVisibleComposer } from '../composer/focus-composer';
 import { useHasDraft } from '../composer/segments/use-submit-composition';
+import type { DraftComposer } from './restore-draft';
 import { collect, editRecord, takeBack, type BoxHost } from './bring-back';
 import { inOrder } from './collection';
 import { clearPlaced, OutboxSaveError, useRecordsOf } from './outbox';
@@ -24,8 +25,7 @@ export function useShownRecords(): readonly OutboxRecord[] {
   return useRecordsOf(useChatExtras()?.state.chatId ?? threadId ?? '');
 }
 
-function useBox(): () => BoxHost | undefined {
-  const { composer } = useAui();
+function useBox(composer: DraftComposer): () => BoxHost | undefined {
   const threadId = useActiveThreadId();
   const extras = useChatExtras();
   // An offloaded controller briefly reports its draft id while it reattaches to the same conversation.
@@ -104,11 +104,26 @@ function reportEditFailure(error: unknown) {
   mfToast.error('Could not edit the message', { description: 'Its files could not be loaded.' });
 }
 
+/** Take back, from a message in the transcript: there `composer` is the message's own edit box. */
+export function useTakeBack(): (ref: QueuedMessageRef) => Promise<void> {
+  const box = useBox(useAui().thread.composer());
+  return async (ref) => {
+    const here = box();
+    if (!here) return;
+    try {
+      await takeBack(here, ref);
+      if (here.current()) focusVisibleComposer();
+    } catch (error) {
+      reportEditFailure(error);
+    }
+  };
+}
+
 export function useBringBack() {
   const extras = useChatExtras();
   const chat = extras?.state.chatId ?? '';
   const records = useShownRecords();
-  const box = useBox();
+  const box = useBox(useAui().composer);
   useBoxEmptied(chat);
   useBoxWriter(
     chat,

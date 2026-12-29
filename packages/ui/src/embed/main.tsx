@@ -8,6 +8,7 @@ import { NativeActions } from './NativeActions';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
 import { EmbedFileDialog } from './EmbedFileDialog';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
+import { NativeTakeBack } from '@/features/chat/messages/UnreadLine';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
@@ -27,6 +28,7 @@ import { reseedOnReconnect } from '../app/reseed-on-reconnect';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { reconnectAcpClients } from '@/lib/daemon/acp-clients';
 import { daemonWs } from '@/lib/daemon/ws-client';
+import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { z } from 'zod';
 import { embedConfig, type embedBotChat, type embedBotDisplay } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { embedChats } from './embed-chats';
@@ -42,6 +44,9 @@ declare global {
   }
 }
 
+const postTakeBack = (chatId: string, { messageId, content, attachmentIds }: QueuedMessageRef) =>
+  post({ type: 'take-back', chatId, messageId, content, ...(attachmentIds?.length && { attachmentIds }) });
+
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
   const { chatId } = controller.getState();
@@ -52,21 +57,23 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
         <AssistantRuntimeProvider runtime={runtime}>
           <ChatFileBases />
           <TooltipProvider>
-            <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
-              <NativeActions chatId={chatId}>
-                <NativeSessionNavigation.Provider
-                  value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
-                >
-                  <DelegatedGateSessions.Provider value={{ chatId, items }}>
-                    <EmbedBotExchanges controller={controller}>
-                      <TranscriptThread header={<EmbedFind chatId={chatId} />} />
-                    </EmbedBotExchanges>
-                    <EmbedFileDialog />
-                  </DelegatedGateSessions.Provider>
-                  <Toaster position="bottom-center" />
-                </NativeSessionNavigation.Provider>
-              </NativeActions>
-            </TranscriptQuoteContext.Provider>
+            <NativeTakeBack.Provider value={(ref) => postTakeBack(chatId, ref)}>
+              <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
+                <NativeActions chatId={chatId}>
+                  <NativeSessionNavigation.Provider
+                    value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
+                  >
+                    <DelegatedGateSessions.Provider value={{ chatId, items }}>
+                      <EmbedBotExchanges controller={controller}>
+                        <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                      </EmbedBotExchanges>
+                      <EmbedFileDialog />
+                    </DelegatedGateSessions.Provider>
+                    <Toaster position="bottom-center" />
+                  </NativeSessionNavigation.Provider>
+                </NativeActions>
+              </TranscriptQuoteContext.Provider>
+            </NativeTakeBack.Provider>
           </TooltipProvider>
         </AssistantRuntimeProvider>
       </DaemonPortProvider>

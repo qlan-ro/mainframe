@@ -23,11 +23,12 @@ use std::time::Duration;
 use common::Recorder;
 use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_adapter_codex::CodexSession;
+use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
 use mainframe_types::adapter::{SessionOptions, SessionSpawnOptions};
 use mainframe_types::chat::ChatMessageType;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Answers the requests a send, a steer and a history read make. Each
 /// `clientUserMessageId` is kept in a file beside the script, streamed back
@@ -112,6 +113,32 @@ async fn steer_when_running(session: &CodexSession, uuid: &str) {
         .expect("the steer is accepted");
 }
 
+/// A steer waits until the model has it, and never past the end of its turn.
+#[test]
+fn a_steer_is_read_with_its_own_echo_or_settles_with_its_turn() {
+    let rec = Recorder::new();
+    let mut state = CodexSessionState {
+        thread_id: Some("thread_1".into()),
+        current_turn_id: Some("turn_1".into()),
+        unread_steers: vec!["first".into(), "second".into()],
+        ..Default::default()
+    };
+    let mut notify = |method: &str, body: Value| {
+        handle_notification(method, &body, &rec.sink(), &mut state);
+        rec.0.lock().unwrap().read_prompts.clone()
+    };
+    let echo = |client: &str| {
+        json!({"threadId": "thread_1", "turnId": "turn_1", "item": {
+            "type": "userMessage", "id": client, "clientId": client, "content": []}})
+    };
+    assert!(notify("item/completed", echo("prompt-of-the-turn")).is_empty());
+    assert_eq!(notify("item/completed", echo("second")), ["second"]);
+    let end = json!({"threadId": "thread_1",
+        "turn": {"id": "turn_1", "status": "interrupted", "items": []}});
+    assert_eq!(notify("turn/completed", end.clone()), ["second", "first"]);
+    assert_eq!(notify("turn/completed", end), ["second", "first"]);
+}
+
 #[tokio::test]
 async fn a_steered_prompt_keeps_the_daemons_id_through_the_echo() {
     let bin = tempfile::tempdir().unwrap();
@@ -148,6 +175,15 @@ async fn a_steered_prompt_keeps_the_daemons_id_through_the_echo() {
         .await
         .unwrap();
     steer_when_running(&session, "daemon-steer").await;
+    let read = async {
+        while rec.0.lock().unwrap().read_prompts.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), read)
+        .await
+        .expect("the echo says the steer was read");
+    assert_eq!(rec.0.lock().unwrap().read_prompts, ["daemon-steer"]);
 
     let capture = fs::read_to_string(bin.path().join("capture.jsonl")).unwrap();
     let steer: Value = capture

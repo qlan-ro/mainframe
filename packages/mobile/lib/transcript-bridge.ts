@@ -9,6 +9,7 @@ import {
   embedQueueRows,
   embedRulesRequest,
   embedSends,
+  embedTakeBack,
   embedSessionCommands,
   embedSessionConfig,
   httpUrl,
@@ -57,6 +58,7 @@ export type BridgeEvent =
   | ReturnType<typeof embedFindState.parse>
   | ReturnType<typeof embedRulesRequest.parse>
   | ReturnType<typeof embedSends.parse>
+  | ReturnType<typeof embedTakeBack.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode; unsettled?: EmbedUnsettledSend }
   | { type: 'open-link'; url: string }
@@ -97,6 +99,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedRulesRequest.safeParse(event).data;
       case 'sends':
         return embedSends.safeParse(event).data;
+      case 'take-back':
+        return embedTakeBack.safeParse(event).data;
       case 'find-state':
         return embedFindState.safeParse(event).data;
       case 'quote':

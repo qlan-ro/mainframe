@@ -73,6 +73,13 @@ it('requires a chat ID and text for quote events', () => {
   expect(decode({ ...quote, text: 42 })).toBeUndefined();
 });
 
+it('takes a message back only with its chat, ID and text', () => {
+  const taken = { type: 'take-back', chatId: 'chat-1', messageId: 'm1', content: 'Skip it', attachmentIds: ['a1'] };
+  expect(decode(taken)).toMatchObject(taken);
+  expect(decode({ ...taken, messageId: undefined })).toBeUndefined();
+  expect(decode({ ...taken, content: 42 })).toBeUndefined();
+});
+
 it('accepts the queued message conflict code only on failure', () => {
   const result = { type: 'result', requestId: '1', ok: false, code: 'queued_message_gone' };
   expect(decode(result)).toMatchObject(result);

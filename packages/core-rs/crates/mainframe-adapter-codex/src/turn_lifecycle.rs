@@ -144,6 +144,7 @@ fn finish_parent(
         .take()
         .filter(|plan| params.turn.status == "completed" && !plan.text.trim().is_empty());
     state.current_turn_id = None;
+    state.settle_steers(sink.as_ref());
     state.turn_start_pending = false;
     state.running_tools.clear();
     // Any status (completed/failed/interrupted) ends the turn's
@@ -206,7 +207,6 @@ fn emit_parent_turn_result(
     state: &mut CodexSessionState,
 ) {
     let is_error = turn.status == "failed" || turn.status == "interrupted";
-
     if is_error {
         tracing::warn!(
             turn_id = %turn.id,
