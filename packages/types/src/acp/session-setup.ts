@@ -30,7 +30,7 @@ export const NewSessionMetaSchema = z
     model: z.string().optional(),
     permissionMode: z.string().optional(),
     temporary: z.boolean().optional(),
-    /** Further linked folders of `projectId` read beside `cwd`, which must then be one of its linked folders. */
+    /** Further linked folders of `projectId` read beside `cwd`, or beside `boundProjectPath` when the session has a worktree. */
     inputFolders: z.array(z.string()).optional(),
     /** The task the session is for, as a `TaskKey`. The chat keeps it. */
     taskKey: z.string().optional(),

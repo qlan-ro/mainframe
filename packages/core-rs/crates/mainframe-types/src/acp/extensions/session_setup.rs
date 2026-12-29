@@ -45,7 +45,7 @@ pub struct NewSessionMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
     /// Further linked folders of `project_id` the session reads alongside
-    /// `cwd`, which must then be one of its linked folders.
+    /// `cwd`, or alongside `bound_project_path` when it has a worktree.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub input_folders: Vec<String>,
     /// The task the session is for (`crate::task_key`). The chat keeps it.

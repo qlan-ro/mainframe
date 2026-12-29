@@ -26,7 +26,7 @@ export interface SessionDraft {
   requestId?: string;
   projectId?: string;
   boundProjectPath?: string;
-  /** Further linked folders beside `boundProjectPath`; refused with a worktree. */
+  /** Further linked folders beside `boundProjectPath`, used as they are when the session has a worktree. */
   inputFolders?: string[];
   worktree?: { path: string; branchName: string };
   model?: string;

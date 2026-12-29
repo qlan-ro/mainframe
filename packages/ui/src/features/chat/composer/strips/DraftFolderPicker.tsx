@@ -106,12 +106,14 @@ function FolderMenu({
   folders,
   active,
   inputs,
+  worktree,
   onSelect,
   onToggleInput,
 }: {
   folders: readonly string[];
   active: string;
   inputs: readonly string[];
+  worktree: 'new' | 'existing' | null;
   onSelect: (folder: string) => void;
   onToggleInput: (folder: string) => void;
 }) {
@@ -146,6 +148,15 @@ function FolderMenu({
             <FolderPath folder={folder} folders={folders} />
           </DropdownMenuCheckboxItem>
         ))}
+      {worktree && (
+        <>
+          <DropdownMenuSeparator />
+          <p data-testid="composer-folder-worktree-note" className="px-2.5 py-1.5 text-small text-muted-foreground">
+            Only {folderLabel(active, folders)} {worktree === 'new' ? 'gets' : 'uses'} a worktree. The others are used
+            as they are now.
+          </p>
+        </>
+      )}
     </DropdownMenuContent>
   );
 }
@@ -183,14 +194,15 @@ function folderActions(localId: string, draft: DraftCfg, active: string) {
   const inputs = draft.inputFolders ?? [];
   const apply = (patch: Partial<DraftCfg>) =>
     moveDraft(localId, draft, { ...draft, ...patch }, () => changeFolder(localId, patch));
-  const local = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined };
   const choose = (folder: string) => {
-    if (folder === active && draft.worktreePath == null && draft.pendingWorktree == null) return;
+    if (folder === active) return;
+    // A worktree and its base branch belong to the repository of the folder before.
+    const local = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined };
     apply({ ...local, boundProjectPath: folder, inputFolders: listOrNone(inputs.filter((f) => f !== folder)) });
   };
   const toggleInput = (folder: string) => {
     const next = inputs.includes(folder) ? inputs.filter((f) => f !== folder) : [...inputs, folder];
-    apply({ ...local, boundProjectPath: active, inputFolders: listOrNone(next) });
+    apply({ boundProjectPath: active, inputFolders: listOrNone(next) });
   };
   return { choose, toggleInput };
 }
@@ -225,6 +237,7 @@ export function DraftFolderPicker({
     inputs.length === 1 ? ', 1 additional folder' : inputs.length ? `, ${inputs.length} additional folders` : '';
 
   const { choose, toggleInput } = folderActions(localId, draft, active);
+  const worktree = draft.pendingWorktree ? 'new' : draft.worktreePath ? 'existing' : null;
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
@@ -239,7 +252,14 @@ export function DraftFolderPicker({
           <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <FolderMenu folders={folders} active={active} inputs={inputs} onSelect={choose} onToggleInput={toggleInput} />
+      <FolderMenu
+        folders={folders}
+        active={active}
+        inputs={inputs}
+        worktree={worktree}
+        onSelect={choose}
+        onToggleInput={toggleInput}
+      />
     </DropdownMenu>
   );
 }
