@@ -62,7 +62,7 @@ fn moves_an_orphan_queued_message_to_the_end_and_goes_idle() {
     let h = Harness::with_queue(cell.clone(), Vec::new(), messages.clone());
     let sink = h.sink("c1");
     sink.on_result(SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,
@@ -116,7 +116,7 @@ fn moves_all_orphan_queued_messages_to_the_end() {
     handler.set_chat_surface(surface.clone());
     let sink = handler.build_sink("c1", None);
     sink.on_result(SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,

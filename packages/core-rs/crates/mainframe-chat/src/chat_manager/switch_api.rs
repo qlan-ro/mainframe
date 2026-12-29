@@ -92,6 +92,7 @@ impl ChatManager {
             guard,
         )
         .await?;
+        self.forget_stop(chat_id);
         if let Some(tuning) = &req.tuning {
             let patch = ChatPatch {
                 tuning: tuning.clone(),
@@ -178,6 +179,7 @@ impl ChatManager {
         commit.borrow_pinned = borrow;
         self.detach_session(chat_id).await;
         let layout = store.commit_switch(&commit)?;
+        self.forget_stop(chat_id);
         let chat = self.apply_switch(chat_id, &commit, &layout)?;
         Ok(SwitchOutcome::Done(Box::new(chat)))
     }

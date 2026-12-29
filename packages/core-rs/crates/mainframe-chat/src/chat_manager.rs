@@ -163,7 +163,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 pub use side_chat::is_side_chat;
 pub use stopped::ContinueWithError;
-pub(crate) use stopped::LIMIT_PAUSE;
+pub(crate) use stopped::pause_of;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
 /// Insertion-ordered (FIFO): `queue_state` snapshots render in the order we

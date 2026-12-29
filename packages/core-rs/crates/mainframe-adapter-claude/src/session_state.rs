@@ -88,7 +88,7 @@ pub struct ClaudeSessionState {
     pub child: Option<ChildHandle>,
     pub(crate) compacting: super::CompactionProgress,
     /// The plan limit that refused a request of this turn.
-    pub(crate) limit_reached: Option<mainframe_types::stopped::LimitReached>,
+    pub(crate) limit_reached: Option<mainframe_types::stopped::CutOff>,
     pub active_stop_hooks: std::collections::BTreeMap<String, String>,
     pub active_tasks: HashMap<String, ActiveTask>,
     pub interrupt_timer: Option<tokio::task::JoinHandle<()>>,

@@ -54,7 +54,11 @@ export interface MovedTo {
 }
 
 /** Times are epoch ms. A chat at its limit goes on by itself at `resetsAt` unless it waits for the person. */
-export type StoppedBy = { by: 'limit'; resetsAt?: number; waitsForYou: boolean } | { by: 'restart'; at: number };
+export type StoppedBy =
+  | { by: 'limit'; resetsAt?: number; waitsForYou: boolean }
+  | { by: 'restart'; at: number }
+  /** The provider refused the login on the chat's computer. */
+  | { by: 'signedOut' };
 
 export interface Chat extends UnattendedQuestions {
   id: string;

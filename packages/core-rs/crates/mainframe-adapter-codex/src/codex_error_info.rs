@@ -51,6 +51,10 @@ pub(crate) fn is_usage_limit(info: Option<&Value>) -> bool {
     info.and_then(Value::as_str) == Some("usageLimitExceeded")
 }
 
+pub(crate) fn is_signed_out(info: Option<&Value>) -> bool {
+    info.and_then(Value::as_str) == Some("unauthorized")
+}
+
 fn is_stream_text(raw: &str) -> bool {
     STREAM_TEXTS.iter().any(|text| raw.contains(text))
 }

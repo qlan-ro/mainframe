@@ -87,7 +87,7 @@ pub(in crate::chat_manager) fn finish_turn(session: &IdleTestSession, failed: bo
         return;
     }
     sink.on_result(SessionResult {
-        limit: None,
+        cut_off: None,
         subtype: Some(
             if failed {
                 "error_during_execution"

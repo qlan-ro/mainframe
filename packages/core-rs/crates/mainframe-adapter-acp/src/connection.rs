@@ -250,7 +250,7 @@ fn turn_result(result: Result<Value>) -> SessionResult {
         Err(e) => ("error", Some(e.to_string())),
     };
     SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: None,
         usage: None,
         context_tokens: None,

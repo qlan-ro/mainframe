@@ -5,11 +5,11 @@
 //! message with its status, and plain-text errors pass through unchanged.
 
 use chrono::{DateTime, Utc};
-use mainframe_types::stopped::LimitReached;
+use mainframe_types::stopped::CutOff;
 use serde::Deserialize;
 
 use crate::chatgpt_subscription::{ChatgptSubscription, read_chatgpt_subscription};
-use crate::codex_error_info::{CodexErrorKind, classify, describe, is_usage_limit};
+use crate::codex_error_info::{CodexErrorKind, classify, describe, is_signed_out, is_usage_limit};
 use crate::notification_types::TurnError;
 
 /// Codex returns this for every model once the ChatGPT plan lapses, and for a
@@ -41,8 +41,13 @@ pub(crate) fn explain_turn_error(error: &TurnError) -> String {
     )
 }
 
-pub(crate) fn limit_reached(error: &TurnError) -> Option<LimitReached> {
-    is_usage_limit(error.codex_error_info.as_ref()).then(LimitReached::default)
+pub(crate) fn cut_off(error: &TurnError) -> Option<CutOff> {
+    let info = error.codex_error_info.as_ref();
+    let refused = || parse_envelope(&error.message).is_some_and(|e| e.status == Some(401));
+    if is_signed_out(info) || refused() {
+        return Some(CutOff::SignedOut);
+    }
+    is_usage_limit(info).then_some(CutOff::Limit { resets_at: None })
 }
 
 /// An OpenAI envelope always takes the `explain` path, whatever Codex's own

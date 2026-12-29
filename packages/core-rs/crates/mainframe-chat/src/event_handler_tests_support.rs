@@ -129,7 +129,7 @@ impl ChatSurface for QueueSurface {
 
 fn result(subtype: &str, is_error: Option<bool>) -> SessionResult {
     SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,

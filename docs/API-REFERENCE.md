@@ -328,7 +328,7 @@ Source: `routes/chats.rs`. Canonical types: `Chat`, `ChatMessage` in
 through the `ChatManager` facade (enriched with `displayStatus` /
 `isRunning` / `worktreeMissing`). `backgroundActivity` lists what runs apart
 from the turn and keeps `displayStatus` at `working`, except for a server: a
-shell task that listens on a TCP port and runs no tests. That one carries
+shell task that listens on a TCP port and runs no tests or build. That one carries
 `server: { command, port }` and leaves an answered chat `idle`. A chat with a side chat also carries
 `sideChatRunning` (its delegated and background work included),
 `sideChatWaiting` and `sideChatUpdatedAt`; each change of the side chat sends
@@ -384,8 +384,8 @@ card (missing transcript / missing worktree); each re-emits an enriched
 | `POST /api/chats/{id}/continue-here` | Continue the session in its current (broken) location | `ok_empty` |
 | `POST /api/chats/{id}/continue-in-project-root` | Continue the session from the project root instead of the missing worktree | `ok_empty` |
 
-Source: `routes/chat_continue.rs`. A chat that a usage limit or a restart
-stopped carries `stoppedBy` until it goes on.
+Source: `routes/chat_continue.rs`. A chat that a usage limit, a restart or a
+refused provider login stopped carries `stoppedBy` until it goes on.
 
 | Method & Path | Purpose | Body | Response |
 |---|---|---|---|

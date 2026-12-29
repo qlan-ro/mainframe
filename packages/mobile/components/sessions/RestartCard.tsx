@@ -8,20 +8,22 @@ import { chatToThreadCustom } from '@qlan-ro/mainframe-client-core/sessions/view
 import { restartedSessions } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import { continueChat } from '../../lib/api';
 import { useChatsStore } from '../../store/chats';
+import { useServersStore } from '../../store/servers';
 import { showToast } from '../../store/toast';
 import { useTrayTheme } from '../chat/activity/ComposerTray';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 
-/** The restart whose notice was closed or answered. */
-const useSettledRestart = create<{ at: number }>()(
-  persist(() => ({ at: 0 }), { name: 'settled-restart', storage: createJSONStorage(() => AsyncStorage) }),
+/** The restart of each computer whose card was closed or answered. */
+const useSettledRestart = create<Record<string, number>>()(
+  persist(() => ({}), { name: 'settled-restart', storage: createJSONStorage(() => AsyncStorage) }),
 );
 
 /** After a restart: the sessions it cut off, and one button that continues them all. */
 export function RestartCard() {
   const t = useTrayTheme();
-  const settledAt = useSettledRestart((s) => s.at);
+  const computer = useServersStore((s) => s.activeId) ?? '';
+  const settledAt = useSettledRestart((s) => s[computer] ?? 0);
   const chats = useChatsStore((s) => s.chats);
   const [sending, setSending] = useState(false);
   const { at, sessions } = useMemo(() => {
@@ -32,7 +34,7 @@ export function RestartCard() {
     return restartedSessions(items, settledAt);
   }, [chats, settledAt]);
   if (!sessions.length) return null;
-  const settle = () => useSettledRestart.setState({ at });
+  const settle = () => useSettledRestart.setState({ [computer]: at });
 
   async function continueAll() {
     setSending(true);

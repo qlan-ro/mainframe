@@ -1,4 +1,4 @@
-/** What the clients say about a chat its provider's usage limit stopped. */
+/** What the clients say about a chat that a usage limit, a restart or a refused login stopped. */
 import type { ProviderQuota, StoppedBy } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from './session-custom';
 import { QUOTA_PROVIDERS } from '../../side-band/quota';
@@ -39,9 +39,15 @@ export function limitWord({ byItself, resetsAt }: LimitStop, now: number): strin
 
 /** The line above the message box. */
 export function limitLine(stop: LimitStop, provider: string, now: number): string {
-  if (stop.resetsAt == null) return `${provider} was at its limit`;
+  if (stop.resetsAt == null) return 'Stopped at the usage limit';
   if (!stop.byItself) return `${provider} is at its limit until ${resetTime(stop.resetsAt, now)}`;
   return `Limit reached. Continues ${resetWhen(stop.resetsAt, now)}`;
+}
+
+/** The same line for a chat a restart cut off. */
+export function restartLine(at: number, now: number): string {
+  const day = new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return `Cut off by a restart ${now - at < DAY_MS ? '' : `on ${day} `}at ${clock(at)}`;
 }
 
 const isFull = (quota: ProviderQuota, now: number) =>

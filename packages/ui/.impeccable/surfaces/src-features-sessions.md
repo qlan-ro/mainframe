@@ -17,7 +17,7 @@ Keep the virtualised list scannable by project and status.
 - Reserve the saved sidebar width while restoring the transcript. Respect a hidden sidebar. Load Usage after the transcript paints or after 800 ms if no transcript appears.
 - A session its usage limit stopped says when it continues (“at 15:00”, or the weekday when the reset is more than a day away), read or not. It says “Limit” in the failed colour when it waits for the person or no reset is known.
 - A session whose agent has answered stops spinning even when a server it started still runs. The card says what still runs and on which port, and so does the row on the phone. Agents, builds and tests keep it spinning.
-- After a restart one notice lists the sessions it cut off, with one button that continues them all. Nothing continues by itself. A closed notice stays closed until the next restart.
+- After a restart one notice lists the sessions it cut off, with one button that continues them all. Nothing continues by itself. A closed notice stays closed until that computer restarts again. A session whose limit reset while the computer was off is not in the notice: it waits as stopped by the limit.
 - If Pin or Unpin fails to save, leave the row where it is and show an error with Try again. If the change saved but the list didn't refresh, say it saved and offer Refresh. Never report a saved change as failed, and never show the raw error.
 - Wait for boot restore before showing the list, its empty state or the welcome screen. Use the composer’s selected project and branch for checkout, recent sessions and open tasks.
 - Selecting the same daemon keeps a refresh in flight. Discard old results after a daemon switch.

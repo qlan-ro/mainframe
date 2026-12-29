@@ -11,15 +11,16 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { continueChat } from '@/lib/api/chats';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { guardedStorage } from '@/lib/guarded-storage';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
 
 const TOAST_ID = 'mf-restart-notice';
 
-/** The restart whose notice was closed or answered. */
-const useSettledRestart = create<{ at: number }>()(
-  persist(() => ({ at: 0 }), { name: 'mf:settled-restart', storage: guardedStorage() }),
+/** The restart of each computer whose notice was closed or answered. */
+const useSettledRestart = create<Record<string, number>>()(
+  persist(() => ({}), { name: 'mf:settled-restart', storage: guardedStorage() }),
 );
 
 function Body({ port, sessions, settle }: { port: number; sessions: RestartedSession[]; settle: () => void }) {
@@ -88,21 +89,23 @@ function Title({ count, close }: { count: number; close: () => void }) {
 }
 
 export function RestartNotice({ port, items }: { port: number; items: SessionItem[] }) {
-  const settledAt = useSettledRestart((s) => s.at);
+  // Switching computers mounts this anew.
+  const computer = getActiveDaemon().id;
+  const settledAt = useSettledRestart((s) => s[computer] ?? 0);
   const found = restartedSessions(items, settledAt);
   // The list changes with every message of any session; the notice only when its own rows do.
   const key = JSON.stringify(found);
   const { at, sessions } = useMemo(() => JSON.parse(key) as typeof found, [key]);
   useEffect(() => {
     if (!sessions.length) return mfToast.dismiss(TOAST_ID);
-    const settle = () => useSettledRestart.setState({ at });
+    const settle = () => useSettledRestart.setState({ [computer]: at });
     mfToast.request({
       id: TOAST_ID,
       tone: 'info',
       title: <Title count={sessions.length} close={settle} />,
       body: <Body port={port} sessions={sessions} settle={settle} />,
     });
-  }, [at, sessions, port]);
+  }, [at, sessions, port, computer]);
   useEffect(() => () => mfToast.dismiss(TOAST_ID), []);
   return null;
 }

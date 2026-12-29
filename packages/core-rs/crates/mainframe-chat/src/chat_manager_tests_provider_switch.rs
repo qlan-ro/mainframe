@@ -185,7 +185,7 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
 
     let sink = mgr.event_handler.build_sink("c1", None);
     sink.on_result(SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,

@@ -1,7 +1,8 @@
 //! Sending a chat on after a usage limit or a restart cut it off.
 use super::*;
+use crate::event_handler::failure_reason;
 use crate::segments::switch_rules::SwitchError;
-use mainframe_types::stopped::{StoppedBy, switched_continuation};
+use mainframe_types::stopped::{CutOff, StoppedBy, switched_continuation};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::time::{now_iso8601, now_ms};
 use tracing::warn;
@@ -12,8 +13,8 @@ const RESET_MARGIN_MS: i64 = 20_000;
 
 impl ChatManager {
     /// On boot: every chat that was working stopped with the old daemon. It
-    /// says so and waits to be asked, and so does one whose limit reset while
-    /// no daemon ran.
+    /// says so and waits to be asked. One whose limit reset while no daemon
+    /// ran waits too, still as stopped by the limit.
     pub fn recover_stale_working_state(&self) {
         let now = now_ms();
         let cut = storage_event!(
@@ -21,16 +22,10 @@ impl ChatManager {
             self.shared.deps.chats_reset_working_to_idle(now)
         );
         info!(count = cut, "marked chats the restart cut off");
-        for mut chat in self.stopped_chats() {
+        for chat in self.stopped_chats() {
             let due = chat.stopped_by.as_ref().and_then(StoppedBy::continues_at);
             if due.is_some_and(|at| at <= now) {
-                chat.stopped_by = Some(StoppedBy::Restart { at: now });
-                let patch = ChatPatch {
-                    stopped_by: Some(chat.stopped_by.clone()),
-                    ..Default::default()
-                };
-                let saved = self.shared.deps.chats_update(&chat.id, &patch);
-                self.shared.best_effort(&chat.id, saved, ());
+                self.wait_for_person(&chat.id, true);
             }
             self.shared
                 .hold_queue_behind_continuation(&chat.id, &chat.stopped_by);
@@ -82,7 +77,7 @@ impl ChatManager {
             return Ok(());
         };
         let text = stopped.continuation(now_ms(), by_itself);
-        self.send_on(chat_id, &text).await
+        self.send_on(chat_id, &text, stopped).await
     }
 
     /// Moves a chat a limit stopped to another provider, which goes on with it.
@@ -95,7 +90,12 @@ impl ChatManager {
             return Ok(());
         }
         self.switch_provider(chat_id, request).await?;
-        self.send_on(chat_id, &switched_continuation(now_ms()))
+        // The switch forgets the old provider's reset.
+        let stopped = StoppedBy::Limit {
+            resets_at: None,
+            waits_for_you: true,
+        };
+        self.send_on(chat_id, &switched_continuation(now_ms()), stopped)
             .await?;
         Ok(())
     }
@@ -112,30 +112,48 @@ impl ChatManager {
         self.save_stop(chat_id, Some(stopped_by), None);
     }
 
+    /// Another provider has the chat now, so what stopped the last one is over.
+    pub(super) fn forget_stop(&self, chat_id: &str) {
+        if self.stop_of(chat_id).is_some() {
+            self.save_stop(chat_id, None, None);
+        }
+    }
+
     fn stop_of(&self, chat_id: &str) -> Option<StoppedBy> {
         self.get_chat(chat_id)
             .filter(|chat| !is_working(chat))?
             .stopped_by
     }
 
-    async fn send_on(&self, chat_id: &str, text: &str) -> Result<(), SendError> {
+    /// `stopped` stays on the chat when it can't go on.
+    async fn send_on(
+        &self,
+        chat_id: &str,
+        text: &str,
+        stopped: StoppedBy,
+    ) -> Result<(), SendError> {
         self.shared
-            .hold_queue_behind_continuation(chat_id, &self.stop_of(chat_id));
+            .hold_queue_behind_continuation(chat_id, &Some(stopped.clone()));
+        self.lifecycle.take_start_failure(chat_id);
         let shown = self.last_error_id(chat_id).await;
         if let Err(error) = self.send_agent_message(chat_id, text).await {
-            let reason = match &error {
-                // The start reported its own failure; this error only names the chat.
-                SendError::NotRunning(_) => "Couldn’t continue. The agent didn’t start.".to_owned(),
-                error => format!("Couldn’t continue. {error}"),
+            let cause = match &error {
+                // This error only names the chat.
+                SendError::NotRunning(_) => self
+                    .lifecycle
+                    .take_start_failure(chat_id)
+                    .unwrap_or_else(|| "The agent didn’t start.".to_owned()),
+                error => error.to_string(),
             };
-            let stopped_by = self.stop_of(chat_id).map(|stopped| match stopped {
+            let reason = format!("Couldn’t continue. {cause}");
+            let stopped_by = match stopped {
                 StoppedBy::Limit { resets_at, .. } => StoppedBy::Limit {
                     resets_at,
                     waits_for_you: true,
                 },
-                restart @ StoppedBy::Restart { .. } => restart,
-            });
-            self.save_stop(chat_id, stopped_by, Some(reason.clone()));
+                other => other,
+            };
+            self.save_stop(chat_id, Some(stopped_by), Some(failure_reason(&reason)));
             if self.last_error_id(chat_id).await == shown {
                 self.show_error(chat_id, reason).await;
             }
@@ -185,6 +203,7 @@ impl ChatShared {
         let reason = match stopped_by {
             Some(StoppedBy::Restart { .. }) => "Mainframe restarted",
             Some(StoppedBy::Limit { .. }) => LIMIT_PAUSE,
+            Some(StoppedBy::SignedOut) => SIGNED_OUT_PAUSE,
             None => return,
         };
         let queued = self.best_effort(chat_id, self.deps.idle_queue_list(chat_id), Vec::new());
@@ -194,7 +213,16 @@ impl ChatShared {
     }
 }
 
-pub(crate) const LIMIT_PAUSE: &str = "Limit reached";
+const LIMIT_PAUSE: &str = "Limit reached";
+const SIGNED_OUT_PAUSE: &str = "Signed out";
+
+/// Why the queue waits behind a turn `cut_off` ended.
+pub(crate) fn pause_of(cut_off: &CutOff) -> &'static str {
+    match cut_off {
+        CutOff::Limit { .. } => LIMIT_PAUSE,
+        CutOff::SignedOut => SIGNED_OUT_PAUSE,
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ContinueWithError {

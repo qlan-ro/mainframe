@@ -1,17 +1,21 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AdapterInfo, Chat, ProviderQuota } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat, LocalProviderStatus, ProviderQuota } from '@qlan-ro/mainframe-types';
 import {
   createChatThreadState,
   reduceChatThreadState,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { getHost, resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { useAdaptersStore } from '@/store/adapters';
 import { useQuotaStore } from '@/store/quota';
-import { LimitRow } from '../LimitRow';
+import { StoppedRow } from '../StoppedRow';
 
 const requests = vi.hoisted(() => ({ continueChat: vi.fn(), waitForMe: vi.fn() }));
 vi.mock('@/lib/api/chats', () => requests);
+
+const setup = vi.hoisted(() => ({ signIn: vi.fn(), cancelSignIn: vi.fn(), list: vi.fn() }));
+vi.mock('@qlan-ro/mainframe-client-core/api/provider-setup', () => ({ createProviderSetupApi: () => setup }));
 
 const HOUR = 3_600_000;
 const quota = (usedPercent: number): ProviderQuota => ({
@@ -25,7 +29,7 @@ function show(stop: { resetsAt?: number; waitsForYou: boolean }, codexUsed?: num
   cleanup();
   useQuotaStore.setState({ byId: codexUsed === undefined ? {} : { codex: quota(codexUsed) } });
   const chat = { id: 'c1', adapterId: 'claude', stoppedBy: { by: 'limit', ...stop }, ...over } as Chat;
-  render(<LimitRow chat={chat} port={1} />);
+  render(<StoppedRow chat={chat} port={1} />);
 }
 
 beforeEach(() => {
@@ -65,6 +69,46 @@ it('hands the chat to another agent only while that one has room', async () => {
   show(stop, 18);
   await userEvent.click(screen.getByRole('button', { name: 'Continue with Codex' }));
   await waitFor(() => expect(requests.continueChat).toHaveBeenCalledWith(1, 'c1', 'codex'));
+});
+
+const stopped = (stoppedBy: Chat['stoppedBy']) =>
+  render(<StoppedRow chat={{ id: 'c1', adapterId: 'claude', stoppedBy } as Chat} port={1} />);
+
+it('says when a restart cut the chat off, and continues it on request', async () => {
+  stopped({ by: 'restart', at: Date.now() - 60_000 });
+  expect(screen.getByRole('status')).toHaveTextContent(/^Cut off by a restart at \d/);
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(requests.continueChat).toHaveBeenCalledWith(1, 'c1');
+});
+
+const account = (over: Partial<LocalProviderStatus>) => ({ provider: 'claude', installed: true, ...over });
+const signingIn = (state: string) => ({ run: { step: 'sign-in', state } }) as Partial<LocalProviderStatus>;
+
+it('signs in from the row, then continues the chat by itself', async () => {
+  const host = getHost();
+  setHostForTesting({
+    ...host,
+    daemon: { ...host.daemon, port: async () => 1 },
+    app: { ...host.app, getLocalProviderSetupToken: async () => 'token' },
+  });
+  setup.list.mockResolvedValue([account({ account: 'signed-out' })]);
+  setup.signIn.mockResolvedValue(account({ account: 'signed-out', ...signingIn('running') }));
+  stopped({ by: 'signedOut' });
+  const button = await screen.findByRole('button', { name: 'Sign in' });
+  expect(screen.getByRole('status')).toHaveTextContent('Continues once you sign in');
+  setup.list.mockResolvedValue([account({ account: 'signed-in', ...signingIn('succeeded') })]);
+  await userEvent.click(button);
+  await waitFor(() => expect(requests.continueChat).toHaveBeenCalledTimes(1));
+  expect(requests.continueChat).toHaveBeenCalledWith(1, 'c1');
+  resetHostForTesting();
+});
+
+it('says where to sign in when this window can’t do it', async () => {
+  setup.list.mockResolvedValue([account({ account: 'signed-out' })]);
+  stopped({ by: 'signedOut' });
+  await screen.findByText('Sign in to Claude in a terminal, then continue');
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(requests.continueChat).toHaveBeenCalledWith(1, 'c1');
 });
 
 it('follows the open chat when it starts to wait or goes on', () => {

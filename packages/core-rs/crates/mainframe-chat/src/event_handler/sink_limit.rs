@@ -1,7 +1,8 @@
 use super::*;
 use dashmap::DashMap;
 use mainframe_db::chats::TurnResult;
-use mainframe_types::stopped::StoppedBy;
+use mainframe_types::chat::Chat;
+use mainframe_types::stopped::{CutOff, StoppedBy};
 
 const NOTICE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -46,7 +47,7 @@ fn short_name(name: String) -> String {
     name.to_owned()
 }
 
-pub(super) fn at_limit(turn: TurnResult, (stop, words): (StoppedBy, String)) -> TurnResult {
+pub(super) fn stopped_by(turn: TurnResult, (stop, words): (StoppedBy, String)) -> TurnResult {
     TurnResult {
         failure_reason: Some(words),
         stopped_by: Some(stop),
@@ -59,7 +60,8 @@ impl SessionSinkImpl {
         short_name(self.shared.deps.adapter_fork_info(adapter_id).name)
     }
 
-    /// Shows why the turn failed, if it did, and returns the limit behind it.
+    /// Shows why the turn failed, if it did, and returns what the
+    /// person can send the chat on from.
     pub(super) fn record_failure(
         &self,
         cell: &Mutex<ActiveChat>,
@@ -67,48 +69,52 @@ impl SessionSinkImpl {
         reason: ChatUpdatedReason,
         remaining: usize,
     ) -> Option<(StoppedBy, String)> {
-        let limit = self.record_limit(cell, data, reason, remaining);
-        if limit.is_none() && reason == ChatUpdatedReason::Error {
+        let stopped = self.record_cut_off(cell, data, reason, remaining);
+        if stopped.is_none() && reason == ChatUpdatedReason::Error {
             self.record_result_error(data);
         }
-        limit
+        stopped
     }
 
-    /// Shows the limit that ended this turn as its error, and returns what it
+    /// Shows what cut this turn off as its error, and returns what it
     /// leaves on the chat with the words for it.
-    fn record_limit(
+    fn record_cut_off(
         &self,
         cell: &Mutex<ActiveChat>,
         data: &SessionResult,
         reason: ChatUpdatedReason,
         remaining: usize,
     ) -> Option<(StoppedBy, String)> {
-        let limit = data.limit.as_ref()?;
+        let cut_off = data.cut_off.as_ref()?;
         if reason != ChatUpdatedReason::Error || remaining > 0 {
             return None;
         }
-        let now = now_ms();
         let chat = cell.lock_recover().chat.clone();
-        let known = self
-            .shared
-            .limits
-            .resets
-            .get(&chat.adapter_id)
-            .map(|at| *at);
-        let resets_at = limit.resets_at.or(known).filter(|at| *at > now);
-        let words = limit_words(&self.provider_name(&chat.adapter_id), resets_at, now);
-        self.drop_limit_answer(super::failure_text::error_text(data));
+        let provider = self.provider_name(&chat.adapter_id);
+        let (stop, words) = match cut_off {
+            CutOff::Limit { resets_at } => self.limit_stop(&chat, &provider, *resets_at),
+            CutOff::SignedOut => (StoppedBy::SignedOut, format!("{provider} is signed out.")),
+        };
+        self.drop_provider_answer(super::failure_text::error_text(data));
         self.record_turn_error(&words, false);
+        Some((stop, words))
+    }
+
+    fn limit_stop(&self, chat: &Chat, provider: &str, named: Option<i64>) -> (StoppedBy, String) {
+        let now = now_ms();
+        let resets = &self.shared.limits.resets;
+        let known = resets.get(&chat.adapter_id).map(|at| *at);
+        let resets_at = named.or(known).filter(|at| *at > now);
         let stop = StoppedBy::Limit {
             resets_at,
             // The parent has its result already, so the work may be running elsewhere.
             waits_for_you: chat.is_delegated(),
         };
-        Some((stop, words))
+        (stop, limit_words(provider, resets_at, now))
     }
 
-    /// The provider says it hit the limit as an answer; the error row says it instead.
-    fn drop_limit_answer(&self, detail: &str) {
+    /// The provider says what cut the turn off as an answer; the error row says it instead.
+    fn drop_provider_answer(&self, detail: &str) {
         let mut messages = self.messages.lock_recover();
         let said = messages.get(&self.chat_id).and_then(|messages| {
             let last = messages.last()?;
@@ -188,3 +194,7 @@ impl ChatShared {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "sink_limit_tests.rs"]
+mod tests;

@@ -72,7 +72,7 @@ fn result_and_exit_clear_a_dangling_partial() {
     let (sink, _deps, surface) = setup();
     sink.on_message_partial("msg_1", vec![text("interrupted")]);
     sink.on_result(SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: None,
         usage: None,
         context_tokens: None,

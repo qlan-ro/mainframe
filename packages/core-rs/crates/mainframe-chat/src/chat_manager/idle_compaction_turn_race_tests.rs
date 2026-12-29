@@ -6,7 +6,7 @@ use mainframe_types::{adapter::SessionResult, sync::LockExt as _};
 
 fn success() -> SessionResult {
     SessionResult {
-        limit: None,
+        cut_off: None,
         total_cost_usd: Some(1.0),
         context_tokens: Some(30_000),
         usage: None,

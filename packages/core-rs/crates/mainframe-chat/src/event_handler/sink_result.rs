@@ -1,6 +1,7 @@
 use super::failure_text::{error_text, failure_reason, pause_reason};
 use super::*;
 use mainframe_db::chats::TurnResult;
+use mainframe_types::stopped::StoppedBy;
 
 enum ResultSource {
     Claude(String),
@@ -51,13 +52,15 @@ impl SessionSinkImpl {
         };
         let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
-        let limit = self.record_failure(&cell, &data, reason, remaining);
-        let limited = limit.is_some();
+        let stopped = self.record_failure(&cell, &data, reason, remaining);
+        let limited = matches!(stopped, Some((StoppedBy::Limit { .. }, _)));
         let temporary = cell.lock_recover().chat.temporary;
         let kept = reason == ChatUpdatedReason::Completed && !temporary;
         let answer = if kept { text.clone() } else { None };
         let turn = self.turn_result(&data, remaining, reason, answer, temporary);
-        let turn = limit.into_iter().fold(turn, super::sink_limit::at_limit);
+        let turn = stopped
+            .into_iter()
+            .fold(turn, super::sink_limit::stopped_by);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
@@ -226,10 +229,9 @@ impl SessionSinkImpl {
             self.finish_tool_timing();
             let reason = if was_interrupted {
                 "Interrupted".into()
-            } else if data.limit.is_some() {
-                crate::chat_manager::LIMIT_PAUSE.into()
             } else {
-                pause_reason(data)
+                let pause = data.cut_off.as_ref().map(crate::chat_manager::pause_of);
+                pause.map_or_else(|| pause_reason(data), str::to_owned)
             };
             self.pause_held_queue(&reason);
         }

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { rowItem } from '../sessions/__tests__/session-rows-fixture';
 import { RestartNotice } from './RestartNotice';
@@ -37,4 +38,16 @@ it('lists every session a restart cut off and continues them all with one button
   expect(screen.queryByTestId('restart-notice')).toBeNull();
   act(() => view.rerender(app([cut('a', 20)])));
   await screen.findByRole('button', { name: 'Continue' });
+});
+
+it('keeps the restart of another computer when one is settled', async () => {
+  const first = getActiveDaemon();
+  const laptop = render(app([cut('a', 500)]));
+  fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByTestId('restart-notice')).toBeNull());
+  laptop.unmount();
+  setActiveDaemon({ ...first, id: 'studio' });
+  render(app([cut('b', 400)]));
+  await screen.findByText('Session b');
+  setActiveDaemon(first);
 });

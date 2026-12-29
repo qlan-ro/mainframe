@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_types::stopped::CutOff;
+
 pub(super) fn convert_assistant_entry(
     entry: &Value,
     message: &Value,
@@ -6,13 +8,13 @@ pub(super) fn convert_assistant_entry(
     seen_api_message_ids: &mut std::collections::HashSet<String>,
 ) -> Option<ChatMessage> {
     let (content_blocks, has_representable_content) = assistant_content(message)?;
-    if let Some(limit) = stored_limit(entry, &content_blocks) {
+    if let Some(message) = stored_cut_off(entry, &content_blocks) {
         return Some(ChatMessage {
             id: id_or_nanoid(entry),
             chat_id: chat_id.to_string(),
             r#type: ChatMessageType::Error,
             content: vec![MessageContent::Node(MessageContentNode::Error {
-                message: limit,
+                message,
                 parent_tool_use_id: None,
             })],
             timestamp: timestamp_or_now(entry),
@@ -54,16 +56,18 @@ pub(super) fn convert_assistant_entry(
     })
 }
 
-/// The CLI stores the limit that stopped a turn as an answer. The error row
-/// says it instead, as it did live.
-fn stored_limit(entry: &Value, content: &[MessageContent]) -> Option<String> {
+/// The CLI stores the limit or the refused login that stopped a turn as an
+/// answer. The error row says it instead, as it did live.
+fn stored_cut_off(entry: &Value, content: &[MessageContent]) -> Option<String> {
     let [MessageContent::Leaf(LeafContent::Text { text, .. })] = content else {
         return None;
     };
     if entry.get("isApiErrorMessage").and_then(Value::as_bool) != Some(true) {
         return None;
     }
-    crate::quota_rate_limit::limit_reached(Some(text), None)?;
+    if crate::quota_rate_limit::cut_off(Some(text), None)? == CutOff::SignedOut {
+        return Some("Claude is signed out.".to_owned());
+    }
     let reset = text.split_once("resets ").map(|(_, at)| {
         let at = at.split(" (").next().unwrap_or(at).trim();
         let clock = at.starts_with(|c: char| c.is_ascii_digit());

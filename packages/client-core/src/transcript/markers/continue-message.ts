@@ -1,19 +1,19 @@
 /**
- * The message that sends a chat on after a usage limit or a restart cut it off (`StoppedBy::continuation` in the
+ * The message that sends a chat on after a usage limit, a restart or a refused login cut it off (`StoppedBy::continuation` in the
  * daemon): `<mainframe-continue after="…" at="<epoch ms>" by="itself|person">what the agent was told</…>`.
  */
 import type { TranscriptMessage } from '../view-model/transcript-message';
 
 export interface ContinueMessage {
   /** `switch` hands the chat to another provider, whose own divider says so. */
-  readonly after: 'limit' | 'restart' | 'switch';
+  readonly after: 'limit' | 'restart' | 'sign-in' | 'switch';
   readonly at: number;
   readonly byItself: boolean;
   readonly told: string;
 }
 
 const CONTINUE_RE =
-  /^<mainframe-continue after="(limit|restart|switch)" at="(\d+)" by="(itself|person)">\n([\s\S]*)\n<\/mainframe-continue>$/;
+  /^<mainframe-continue after="(limit|restart|sign-in|switch)" at="(\d+)" by="(itself|person)">\n([\s\S]*)\n<\/mainframe-continue>$/;
 
 export function parseContinue(text: string): ContinueMessage | null {
   const match = CONTINUE_RE.exec(text.trim());

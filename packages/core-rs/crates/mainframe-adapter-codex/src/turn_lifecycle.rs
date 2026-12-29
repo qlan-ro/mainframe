@@ -13,7 +13,7 @@ use crate::collab_card;
 use crate::context_window::known_context_window;
 use crate::event_mapper::{Owner, resolve_owner};
 use crate::session_state::{CodexSessionState, CurrentTurnPlan, LastUsage};
-use crate::turn_error::{explain_turn_error, limit_reached};
+use crate::turn_error::{cut_off, explain_turn_error};
 use crate::types::{
     PlanDeltaParams, TokenUsageUpdatedParams, TurnCompleted, TurnCompletedParams, TurnStartedParams,
 };
@@ -221,7 +221,7 @@ fn emit_parent_turn_result(
         cache_read_input_tokens: lu.cache_read_input_tokens,
     });
     sink.on_result(SessionResult {
-        limit: turn.error.as_ref().and_then(limit_reached),
+        cut_off: turn.error.as_ref().and_then(cut_off),
         total_cost_usd: Some(0.0),
         usage,
         // Codex has no distinct per-turn context total (#423 is Claude-only), so the

@@ -118,10 +118,7 @@ async fn hidden_companions_resumes_and_api_errors_follow_their_prompt() {
         groups["Progress: the tests passed."],
         hidden_key("P8", "tn7")
     );
-    assert_eq!(
-        groups["Invalid API key · Please run /login"],
-        hidden_key("P8", "tn7")
-    );
+    assert_eq!(groups["API Error: 529 Overloaded"], hidden_key("P8", "tn7"));
     assert_eq!(groups["Updating the docs."], hidden_key("P8", "tn7"));
     assert_eq!(groups["Reply without an API id."], key("P9"));
 }

@@ -5,11 +5,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::adapter::ProviderQuota;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LimitReached {
-    /// Epoch ms, when the provider named the reset.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resets_at: Option<i64>,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CutOff {
+    /// The provider's usage limit.
+    Limit {
+        /// Epoch ms, when the provider named the reset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resets_at: Option<i64>,
+    },
+    /// The provider refused the login on this computer.
+    SignedOut,
 }
 
 impl ProviderQuota {
@@ -40,6 +46,8 @@ pub enum StoppedBy {
     },
     /// Mainframe restarted, at `at` (epoch ms). Goes on only when asked.
     Restart { at: i64 },
+    /// The provider's login. Goes on when asked, once the person signed in.
+    SignedOut,
 }
 
 impl StoppedBy {
@@ -59,7 +67,7 @@ impl StoppedBy {
     pub fn resets_at(&self) -> Option<i64> {
         match self {
             Self::Limit { resets_at, .. } => *resets_at,
-            Self::Restart { .. } => None,
+            Self::Restart { .. } | Self::SignedOut => None,
         }
     }
 
@@ -75,6 +83,10 @@ impl StoppedBy {
             Self::Restart { .. } => (
                 "restart",
                 "Mainframe restarted while you worked. See how far your last step came before you run it again.",
+            ),
+            Self::SignedOut => (
+                "sign-in",
+                "You were signed out and are signed in again. Continue where you stopped.",
             ),
         };
         continue_message(after, at, by_itself, words)

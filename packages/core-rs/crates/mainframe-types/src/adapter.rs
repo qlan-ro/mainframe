@@ -42,9 +42,9 @@ pub struct SessionResult {
     pub result: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_error: Option<bool>,
-    /// Set when the provider's usage limit ended the turn.
+    /// What ended the turn, when the person can send it on once that is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limit: Option<crate::stopped::LimitReached>,
+    pub cut_off: Option<crate::stopped::CutOff>,
 }
 
 /// What a fork's first spawn resumes from: the parent's provider session id
