@@ -7,8 +7,8 @@
  * with its directory missing, keeps the strip; where it runs is then `fixed`.
  * Until the session's own record loads, the strip shows what the list knows.
  * A workspace tab has no changes: they open the review panel, which is the chat
- * column's. A bot's conversation starts with who reads it, and a coordinator's
- * has no place to choose and so no changes.
+ * column's. A bot's conversation starts with who reads it, where teammates could,
+ * and a coordinator's has no place to choose and so no changes.
  */
 import { useContext, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -22,6 +22,7 @@ import { AudiencePart } from './AudiencePart';
 import { ChangesButton } from './ChangesButton';
 import { SessionInputs } from './SessionInputs';
 import { SessionLocation, type StripSession } from './SessionLocation';
+import { useBotAudience } from './use-bot-audience';
 
 function useListedSession(): StripSession | null {
   const custom = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems));
@@ -39,9 +40,10 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
   const inColumn = useContext(PanelColumnContext) === 'main';
   const session = chat ?? listed;
   const bot = useDirectBot(session?.id);
+  const audience = useBotAudience(bot, session?.projectId);
   if (session == null || session.id.startsWith('__LOCALID_')) return null;
   const placed = !bot?.coordinator && (session.temporary || !session.noProject);
-  if (!placed && !bot) return null;
+  if (!placed && !audience) return null;
 
   return (
     <ComposerCardProvider value={strip}>
@@ -50,7 +52,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
         data-testid="composer-bottom-strip"
         className="@container/composer flex min-h-7.5 min-w-0 shrink-0 items-center gap-0.5 px-1.5 pt-1.5"
       >
-        {bot && <AudiencePart bot={bot} />}
+        {audience && <AudiencePart audience={audience} />}
         {placed && (
           <>
             <SessionLocation session={session} chat={fixed ? null : chat} port={port} hasComposer={!fixed} />
