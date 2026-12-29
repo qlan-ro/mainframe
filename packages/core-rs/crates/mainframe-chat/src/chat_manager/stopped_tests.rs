@@ -95,3 +95,19 @@ async fn a_restart_only_sends_a_chat_on_when_asked() {
     manager.continue_stopped("c", false).await.unwrap();
     assert!(sent(&session)[0].contains("after=\"restart\""));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_that_cannot_go_on_says_why_and_can_be_asked_again() {
+    let (manager, _, session) = fixture(claude()).await;
+    manager.save_stop("c", Some(StoppedBy::Restart { at: 1 }), None);
+    *session.send_failure.lock().unwrap() = Some(
+        mainframe_adapter_api::AdapterError::DeliveryRejected("Claude is signed out".into()),
+    );
+    manager.continue_stopped("c", false).await.unwrap_err();
+
+    let last = manager.get_messages("c").await.last().cloned().unwrap();
+    assert_eq!(last.r#type, ChatMessageType::Error);
+    let chat = manager.get_chat("c").unwrap();
+    assert!(chat.failure_reason.unwrap().contains("signed out"));
+    assert_eq!(chat.stopped_by, Some(StoppedBy::Restart { at: 1 }));
+}

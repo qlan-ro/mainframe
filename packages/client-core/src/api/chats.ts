@@ -34,6 +34,7 @@ export function createChatsApi(http: ChatHttp, createQuery: CreateQuery, normali
     ...chatConfiguration(http),
     ...workflowRequests(http),
     ...worktreeRequests(http),
+    ...stoppedChats(http),
     ...chatLookup(http, createQuery, normalizeUrl),
     ...chatControls(http),
     ...chatDetails(http),
@@ -93,6 +94,22 @@ function worktreeRequests(http: ChatHttp) {
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/continue-in-project-root`);
 
   return { continueChatHere, recreateChatWorktree, continueChatInProjectRoot };
+}
+
+function stoppedChats(http: ChatHttp) {
+  /** Send on a chat a usage limit or a restart stopped, with another provider when `adapterId` names one. */
+  const continueChat = (port: number | undefined, chatId: string, adapterId?: string): Promise<void> =>
+    http.requestEmpty(
+      'POST',
+      `${http.apiBase(port)}/api/chats/${chatId}/continue`,
+      adapterId && SwitchProviderBodySchema.parse({ adapterId }),
+    );
+
+  /** Whether a chat a usage limit stopped waits for the person instead of the reset. */
+  const waitForMe = (port: number | undefined, chatId: string, wait: boolean): Promise<void> =>
+    http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/wait-for-me`, { wait });
+
+  return { continueChat, waitForMe };
 }
 
 interface ChatQuery {

@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { limitStop, resetWhen } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
+import { ClockIcon } from 'lucide-react';
+import { formatClock } from '@/lib/format-clock';
 import { cn } from '@/lib/utils';
 import { useNow } from '@/lib/use-now';
 import { Spinner } from '@/components/ui/spinner';
@@ -36,6 +39,19 @@ function activityOf({ custom, unread }: Props, now: number): Activity {
       tone: 'text-warning',
       when: elapsed ? `for ${elapsed}` : 'just now',
       said: waitingText,
+    };
+  }
+  const limit = limitStop(custom.stoppedBy, now);
+  if (limit) {
+    return {
+      icon: limit.byItself ? <ClockIcon aria-hidden className="size-3.5" /> : <StateIcon state="failed" silent />,
+      word: 'Limit reached',
+      tone: limit.byItself ? 'text-popover-foreground' : 'text-fail',
+      when:
+        limit.resetsAt == null
+          ? undefined
+          : `${limit.byItself ? 'continues' : 'resets'} ${resetWhen(limit.resetsAt, now, formatClock)}`,
+      said: custom.lastAnswer,
     };
   }
   if (custom.failedAt)

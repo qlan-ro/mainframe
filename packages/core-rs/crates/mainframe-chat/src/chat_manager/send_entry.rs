@@ -177,37 +177,36 @@ impl ChatManager {
         Ok(())
     }
 
-    /// Loads any existing history into the cache FIRST: a cold or evicted
-    /// chat's cache is empty, and appending straight into it would replace the
-    /// whole transcript with just this one error message — the next resume
-    /// snapshot then shows nothing else.
     async fn emit_worktree_missing_error(&self, chat_id: &str, chat: &Chat) -> String {
         let message = format!(
             "Worktree directory no longer exists: {}. Archive this session or recreate the worktree.",
             chat.worktree_path.as_deref().unwrap_or_default()
         );
-        self.get_messages(chat_id).await;
-        let error_msg = self
-            .shared
-            .messages
-            .lock_recover()
-            .create_transient_message(
-                chat_id,
-                ChatMessageType::Error,
-                vec![MessageContent::Node(
-                    mainframe_types::chat::MessageContentNode::Error {
-                        message: message.clone(),
-                        parent_tool_use_id: None,
-                    },
-                )],
-                None,
-            );
-        self.shared
-            .messages
-            .lock_recover()
-            .append(chat_id, error_msg);
-        self.event_handler.emit_display(chat_id);
+        self.show_error(chat_id, message.clone()).await;
         message
+    }
+
+    /// Loads any existing history into the cache FIRST: a cold or evicted
+    /// chat's cache is empty, and appending straight into it would replace the
+    /// whole transcript with just this one error message — the next resume
+    /// snapshot then shows nothing else.
+    pub(super) async fn show_error(&self, chat_id: &str, message: String) {
+        self.get_messages(chat_id).await;
+        let mut messages = self.shared.messages.lock_recover();
+        let error = messages.create_transient_message(
+            chat_id,
+            ChatMessageType::Error,
+            vec![MessageContent::Node(
+                mainframe_types::chat::MessageContentNode::Error {
+                    message,
+                    parent_tool_use_id: None,
+                },
+            )],
+            None,
+        );
+        messages.append(chat_id, error);
+        drop(messages);
+        self.event_handler.emit_display(chat_id);
     }
 
     pub fn session_is_spawned(&self, chat_id: &str) -> bool {

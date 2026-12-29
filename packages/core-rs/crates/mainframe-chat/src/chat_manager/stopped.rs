@@ -129,7 +129,12 @@ impl ChatManager {
                 },
                 restart @ StoppedBy::Restart { .. } => restart,
             });
-            self.save_stop(chat_id, stopped_by, Some(reason));
+            self.save_stop(chat_id, stopped_by, Some(reason.clone()));
+            let messages = self.get_messages(chat_id).await;
+            let said = |message: &ChatMessage| message.r#type == ChatMessageType::Error;
+            if !messages.last().is_some_and(said) {
+                self.show_error(chat_id, reason).await;
+            }
             return Err(error);
         }
         self.resume_maintenance_queue(chat_id).await

@@ -219,6 +219,7 @@ function WorkerStatus({
       rowKey={row.key}
       failed={failed}
       waitingReason={item.custom.waitingReason}
+      stoppedBy={item.custom.stoppedBy}
       state={state}
       move={move}
       offline={row.offline}

@@ -91,3 +91,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/continue", post(go_on))
         .route("/api/chats/{id}/wait-for-me", post(wait_for_me))
 }
+
+#[cfg(test)]
+#[path = "chat_continue_tests.rs"]
+mod tests;

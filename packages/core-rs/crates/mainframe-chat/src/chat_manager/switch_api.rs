@@ -4,6 +4,7 @@
 //! An unsent fork's pin becomes a borrowed view of its parent first.
 use super::*;
 use mainframe_services::settings::read_setting;
+use mainframe_types::stopped::StoppedBy;
 use mainframe_types::sync::LockExt as _;
 
 use mainframe_types::segment::{SegmentLayout, SwitchCommit, SwitchProviderRequest};
@@ -115,7 +116,13 @@ impl ChatManager {
             .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))?;
         let target = self.shared.deps.adapter_info(&req.adapter_id);
         let from_name = self.shared.deps.adapter_fork_info(&chat.adapter_id).name;
-        let queued = self.shared.queued_for_chat(chat_id).len();
+        // Mainframe holds what waits behind a limit, so it can go out on any provider.
+        let held = matches!(chat.stopped_by, Some(StoppedBy::Limit { .. }));
+        let rows = self.shared.queued_for_chat(chat_id);
+        let queued = rows
+            .iter()
+            .filter(|row| !held || row.delivery.is_some())
+            .count();
         check_switch_allowed(&SwitchCheck {
             chat: &chat,
             target_id: &req.adapter_id,

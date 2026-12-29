@@ -12,6 +12,8 @@ export const {
   continueChatHere,
   recreateChatWorktree,
   continueChatInProjectRoot,
+  continueChat,
+  waitForMe,
   getChat,
   chatExists,
   resumeChat,
