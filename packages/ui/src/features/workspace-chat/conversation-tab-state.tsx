@@ -52,7 +52,7 @@ function Dot({ tabId, state }: { tabId: string; state: ConversationState }) {
       role="img"
       aria-label={waiting ? 'Needs you' : 'Running'}
       className={cn(
-        'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-sidebar',
+        'absolute -top-0.5 -right-0.5 size-1.5 rounded-full',
         waiting ? 'bg-warning' : 'bg-primary',
       )}
     />

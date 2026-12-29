@@ -118,10 +118,7 @@ function WorkspacePanel({ phase, beside, single, hidden, select }: WorkspacePane
       )}
     >
       <div className={cn('absolute inset-y-0 left-0', PANEL_LAYOUT, beside ? PANEL_WIDTH : 'w-full')}>
-        <header
-          data-drag-region
-          className="@container/trailing flex h-12 shrink-0 items-center border-b border-(--pane-line) pr-1"
-        >
+        <header data-drag-region className="@container/trailing flex h-12 shrink-0 items-center pr-1">
           {!beside && <SidebarToggle />}
           <TitleBarWorkspace />
         </header>
