@@ -26,10 +26,9 @@ export function WhenCard({ triggers, onChange, notes, picker, projects = [], ...
   const single = triggers.length === 1;
   return (
     <div data-testid="automations-when" className="mb-6 flex flex-col gap-2 text-control">
-      {!single && (
+      {!single && (triggers.length > 0 || projects.length > 0) && (
         <div className="flex min-h-8 flex-wrap items-center gap-2">
           {runs}
-          {triggers.length === 0 && <span className="text-muted-foreground">when you run it by hand</span>}
           {picker}
         </div>
       )}
@@ -50,6 +49,7 @@ export function WhenCard({ triggers, onChange, notes, picker, projects = [], ...
       ))}
       <AddTrigger
         projectId={props.projectId}
+        first={triggers.length === 0}
         onAdd={(trigger) => {
           setAdded(trigger.id);
           onChange([...triggers, trigger]);

@@ -5,12 +5,13 @@
  * "Branch 1"/"Branch 2" are positional labels, not data. Removing a branch
  * that already holds steps needs a confirm.
  */
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, AutomationStep, ParallelBlock } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { confirmStepLoss } from './confirm-step-loss';
+import { AddButton } from '../parts/AddButton';
 import { Recipe } from './Recipe';
 
 export interface ParallelBodyProps {
@@ -100,15 +101,12 @@ export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }:
           depth={depth}
         />
       ))}
-      <button
-        type="button"
+      <AddButton
         data-testid={`automations-parallel-add-branch-${step.id}`}
         onClick={() => onChange({ branches: [...branches, []] })}
-        className="inline-flex h-[26px] items-center gap-1.5 self-start rounded-md border border-dashed border-input px-2.5 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
       >
-        <Plus size={11} aria-hidden />
         Add branch
-      </button>
+      </AddButton>
     </div>
   );
 }

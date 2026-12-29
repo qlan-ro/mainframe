@@ -1,141 +1,163 @@
-import { StateRow } from '@/features/shared/StateRow';
+/** The one list a step is chosen from, behind Add step and behind Change on an action. */
+import { useRef, useState, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useRef, useState } from 'react';
-import { cn } from '@/lib/utils';
-import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { ActionCatalogEntry, AutomationStep } from '../contract';
+import type { ActionCatalogEntry } from '../contract';
 import { AddButton } from '../parts/AddButton';
+import { actionLook } from '../steps/action-look';
 import { gap } from './issue-focus';
-import { ADD_STEP_GROUPS, VERB_META } from './verb-meta';
+import type { StepChoice } from './new-step';
+import { STEP_KINDS, STRUCTURE_KINDS, VERB_META } from './verb-meta';
 
-export interface AddStepMenuProps {
+interface StepMenuProps {
   catalog: ActionCatalogEntry[];
-  onAdd: (kind: AutomationStep['kind']) => void;
-  onAddAction: (actionId: string) => void;
-  /** The block around this menu has no step yet and needs one. */
-  missing?: boolean;
-  above?: boolean;
-  onClose?: (picked: boolean) => void;
+  onPick: (choice: StepChoice) => void;
+  /** A loop surrounds this place, so a step here can stop it. */
+  inLoop: boolean;
   testId: string;
 }
 
-function useMenu({ above, onClose, catalog, onAdd, onAddAction }: AddStepMenuProps) {
-  const [open, setOpen] = useState(!!above);
-  const [query, setQuery] = useState('');
+interface RowProps {
+  icon: LucideIcon;
+  iconClass?: string;
+  label: string;
+  hint?: string;
+  /** Why it can't be picked. */
+  reason?: string;
+  testId: string;
+  onPick: () => void;
+}
+
+function Row({ icon: Icon, iconClass, label, hint, reason, testId, onPick }: RowProps) {
+  return (
+    <CommandItem
+      value={testId}
+      keywords={[label, hint ?? '']}
+      disabled={reason !== undefined}
+      data-testid={testId}
+      onSelect={onPick}
+      className="flex-wrap gap-x-2.5 gap-y-0 data-selected:**:[svg]:text-inherit [&>svg:last-child]:hidden"
+    >
+      <span className={iconClass ?? 'text-muted-foreground'}>
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <FadeLabel className="flex-1 text-body font-medium">{label}</FadeLabel>
+      {hint && <span className="shrink-0 text-xs text-muted-foreground">{hint}</span>}
+      {reason && <span className="basis-full pl-[26px] text-xs text-muted-foreground">{reason}</span>}
+    </CommandItem>
+  );
+}
+
+function KindRows({ kinds, testId, onPick }: Pick<StepMenuProps, 'testId' | 'onPick'> & { kinds: typeof STEP_KINDS }) {
+  return kinds.map((kind) => {
+    const { icon, iconClass, label, menuLabel = label, hint } = VERB_META[kind];
+    return (
+      <Row
+        key={kind}
+        {...{ icon, iconClass, hint }}
+        label={menuLabel}
+        testId={`${testId}-verb-${kind}`}
+        onPick={() => onPick({ kind })}
+      />
+    );
+  });
+}
+
+/** cmdk's own match is fuzzy and reorders the rows; people look for a word they can see. */
+const matches = (_value: string, search: string, keywords: string[] = []): number =>
+  keywords.join(' ').toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0;
+
+function StepList({ catalog, onPick, inLoop, testId }: StepMenuProps) {
+  return (
+    <Command filter={matches} label="Steps" className="p-1">
+      <CommandInput data-testid={`${testId}-search`} placeholder="Search" aria-label="Search steps" />
+      <CommandList className="max-h-[min(30rem,calc(var(--radix-popover-content-available-height)-3.5rem))]">
+        <CommandEmpty className="py-4 text-xs text-muted-foreground">Nothing matches</CommandEmpty>
+        <CommandGroup heading="Steps">
+          <KindRows kinds={STEP_KINDS} testId={testId} onPick={onPick} />
+        </CommandGroup>
+        {catalog.length > 0 && (
+          <CommandGroup heading="Actions, without an agent">
+            {catalog.map(({ id, title, available, unavailableReason }) => (
+              <Row
+                key={id}
+                {...actionLook(id)}
+                label={title}
+                // A daemon that leaves `available` out can run every action.
+                reason={available === false ? (unavailableReason ?? 'Not available here') : undefined}
+                testId={`${testId}-action-${id}`}
+                onPick={() => onPick({ kind: 'run_action', actionId: id })}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        <CommandGroup heading="Structure">
+          <KindRows kinds={inLoop ? [...STRUCTURE_KINDS, 'break'] : STRUCTURE_KINDS} testId={testId} onPick={onPick} />
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
+interface StepMenuPopoverProps extends StepMenuProps {
+  startOpen?: boolean;
+  onClose?: (picked: boolean) => void;
+  /** The button that opens the list. */
+  children: ReactNode;
+}
+
+export function StepMenu({ startOpen = false, onClose, children, onPick, ...list }: StepMenuPopoverProps) {
+  const [open, setOpen] = useState(startOpen);
   const picked = useRef(false);
-  const filtered = catalog.filter((a) => a.title.toLowerCase().includes(query.trim().toLowerCase()));
 
   function changeOpen(next: boolean, chosen = false) {
     picked.current = chosen;
     setOpen(next);
-    if (next) return;
-    setQuery('');
-    onClose?.(chosen);
+    if (!next) onClose?.(chosen);
   }
 
-  function pick(kind: AutomationStep['kind']) {
-    onAdd(kind);
-    changeOpen(false, true);
-  }
-
-  function pickAction(actionId: string) {
-    onAddAction(actionId);
-    changeOpen(false, true);
-  }
-
-  /** The new step takes the focus; a menu closed without a pick gives it back. */
-  function returnFocus(event: Event) {
-    if (picked.current) event.preventDefault();
-  }
-
-  return { open, changeOpen, returnFocus, query, setQuery, filtered, pick, pickAction };
-}
-type Menu = ReturnType<typeof useMenu> & { testId: string };
-function Verbs({ testId, pick }: Menu) {
   return (
-    <>
-      {ADD_STEP_GROUPS.map((group) => (
-        <div key={group.label} className="mb-1">
-          <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{group.label}</div>
-          {group.kinds.map((kind) => {
-            const meta = VERB_META[kind];
-            const Icon = meta.icon;
-            return (
-              <button
-                key={kind}
-                type="button"
-                data-testid={`${testId}-verb-${kind}`}
-                onClick={() => pick(kind)}
-                className="flex w-full items-start gap-2.5 rounded-md p-2 text-left hover:bg-accent"
-              >
-                <span
-                  className={cn('flex size-[26px] shrink-0 items-center justify-center rounded-md', meta.tintClass)}
-                >
-                  <Icon size={14} className={meta.iconClass} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-semibold text-foreground">{meta.label}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{meta.hint}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
-    </>
-  );
-}
-function Actions({ testId, query, setQuery, filtered, pickAction }: Menu) {
-  return (
-    <div className="mt-1 border-t border-border pt-1.5">
-      <MenuSearchField className="mb-1">
-        <MenuSearchInput
-          data-testid={`${testId}-search`}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search actions…"
-        />
-      </MenuSearchField>
-      {filtered.map((action) => (
-        <button
-          key={action.id}
-          type="button"
-          data-testid={`${testId}-action-${action.id}`}
-          onClick={() => pickAction(action.id)}
-          className="flex w-full items-center gap-2.5 rounded-md p-2 text-left hover:bg-accent"
-        >
-          <FadeLabel className="flex-1 text-xs text-foreground">{action.title}</FadeLabel>
-          <span className="text-xs text-muted-foreground">{action.group}</span>
-        </button>
-      ))}
-      {filtered.length === 0 && (
-        <div className="px-2">
-          <StateRow state="empty" message={`No actions match “${query}”`} />
-        </div>
-      )}
-    </div>
-  );
-}
-export function AddStepMenu(props: AddStepMenuProps) {
-  const { catalog, testId, missing = false } = props;
-  const menu = useMenu(props);
-  return (
-    <Popover open={menu.open} onOpenChange={(open) => menu.changeOpen(open)}>
-      <PopoverTrigger asChild>
-        <AddButton data-testid={testId} {...gap(missing)}>
-          Add step
-        </AddButton>
-      </PopoverTrigger>
+    <Popover open={open} onOpenChange={(next) => changeOpen(next)}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent
-        onCloseAutoFocus={menu.returnFocus}
-        data-testid={`${testId}-menu`}
+        // The new step takes the focus; a list closed without a pick gives it back.
+        onCloseAutoFocus={(event) => picked.current && event.preventDefault()}
+        data-testid={`${list.testId}-menu`}
         align="start"
-        className="max-h-96 w-72 overflow-y-auto p-1.5"
+        className="w-86 max-w-[90vw] p-0"
       >
-        <Verbs {...menu} testId={testId} />
-        {catalog.length > 0 && <Actions {...menu} testId={testId} />}
+        <StepList
+          {...list}
+          onPick={(choice) => {
+            onPick(choice);
+            changeOpen(false, true);
+          }}
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+export interface AddStepMenuProps extends StepMenuProps {
+  /** The block around this menu has no step yet and needs one. */
+  missing?: boolean;
+  /** Stands in a step's heading, open at once, and adds the step before that one. */
+  above?: boolean;
+  onClose?: (picked: boolean) => void;
+}
+
+export function AddStepMenu({ missing = false, above = false, ...menu }: AddStepMenuProps) {
+  return (
+    <StepMenu {...menu} startOpen={above}>
+      <AddButton
+        data-testid={menu.testId}
+        className={above ? undefined : 'gap-3 pr-2 has-data-[icon=inline-start]:pl-3'}
+        {...gap(missing)}
+      >
+        Add step
+      </AddButton>
+    </StepMenu>
   );
 }

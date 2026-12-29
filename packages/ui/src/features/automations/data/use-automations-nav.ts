@@ -44,6 +44,10 @@ export const waitingEditor = {
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
   describeOpen: boolean;
+  /** The first automation's form opened by itself, or there was no need for it. It does so once per worker. */
+  introduced: boolean;
+  /** Opens the form for the first automation, unless that happened already. */
+  introduce: (hasAny: boolean) => void;
   detailsAutomationId: string | null;
   /** The recent runs's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
   selectedRunId: string | null;
@@ -84,6 +88,13 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
   return {
     editorTarget: null,
     describeOpen: false,
+    introduced: false,
+    introduce(hasAny) {
+      const { introduced, editorTarget, openEditor } = get();
+      if (introduced) return;
+      set({ introduced: true });
+      if (!hasAny && !editorTarget) openEditor({ mode: 'new' });
+    },
     detailsAutomationId: null,
     selectedRunId: null,
     openHost: () => useUiPrefs.getState().setSidebarView('automations'),
@@ -144,6 +155,7 @@ export function resetAutomationsNav(): void {
     editorDirty: parkedEditor != null,
     parkedEditor,
     describeOpen: false,
+    introduced: false,
     detailsAutomationId: null,
     selectedRunId: null,
     webhooksToConnect: {},

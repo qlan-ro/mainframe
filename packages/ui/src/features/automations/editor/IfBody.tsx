@@ -17,6 +17,7 @@ import type { ActionCatalogEntry, ConditionRow as ConditionRowModel, IfBlock } f
 import { comparatorsFor } from '../domain/comparators';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { AddButton } from '../parts/AddButton';
 import { ConditionRow } from './ConditionRow';
 import { confirmStepLoss } from './confirm-step-loss';
 import { gap } from './issue-focus';
@@ -29,9 +30,10 @@ export interface IfBodyProps {
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth: number;
+  inLoop: boolean;
 }
 
-export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBodyProps) {
+export function IfBody({ step, onChange, tokens, catalog, issues, depth, inLoop }: IfBodyProps) {
   const conditions = step.conditions;
   const [showOtherwise, setShowOtherwise] = useState(step.otherwise.length > 0);
 
@@ -91,15 +93,13 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
           </div>
         ))}
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
+          <AddButton
             data-testid={`automations-if-add-condition-${step.id}`}
             onClick={addCondition}
             {...gap(conditions.length === 0)}
-            className="text-xs font-semibold text-accent-ink"
           >
-            + Add condition
-          </button>
+            Add condition
+          </AddButton>
           {conditions.length > 1 && (
             <div className="inline-flex gap-0.5 rounded-md bg-muted p-0.5">
               <button
@@ -131,6 +131,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
           catalog={catalog}
           issues={issues}
           depth={depth + 1}
+          inLoop={inLoop}
           needsStep={step.otherwise.length === 0}
           testId={`automations-recipe-${step.id}-then`}
         />
@@ -156,18 +157,14 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
             catalog={catalog}
             issues={issues}
             depth={depth + 1}
+            inLoop={inLoop}
             testId={`automations-recipe-${step.id}-otherwise`}
           />
         </div>
       ) : (
-        <button
-          type="button"
-          data-testid={`automations-if-add-otherwise-${step.id}`}
-          onClick={() => setShowOtherwise(true)}
-          className="self-start text-xs font-semibold text-accent-ink"
-        >
-          + Add “otherwise”
-        </button>
+        <AddButton data-testid={`automations-if-add-otherwise-${step.id}`} onClick={() => setShowOtherwise(true)}>
+          Add “otherwise”
+        </AddButton>
       )}
     </div>
   );

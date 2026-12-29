@@ -1,18 +1,19 @@
 /**
- * AutomationEditor — name, project, When, Do and Save for one automation.
+ * AutomationEditor — triggers, project, steps and Save for one automation. A new one names itself.
  * Self-sufficient: reads the nav and data stores; `AutomationsView` only
  * decides whether to mount it.
  */
 import { useMemo, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import type { AutomationCreateInput, AutomationSummary } from '../contract';
+import type { ActionCatalogEntry, AutomationCreateInput, AutomationSummary } from '../contract';
 import { saveOnce, settleSave, useSaving } from '../data/settle-save';
 import { useAutomationsNav, type AutomationsEditorTarget } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { AutomationProjectPicker } from './AutomationProjectPicker';
+import { automaticName } from './automatic-name';
 import { applyStepsEdit } from './definition-actions';
 import { definitionToSave, type DraftState } from './draft';
 import { draftIssues } from './draft-issues';
@@ -54,7 +55,9 @@ function EditorBody({
   editor,
   issues,
   notes,
+  isNew,
 }: {
+  isNew: boolean;
   notes: Record<string, string>;
   editor: Editor;
   issues: ValidationIssue[];
@@ -66,7 +69,7 @@ function EditorBody({
 
   return (
     <div className="mx-auto max-w-[620px] px-[24px] pt-[22px] pb-[32px]">
-      <EditorHeading draft={draft} updateDraft={updateDraft} />
+      {!isNew && <EditorHeading draft={draft} updateDraft={updateDraft} />}
 
       <WhenCard
         picker={
@@ -92,6 +95,7 @@ function EditorBody({
         tokens={scopeTokens}
         catalog={catalog}
         issues={issues}
+        startAt={editor.startAt}
         testId="automations-recipe-root"
       />
     </div>
@@ -109,7 +113,11 @@ function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor
   async function save(target: AutomationsEditorTarget): Promise<void> {
     const workerId = getActiveDaemon().id;
     try {
-      const input = toInput(draft, projectId, definitionToSave(draft.definition, catalog, projectId));
+      const input = toInput(
+        target.mode === 'edit' ? draft : named(draft, catalog),
+        projectId,
+        definitionToSave(draft.definition, catalog, projectId),
+      );
       const stored =
         target.mode === 'edit'
           ? await gateway.updateAutomation(target.automationId, input)
@@ -125,6 +133,10 @@ function useSaveAutomation({ draft, projectId, existing, setSaveIssues }: Editor
 
   return { save: () => editorTarget && saveOnce(editorTarget, () => save(editorTarget)), saving };
 }
+
+/** A draft that has no name goes by what it does. */
+const named = (draft: DraftState, catalog: ActionCatalogEntry[]): DraftState =>
+  draft.name.trim() ? draft : { ...draft, name: automaticName(draft.definition.steps, catalog) };
 
 function toInput(
   draft: DraftState,
@@ -152,9 +164,13 @@ export function AutomationEditor() {
   const catalog = useAutomationsStore((s) => s.catalog);
   const editor = useEditorDraft();
   const { save, saving } = useSaveAutomation(editor);
-  const { draft, projectId, saveIssues, existing } = editor;
+  const { projectId, saveIssues, existing } = editor;
   const [focus, setFocus] = useState<IssueFocusRequest | null>(
     editorTarget?.mode === 'edit' ? (editorTarget.failure ?? null) : null,
+  );
+  const draft = useMemo(
+    () => (editorTarget?.mode === 'edit' ? editor.draft : named(editor.draft, catalog)),
+    [editorTarget, editor.draft, catalog],
   );
   const schedules = useSchedules(draft.definition.triggers, existing?.definition);
   const issues = useMemo(
@@ -164,6 +180,7 @@ export function AutomationEditor() {
 
   if (!editorTarget) return null;
   const isNew = editorTarget.mode === 'new';
+  const quiet = editorTarget.mode === 'new' && !editorTarget.draft && editor.untouched;
 
   return (
     <div data-testid="automations-editor" className="flex h-full min-h-0 flex-col">
@@ -177,10 +194,12 @@ export function AutomationEditor() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <IssueFocusContext value={focus}>
-          <EditorBody notes={schedules.notes} editor={editor} issues={issues} />
+          <EditorBody isNew={isNew} notes={schedules.notes} editor={editor} issues={quiet ? [] : issues} />
         </IssueFocusContext>
       </div>
-      <EditorFooter issues={issues} definition={draft.definition} isNew={isNew} onOpen={(key) => setFocus({ key })} />
+      {!quiet && (
+        <EditorFooter issues={issues} definition={draft.definition} isNew={isNew} onOpen={(key) => setFocus({ key })} />
+      )}
     </div>
   );
 }

@@ -8,7 +8,14 @@
  */
 import { test, expect, type Locator } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { createTauriChat, createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import {
+  createTauriAutomation,
+  createTauriChat,
+  createTauriProject,
+  cleanupTauriProject,
+  type TauriProject,
+} from '../helpers/tauri/setup.js';
+import { waitConnected } from '../helpers/tauri/wait.js';
 import { openChats, openView } from '../helpers/tauri/navigation.js';
 
 /** The 2 px solid line on the focused element, or on the frame it sits in. */
@@ -29,8 +36,12 @@ test.describe('§focus-line', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
+    const automationId = await createTauriAutomation({ name: 'focus line', projectId: project.projectId });
+    await app.page.reload();
+    await waitConnected(app.page);
     await openView(app.page, 'automations');
-    await app.page.getByTestId('automations-sidebar-new').click();
+    await app.page.getByTestId(`automations-sidebar-row-${automationId}`).click();
+    await app.page.getByTestId('automations-details-edit').click();
   });
 
   test.afterAll(async () => {

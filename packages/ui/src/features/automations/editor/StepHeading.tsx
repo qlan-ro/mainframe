@@ -31,6 +31,8 @@ interface Props extends Controls {
   open: boolean;
   toggle: () => void;
   remove: () => void;
+  /** What is missing here, right after the name. */
+  problem?: ReactNode;
   children?: ReactNode;
 }
 
@@ -99,13 +101,13 @@ function Actions({ id, index, count, move, insert, remove }: Props) {
 }
 
 export function StepHeading(props: Props) {
-  const { id, kind, label, open, toggle, onDragStart, onDragEnd, children } = props;
+  const { id, kind, label, open, toggle, onDragStart, onDragEnd, problem, children } = props;
   const { icon: Icon, iconClass, tintClass } = VERB_META[kind];
   return (
     <div className="group flex items-center gap-1 px-2 hover:bg-accent">
       <button
         type="button"
-        className="flex min-w-0 flex-1 cursor-grab items-center gap-2 py-1.5 text-left text-body focus-visible:focus-line-inset"
+        className="flex min-w-0 flex-1 cursor-grab items-start gap-2 py-1.5 text-left text-body focus-visible:focus-line-inset"
         draggable
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
@@ -116,10 +118,20 @@ export function StepHeading(props: Props) {
         <span aria-hidden className={cn('grid size-6 shrink-0 place-items-center rounded-md', tintClass)}>
           <Icon className={cn('size-3.5', iconClass)} />
         </span>
-        <FadeLabel className="max-w-[65%] shrink-0 font-medium">{label}</FadeLabel>
-        {!open && (
-          <span className="min-w-0 overflow-hidden text-meta whitespace-nowrap text-muted-foreground">{children}</span>
-        )}
+        <span className="flex min-h-6 min-w-0 flex-1 flex-wrap items-center gap-x-3">
+          <FadeLabel className="max-w-[65%] shrink-0 font-medium">{label}</FadeLabel>
+          {problem}
+          {!open && (
+            <span
+              className={cn(
+                'flex-1 basis-0 overflow-hidden text-meta whitespace-nowrap text-muted-foreground',
+                problem ? 'min-w-24' : 'min-w-0',
+              )}
+            >
+              {children}
+            </span>
+          )}
+        </span>
       </button>
       <Actions {...props} />
     </div>

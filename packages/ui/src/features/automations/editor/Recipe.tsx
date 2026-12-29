@@ -1,68 +1,14 @@
-/**
- * Recipe — the recursive step list with running scope accumulation and drag
- * reorder (ts153 wf2-editor.jsx `WfRecipe`). `newStep` is this module's
- * `wf2NewStep` port: every kind gets contract-valid defaults up front (no
- * ts153-style `token: null`/`list: []` "unpicked" placeholders, since the
- * contract's `ConditionRow.token`/`RepeatBlock.items` are non-optional) —
- * `if` starts with zero conditions instead (a valid, empty `ConditionRow[]`),
- * and a fresh `repeat` defaults `items` to the first list-type token in
- * scope, falling back to the first token at all (builtins guarantee scope is
- * never truly empty) if none is a list yet.
- */
+/** Recipe — a list of steps, each knowing what the ones before it produce, with drag to reorder. Blocks nest it. */
 import { useState } from 'react';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import { stepProduces } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
-import { startingParams } from '../steps/action-fields';
 import { AddStepMenu } from './AddStepMenu';
 import { BlockCard } from './BlockCard';
+import { newStep, type StepChoice } from './new-step';
 import { StepCard } from './StepCard';
 import type { LeafStep } from './StepSummary';
-
-function newStep(kind: AutomationStep['kind'], tokensBefore: TokenDescriptor[]): AutomationStep {
-  const id = crypto.randomUUID();
-  switch (kind) {
-    case 'ask_agent':
-      return { id, kind, prompt: [] };
-    case 'ask_me':
-      return { id, kind, title: 'Ask me', fields: [{ key: 'answer', label: 'Answer', type: 'text' }] };
-    case 'run_action':
-      return { id, kind, actionId: '', params: {} };
-    case 'notify':
-      return { id, kind, message: [] };
-    case 'set_variable':
-      return { id, kind, name: '', value: [''] };
-    // 5 minutes: long enough to be a real pause, short enough that a user who
-    // adds one to poll something sees it resume rather than assume it hung.
-    case 'wait':
-      return { id, kind, seconds: 300 };
-    case 'if':
-      return { id, kind, match: 'all', conditions: [], then: [], otherwise: [] };
-    case 'repeat': {
-      // Builtins (Today/Now) guarantee `tokensBefore` is never empty — see
-      // domain/tokens.ts `builtinTokens()` — so this fallback always resolves.
-      const listToken = tokensBefore.find((t) => t.type === 'list') ?? tokensBefore[0];
-      const ref = listToken ? listToken.ref : { stepId: 'builtin', output: 'today' };
-      return { id, kind, items: ref, steps: [] };
-    }
-    // 20 passes: enough for a realistic CI poll at a 30s wait, low enough that
-    // a runaway condition surfaces in minutes rather than hours.
-    case 'loop':
-      return { id, kind, mode: 'until', match: 'all', conditions: [], maxIterations: 20, steps: [] };
-    case 'break':
-      return { id, kind };
-    // 3 tries: one retry is usually noise, and past three a flaky dependency
-    // is a problem to fix rather than to paper over.
-    case 'retry':
-      return { id, kind, maxAttempts: 3, steps: [] };
-    // Two empty branches: a parallel with fewer than two has nothing to run
-    // side by side, so starting below that minimum would be a fresh block
-    // that's already invalid.
-    case 'parallel':
-      return { id, kind, branches: [[], []] };
-  }
-}
 
 function isBlock(
   step: AutomationStep,
@@ -85,10 +31,14 @@ export interface RecipeProps {
   depth?: number;
   /** The block around this list cannot do without a step here. */
   needsStep?: boolean;
+  /** A loop around this list that a step in it can stop. */
+  inLoop?: boolean;
+  /** The step that is open from the start and takes the focus. */
+  startAt?: string;
   testId: string;
 }
 
-function useRecipe({ steps, onChange, tokens, catalog, testId }: RecipeProps) {
+function useRecipe({ steps, onChange, tokens, catalog, inLoop = false, testId }: RecipeProps) {
   const [added, setAdded] = useState('');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
@@ -116,21 +66,29 @@ function useRecipe({ steps, onChange, tokens, catalog, testId }: RecipeProps) {
   }
 
   function addAt(i: number, before: TokenDescriptor[]) {
-    function insert(step: AutomationStep) {
-      setAdded(step.id);
-      onChange([...steps.slice(0, i), step, ...steps.slice(i)]);
-    }
     return {
       catalog,
+      inLoop,
       testId: i === steps.length ? testId + '-add' : testId + '-above-' + steps[i]!.id,
-      onAdd: (kind: AutomationStep['kind']) => insert(newStep(kind, before)),
-      onAddAction: (actionId: string) =>
-        insert({ id: crypto.randomUUID(), kind: 'run_action', actionId, params: startingParams(catalog, actionId) }),
+      onPick(choice: StepChoice) {
+        const step = newStep(choice, before, catalog);
+        setAdded(step.id);
+        onChange([...steps.slice(0, i), step, ...steps.slice(i)]);
+      },
     };
   }
 
-  return { added, dragIndex, setDragIndex, entries, running, setAt, move, addAt };
+  /** An action changed for another one stays the same step, so what reads its result still finds it. */
+  function replaceAt(i: number, before: TokenDescriptor[], choice: StepChoice) {
+    const next = newStep(choice, before, catalog);
+    const step = choice.kind === 'run_action' ? { ...next, id: steps[i]!.id } : next;
+    setAdded(step.id);
+    setAt(i, step);
+  }
+
+  return { added, dragIndex, setDragIndex, entries, running, setAt, replaceAt, move, addAt };
 }
+
 function dragTarget(index: number, { dragIndex, setDragIndex, move }: ReturnType<typeof useRecipe>) {
   return {
     onDragOver(e: React.DragEvent) {
@@ -147,10 +105,14 @@ function dragTarget(index: number, { dragIndex, setDragIndex, move }: ReturnType
     className: dragIndex === index ? 'opacity-40' : undefined,
   };
 }
+
+/** Another action in the same step is another form, which opens and takes the focus like a new step. */
+const cardKey = (step: AutomationStep) => (step.kind === 'run_action' ? step.id + step.actionId : step.id);
+
 export function Recipe(props: RecipeProps) {
-  const { testId, steps, needsStep, depth = 0, catalog, issues } = props;
+  const { testId, steps, needsStep, depth = 0, catalog, issues, inLoop = false, startAt } = props;
   const recipe = useRecipe(props);
-  const { entries, added, addAt, move, setAt, setDragIndex, running } = recipe;
+  const { entries, added, addAt, replaceAt, move, setAt, setDragIndex, running } = recipe;
   return (
     <div data-testid={testId} className="flex flex-col gap-[8px]">
       {entries.map(({ step, before }, i) => {
@@ -158,21 +120,22 @@ export function Recipe(props: RecipeProps) {
           index: i,
           count: steps.length,
           move: (to: number) => move(i, to),
-          initialOpen: added === step.id,
+          initialOpen: step.id === added || step.id === startAt,
           insert: addAt(i, before),
           onChange: (next: AutomationStep | null) => setAt(i, next),
           tokens: before,
           catalog,
           issues,
+          inLoop,
           onDragStart: () => setDragIndex(i),
           onDragEnd: () => setDragIndex(null),
         };
         return (
-          <div key={step.id} {...dragTarget(i, recipe)}>
+          <div key={cardKey(step)} {...dragTarget(i, recipe)}>
             {isBlock(step) ? (
               <BlockCard {...shared} step={step} depth={depth} />
             ) : (
-              <StepCard {...shared} step={step as LeafStep} />
+              <StepCard {...shared} step={step as LeafStep} onReplace={(choice) => replaceAt(i, before, choice)} />
             )}
           </div>
         );

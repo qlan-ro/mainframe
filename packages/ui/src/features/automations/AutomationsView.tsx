@@ -14,15 +14,14 @@
  * stays hidden while either is open, rather than doubling up.
  */
 import { CenteredState } from '@/features/shared/CenteredState';
-import React, { lazy, Suspense, useState } from 'react';
-import { Plus, Zap } from 'lucide-react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AutomationsHeaderSlot } from './header-slot';
 import { useAutomationsNav } from './data/use-automations-nav';
 import { useReloadLibrary } from './data/use-automations-library';
 import { selectModalLibrary, useAutomationsStore } from './data/use-automations-store';
 import { DescribeFlow } from './describe/DescribeFlow';
-import { BlankState } from './library/BlankState';
 import { DESCRIBE_ENABLED } from './flags';
 import { LoadState } from './parts/LoadState';
 import { loadDetails, loadEditor } from './sections';
@@ -30,41 +29,43 @@ import { loadDetails, loadEditor } from './sections';
 const AutomationEditor = lazy(loadEditor);
 const AutomationDetails = lazy(loadDetails);
 
-/**
- * Nothing selected: `BlankState`'s two creation paths when the scope has no
- * automations at all, else a quiet "pick one from the sidebar" prompt — the
- * sidebar list is the only place to browse, so this is never a second
- * library.
- */
-function EmptyBody({ hasAny, onNew }: { hasAny: boolean; onNew: () => void }): React.ReactElement {
+/** Nothing selected. The sidebar list is the only place to browse, so this never lists anything. */
+function EmptyBody({ hasAny }: { hasAny: boolean }): React.ReactElement {
+  const openEditor = useAutomationsNav((s) => s.openEditor);
   const openDescribe = useAutomationsNav((s) => s.openDescribe);
-
-  if (!hasAny) {
-    return (
-      <div data-testid="automations-blank" className="h-full">
-        <BlankState onDescribe={openDescribe} onBuild={onNew} describeEnabled={DESCRIBE_ENABLED} />
-      </div>
-    );
-  }
-
   return (
-    <div data-testid="automations-empty" className="flex h-full flex-col items-center justify-center gap-[12px]">
-      <span className="text-sm text-muted-foreground">Select an automation</span>
-      <Button data-testid="automations-empty-new" onClick={onNew}>
-        <Plus aria-hidden />
-        New automation
-      </Button>
+    <div data-testid="automations-empty" className="flex h-full flex-col items-center justify-center gap-3">
+      <span className="text-sm text-muted-foreground">{hasAny ? 'Select an automation' : 'No automations yet'}</span>
+      <div className="flex gap-2">
+        {DESCRIBE_ENABLED && (
+          <Button variant="outline" data-testid="automations-empty-describe" onClick={openDescribe}>
+            Describe it
+          </Button>
+        )}
+        <Button data-testid="automations-empty-new" onClick={() => openEditor({ mode: 'new' })}>
+          <Plus aria-hidden />
+          New automation
+        </Button>
+      </div>
     </div>
   );
+}
+
+/** The first visit goes straight to the form of a new automation. */
+function useFirstVisit(loaded: boolean, hasAny: boolean): void {
+  const introduce = useAutomationsNav((s) => s.introduce);
+  useEffect(() => {
+    if (loaded || hasAny) introduce(hasAny);
+  }, [loaded, hasAny, introduce]);
 }
 
 export function AutomationsView(): React.ReactElement {
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
   const describeOpen = useAutomationsNav((s) => s.describeOpen);
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
-  const openEditor = useAutomationsNav((s) => s.openEditor);
   const library = useAutomationsStore(selectModalLibrary);
   const reload = useReloadLibrary();
+  useFirstVisit(library.loadedAt != null && library.error == null, library.definitions.length > 0);
 
   // Only Details uses the shared header slot — editor/describe draw their own.
   const showDetailsHeader = editorTarget == null && !describeOpen && detailsAutomationId != null;
@@ -77,8 +78,7 @@ export function AutomationsView(): React.ReactElement {
       className="@container/automations flex h-full min-h-0 flex-col bg-background font-sans"
     >
       {showDetailsHeader && (
-        <div className="flex h-[52px] flex-shrink-0 items-center gap-2.5 border-b px-4">
-          <Zap size={16} className="text-accent-ink" aria-hidden />
+        <div className="flex h-[52px] flex-shrink-0 items-center pr-6 pl-5">
           <div ref={setHeaderSlot} className="flex min-w-0 flex-1 items-center gap-2.5" />
         </div>
       )}
@@ -108,7 +108,7 @@ export function AutomationsView(): React.ReactElement {
                 />
               </div>
             ) : (
-              <EmptyBody hasAny={library.definitions.length > 0} onNew={() => openEditor({ mode: 'new' })} />
+              <EmptyBody hasAny={library.definitions.length > 0} />
             )}
           </div>
         </Suspense>

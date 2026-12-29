@@ -44,17 +44,19 @@ beforeEach(() => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } }, catalog: [] });
 });
 
-it('offers only the creation card that works when the scope has no automations at all', () => {
+it('opens the form on the first visit, and Cancel leads to a page that offers it again', async () => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, loadedAt: 1 } } });
   render();
-  const blank = within(screen.getByTestId('automations-blank'));
-  expect(blank.getAllByRole('button').map((card) => card.dataset.testid)).toEqual(['automations-blank-build']);
-  expect(screen.queryByTestId('automations-empty')).toBeNull();
+  expect(await findSection('editor')).toBeInTheDocument();
+
+  act(() => useAutomationsNav.getState().cancelEditor());
+  expect(within(screen.getByTestId('automations-empty')).getByRole('button')).toHaveTextContent('New automation');
+  expect(useAutomationsNav.getState().editorTarget).toBeNull();
 });
 
 it('asks for a pick once the scope has an automation, and "New automation" opens the editor', async () => {
   render();
-  expect(screen.queryByTestId('automations-blank')).toBeNull();
+  expect(screen.queryByTestId('automations-section-editor')).toBeNull();
 
   fireEvent.click(screen.getByTestId('automations-empty-new'));
   expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new' });

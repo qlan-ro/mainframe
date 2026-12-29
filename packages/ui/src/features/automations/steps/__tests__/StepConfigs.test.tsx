@@ -1,15 +1,14 @@
-/** What the leaf panes share: the "More options" disclosure with the keep-going switch, and the notify message. */
+/** The "More options" of an action, and the message of a notification. */
 import { useState, type ReactElement } from 'react';
 import { expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ACTION_CATALOG_FIXTURE } from '../../fixtures/action-catalog';
-import type { AskMeStep, NotifyStep, RunActionStep } from '../../contract';
+import type { NotifyStep, RunActionStep } from '../../contract';
 import { ActionConfig } from '../ActionConfig';
-import { AskMeConfig } from '../AskMeConfig';
 import { NotifyConfig } from '../NotifyConfig';
 
-type SharedStep = RunActionStep | AskMeStep | NotifyStep;
+type SharedStep = RunActionStep | NotifyStep;
 
 function renderPane(initial: SharedStep) {
   const onChange = vi.fn();
@@ -23,19 +22,18 @@ function renderPane(initial: SharedStep) {
       tokens: [],
       testId: 'cfg',
     };
-    if (step.kind === 'run_action') return <ActionConfig {...props} step={step} catalog={ACTION_CATALOG_FIXTURE} />;
-    if (step.kind === 'ask_me') return <AskMeConfig {...props} step={step} />;
+    if (step.kind === 'run_action')
+      return (
+        <ActionConfig {...props} step={step} catalog={ACTION_CATALOG_FIXTURE} onReplace={vi.fn()} inLoop={false} />
+      );
     return <NotifyConfig {...props} step={step} />;
   }
   render(<Pane />);
   return onChange;
 }
 
-it.each<[SharedStep['kind'], SharedStep]>([
-  ['run_action', { id: 'a', kind: 'run_action', actionId: 'files.read', params: {} }],
-  ['ask_me', { id: 'a', kind: 'ask_me', title: 'Check-in', fields: [] }],
-  ['notify', { id: 'a', kind: 'notify', message: [] }],
-])('%s keeps "Keep going" under More options, off until switched on', async (_kind, step) => {
+it('an action keeps "Keep going" under More options, off until switched on', async () => {
+  const step: RunActionStep = { id: 'a', kind: 'run_action', actionId: 'files.read', params: {} };
   const user = userEvent.setup();
   const onChange = renderPane(step);
   const more = screen.getByRole('button', { name: 'More options', expanded: false });

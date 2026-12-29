@@ -46,7 +46,17 @@ interface EndedSave {
 /** The editor with what was typed after the save began, now on top of what was stored. Null when nothing was. */
 function newerThan({ target, saved, stored }: EndedSave, editor: ParkedEditor | null | undefined): ParkedEditor | null {
   if (editor?.target !== target || sameEditorState(editor.state, saved)) return null;
-  return { ...editor, target: { mode: 'edit', automationId: stored.id }, opened: saved };
+  // A new automation got its name while it was saved, and its form had no field for one.
+  const named = (state: EditorState): EditorState => ({
+    ...state,
+    draft: { ...state.draft, name: state.draft.name || stored.name },
+  });
+  return {
+    ...editor,
+    target: { mode: 'edit', automationId: stored.id },
+    opened: named(saved),
+    state: named(editor.state),
+  };
 }
 
 /** Closes the editor a save came from, on screen or not, unless it holds something newer. No other editor is touched. */

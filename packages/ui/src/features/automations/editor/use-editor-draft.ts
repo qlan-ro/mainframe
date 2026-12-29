@@ -20,7 +20,7 @@ import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-na
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import type { ValidationIssue } from '../domain/validate';
 import { resolveDefaultTaskProject } from '../../tasks/resolve-default-project';
-import { draftFrom, EMPTY_DRAFT, type DraftState } from './draft';
+import { draftFrom, startingDraft, type DraftState } from './draft';
 
 function useMirroredScope(projectId: string | null): void {
   const setScopeProjectId = useAutomationsStore((s) => s.setScopeProjectId);
@@ -56,7 +56,7 @@ export function useEditorDraft() {
   function openingState(): ParkedEditor['state'] {
     const source = existing ?? (editorTarget?.mode === 'new' ? editorTarget.draft : undefined);
     return {
-      draft: source ? draftFrom(source, catalog) : EMPTY_DRAFT,
+      draft: source ? draftFrom(source, catalog) : startingDraft(catalog),
       projectId: existing
         ? existing.projectId
         : resolveDefaultTaskProject(
@@ -77,7 +77,12 @@ export function useEditorDraft() {
   // ended while more was typed changes the target too, and leaves the draft as it is.
   useEffect(() => {
     const { parkedEditor } = useAutomationsNav.getState();
-    if (parkedEditor && parkedEditor.target === editorTarget) return setOpened(parkedEditor.opened);
+    if (parkedEditor && parkedEditor.target === editorTarget) {
+      const { name } = parkedEditor.state.draft;
+      setOpened(parkedEditor.opened);
+      setState((s) => (s.draft.name ? s : { ...s, draft: { ...s.draft, name } }));
+      return;
+    }
     const next = openingState();
     setOpened(next);
     setState(next);
@@ -92,6 +97,10 @@ export function useEditorDraft() {
 
   return {
     ...state,
+    /** Nothing in it differs from what it opened with. */
+    untouched: !dirty,
+    /** The step a new automation begins with, open and ready to write in. */
+    startAt: editorTarget?.mode === 'edit' ? undefined : opened.draft.definition.steps[0]?.id,
     existing,
     projects,
     listed,

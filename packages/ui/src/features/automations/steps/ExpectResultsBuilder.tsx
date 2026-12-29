@@ -84,11 +84,7 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
   return (
     <div className="flex flex-col gap-2">
       {expects.map((row, i) => (
-        <div
-          key={i}
-          data-testid={`${testId}-row-${i}`}
-          className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2"
-        >
+        <div key={i} data-testid={`${testId}-row-${i}`} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <ResultKeyField value={row.key} onCommit={(key) => setRow(i, { key })} testId={`${testId}-key-${i}`} />
             <Segmented
@@ -113,7 +109,7 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
             </button>
           </div>
           {row.type === 'choice' && (
-            <div className="pl-[20px]">
+            <div>
               <OptionsEditor
                 options={row.options ?? []}
                 onChange={(options) => setRow(i, { options })}
