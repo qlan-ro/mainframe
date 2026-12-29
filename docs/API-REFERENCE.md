@@ -326,7 +326,10 @@ was already at the repo's 300-line file cap.
 Source: `routes/chats.rs`. Canonical types: `Chat`, `ChatMessage` in
 `packages/types/src/chat.ts`; `DisplayMessage` in `display.ts`. Reads route
 through the `ChatManager` facade (enriched with `displayStatus` /
-`isRunning` / `worktreeMissing`). A chat with a side chat also carries
+`isRunning` / `worktreeMissing`). `backgroundActivity` lists what runs apart
+from the turn and keeps `displayStatus` at `working`, except for a server: a
+shell task that listens on a TCP port and runs no tests. That one carries
+`server: { command, port }` and leaves an answered chat `idle`. A chat with a side chat also carries
 `sideChatRunning` (its delegated and background work included),
 `sideChatWaiting` and `sideChatUpdatedAt`; each change of the side chat sends
 the parent's `chat.updated` too.
@@ -488,7 +491,9 @@ the UI resolves the offer identically.
 ### Background Tasks
 
 Source: `routes/background_tasks.rs`. Backs the per-chat background-task
-panel (long-running bash/agent work started from a session).
+panel (long-running bash/agent work started from a session). A task that
+listens on a TCP port has `port`, which the daemon looks up every 5 to 30
+seconds; a change sends `background_task.updated`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|

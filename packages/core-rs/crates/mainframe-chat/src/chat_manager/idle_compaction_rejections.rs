@@ -186,6 +186,7 @@ async fn idle_compaction_running_background_tasks_and_agents_block_dispatch() {
             foreground: false,
             workflow_name: None,
             run_id: None,
+            port: None,
         }];
         compactor(&manager).evaluate("c").await;
         assert!(session.requests.lock_recover().is_empty());

@@ -169,3 +169,29 @@ it('names the project of a session whose title is used in another project too', 
   const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
   expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: 'Orchard', four: 'Orchard' });
 });
+
+it('names a server left running without calling its session at work', () => {
+  const task = { id: 'b-1', kind: 'bash' as const, description: 'Preview', startedAt: now };
+  const server = { command: 'pnpm preview', port: 4173 };
+  const chats = [
+    chat('Answered', {
+      displayStatus: 'idle',
+      backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [{ ...task, server }] },
+    }),
+    chat('Builds', {
+      displayStatus: 'working',
+      backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [task] },
+    }),
+  ];
+  const all = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const [group] = mobileSessionGroups(listedMobileSessions(chats), [], all, 'recent', '', { now });
+  expect(group?.rows.map(({ id, working, stillRuns }) => [id, working, stillRuns])).toEqual([
+    ['Answered', false, 'pnpm preview, port 4173'],
+    ['Builds', true, undefined],
+  ]);
+});

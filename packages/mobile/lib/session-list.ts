@@ -112,6 +112,7 @@ export function mobileSessionGroups(
         failed:
           status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
         limit: limit && status === 'idle' ? limitWord(limit, now).replace(/^(at|on) /, 'Continues $1 ') : undefined,
+        stillRuns: custom.servers?.map(({ command, port }) => `${command}, port ${port}`).join(' and ') || undefined,
         reason: 'reason' in custom ? stateWord(custom.reason) : undefined,
         answerable:
           custom.displayStatus === 'waiting' && !custom.delegation && !('fullReview' in custom && custom.fullReview),

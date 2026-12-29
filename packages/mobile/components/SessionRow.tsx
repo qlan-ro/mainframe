@@ -26,6 +26,8 @@ export interface SessionRowVM {
   failed?: boolean;
   /** What a session at its usage limit says instead of its state. */
   limit?: string;
+  /** The servers its agent left running. */
+  stillRuns?: string;
   temporary?: boolean;
   unread?: boolean;
   /** Nesting level under a parent chat (forks); 0 = top level. */
@@ -56,6 +58,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
       ? (session.reason ?? 'Needs you')
       : (session.limit ?? (session.failed ? 'Failed' : session.working ? 'Working' : null)),
     session.project ?? 'No project',
+    session.stillRuns && !session.working && !session.attention ? `Still runs ${session.stillRuns}` : null,
   ]
     .filter(Boolean)
     .join(' · ');

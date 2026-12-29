@@ -31,6 +31,7 @@ mod background_activity {
             foreground: false,
             workflow_name: None,
             run_id: None,
+            port: None,
         }
     }
 
@@ -43,6 +44,7 @@ mod background_activity {
             recovered: None,
             workflow_name: None,
             run_id: None,
+            server: None,
         }
     }
 

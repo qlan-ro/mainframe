@@ -61,6 +61,7 @@ fn running(recovered: Option<bool>) -> BackgroundActivityTask {
         recovered,
         workflow_name: None,
         run_id: None,
+        server: None,
     }
 }
 

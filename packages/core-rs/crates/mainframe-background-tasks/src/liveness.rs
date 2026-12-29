@@ -1,5 +1,6 @@
 //! Periodic check that running shell tasks still have a process writing their
-//! spool file, so a task whose shell died without a CLI notification stops.
+//! spool file, so a task whose shell died without a CLI notification stops,
+//! and of the port a server among them listens on.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -8,8 +9,10 @@ use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
 
-use mainframe_types::background_task::BackgroundTaskStatus;
+use mainframe_types::background_task::{BackgroundTask, BackgroundTaskStatus};
 
+use crate::process::Writers;
+use crate::servers::{runs_tests, served_port};
 use crate::tracker::{BackgroundTaskTracker, TerminalUpdate};
 
 const TICK: Duration = Duration::from_secs(5);
@@ -103,6 +106,7 @@ async fn run_liveness_sweep(
         .await
         .inspect_err(|error| tracing::debug!(%error, "liveness probe failed"))
         .unwrap_or_default();
+    note_servers(tracker, &due, &writers).await;
     for run in due {
         let probe = probes.entry(run.clone()).or_insert(Probe {
             at: now,
@@ -120,15 +124,44 @@ async fn run_liveness_sweep(
     }
 }
 
-/// Mark the probed run stopped, unless it ended, restarted or moved to
-/// another file while the probe ran.
-fn stop_if_current(tracker: &BackgroundTaskTracker, run: Run) {
-    let current = tracker.get(&run.chat_id, &run.task_id).is_some_and(|task| {
+/// Record the port of each task that serves one. No answer leaves the last
+/// one standing.
+async fn note_servers(tracker: &BackgroundTaskTracker, due: &[Run], writers: &Writers) {
+    if writers.values().all(Vec::is_empty) {
+        return;
+    }
+    let processes = tracker.processes();
+    let listeners = match processes.listeners().await {
+        Ok(listeners) => listeners,
+        Err(error) => {
+            tracing::debug!(%error, "listener probe failed");
+            return;
+        }
+    };
+    for run in due {
+        let Some(pids) = writers.get(&run.file).filter(|pids| !pids.is_empty()) else {
+            continue;
+        };
+        let task = current(tracker, run).filter(|task| !runs_tests(&task.command));
+        if task.is_some() {
+            let port = served_port(processes, &listeners, pids);
+            tracker.set_port(&run.chat_id, &run.task_id, port);
+        }
+    }
+}
+
+/// The task of a probed run, unless it ended, restarted or moved to another
+/// file while the probe ran.
+fn current(tracker: &BackgroundTaskTracker, run: &Run) -> Option<BackgroundTask> {
+    tracker.get(&run.chat_id, &run.task_id).filter(|task| {
         task.started_at == run.started_at
             && task.status == BackgroundTaskStatus::Running
             && task.output_path.as_deref() == Some(run.file.as_str())
-    });
-    if current {
+    })
+}
+
+fn stop_if_current(tracker: &BackgroundTaskTracker, run: Run) {
+    if current(tracker, &run).is_some() {
         tracker.end(
             &run.chat_id,
             &run.task_id,

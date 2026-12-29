@@ -1,4 +1,4 @@
-import type { Chat, MovedTo } from '@qlan-ro/mainframe-types';
+import type { Chat, MovedTo, RunningServer } from '@qlan-ro/mainframe-types';
 
 export interface SessionCustom {
   waitingReason?: Chat['waitingReason'];
@@ -73,6 +73,8 @@ export interface SessionCustom {
   sideChatRunning?: boolean;
   sideChatUpdatedAt?: Chat['sideChatUpdatedAt'];
   lastAnswer?: string;
+  /** Servers its agent left running. */
+  servers?: RunningServer[];
   /** Where the chat went; this original is read-only. */
   moved?: MovedTo;
   /** The chat whose agent created this one (orchestration MCP server); absent for the user's own. */
