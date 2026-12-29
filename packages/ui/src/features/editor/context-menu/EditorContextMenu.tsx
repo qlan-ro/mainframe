@@ -31,8 +31,7 @@ import {
 import type { LspProviders, LspLocation } from '@/lib/lsp';
 import { buildReferenceForCm, writeToClipboard } from '@/lib/editor/copy-reference';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useAddToDraft } from '../../chat/composer/draft-content/use-add-to-draft';
-import { useAppendQuoteSegment } from '../../chat/composer/segments/use-append-quote-segment';
+import { useAddQuote, useAddToDraft } from '../../chat/composer/draft-content/use-add-to-draft';
 import { resolveCommentRange } from '../inline-comments/resolve-comment-range';
 import { activeJumpHistory } from '../lsp/navigation';
 import { ReferencesPanel } from '../lsp/references-panel';
@@ -95,7 +94,7 @@ function readCursorContext(view: EditorView): CursorContext {
 export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, children }: EditorContextMenuProps) {
   const addToDraft = useAddToDraft();
   const addedNote = useRef(false);
-  const appendQuoteSegment = useAppendQuoteSegment();
+  const addQuote = useAddQuote();
   // References panel visibility state.
   const [references, setReferences] = useState<LspLocation[] | null>(null);
   const [refSymbol, setRefSymbol] = useState<string | undefined>(undefined);
@@ -142,8 +141,8 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     const ctx = cursorRef.current;
     if (!ctx) return;
     // The same `path:line (word)` string the Copy reference command uses.
-    appendQuoteSegment(buildReferenceForCm(filePath, ctx.line, ctx.word));
-  }, [filePath, appendQuoteSegment]);
+    addQuote(buildReferenceForCm(filePath, ctx.line, ctx.word));
+  }, [filePath, addQuote]);
 
   const handleGoToDefinition = useCallback(async () => {
     const ctx = cursorRef.current;

@@ -10,7 +10,7 @@ import { fakePreviewHandle } from '@/features/preview/__tests__/fake-preview-han
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { usePlaceDraftNotes } from '@/features/review/use-place-draft-notes';
 import { SendControls } from '@/features/chat/composer/send/SendControls';
-import { useSubmitComposition } from '@/features/chat/composer/segments/use-submit-composition';
+import { useSubmitComposition } from '@/features/chat/composer/send/use-submit-composition';
 import { ComposerPrimitive } from '@assistant-ui/react';
 
 export const preview = fakePreviewHandle();

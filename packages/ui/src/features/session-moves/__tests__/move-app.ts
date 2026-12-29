@@ -41,7 +41,6 @@ export async function start() {
     ...(await import('../last-worker')),
     ...(await import('../../chat/runtime/draft-stash')),
     ...(await import('../../chat/outbox/open-composers')),
-    ...(await import('../../chat/composer/segments/segment-store')),
     ...(await import('../../chat/composer/draft-content/draft-content-store')),
     ...(await import('../../editor/inline-comments/pending-notes-store')),
     ...(await import('../../sessions/new-thread/unsent-in-chat')),

@@ -150,15 +150,15 @@ test.describe('§selection-hold — a selection survives streaming elsewhere in 
     expect(await currentSelectionText(page)).toBe('growing word by word');
 
     await page.getByTestId('chat-selection-quote').click();
-    const preview = page.getByTestId('composer-quote-preview');
+    const preview = page.getByTestId('composer-quote-card');
     await expect(preview).toBeVisible({ timeout: 5_000 });
     await expect(preview).toContainText('growing word by word');
 
-    // Clean up the pill, then let the turn finish — the paragraph that was
+    // Clean up the card, then let the turn finish — the paragraph that was
     // held catches up to its final text once released (selection cleared by
     // the Quote click above).
-    const segmentId = await preview.getAttribute('data-segment-id');
-    if (segmentId) await page.locator(`[data-testid="composer-quote-dismiss"][data-segment-id="${segmentId}"]`).click();
+    await page.keyboard.press('Escape');
+    await preview.getByTestId('composer-draft-item-remove').click();
     await waitForIdle(page, 30_000);
     await expect(page.getByTestId('chat-assistant-message').last()).toContainText('finally ends here', {
       timeout: 10_000,

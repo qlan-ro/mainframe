@@ -8,7 +8,7 @@ import { useIsConnected } from '@/app/ConnectionStatusContext';
  * (`BottomStrip`): a chat with no composer has it too.
  *
  * Native ~90%: Root/Input own the draft + submit. The card holds, top to
- * bottom, the queue (C10), the draft's attachments and quotes, the field, and
+ * bottom, the queue (C10), the draft's cards, the field, and
  * the toolbar: `+` and permissions on the left; the context ring, model and
  * one Send or Stop button on the right (C4).
  *
@@ -31,12 +31,10 @@ import { KnowledgeAudience } from '@/features/projects/KnowledgeAudience';
 import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
-import { ComposerSegments } from './segments/ComposerSegments';
-import { useComposerSegments } from './segments/segment-store';
 import { BotMentionNotice } from './BotMentionNotice';
 import { useRecipient } from './use-recipient';
 import { useSubmitBotMention } from './use-submit-bot-mention';
-import { useSubmitComposition } from './segments/use-submit-composition';
+import { useSubmitComposition } from './send/use-submit-composition';
 import { SendControls } from './send/SendControls';
 import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
@@ -59,7 +57,7 @@ function RecipientAskProvider({ children }: { children: ReactNode }) {
 }
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
-function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
+function usePlaceholder(side: boolean): string {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
@@ -68,7 +66,6 @@ function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
   const ask = useContext(RecipientAsk);
   if (side && !waiting && !isRunning)
     return started ? 'Reply in the side chat…' : 'Ask on the side, @ to mention, / for actions';
-  if (hasLiveQuote) return 'Add a message…';
   if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
   if (ask) return ask;
@@ -105,9 +102,6 @@ function ComposerCard({
 }) {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const threadId = useActiveThreadId();
-  const hasLiveQuote = useComposerSegments((s) =>
-    threadId ? (s.byThread[threadId]?.liveQuote ?? null) !== null : false,
-  );
   const canSend = useIsConnected() && !needsProject;
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
@@ -116,7 +110,7 @@ function ComposerCard({
   const words = useVoiceField();
   const dictation = useDictationButtons();
   const voice = variant !== 'side' && words;
-  const placeholder = usePlaceholder(hasLiveQuote, variant === 'side');
+  const placeholder = usePlaceholder(variant === 'side');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
@@ -195,7 +189,6 @@ function ComposerCard({
               <QueuedRows />
               <KnowledgeAudience />
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
-              {threadId && <ComposerSegments threadId={threadId} />}
             </InputGroupAddon>
 
             {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}

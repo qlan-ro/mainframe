@@ -29,7 +29,7 @@ import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine } from './visible-text';
 import { useGateArmed } from './GateGuard';
 import { focusComposerOf } from '../composer/focus-composer';
-import { useHasDraft } from '../composer/segments/use-submit-composition';
+import { useHasDraft } from '../composer/send/use-submit-composition';
 
 export interface AskUserQuestionGateProps {
   entry: ChatPermissionEntry;
@@ -151,9 +151,7 @@ function letterToComposer({ key, target, currentTarget, metaKey, ctrlKey, altKey
 function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
   if (!/^[0-9]$/.test(event.key) || isTextEntry(event.target)) return;
   const footer = event.currentTarget.closest('[data-chat-footer]');
-  const fields = footer?.querySelectorAll<HTMLElement>(
-    '[data-mf-composer-input],[data-testid="composer-segment-input"]',
-  );
+  const fields = footer?.querySelectorAll<HTMLElement>('[data-mf-composer-input]');
   const writing = Array.from(fields ?? []).some((el) =>
     el instanceof HTMLTextAreaElement ? el.value : el.textContent,
   );

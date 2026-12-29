@@ -22,7 +22,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { ComposerAttachments } from '@/features/chat/composer/attachments/ComposerAttachmentStrip';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useSubmitComposition, type SubmitComposition } from '@/features/chat/composer/segments/use-submit-composition';
+import { useSubmitComposition, type SubmitComposition } from '@/features/chat/composer/send/use-submit-composition';
 import { patchDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { moveDraft } from '../move-draft';
 import { resetNewThreadDraft } from '../reset-new-thread-draft';

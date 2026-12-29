@@ -20,8 +20,6 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 
 import { setDraftConfig, clearDraftConfig } from '@/features/sessions/runtime/draft-config';
-import { useComposerSegments } from '../segment-store';
-import type { Composition } from '../segment-model';
 import { useHasDraft, useSendBlock, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
 import { draftItemsOf, useDraftContent, type NewDraftItem } from '../../draft-content/draft-content-store';
@@ -52,8 +50,7 @@ const FILE = {
 };
 
 const clearComposer = () => Object.assign(composer, { text: '', attachments: [], runConfig: null });
-const compose = (composition: Partial<Composition>) =>
-  useComposerSegments.setState({ byThread: { [THREAD_ID]: { committed: [], liveQuote: null, ...composition } } });
+const quote = (text: string, note = ''): NewDraftItem => ({ kind: 'quote', quote: text, note });
 const refer = (label: string, path: string) => useSessionReferences.getState().record(THREAD_ID, label, path);
 const addItem = (item: NewDraftItem) => useDraftContent.getState().add(THREAD_ID, [item]);
 const submit = () => {
@@ -67,13 +64,12 @@ beforeEach(() => {
   reset.mockImplementation(clearComposer);
   clearComposer();
   composer.runConfig = RUN_CONFIG;
-  useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });
 });
 
 it('sends the draft whole, as it was before the reset, and leaves nothing of it', () => {
-  compose({ liveQuote: { id: 'live', text: 'Q1' } });
+  addItem(quote('Q1'));
   refer('Foo', '/tmp/foo.jsonl');
   composer.text = 'hello @Foo';
   composer.attachments = [FILE];
@@ -89,40 +85,18 @@ it('sends the draft whole, as it was before the reset, and leaves nothing of it'
     metadata: outboxMetadata(useOutbox.getState().records.slice(-1)[0]!.id),
   });
   expect(reset).toHaveBeenCalledOnce();
-  expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
+  expect(draftItemsOf(THREAD_ID)).toEqual([]);
   expect(useSessionReferences.getState().byThread[THREAD_ID]).toEqual({});
 });
-
-/** Type a reply, quote something, dismiss the quote, then erase the reply: an empty segment is left behind. */
-function quoteThenUndo() {
-  const segments = useComposerSegments.getState();
-  segments.append(THREAD_ID, { quote: 'Q1', liveText: 'reply' });
-  const { committed, liveQuote } = useComposerSegments.getState().byThread[THREAD_ID]!;
-  segments.dismiss(THREAD_ID, liveQuote!.id);
-  segments.updateText(THREAD_ID, committed[0]!.id, '');
-}
 
 // body null: Send is idle and submit() sends nothing. present false: the slot may show Stop.
 it.each<[string, () => void, string | null, boolean]>([
   ['nothing', () => {}, null, false],
   ['only the record of a deleted reference', () => refer('Foo', '/tmp/foo.jsonl'), null, false],
-  ['only an emptied segment', quoteThenUndo, null, false],
   ['only spaces', () => (composer.text = '  '), null, true],
-  ['only a segment of spaces', () => compose({ committed: [{ id: 's0', quote: null, text: '  ' }] }), null, true],
   ['text', () => (composer.text = 'typed'), 'typed', true],
-  ['a quote', () => compose({ liveQuote: { id: 'live', text: 'Q1' } }), '> Q1', true],
-  [
-    'a committed quote without prose',
-    () => compose({ committed: [{ id: 's0', quote: 'Q1', text: '' }] }),
-    '> Q1',
-    true,
-  ],
-  [
-    'a committed segment',
-    () => compose({ committed: [{ id: 's0', quote: 'Q1', text: 'prose' }] }),
-    '> Q1\n\nprose',
-    true,
-  ],
+  ['a quote', () => addItem(quote('Q1')), '> Q1', true],
+  ['a quote with a note', () => addItem(quote('Q1', 'prose')), '> Q1\n\nprose', true],
   ['a file', () => (composer.attachments = [FILE]), '', true],
   ['a capture', () => addItem(CAPTURE), expect.stringContaining('`element1`'), true],
   ['a code annotation', () => addItem(CODE), expect.stringContaining('File: `a.ts`'), true],
@@ -151,35 +125,28 @@ function upload(type: string) {
 }
 
 describe('the body', () => {
-  it.each<[string, Partial<Composition>, string, string]>([
-    [
-      'keeps quotes over their comments, in order',
-      {
-        committed: [
-          { id: 's0', quote: 'quote A', text: 'first' },
-          { id: 's1', quote: 'quote B\nline two', text: 'second' },
-        ],
-      },
-      '',
-      '> quote A\n\nfirst\n\n> quote B\n> line two\n\nsecond',
-    ],
-    [
-      'puts prose before the quote that came after it, and no ">" on it',
-      { committed: [{ id: 's0', quote: null, text: 'intro' }], liveQuote: { id: 'live', text: 'Q' } },
-      '',
-      'intro\n\n> Q',
-    ],
-    [
-      'quotes every line',
-      { liveQuote: { id: 'live', text: 'line one\nline two' } },
-      'why',
-      '> line one\n> line two\n\nwhy',
-    ],
-  ])('%s', (_name, composition, text, body) => {
-    compose(composition);
-    composer.text = text;
+  const image = (id: string) => ({ ...FILE, id, type: 'image', name: 'image.png' });
+  const noteOn = (id: string, name: string, note: string) =>
+    useDraftContent.getState().noteOn(THREAD_ID, { on: 'file', id, name }, note);
+
+  it('puts each quote over its note, before the message', () => {
+    addItem(quote('quote A', 'first'));
+    addItem(quote('quote B\nline two'));
+    composer.text = 'why';
     submit();
-    expect(sent().content[0]!.text).toBe(body);
+    expect(sent().content[0]!.text).toBe('> quote A\n\nfirst\n\n> quote B\n> line two\n\nwhy');
+  });
+
+  it('names the file of each note, and tells two pasted pictures apart', () => {
+    addItem(CAPTURE);
+    composer.attachments = [image('a'), FILE, image('b')];
+    noteOn('b', 'image.png', 'after');
+    noteOn('file', 'notes.txt', 'line one\nline two');
+    composer.text = 'compare';
+    submit();
+    expect(sent().content[0]!.text).toMatch(
+      /compare\n\n\*\*Notes\*\*\n\n- `image\.png` \(picture 3 of 3\): after\n- `notes\.txt`: line one\n {2}line two$/,
+    );
   });
 
   const FOO = 'Referenced session @session[Foo bar]: /tmp/foo.jsonl';

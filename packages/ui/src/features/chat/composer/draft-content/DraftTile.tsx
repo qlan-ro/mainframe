@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The one shape everything a draft carries has (C14): 172 × 40, a lead, two
- * lines that fade at the edge when they are longer, and a remove ×. The whole
- * text is in the tooltip.
+ * The one shape everything a draft carries has: 172 × 40, a lead, what it is,
+ * its note, and a remove ×. Longer lines fade at the edge. The whole text is in
+ * the tooltip.
  */
 import type { ReactNode } from 'react';
 import { FileIcon, XIcon } from 'lucide-react';
@@ -25,14 +25,12 @@ interface DraftTileProps {
   testId: string;
   state?: React.ComponentProps<typeof Attachment>['state'];
   lead: ReactNode;
-  title: ReactNode;
+  title: string;
   detail: string;
-  /** Paths, selectors and regions are read as code. */
-  monoDetail?: boolean;
+  /** The second line asks for a note, or opens several. */
+  invites?: boolean;
   /** The whole of it, for the tooltip. */
   full: string;
-  /** Controls between the text and the ×. */
-  actions?: ReactNode;
   remove: ReactNode;
   children?: ReactNode;
 }
@@ -40,44 +38,26 @@ interface DraftTileProps {
 /** A shorter fade than the label's own: a tile's lines are 90 px. */
 const FADE = 'data-truncated:[mask-image:linear-gradient(to_right,black_calc(100%-14px),transparent)]';
 
-export function DraftTile({
-  testId,
-  state,
-  lead,
-  title,
-  detail,
-  monoDetail,
-  full,
-  actions,
-  remove,
-  children,
-}: DraftTileProps) {
+export function DraftTile({ testId, state, lead, title, detail, invites, full, remove, children }: DraftTileProps) {
   return (
     <ComposerHint label={<span className="wrap-anywhere">{full}</span>}>
       <Attachment
         size="sm"
         state={state}
         data-testid={testId}
-        className="group/tile h-10 w-43 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well has-data-[slot=attachment-content]:px-0 has-data-[slot=attachment-content]:py-0 has-data-[slot=attachment-media]:p-[0_1px_0_7px]"
+        className="group/tile h-10 w-43 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well has-[>[data-state=open]]:bg-sidebar-accent has-data-[slot=attachment-content]:px-0 has-data-[slot=attachment-content]:py-0 has-data-[slot=attachment-media]:p-[0_1px_0_7px]"
       >
         {children}
         {lead}
         <AttachmentContent>
-          {typeof title === 'string' ? (
-            <AttachmentTitle className={cn('text-small/tight', monoDetail && 'font-normal')}>
-              <FadeLabel className={cn(FADE, 'block')}>{title}</FadeLabel>
-            </AttachmentTitle>
-          ) : (
-            title
-          )}
-          <AttachmentDescription className={cn('mt-0', monoDetail ? 'font-mono text-xs/[1.3]' : 'text-caption/tight')}>
+          <AttachmentTitle className="text-small/tight font-normal">
+            <FadeLabel className={cn(FADE, 'block')}>{title}</FadeLabel>
+          </AttachmentTitle>
+          <AttachmentDescription className={cn('mt-0 text-caption/tight', invites && 'text-accent-ink')}>
             <FadeLabel className={cn(FADE, 'block')}>{detail}</FadeLabel>
           </AttachmentDescription>
         </AttachmentContent>
-        <AttachmentActions className="static">
-          {actions}
-          {remove}
-        </AttachmentActions>
+        <AttachmentActions className="static">{remove}</AttachmentActions>
       </Attachment>
     </ComposerHint>
   );
@@ -101,6 +81,17 @@ export function ExtensionLead({ name }: { name: string }) {
       }}
     >
       {ext || <FileIcon className="size-3.5" />}
+    </AttachmentMedia>
+  );
+}
+
+export function IconLead({ children }: { children: ReactNode }) {
+  return (
+    <AttachmentMedia
+      aria-hidden
+      className="group-data-[size=sm]/attachment:w-7 grid size-7 shrink-0 place-items-center rounded-sm bg-primary/10 text-accent-ink [&_svg]:size-3.5"
+    >
+      {children}
     </AttachmentMedia>
   );
 }

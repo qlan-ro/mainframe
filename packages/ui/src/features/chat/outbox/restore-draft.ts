@@ -6,8 +6,7 @@ import { findSessionMentions } from '../session-references/session-mention';
 import { fileOf } from '../composer/attachment-adapter';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
 import { readLiveComposerState, type LiveReadableComposer } from '../composer/read-live-composer-state';
-import { mintSegmentId, originOf, type Composition, type Segment } from '../composer/segments/segment-model';
-import { useComposerSegments } from '../composer/segments/segment-store';
+import { joinText } from '../composer/draft-content/draft-rest';
 import { useSessionReferences } from '../composer/sessions/session-reference-store';
 import type { SubmittedDraft } from './record';
 
@@ -39,37 +38,6 @@ function mergeReferences(threadId: string, restored: SubmittedDraft['references'
     }
     return out + text.slice(last);
   };
-}
-
-/** The restored composition as one that can stand before another: its live part committed. */
-export function asCommitted({ committed: before, liveQuote }: Composition, text: string): Segment[] {
-  if (!liveQuote && text.trim() === '') return before;
-  return [
-    ...before,
-    { id: liveQuote?.id ?? mintSegmentId(), quote: liveQuote?.text ?? null, ...originOf(liveQuote), text },
-  ];
-}
-
-const inOrder = (...texts: string[]): string => texts.filter((part) => part !== '').join('\n\n');
-
-function joinDrafts(
-  restored: { composition: Composition; text: string },
-  here: { composition: Composition | undefined; text: string; quoted: boolean },
-  place: 'above' | 'below',
-): { composition: Composition; text?: string } {
-  const nothing: Composition = { committed: [], liveQuote: null };
-  const { committed, liveQuote } = restored.composition;
-  if (place === 'above') {
-    if (!here.quoted) return { composition: restored.composition, text: inOrder(restored.text, here.text) };
-    const before = asCommitted(restored.composition, restored.text);
-    const after = here.composition!;
-    return { composition: { committed: [...before, ...after.committed], liveQuote: after.liveQuote } };
-  }
-  if (committed.length === 0 && liveQuote == null) {
-    return { composition: here.composition ?? nothing, text: inOrder(here.text, restored.text) };
-  }
-  const before = asCommitted(here.composition ?? nothing, here.text);
-  return { composition: { committed: [...before, ...committed], liveQuote }, text: restored.text };
 }
 
 const withContent = (attachment: Attachment) => ({ ...attachment, content: attachment.content ?? [] });
@@ -106,17 +74,11 @@ export function restoreDraft(
   place: 'above' | 'below' = 'above',
 ): void {
   const rename = mergeReferences(threadId, draft.references);
-  const { committed: before = [], liveQuote = null } = draft.composition ?? {};
-  const restored: Composition = { committed: before.map((s) => ({ ...s, text: rename(s.text) })), liveQuote };
   const text = rename(draft.text);
-
   const typed = readLiveComposerState(composer).text;
-  const here = useComposerSegments.getState().byThread[threadId];
-  const quoted = here != null && (here.committed.length > 0 || here.liveQuote != null);
-  const joined = joinDrafts({ composition: restored, text }, { composition: here, text: typed, quoted }, place);
-  useComposerSegments.setState((s) => ({ byThread: { ...s.byThread, [threadId]: joined.composition } }));
-  if (joined.text !== undefined) composer.setText(joined.text);
+  composer.setText(place === 'above' ? joinText(text, typed) : joinText(typed, text));
 
-  useDraftContent.getState().restore(threadId, draft.items);
+  const items = draft.items.map((item) => (item.kind === 'quote' ? { ...item, note: rename(item.note) } : item));
+  useDraftContent.getState().restore(threadId, items, place);
   addAttachments(composer, draft.attachments);
 }

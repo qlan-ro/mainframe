@@ -11,9 +11,7 @@
  *   composer-prompt-highlight       — color-only overlay behind the transparent textarea
  *   chat-selection-toolbar          — floating toolbar shown on a text selection in a message
  *   chat-selection-quote/-new-session — its two actions (append a quote segment / open a draft)
- *   composer-segments/composer-segment — the composer's stack of quote+prose segments
- *   composer-quote-preview/-dismiss — one segment's quote pill and its ✕, both carrying that
- *                                     segment's `data-segment-id` (address by id, not ordinal)
+ *   composer-quote-card — a quote in the draft, with its note
  *   composer-worktree-trigger/-popover/-active-info/-mid-session-warning
  *   composer-worktree-branch-name
  *   composer-worktree-enable/-attach-{path}
@@ -302,35 +300,23 @@ test.describe('§composer quote + worktree mid-session warning', () => {
     await expect(page.getByTestId('chat-selection-new-session')).toBeVisible();
   });
 
-  test('clicking Quote adds a quote preview pill above the composer', async () => {
+  test('clicking Quote adds a card and opens its note', async () => {
     // Depends on the previous test leaving `chat-selection-quote` on screen.
     const { page } = app;
     await page.getByTestId('chat-selection-quote').click();
-    // The first Quote opens the live segment: exactly one pill, and no committed prose box
-    // yet (the live segment's prose stays in the native composer input).
-    const preview = page.getByTestId('composer-quote-preview');
-    await expect(preview).toBeVisible({ timeout: 5_000 });
-    await expect(preview).toHaveCount(1);
-    await expect(preview).toContainText('project');
-
-    // Pill and dismiss address the same segment — quoting is now a list, so a bare
-    // `composer-quote-dismiss` would be ambiguous once a second quote is appended.
-    const segmentId = await preview.getAttribute('data-segment-id');
-    expect(segmentId).toBeTruthy();
-    await expect(page.locator(`[data-testid="composer-quote-dismiss"][data-segment-id="${segmentId}"]`)).toHaveCount(1);
+    const card = page.getByTestId('composer-quote-card');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('project');
+    await expect(page.getByTestId('composer-note-input')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('composer-note-input')).toHaveCount(0);
   });
 
-  test('dismissing the quote preview clears it', async () => {
-    // Depends on the "clicking Quote" test above having opened a quote preview.
+  test('removing the quote card clears it', async () => {
+    // Depends on the "clicking Quote" test above having added a card.
     const { page } = app;
-    const segmentId = await page.getByTestId('composer-quote-preview').getAttribute('data-segment-id');
-    expect(segmentId).toBeTruthy();
-    await page.locator(`[data-testid="composer-quote-dismiss"][data-segment-id="${segmentId}"]`).click();
-
-    // That segment carries no prose, so dismissing its quote drops the segment itself and
-    // the whole segments block unmounts — the composer is back to its plain shape.
-    await expect(page.getByTestId('composer-quote-preview')).toHaveCount(0);
-    await expect(page.getByTestId('composer-segments')).toHaveCount(0);
+    await page.getByTestId('composer-quote-card').getByTestId('composer-draft-item-remove').click();
+    await expect(page.getByTestId('composer-quote-card')).toHaveCount(0);
   });
 
   test('worktree popover shows a mid-session warning once the chat has messages', async () => {

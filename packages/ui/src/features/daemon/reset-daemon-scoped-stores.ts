@@ -26,7 +26,6 @@ import { useSessionFilters } from '@/store/session-filters';
 import { resetQuota } from '@/store/quota';
 import { resetProviderCliStatuses } from '@/store/cli-update';
 import { resetPortTunnels } from '@/store/port-tunnels';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { resetProjectBranches } from '@/features/chat/composer/strips/project-branches';
 import { resetProjectsStore } from '@/store/projects';
@@ -63,8 +62,6 @@ export function resetDaemonScopedStores(): void {
   resetProviderCliStatuses();
 
   resetPortTunnels();
-
-  useComposerSegments.setState({ byThread: {} });
 
   useDraftContent.setState({ byThread: {} });
 

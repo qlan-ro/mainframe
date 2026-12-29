@@ -4,10 +4,9 @@ import { getDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime
 import { useFileReferences } from '../file-reference/file-reference-store';
 import { useSessionReferences } from '../composer/sessions/session-reference-store';
 import { fileOf } from '../composer/attachment-adapter';
-import { joinText, putRest, restOf, takeRest } from '../composer/draft-content/draft-rest';
+import { itemsOf, joinText, putRest, restOf, takeRest } from '../composer/draft-content/draft-rest';
 import { NOTHING_BOUND } from '../composer/draft-content/bound-content';
 import { useDraftContent } from '../composer/draft-content/draft-content-store';
-import { useComposerSegments } from '../composer/segments/segment-store';
 import { writtenNow, type Written } from '../outbox/open-composers';
 import { addAttachments, restoreDraft, type DraftComposer } from '../outbox/restore-draft';
 
@@ -18,7 +17,7 @@ export function stashOf({ text, attachments }: Written): DraftStash {
   return { text, attachments: files, ...(files.length !== attachments.length && { incomplete: true }) };
 }
 
-const stores = () => [useComposerSegments, useDraftContent, useSessionReferences, useFileReferences];
+const stores = () => [useDraftContent, useSessionReferences, useFileReferences];
 export function subscribeDrafts(schedule: () => void) {
   const stops = [...stores(), usePendingNotesStore, useDraftConfigStore].map((store) => store.subscribe(schedule));
   return () => stops.forEach((stop) => stop());
@@ -66,8 +65,8 @@ export function takeDrafts(): Map<string, DraftStash> {
 /** Puts a stashed message into a composer, with what was typed there before it arrived. */
 export function putDraft(threadId: string, composer: DraftComposer, { text, attachments, rest }: DraftStash): void {
   if (rest) {
-    const { items, references } = rest.bound;
-    restoreDraft(threadId, composer, { text, composition: rest.composition, items, references, attachments: [] });
+    const { references } = rest.bound;
+    restoreDraft(threadId, composer, { text, items: itemsOf(rest), references, attachments: [] });
     putRest(threadId, { ...rest, bound: { ...NOTHING_BOUND, pending: rest.bound.pending } });
   } else composer.setText(joinText(composer.getState().text, text));
   addAttachments(composer, attachments);

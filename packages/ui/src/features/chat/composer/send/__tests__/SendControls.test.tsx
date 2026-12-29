@@ -41,7 +41,7 @@ vi.mock('@assistant-ui/react', () => ({
     return select({ thread: { isRunning: running && !waiting } });
   },
 }));
-vi.mock('../../segments/use-submit-composition', () => ({
+vi.mock('../../send/use-submit-composition', () => ({
   useHasDraft: () => useWorld().draft ?? false,
   useSendBlock: () => {
     const { ready, draft } = useWorld();

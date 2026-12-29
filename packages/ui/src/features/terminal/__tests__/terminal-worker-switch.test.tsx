@@ -12,7 +12,7 @@ import {
   visibleTab,
   type Pty,
 } from './terminal-switch-fixture';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { getCachedTerminal } from '../terminal-cache-lifecycle';
 import { act, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
@@ -136,9 +136,9 @@ it('quotes a selection into the current draft without typing anything into the t
   act(() => term.select(0, 0, 14));
   await screen.findByTestId('terminal-quote');
   await press('Quote');
-  const quotes = Object.values(useComposerSegments.getState().byThread).map((draft) => draft.liveQuote);
+  const quotes = Object.values(useDraftContent.getState().byThread).flat();
   const source = expect.stringMatching(/^From the output of Terminal at \d/);
-  expect(quotes).toContainEqual(expect.objectContaining({ text: 'ready on :3000', source }));
+  expect(quotes).toContainEqual(expect.objectContaining({ quote: 'ready on :3000', source }));
   expect(server.typed).toBe('');
   expect(term.hasSelection()).toBe(false);
 });

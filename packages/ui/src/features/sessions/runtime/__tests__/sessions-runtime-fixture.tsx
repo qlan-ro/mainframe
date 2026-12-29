@@ -74,8 +74,7 @@ import { applySetupConfig } from '@/lib/daemon/acp-session-config';
 import { uploadAttachments } from '@/lib/api/attachments';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { useSubmitComposition, type SubmitComposition } from '@/features/chat/composer/segments/use-submit-composition';
+import { useSubmitComposition, type SubmitComposition } from '@/features/chat/composer/send/use-submit-composition';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { QueuedRows } from '@/features/chat/composer/queue/QueuedRows';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
@@ -218,8 +217,8 @@ export async function openDraft(): Promise<string> {
 /** Puts one of everything a draft can hold in the composer. */
 export async function fill(id: string) {
   act(() => {
-    useComposerSegments.getState().append(id, { quote: 'first quote', liveText: 'opening' });
-    useComposerSegments.getState().append(id, { quote: 'quoted', liveText: 'earlier', source: 'From the reply' });
+    useDraftContent.getState().add(id, [{ kind: 'quote', quote: 'first quote', note: 'earlier' }]);
+    useDraftContent.getState().add(id, [{ kind: 'quote', quote: 'quoted', note: '', source: 'From the reply' }]);
     useDraftContent.getState().add(id, [
       { kind: 'code', filePath: '/p/a.ts', startLine: 1, endLine: 2, note: 'why', lineContent: 'const x' },
       { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,AAAA', note: 'sketch' },
@@ -240,7 +239,6 @@ export async function fill(id: string) {
 
 export const contentOf = (id: string) => ({
   text: text(),
-  composition: useComposerSegments.getState().byThread[id],
   items: draftItemsOf(id),
   references: Object.fromEntries(sessionReferencesFor(id)),
   files: aui()
@@ -249,7 +247,6 @@ export const contentOf = (id: string) => ({
 });
 export const EMPTY = {
   text: '',
-  composition: { committed: [], liveQuote: null },
   items: [],
   references: {},
   files: [],
@@ -263,7 +260,6 @@ beforeEach(() => {
   setActiveDaemon(LOCAL);
   resetOutbox();
   useDraftContent.setState({ byThread: {} });
-  useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });
   for (const api of Object.values(chatsApi)) if (vi.isMockFunction(api)) api.mockReset().mockResolvedValue(undefined);
   vi.mocked(chatsApi.listChats).mockResolvedValue([]);

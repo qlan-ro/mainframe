@@ -9,7 +9,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Harness } from './composer-field-harness';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
-import { useComposerSegments } from '../segments/segment-store';
+import { useDraftContent } from '../draft-content/draft-content-store';
 import { useThreadBottomPin } from '../../thread/use-thread-bottom-pin';
 import { useScrollOwner } from '../../thread/use-scroll-owner';
 import { createViewport, installPinDoubles } from '../../thread/__tests__/pin-viewport-fixture';
@@ -47,7 +47,7 @@ function mountOwner(viewport: Viewport) {
 
 beforeEach(() => {
   localStorage.clear();
-  useComposerSegments.setState({ byThread: {} });
+  useDraftContent.setState({ byThread: {} });
 });
 
 it.each([

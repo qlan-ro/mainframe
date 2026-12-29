@@ -18,7 +18,7 @@ import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
 import { chosenFileFor, useFileReferences } from '../file-reference/file-reference-store';
 import { referenceRefusal } from '../file-reference/submit-guard';
-import type { SubmitComposition } from './segments/use-submit-composition';
+import type { SubmitComposition } from './send/use-submit-composition';
 
 function hasExtraContent(threadId: string) {
   const draft = composerOnly(readDraft(threadId, []));

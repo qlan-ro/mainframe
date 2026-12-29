@@ -18,7 +18,6 @@ import { act } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor } from '@/features/chat/composer/sessions/session-reference-store';
 import {
   noteSessionKey,
@@ -64,7 +63,7 @@ async function write(id: string) {
     patchDraftConfig(id, task);
     const note = { filePath: 'a', lineContent: 'a', startLine: 1, endLine: 1 };
     const session = noteSessionKey(id, 'p1');
-    const edit = draftItemsOf(id)[0]!.id;
+    const edit = draftItemsOf(id).find((item) => item.kind === 'code')!.id;
     usePendingNotesStore.getState().put(session, { ...note, id: edit, text: 'revision' });
     usePendingNotesStore.getState().put(session, { ...note, id: 'extra', text: 'unfinished' });
     useDraftContent.getState().add(id, [
@@ -81,7 +80,7 @@ function present(id: string) {
   const typed = typedNotesOf(id);
   return [
     box.text === 'compare @Prior',
-    useComposerSegments.getState().byThread[id]?.liveQuote?.text === 'quoted',
+    items.some((i) => i.kind === 'quote' && i.quote === 'quoted'),
     items.some((item) => item.note === 'second'),
     items.some((item) => item.note === 'screen'),
     typed.some((n) => n.text === 'unfinished'),
@@ -143,7 +142,7 @@ function onRestart() {
   const has = (note: string) => draft.items.some((i) => i.note === note);
   return [
     draft.text === 'compare @Prior',
-    draft.composition?.liveQuote?.text === 'quoted',
+    draft.items.some((i) => i.kind === 'quote' && i.quote === 'quoted'),
     has('second'),
     draft.items.some((i) => i.kind === 'capture' && !!i.imageDataUrl),
     has('unfinished'),

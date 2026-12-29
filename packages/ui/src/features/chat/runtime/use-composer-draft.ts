@@ -19,7 +19,6 @@ export function useComposerDraft(runtime: AssistantRuntime, { threadId, ownsComp
   useOpenComposer(
     threadId,
     () => runtimeRef.current.thread?.composer?.getState(),
-    () => runtimeRef.current.thread?.composer?.setText(''),
     () => runtimeRef.current.thread?.composer?.reset(),
   );
 

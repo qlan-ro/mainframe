@@ -63,18 +63,32 @@ export function toUploadItems(attachments: AppendMessage['attachments']): Upload
   return items;
 }
 
+const ids = new WeakMap<File, string>();
+const carried = new Set<string>();
+/** The id its card keeps when it is added again, by which its note finds it. */
+export const idOf = (file: File): string | undefined => ids.get(file);
+export function withId(file: File, id?: string): File {
+  if (id) {
+    ids.set(file, id);
+    carried.add(id);
+  }
+  return file;
+}
+/** Added by the person just now, not brought back with a message. */
+export const isNewFile = (id: string): boolean => !carried.has(id);
+
 const read = new WeakMap<File, string>();
 /** What a file from `fileOf` holds, in base64. Undefined while only the disk has it. */
 export const dataOf = (file: File): string | undefined => read.get(file);
 
 /** An attachment as a file to add again, from what was already read: the one on disk may have changed or gone since. */
-export function fileOf({ name, contentType, content, file }: Attachment): File | undefined {
+export function fileOf({ id, name, contentType, content, file }: Attachment): File | undefined {
   const m = dataUrlOf(content);
-  if (!m) return file;
+  if (!m) return file && withId(file, id);
   const bytes = Uint8Array.from(atob(m[2]!), (byte) => byte.charCodeAt(0));
   const again = new File([bytes], name, { type: contentType ?? m[1]! });
   read.set(again, m[2]!);
-  return again;
+  return withId(again, id);
 }
 
 export function createAttachmentAdapter() {
@@ -88,7 +102,7 @@ export function createAttachmentAdapter() {
       }
       const isImage = file.type.startsWith('image/');
       const pending = {
-        id: crypto.randomUUID(),
+        id: idOf(file) ?? crypto.randomUUID(),
         type: isImage ? 'image' : 'document',
         name: file.name,
         contentType: file.type || 'application/octet-stream',

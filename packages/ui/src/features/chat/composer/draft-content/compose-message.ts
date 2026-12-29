@@ -1,5 +1,6 @@
 /**
- * Puts a draft's captures and code annotations into the message (C14).
+ * Puts what a draft carries into the message: each quote with its note, the text,
+ * then the notes on files, which are Markdown that names the file.
  *
  * Captures keep the preview's own encoding (`format-captures.ts`), so a sent
  * one shows as the tile it always has. Code annotations keep the review
@@ -12,7 +13,7 @@ import { formatCaptures } from '@/features/run/format-captures';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { prependSessionReferences } from '../../session-references/reference-line';
 import { expandSessionMentions } from '../../session-references/session-mention';
-import type { DraftCapture, DraftCodeNote, DraftItem } from './draft-content-store';
+import type { DraftCapture, DraftCodeNote, DraftItem, DraftNote, DraftQuote } from './draft-content-store';
 
 const notices = {
   here: '',
@@ -32,6 +33,68 @@ function withCodeNotes(body: string, notes: readonly DraftCodeNote[]): string {
     body,
   );
 }
+
+const isQuote = (item: DraftItem): item is DraftQuote => item.kind === 'quote';
+const isNote = (item: DraftItem): item is DraftNote => item.kind === 'note' && item.note.trim() !== '';
+const joined = (...parts: (string | undefined)[]) => parts.filter((part) => part?.trim()).join('\n\n');
+
+const quoted = ({ quote, note }: DraftQuote) =>
+  joined(
+    quote
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n'),
+    note,
+  );
+
+/** A command stays on line 1, the only place the agent looks for one. */
+function withQuotes(text: string, items: readonly DraftItem[]): string {
+  const quotes = items.filter(isQuote).map(quoted);
+  return (text.startsWith('/') ? joined(text, ...quotes) : joined(...quotes, text)).trim();
+}
+
+export interface OutgoingFile {
+  id: string;
+  name: string;
+  image: boolean;
+}
+
+/** Everything that goes out beside the text. */
+export interface Beside {
+  files?: readonly OutgoingFile[];
+  /** Ids, as `taskId` and `referenceId` make them. */
+  targets?: readonly string[];
+  prompt?: string;
+}
+
+export const taskId = (task: { title: string }) => `task:${task.title}`;
+export const referenceId = ({ workerId, reference }: { workerId: string; reference: { name: string } }) =>
+  `reference:${workerId}:${reference.name}`;
+
+/** Agents get pictures without their names, so a picture is told apart by its place among them all. */
+function whichFile(note: DraftNote, files: readonly OutgoingFile[], captures: number): string {
+  const file = files.find(({ id }) => id === note.id);
+  if (!file) return ' (not attached)';
+  const alike = files.filter((other) => (file.image ? other.image : other.name === file.name));
+  const before = file.image ? captures : 0;
+  if (alike.length + before < 2) return '';
+  return ` (${file.image ? 'picture' : 'file'} ${before + alike.indexOf(file) + 1} of ${before + alike.length}${file.image ? '' : ' with this name'})`;
+}
+
+function fileNotes(items: readonly DraftItem[], { files = [], targets = [] }: Beside): string {
+  const captures = items.filter(isCapture).length;
+  const rows = items.filter(isNote).map((item) => {
+    const which =
+      item.on === 'file' ? whichFile(item, files, captures) : targets.includes(item.id) ? '' : ' (not attached)';
+    const label = `${item.on === 'task' ? 'Task ' : ''}\`${item.name.replace(/[`\n]/g, ' ')}\`${which}`;
+    return `- ${label}: ${item.note.trim().replace(/\n/g, '\n  ')}`;
+  });
+  return rows.length ? ['**Notes**', '', ...rows].join('\n') : '';
+}
+
+/** What the person wrote, with what each part is about. */
+export const writtenText = (text: string, items: readonly DraftItem[], beside: Beside = {}): string =>
+  joined(withQuotes(text, items), fileNotes(items, beside));
 
 function withCaptures(body: string, markdown: string): string {
   if (markdown === '') return body;
@@ -72,15 +135,22 @@ export function composeMessage(text: string, items: readonly DraftItem[]): Compo
   };
 }
 
-/** All of a draft as it goes out: `prose` is its text with its quotes. */
+/** All of a draft as it goes out. */
 export function composeDraft(
-  prose: string,
-  references: ReadonlyMap<string, string>,
+  text: string,
+  references: Readonly<Record<string, string>>,
   items: readonly DraftItem[],
-  prompt?: string,
+  beside: Beside = {},
 ): ComposedMessage {
-  const wireText = expandSessionMentions(prose, [...references.keys()]);
+  const wireText = expandSessionMentions(withQuotes(text, items), Object.keys(references));
   // Captures and code annotations go in last: their block must open the
   // message, and a label inside quoted code is not a session mention.
-  return composeMessage([prependSessionReferences(wireText, references), prompt].filter(Boolean).join('\n\n'), items);
+  return composeMessage(
+    joined(
+      prependSessionReferences(wireText, new Map(Object.entries(references))),
+      fileNotes(items, beside),
+      beside.prompt,
+    ),
+    items,
+  );
 }

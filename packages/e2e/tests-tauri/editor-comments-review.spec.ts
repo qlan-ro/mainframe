@@ -176,10 +176,11 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('editor-context-menu-quote-ref').click();
 
-    const quote = page.getByTestId('composer-quote-preview');
+    const quote = page.getByTestId('composer-quote-card');
     await expect(quote).toContainText('review.ts:2 (return)', { timeout: 5_000 });
 
-    await quote.getByTestId('composer-quote-dismiss').click();
+    await page.keyboard.press('Escape');
+    await quote.getByTestId('composer-draft-item-remove').click();
     await expect(quote).toHaveCount(0);
   });
 

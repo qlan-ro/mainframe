@@ -1,12 +1,14 @@
-/** A draft's captures and code annotations as tiles (C14): what they say, and what their controls do. */
+/** A draft's captures and code annotations as cards: what they say, and what their controls do. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
+const FILES = vi.hoisted(() => []);
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (sel: (s: unknown) => unknown) => sel({ threadListItem: { id: 't1' } }),
+  useAuiState: (sel: (s: unknown) => unknown) =>
+    sel({ threadListItem: { id: 't1' }, composer: { attachments: FILES } }),
   ComposerPrimitive: { Attachments: () => null },
   AttachmentPrimitive: { Remove: ({ children }: { children: React.ReactNode }) => <>{children}</> },
 }));
@@ -62,14 +64,14 @@ it('say what an element, a region and code lines are, with the rest in the toolt
 
   const [element, region] = screen.getAllByTestId('composer-capture-tile');
   expect(element).toHaveTextContent('Show the next reset');
-  expect(element).toHaveTextContent('element1 · .capsule .reset');
+  expect(element).toHaveTextContent('.capsule .reset');
   expect(element!.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
-  expect(region).toHaveTextContent('screenshot1 · Region 640×180');
+  expect(region).toHaveTextContent('screenshot1Add a note');
   const [code] = screen.getAllByTestId('composer-code-tile');
-  expect(code).toHaveTextContent(/^rs.*Keep resets_at.*codex\.rs:32–38$/);
+  expect(code).toHaveTextContent(/^rs.*codex\.rs:32–38Keep resets_at$/);
 
   fireEvent.focus(within(code!).getByTestId('composer-draft-item-remove'));
-  expect(await screen.findByRole('tooltip')).toHaveTextContent('Keep resets_at · crates/quota/src/codex.rs:32–38');
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('crates/quota/src/codex.rs:32–38 · Keep resets_at');
 });
 
 it('remove the one they belong to, and number the rest again', () => {
@@ -77,7 +79,7 @@ it('remove the one they belong to, and number the rest again', () => {
   strip();
   fireEvent.click(screen.getByRole('button', { name: 'Remove element1' }));
   expect(notes()).toEqual(['second']);
-  expect(screen.getByTestId('composer-capture-tile')).toHaveTextContent('element1');
+  expect(screen.getByRole('button', { name: 'Edit the note on element1' })).toBeInTheDocument();
 });
 
 it('take a first note from the keyboard, on the last of 50 captures', async () => {
@@ -146,41 +148,53 @@ it('groups notes by full path and edits the selected line only', () => {
   expect(notes()).toEqual(['Keep resets_at']);
 });
 
-it('opens new selections inline and returns to the message without grouping the typed note', () => {
+it.each<[string, NewDraftItem, string, RegExp]>([
+  [
+    'code',
+    { ...CODE, startLine: 50, endLine: 53, note: '', lineContent: 'return cached;' },
+    'composer-code-tile',
+    /return cached;/,
+  ],
+  [
+    'a quote',
+    { kind: 'quote', quote: 'It runs at noon.', source: 'From the reply', note: '' },
+    'composer-quote-card',
+    /It runs at noon\.From the reply/,
+  ],
+  ['a capture', REGION, 'composer-capture-tile', /screenshot1 · Region 640×180/],
+])(
+  'opens the note of %s picked without words, and Enter goes back to the message',
+  async (_what, item, card, preview) => {
+    strip();
+    act(() => add(item));
+    expect(screen.getByTestId(card)).toHaveTextContent('Add a note');
+    const input = await screen.findByTestId('composer-note-input');
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(screen.getByRole('dialog')).toHaveTextContent(preview);
+    fireEvent.change(input, { target: { value: 'Why?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByTestId('chat-composer-input')).toHaveFocus());
+    expect(screen.getByTestId(card)).toHaveTextContent('Why?');
+  },
+);
+
+it('takes a new selection into the card of its file and opens its row', async () => {
   add(CODE);
   strip();
-  act(() => add({ ...CODE, note: '', lineContent: 'let reset = true;' }));
-  const input = screen.getByTestId('composer-note-input');
-  expect(input).toHaveFocus();
-  expect(screen.getAllByTestId('composer-code-tile')[1]).toContainElement(input);
-  expect(screen.getAllByText('let reset = true;')).toHaveLength(1);
+  act(() => add({ ...CODE, startLine: 50, endLine: 53, note: '', lineContent: 'let reset = true;' }));
+  expect(screen.getAllByTestId('composer-code-tile')).toHaveLength(1);
+  expect(screen.getByTestId('composer-file-notes')).toHaveTextContent('codex.rsSee 2 notes');
+  const input = await screen.findByLabelText('Note on line 50–53');
   fireEvent.change(input, { target: { value: 'Separate' } });
-  fireEvent.keyDown(input, { key: 'Enter' });
-  expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
-  expect(screen.getByText('Separate')).toBeVisible();
   expect(notes()).toEqual(['Keep resets_at', 'Separate']);
 });
 
-it('shows a selection’s numbered lines while its note is written, and its first line once folded', async () => {
+it('keeps the note of a file that is gone, until the person removes it', () => {
+  useDraftContent.getState().noteOn('t1', { on: 'file', id: 'gone', name: 'image.png' }, 'Too wide');
   strip();
-  const lineContent = '\n  if (cached) {\n    return cached;\n  }';
-  act(() => add({ ...CODE, startLine: 50, endLine: 53, note: '', lineContent }));
-  const row = screen.getByTestId('composer-code-tile');
-  expect(row).toHaveTextContent('codex.rs:50–53crates/quota/src');
-  expect(within(row).getAllByText(/if \(cached\)/)).toHaveLength(1);
-  expect(row.querySelector('pre')).toHaveTextContent('return cached;');
-  expect(row.querySelector('pre')).toHaveStyle({ counterReset: 'line 49' });
-
-  fireEvent.keyDown(screen.getByTestId('composer-note-input'), { key: 'Escape' });
-  const folded = screen.getByRole('button', { name: 'Add a note on codex.rs:50–53' });
-  expect(folded).toHaveFocus();
-  expect(folded).toHaveTextContent('if (cached) { …codex.rs:50–53');
-  expect(row).not.toHaveTextContent('return cached;');
-
-  fireEvent.click(folded);
-  expect(screen.getByTestId('composer-note-input')).toHaveFocus();
-  fireEvent.click(screen.getByRole('button', { name: /^Fold the lines/ }));
-  expect(screen.queryByTestId('composer-note-input')).toBeNull();
+  expect(screen.getByTestId('composer-left-note')).toHaveTextContent('image.pngToo wide');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove image.png' }));
+  expect(notes()).toEqual([]);
 });
 
 it('undo restores the removed group in place alongside newer notes and edits', async () => {

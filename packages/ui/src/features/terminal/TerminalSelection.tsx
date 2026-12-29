@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { MessageSquarePlus, Quote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAppendQuoteSegment } from '@/features/chat/composer/segments/use-append-quote-segment';
+import { useAddQuote } from '@/features/chat/composer/draft-content/use-add-to-draft';
 import { outputSource } from '@/features/chat/thread/quote-source';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -13,7 +13,7 @@ interface Props {
 }
 
 export default function Selection({ terminalId, source, text, style }: Props & { text: string; style: CSSProperties }) {
-  const append = useAppendQuoteSegment();
+  const addQuote = useAddQuote();
   const open = useOpenNewThreadDraft();
   const { projectId } = useActiveIdentity();
   const clear = () => getCachedTerminal(terminalId)?.term.clearSelection();
@@ -29,8 +29,7 @@ export default function Selection({ terminalId, source, text, style }: Props & {
         size="xs"
         data-testid="terminal-quote"
         onClick={() => {
-          append(text, outputSource(source));
-          clear();
+          if (addQuote(text, outputSource(source))) clear();
         }}
       >
         <Quote />

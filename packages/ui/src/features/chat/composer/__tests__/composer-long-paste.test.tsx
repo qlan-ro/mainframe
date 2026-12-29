@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Harness, settle } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useComposerSegments } from '../segments/segment-store';
+import { useDraftContent } from '../draft-content/draft-content-store';
 import { FIELD_MODES, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
 const DRAFT = 'Existing draft';
@@ -18,13 +18,13 @@ const undo = (field: HTMLElement) => pressKey(field, 'z', { metaKey: true });
 
 beforeEach(() => {
   setFieldMode('textarea');
-  useComposerSegments.setState({ byThread: {} });
+  useDraftContent.setState({ byThread: {} });
 });
 afterEach(() => setFieldMode('textarea'));
 
 it.each([
   ['600 characters: left to the field', 600, [], true, []],
-  ['601 characters: one file of the plain text', 601, [], false, [/^txtpasted-text-\d+\.txt0\.6 KB/]],
+  ['601 characters: one file of the plain text', 601, [], false, [/^txtpasted-text-\d+\.txtAdd a note$/]],
   ['text beside a file: only the file', 601, [new File(['image'], 'image.png')], false, [/^pngimage\.png/]],
   ['15 MB: refused', 15 * 1024 * 1024, [], false, []],
 ])('%s', async (_case, length, files, leftToField, expected) => {
@@ -41,22 +41,6 @@ it.each([
   expect([field.selectionStart, field.selectionEnd]).toEqual([1, 4]);
 });
 
-it('converts a paste into a quoted segment too, unless ⌘⇧V asked for plain text', async () => {
-  const committed = [{ id: 's1', quote: 'old', text: 'note' }];
-  useComposerSegments.setState({ byThread: { 'thread-1': { committed, liveQuote: null } } });
-  render(<Harness />);
-  const segment = await findField('composer-segment-input');
-
-  fireEvent.keyDown(segment, { key: 'V', metaKey: true, shiftKey: true });
-  expect(paste(segment, LONG)).toBe(true);
-  await settle();
-  expect(tiles()).toEqual([]);
-
-  fireEvent.keyUp(segment, { key: 'V' });
-  expect(paste(segment, LONG)).toBe(false);
-  await waitFor(() => expect(tiles()).toHaveLength(1));
-});
-
 describe.each(FIELD_MODES)('undo (%s)', (mode) => {
   it('takes back the tile, or the text the tile was inserted as, and keeps the draft', async () => {
     setFieldMode(mode);
@@ -65,18 +49,19 @@ describe.each(FIELD_MODES)('undo (%s)', (mode) => {
     typeInto(field, DRAFT);
 
     paste(field, LONG);
-    await screen.findByTestId('composer-attachment-preview');
+    await screen.findByTestId('composer-note-add');
     undo(field);
     await waitFor(() => expect(tiles()).toEqual([]));
     expect(fieldText(field)).toBe(DRAFT);
 
     paste(field, LONG);
+    fireEvent.click(await screen.findByTestId('composer-note-add'));
     fireEvent.click(await screen.findByTestId('composer-attachment-preview'));
     fireEvent.click(await screen.findByTestId('pasted-text-insert'));
     await waitFor(() => expect(fieldText(field)).toBe(`${DRAFT}\n${LONG}`));
     expect(tiles()).toEqual([]);
     undo(field);
-    await screen.findByTestId('composer-attachment-preview');
+    await screen.findByTestId('composer-note-add');
     await waitFor(() => expect(fieldText(field)).toBe(DRAFT));
   });
 });
@@ -88,7 +73,7 @@ it.each([
   render(<Harness onNew={vi.fn()} />);
   const field = await findField();
   paste(field, LONG);
-  await screen.findByTestId('composer-attachment-preview');
+  await screen.findByTestId('composer-note-add');
 
   act(() => void drop(field));
   await waitFor(() => expect(tiles()).toEqual([]));

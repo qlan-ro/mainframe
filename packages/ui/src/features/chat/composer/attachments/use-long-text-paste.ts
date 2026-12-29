@@ -6,7 +6,7 @@ import { LONG_TEXT_THRESHOLD, PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
 import { FILE_SIZE_LIMIT_MB, MAX_ATTACHMENT_SIZE } from '../attachment-adapter';
 import { readLiveComposerState } from '../read-live-composer-state';
 
-const FIELD = '[data-mf-composer-input], [data-testid="composer-segment-input"]';
+const FIELD = '[data-mf-composer-input]';
 let lastPaste = 0;
 
 function longClipboardText(clipboard: DataTransfer): string | undefined {

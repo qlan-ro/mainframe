@@ -4,15 +4,16 @@ import type { PromptRemedy, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
-import type { Composition } from '../composer/segments/segment-model';
+import { upgraded } from './old-drafts';
 import { packSources, unpackSources, type StoredRecord } from './comment-sources';
 
 /** A composer's content as it was submitted. Never changed after. */
 export interface SubmittedDraft {
   readonly text: string;
-  readonly composition?: Composition;
   readonly items: readonly DraftItem[];
   readonly attachments: readonly Attachment[];
+  /** Ids of the files that went with it, in order, for the notes on them. */
+  readonly files?: readonly string[];
   readonly references: Readonly<Record<string, string>>;
 }
 
@@ -81,13 +82,16 @@ export interface OutboxRecord {
 const CLOSED = 'Mainframe closed before it was confirmed.';
 
 function storedItem(item: DraftItem): DraftItem {
-  const { id, note, selection } = item;
+  const { id, note } = item;
+  if (item.kind === 'quote')
+    return { kind: item.kind, id, note, quote: item.quote, source: item.source, markdown: item.markdown };
+  if (item.kind === 'note') return { kind: item.kind, id, note, on: item.on, name: item.name };
   if (item.kind === 'capture') {
     const { kind, type, selector, region } = item;
-    return { kind, id, note, selection, type, selector, region, imageDataUrl: '' };
+    return { kind, id, note, type, selector, region, imageDataUrl: '' };
   }
   const { kind, filePath, startLine, endLine, lineContent, locationState, anchor } = item;
-  return { kind, id, note, selection, filePath, startLine, endLine, lineContent, locationState, anchor };
+  return { kind, id, note, filePath, startLine, endLine, lineContent, locationState, anchor };
 }
 
 function storedSetup(setup: DraftCfg | undefined): DraftCfg | undefined {
@@ -131,10 +135,10 @@ export function stored(record: OutboxRecord, room: number): string | undefined {
     ...(draft && {
       draft: {
         text: draft.text,
-        composition: draft.composition,
         references: draft.references,
         items,
         attachments: [],
+        files: draft.files ?? draft.attachments.map((file) => file.id),
       },
     }),
   } satisfies StoredRecord);
@@ -147,7 +151,9 @@ export function parsed(json: string | null): OutboxRecord | undefined {
   try {
     const value = JSON.parse(json) as StoredRecord;
     const whole = [value.id, value.worker, value.chat, value.key, value.by].every((part) => typeof part === 'string');
-    return whole && STATES.includes(value.state) && typeof value.at === 'number' ? unpackSources(value) : undefined;
+    return whole && STATES.includes(value.state) && typeof value.at === 'number'
+      ? unpackSources(upgraded(value))
+      : undefined;
   } catch {
     return undefined;
   }

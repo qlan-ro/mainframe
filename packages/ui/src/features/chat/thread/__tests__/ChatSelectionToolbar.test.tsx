@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const f = vi.hoisted(() => ({
   chatConfig: undefined as undefined | { projectId: string; id?: string },
   setText: vi.fn(),
-  append: vi.fn(),
+  addQuote: vi.fn(),
   openDraft: vi.fn(),
   openSide: vi.fn(),
 }));
@@ -35,9 +35,7 @@ vi.mock('@assistant-ui/react', () => {
   };
 });
 vi.mock('../../runtime/chat-extras', () => ({ useChatExtras: () => ({ state: { chatConfig: f.chatConfig } }) }));
-vi.mock('../../composer/segments/segment-store', () => ({
-  useComposerSegments: (select: (state: unknown) => unknown) => select({ append: f.append }),
-}));
+vi.mock('../../composer/draft-content/use-add-to-draft', () => ({ useAddQuote: () => f.addQuote }));
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
   useOpenNewThreadDraft: () => f.openDraft,
 }));
@@ -68,14 +66,13 @@ it('opens a side chat with selected text without changing the main draft', () =>
   expect(f.setText).not.toHaveBeenCalled();
 });
 it.each([
-  ['in', { quote: 'quoted text', liveText: 'draft text', source: 'From your message' }],
-  ['out', { quote: 'other', liveText: 'draft text' }],
-])('quotes the selection into the thread’s composition, with the message it is from (%s)', (id, segment) => {
+  ['in', ['quoted text', 'From your message']],
+  ['out', ['other', undefined]],
+])('quotes the selection into the message, with the message it is from (%s)', (id, quote) => {
   select(id);
   render(<ChatSelectionToolbar />);
   fireEvent.click(screen.getByTestId('chat-selection-quote'));
-  expect(f.append).toHaveBeenCalledExactlyOnceWith('thread-1', segment);
-  expect(f.setText).toHaveBeenCalledWith('');
+  expect(f.addQuote).toHaveBeenCalledExactlyOnceWith(...quote);
   expect(window.getSelection()!.rangeCount).toBe(0);
 });
 
@@ -86,7 +83,7 @@ it('starts a new session on the chat’s project with the selection, or only war
   const newSession = () => fireEvent.click(screen.getByTestId('chat-selection-new-session'));
   newSession();
   expect(f.openDraft).toHaveBeenCalledWith({ projectId: 'proj-1', prefill: 'quoted text' });
-  expect(f.append).not.toHaveBeenCalled();
+  expect(f.addQuote).not.toHaveBeenCalled();
   f.chatConfig = undefined;
   rerender(<ChatSelectionToolbar key="no-project" />);
   newSession();

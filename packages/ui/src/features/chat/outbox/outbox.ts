@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { onWorkersForgotten } from '@/lib/unsent-shelf';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { erase, read, readAll, write } from './disk';
+import { isOwn } from '../composer/draft-content/draft-content-store';
 import { forgetLegacy, importHeldQueue } from './import-held-queue';
 import { orphaned, type OutboxRecord, type OutboxState } from './record';
 import { useOutboxPlace, belongs, isHere, scope, type Scope } from './scope';
@@ -222,7 +223,7 @@ export function carryDraft(draft: string, worker: string) {
         projectId: undefined,
         messageId: undefined,
         lost: name ? [...(r.lost ?? []), name] : r.lost,
-        draft: r.draft && { ...r.draft, items: [], references: {} },
+        draft: r.draft && { ...r.draft, items: r.draft.items.filter(isOwn), references: {} },
       }),
       undefined,
       true,

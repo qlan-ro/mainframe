@@ -106,16 +106,6 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the composer card’s or the edit card’s line while its contenteditable is focused',
     frame: 'features/chat/composer/Composer.tsx',
   },
-  'features/chat/composer/draft-content/NoteTile.tsx': {
-    count: 1,
-    shownBy: 'the composer card’s `focus-within` line',
-    frame: 'features/chat/composer/Composer.tsx',
-  },
-  'features/chat/composer/segments/ComposerSegments.tsx': {
-    count: 1,
-    shownBy: 'the composer card’s `focus-within` line',
-    frame: 'features/chat/composer/Composer.tsx',
-  },
   'features/chat/composer/config-toolbar/model-picker/ModelPicker.tsx': {
     count: 1,
     shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
@@ -194,7 +184,6 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
   expect(files.map(({ rel }) => rel).sort()).toEqual([
     'features/chat/composer/composer-field.tsx',
     // In the composer card, which draws the line.
-    'features/chat/composer/lexical/ChipTextEditor.tsx',
     'features/my-work/PersonalItemEdit.tsx',
     'features/session-panel/TasksSection.tsx',
     'features/tasks/BoardEntry.tsx',

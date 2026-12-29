@@ -96,10 +96,11 @@ describe('quitting', () => {
   it('keeps a message that no message box shows, with its quotes', async () => {
     const app = await start();
     app.parkDraft('c1', { text: 'typed earlier', attachments: [] });
-    app.useComposerSegments.getState().append('c1', { quote: 'the total', liveText: 'Two things.' });
-    const composition = { committed: [{ quote: null, text: 'Two things.' }], liveQuote: { text: 'the total' } };
+    app.useDraftContent.getState().add('c1', [{ kind: 'quote', quote: 'the total', note: '' }]);
     const next = await quitAt(app, 'stage');
-    expect(copies(next)).toMatchObject([{ ...HERE, draft: { text: 'typed earlier', composition } }]);
+    expect(copies(next)).toMatchObject([
+      { ...HERE, draft: { text: 'typed earlier', items: [{ kind: 'quote', quote: 'the total' }] } },
+    ]);
   });
 
   it('keeps comments on their lines while the chat stays, also one that was not added yet', async () => {

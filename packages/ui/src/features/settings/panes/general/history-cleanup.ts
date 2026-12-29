@@ -5,7 +5,6 @@ import { writtenNow } from '@/features/chat/outbox/open-composers';
 import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { recentIds } from '@/features/recent-chats/recent-chats';
 import { recordsHere } from '@/features/chat/outbox/outbox';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { ALL_SCOPE } from '@/features/automations/data/library-cache';
@@ -39,7 +38,6 @@ function protectedIds() {
       ...stashedChats().filter(hasStash),
       ...writtenNow().map(({ threadId }) => threadId),
       ...Object.keys(useFileReferences.getState().byThread),
-      ...Object.keys(useComposerSegments.getState().byThread),
       ...Object.keys(useDraftContent.getState().byThread),
       ...recordsHere().map((row) => row.chat),
     ]),
