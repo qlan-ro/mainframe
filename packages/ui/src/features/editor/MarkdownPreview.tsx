@@ -148,7 +148,7 @@ export function MarkdownPreview({ value, path, notes }: MarkdownPreviewProps) {
 
   return (
     <div data-testid="markdown-preview" className="mf-editor-selectable h-full overflow-auto">
-      <div className="px-10 pb-16 pt-[36px]">
+      <div className="pt-1 pr-10 pb-16 pl-4">
         <PreviewFileContext value={path}>
           <MarkdownNotesProvider value={notesContextValue}>{markdownElement}</MarkdownNotesProvider>
         </PreviewFileContext>

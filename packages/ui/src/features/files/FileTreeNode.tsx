@@ -24,7 +24,7 @@ import { useFolderExpansion, usePruneFileTreeListing } from './use-file-tree-mem
 import './file-tree.css';
 
 const ROW =
-  'flex h-[26px] w-full items-center gap-1.5 rounded-sm pr-2 text-left text-small text-ink-secondary focus-visible:focus-line-inset';
+  'flex h-7 w-full items-center gap-1.5 rounded-sm pr-2 text-left text-small text-ink-secondary focus-visible:focus-line-inset';
 
 function emitOpenFile(path: string, mode: TabMode): void {
   emitSurfaceIntent({ type: 'open-file', path, resolved: true, mode });
@@ -60,7 +60,7 @@ function FolderNode(props: NodeProps) {
   const { children, failed, retry } = useFolderChildren(props, open);
   const rowRef = useRevealRow(entry.path === revealPath, onVerifiedRow);
   useRevealFolder(entry.path, revealPath, onVerifiedRow, open, setOpen);
-  const indent = 6 + depth * 14;
+  const indent = 6 + depth * 16;
   const fullPath = toFullPath(base, entry.path);
   const Icon = open ? ChevronDown : ChevronRight;
   const name = props.joined ? `${props.joined.name}/${entry.name}` : entry.name;
@@ -120,7 +120,7 @@ function FolderNode(props: NodeProps) {
 const ARROW_SLOT = 'flex w-4 shrink-0 justify-center';
 
 function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRow, statuses }: NodeProps) {
-  const indent = 6 + depth * 14;
+  const indent = 6 + depth * 16;
   const status = statuses?.get(entry.path);
   const isRevealTarget = entry.path === revealPath;
   const isSelected = entry.path === activeFilePath;

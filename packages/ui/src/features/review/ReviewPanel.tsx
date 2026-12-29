@@ -7,7 +7,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
-import { ReviewFileTree } from './ReviewFileTree';
+import { firstListed, ReviewFileTree } from './ReviewFileTree';
 import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
@@ -82,7 +82,8 @@ export function ReviewPanel() {
   // Auto-select the first file once the changed-file set loads (parity with the prototype, which
   // opens on the first diff rather than an empty prompt), and when the selected one leaves it.
   useEffect(() => {
-    if (reviewOpen && !selected && files.length > 0) setSelectedFile(files[0]!.path);
+    const first = firstListed(files);
+    if (reviewOpen && !selected && first) setSelectedFile(first.path);
   }, [reviewOpen, files, selected]);
 
   const rebasing = activeOperation === 'rebase';
