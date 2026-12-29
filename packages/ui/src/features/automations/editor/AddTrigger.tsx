@@ -26,7 +26,7 @@ export function AddTrigger({ projectId, first, onAdd }: AddTriggerProps) {
         <button
           type="button"
           data-testid="automations-when-add"
-          className="flex min-h-9 w-full items-start gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-left text-body text-muted-foreground hover:bg-accent focus-visible:focus-line-inset data-[state=open]:bg-accent"
+          className="flex min-h-9 w-full items-start gap-2 rounded-md border border-border bg-card px-3 py-1.75 text-left text-body text-muted-foreground hover:bg-accent focus-visible:focus-line-inset data-[state=open]:bg-accent"
         >
           <Plus className="mx-0.5 my-[calc((1lh-1rem)/2)] size-4 shrink-0" aria-hidden />
           <span className="flex min-w-0 flex-wrap gap-x-6">

@@ -21,7 +21,7 @@ interface TextProps {
 export function AskedMessage({ testId, source }: TextProps) {
   if (source.trim() === '') return null;
   return (
-    <div data-testid={testId} data-message-id={testId} className="flex flex-col pt-1 pb-3">
+    <div data-testid={testId} data-message-id={testId} className="-mr-(--mf-tr-outset) flex flex-col pt-1 pb-3">
       <UserBubble>
         <ReadMoreBubble measureText={source}>
           <Prose text={source} />

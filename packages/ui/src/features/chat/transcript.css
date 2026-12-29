@@ -96,10 +96,12 @@
   color: var(--mf-tr-term-err);
 }
 
-[data-mf-chat-thread] {
+[data-mf-chat-thread],
+[data-conversation-scroller] {
   --mf-tr-outset: 16px;
 }
-[data-mf-chat-thread] [data-slot='trace-collapsible-content'] {
+[data-mf-chat-thread] [data-slot='trace-collapsible-content'],
+[data-conversation-scroller] [data-slot='trace-collapsible-content'] {
   --mf-tr-outset: 0px;
 }
 

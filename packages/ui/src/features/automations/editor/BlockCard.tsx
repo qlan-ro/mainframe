@@ -140,12 +140,17 @@ export function BlockCard(props: BlockCardProps) {
           )
         }
       >
-        {!undecided && (
-          <>
-            <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} /> ·{' '}
-          </>
-        )}
-        {count} {count === 1 ? 'step' : 'steps'}
+        <span className="inline-flex max-w-full items-center gap-1 align-middle">
+          {!undecided && (
+            <>
+              <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} />
+              <span>·</span>
+            </>
+          )}
+          <span>
+            {count} {count === 1 ? 'step' : 'steps'}
+          </span>
+        </span>
       </StepHeading>
       {failure && (
         <div className="pr-3 pb-1 pl-10">
