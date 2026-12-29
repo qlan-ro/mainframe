@@ -250,7 +250,7 @@ impl OrchestrationService {
     }
 
     /// Makes `task` terminal and queues the delivery it owes the parent (none
-    /// for a cancellation, which the parent asked for itself). The caller
+    /// for a cancellation the parent asked for itself). The caller
     /// flushes the parent once it has released the lock.
     pub(crate) async fn finalize(
         &self,
@@ -264,7 +264,8 @@ impl OrchestrationService {
         task.error = outcome.error;
         task.updated_at = at.clone();
         task.completed_at = Some(at);
-        task.delivery = if task.status == TaskStatus::Cancelled {
+        let told = task.cancel_reason.as_deref() == Some(STOPPED_BY_PERSON);
+        task.delivery = if task.status == TaskStatus::Cancelled && !told {
             TaskDelivery::Dropped
         } else {
             TaskDelivery::Owed
@@ -285,6 +286,10 @@ impl OrchestrationService {
         Ok(task)
     }
 }
+
+/// Why a task ended when the person stopped just that one. Its parent is told.
+pub(crate) const STOPPED_BY_PERSON: &str =
+    "The user stopped this task. Go on without it and don't start it again.";
 
 pub(crate) fn task_not_found(task_id: &str) -> ToolError {
     ToolError::new(ErrorCode::TaskNotFound, format!("No task {task_id}."))
