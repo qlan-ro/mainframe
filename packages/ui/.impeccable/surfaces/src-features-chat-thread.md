@@ -103,6 +103,11 @@ and denied rows and desktop keep the command line. Inset nested groups by 10 px 
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
 
+A table of sentences reads as one block for each row: the first cell names it and the other columns stand below
+with their headings. A table with mostly numbers stays a table, and its first column stays while the rest slides.
+A drawing or folder tree made of characters never wraps. It has no bar and no line numbers, reaches past the text
+on both sides and slides when it is wider. A tap shows Copy, which a screen reader always finds.
+
 ## Find on iOS
 
 Open Find from the chat header. Replace the composer and its trays with a
