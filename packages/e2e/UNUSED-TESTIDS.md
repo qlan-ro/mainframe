@@ -363,9 +363,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `composer-run-on`
 - `composer-run-on-${…}`
 - `composer-run-on-menu`
-- `composer-segment`
-- `composer-segment-input`
-- `composer-selection-note`
 - `composer-temporary`
 - `composer-tuning-warning`
 - `composer-tuning-warning-cancel`

@@ -325,9 +325,7 @@ components:
   gate-option:
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
-    padding: "8px 12px"
-  gate-option-selected:
-    backgroundColor: "{colors.q}"
+    padding: "6px 8px"
   menu:
     backgroundColor: "{colors.card}"
     rounded: "{rounded.menu}"
@@ -402,8 +400,8 @@ Use neutrals for the work area. Give colour a specific meaning.
 - The full-height sidebar uses neutral ground (#fafafa light, #1d1d1d dark). On macOS, Graphite blends an 82% tint over the native sidebar material.
 - The opaque chat and workspace sheets meet the sidebar at a square edge.
 - **Card** (`card`): the composer card, gate cards, menus, dialogs and the shortcuts sheet.
-- **Chip** (`chip`): search fields, the URL bar, title bar toggles and segmented-control wells.
-- **Well** (`q`) and **Bubble** (`bubble`): queued-message rows, attachment chips, panel tiles, selected gate options and keycaps (`q`), and the user's message bubble (`bubble`).
+- **Chip** (`chip`): search fields, the field for your own answer, the URL bar, title bar toggles and segmented-control wells.
+- **Well** (`q`) and **Bubble** (`bubble`): queued-message rows, attachment chips, panel tiles and keycaps (`q`), and the user's message bubble (`bubble`).
 - **Hairlines** (`hair`, `hair2`): `hair` for every divider and resting outline, and `hair2` for stronger outlines (outline buttons, the idle Send ring, title bar separators, radio rings).
 - **Selection and interaction fills** (`sel`, `hover`, `press`): the selected row of any list and the current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
@@ -501,17 +499,17 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 - Selected session and workspace tabs use 5% foreground over the sheet. Hover uses the same fill. Graphite uses 9% in light mode and 12% in dark mode.
 - **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (`box-shadow: 0 6px 20px rgb(0 0 0 / 0.2)`).
 - **Focused composer** (`outline: 2px solid <focus>` on the card's own edge, card lift unchanged): replaces the hairline while the card has focus. No translucent halo.
-- **Gate halo** (`border: 1px solid <accent 40%>; box-shadow: 0 0 0 3px <accent 15%>`): a pending gate, in amber (`warn-dot`) for permission gates.
+- **Gate halo** (`border: 1px solid <accent 40%>; box-shadow: 0 0 0 3px <accent 15%>`): a pending permission (amber, `warn-dot`) or plan. A question has only its 1 px accent line.
 - **Scrims**: the floating panel's scrim is the sheet at 40 %, and the shortcuts sheet's is `rgba(0,0,0,.32)`.
 
 ### Named Rules
 **The Two-Lift Rule.** The composer card lifts slightly and floating surfaces lift clearly. Nothing else casts a shadow, and no resting border is thicker than 1 px.
 
-**The Halo Means Waiting Rule.** A translucent ring around a card means it is waiting for the user: a pending gate. The focused composer has a solid line, not a ring. Never use it for emphasis.
+**The Halo Means Waiting Rule.** A translucent ring around a card means it is waiting for the user: a pending permission or plan. The focused composer has a solid line, not a ring. Never use it for emphasis.
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card and the question card right above it are 16 px, and so is the answered question. The session panel and user bubbles are 14 px. Permission and plan cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
@@ -557,10 +555,10 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 ### Chips
 - **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
 - **Sidebar Usage** shows all providers at once. Keep their icons and percentages still. Expand a provider to see limits, pace and reset times. Mark stale limits and offer refresh. The model picker shows the limits for the selected provider.
-- **Badges:** gate counters ("1 of 3") are 12 px mono in a 6 px outlined box.
+- **Counters** ("1 of 3") are plain 12 px `meta` text, with no box.
 
 ### Cards / Containers
-- **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Content aligns to a 50 px text column, and the answers are the Item's actions. Pinned above the composer, one gate at a time.
+- **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Everything beside the icon starts in one 50 px column: the command, the plan, the rules and the answers. The command is 13.5 px mono in `ink`, right under the title. “Details” stands at the right of the title. The answers are the Item's actions, each as wide as its words, and Reject is always outlined. “Always allow saves … in this project’s local settings:” says the place once over plain 20 px mono rows, whose tool name and brackets are `meta`. Changes that forbid, or go elsewhere, get their own line above. A long list scrolls by itself under a fade, so the command and the answers stay in view. A plan's modes sit on the `chip` track without an outline. Pinned above the composer, one gate at a time.
 - **Session panel:** 14 px radius, `sheet` fill (in dark, card at 55 % over the sheet), a real 1 px `hair` border, and a sticky 44 px header ("Session" plus a "Sections" button). Sections are separated by inset hairlines.
 - **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
 - **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or the close button when present. Deleting asks first and names the item.
@@ -569,7 +567,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 
 ### Questionnaire
 
-Use shadcn Questionnaire (`components/ui/questionnaire.tsx`) for questions the agent asks, live and answered. The live gate shows one question at a time in the gate card: a fieldset named by the question, native radios or checkboxes in compact 8 × 12 px rows on a `hair2` outline, a chosen row on `q` with an accent outline at 45 % and a Deep Blue Fill indicator, number shortcuts in 4 px keycaps, "Other" as the freeform field and an optional dashed note field. The answered record is the same Questionnaire frozen in the transcript where the question was asked: a full-width card (12 px radius, `card` fill, a hairline, never a bubble), every question and its options with the chosen ones checked, the user's own words as a dashed chosen row, the note under it, and "Not answered" under an open question. Its controls are disabled, so it takes no focus.
+Use shadcn Questionnaire (`components/ui/questionnaire.tsx`) for questions the agent asks, live and answered. The live card shows one question at a time: a fieldset named by the question, native radios or checkboxes as plain rows 12 px apart, a Deep Blue Fill indicator on a chosen one, and the number shortcuts as plain `meta` text while the card has the keyboard. Its icon and indicators stand at 16 px and all words at 42 px. Numbers, counter and Submit end 16 px from the right. “Other” is the freeform field, 14 px from the answers and the buttons. Back, Skip question and Skip the rest are plain words 16 px apart, and Submit is the only button. A press or the keyboard's focus lights the whole row. The answered record is the same Questionnaire frozen in the transcript where the question was asked: a full-width card (16 px radius, `card` fill, a hairline, never a bubble), the question first and its short name below with “answered”, every option with the chosen ones marked in grey, the user's own words as a chosen row over “Your answer”, and "Not answered" under an open question. Its controls are disabled, so it takes no focus.
 
 ### Trace
 
@@ -581,7 +579,7 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 
 ### Inputs / Fields
 - **Input Group:** shadcn Input Group combines a control with inline or stacked addons. The composer uses stacked addons for draft context above the editor and actions below it. Clicking addon padding focuses the editor. Input Group normally draws the inset focus line when its control has keyboard focus. The composer draws that line on the outer card so the scrollable draft cannot clip it.
-- **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). Gate text fields and "Other…" use a `hair2` outline on `card`.
+- **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). The field for your own answer in a question is one too, 32 px tall, with its text in the answers' column. The plan's feedback field uses a `hair2` outline on `card`.
 - **Focus:** a solid 2 px Focus Blue line. Controls (`focus-line`) wear it 2 px off their edge. Fields, full-width rows, tabs and anything a scroll area would clip (`focus-line-inset`) wear it on their own edge, as the composer card does. A search field in a menu, popover or palette (`components/ui/menu-search.tsx`) wears it around the whole field, icon included.
 - **Invalid:** the border turns `fail`, and the message under the field is `fail`.
 - **Caret:** System Blue. Placeholders use `meta` at full opacity.

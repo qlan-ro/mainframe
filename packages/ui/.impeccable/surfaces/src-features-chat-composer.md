@@ -7,7 +7,7 @@ related_targets: ["src/features/chat/gates","src/features/chat/commands"]
 
 # Composer & gates
 
-Keep project and activity above the input, delivery controls on the card and the environment below. The thread footer owns the bottom strip even without a composer.
+Keep project and activity above the input, delivery controls on the card and the environment below. The thread footer owns the bottom strip even without a composer. Under a bot's conversation the strip says “Private to you” only where teammates could think otherwise, and names Atlas's computer only when it is another one.
 
 ## Draft and delivery
 
@@ -51,7 +51,8 @@ If Claude exits before echo or no echo arrives in 30 seconds, mark the head Unce
 - Pin the oldest request the turn waits on above the composer, then the rest oldest first, so a background agent's or delegated task's request never hides it. A request the daemon withdraws, or one held when the chat loses its connection, closes without an answer. Focus the `data-chat-gate` slot from Activity. Show how many requests remain.
 - The Mac app a chat uses, or asks for, is the first row of the strip above the composer. Nothing folds it away, so its Stop stays in reach. Its question is never a gate card, because only the helper’s panel on the Mac takes the answer. How it ended stays in that row until the person dismisses it or writes on. A side chat shows the row on its own.
 - Stop stays in its composer slot below an open permission, plan or question. It closes the request and ends the turn, while Reject answers that one request and the agent goes on. Never put Stop among the answers.
-- Keep a permission's and a plan's answers pinned to the bottom of the slot while the card scrolls, plan feedback included.
+- Keep a permission's and a plan's answers pinned to the bottom of the slot while the card scrolls, plan feedback included. A long list of rules scrolls by itself, so the command it is about stays in view. Allow waits until the end of that list has been on show too.
+- Say the place once over the rules “Always allow” saves. Changes that forbid, or that go elsewhere, get their own line above them, in the order they are saved.
 - The plan card follows the composer's permission mode until one is picked on the card. Question buttons run Back, Skip question, Skip the rest, then Next or Submit on the right.
 - Keep previous answers when skipping the rest. Number keys must leave the choices alone when the message box has text.
 - A request toast leads with Allow once, never with Reject. When it cannot show the whole request, Open session leads. A folded group names its requests by kind.
