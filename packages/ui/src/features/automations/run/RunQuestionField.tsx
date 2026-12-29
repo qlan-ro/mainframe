@@ -9,8 +9,6 @@ import {
 } from '@/components/ui/questionnaire';
 import { QuestionHead } from '@/features/chat/gates/AskQuestionStep';
 import { QuestionChoiceText } from '@/features/chat/gates/question-choice';
-import { GATE_BODY_INSET } from '@/features/chat/gates/shared/GateShell';
-import { cn } from '@/lib/utils';
 import type { AutomationFormField } from '../contract';
 import type { AnswerValue } from '../data/kept-answers';
 
@@ -54,7 +52,7 @@ export function RunQuestionField(props: RunQuestionFieldProps) {
         asker={place}
         counted={counted}
       />
-      <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+      <div className="px-4 pb-2">
         {choices ? <Choices {...props} /> : <Text {...props} label={label} />}
         {/* A field can't start out as skipped, so this stands in for an answer. It is never sent. */}
         {skippedBefore && <QuestionnaireInput hidden readOnly value="skipped" />}
@@ -103,9 +101,9 @@ function Text({ field, value, onChange, id, label }: RunQuestionFieldProps & { l
       {...(long
         ? {
             render: <textarea onKeyDown={keepEnter} />,
-            className: 'field-sizing-content h-auto max-h-60 min-h-20 py-1.5',
+            className: 'mb-1.5 field-sizing-content h-auto max-h-60 min-h-20 py-1.5',
           }
-        : { type: field.type === 'number' ? 'number' : 'text' })}
+        : { type: field.type === 'number' ? 'number' : 'text', className: 'mb-1.5' })}
     />
   );
 }

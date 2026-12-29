@@ -11,19 +11,19 @@ import {
   QuestionnaireSubmit,
 } from '@/components/ui/questionnaire';
 import {
-  GATE_BODY_INSET,
   GATE_BUTTON,
-  GATE_COUNTER,
-  GATE_OUTLINE,
   GATE_PRIMARY,
+  GATE_WORD,
+  GATE_WORDS,
   GateCardShell,
+  QUESTION_COUNTER,
+  QUESTION_INSET,
 } from '@/features/chat/gates/shared/GateShell';
 import { cn } from '@/lib/utils';
 import type { AutomationInteractionSummary } from '../contract';
 import { RunQuestionField } from './RunQuestionField';
 import { useRunAnswers } from './use-run-answers';
 
-const OUTLINE = cn(GATE_BUTTON, GATE_OUTLINE);
 const PRIMARY = cn(GATE_BUTTON, GATE_PRIMARY);
 
 export interface RunInlineFormProps {
@@ -39,7 +39,7 @@ type Form = ReturnType<typeof useRunAnswers>;
 function Progress() {
   return (
     <QuestionnaireProgress
-      className={cn('absolute top-3 right-4', GATE_COUNTER)}
+      className={QUESTION_COUNTER}
       render={(props, state) => (
         <span {...props}>
           {state.current} of {state.total}
@@ -52,12 +52,13 @@ function Progress() {
 function Actions({ form, testId }: { form: Form; testId: string }) {
   const { fields, current, busy, waiting, skip, submit } = form;
   return (
-    <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
-      <QuestionnairePrevious className={OUTLINE} disabled={busy} data-testid={`${testId}-back`}>
+    <QuestionnaireActions className={cn('pr-4 pb-3.5', QUESTION_INSET, GATE_WORDS)}>
+      <QuestionnairePrevious variant="ghost" className={GATE_WORD} disabled={busy} data-testid={`${testId}-back`}>
         Back
       </QuestionnairePrevious>
       <QuestionnaireSkip
-        className={OUTLINE}
+        variant="ghost"
+        className={GATE_WORD}
         disabled={busy}
         data-testid={`${testId}-skip`}
         onClick={() => current && skip(current.key)}
@@ -84,7 +85,7 @@ export function RunInlineForm({ interaction, place, onSubmitted, testId }: RunIn
   const { fields, answers, error } = form;
   const several = fields.length > 1;
   return (
-    <GateCardShell className="relative" data-testid={`${testId}-card`}>
+    <GateCardShell accent="question" className="relative" data-testid={`${testId}-card`}>
       <Questionnaire
         data-testid={testId}
         aria-label={interaction.title}
@@ -97,7 +98,7 @@ export function RunInlineForm({ interaction, place, onSubmitted, testId }: RunIn
         }}
       >
         {several && <Progress />}
-        {fields.length === 0 && <h3 className="px-4 pt-3 pb-2 text-title font-semibold">{interaction.title}</h3>}
+        {fields.length === 0 && <h3 className="px-4 pt-3.5 pb-2.5 text-title font-semibold">{interaction.title}</h3>}
         {fields.map((f) => (
           <RunQuestionField
             key={f.key}
@@ -113,7 +114,7 @@ export function RunInlineForm({ interaction, place, onSubmitted, testId }: RunIn
           />
         ))}
         {error !== null && (
-          <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+          <div className={cn('pr-4 pb-2', QUESTION_INSET)}>
             <FieldMessage error={`Couldn’t send your answer. ${error || 'Try again.'}`} />
           </div>
         )}

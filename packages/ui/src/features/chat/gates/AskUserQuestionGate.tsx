@@ -15,11 +15,12 @@ import { cn } from '@/lib/utils';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
   GateCardShell,
-  GATE_BODY_INSET,
   GATE_BUTTON,
-  GATE_COUNTER,
-  GATE_OUTLINE,
   GATE_PRIMARY,
+  GATE_WORD,
+  GATE_WORDS,
+  QUESTION_COUNTER,
+  QUESTION_INSET,
 } from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { AskQuestionStep } from './AskQuestionStep';
@@ -39,7 +40,6 @@ export interface AskUserQuestionGateProps {
 }
 
 const EMPTY_QUESTIONS: AskQuestion[] = [];
-const OUTLINE = cn(GATE_BUTTON, GATE_OUTLINE);
 const PRIMARY = cn(GATE_BUTTON, GATE_PRIMARY);
 
 function useStatuses() {
@@ -70,11 +70,11 @@ function useKeptEntries({ entry, chatId }: AskUserQuestionGateProps, count: numb
   return { draft, item, setItem, form };
 }
 
-/** "1 of 2" in the card's corner: the kit's progressbar, drawn as the gate counter badge (G4). */
+/** "1 of 2" in the card's corner: the kit's progressbar, as plain words. */
 function GateProgress() {
   return (
     <QuestionnaireProgress
-      className={cn('absolute top-3 right-4', GATE_COUNTER)}
+      className={QUESTION_COUNTER}
       render={(props, state) => (
         <span {...props}>
           {state.current} of {state.total}
@@ -99,17 +99,17 @@ function GateActions({
 }) {
   const render = <Button disabledReason={waiting ? 'Answer this question first' : undefined} />;
   return (
-    <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
-      <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
+    <QuestionnaireActions className={cn('pr-4 pb-3.5', QUESTION_INSET, GATE_WORDS)}>
+      <QuestionnairePrevious variant="ghost" className={GATE_WORD} data-testid="chat-question-back">
         Back
       </QuestionnairePrevious>
       {several && (
-        <QuestionnaireSkip className={OUTLINE} data-testid="chat-question-skip-one">
+        <QuestionnaireSkip variant="ghost" className={GATE_WORD} data-testid="chat-question-skip-one">
           Skip question
         </QuestionnaireSkip>
       )}
       {(!several || !last) && (
-        <Button variant="outline" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+        <Button variant="ghost" className={GATE_WORD} data-testid="chat-question-skip" onClick={onSkipAll}>
           {!several ? 'Skip' : answered ? 'Skip the rest' : 'Skip all'}
         </Button>
       )}
@@ -191,7 +191,7 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
       role="group"
       aria-label="Question from the agent"
     >
-      <GateCardShell className="relative">
+      <GateCardShell accent="question" className="relative">
         <Questionnaire
           ref={form}
           item={item}
