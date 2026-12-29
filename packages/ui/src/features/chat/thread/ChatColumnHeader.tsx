@@ -1,5 +1,4 @@
-import { SurfaceRail, VisiblePanes } from '@/layout/SurfaceRail';
-import { useContext } from 'react';
+import { SurfaceRail } from '@/layout/SurfaceRail';
 import { Brain, Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { TitleBarButton } from '@/layout/TitleBarButton';
@@ -70,7 +69,6 @@ function BotSettings({ projectId, chatId }: { projectId: string; chatId?: string
 
 function SessionHeader() {
   const title = useConversationTitle();
-  const panes = useContext(VisiblePanes);
   const noProjects = useNoProjects();
   const details = useHasSessionDetails(title.chatId) && (title.chatId || title.projectId || !noProjects);
   return (
@@ -88,14 +86,12 @@ function SessionHeader() {
       {title.kind === 'project' && title.projectId && <ProjectTools projectId={title.projectId} />}
       {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
-      {!panes.workspace && <SurfaceRail />}
       <PageHeaderTools />
     </>
   );
 }
 
 export function ChatColumnHeader() {
-  const panes = useContext(VisiblePanes);
   const hasGuest = useColumnGuest() != null;
   return (
     <header
@@ -107,13 +103,11 @@ export function ChatColumnHeader() {
       {/* Measured without the sidebar's controls, which grow when it is hidden. */}
       <div className="@container/trailing flex min-w-0 flex-1 items-center gap-1">
         {hasGuest ? (
-          <>
-            <GuestHeaderSlot />
-            {!panes.workspace && <SurfaceRail />}
-          </>
+          <GuestHeaderSlot />
         ) : (
           <SessionHeader />
         )}
+        <SurfaceRail />
       </div>
     </header>
   );

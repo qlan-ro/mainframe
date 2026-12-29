@@ -525,6 +525,6 @@ test.describe('§21 workspace-surface — pane split, secondary-pane close, clos
     await page.getByTestId('surface-rail-chat').click();
     await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
 
-    await expect(page.getByTestId('surface-rail-workspace')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-workspace')).toHaveCount(0);
   });
 });

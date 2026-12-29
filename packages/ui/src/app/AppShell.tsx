@@ -1,5 +1,4 @@
 import { FadeLabel } from '@/components/ui/fade-label';
-import { SurfaceRail } from '../layout/SurfaceRail';
 import { useHome } from '@/features/projects/use-home';
 import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
 import { TaskSessionIndex } from '../features/tasks/TaskSessionIndex';
@@ -99,8 +98,6 @@ function AuxiliaryHeader() {
       <h1 className="min-w-0 text-sm font-semibold">
         <FadeLabel>{view === 'settings' ? <SettingsTitle /> : label}</FadeLabel>
       </h1>
-      <div className="flex-1" />
-      <SurfaceRail />
     </header>
   );
 }

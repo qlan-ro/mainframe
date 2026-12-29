@@ -29,6 +29,7 @@ import { useDirectory } from '@/features/projects/bot-listings';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SharedSessionView } from '@/features/shared-sessions';
 import { makeFrame, makeShare } from '@/features/shared-sessions/__tests__/fixtures';
+import { useLayoutStore } from '@/store/layout';
 import { useOverlaysStore } from '@/store/overlays';
 import { ChatColumnHeader } from '../ChatColumnHeader';
 
@@ -166,4 +167,12 @@ it('hides session details on first run', () => {
   active.firstRun = true;
   show({ noProject: true });
   expect(screen.queryByRole('button', { name: DETAILS })).toBeNull();
+});
+
+it('keeps the workspace button last in the header while the workspace is open', () => {
+  act(() => useLayoutStore.setState({ layout: { top: ['chat', 'workspace'], topFlex: {} } }));
+  show({ chatId: 'c', projectId: 'p' });
+  expect(within(screen.getByTestId('chat-header')).getAllByRole('button').at(-1)).toHaveAccessibleName(
+    'Hide workspace',
+  );
 });

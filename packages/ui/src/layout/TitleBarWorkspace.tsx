@@ -43,7 +43,7 @@ export function TitleBarWorkspace() {
       {/* Plain div under the drag region: the empty part of the segment drags the window. */}
       <div className={pane ? 'h-full min-w-3 @max-[23rem]/trailing:min-w-0' : 'flex-1'} />
       <FilesToggle />
-      <SurfaceRail id="chat" /> <SurfaceRail />
+      <SurfaceRail id="chat" />
     </div>
   );
 }
