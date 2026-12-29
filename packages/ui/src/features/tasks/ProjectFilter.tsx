@@ -72,15 +72,17 @@ export function ProjectFilter({ options, selected, onChange, onClear }: Props) {
         </DropdownMenuContent>
       </DropdownMenu>
       {names && (
-        <Button
-          variant="ghost"
-          data-testid="tasks-filter-clear-all"
-          className="px-2 text-accent-ink hover:text-accent-ink"
-          onClick={onClear}
-        >
-          <X />
-          Clear
-        </Button>
+        <Hint label="Clear projects and search">
+          <Button
+            variant="ghost"
+            data-testid="tasks-filter-clear-all"
+            className="px-2 text-accent-ink hover:text-accent-ink"
+            onClick={onClear}
+          >
+            <X />
+            <span className="@max-[52rem]/view-header:sr-only">Clear</span>
+          </Button>
+        </Hint>
       )}
     </>
   );

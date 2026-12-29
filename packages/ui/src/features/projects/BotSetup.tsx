@@ -56,12 +56,19 @@ function WorkerField({ bot }: { bot: NewBot }) {
   );
 }
 
+function workerName({ runsOn, everyone }: NewBot): string {
+  if (everyone) return everyone.worker?.name ?? 'No worker';
+  const name = choiceLabel(runsOn.choices, runsOn.worker);
+  return runsOn.choices.find((c) => c.id === runsOn.worker)?.offline ? `${name} (offline)` : name;
+}
+
 /** What the bot gets, in the order of the fields: “Claude Code · This Mac · This project · No skills”. */
-function summary({ provider, runsOn, everyone, scope, skills }: NewBot): string {
+function summary(bot: NewBot): string {
+  const { provider, scope, skills } = bot;
   const count = skills.selected.length;
   return [
-    provider.adapters.find((a) => a.id === provider.adapter)?.name ?? 'No provider',
-    everyone ? (everyone.worker?.name ?? 'No worker') : choiceLabel(runsOn.choices, runsOn.worker),
+    provider.adapters.find((a) => a.id === provider.adapter)?.name ?? (!provider.loading && 'No provider'),
+    workerName(bot),
     scope && (scope.personal ? 'All my projects' : 'This project'),
     count === 0 ? 'No skills' : count === 1 ? '1 skill' : `${count} skills`,
   ]
@@ -70,24 +77,27 @@ function summary({ provider, runsOn, everyone, scope, skills }: NewBot): string 
 }
 
 /** One of the fields here keeps the bot from being created. */
-function stopsCreate({ provider, everyone, skills }: NewBot): boolean {
-  if (!provider.adapters.some((a) => a.id === provider.adapter)) return true;
-  if (everyone && !everyone.worker) return true;
+function stopsCreate({ provider, runsOn, everyone, skills }: NewBot): boolean {
+  if (!provider.loading && !provider.adapters.some((a) => a.id === provider.adapter)) return true;
+  if (everyone ? !everyone.worker : runsOn.unavailable) return true;
   if (!skills.selected.length) return false;
   return !!skills.available.error || missingSkills(skills.selected, skills.available.skills).length > 0;
 }
 
-/** One line for the fields that start with a good answer. They unfold on a press, and when one of them is in the way. */
+/** One line for the fields that start with a good answer. They unfold on a press, and while one of them is in the
+ *  way. Once the person works in them they stay open. */
 export function BotSetup({ bot }: { bot: NewBot }) {
   const { runsOn, everyone, scope, skills, busy } = bot;
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<boolean>();
   const [stopped, setStopped] = useState(false);
   const stops = stopsCreate(bot);
   if (stops !== stopped) {
     setStopped(stops);
-    if (stops) setOpen(true);
+    if (stops) setPicked(undefined);
   }
+  const open = picked ?? stops;
+  const keepOpen = () => setPicked(true);
   return (
     <div className="grid gap-4">
       <button
@@ -96,13 +106,13 @@ export function BotSetup({ bot }: { bot: NewBot }) {
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         className="flex max-w-full min-w-0 items-center gap-1.5 justify-self-start rounded-sm text-meta/5 text-muted-foreground hover:text-foreground focus-visible:focus-line"
-        onClick={() => setOpen(!open)}
+        onClick={() => setPicked(!open)}
       >
         <FadeLabel>{summary(bot)}</FadeLabel>
         <ChevronRight aria-hidden className={cn('size-3 shrink-0', open && 'rotate-90')} />
       </button>
       {open && (
-        <div id={id} className="grid gap-5">
+        <div id={id} className="grid gap-5" onFocus={keepOpen} onPointerDown={keepOpen}>
           <div className="grid gap-3">
             <ProviderField bot={bot} />
             <WorkerField bot={bot} />

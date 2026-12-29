@@ -31,7 +31,7 @@ const ORDERS: (TodoSort & { label: string })[] = [
 
 function TaskSearch({ value, onChange }: { value: string; onChange: (search: string) => void }) {
   return (
-    <div className="relative ml-2 flex max-w-52 flex-1 basis-36 items-center">
+    <div className="relative ml-2 flex max-w-52 flex-1 basis-28 items-center">
       <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 text-muted-foreground" />
       <Input
         data-testid="tasks-filter-search"
