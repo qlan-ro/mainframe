@@ -10,7 +10,11 @@ export function ContinuedOpener({ message }: { message: ContinueMessage }) {
   const Icon = restart ? RotateCw : Clock;
   return (
     <div data-testid="chat-continued" className="flex flex-col gap-3">
-      <Checkpoint className="mf-tr-divider select-none" iconClassName="size-3" icon={<Icon aria-hidden />}>
+      <Checkpoint
+        className="mf-tr-divider select-none"
+        iconClassName="size-3"
+        icon={<Icon aria-hidden className="size-3" />}
+      >
         {message.byItself ? 'Continued by itself' : 'Continued'} at {formatClock(message.at)}, after{' '}
         {restart ? 'a restart' : 'the limit'}
       </Checkpoint>

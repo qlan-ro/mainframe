@@ -27,7 +27,7 @@ interface LimitedChat {
 export function useLimitedChat(): LimitedChat | null {
   const chat = useChatExtrasSelector((extras) => extras?.state.chatConfig);
   const port = useChatExtrasSelector((extras) => extras?.port);
-  const stopped = chat?.stoppedBy?.by === 'limit' && !chat.isRunning;
+  const stopped = chat?.stoppedBy?.by === 'limit';
   return stopped && port != null ? { chat, port } : null;
 }
 
@@ -66,7 +66,7 @@ export function LimitRow({ chat, port }: LimitedChat) {
       <span role="status" className="min-w-40 flex-1 py-1 text-foreground">
         {limitLine(limit, providerName(chat.adapterId), now)}
       </span>
-      <span className="ml-auto flex items-center">
+      <span className="ml-auto flex flex-wrap items-center justify-end">
         {limit.byItself && action('Wait for me', 'composer-limit-wait', () => wait(true))}
         {!limit.byItself &&
           limit.resetsAt != null &&

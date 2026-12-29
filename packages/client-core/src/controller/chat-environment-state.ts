@@ -111,7 +111,8 @@ function sameComposerConfig(a: Chat | null, b: Chat): boolean {
     a.noProject === b.noProject &&
     a.contextLostAt === b.contextLostAt &&
     a.sideChatId === b.sideChatId &&
-    a.delegation?.status === b.delegation?.status
+    a.delegation?.status === b.delegation?.status &&
+    JSON.stringify(a.stoppedBy) === JSON.stringify(b.stoppedBy)
   );
 }
 

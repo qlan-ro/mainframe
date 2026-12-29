@@ -1,6 +1,10 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AdapterInfo, Chat, ProviderQuota } from '@qlan-ro/mainframe-types';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useAdaptersStore } from '@/store/adapters';
 import { useQuotaStore } from '@/store/quota';
@@ -61,4 +65,13 @@ it('hands the chat to another agent only while that one has room', async () => {
   show(stop, 18);
   await userEvent.click(screen.getByRole('button', { name: 'Continue with Codex' }));
   await waitFor(() => expect(requests.continueChat).toHaveBeenCalledWith(1, 'c1', 'codex'));
+});
+
+it('follows the open chat when it starts to wait or goes on', () => {
+  const chat = (stoppedBy?: Chat['stoppedBy']) => ({ id: 'c1', adapterId: 'claude', stoppedBy }) as Chat;
+  let state = createChatThreadState('c1');
+  for (const next of [chat({ by: 'limit', waitsForYou: false }), chat({ by: 'limit', waitsForYou: true }), chat()]) {
+    state = reduceChatThreadState(state, { type: 'chat.config.updated', chat: next });
+    expect(state.chatConfig?.stoppedBy).toEqual(next.stoppedBy);
+  }
 });

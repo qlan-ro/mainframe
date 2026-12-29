@@ -120,8 +120,13 @@ impl ChatManager {
     async fn send_on(&self, chat_id: &str, text: &str) -> Result<(), SendError> {
         self.shared
             .hold_queue_behind_continuation(chat_id, &self.stop_of(chat_id));
+        let shown = self.last_error_id(chat_id).await;
         if let Err(error) = self.send_agent_message(chat_id, text).await {
-            let reason = format!("Couldn’t continue. {error}");
+            let reason = match &error {
+                // The start reported its own failure; this error only names the chat.
+                SendError::NotRunning(_) => "Couldn’t continue. The agent didn’t start.".to_owned(),
+                error => format!("Couldn’t continue. {error}"),
+            };
             let stopped_by = self.stop_of(chat_id).map(|stopped| match stopped {
                 StoppedBy::Limit { resets_at, .. } => StoppedBy::Limit {
                     resets_at,
@@ -130,14 +135,20 @@ impl ChatManager {
                 restart @ StoppedBy::Restart { .. } => restart,
             });
             self.save_stop(chat_id, stopped_by, Some(reason.clone()));
-            let messages = self.get_messages(chat_id).await;
-            let said = |message: &ChatMessage| message.r#type == ChatMessageType::Error;
-            if !messages.last().is_some_and(said) {
+            if self.last_error_id(chat_id).await == shown {
                 self.show_error(chat_id, reason).await;
             }
             return Err(error);
         }
         self.resume_maintenance_queue(chat_id).await
+    }
+
+    async fn last_error_id(&self, chat_id: &str) -> Option<String> {
+        let messages = self.get_messages(chat_id).await;
+        let mut errors = messages.iter().rev();
+        errors
+            .find(|message| message.r#type == ChatMessageType::Error)
+            .map(|message| message.id.clone())
     }
 
     fn save_stop(&self, chat_id: &str, stopped_by: Option<StoppedBy>, failure: Option<String>) {

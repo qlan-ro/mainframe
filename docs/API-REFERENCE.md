@@ -381,6 +381,14 @@ card (missing transcript / missing worktree); each re-emits an enriched
 | `POST /api/chats/{id}/continue-here` | Continue the session in its current (broken) location | `ok_empty` |
 | `POST /api/chats/{id}/continue-in-project-root` | Continue the session from the project root instead of the missing worktree | `ok_empty` |
 
+Source: `routes/chat_continue.rs`. A chat that a usage limit or a restart
+stopped carries `stoppedBy` until it goes on.
+
+| Method & Path | Purpose | Body | Response |
+|---|---|---|---|
+| `POST /api/chats/{id}/continue` | Send the chat on, then its queued messages. A chat nothing stopped is left alone | None, or `SwitchProviderRequest` to go on with another provider | `ok_empty`; `409` when it can't go on, and the chat says why; `422` for a provider that isn't installed |
+| `POST /api/chats/{id}/wait-for-me` | Whether a chat at its usage limit waits for the person instead of continuing at the reset | `{ wait }` | `ok_empty`; `400` for a missing `wait` |
+
 ### Context and Mentions
 
 Source: `routes/context.rs`.

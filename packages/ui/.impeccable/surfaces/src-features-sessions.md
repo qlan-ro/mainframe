@@ -15,6 +15,8 @@ Keep the virtualised list scannable by project and status.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Keep permission and activity changes that arrive while the first page loads. Refresh after a disconnect to catch missed events.
 - Reserve the saved sidebar width while restoring the transcript. Respect a hidden sidebar. Load Usage after the transcript paints or after 800 ms if no transcript appears.
+- A session its usage limit stopped says when it continues (“at 15:00”, or the weekday when the reset is more than a day away), read or not. It says “Limit” in the failed colour when it waits for the person or no reset is known.
+- After a restart one notice lists the sessions it cut off, with one button that continues them all. Nothing continues by itself. A closed notice stays closed until the next restart.
 - If Pin or Unpin fails to save, leave the row where it is and show an error with Try again. If the change saved but the list didn't refresh, say it saved and offer Refresh. Never report a saved change as failed, and never show the raw error.
 - Wait for boot restore before showing the list, its empty state or the welcome screen. Use the composer’s selected project and branch for checkout, recent sessions and open tasks.
 - Selecting the same daemon keeps a refresh in flight. Discard old results after a daemon switch.

@@ -1,5 +1,9 @@
 ---
 '@qlan-ro/mainframe-ui': minor
+'@qlan-ro/mainframe-mobile': minor
+'@qlan-ro/mainframe-client-core': minor
+'@qlan-ro/mainframe-types': minor
+'@qlan-ro/mainframe-app-tauri': minor
 ---
 
-Sessions that a usage limit stopped continue by themselves at the reset. When you stop one delegated task, the main agent hears of it at once.
+Sessions that a usage limit stopped say when they continue and do so by themselves at the reset, or go on with another agent that has room. Several stops send one notification. After a restart, one notice continues the sessions it cut off. When you stop one delegated task, the main agent hears of it at once.
