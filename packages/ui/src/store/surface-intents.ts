@@ -23,8 +23,8 @@ export type SurfaceIntent =
   | { type: 'activate-surface'; surface: 'chat' | 'workspace' }
   /** Trigger the file-open picker / command palette. */
   | { type: 'open-file-picker' }
-  /** Spawn a new terminal in the workspace (optionally targeting a pane). */
-  | { type: 'new-terminal'; paneId?: string }
+  /** Spawn a new terminal in the workspace, in the session's folder unless named. `command` is typed, not run. */
+  | { type: 'new-terminal'; paneId?: string; folder?: string; command?: string }
   | { type: 'open-artifact-tab'; title: string; target: ArtifactLocation }
   /**
    * Open (or focus) a URL tab in the workspace (optionally targeting a pane).

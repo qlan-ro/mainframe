@@ -58,6 +58,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - ⌘F opens Find in the focused conversation. Show matches in yellow and the current match in orange, in the chat and in the list. Each line of the list names who said it (You or Agent), quotes the words around its match and gives the time, also from messages that aren't loaded. The matches of one message name it once. A message without a recorded time shows none. Enter accepts the highlighted line.
 - Fold quotes to one line above the reply. A numbered item offers Quote in reply. Code up to three lines wraps without a header. An edit offers line comments and reveals skipped context on request.
 - A new side chat starts with a removable quote of the conversation through its latest finished answer, which says up to what time. Past 40,000 characters it keeps the latest part. Quote in the main chat puts the answer into the main draft.
+- A code block with one shell command has Put in terminal beside Copy. It types the command at the prompt of a new terminal in the chat's folder and never presses Enter. It stays away for several commands, hidden control characters and remote workers.
 - Show Copy, Fork and More under replies. Keep an active bookmark and Stop reading visible. On touch, tap an earlier message to show its actions.
 
 ## Child work
