@@ -120,6 +120,11 @@ from another page also has ×, which goes straight to the chat.
 - **Picture:** the bar has the file name and ×. It opens at the tapped spot, at the size it has on a desktop display;
   a screenshot over 1800 px wide counts as two pixels to the point. One finger moves it. Whole picture fits it to the
   screen, and a tap on it goes back in at that spot. A gallery opens whole, with its arrows.
+- **Sub-agent:** a sub-agent, a delegated task and a workflow's agent each keep two lines in the chat: the name with how
+  it stands (its running time, done, failed, needs you), then what it does now or what it found. Nothing unfolds there.
+  A tap opens its page: one line with what it was asked, which unfolds, then its steps. A working agent opens at its
+  latest step. The app's footer says "Read-only. The main agent leads it." with a red Stop where the agent can be stopped
+  alone; a workflow's agent can't. A delegated task opens as its own session, with the same footer.
 
 ## Find on iOS
 

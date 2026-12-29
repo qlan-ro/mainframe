@@ -14,6 +14,7 @@ import { AgentSteps, type AgentStepsProps } from '../messages/turn/AgentSteps';
 import { BodyNote } from '../tools/bodies/Surface';
 import { isRunningFromState } from '../runtime/chat-extras';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
+import { AgentDetail } from '../messages/turn/AgentLine';
 import { AgentPreview, type AgentPreviewProps } from '../messages/turn/AgentPreview';
 import { useTaskChat, useTaskStep, type TaskChatView } from './use-task-chat';
 
@@ -143,4 +144,9 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
 /** The line under a closed row whose task runs. */
 export function RunningTaskPreview({ chatId, ...row }: { chatId: string } & AgentPreviewProps) {
   return <AgentPreview {...row} text={useTaskStep(chatId)} />;
+}
+
+/** What a running task does now, on the phone's row. */
+export function RunningTaskDetail({ chatId }: { chatId: string }) {
+  return <AgentDetail text={useTaskStep(chatId) ?? 'Starting…'} />;
 }

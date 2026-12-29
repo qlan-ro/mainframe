@@ -1,3 +1,4 @@
+import { AgentDetail, AgentLine } from '../messages/turn/AgentLine';
 import { AgentPreview } from '../messages/turn/AgentPreview';
 import { useBatchedWords } from '../messages/turn/AgentBatch';
 import { useStepDuration } from '../messages/turn/StepClock';
@@ -48,6 +49,9 @@ import { findSession, useSessionItems } from './use-session-items';
 
 const RunningTaskPreview = lazy(() =>
   import('./TaskChatSteps').then((module) => ({ default: module.RunningTaskPreview })),
+);
+const RunningTaskDetail = lazy(() =>
+  import('./TaskChatSteps').then((module) => ({ default: module.RunningTaskDetail })),
 );
 const TaskChatSteps = lazy(() => import('./TaskChatSteps').then((module) => ({ default: module.TaskChatSteps })));
 
@@ -178,7 +182,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const adapterId = child?.custom.adapterId ?? argText(part, 'adapterId');
   const provider = useAdaptersStore((state) => state.byId[adapterId]?.name ?? adapterId);
   const title = child?.title ?? parsed?.title ?? (facts.target || 'Task');
-  useOpenOnNeed(unit.key, needsYou);
+  useOpenOnNeed(unit.key, needsYou && !native);
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
@@ -189,6 +193,29 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const row = asked ?? { verb: 'Delegated', target: title };
   const where = !asked && provider ? `to ${provider}` : undefined;
   const words = useBatchedWords({ ...row, where }, asked ? undefined : provider);
+  const said = resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status];
+  if (native && parsed && openChild)
+    return (
+      <AgentLine
+        testId="chat-tool-delegate-task-card"
+        name={title}
+        icon={!words.listed && <RowGlyph icon={KIND_ICONS.delegate} status={status} />}
+        status={status}
+        duration={duration}
+        detail={
+          running ? (
+            <Suspense fallback={null}>
+              <RunningTaskDetail chatId={parsed.childChatId} />
+            </Suspense>
+          ) : (
+            said && <AgentDetail text={said} />
+          )
+        }
+        tool={part.toolName}
+        toolCallId={part.toolCallId}
+        onOpen={openChild}
+      />
+    );
   return (
     <>
       <RowDisclosure
@@ -246,12 +273,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
           <RunningTaskPreview chatId={parsed.childChatId} rowKey={unit.key} failed={failedOpen} />
         </Suspense>
       ) : (
-        <AgentPreview
-          rowKey={unit.key}
-          failed={failedOpen}
-          status={status}
-          text={resultText({ part, parsed, status, messageId: unit.messageId, result }) || NOTES[status]}
-        />
+        <AgentPreview rowKey={unit.key} failed={failedOpen} status={status} text={said} />
       )}
     </>
   );

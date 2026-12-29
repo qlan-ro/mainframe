@@ -1,6 +1,7 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
+import { useOnAgentPage } from '@/features/chat/agent-pages';
 import { Button } from '@/components/ui/button';
 
 /** A sub-agent's tab uses four of these (`agent-status`); a delegated task's record has them all. */
@@ -68,7 +69,9 @@ interface ConversationFooterProps {
   children?: ReactNode;
 }
 
+/** Under a tab. A phone's page has the app's own footer. */
 export function ConversationFooter({ testId, title, kind, children }: ConversationFooterProps) {
+  if (useOnAgentPage()) return null;
   return (
     <div
       role="group"

@@ -183,3 +183,12 @@ export {
   isFailed,
   type AgentCallFacts,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/agent-call-facts';
+
+const argument = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+export function kindLine(call: SubagentCall | null): string {
+  if (call == null) return 'Sub-agent';
+  const args = call.part.args as Record<string, unknown>;
+  const name = isCodexAgent(call) ? argument(args['agentName']) || 'Codex agent' : argument(args['subagent_type']);
+  return ['Sub-agent', name, argument(args['model'])].filter(Boolean).join(' · ');
+}

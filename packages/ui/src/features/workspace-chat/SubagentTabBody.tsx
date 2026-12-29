@@ -31,8 +31,8 @@ import { taskStop, useTaskStops } from '@/features/session-panel/task-stop';
 import {
   describeAgent,
   isBackgroundLaunch,
-  isCodexAgent,
   isFailed,
+  kindLine,
   ownTasks,
   pendingCalls,
   sessionRuns,
@@ -41,7 +41,9 @@ import {
 import { AgentStatusLabel, ConversationFooter, StopButton } from './ConversationFooter';
 import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { useHoldConversation } from './mounted-conversations';
+import { AgentBrief } from './AgentBrief';
 import { OwnFiles } from './OwnFiles';
+import { useAgentPageBar } from '@/features/chat/agent-pages';
 import { useChatTasks } from './use-chat-tasks';
 import { useKeepAttached } from './use-conversation-thread';
 import { CallState } from './SubagentCallState';
@@ -156,13 +158,6 @@ function ParentScope({ chatId, state, world, pending, children }: ParentScopePro
   );
 }
 
-function kindLine(call: SubagentCall | null): string {
-  if (call == null) return 'Sub-agent';
-  const args = call.part.args as Record<string, unknown>;
-  const name = isCodexAgent(call) ? text(args['agentName']) || 'Codex agent' : text(args['subagent_type']);
-  return ['Sub-agent', name, text(args['model'])].filter(Boolean).join(' · ');
-}
-
 export interface SubagentTabBodyProps {
   tabId: string;
   chatId: string;
@@ -234,6 +229,8 @@ export function SubagentTabBody({
     task ? taskStop(adapterId, chatId, task) : undefined,
     backgroundStopKey(chatId, task),
   );
+  const working = shown?.status === 'running';
+  useAgentPageBar({ title: shownTitle, working, stop: onStop && { busy: stopping, run: onStop } });
   return (
     <div
       ref={root}
@@ -261,12 +258,17 @@ export function SubagentTabBody({
           />
         )}
       </ConversationFooter>
-      <SubagentScroller label={shownTitle}>
+      <SubagentScroller label={shownTitle} working={working}>
         {call == null || place == null ? (
           <CallState error={error} retry={retry} toolCallId={toolCallId} />
         ) : (
           <ParentScope chatId={chatId} state={state} world={world} pending={place.pending}>
-            <ProseBlock label="Brief" testId={`workspace-agent-brief-${toolCallId}`} source={text(args['prompt'])} />
+            <AgentBrief
+              label="Brief"
+              rowKey={toolCallId}
+              testId={`workspace-agent-brief-${toolCallId}`}
+              source={text(args['prompt'])}
+            />
             <Steps
               chatId={chatId}
               call={call}

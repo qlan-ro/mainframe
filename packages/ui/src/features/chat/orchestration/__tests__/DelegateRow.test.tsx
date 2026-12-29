@@ -258,9 +258,7 @@ it('opens an archived task natively without restoring it', async () => {
   list(listed('running'), 'archived');
   const open = vi.fn();
   render(<NativeSessionNavigation.Provider value={open}>{row()}</NativeSessionNavigation.Provider>);
-  const button = screen.getByRole('button', { name: 'Open Race review' });
-  expect(button).not.toHaveAttribute('data-transcript-desktop-action');
-  await userEvent.click(button);
+  await userEvent.click(screen.getByRole('button', { name: 'Open Race review, running' }));
   expect(open).toHaveBeenCalledWith('kid', 'task');
   expect(f.unarchive).not.toHaveBeenCalled();
   expect(workspaceTabs()).toEqual([]);

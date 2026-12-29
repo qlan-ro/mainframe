@@ -6,6 +6,7 @@ import { BotTranscript } from './BotTranscript';
 import { ChatFileBases } from './ChatFileBases';
 import { NativeActions } from './NativeActions';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
+import { EmbedAgents } from './EmbedAgents';
 import { EmbedFiles } from './EmbedFiles';
 import { EmbedPages, applyPageCommand } from './EmbedPages';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
@@ -19,6 +20,7 @@ import { AcpChatController } from '@/features/chat/controller/acp-chat-controlle
 import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { setRulesSource } from '@/features/projects/turn-context';
+import { PageController } from '@/features/sessions/runtime/use-chat-controller';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -60,9 +62,13 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                     value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
                   >
                     <DelegatedGateSessions.Provider value={{ chatId, items }}>
-                      <EmbedBotExchanges controller={controller}>
-                        <TranscriptThread header={<EmbedFind chatId={chatId} />} />
-                      </EmbedBotExchanges>
+                      <PageController value={controller}>
+                        <EmbedAgents>
+                          <EmbedBotExchanges controller={controller}>
+                            <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                          </EmbedBotExchanges>
+                        </EmbedAgents>
+                      </PageController>
                       <EmbedFiles />
                     </DelegatedGateSessions.Provider>
                     <Toaster position="bottom-center" />
