@@ -93,6 +93,13 @@ pub struct Chat {
     /// What cut the last run off, while the chat waits to go on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped_by: Option<crate::stopped::StoppedBy>,
+    /// What went on without the person's answer since they last wrote.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided_alone: Vec<crate::unattended::DecidedAlone>,
+    /// When each open question goes on without an answer (epoch ms), by request id.
+    /// Derived on every read, never a stored column.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub question_clocks: std::collections::BTreeMap<String, i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_answer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

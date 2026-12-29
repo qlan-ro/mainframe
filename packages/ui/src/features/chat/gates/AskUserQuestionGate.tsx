@@ -22,6 +22,7 @@ import {
   GATE_PRIMARY,
 } from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
+import { QuestionClock } from './QuestionClock';
 import { AskQuestionStep } from './AskQuestionStep';
 import { assembleAnswers, questionField, readEntries, readPicks, type AskQuestion } from './answers';
 import { questionDrafts } from './gate-drafts';
@@ -161,7 +162,7 @@ function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
-  const { entry, reply, context } = props;
+  const { entry, reply, context, chatId } = props;
   const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
   const { draft, item, setItem, form } = useKeptEntries(props, questions.length);
   const { statuses, onStatusChange } = useStatuses();
@@ -216,6 +217,14 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
               onStatusChange={onStatusChange}
             />
           ))}
+          {chatId && context?.goesOnAt !== undefined && (
+            <QuestionClock
+              chatId={chatId}
+              requestId={entry.request.requestId}
+              goesOnAt={context.goesOnAt}
+              questions={questions}
+            />
+          )}
           <GateActions
             several={several}
             waiting={waiting}

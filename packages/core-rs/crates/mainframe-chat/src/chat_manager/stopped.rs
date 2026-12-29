@@ -58,6 +58,7 @@ impl ChatManager {
                     break;
                 };
                 manager.continue_due(now_ms()).await;
+                manager.go_on_unattended(now_ms()).await;
             }
         }));
     }

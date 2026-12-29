@@ -34,6 +34,7 @@ pub mod chat_native_session;
 pub mod chat_recovery;
 pub mod chat_side_chat;
 pub mod chat_switch;
+pub mod chat_unattended;
 pub mod chat_workflow_runs;
 pub mod chats;
 pub mod cleanup;

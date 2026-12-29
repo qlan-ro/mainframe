@@ -20,6 +20,8 @@ export interface DelegatedGate {
   parentTitle: string | undefined;
   adapterId: string | undefined;
   mode: ExecutionMode | undefined;
+  /** When its open questions go on by themselves, by request id. */
+  clocks?: Readonly<Record<string, number>>;
   entries: readonly ChatPermissionEntry[];
   reply: ReplyFn;
 }

@@ -20,6 +20,8 @@ export interface GateContext {
   more: number;
   /** Asked by another chat than the one on show, which may work in another folder. */
   elsewhere?: boolean;
+  /** When an unanswered question goes on by itself (epoch ms). */
+  goesOnAt?: number;
 }
 
 /**

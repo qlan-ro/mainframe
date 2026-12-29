@@ -39,6 +39,8 @@ const LIVE_SNAPSHOT_FIELDS = [
   'failedAt',
   'failureReason',
   'stoppedBy',
+  'decidedAlone',
+  'questionClocks',
   'waitingReason',
   'waitingText',
   'sideChatRunning',

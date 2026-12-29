@@ -14,6 +14,8 @@ export const {
   continueChatInProjectRoot,
   continueChat,
   waitForMe,
+  waitForAnswer,
+  changeDecision,
   getChat,
   chatExists,
   resumeChat,

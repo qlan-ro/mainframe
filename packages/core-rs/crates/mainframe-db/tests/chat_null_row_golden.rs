@@ -119,6 +119,12 @@ const FULL_ROW: &[(&str, &str, &str, &str)] = &[
         "stoppedBy",
         r#"{"at":5,"by":"restart"}"#,
     ),
+    (
+        "decided_alone",
+        r#"'[{"id":"r-0","question":"Which?","at":5}]'"#,
+        "decidedAlone",
+        r#"[{"answers":[],"at":5,"id":"r-0","options":[],"question":"Which?"}]"#,
+    ),
     ("last_answer", "'done'", "lastAnswer", r#""done""#),
     ("transcript_missing", "1", "transcriptMissing", "true"),
     ("pinned", "1", "pinned", "true"),

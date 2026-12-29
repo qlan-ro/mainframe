@@ -8,6 +8,7 @@ import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
 import type { ComputerQuestion } from './computer.js';
 import type { TaskKey } from './task.js';
+import type { UnattendedQuestions } from './unattended.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 import type { DiffHunk, ToolResultImage } from './tool-result.js';
 
@@ -55,7 +56,7 @@ export interface MovedTo {
 /** Times are epoch ms. A chat at its limit goes on by itself at `resetsAt` unless it waits for the person. */
 export type StoppedBy = { by: 'limit'; resetsAt?: number; waitsForYou: boolean } | { by: 'restart'; at: number };
 
-export interface Chat {
+export interface Chat extends UnattendedQuestions {
   id: string;
   adapterId: string;
   projectId: string;

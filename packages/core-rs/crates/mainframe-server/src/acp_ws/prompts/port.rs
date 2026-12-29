@@ -92,7 +92,11 @@ impl PromptPort for ChatPort {
         session: &'a str,
         submission: PromptSubmission,
     ) -> BoxFuture<'a, Result<PromptAdmission, SendError>> {
-        Box::pin(self.manager.submit_prompt(session, submission))
+        Box::pin(async move {
+            let admitted = self.manager.submit_prompt(session, submission).await?;
+            self.manager.person_is_back(session);
+            Ok(admitted)
+        })
     }
 
     fn status<'a>(

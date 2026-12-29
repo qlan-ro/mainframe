@@ -123,6 +123,9 @@ impl FakeChatStore {
         if let Some(stopped_by) = &patch.stopped_by {
             c.stopped_by = stopped_by.clone();
         }
+        if let Some(decided) = &patch.decided_alone {
+            c.decided_alone = decided.clone();
+        }
         if let Some(ps) = patch.process_state {
             c.process_state = Some(ps);
         }

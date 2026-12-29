@@ -12,6 +12,7 @@ import { isTurnOpen, useChatExtras } from '../runtime/chat-extras';
 import { useAwayFromTail } from '../runtime/use-away-from-tail';
 import { ContextNotPreservedNotice } from './ContextNotPreservedNotice';
 import { TranscriptEdgeFades } from './TranscriptEdgeFades';
+import { DecidedWithoutYou } from '../messages/DecidedWithoutYou';
 import { ThreadFooter } from './ThreadFooter';
 import { useElementHeight } from './use-element-height';
 import { useScrollOwner } from './use-scroll-owner';
@@ -104,6 +105,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
               <EarlierMessages />
               <TurnTranscript key={threadId ?? ''} />
               <LaterMessages />
+              <DecidedWithoutYou />
             </div>
           </Viewport>
           <TranscriptEdgeFades />

@@ -42,6 +42,8 @@ pub(crate) fn assignments(
     let stopped_by = patch.stopped_by.as_ref();
     let stopped_by = stopped_by.map(|by| by.as_ref().map(serde_json::to_string).transpose());
     set.nullable_text("stopped_by", stopped_by.transpose()?.as_ref());
+    let decided = patch.decided_alone.as_ref().map(serde_json::to_string);
+    set.push("decided_alone", decided.transpose()?.map(SqlValue::Text));
     set.nullable_text("last_answer", patch.last_answer.as_ref());
     set.text("created_at", patch.created_at.as_deref());
     set.text("updated_at", patch.updated_at.as_deref());

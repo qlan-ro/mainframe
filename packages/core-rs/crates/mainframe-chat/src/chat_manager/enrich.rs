@@ -84,6 +84,7 @@ impl ChatShared {
         let has_pending = gated(&chat.id);
         (chat.waiting_reason, chat.waiting_text) = (None, None);
         chat.requires_full_review = None;
+        self.show_clocks(chat);
         if has_pending {
             self.show_request(chat);
         }

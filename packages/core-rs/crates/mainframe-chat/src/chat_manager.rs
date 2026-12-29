@@ -127,6 +127,7 @@ mod tag_sync;
 mod tool_image;
 mod transcript_refresh;
 mod unarchive;
+mod unattended;
 mod update;
 mod worktree_users;
 

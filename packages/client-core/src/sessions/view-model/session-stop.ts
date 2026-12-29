@@ -4,7 +4,7 @@ import type { SessionItem } from './session-custom';
 import { QUOTA_PROVIDERS } from '../../side-band/quota';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export interface LimitStop {
   /** Epoch ms. Absent when the provider named no reset, or it has passed. */

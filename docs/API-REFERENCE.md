@@ -392,6 +392,18 @@ stopped carries `stoppedBy` until it goes on.
 | `POST /api/chats/{id}/continue` | Send the chat on, then its queued messages. A chat nothing stopped is left alone | None, or `SwitchProviderRequest` to go on with another provider | `ok_empty`; `409` when it can't go on, and the chat says why; `422` for a provider that isn't installed |
 | `POST /api/chats/{id}/wait-for-me` | Whether a chat at its usage limit waits for the person instead of continuing at the reset | `{ wait }` | `ok_empty`; `400` for a missing `wait` |
 
+Source: `routes/chat_unattended.rs`. In Unattended (`permissionMode: "yolo"`) a
+question the agent asks waits ten minutes. The chat's `questionClocks` gives the
+time each open one goes on, by request id. The daemon then answers with the
+options marked `(Recommended)`, or tells the agent to decide itself, and adds the
+question to the chat's `decidedAlone` until the person writes to the chat. It
+never answers a permission, a plan, a form of another program or a secret.
+
+| Method & Path | Purpose | Body | Response |
+|---|---|---|---|
+| `POST /api/chats/{id}/questions/{requestId}/wait` | Stop a question's clock, so it waits for the person | None | `ok_empty`; `404` when it has none |
+| `POST /api/chats/{id}/decisions/{decisionId}` | Send the agent another answer and take the decision off the list. It joins a running turn, else starts one | `{ answer }` | `ok_empty`; `400` for an empty answer; `404` when it is no longer listed; `409` when it could not be sent |
+
 ### Context and Mentions
 
 Source: `routes/context.rs`.
