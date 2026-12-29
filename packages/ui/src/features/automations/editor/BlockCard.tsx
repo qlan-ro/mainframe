@@ -144,7 +144,7 @@ export function BlockCard(props: BlockCardProps) {
           {!undecided && (
             <>
               <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} />
-              <span>·</span>
+              <span>{' · '}</span>
             </>
           )}
           <span>
