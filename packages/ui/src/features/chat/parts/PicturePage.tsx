@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { PageSurface } from '../PageSurface';
+import { cn } from '@/lib/utils';
 import { desktopWidth, tappedSpot, type PictureSpot } from './picture-spot';
+
+/** The row is as tall as the screen, so a tall picture shrinks to fit instead of stretching it. */
+const WHOLE = 'grid size-full grid-rows-[minmax(0,1fr)] place-items-center';
 
 interface Props {
   testId: string;
@@ -21,7 +25,7 @@ export function PicturePage({ testId, imageTestId, src, name, spot, onDismiss, p
   return (
     <PageSurface page={{ kind: 'picture', title: name, dismiss: onDismiss }} testId={testId}>
       {src ? (
-        <Picture key={src} src={src} name={name} spot={spot} testId={imageTestId} />
+        <Picture key={src} src={src} name={name} spot={spot} testId={imageTestId} inGallery={Boolean(children)} />
       ) : (
         <div className="grid size-full place-items-center">{placeholder}</div>
       )}
@@ -30,7 +34,16 @@ export function PicturePage({ testId, imageTestId, src, name, spot, onDismiss, p
   );
 }
 
-function Picture({ src, name, spot, testId }: { src: string; name: string; spot?: PictureSpot; testId: string }) {
+interface PictureProps {
+  src: string;
+  name: string;
+  spot?: PictureSpot;
+  testId: string;
+  /** A counter stands at the bottom of the screen. */
+  inGallery: boolean;
+}
+
+function Picture({ src, name, spot, testId, inGallery }: PictureProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number>();
   const [near, setNear] = useState(spot);
@@ -61,18 +74,12 @@ function Picture({ src, name, spot, testId }: { src: string; name: string; spot?
     <>
       <div ref={frame} className="size-full overflow-auto overscroll-contain">
         {large || fits ? (
-          <div
-            className={
-              large ? 'grid min-h-full w-max min-w-full place-items-center' : 'grid size-full place-items-center'
-            }
-          >
-            {image}
-          </div>
+          <div className={large ? 'grid min-h-full w-max min-w-full place-items-center' : WHOLE}>{image}</div>
         ) : (
           <button
             type="button"
             aria-label={`Show ${name} larger`}
-            className="grid size-full place-items-center focus-visible:focus-line"
+            className={cn(WHOLE, 'focus-visible:focus-line')}
             onClick={(event) => setNear(tappedSpot(event.currentTarget.firstElementChild!, event))}
           >
             {image}
@@ -82,7 +89,12 @@ function Picture({ src, name, spot, testId }: { src: string; name: string; spot?
       {large && (
         <Button
           variant="outline"
-          className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 h-11 -translate-x-1/2 rounded-full bg-background px-5 text-base shadow-mf-pop"
+          className={cn(
+            'absolute left-1/2 h-11 -translate-x-1/2 rounded-full bg-background px-5 text-base shadow-mf-pop',
+            inGallery
+              ? 'bottom-[max(3rem,env(safe-area-inset-bottom))]'
+              : 'bottom-[max(1rem,env(safe-area-inset-bottom))]',
+          )}
           onClick={() => setNear(undefined)}
         >
           Whole picture

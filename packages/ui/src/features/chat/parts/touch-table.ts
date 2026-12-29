@@ -24,7 +24,7 @@ export function readsAsBlocks(children: ReactNode): boolean {
     .flatMap((row) => elementsIn(row.props.children).slice(1))
     .map((cell) => textOf(cell).trim())
     .filter(Boolean);
-  const numbers = cells.filter((cell) => NUMBER.test(cell)).length;
+  const numbers = cells.filter((cell) => cell.length <= ONE_LINE && NUMBER.test(cell)).length;
   return numbers * 2 < cells.length && cells.some((cell) => cell.length > ONE_LINE);
 }
 

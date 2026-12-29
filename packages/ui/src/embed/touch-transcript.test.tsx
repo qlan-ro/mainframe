@@ -75,11 +75,14 @@ const markdown = (text: string) =>
   );
 const SENTENCES =
   '| Way | What happens |\n| --- | --- |\n| Keep a key | The bank sees the second try as the same payment |';
+const COUNTED =
+  '| Part | What happens |\n| --- | --- |\n| Bank | 2 retries, then the request fails for good |\n| Shop | 3 services need a new deploy |';
 const NUMBERS =
   '| Page | Change | Note |\n| --- | --- | --- |\n| Start | −52% | 310 KB |\n| Checkout | −44% | 420 KB |';
 
 it.each([
   { name: 'sentences on a phone', touch: true, text: SENTENCES, blocks: true },
+  { name: 'sentences that start with a number', touch: true, text: COUNTED, blocks: true },
   { name: 'numbers on a phone', touch: true, text: NUMBERS, blocks: false },
   { name: 'sentences on a computer', touch: false, text: SENTENCES, blocks: false },
 ])('shows a table of $name as blocks: $blocks', ({ touch, text, blocks }) => {
@@ -87,7 +90,7 @@ it.each([
   markdown(text);
   expect(screen.queryByRole('region', { name: 'Table' }) === null).toBe(blocks);
   expect(screen.getByRole('table')).toBeInTheDocument();
-  if (blocks) expect(screen.getByRole('cell', { name: /The bank sees/ })).toHaveAttribute('data-label', 'What happens');
+  if (blocks) expect(screen.getAllByRole('cell')[0]).toHaveAttribute('data-label', 'What happens');
 });
 
 it.each([

@@ -49,7 +49,7 @@ export function EmbeddedChat({
   const deactivate = useRef<() => void>(undefined);
   const { activate, state, failure, retry, find, pages } = useTranscriptHost();
   const search = useChatFind(chatId, focused, find);
-  const { page, back, close, stop } = useChatPage(chatId, pages);
+  const { page, back, close, stop } = useChatPage(chatId, pages, focused && !readOnly && !standing.readOnly);
   useTaskResultToasts(chatId, focused);
   useFollowMove(chatId, chat, focused);
   useFocusEffect(

@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { embedPageCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { setComposerQuote } from '../../../store/composer-quote';
+import { useToastStore } from '../../../store/toast';
 import { EmbeddedChat } from './EmbeddedChat';
 import { useTranscriptPages } from './useTranscriptPages';
 
@@ -58,6 +60,7 @@ const sent = () => {
 
 beforeEach(() => {
   mocks.inject.mockReset();
+  useToastStore.setState(useToastStore.getInitialState());
   render(<EmbeddedChat chatId="garden" readOnly={false} />);
 });
 
@@ -111,4 +114,12 @@ it('leaves the page before the chat on a swipe back, and lets other navigation t
   expect(repeat).not.toHaveBeenCalled();
   mocks.leave?.({ data: { action: { type: 'POP_TO' } }, repeat });
   expect(repeat).toHaveBeenCalledOnce();
+});
+
+it('says where a quote went while a page hides the message box', () => {
+  act(() => setComposerQuote('New invoices round only the total.'));
+  expect(useToastStore.getState().message).toBeNull();
+  show({ kind: 'file', title: 'spring-prices.md' });
+  act(() => setComposerQuote('Delivery is free from May.'));
+  expect(useToastStore.getState().message).toBe('Added to your message');
 });

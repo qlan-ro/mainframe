@@ -9,6 +9,6 @@ Find in a chat lists the matches above the field while you type. The keyboard go
 
 Tap a spot in a picture and it opens right there, about as large as on your Mac. Move it with one finger, or press Whole picture to see all of it.
 
-An opened file has one bar with its name, and the message box steps aside while you read. Back and the edge swipe go one step back, from a linked file to the same line of the report and then to the chat. × goes straight to the chat. Reports show the pictures stored beside them and open the files they link to. A picture that didn't load gives its name and has Try again.
+An opened file has one bar with its name, and the message box steps aside while you read. Quote something from the page, and a short note says it was added to your message. Back and the edge swipe go one step back, from a linked file to the same line of the report and then to the chat. × goes straight to the chat. Reports show the pictures stored beside them and open the files they link to. A picture that didn't load gives its name and has Try again.
 
 A sub-agent, a delegated task and a workflow's agent each keep two lines in the chat: the name, and what it does now or what it found. Tap one to open its page with what it was asked and its steps. Stop is at the bottom of the page, where that agent can be stopped alone. Going back returns you to the same place in the chat. The name of the file in a running step shows again.
