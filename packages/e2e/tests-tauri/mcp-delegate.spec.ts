@@ -76,7 +76,6 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
     await expect(taskStatus(card)).toHaveAttribute('data-status', 'success');
     // The child row has loaded (the card reads its status), yet the sidebar lists only the parent.
     await expect(page.getByTestId('sessions-row')).toHaveCount(1);
-    await expect(page.getByTestId('sessions-row-fork-nest')).toHaveCount(0);
   });
 
   test("the row opens on the child's steps and its result", async () => {

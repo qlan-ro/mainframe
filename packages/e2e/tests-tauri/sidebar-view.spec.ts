@@ -99,11 +99,12 @@ test.describe('§sidebar-view folded projects', () => {
     await expect(sessionsSidebar(page).row(plain)).toHaveAttribute('data-active', 'true');
   });
 
-  test('an open project without sessions leads to its bots', async () => {
+  test('a project without sessions is only its name, and leads to its bots', async () => {
     const { page } = app;
     const empty = await createTauriProject(page);
-    await unfoldProject(page, empty.projectId);
-    await page.getByTestId(`project-view-bots-${empty.projectId}`).click();
+    await page.getByTestId(`project-home-${empty.projectId}`).hover();
+    await expect(page.getByTestId(`project-fold-${empty.projectId}`)).toHaveCount(0);
+    await page.getByTestId(`project-bots-${empty.projectId}`).click();
     await expect(page.getByTestId(`project-new-bot-${empty.projectId}`)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId(`project-home-${empty.projectId}`)).toBeVisible();
