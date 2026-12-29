@@ -36,9 +36,12 @@ function replyTo(messageId: string, { messages }: ChatThreadState): { text: stri
 
 export function answerOf({ messageId, error }: LineQuestion, chat: ChatThreadState | null): Answer {
   if (error) return { text: '', state: 'failed', reason: error };
-  if (chat && hasPendingGate(chat)) return { text: '', state: 'needs-you' };
   const reply = messageId && chat ? replyTo(messageId, chat) : null;
-  if (!reply || (reply.last && chat && isRunningFromState(chat))) return { text: reply?.text ?? '', state: 'waiting' };
+  if (!reply || reply.last) {
+    const text = reply?.text ?? '';
+    if (chat && hasPendingGate(chat)) return { text, state: 'needs-you' };
+    if (!reply || (chat && isRunningFromState(chat))) return { text, state: 'waiting' };
+  }
   if (!reply.text) return { text: '', state: 'failed', reason: 'The side chat stopped before it answered.' };
   return { text: reply.text, state: 'done' };
 }

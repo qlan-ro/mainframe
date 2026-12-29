@@ -5,7 +5,7 @@ import { useLayoutStore } from '@/store/layout';
 import { InlineCommentWidget } from '../inline-comments/InlineCommentWidget';
 import type { FileNote } from '../inline-comments/use-file-notes';
 import { askSideChat } from './ask-side-chat';
-import { useLineQuestions } from './line-questions-store';
+import { useLineQuestions, type LineQuestion } from './line-questions-store';
 import { QuestionThread } from './QuestionThread';
 import { useAnswers } from './use-answer';
 
@@ -21,22 +21,22 @@ interface LineCommentProps {
 }
 
 /** Asking needs a session that has started: the side chat belongs to it. */
-function useAsk(note: FileNote, filePath: string | undefined, asked: () => void) {
+function useAsk(note: FileNote, filePath: string | undefined) {
   const port = useKnownDaemonPort();
   const parentId = useAuiState((s) => s.threadListItem?.remoteId);
   const inSideChat = useSideChatScope() != null;
   if (port === null || !parentId || !filePath || inSideChat) return undefined;
-  return () => {
-    const { startLine, endLine, lineContent, text } = note;
+  return (question: string, failed?: LineQuestion) => {
+    const { startLine, endLine, lineContent } = note;
     void askSideChat({
       port,
       parentId,
       sessionId: useLayoutStore.getState().activeSessionId ?? parentId,
       noteId: note.id,
-      question: text.trim(),
+      question,
       lines: { filePath, startLine, endLine, lineContent },
+      failed,
     });
-    asked();
   };
 }
 
@@ -44,7 +44,7 @@ function useAsk(note: FileNote, filePath: string | undefined, asked: () => void)
 export function LineComment({ note, filePath, setText, asked, add, close, remove }: LineCommentProps) {
   const questions = useLineQuestions(note.id);
   const answers = useAnswers(questions);
-  const ask = useAsk(note, filePath, asked);
+  const ask = useAsk(note, filePath);
   const waits = answers.some(({ state }) => state === 'waiting' || state === 'needs-you');
   return (
     <InlineCommentWidget
@@ -57,11 +57,24 @@ export function LineComment({ note, filePath, setText, asked, add, close, remove
       onSave={add}
       onClose={close}
       onDelete={remove}
-      onAsk={ask}
+      onAsk={
+        ask &&
+        (() => {
+          ask(note.text.trim());
+          asked();
+        })
+      }
       askWaits={waits}
       placeholder={questions.length ? 'Ask more, or write what should change…' : undefined}
     >
-      {questions.length > 0 && <QuestionThread questions={questions} answers={answers} />}
+      {questions.length > 0 && (
+        <QuestionThread
+          questions={questions}
+          answers={answers}
+          waits={waits}
+          askAgain={ask && ((question) => ask(question.text, question))}
+        />
+      )}
     </InlineCommentWidget>
   );
 }

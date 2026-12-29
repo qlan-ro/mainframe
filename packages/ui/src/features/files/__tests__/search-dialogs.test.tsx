@@ -170,6 +170,44 @@ describe('the search of Files', () => {
     expect(searchContent.mock.lastCall?.[3]).toBe('src');
   });
 
+  it('says when a folder’s files may be missing from the names, and not that there are none', async () => {
+    searchFiles.mockResolvedValue(Array.from({ length: 200 }, (_, i) => found(`lib/${i}/index.ts`)));
+    render(<Find query="index" folder="src" />);
+    await debounce();
+    expect(rows()).toEqual([]);
+    expect(screen.getByText('Too many files match. Type more of the name.')).toBeVisible();
+    expect(screen.queryByText(/^No file has/)).toBeNull();
+  });
+
+  it('keeps the marked name when the text arrives below it, and starts at the top for the next word', async () => {
+    const Keys = ({ query }: { query: string }) => {
+      const find = useFindInFiles({ port: 42100, projectId: 'p', folder: null, query });
+      return (
+        <>
+          <input aria-label="Find" onKeyDown={find.handleKeyDown} />
+          <FindResults find={find} />
+        </>
+      );
+    };
+    const press = (key: string) => fireEvent.keyDown(screen.getByLabelText('Find'), { key });
+    const opened = () => emit.mock.lastCall?.[0].path;
+    Element.prototype.scrollIntoView ??= () => {};
+    searchFiles.mockResolvedValue([found('a.ts'), found('b.ts'), found('c.ts')]);
+    const settle = hold(searchContent);
+    const { rerender } = render(<Keys query="foo" />);
+    press('ArrowDown');
+    await debounce();
+    press('ArrowDown');
+    press('ArrowDown');
+    await settle([hit('d.ts', 1)]);
+    press('Enter');
+    expect(opened()).toBe('c.ts');
+    rerender(<Keys query="food" />);
+    await debounce();
+    press('Enter');
+    expect(opened()).toBe('a.ts');
+  });
+
   it('shows the names while the text is still searched, then says why that failed', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     searchFiles.mockResolvedValue([found('foo.ts')]);

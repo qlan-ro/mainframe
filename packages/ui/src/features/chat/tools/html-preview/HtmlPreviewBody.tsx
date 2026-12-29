@@ -4,6 +4,7 @@ import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
 import { getHtmlPreviewUrl } from '@/lib/api/html-previews';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
+import { isTouchTranscript } from '../../transcript-density';
 import { BodyNote } from '../bodies/Surface';
 import { HtmlPreviewFrame } from './HtmlPreviewFrame';
 import { PreviewMenu } from './PreviewMenu';
@@ -106,7 +107,10 @@ function FetchedPreview({
         onHeight={onHeight}
         onRetry={retry}
       />
-      <PreviewMenu chatId={chatId} toolCallId={toolCallId} reference={reference} testId={testId} />
+      {/* The phone has no Downloads folder to save to. */}
+      {!isTouchTranscript() && (
+        <PreviewMenu chatId={chatId} toolCallId={toolCallId} reference={reference} testId={testId} />
+      )}
     </div>
   );
 }

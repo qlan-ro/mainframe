@@ -11,6 +11,7 @@ const fakes = vi.hoisted(() => ({
   remoteId: 'chat-1' as string | undefined,
   chat: { messages: [] as object[], running: false, gates: {} as object },
   sent: [] as string[],
+  keys: [] as string[],
   outcome: vi.fn(),
   heard: new Set<() => void>(),
 }));
@@ -43,7 +44,11 @@ vi.mock('@/features/sessions/runtime/chat-controller-registry', () => {
     subscribeLive: () => () => undefined,
     holdActive: () => () => undefined,
     load: async () => undefined,
-    sendKeyed: async (text: string) => (fakes.sent.push(text), { outcome: fakes.outcome() }),
+    sendKeyed: async (text: string, key: string) => (
+      fakes.sent.push(text),
+      fakes.keys.push(key),
+      { outcome: fakes.outcome() }
+    ),
     refresh,
   };
   refresh();
@@ -87,7 +92,7 @@ beforeEach(() => {
   useDraftContent.setState({ byThread: {} });
   usePendingNotesStore.setState({ bySession: {} });
   useLayoutStore.setState({ run: null, activeSessionId: 'chat-1' });
-  Object.assign(fakes, { remoteId: 'chat-1', sent: [], chat: { messages: [], running: false, gates: {} } });
+  Object.assign(fakes, { remoteId: 'chat-1', sent: [], keys: [], chat: { messages: [], running: false, gates: {} } });
   controller.refresh();
   fakes.openSideChat.mockReset().mockResolvedValue({ id: 'side' });
   fakes.outcome.mockReset().mockResolvedValue({ kind: 'inserted', messageId: 'q1' });
@@ -127,6 +132,38 @@ it('says when the side chat needs an answer of its own, and opens it', async () 
   await sideChat({ running: true, gates: { g: {} } });
   fireEvent.click(screen.getByRole('button', { name: 'Open side chat' }));
   expect(useLayoutStore.getState().run?.panes[0]?.tabs[0]?.chatId).toBe('side');
+});
+
+it('keeps an answer in view while the side chat needs you for the next question', async () => {
+  show();
+  await ask('Why?');
+  const first = [message('q1', 'user', 'Why?'), message('a1', 'assistant', 'Customers are matched by email.')];
+  await sideChat({ messages: first });
+  fakes.outcome.mockResolvedValue({ kind: 'inserted', messageId: 'q2' });
+  write('Can it be skipped?');
+  await act(async () => fireEvent.click(askNow()));
+  const second = [message('q2', 'user', 'Can it be skipped?'), message('a2', 'assistant', 'Let me look.')];
+  await sideChat({ messages: [...first, ...second], running: true, gates: { g: {} } });
+  expect(screen.getByText('Customers are matched by email.')).toBeInTheDocument();
+  expect(screen.getByText('Let me look.')).toBeInTheDocument();
+  expect(screen.getAllByText('The side chat needs you')).toHaveLength(1);
+});
+
+it('asks a refused question again in its place, and never twice', async () => {
+  fakes.outcome.mockResolvedValueOnce({ kind: 'uncertain', error: new Error('The worker is offline') });
+  show();
+  await ask('Why stop here?');
+  expect(screen.getByRole('alert')).toHaveTextContent('Not answered · The worker is offline');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getAllByText('Why stop here?')).toHaveLength(1);
+  expect(field()).toHaveFocus();
+  expect(fakes.sent[1]).toBe(fakes.sent[0]);
+  expect(fakes.keys[1]).toBe(fakes.keys[0]);
+  await sideChat({
+    messages: [message('q1', 'user', 'Why stop here?'), message('a1', 'assistant', 'Matched by email.')],
+  });
+  expect(screen.getByText('Matched by email.')).toBeInTheDocument();
 });
 
 it('shows why a question was not asked', async () => {

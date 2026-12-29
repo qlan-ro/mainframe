@@ -31,7 +31,7 @@ function FileName({ path, within }: { path: string; within: string | null }) {
 }
 
 /** Says why there is nothing to show, or nothing more yet. */
-function FindState({ find: { query, names, text, files, lines } }: { find: FindInFiles }) {
+function FindState({ find: { query, names, text, files, tooMany, lines } }: { find: FindInFiles }) {
   const failed = names.failed ? names : text.failed ? text : null;
   if (names.loading || text.loading)
     return (
@@ -53,6 +53,7 @@ function FindState({ find: { query, names, text, files, lines } }: { find: FindI
         wrap
       />
     );
+  if (tooMany) return <StateRow state="empty" message="Too many files match. Type more of the name." wrap />;
   if (files.length || lines.length) return null;
   return (
     <StateRow

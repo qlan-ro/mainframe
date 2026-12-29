@@ -5,6 +5,8 @@ export interface LineQuestion {
   id: string;
   text: string;
   sideChatId?: string;
+  /** What was sent, under the key that keeps a second try from asking twice. */
+  prompt?: { text: string; key: string };
   /** The question in the side chat's transcript, once it is in there. */
   messageId?: string;
   /** Why it wasn't asked. */

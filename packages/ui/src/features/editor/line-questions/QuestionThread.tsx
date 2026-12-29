@@ -11,13 +11,39 @@ function openSideChat(sideChatId: string) {
   openSideChatTab(sideChatId);
 }
 
-function Reply({ answer, sideChatId }: { answer: Answer; sideChatId?: string }) {
+interface ReplyProps {
+  answer: Answer;
+  question: LineQuestion;
+  /** Another question has no answer yet. */
+  waits: boolean;
+  askAgain?: (question: LineQuestion) => void;
+}
+
+function Reply({ answer, question, waits, askAgain }: ReplyProps) {
+  const { sideChatId } = question;
   const { state, text, reason } = answer;
   if (state === 'failed')
     return (
-      <p role="alert" className="text-small text-muted-foreground">
-        <span className="text-fail">Not answered</span> · {reason}
-      </p>
+      <div className="flex items-start gap-2">
+        <p role="alert" className="min-w-0 flex-1 text-small wrap-break-word text-muted-foreground">
+          <span className="text-fail">Not answered</span> · {reason}
+        </p>
+        {askAgain && (
+          <Button
+            data-testid={`editor-line-question-retry-${question.id}`}
+            size="xs"
+            variant="outline"
+            disabledReason={waits ? 'Wait for the answer' : undefined}
+            onClick={(event) => {
+              // The button goes with the failure.
+              event.currentTarget.closest('[data-note-editor]')?.querySelector('textarea')?.focus();
+              askAgain(question);
+            }}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
     );
   return (
     <>
@@ -43,7 +69,11 @@ function Reply({ answer, sideChatId }: { answer: Answer; sideChatId?: string }) 
 }
 
 /** What was asked about some lines and what the side chat said, above the comment's field. */
-export function QuestionThread({ questions, answers }: { questions: readonly LineQuestion[]; answers: Answer[] }) {
+export function QuestionThread({
+  questions,
+  answers,
+  ...asking
+}: Pick<ReplyProps, 'waits' | 'askAgain'> & { questions: readonly LineQuestion[]; answers: Answer[] }) {
   return (
     <div
       role="log"
@@ -54,7 +84,7 @@ export function QuestionThread({ questions, answers }: { questions: readonly Lin
       {questions.map((question, index) => (
         <div key={question.id} className="flex flex-col gap-1.5">
           <p className="whitespace-pre-wrap text-muted-foreground">{question.text}</p>
-          <Reply answer={answers[index]!} sideChatId={question.sideChatId} />
+          <Reply answer={answers[index]!} question={question} {...asking} />
         </div>
       ))}
     </div>

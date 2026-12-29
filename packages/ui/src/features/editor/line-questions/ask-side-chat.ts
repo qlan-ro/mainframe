@@ -26,20 +26,26 @@ interface Ask {
   noteId: string;
   question: string;
   lines: Lines;
+  /** Asks this one again, in its place. */
+  failed?: LineQuestion;
 }
 
 async function send(
   { port, parentId, sessionId, question, lines }: Ask,
+  unsent: LineQuestion['prompt'],
   asked: (known: Partial<LineQuestion>) => void,
 ) {
-  const main = await mainQuote(parentId);
+  const prompt = unsent ?? {
+    text: questionText(question, lines, await mainQuote(parentId)),
+    key: crypto.randomUUID(),
+  };
   const { id: sideChatId } = await openSideChat(port, parentId);
   registerSideChat(sideChatId, parentId);
   // The answer shows under the line, so its tab doesn't come up by itself.
   claimFirstOpen(sessionId, sideChatId, parentId);
-  asked({ sideChatId });
+  asked({ sideChatId, prompt });
   const controller = chatControllerRegistry.getOrCreate(sideChatId, port);
-  const { outcome } = await controller.sendKeyed(questionText(question, lines, main), crypto.randomUUID());
+  const { outcome } = await controller.sendKeyed(prompt.text, prompt.key);
   const result = await outcome;
   if (result.kind !== 'inserted') throw result.error;
   asked({ messageId: result.messageId });
@@ -48,11 +54,13 @@ async function send(
 /** Asks the session's side chat about some lines. What goes wrong shows with the question. */
 export async function askSideChat(ask: Ask): Promise<void> {
   const { put } = useLineQuestionsStore.getState();
-  let question: LineQuestion = { id: crypto.randomUUID(), text: ask.question };
+  const { failed } = ask;
+  const unsent = failed?.messageId ? undefined : failed?.prompt;
+  let question: LineQuestion = { id: failed?.id ?? crypto.randomUUID(), text: ask.question, prompt: unsent };
   const update = (known: Partial<LineQuestion>) => put(ask.noteId, (question = { ...question, ...known }));
   update({});
   try {
-    await send(ask, update);
+    await send(ask, unsent, update);
   } catch (error) {
     update({ error: errorMessage(error) });
   }
