@@ -187,6 +187,24 @@ it('shows one end per press, and the second click of a double-click is no press'
   expect(locked()).toEqual(FREE);
 });
 
+it('counts rules that scroll inside the card only once their own list is at its end', () => {
+  // The end lies 40 px under the list's edge: over the answers' side of the card, but not on show.
+  layout.parts = { grants: 100 };
+  layout.inside = { grants: 140 };
+  show(gate({ command: 'ls' }, { suggestions: [rule('a')] }));
+  expect(locked()).toEqual(LOCKED);
+  const list = screen.getByTestId('chat-permission-grants').querySelector('[data-allowed-part]')!;
+
+  list.scrollTop = 20;
+  fireEvent.scroll(list);
+  expect(locked()).toEqual(LOCKED);
+
+  press(showRest()!);
+  expect(list.scrollTop).toBe(40);
+  expect(slot().scrollTop).toBe(0);
+  expect(locked()).toEqual(FREE);
+});
+
 it('brings rules that fit behind the command’s end into view with it', () => {
   layout.parts = { tool: 900, grants: 60 };
   show(gate({ command: COMMAND }, { suggestions: [rule('a')] }));

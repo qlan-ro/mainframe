@@ -34,14 +34,13 @@ export const GATE_PRIMARY = 'bg-accent-fill text-white hover:brightness-108';
 /** "1 of 3" in the corner of a question, live or answered. */
 export const QUESTION_COUNTER = 'absolute top-3.5 right-4 text-meta/5 font-normal text-muted-foreground tabular-nums';
 
-/** Every answer's button, and the outlined and refusing ones (DESIGN.md, Buttons). */
+/** Every answer's button, and the outlined ones, Reject too (DESIGN.md, Buttons). */
 export const GATE_BUTTON = 'h-8 text-row font-medium shadow-none';
 export const GATE_OUTLINE =
   'border-input bg-card text-foreground hover:bg-sidebar-accent dark:border-input dark:bg-card dark:hover:bg-sidebar-accent';
 /** An answer that is only a word: 16 px from the next one, with room around it to press. */
 export const GATE_WORD = '-mx-[9px] h-8 px-2 text-row font-medium text-ink-secondary shadow-none hover:text-foreground';
 export const GATE_WORDS = 'flex-wrap gap-x-4 gap-y-1';
-export const GATE_DANGER = 'bg-red/11 text-red hover:bg-red/19 dark:bg-red/11 dark:hover:bg-red/19';
 
 /**
  * A gate is a question for the viewer, not a step the agent took: shadcn's Item, outside Trace, as the Tool recipe
@@ -150,7 +149,7 @@ export function GateActions({ className, ...props }: ComponentProps<'div'>) {
   return (
     <ItemActions
       data-gate-actions
-      className={cn('basis-full flex-wrap justify-start gap-2 bg-card px-4 pt-1 pb-3', className)}
+      className={cn('basis-full flex-wrap justify-start gap-2 bg-card pt-1 pr-4 pb-3', GATE_BODY_INSET, className)}
       {...props}
     />
   );

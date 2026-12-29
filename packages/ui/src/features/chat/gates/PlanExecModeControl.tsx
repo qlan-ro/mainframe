@@ -26,7 +26,7 @@ export function PlanExecModeControl({ value, onChange, autoAllowed }: PlanExecMo
       data-gate-exec-modes
       role="group"
       aria-label="Run the plan in"
-      className="inline-flex flex-wrap gap-0.5 rounded-md border border-border bg-chrome-chip p-0.5"
+      className="inline-flex flex-wrap gap-0.5 rounded-md bg-chrome-chip p-0.5"
     >
       {options.map(({ id, label, Icon, description, tone }) => {
         const selected = value === id;

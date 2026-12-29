@@ -76,7 +76,7 @@
   flex-basis: 100%;
 }
 
-[data-transcript-density='touch'] [data-gate-plan-body] {
+[data-transcript-density='touch'] :is([data-gate-plan-body], [data-part-scrolls]) {
   max-height: none;
   overflow: visible;
 }

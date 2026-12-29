@@ -5,7 +5,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { PermissionOption, PermissionOptionKind } from '@qlan-ro/mainframe-types';
-import { GateActions, GATE_BUTTON, GATE_DANGER, GATE_OUTLINE, GATE_PINNED, GATE_PRIMARY } from './shared/GateShell';
+import { GateActions, GATE_BUTTON, GATE_OUTLINE, GATE_PINNED, GATE_PRIMARY } from './shared/GateShell';
 import type { GrantLine } from './permission-grants';
 import { PermissionReadDialog } from './PermissionReadDialog';
 import type { AllowedPart, ShownToEnd } from './use-shown-to-end';
@@ -23,15 +23,15 @@ type ButtonVariant = VariantProps<typeof buttonVariants>['variant'];
 const KIND_VARIANT: Partial<Record<PermissionOptionKind, ButtonVariant>> = {
   allow_once: 'default',
   allow_always: 'outline',
-  reject_once: 'destructive',
-  reject_always: 'destructive',
+  reject_once: 'outline',
+  reject_always: 'outline',
 };
 
 const KIND_CLASS: Partial<Record<PermissionOptionKind, string>> = {
   allow_once: GATE_PRIMARY,
   allow_always: GATE_OUTLINE,
-  reject_once: GATE_DANGER,
-  reject_always: GATE_DANGER,
+  reject_once: GATE_OUTLINE,
+  reject_always: GATE_OUTLINE,
 };
 
 /** What an "always" answer saves, on its own button: the rule, or how many changes. */
@@ -39,13 +39,13 @@ function SavedBadge({ grants }: { grants: readonly GrantLine[] }) {
   const badge = 'rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
   const [only] = grants;
   if (!only) return null;
-  return grants.length === 1 ? (
+  return grants.length === 1 && !only.whole ? (
     <code data-testid="chat-permission-rule" dir="ltr" className={cn(badge, 'stored-order max-w-60 min-w-0 font-mono')}>
       <FadeLabel className="whitespace-pre">{only.subject}</FadeLabel>
     </code>
   ) : (
     <span data-testid="chat-permission-grant-count" className={cn(badge, 'tabular-nums')}>
-      {grants.length} changes
+      {grants.length === 1 ? '1 change' : `${grants.length} changes`}
     </span>
   );
 }
@@ -88,6 +88,7 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
         variant="outline"
         data-testid="chat-permission-show-rest"
         data-gate-show-rest
+        className="h-auto min-h-8 max-w-full whitespace-normal"
         onClick={(event) => {
           if (event.detail <= 1) onShow();
         }}

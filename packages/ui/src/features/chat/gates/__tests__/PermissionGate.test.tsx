@@ -10,7 +10,7 @@ const textOf = (testId: string) => screen.getByTestId(testId).textContent;
 it('shows what a request of the session itself asks to run, with its details closed', () => {
   show(gate({ command: 'ls -la' }));
 
-  expect(textOf('gate-head-eyebrow')).toBe('Permission required');
+  expect(textOf('gate-head-eyebrow')).toBe('Permission required · Bash');
   expect(textOf('gate-head-title')).toBe('Run a command');
   expect(textOf('chat-permission-command')).toBe('ls -la');
   expect(screen.queryByTestId('chat-permission-command-lines')).toBeNull();
@@ -33,8 +33,8 @@ const ALLOW = { behavior: 'allow', updatedInput: { command: 'ls' } };
 it.each([
   ['allow_once', 'default', ALLOW],
   ['allow_always', 'outline', { ...ALLOW, updatedPermissions: [rule('git:*')] }],
-  ['reject_once', 'destructive', { behavior: 'deny' }],
-  ['reject_always', 'destructive', { behavior: 'deny' }],
+  ['reject_once', 'outline', { behavior: 'deny' }],
+  ['reject_always', 'outline', { behavior: 'deny' }],
   ['a_kind_from_the_future', 'secondary', { behavior: 'deny' }],
 ])('the kind %s alone decides what the answer does and how it looks', (kind, variant, answer) => {
   const misnamed = { optionId: 'allow-always', name: 'Reject', kind: kind as PermissionOptionKind };

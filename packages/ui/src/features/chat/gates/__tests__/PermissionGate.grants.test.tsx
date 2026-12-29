@@ -11,34 +11,42 @@ const items = (testId: string) =>
   within(screen.getByTestId(testId))
     .getAllByRole('listitem')
     .map((item) => item.textContent);
-const listed = () => items('chat-permission-grants');
+/** The line over the list, then what the list holds from top to bottom. */
+const listed = () => {
+  const [said, list] = [...screen.getByTestId('chat-permission-grants').children];
+  return [said!.textContent, ...[...list!.querySelectorAll('p, li')].map((line) => line.textContent)];
+};
 const omitted = () => items('chat-permission-omitted');
 function saved() {
   press(option('allow-always'));
   return reply.mock.calls[0]![0].updatedPermissions;
 }
 
-it('lists each change and sends them all', () => {
+it('lists each change under what it does and where, and sends them all', () => {
   const rules = [{ toolName: 'Bash', ruleContent: 'rm *' }];
   const changes: [ControlUpdate, string[]][] = [
     [
       { ...CARGO, rules: [...CARGO.rules, { toolName: 'Re\u200Bad' }] },
-      [
-        'Allow Bash(cargo test *) in this project’s local settings',
-        'Allow Re⟨U+200B⟩ad in this project’s local settings',
-      ],
+      ['Allow in this project’s local settings:', 'Bash(cargo test *)', 'Re⟨U+200B⟩ad'],
     ],
+    // The same place again joins the group above it.
+    [CARGO, ['Bash(cargo test *)']],
     [
       { type: 'addRules', rules, behavior: 'deny', destination: 'userSettings' },
-      ['Deny Bash(rm *) in your settings, for every project'],
+      ['Deny in your settings, for every project:', 'Bash(rm *)'],
     ],
     [
       { type: 'addRules', rules, behavior: 'ask', destination: 'projectSettings' },
-      ['Ask before Bash(rm *) in this project’s shared settings'],
+      ['Ask first in this project’s shared settings:', 'Bash(rm *)'],
     ],
     [
       { type: 'replaceRules', rules: [...rules, { toolName: 'Edit' }], behavior: 'deny', destination: 'session' },
-      ['Replace every “deny” rule with Bash(rm *) for this session', 'and with Edit for this session'],
+      ['Replace every “deny” rule for this session with:', 'Bash(rm *)', 'Edit'],
+    ],
+    // A second replacement undoes the first, so it is never read as part of it.
+    [
+      { type: 'replaceRules', rules, behavior: 'deny', destination: 'session' },
+      ['Replace every “deny” rule for this session with:', 'Bash(rm *)'],
     ],
     [
       { type: 'replaceRules', rules: [], behavior: 'deny', destination: 'session' },
@@ -46,28 +54,44 @@ it('lists each change and sends them all', () => {
     ],
     [
       { type: 'removeRules', rules, behavior: 'allow', destination: 'localSettings' },
-      ['Remove the “allow” rule Bash(rm *) in this project’s local settings'],
+      ['Remove “allow” rules in this project’s local settings:', 'Bash(rm *)'],
     ],
     // The daemon keeps a suggested mode to the session, whatever destination it names.
     [
       { type: 'setMode', mode: 'acceptEdits', destination: 'userSettings' },
-      ['Switch permissions to Auto-Edits for this session'],
+      ['Switch permissions for this session to:', 'Auto-Edits'],
     ],
     [
       { type: 'addDirectories', directories: ['/a', '/b\u202Ec'], destination: 'session' },
-      ['Work in /a for this session', 'Work in /b⟨U+202E⟩c for this session'],
+      ['Work in these folders for this session:', '/a', '/b⟨U+202E⟩c'],
     ],
     [
       { type: 'removeDirectories', directories: ['/d\u200Be'], destination: 'cliArg' },
-      ['Stop working in /d⟨U+200B⟩e for this session'],
+      ['Stop working in this folder for this session:', '/d⟨U+200B⟩e'],
     ],
   ];
   show(gate({}, { suggestions: changes.map(([change]) => change) }));
 
-  expect(listed()).toEqual(changes.flatMap(([, lines]) => lines));
+  expect(listed()).toEqual(['Always allow saves 14 changes:', ...changes.flatMap(([, lines]) => lines)]);
   expect(screen.queryByTestId('chat-permission-omitted')).toBeNull();
-  expect(offered()).toEqual(['Allow once', 'Always allow12 changes', 'Reject']);
+  expect(offered()).toEqual(['Allow once', 'Always allow14 changes', 'Reject']);
   expect(saved()).toEqual(changes.map(([change]) => change));
+});
+
+it('says the place once over rules that all go there', () => {
+  show(gate({}, { suggestions: [{ ...CARGO, rules: [...CARGO.rules, { toolName: 'Edit' }] }] }));
+
+  expect(listed()).toEqual([
+    'Always allow saves 2 changes in this project’s local settings:',
+    'Bash(cargo test *)',
+    'Edit',
+  ]);
+});
+
+it('does not take a change that forbids for one that allows', () => {
+  show(gate({}, { suggestions: [{ ...CARGO, behavior: 'deny' }] }));
+
+  expect(listed()).toEqual(['Always allow saves:', 'Deny in this project’s local settings:', 'Bash(cargo test *)']);
 });
 
 it('does not send a field it does not know', () => {
@@ -113,7 +137,7 @@ it.each<[string, unknown, string]>([
 ])('leaves out %s, and says so', (_what, suggestion, line) => {
   show(gate({}, { suggestions: [suggestion, CARGO] }));
 
-  expect(listed()).toEqual(['Allow Bash(cargo test *) in this project’s local settings']);
+  expect(listed()).toEqual(['Always allow saves in this project’s local settings:', 'Bash(cargo test *)']);
   expect(omitted()).toEqual([line]);
   expect(screen.getByTestId('chat-permission-omitted')).toHaveTextContent(/^Left out of Always allow/);
   expect(offered()).toEqual(['Allow once', 'Always allowBash(cargo test *)', 'Reject']);
