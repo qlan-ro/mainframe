@@ -50,14 +50,16 @@ beforeEach(() => {
 
 it('opens the form on the first visit, and Cancel leads to a page that offers it again', async () => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, loadedAt: 1 } } });
-  render();
+  const { unmount } = render();
   expect(await findSection('editor')).toBeInTheDocument();
 
   act(() => useAutomationsNav.getState().cancelEditor());
   expect(within(screen.getByTestId('automations-empty')).getByRole('button')).toHaveTextContent('New automation');
 
   // A switch to another worker and back.
-  act(resetAutomationsNav);
+  unmount();
+  resetAutomationsNav();
+  render();
   expect(screen.getByTestId('automations-empty')).toBeInTheDocument();
 });
 
