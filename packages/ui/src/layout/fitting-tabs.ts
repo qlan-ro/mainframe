@@ -7,7 +7,7 @@ import type { RunPane, RunTab } from '@/store/run-pane';
 export const SHORT_NAME = 6;
 /** The open tab's share of the row beside others. */
 const OPEN_SHARE = 0.64;
-const LETTER = 7;
+const LETTER = 6.3;
 const ICON_AND_PADDING = 36;
 const BUTTON = 30;
 const SMALLEST = 80;

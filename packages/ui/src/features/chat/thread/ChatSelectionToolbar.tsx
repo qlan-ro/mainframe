@@ -1,10 +1,11 @@
-import type { RefObject } from 'react';
+import { useContext, type RefObject } from 'react';
 import { MessagesSquare, QuoteIcon, MessageSquarePlusIcon } from 'lucide-react';
 import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { SelectionToolbar } from '@/components/ui/assistant-ui/quote';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
+import { ConversationVisibility } from '../runtime/conversation-visibility';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useAppendQuoteSegment } from '../composer/segments/use-append-quote-segment';
 import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
@@ -19,6 +20,8 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
   const projectId = config?.projectId;
   const side = useSideChatScope();
   const inScope = useSelectionInScope(scopeRef);
+  // Switching tabs keeps the selection of the tab that is now hidden.
+  const visible = useContext(ConversationVisibility);
   useLinkRightClick();
 
   const handleQuote = () => {
@@ -41,7 +44,7 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
   };
 
   return (
-    <SelectionToolbar.Root style={inScope ? undefined : { display: 'none' }}>
+    <SelectionToolbar.Root style={inScope && visible ? undefined : { display: 'none' }}>
       <SelectionToolbar.Action
         icon={QuoteIcon}
         label="Quote"
