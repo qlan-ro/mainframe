@@ -26,7 +26,7 @@ def interval(x, y, n=4000):
     return f'{S.median(y) - S.median(x):+.0f} [{d[int(.025 * n)]:+.0f}, {d[int(.975 * n)]:+.0f}]'
 
 
-keys = dict(reload='sessionRow viewportFirst composerFirst dom message message2f'.split())
+keys = dict(back=['message2f', 'full1f'], **{'first-switch': ['message2f', 'full1f']}, reload='sessionRow viewportFirst composerFirst dom message message2f'.split())
 for case in ('reload', 'back', 'away', 'first-switch', 'page'):
     for key in keys.get(case, ['message2f']):
         X = {a: [r['r']['t'][key] for r in R[a].get(case, []) if key in r['r']['t']] for a in arms}

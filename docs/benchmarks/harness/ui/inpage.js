@@ -93,7 +93,7 @@
   B.flush = () => (B.queue ?? []).splice(0);
 
   // steps: ordered [{key, test, frames}] . Each step is checked once per animation frame, after the
-  // previous step was met. `frames` extra animation frames are then counted and stamped as key+'2f'.
+  // previous step was met. `frames` extra animation frames are then counted and stamped as key + frames + 'f'.
   // domTest (optional) is a layout-free check run from a MutationObserver; it stamps `dom`.
   B.watch = (name, start, steps, opts = {}) => {
     const r = { name, start, t: {}, frameMs: [], info: {} };
@@ -155,7 +155,7 @@
       if (pending > 0) {
         pending -= 1;
         if (pending === 0) {
-          r.t[steps[index].key + '2f'] = t - start;
+          r.t[steps[index].key + steps[index].frames + 'f'] = t - start;
           index += 1;
         }
       }
@@ -186,9 +186,12 @@
 
   // 'composer' is the first frame, at or after the first visible message, where the composer is usable.
   // 'composerFirst' is the first frame it is usable at all, which can be earlier.
+  // 'full' is the first frame with every loaded row in the page: the newest rows are drawn first and the rest follow.
+  const allRows = () => messageShown() && document.querySelector(LIST + '[data-rows-pending]') === null;
   const openSteps = () => [
     { key: 'message', test: messageShown, frames: 2 },
     { key: 'composer', test: composerReady, frames: 0 },
+    { key: 'full', test: allRows, frames: 1 },
   ];
   const composerProbe = [{ key: 'composerFirst', test: composerReady }];
   let coverSeen = false;
@@ -244,7 +247,12 @@
     const row = document.querySelector('[data-chat-id="' + chatId + '"]');
     const target = row?.querySelector('button') ?? row;
     if (!target) return false;
-    target.click();
+    if (!window.__benchPress) target.click();
+    else {
+      // A mouse press on a button takes the keyboard from the message box, some frames before the click.
+      document.activeElement?.blur();
+      setTimeout(() => target.click(), 80);
+    }
     return true;
   };
 
