@@ -17,6 +17,7 @@ interface NoteBoxProps {
   close: () => void;
   /** Why it can't be added yet. */
   blocked?: string;
+  placeholder?: string;
   /** Above the field. */
   children?: ReactNode;
   /** Before the Add button. */
@@ -50,8 +51,11 @@ export function NoteBox({ testId, place, note, setNote, add, close, blocked, ...
         value={note}
         onChange={(event) => setNote(event.target.value)}
         onKeyDown={key}
-        placeholder="Add a note…"
-        className="max-h-40 min-h-10 resize-none rounded-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:border-0 focus-visible:outline-none"
+        placeholder={parts.placeholder ?? 'Add a note…'}
+        className={cn(
+          parts.placeholder ? 'min-h-14' : 'min-h-10',
+          'max-h-40 resize-none rounded-none border-0 bg-transparent px-3 py-2 shadow-none focus-visible:border-0 focus-visible:outline-none',
+        )}
       />
       <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border py-1.5 pr-1.5 pl-3">
         <span className="mr-auto min-w-0 truncate text-meta text-muted-foreground">{place}</span>

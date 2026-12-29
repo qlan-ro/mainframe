@@ -5,7 +5,7 @@ import type { Extension } from '@codemirror/state';
 import { addCommentEffect, buildCommentGutter, commentField } from './comment-gutter';
 import { setOpenComments } from './comment-range';
 import { useFileNotes, type UseFileNotesResult } from './use-file-notes';
-import { InlineCommentWidget } from './InlineCommentWidget';
+import { LineComment } from '../line-questions/LineComment';
 import { resolveCommentRange } from './resolve-comment-range';
 import { NoteRow } from './NoteRow';
 import { useCommentPortals } from './use-comment-portals';
@@ -62,7 +62,7 @@ export function useCommentGutter({
     view?.dispatch({ effects: setOpenComments.of(portalEntries.map(({ commentId }) => commentId)) });
   }, [view, portalEntries]);
 
-  const portals = useNoteRows(view, widgets, model, portalEntries, closePortal, onOpenComment);
+  const portals = useNoteRows(view, widgets, model, filePath, portalEntries, closePortal, onOpenComment);
   return { commentExtensions, handleViewReady, portals };
 }
 
@@ -86,6 +86,7 @@ function useNoteRows(
   view: EditorView | null,
   widgets: ReturnType<typeof useCommentViewSync>,
   model: UseFileNotesResult,
+  filePath: string | undefined,
   entries: ReturnType<typeof useCommentPortals>['portalEntries'],
   close: (id: string) => void,
   open: (id: string) => void,
@@ -106,19 +107,17 @@ function useNoteRows(
     };
     const row = <NoteRow note={note} onOpen={() => open(id)} onAdd={add} onRemove={remove} />;
     const card = (
-      <InlineCommentWidget
-        text={note.text}
-        lineNumber={note.startLine}
-        endLine={note.endLine}
-        lineContent={note.lineContent}
-        notice={note.notice}
-        onTextChange={(text) => model.setText(id, text)}
-        onSave={add}
-        onClose={() => {
+      <LineComment
+        note={note}
+        filePath={filePath}
+        setText={(text) => model.setText(id, text)}
+        asked={() => model.takeText(id)}
+        add={add}
+        close={() => {
           model.closeNote(id);
           done();
         }}
-        onDelete={remove}
+        remove={remove}
       />
     );
     return createPortal(entries.some((p) => p.commentId === id) ? card : row, hostElement, id);

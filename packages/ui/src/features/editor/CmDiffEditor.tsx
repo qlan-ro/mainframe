@@ -2,6 +2,7 @@ import { enableFoldKeys, revealComments } from './review-folds';
 import { useEffect, useRef } from 'react';
 import { EditorState, type Extension, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { makeRoomForNotes, roomField } from './inline-comments/room-for-notes';
 import { MergeView } from '@codemirror/merge';
 import { applyTextEdits } from '@/lib/editor/apply-text-edits';
 import type { LangPackId } from '@/lib/editor/file-types';
@@ -148,6 +149,7 @@ export function CmDiffEditor({
           diffTheme,
           aLang.of(langExt),
           aRo.of(EditorState.readOnly.of(true)), // original is always read-only
+          roomField,
         ],
       },
       b: {
@@ -161,6 +163,7 @@ export function CmDiffEditor({
           bClickExt,
           // Annotation gutter etc. — installed on the modified pane only (#213).
           ...(extraExtensionsRef.current ?? []),
+          makeRoomForNotes(() => mergeViewRef.current),
         ],
       },
       parent: hostRef.current,
