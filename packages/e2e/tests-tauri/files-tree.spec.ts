@@ -5,13 +5,8 @@
  * git repo the test process itself mutates with plain `git` calls (array-arg
  * execFileSync, no shell interpolation).
  *
- * The tree lives inside the workspace surface as a persistent
- * DOCKED sidebar on the surface's right edge (reversed from the earlier
- * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/AGENTS.md).
- * It resizes/pushes the content pane rather than overlaying it, closes only
- * via its own toggle (never Escape or an outside click — a docked sidebar has
- * no "outside" to light-dismiss into), and stays MOUNTED while collapsed, so
- * tree expansion survives a close.
+ * The tree is the Files side of the window's right column. These tests run in a wide window, where
+ * the column has a place of its own: it stays until its button closes it.
  * Change-scope coverage lives in review-panel.spec.ts's "§review-panel —
  * change scopes", not here.
  *
@@ -24,7 +19,7 @@ import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
-import { showFilesTree, workspace } from '../helpers/tauri/page-objects.js';
+import { showFiles, showFilesTree, workspace } from '../helpers/tauri/page-objects.js';
 import { closeMenus } from '../helpers/tauri/menus.js';
 
 // ── git helpers (test-process only; array-arg execFileSync, no shell) ─────────
@@ -65,8 +60,7 @@ test.describe('§files-tree — no project', () => {
 
   test('files panel shows the no-project empty state before any chat is active', async () => {
     const { page } = app;
-    await page.getByTestId('surface-rail-workspace').click();
-    await page.getByTestId('workspace-files-open').click();
+    await showFiles(page);
     const pane = page.getByTestId('workspace-files-panel');
     await expect(pane).toBeVisible({ timeout: 10_000 });
     await expect(pane.getByText('Open a session to browse its files.')).toBeVisible();
@@ -109,6 +103,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     gitCommit(dir, 'seed baseline');
 
     await createTauriChat(app.page, project.projectId, 'default');
+    await app.page.setViewportSize({ width: 2100, height: 900 });
   });
 
   test.afterAll(async () => {
@@ -118,36 +113,24 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   // ── Panel chrome ──────────────────────────────────────────────────────────
 
-  test('the strip Files button opens the docked sidebar and toggles it closed; Escape and outside clicks do NOT dismiss it', async () => {
+  test('Files stands beside Session while the workspace is open, and its button hides both; Escape does not', async () => {
     const { page } = app;
-    const stripButton = page.getByTestId('workspace-files-open');
-    const pane = page.getByTestId('workspace-files-panel');
+    const toggle = page.getByTestId('right-column-toggle');
+    const files = page.getByTestId('workspace-files-panel');
+    await expect(page.getByTestId('right-column-files')).toHaveCount(0);
 
-    // Boot: workspace unlit → no strip, no panel. Light the surface first —
-    // the strip's Files button is the sidebar's one docked trigger now (the
-    // toolbar toggle is gone; the palette's "Show or hide files" covers the
-    // workspace-hidden case via the toggle-workspace-files intent).
-    await expect(pane).toHaveCount(0);
-    await page.getByTestId('surface-rail-workspace').click();
-    await expect(stripButton).toBeVisible({ timeout: 10_000 });
-    await expect(stripButton).toHaveAttribute('aria-pressed', 'false');
-
-    await stripButton.click();
-    await expect(pane).toBeVisible();
-    await expect(stripButton).toHaveAttribute('aria-pressed', 'true');
-
-    // A docked sidebar has no "outside" to light-dismiss into — Escape leaves it open.
+    await showFiles(page);
+    await expect(page.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'false');
     await page.keyboard.press('Escape');
-    await expect(pane).toBeVisible();
+    await expect(files).toBeVisible();
 
-    // Second click on the trigger closes it (no dismiss-then-reopen double toggle).
-    await stripButton.click();
-    await expect(pane).toHaveCount(0);
-    await expect(stripButton).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(page.getByTestId('right-column')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
-    // Reopen; leave it open for the tests below.
-    await stripButton.click();
-    await expect(pane).toBeVisible();
+    // It comes back on the side that was used last.
+    await toggle.click();
+    await expect(files).toBeVisible();
   });
 
   test('the panel body is the file tree, with no header row above it', async () => {

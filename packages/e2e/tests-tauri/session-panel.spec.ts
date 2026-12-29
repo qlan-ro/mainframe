@@ -1,37 +1,22 @@
 import { expandActivity } from '../helpers/tauri/activity.js';
 /**
- * §session-panel — the session panel: a "Session" card whose sections (Pull
- * requests · Plan · Activity · Launch · Memory files · Mentioned files · Skills ·
- * Attachments · Project tasks) each turn on or off in its Sections menu, docked
- * beside the transcript or floated over it. Spec: `design/redesign/DECISIONS.md`, rows R1–R13.
+ * §session-panel — the Session side of the window's right column: sections (Pull requests · Plan ·
+ * Activity · Launch · Memory files · Mentioned files · Skills · Attachments · Project tasks) that
+ * each turn on or off in its Sections menu, in the column's own place or slid over the window's edge.
  *
  * Source read: packages/ui/src/features/session-panel/*,
- * packages/ui/src/store/ui-prefs.ts,
- * packages/ui/src/features/sessions/new-thread/ChatSurface.tsx,
+ * packages/ui/src/layout/RightColumn.tsx, packages/ui/src/store/right-column.ts,
  * packages/core-rs/crates/mainframe-adapter-mock/src/session_trait.rs.
  *
- * ── Docking, not a rail-and-stack ─────────────────────────────────────────────
- * `panel-mode.ts`: `derivePanelMode({columnWidth, open, overlayOpen})` →
- * `'inline' | 'overlay' | 'hidden'`. `INLINE_MIN_WIDTH = 1044` (a 720px capped
- * transcript column + 24px gap + the 300px panel). `open` is ONE persisted bit
- * (`ui-prefs` v8 `sessionPanelOpen`, default `true`) that auto-opens the first
- * time the column fits after boot, even over a persisted close from a previous
- * run (`use-session-panel-state.ts`'s `bootOpened` ref) — so a WIDE viewport
- * docks the panel with no click at all. `overlayOpen` is transient, per chat
- * column (`panel-control-store.ts`), and `title-bar-details`'s click goes
- * through `togglePanel(columnId, fits)`: open-and-fitting → close; open-but-
- * narrow-and-not-floating → float (the click asked to SEE the panel, not to
- * silently close it); anything else → the plain open/close toggle.
+ * ── Where the column stands ───────────────────────────────────────────────────
+ * It has a place of its own where it (300px) and 480px for each pane beside it fit next to the
+ * sidebar, and starts open there. In less room it starts away, its button slides it over the edge,
+ * and Escape, a press outside it or a tab opening in the workspace sends it away again.
  *
  * ── Viewport is explicit here, unlike every other spec ───────────────────────
  * `fixtures/app-tauri.ts` calls `browser.newContext()` with no `viewport`, so the
- * suite runs at Playwright's 1280×720 default — ambiguous for docking, so every
- * describe sets one explicitly: DOCKED (2100 → chat column clears 1044, panel
- * docks with no interaction), OVERLAY (1150 → column is short, panel starts
- * `hidden`, `title-bar-details` floats it), HIDDEN (900 → column fits nothing;
- * proves the toggle itself survives rather than that it floats). Mode is
- * asserted by `right-column`'s `data-mode` attribute and testid presence,
- * never by measuring boxes.
+ * suite runs at Playwright's 1280×720 default. Every describe here sets one: DOCKED or OVERLAY.
+ * The mode is read from `right-column`'s `data-mode`, never by measuring boxes.
  *
  * ── Ground truth under mock-cli (read before adding assertions) ──────────────
  * Inherited verbatim from the predecessor spec and re-verified against the Rust
@@ -43,8 +28,8 @@ import { expandActivity } from '../helpers/tauri/activity.js';
  *   - `extract_skill_files()` returns `[]`, and the Skills sub-group lists the
  *     skills the SESSION INVOKED (`SessionContext.skillFiles`) rather than the
  *     adapter's available-skills catalog. So no skill row is reachable here;
- *     the empty-state row + the Manage link are asserted instead, the same way
- *     the memory-file sub-group's absence is. Seeding `.claude/skills` no longer
+ *     the section's absence is asserted, the same way
+ *     the memory-file sub-group's is. Seeding `.claude/skills` no longer
  *     affects this panel — `listSkills` feeds the Setup Advisor, not the panel.
  *   - The mock adapter derives `background_task.*` events from replayed tool_use /
  *     tool_result blocks (todo #327's `task_bridge.rs`) rather than emitting them
@@ -54,12 +39,8 @@ import { expandActivity } from '../helpers/tauri/activity.js';
  * `POST /api/chats/:id/attachments` write straight to the daemon.
  *
  * Testid reference (verified against packages/ui/src):
- *   title-bar-details             — the panel's ONE switch (layout/TitleBar.tsx's right
- *                                    cluster); `aria-pressed` mirrors the persisted open bit
- *   right-column[data-mode] — "inline" | "overlay" | "hidden" ("hidden" renders null)
- *   session-panel                 — the INLINE column's own wrapper (docked mode only)
- *   right-column         — the FLOATING column's own root (role=dialog), with
- *                                    `session-panel-scrim` behind it
+ *   right-column-toggle           — the column's one switch; `aria-pressed` says whether it shows
+ *   right-column[data-mode]       — the column: "inline" or "overlay"; absent while it is away
  *   session-panel-sections        — the one scrolling column, present in BOTH modes
  *   session-panel-sections-menu / -sections-menu-<key> — the Sections button and its checkbox items
  *   session-panel-section-prs     — Pull requests section; absent when the session has none
@@ -72,7 +53,6 @@ import { expandActivity } from '../helpers/tauri/activity.js';
  *   session-panel-plan-toggle     — its header ("{done} of {total}") + disclosure
  *   session-panel-plan-current    — the step in progress, while folded
  *   session-panel-plan-step-<i>   — one plan step, keyed by position
- *   session-panel-activity-empty  — "No background activity": nothing is ongoing
  *   session-panel-activity-<entryId> — one row, keyed by the activity entry id
  *                                    (`task:<taskId>`, `delegated:<taskId>`, …); a
  *                                    the task-subagent, schedule-pills,
@@ -83,15 +63,12 @@ import { expandActivity } from '../helpers/tauri/activity.js';
  *   session-panel-activity-output-<entryId> / session-panel-output-dialog — a background
  *                                    command's output, from its row menu
  *   session-panel-workflow-phase-<index> / -agent-<id> / -stop — an unfolded workflow
- *   session-panel-card-launch     — Launch section; ALWAYS rendered once the panel is open
+ *   session-panel-card-launch     — Launch section; absent when the project has no launch configurations
  *   session-panel-launch-row-<name>   — a launch config row: starts it, or opens a live one's console
  *   session-panel-launch-start-<name> — a stopped row's glyph, inside the row button
  *   session-panel-launch-stop-<name>  — a live row's own Stop button, shown on hover and focus
- *   session-panel-launch-set-up   — "Set up launch configurations", when the project has none
- *   session-panel-launch-empty    — why launch is off for a chat with no project
- *   session-panel-card-tasks      — Tasks section; ALWAYS rendered once the panel is open
- *   session-panel-tasks-new / -tasks-no-project / -task-row-<number>
- *                                  — the Tasks section (its content is tasks.spec.ts's)
+ *   session-panel-card-tasks      — Tasks section; absent without a project
+ *   session-panel-tasks-new / -task-row-<number> — the Tasks section (its content is tasks.spec.ts's)
  *   session-panel-context-file-<path> — a memory-file row (never rendered under mock-cli)
  *   session-panel-session-item-<path> — a Session sub-group row; click emits open-file
  *   session-panel-skill-<path>    — a Skills sub-group row: a skill THIS session
@@ -119,10 +96,9 @@ import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { openWork } from '../helpers/tauri/transcript.js';
 import { daemonFetch, fetchRoute } from '../fixtures/daemon.js';
 
-/** Chat-host width comfortably above / between / below `INLINE_MIN_WIDTH` (1044). */
+/** Room for the column beside the chat and the workspace, and too little even beside the chat alone. */
 const DOCKED = { width: 2100, height: 900 };
-const OVERLAY = { width: 1150, height: 900 };
-const HIDDEN = { width: 900, height: 900 };
+const OVERLAY = { width: 1000, height: 900 };
 
 // A 1x1 transparent PNG — small enough to round-trip instantly through the
 // attachment store, real enough for the grid to render an <img>.
@@ -205,14 +181,8 @@ async function selectChat(page: Page, chatId: string): Promise<void> {
 }
 
 /**
- * Open the panel if it is not already on screen, and return its root.
- *
- * `title-bar-details` TOGGLES — firing it at a panel that is merely a beat
- * away from re-rendering closes it for good. At DOCKED this is almost always a
- * no-op (the panel auto-opens on boot), but opening the workspace surface
- * halves the chat column and can drop the panel below `INLINE_MIN_WIDTH`,
- * unmounting it entirely — so every content test calls this first rather than
- * assuming the previous test left it open.
+ * Opens the panel unless it is on screen, and returns the column. Its button TOGGLES, so a press
+ * while the column is only a moment away from rendering would close it: wait for it first.
  */
 async function ensurePanelOpen(page: Page): Promise<Locator> {
   const workspaceSurface = page.getByTestId('workspace-surface');
@@ -257,12 +227,9 @@ test.describe('§session-panel — docking modes', () => {
     const root = page.getByTestId('right-column');
     await expect(root).toBeVisible({ timeout: 10_000 });
     await expect(root).toHaveAttribute('data-mode', 'inline');
-    await expect(page.getByTestId('session-panel')).toBeVisible();
-    await expect(page.getByTestId('right-column')).toHaveCount(0);
-    await expect(page.getByTestId('session-panel').getByRole('heading', { name: 'Session' })).toBeVisible();
+    await expect(root.getByRole('heading', { name: 'Session' })).toBeVisible();
     await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'true');
 
-    // Clicking the toggle while docked just closes it outright (no float — room was never the issue).
     await page.getByTestId('right-column-toggle').click();
     await expect(root).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'false');
@@ -272,118 +239,48 @@ test.describe('§session-panel — docking modes', () => {
     await expect(root).toBeVisible({ timeout: 5_000 });
   });
 
-  test('OVERLAY: starts hidden on a short column; the toggle floats it, and it light-dismisses', async () => {
+  test('OVERLAY: starts away in a narrow window; its button slides it over the edge, and Escape sends it back', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const root = page.getByTestId('right-column');
-    const overlay = page.getByTestId('right-column');
-
-    // The open bit is true (default), but the column is short of 1044 and
-    // nothing has floated it yet — the panel renders nothing.
-    await expect(root).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'false');
-
-    await page.getByTestId('right-column-toggle').click();
-    await expect(root).toBeVisible({ timeout: 5_000 });
-    await expect(root).toHaveAttribute('data-mode', 'overlay');
-    await expect(overlay).toBeVisible();
-    await expect(overlay).toHaveAttribute('role', 'dialog');
-    await expect(page.getByTestId('session-panel-scrim')).toBeVisible();
-    await expect(overlay.getByRole('heading', { name: 'Session' })).toBeVisible();
-    // Not the docked form: the inline wrapper never mounts alongside the float.
-    await expect(page.getByTestId('session-panel')).toHaveCount(0);
-    await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'true');
-
-    await dismissOverlayWithEscape(page);
-    await expect(overlay).toHaveCount(0, { timeout: 5_000 });
-    await expect(root).toHaveCount(0);
-  });
-
-  test('OVERLAY: the panel ends 8px above the composer, which stays usable', async () => {
-    const { page } = app;
-    await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('right-column');
-    await page.getByTestId('right-column-toggle').click();
-    await expect(overlay).toBeVisible({ timeout: 5_000 });
-
-    const footer = (await page.getByTestId('chat-thread-footer').boundingBox())!;
-    const scrim = (await page.getByTestId('session-panel-scrim').boundingBox())!;
-    expect(Math.abs(footer.y - 8 - (scrim.y + scrim.height))).toBeLessThanOrEqual(1);
-
-    await composer(page).input().click();
-    await page.keyboard.type('still typing');
-    await expect(composer(page).input()).toHaveValue('still typing');
-    await expect(overlay).toBeVisible();
-    await composer(page).input().fill('');
-    await dismissOverlayWithEscape(page);
-  });
-
-  test('OVERLAY: a pointer outside the floated column dismisses it too', async () => {
-    const { page } = app;
-    await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('right-column');
-
-    await page.getByTestId('right-column-toggle').click();
-    await expect(overlay).toBeVisible({ timeout: 5_000 });
-
-    // The title bar sits above the host row the panel spans, so its own empty
-    // (aria-hidden) traffic-light reserve is a reliably un-covered outside
-    // target — the floating column overlays only the transcript/composer below it.
-    await page.getByTestId('title-bar').click({ position: { x: 2, y: 2 } });
-    await expect(overlay).toHaveCount(0, { timeout: 5_000 });
-  });
-
-  test('OVERLAY: a click on the scrim closes the floated panel', async () => {
-    const { page } = app;
-    await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('right-column');
+    const column = page.getByTestId('right-column');
     const toggle = page.getByTestId('right-column-toggle');
+    await expect(column).toHaveCount(0, { timeout: 10_000 });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
     await toggle.click();
-    await expect(overlay).toBeVisible({ timeout: 5_000 });
+    await expect(column).toHaveAttribute('data-mode', 'overlay');
+    await expect(column.getByRole('heading', { name: 'Session' })).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByTestId('session-panel-scrim').click({ position: { x: 10, y: 100 } });
-    await expect(overlay).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId('right-column')).toHaveCount(0);
-  });
-
-  // Replaces the old rail's "survives a width that fits neither the stack nor
-  // a gutter" — there is no rail any more, but the title bar's toggle is shell
-  // chrome, not a measured element, so it must survive the same width.
-  test('HIDDEN: the panel renders nothing by default, and the toggle survives the width', async () => {
-    const { page } = app;
-    await page.setViewportSize(HIDDEN);
-    await expect(page.getByTestId('right-column')).toHaveCount(0, { timeout: 10_000 });
-    const toggle = page.getByTestId('right-column-toggle');
-    await expect(toggle).toBeVisible();
-    await expect(toggle).toBeEnabled();
-
-    // It still floats the panel at this width, same as OVERLAY.
-    await toggle.click();
-    await expect(page.getByTestId('right-column')).toBeVisible({ timeout: 5_000 });
     await dismissOverlayWithEscape(page);
-    await expect(page.getByTestId('right-column')).toHaveCount(0, { timeout: 5_000 });
-  });
-
-  test('OVERLAY: closing it gives the focus back to its toggle', async () => {
-    const { page } = app;
-    await page.setViewportSize(OVERLAY);
-    const toggle = page.getByTestId('right-column-toggle');
-    await toggle.click();
-    await expect(page.getByTestId('right-column')).toBeVisible({ timeout: 5_000 });
-    await dismissOverlayWithEscape(page);
-    await expect(page.getByTestId('right-column')).toHaveCount(0);
+    await expect(column).toHaveCount(0);
     await expect(toggle).toBeFocused();
   });
 
-  test('OVERLAY: the toggle that opened it closes it', async () => {
+  test('OVERLAY: going on typing sends it away and keeps the text', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('right-column');
     await page.getByTestId('right-column-toggle').click();
-    await expect(overlay).toBeVisible({ timeout: 5_000 });
+    const column = page.getByTestId('right-column');
+    await expect(column).toBeVisible({ timeout: 5_000 });
+
+    await composer(page)
+      .input()
+      .click({ position: { x: 20, y: 10 } });
+    await expect(column).toHaveCount(0, { timeout: 5_000 });
+    await page.keyboard.type('still typing');
+    await expect(composer(page).input()).toHaveValue('still typing');
+    await composer(page).input().fill('');
+  });
+
+  test('OVERLAY: the button that opened it closes it', async () => {
+    const { page } = app;
+    await page.setViewportSize(OVERLAY);
+    const column = page.getByTestId('right-column');
     await page.getByTestId('right-column-toggle').click();
-    await expect(overlay).toHaveCount(0, { timeout: 5_000 });
+    await expect(column).toBeVisible({ timeout: 5_000 });
+    await page.getByTestId('right-column-toggle').click();
+    await expect(column).toHaveCount(0, { timeout: 5_000 });
   });
 });
 
@@ -428,7 +325,7 @@ test.describe('§session-panel — sections', () => {
     await waitConnected(page);
     await selectChat(page, chatId);
     await ensurePanelOpen(page);
-    await expect(page.getByTestId('session-panel-card-activity')).toBeVisible();
+    await expect(page.getByTestId('session-panel-card-tasks')).toBeVisible();
     await expect(page.getByTestId('session-panel-card-launch')).toHaveCount(0);
 
     await page.getByTestId('session-panel-sections-menu').click();
@@ -437,23 +334,20 @@ test.describe('§session-panel — sections', () => {
     await expect(page.getByTestId('session-panel-card-launch')).toBeVisible();
   });
 
-  test('the Activity section renders empty when nothing is running', async () => {
+  test('a section with nothing in it stays away', async () => {
     const { page } = app;
     await ensurePanelOpen(page);
-    await expect(page.getByTestId('session-panel-card-activity')).toBeVisible();
-    const empty = page.getByTestId('session-panel-activity-empty');
-    await expect(empty).toBeVisible();
-    await expect(empty).toHaveText('No background activity');
+    await expect(page.getByTestId('session-panel-card-tasks')).toBeVisible();
+    await expect(page.getByTestId('session-panel-card-activity')).toHaveCount(0);
+    await expect(page.getByTestId('session-panel-section-skills')).toHaveCount(0);
   });
 
   test('the Tasks section offers quick-add with a project active', async () => {
     const { page } = app;
     await ensurePanelOpen(page);
     await expect(page.getByTestId('session-panel-card-tasks')).toBeVisible();
-    // A project is active, so the section offers creation rather than the
-    // no-project note. Row/modal behavior belongs to tasks.spec.ts.
+    // Row/modal behavior belongs to tasks.spec.ts.
     await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible();
-    await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
   });
 
   test('the Launch section lists every config with a start glyph and no live rows', async () => {
@@ -469,7 +363,6 @@ test.describe('§session-panel — sections', () => {
     await expect(page.getByTestId('session-panel-launch-stop-sleep-long')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-launch-row-echo-once')).toBeVisible();
     await expect(page.getByTestId('session-panel-launch-start-echo-once')).toBeVisible();
-    await expect(page.getByTestId('session-panel-launch-set-up')).toHaveCount(0);
     // Launch lifecycle (start/stop, status, console) belongs to workspace-surface.spec.ts.
   });
 });
@@ -519,13 +412,13 @@ test.describe('§bottom-strip — under the composer', () => {
     await expect(page.getByTestId('review-modal')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('before the first message: no strip, and only project-level sections', async () => {
+  test('before the first message: no strip, and only the project’s tasks', async () => {
     const { page } = app;
     await sessionsSidebar(page).newButton().click();
     await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
     await ensurePanelOpen(page);
-    await expect(page.getByTestId('session-panel-section-skills')).toBeVisible();
     await expect(page.getByTestId('session-panel-card-tasks')).toBeVisible();
+    await expect(page.getByTestId('session-panel-section-skills')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-card-activity')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-card-launch')).toHaveCount(0);
     await expect(page.getByTestId('composer-bottom-strip')).toHaveCount(0);
@@ -669,8 +562,8 @@ test.describe('§session-panel — Context section', () => {
     // come back empty (get_context_files / extract_skill_files return defaults).
     await expect(page.getByTestId('session-panel-section-mentions')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('session-panel-section-attachments')).toBeVisible();
-    await expect(page.getByTestId('session-panel-section-skills')).toBeVisible();
-    // No memory files here, so that section hides rather than showing empty.
+    // No memory files and no used skill here, so those sections stay away.
+    await expect(page.getByTestId('session-panel-section-skills')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-section-memory')).toHaveCount(0);
   });
 
@@ -690,19 +583,6 @@ test.describe('§session-panel — Context section', () => {
     const strip = page.locator(WORKSPACE.strip);
     await expect(strip.getByRole('tab', { selected: true })).toContainText('index.ts', { timeout: 10_000 });
     await expect(page.getByTestId('workspace-surface')).toBeVisible();
-  });
-
-  // The sub-group lists SESSION-INVOKED skills, and mock-cli's
-  // `extract_skill_files()` returns `[]`, so no row is reachable here — same
-  // shape as the memory-file sub-group above. What must hold is that the group
-  // still renders: its Manage link is the only route to the advisor's skills
-  // sheet, which owns the available-skills catalog this panel stopped listing.
-  test('the Skills section is its name and Manage while no skill was used', async () => {
-    const { page } = app;
-    await ensurePanelOpen(page);
-    await expect(page.getByTestId('session-panel-section-skills')).toHaveText('SkillsManage', { timeout: 15_000 });
-    await expect(page.locator('[data-testid^="session-panel-skill-/"]')).toHaveCount(0);
-    await expect(page.getByTestId('session-panel-skills-manage')).toBeVisible();
   });
 
   test('attachment tiles render; the image tile opens the lightbox', async () => {
@@ -775,7 +655,6 @@ test.describe('§session-panel — Activity section (task-subagent)', () => {
 
     // The finished row leaves the running list for the collapsed Earlier group.
     await expect(row).toHaveCount(0, { timeout: 10_000 });
-    await expect(card.getByTestId('session-panel-activity-empty')).toBeVisible();
     await card.getByRole('button', { name: 'Earlier, 1 item' }).click();
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute('data-activity-state', 'completed');

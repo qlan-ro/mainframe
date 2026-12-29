@@ -43,6 +43,8 @@ Do not look for an assistant-ui answer to transcript code.
 - The floor is whichever surface is the last one showing, not chat. Either surface can be hidden until it is the last.
 - One chat surface. Its header names the open conversation, and the name opens search to switch. There is no row of session tabs. ⌘W and ⌃⇥ go back through the chats opened in this run (`features/recent-chats/`) and never close one. While the focus is in the workspace, ⌘W closes its open tab instead (`store/workspace-tab-actions.ts`), and a terminal asks first. A second chat column was rejected: a session opens beside the conversation as a workspace tab. Surfaces never exchange tabs.
 - One right column holds Session and Files, one at a time (`layout/RightColumn.tsx`, `store/right-column.ts`). It has its own place while every pane beside it keeps 480 px. Otherwise it floats over the window's edge and leaves on Escape, a press outside or an opened file. Files is offered only while the workspace is open, and a coordinator's page never docks it.
+- Home and a project's page are one split: Overview and chat (`features/projects/page/PageFrame.tsx`, `store/page-split.ts`). Where both don't fit, the Overview slides over the chat.
+- Tasks, Automations, the advisor and Settings have one bar, drawn by the shell. A view adds to it through `InViewHeader` (`lib/view-header.tsx`), never with a second bar.
 
 ## Components and theme
 

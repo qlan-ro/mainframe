@@ -10,6 +10,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { seedChat } from '../helpers/tauri/chats.js';
 import { unfoldProject } from '../helpers/tauri/projects.js';
 import { createTauriChat, createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { seedTask } from '../helpers/tauri/todos.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 import { openChats, openView } from '../helpers/tauri/navigation.js';
 
@@ -129,11 +130,13 @@ test.describe('§overlay-scrollbars', () => {
 
   test('dragging the thumb of the floating session panel keeps the panel open', async () => {
     const { page } = app;
+    for (const title of ['Oil the hinges', 'Paint the gate', 'Mend the fence'])
+      await seedTask(project.projectId, title);
     await createTauriChat(page, project.projectId);
-    await page.setViewportSize({ width: 1150, height: 430 });
+    await page.setViewportSize({ width: 1000, height: 180 });
     await page.getByTestId('right-column-toggle').click();
     const panel = page.getByTestId('right-column');
-    const card = panel.getByTestId('session-panel-card-activity');
+    const card = panel.getByTestId('session-panel-card-tasks');
     await card.hover();
     await expect(thumb(page)).toHaveCount(1);
 
@@ -141,7 +144,7 @@ test.describe('§overlay-scrollbars', () => {
     const box = (await thumb(page).boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 10);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + 60);
+    await page.mouse.move(box.x + box.width / 2, box.y + 50);
     await page.mouse.up();
     await expect(panel).toBeVisible();
     expect(await area.evaluate((el) => el.scrollTop)).toBeGreaterThan(10);
