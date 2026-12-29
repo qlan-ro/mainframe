@@ -7,7 +7,7 @@ related_targets: ["src/app/AppShell.tsx","src/layout/UpdateButton.tsx","src/feat
 
 # Shell & title bar
 
-Reserve 80 px for native traffic lights and keep the sidebar switch beside them. Keep More, Search and the theme in the title bar. While the sidebar is hidden, show only the update button beside the switch. Workspace sits at the right of the line, before Overview and Chat where present. Toggle Chat from the workspace. Highlight visible panes and keep the last visible pane open.
+Reserve 80 px for native traffic lights and keep the sidebar switch beside them. Keep More, Search and the theme in the title bar. While the sidebar is hidden, show only the update button beside the switch. The workspace button is always the last button of the chat’s header, open or closed. The other views have none, and the shortcut still works there. Toggle Chat from the workspace. Highlight visible panes and keep the last visible pane open.
 
 - Show all providers together at the bottom of the sidebar. Keep percentages still when collapsed. Expand to see limits, reset times and estimated pace. Show usage in the model picker too.
 - Offer one pending request at a time, away from the title bar. Skip requests already visible in a session. Later leaves the request unanswered. Answer simple questions inline using the question ID, falling back to text only when the ID is absent.

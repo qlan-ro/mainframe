@@ -7,7 +7,6 @@ import { useArtifactLabels } from '@/features/artifact-library/tab-context';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
@@ -161,40 +160,35 @@ it('gives a second pane its own tabs, + and un-split, which asks before it ends 
 });
 
 it.each([
-  { gesture: 'click', filesOpen: true, href: '/work/docs/a.md', path: '/work/docs/a.md' },
-  { gesture: 'menu', filesOpen: false, href: 'file:///work/feat-x/docs/a.md', path: 'docs/a.md' },
-])(
-  'opens a transcript link by $gesture in the visible fork pane with Files open = $filesOpen',
-  async ({ gesture, filesOpen, href, path }) => {
-    useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH, projectPath: '/work' }, SCOPE);
-    useWorkspaceFilesPanel.getState().setOpen(filesOpen);
-    openPanes(
-      [{ id: 'hidden', kind: 'terminal', title: 'shell', scopeKey: 'other' }],
-      [{ id: 'fork', kind: 'chat', title: 'Fork', role: 'fork', chatId: 'fork-id' }],
-    );
-    onTestFinished(subscribeToFileIntents());
-    rtlRender(
-      <TooltipProvider>
-        <SmartLink href={href}>Document</SmartLink>
-        <TitleBarWorkspace />
-        <WorkspaceSurface />
-      </TooltipProvider>,
-    );
-    const pane = within(screen.getByTestId('workspace-pane-pane-2'));
-    expect(pane.getByTestId('conversation-body')).toBeVisible();
-    const link = screen.getByRole('link', { name: 'Document' });
-    if (gesture === 'menu') {
-      fireEvent.contextMenu(link);
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' }));
-    } else {
-      fireEvent.click(link);
-    }
-    expect(await pane.findByTestId('editor-body')).toBeVisible();
-    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('a.md');
-    expect(bodies('editor')).toEqual([expect.objectContaining({ path })]);
-    expect(Boolean(screen.queryByTestId('workspace-files-panel'))).toBe(filesOpen);
-  },
-);
+  { gesture: 'click', href: '/work/docs/a.md', path: '/work/docs/a.md' },
+  { gesture: 'menu', href: 'file:///work/feat-x/docs/a.md', path: 'docs/a.md' },
+])('opens a transcript link by $gesture in the visible fork pane', async ({ gesture, href, path }) => {
+  useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH, projectPath: '/work' }, SCOPE);
+  openPanes(
+    [{ id: 'hidden', kind: 'terminal', title: 'shell', scopeKey: 'other' }],
+    [{ id: 'fork', kind: 'chat', title: 'Fork', role: 'fork', chatId: 'fork-id' }],
+  );
+  onTestFinished(subscribeToFileIntents());
+  rtlRender(
+    <TooltipProvider>
+      <SmartLink href={href}>Document</SmartLink>
+      <TitleBarWorkspace />
+      <WorkspaceSurface />
+    </TooltipProvider>,
+  );
+  const pane = within(screen.getByTestId('workspace-pane-pane-2'));
+  expect(pane.getByTestId('conversation-body')).toBeVisible();
+  const link = screen.getByRole('link', { name: 'Document' });
+  if (gesture === 'menu') {
+    fireEvent.contextMenu(link);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' }));
+  } else {
+    fireEvent.click(link);
+  }
+  expect(await pane.findByTestId('editor-body')).toBeVisible();
+  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('a.md');
+  expect(bodies('editor')).toEqual([expect.objectContaining({ path })]);
+});
 
 const DRAFT = { projectId: 'proj-1', draftId: 'draft-1' };
 it.each<[string, Omit<RunTab, 'id'>, SurfaceIntent]>([

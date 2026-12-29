@@ -12,16 +12,6 @@ const fake = vi.hoisted(() => ({
     fetchLaunchStatuses: vi.fn(),
   },
 }));
-const composer = vi.hoisted(() => ({ text: '', focus: vi.fn() }));
-vi.mock('@/features/chat/composer/focus-composer', () => ({ focusVisibleComposer: composer.focus }));
-vi.mock('@/features/chat/composer/thread-composer', () => ({
-  useThreadComposer: () => () => ({
-    getState: () => ({ text: composer.text }),
-    setText: (text: string) => {
-      composer.text = text;
-    },
-  }),
-}));
 vi.mock('@/lib/api/launch', () => fake.api);
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => fake.identity }));
 
@@ -53,7 +43,6 @@ const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.t
 
 beforeEach(() => {
   vi.resetAllMocks();
-  composer.text = '';
   fake.identity = { projectId: 'proj-1', chatId: 'chat-9', noProject: false };
   const configs = [config('dev server'), config('preview-app', true), config('api'), config('worker')];
   fake.api.fetchLaunchConfigs.mockResolvedValue(configs);
@@ -139,29 +128,21 @@ it('does nothing without a chat, from which the daemon knows the worktree', asyn
   expect(start).not.toHaveBeenCalled();
 });
 
-it('says launch is not available without a project, and asks for nothing', async () => {
+it('stays away without a project, and asks for nothing', () => {
   fake.identity = { chatId: 'chat-9', noProject: true };
   render(<LaunchSection port={31415} />);
-  expect(screen.getByTestId('session-panel-launch-empty')).toHaveTextContent(
-    'Launch isn’t available for a chat with no project.',
-  );
+  expect(screen.queryByRole('region')).toBeNull();
   expect(fake.api.fetchLaunchConfigs).not.toHaveBeenCalled();
   expect(fake.api.fetchLaunchStatuses).not.toHaveBeenCalled();
 });
 
-it.each([
-  ['', '/launch-config'],
-  ['for the api', '/launch-config for the api'],
-  ['/launch-config web', '/launch-config web'],
-])('offers to set up a project that has none, with %j in the composer', async (typed, next) => {
+it('stays away in a project that has no configurations', async () => {
   fake.api.fetchLaunchConfigs.mockResolvedValue([]);
-  composer.text = typed;
   render(<LaunchSection port={31415} />);
-  // Not before the answer is in.
-  expect(screen.queryByText('Set up launch configurations')).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Set up launch configurations' }));
-  expect(composer.text).toBe(next);
-  expect(composer.focus).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('region')).toBeNull();
+  await act(async () => {});
+  expect(fake.api.fetchLaunchConfigs).toHaveBeenCalled();
+  expect(screen.queryByRole('region')).toBeNull();
 });
 
 it('says so when the configurations could not be read, and reads them again', async () => {
@@ -179,7 +160,6 @@ const secondList = () => {
   return () => answer;
 };
 const rowNames = () => screen.queryAllByTestId(/launch-row/).map((el) => el.getAttribute('aria-label'));
-const LOADING = 'session-panel-launch-loading';
 
 it.each([
   ['project', { port: 31415, projectId: 'proj-2', chatId: 'chat-2' }],
@@ -190,8 +170,7 @@ it.each([
   const answer = secondList();
   fake.identity = { ...next, noProject: false };
   view.rerender(<LaunchSection port={port} />);
-  expect(rowNames()).toEqual([]);
-  expect(screen.getByTestId(LOADING)).toBeInTheDocument();
+  expect(screen.queryByRole('region')).toBeNull();
   await act(async () => answer().refuse(new Error('two previews')));
   expect(screen.getByText('Couldn’t load the launches')).toBeInTheDocument();
   expect(rowNames()).toEqual([]);
@@ -210,7 +189,6 @@ async function switchChat(statuses: Record<string, LaunchProcessStatus> = {}) {
 it('keeps the list over a switch to another chat of the project, and starts nothing from it', async () => {
   const answer = await switchChat({ worker: 'running' });
   expect(rowNames()).toHaveLength(4);
-  expect(screen.queryByTestId(LOADING)).toBeNull();
   fireEvent.click(row('api'));
   fireEvent.click(row('worker'));
   fireEvent.click(screen.getByRole('button', { name: 'Stop worker' }));
@@ -232,14 +210,13 @@ it('drops the kept list when the other chat’s could not be read', async () => 
   expect(rowNames()).toEqual([]);
 });
 
-it('says that it loads once the other chat’s list takes long', async () => {
+it('drops the kept list once the other chat’s takes long', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   try {
     await switchChat();
-    expect(screen.queryByTestId(LOADING)).toBeNull();
+    expect(rowNames()).toHaveLength(4);
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByTestId(LOADING)).toBeInTheDocument();
-    expect(rowNames()).toEqual([]);
+    expect(screen.queryByRole('region')).toBeNull();
   } finally {
     vi.useRealTimers();
   }

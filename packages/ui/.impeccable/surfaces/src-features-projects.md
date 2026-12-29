@@ -17,7 +17,9 @@ related_targets:
 
 # Projects & Home
 
-Home and every project's page are built alike: Overview and Chat in the header, and one message box under both. Text that wasn't sent is the same on both tabs and is still there after a visit elsewhere. Sending from Overview shows the answer in Chat.
+Home and every project's page are built alike: the Overview on the left and the chat with its coordinator on the right, with a divider to share the width. Text that wasn't sent is still there after a visit elsewhere. Where both don't fit, only the chat shows. The Overview's button at the left of its header slides it over the chat, and Escape, a press outside or sending a message sends it away.
+
+The coordinator's name in the chat's header opens a menu with its memory and Find in chat. The workspace opens to the right of the page.
 
 ## Home
 
@@ -29,7 +31,6 @@ Home and every project's page are built alike: Overview and Chat in the header, 
 
 ## A project's page
 
-- A project with nothing in it starts on Chat, one with content on Overview.
 - Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. What you haven’t seen under New for you is bold with a blue dot. Activity folds below them, leaves out your own sessions and quotes the latest comment on a task where there is room. A shared session is listed once, under New for you, and then stays in the sidebar. All open leads to Tasks, narrowed to the project.
 - Chat is the person's own conversation with the coordinator. The line under the message box says it is private and where it runs.
 - Choose the worker before linking folders or cloning a repository. A folder can supply the project name. Typing a name suggests matching folders and says which project already links one. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected. The picker keeps checked folders on each worker until you add them.
@@ -47,7 +48,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 
 ## Artifacts
 
-- Chat opens an artifact in a workspace tab. Home and project Overview open it in a window. Closing the tab or pane asks before discarding text.
+- Chat opens an artifact in a workspace tab. Home and a project's Overview open it in a window. Closing the tab or pane asks before discarding text.
 - The menu beside the name switches between a private draft and published versions. Comments and Compare on a draft open the version it started from.
 - One row per artifact, on Overview and in the library. A published one says its version, who published it and when, and adds "Draft changed" when the person's own draft has edits nobody else has.
 - A draft that was never published says it is private. Publishing first shows the files that go out. If someone published a newer version meanwhile, it shows the differences and offers Overwrite.

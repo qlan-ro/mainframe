@@ -53,13 +53,9 @@
  *   workspace-pane-new-terminal-<paneId> / workspace-pane-launch-<config>-<paneId> — its rows
  *   workspace-pane-close-<paneId>             — secondary-pane close (un-split)
  *   run-console-pane                          — full-space ConsolePane (process tabs)
- *   session-panel-toggle                      — the chat header's session-panel switch
- *                                               (shell redesign D8/D20 — the floating rail and
- *                                               its per-card toggle/dot are both gone).
- *                                               `aria-pressed` reports open/closed
- *   session-panel-root[data-mode]             — "inline" (docked, 300px sibling) or "overlay"
- *                                               (floated, short gutter); "hidden" renders nothing
- *   session-panel-overlay                     — the floated panel's own root (role=dialog)
+ *   right-column-toggle                       — the right column's one switch; `aria-pressed` says
+ *                                               whether it shows
+ *   right-column                              — the column: Session, and Files with the workspace open
  *   session-panel-card-launch                 — the Launch section — now permanently part of
  *                                               the ONE scrolling panel column; there is no
  *                                               more per-card close (`session-panel-card-close-*`
@@ -73,28 +69,10 @@
  *   drop-zone-right / surface-drag-layer      — in-workspace tab→pane-edge drag
  *   surface-rail-<chat|workspace>             — the surface toggles in the window header
  *
- * ── Launch controls moved off the toolbar (T5.2), then off the floating rail ──
- * `main-toolbar-launch` and its popover were deleted first; the panel's Launch
- * CARD replaced them. The shell redesign then deleted the floating rail itself
- * (`SessionPanelRail`/`SessionRailButton`) — there is no per-card button or dot
- * left outside the panel at all. `session-panel-toggle` is the only switch, for the
- * WHOLE panel; a Launch row's `data-live` carries its run state. Three consequences this file has to respect:
- *   1. The panel lives on the CHAT surface. With chat and workspace both lit,
- *      the chat host never clears `INLINE_MIN_WIDTH` (1044) here, so the panel
- *      FLOATS: `session-panel-toggle` opens it inside `session-panel-overlay`.
- *   2. That float is light-dismissed by any outside pointerdown, so a launch
- *      assertion has to open the panel, read it, and get out before touching the
- *      workspace — see `openSessionPanel` / `closeSessionPanel`.
- *   3. With chat HIDDEN there is no `session-panel-toggle` toggle at all — it lives
- *      in `title-bar-actions`, bound to the chat column (T5.2's accepted
- *      consequence carries forward). Chat-visibility, describe by describe:
- *        §21a  chat lit — no launch assertions (empty-state card only)
- *        §21b  chat lit throughout — owns every launch-lifecycle assertion
- *        §21c  chat lit — launches from the workspace picker, asserts via REST
- *        §21d  chat lit until its LAST test, which hides chat to reach the
- *              dynamic floor; that test asserts only surface-close/rail state and
- *              needs no launch control. Its beforeAll launch goes through
- *              `workspace-picker-launch-sleep-long`, which is not a panel control.
+ * ── Launch status is read from the right column ────────────────────────────────
+ * Its Session side lists the launch configurations, and a row's `data-live` carries its run state.
+ * §21b runs in a window with room for the column beside both panes, so it stays until its button
+ * closes it.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'fs';
@@ -104,7 +82,6 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { daemonFetch } from '../fixtures/daemon.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { workspace } from '../helpers/tauri/page-objects.js';
-import { dismissOverlayWithEscape } from '../helpers/tauri/session-panel.js';
 
 /** Write a `.mainframe/launch.json` with the three configs this spec exercises. */
 function seedLaunchConfigs(projectPath: string): void {
@@ -148,30 +125,19 @@ async function waitForMenusClosed(page: Page): Promise<void> {
   await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: 5_000 });
 }
 
-/**
- * Open the session panel — floated over the transcript at this width — and
- * return its root, so Launch-section assertions can be scoped to it.
- *
- * The chat header's `session-panel-toggle` is the panel's switch: a click
- * TOGGLES the whole panel, floating it
- * when the column is short of `INLINE_MIN_WIDTH` (panel-mode.ts). The click is
- * conditional on `aria-pressed` because the button toggles — firing it while
- * the panel is already open would close it. The Launch section is always part
- * of the one scrolling column once the panel is open, so there is no separate
- * per-card step any more.
- */
+/** Shows the Session side of the right column. Its button toggles, so press it only while the column is away. */
 async function openSessionPanel(page: Page) {
-  const toggle = page.getByTestId('session-panel-toggle');
+  const toggle = page.getByTestId('right-column-toggle');
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
-  const root = page.getByTestId('session-panel-root');
+  const root = page.getByTestId('right-column');
   await expect(root).toBeVisible({ timeout: 5_000 });
   return root;
 }
 
-/** Close the floated session panel so the next test starts without it. */
+/** Closes it again, so the next test starts without it. */
 async function closeSessionPanel(page: Page): Promise<void> {
-  await dismissOverlayWithEscape(page);
-  await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('right-column-toggle').click();
+  await expect(page.getByTestId('right-column')).toHaveCount(0, { timeout: 5_000 });
 }
 
 /** Poll the daemon's launch-status REST endpoint for a config's status. */
@@ -238,12 +204,6 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
-    // `session-panel-toggle` itself survives any width now, but the panel it
-    // floats does not: at the default 1280 the workspace halves the chat host
-    // to ~500px, and a 300px panel floated over a 500px surface leaves nothing
-    // legible to click. Wide keeps the halved host near ~900 — still short of
-    // INLINE_MIN_WIDTH (1044, panel-mode.ts), so the panel floats, with room
-    // to read it.
     await app.page.setViewportSize({ width: 2100, height: 900 });
     project = await createTauriProject(app.page);
     seedLaunchConfigs(project.projectPath);
@@ -415,7 +375,7 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
   });
 
   // Successor to "the rail then runs/stops it in one click" (T6.4). The floating
-  // rail and its per-card quick action are both gone: `session-panel-toggle` opens
+  // rail and its per-card quick action are both gone: `right-column-toggle` opens
   // the whole panel with a static accessible name ("Show/Hide session
   // details"), so the run/stop pair is driven from the section's row — the only
   // place that acts now — and the row's live state is asserted against the
@@ -525,6 +485,6 @@ test.describe('§21 workspace-surface — pane split, secondary-pane close, clos
     await page.getByTestId('surface-rail-chat').click();
     await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
 
-    await expect(page.getByTestId('surface-rail-workspace')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-workspace')).toHaveCount(0);
   });
 });

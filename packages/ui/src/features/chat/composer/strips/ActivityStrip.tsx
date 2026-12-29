@@ -7,13 +7,15 @@
  * the item being answered (K10).
  */
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useChatComputer } from '@/features/computer-use/use-computer';
 import { useTurnStalled } from '../../runtime/use-turn-stalled';
 import { useActivityEntries } from '@/features/session-panel/use-activity-entries';
+import { MainColumnContext } from '@/features/session-panel/main-column';
+import { shownSide, useRightColumn } from '@/store/right-column';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useGateQueue } from '../../gates/use-gate-queue';
 import { ComposerHint } from '../composer-card-context';
@@ -87,7 +89,11 @@ export function ActivityStrip() {
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
 
   const front = gates.front;
-  const all = stripItems(entries, gates.waitingCalls).filter(
+  const inColumn = useContext(MainColumnContext);
+  const listed = useUiPrefs((s) => !s.sessionPanelHiddenSections.includes('activity'));
+  // The panel lists the same work.
+  const inPanel = useRightColumn(shownSide) === 'session' && inColumn && listed && front == null;
+  const all = (inPanel ? [] : stripItems(entries, gates.waitingCalls)).filter(
     ({ entry }) => front?.from == null || !front.from.matches(entry),
   );
   if (chatId == null || (!stalled && !computer.notice && all.length === 0)) return null;

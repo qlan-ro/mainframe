@@ -11,7 +11,7 @@ import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-
 import { cancelDelegatedTask, readBackgroundTaskOutput, type BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { focusPendingRequest } from './activity-source';
-import { usePanelControl, type PanelColumnId } from './panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 import type { ActivityJumps } from './use-activity-jump';
 import { taskStop, useTaskStops } from './task-stop';
 import { backgroundStopKey, delegatedStopKey, useStop, type StopRequest } from './use-stop';
@@ -93,31 +93,26 @@ export function useActivateActivity(chatId: string) {
 }
 
 /** A workflow agent row (R13): its own Agent tab, with the keyboard handed to it as Activity hands it to a sub-agent's. */
-export function useOpenWorkflowAgent(chatId: string, columnId: PanelColumnId) {
-  const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
+export function useOpenWorkflowAgent(chatId: string) {
+  const dismiss = useRightColumn((s) => s.dismiss);
   return useCallback(
     (run: ClaudeWorkflowRun, agent: ClaudeWorkflowAgent) => {
-      setOverlayOpen(columnId, false);
+      dismiss();
       openWorkflowAgentTab(
         { chatId, taskId: run.taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
         { focus: true },
       );
     },
-    [chatId, columnId, setOverlayOpen],
+    [chatId, dismiss],
   );
 }
 
 export function useActivityActions(
   row: ActivityEntry,
-  {
-    chatId,
-    adapterId,
-    columnId,
-    jumps,
-  }: { chatId: string; adapterId?: string; columnId: PanelColumnId; jumps: ActivityJumps },
+  { chatId, adapterId, jumps }: { chatId: string; adapterId?: string; jumps: ActivityJumps },
 ): ActivityActions {
   const activate = useActivateActivity(chatId);
-  const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
+  const dismiss = useRightColumn((s) => s.dismiss);
   useTaskStops(adapterId);
   const { onStop, stopping } = useStop(row.title, stopRequest(row, chatId, adapterId), stopKeyOf(row, chatId));
   const readOutput = useReadOutput(row, chatId);
@@ -128,7 +123,7 @@ export function useActivityActions(
       activate(row, {
         cancel: jumps.cancel,
         jump,
-        reveal: () => setOverlayOpen(columnId, false),
+        reveal: dismiss,
         focusRequest: () => focusPendingRequest(chatId),
       })?.(),
     onJump: row.source ? jump : undefined,

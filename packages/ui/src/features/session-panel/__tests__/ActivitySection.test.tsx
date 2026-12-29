@@ -1,6 +1,6 @@
 /** What the Activity section lists, and what a click on one of its rows does. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import {
   NOW,
   button,
@@ -15,7 +15,7 @@ import {
   state,
   task,
 } from './activity-section-harness';
-import { usePanelControl } from '../panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 
 describe('ActivitySection', () => {
   it('lists ongoing work, needs-you first, and folds finished work under Earlier, the latest first', () => {
@@ -62,15 +62,18 @@ describe('ActivitySection', () => {
     expect(names()).toEqual(ongoing);
   });
 
-  it('says when nothing runs, scrolls into view when asked for, and loads an open-ended history from Earlier', () => {
-    const show = renderSection();
+  it('stays away without entries, scrolls into view once when asked for, and loads an open-ended history from Earlier', () => {
+    let show = renderSection();
+    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
+    show(row('now'));
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     for (const times of [1, 2]) {
-      act(() => usePanelControl.getState().revealActivity('main'));
+      act(() => useRightColumn.getState().revealActivity());
       expect(scrolled.mock.instances).toEqual(Array(times).fill(screen.getByTestId('session-panel-card-activity')));
     }
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-activity-empty')).toHaveTextContent('No background activity');
+    cleanup();
+    show = renderSection(row('now'));
+    expect(scrolled).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('session-panel-activity-earlier')).toBeNull();
 
     state.history = { hasMore: true, loading: false };
@@ -84,13 +87,10 @@ describe('ActivitySection', () => {
 });
 
 describe('ActivitySection — tasks that are not known', () => {
-  const claims = () => screen.queryByTestId('session-panel-activity-empty');
-
   it('says it is loading, and gives Earlier no counts', () => {
     state.known = false;
     renderSection(row('done', { state: 'failed', endedAt: 1 }));
     expect(screen.getByRole('status')).toHaveTextContent('Loading activity…');
-    expect(claims()).toBeNull();
     expect(button('Earlier')).toHaveTextContent(/^Earlier$/);
   });
 
@@ -98,7 +98,6 @@ describe('ActivitySection — tasks that are not known', () => {
     Object.assign(state, { known: false, loadError: 'offline' });
     renderSection();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity · offline');
-    expect(claims()).toBeNull();
     fireEvent.click(button('Retry'));
     expect(state.retry).toHaveBeenCalledOnce();
   });
@@ -109,7 +108,7 @@ describe('ActivitySection — row clicks', () => {
     const kinds = ['monitor', 'command', 'scheduled', 'workflow'] as const;
     renderSection(...kinds.map((kind) => row(kind, { kind, source, task })));
     for (const kind of kinds) {
-      usePanelControl.setState({ overlayOpen: { main: true } });
+      useRightColumn.setState({ floating: true });
       expect(rowOf(kind)).not.toHaveAttribute('aria-expanded');
       clickRow(kind);
       // The floating panel would cover the row it went to.
@@ -134,7 +133,7 @@ describe('ActivitySection — row clicks', () => {
       [{ chatId: 'chat-1', toolCallId: 'call-0', messageId: undefined, title: 'early' }, focus],
     ]);
 
-    usePanelControl.setState({ overlayOpen: { main: true } });
+    useRightColumn.setState({ floating: true });
     clickRow('child');
     expect(state.openTask).toHaveBeenCalledExactlyOnceWith(state.threads, 'child', focus);
     expect(floats()).toBe(false);

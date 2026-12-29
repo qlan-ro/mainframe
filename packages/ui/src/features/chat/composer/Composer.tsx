@@ -181,7 +181,7 @@ function ComposerCard({
             data-testid="composer-dropzone"
             showControlFocus={false}
             className={cn(
-              'items-stretch rounded-[16px] border-0 px-2.5 pt-2.5 pb-2 text-foreground shadow-none dark:bg-transparent',
+              'items-stretch rounded-[16px] border-0 px-3 pt-2.5 pb-2 text-foreground shadow-none dark:bg-transparent',
               '@max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
               'data-[dragging]:bg-sidebar-selection data-[dragging]:ring-2 data-[dragging]:ring-primary data-[dragging]:ring-inset',
             )}

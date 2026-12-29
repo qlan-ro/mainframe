@@ -13,7 +13,7 @@ export function UserBubble({ children, attribution, testId }: UserBubbleProps) {
       {attribution}
       <BubbleContent
         data-testid="chat-user-bubble"
-        className="mf-prose rounded-[14px] border-0 px-3.5 py-2 wrap-anywhere"
+        className="mf-prose rounded-[16px] border-0 px-4 py-2 wrap-anywhere"
       >
         {children}
       </BubbleContent>

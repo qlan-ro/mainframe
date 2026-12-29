@@ -1,14 +1,14 @@
 import { useProjectSettings } from '../projects/project-settings-store';
 import type { HomeRef } from '../projects/placement/consult-links';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
-import { useViewTabs } from '@/store/view-tabs';
+import { usePageSplit } from '@/store/page-split';
 
-/** A proposal is decided in the coordinator's chat, so its page opens on that tab. */
+/** A proposal is decided in the coordinator's chat, so nothing may cover it. */
 export function useOpenProposal() {
   const open = useOpenWorkerSession();
   return (home: HomeRef) => {
     useProjectSettings.getState().close(home.projectId);
-    useViewTabs.getState().show(home.projectId, 'chat');
+    usePageSplit.getState().close();
     open(home);
   };
 }

@@ -13,7 +13,8 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
+import { useRightColumn } from '@/store/right-column';
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { runningCount } from '@/features/session-panel/activity-view';
 import { useTurnStalled } from '../runtime/use-turn-stalled';
@@ -120,13 +121,13 @@ function useFinishedFlash(count: number): number {
 }
 
 function BackgroundTasks({ count, finished }: { count: number; finished: number }) {
-  const columnId = useContext(PanelColumnContext);
+  const inColumn = useContext(MainColumnContext);
   const hasDetails = useHasSessionDetails(useChatExtras()?.state.chatId);
-  const revealActivity = usePanelControl((s) => s.revealActivity);
+  const revealActivity = useRightColumn((s) => s.revealActivity);
   if (count > 0) {
     const label = runningTasksLabel(count);
     // Outside a panel column (side chats), and on Home and project pages, there is no Activity to reveal.
-    if (!columnId || !hasDetails)
+    if (!inColumn || !hasDetails)
       return (
         <span data-testid="chat-thread-running-tasks" className={cn('text-muted-foreground', ENTER)}>
           {label}
@@ -138,7 +139,7 @@ function BackgroundTasks({ count, finished }: { count: number; finished: number 
         size="xs"
         data-testid="chat-thread-running-tasks"
         aria-label={`${label}, show in Activity`}
-        onClick={() => revealActivity(columnId)}
+        onClick={revealActivity}
         className={cn('-mx-2 text-muted-foreground', ENTER)}
       >
         {label}

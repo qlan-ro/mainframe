@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 interface Props {
+  /** What it does, for the keyboard and screen readers. */
+  label: string;
+  testId: string;
+  /** Both panels start with a 48px header, whose controls keep the pixels beside the line. */
+  headers?: boolean;
   containerRef: React.RefObject<HTMLDivElement | null>;
   /** The left panel's current share of the row. */
   frac: number;
@@ -25,13 +30,13 @@ function clampFrac(frac: number, width: number, { minLeft, minRight }: Pick<Prop
 }
 
 /**
- * Drag handle between the chat and the workspace: a 1px hairline with a 9px drag target. The
+ * The drag handle between two panels: a 1px hairline with a 9px drag target. The
  * target lies over the left panel only: the right one can hold a native webview, which sits
  * above the DOM and would swallow the press. `data-edge-handle` lets the left panel's scrollbar
  * thumb share those pixels; it is also the keyboard's handle. On hover a 2px accent line appears. Dragging, or
  * an arrow key, calls onFrac with a share both panels' minimums allow.
  */
-function useDividerDrag({ containerRef, frac, minLeft, minRight, onGrab, onFrac }: Props) {
+function useDividerDrag({ containerRef, frac, minLeft, minRight, onGrab, onFrac }: Omit<Props, 'label' | 'testId'>) {
   // Holds the teardown for an in-flight drag so it can run on unmount too —
   // pointerup alone can't clean up if the divider unmounts mid-drag.
   const dragCleanup = useRef<(() => void) | null>(null);
@@ -78,13 +83,13 @@ function useDividerDrag({ containerRef, frac, minLeft, minRight, onGrab, onFrac 
   return { onDown, onKeyDown };
 }
 
-export function SurfDivider(props: Props) {
+export function SplitDivider(props: Props) {
   const { onDown, onKeyDown } = useDividerDrag(props);
-  const { frac } = props;
+  const { label, testId, headers, frac } = props;
   const [hot, setHot] = useState(false);
   return (
     <div
-      data-testid="surf-divider-x"
+      data-testid={testId}
       onPointerDown={onDown}
       onMouseEnter={() => setHot(true)}
       onMouseLeave={() => setHot(false)}
@@ -94,13 +99,13 @@ export function SurfDivider(props: Props) {
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize the workspace"
+        aria-label={label}
         aria-valuenow={Math.round(frac * 100)}
         tabIndex={0}
         data-edge-handle=""
         onKeyDown={onKeyDown}
         style={{ bottom: 0, right: 0, width: HIT_SIZE }}
-        className="pointer-events-auto absolute top-12 focus-visible:focus-line-inset"
+        className={cn('pointer-events-auto absolute focus-visible:focus-line-inset', headers ? 'top-12' : 'top-0')}
       />
       <div
         aria-hidden

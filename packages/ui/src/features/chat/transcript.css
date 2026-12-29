@@ -2,6 +2,7 @@
    meta 12). The app's text utilities are its chrome scale, which steps 11/13. */
 /* DESIGN.md: “keep text at 4.5:1 (`meta` is the lowest text colour)” */
 :root {
+  --mf-tr-outset: 0px;
   --mf-tr-link: var(--accent-ink);
   --mf-tr-ink: var(--foreground);
   --mf-tr-secondary: var(--ink-secondary);
@@ -95,6 +96,13 @@
   color: var(--mf-tr-term-err);
 }
 
+[data-mf-chat-thread] {
+  --mf-tr-outset: 16px;
+}
+[data-mf-chat-thread] [data-slot='trace-collapsible-content'] {
+  --mf-tr-outset: 0px;
+}
+
 .mf-prose {
   color: var(--mf-tr-ink);
   font-size: 14px;
@@ -105,6 +113,14 @@
 }
 .mf-tr-answer .aui-md > .aui-md-p:last-child {
   margin-bottom: 8px;
+}
+/* Boxes reach past the text column, so what is in them starts where the text does. */
+.mf-tr-answer:not(.mf-tr-step) .aui-md > .mf-tr-fence {
+  width: auto;
+  margin-inline: calc(-1 * var(--mf-tr-outset));
+}
+.mf-tr-fence > :is([data-slot='code-block-header'], [data-slot='code-block-content']) {
+  padding-inline: 16px;
 }
 .mf-tr-step .aui-md > .aui-md-p:last-child {
   margin-bottom: 2px;

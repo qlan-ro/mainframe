@@ -1,19 +1,18 @@
 /**
  * use-quick-add-todo — the Reminders-style "type a title, Enter, task exists"
- * entry, shared by the session panel's Tasks card and the sidebar Tasks list.
- * Pasting images while typing holds them as pending attachments and uploads
- * them right after the create resolves — the same pending-then-flush shape
- * the edit modal uses for an unsaved todo.
+ * entry of the session panel's Tasks section. Pasting images while typing holds
+ * them as pending attachments and uploads them right after the create resolves
+ * — the same pending-then-flush shape the edit modal uses for an unsaved todo.
  */
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useRef, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { uploadAttachment } from '@/lib/api/todos';
+import { patchQuickAddDraft, quickAddDraft, useQuickAddDraft } from './quick-add-drafts';
 import { useTodosStore } from './use-todos-store';
 import { readBase64, rejectFile, type PendingAttachment } from './sidebar/use-task-attachments';
 
 export interface QuickAddTodo {
   draft: string;
   setDraft: (value: string) => void;
-  /** Why the last try failed, until the next one or an edit. */
   error: string | null;
   adding: boolean;
   saved: boolean;
@@ -22,77 +21,70 @@ export interface QuickAddTodo {
   inputRef: RefObject<HTMLInputElement | null>;
   onPaste: (event: ClipboardEvent) => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  submit: () => Promise<void>;
+}
+
+const setTitle = (key: string, title: string) => patchQuickAddDraft(key, { title, error: null, requestId: '' });
+
+async function addFile(key: string, file: File): Promise<void> {
+  const rejected = rejectFile(file);
+  if (rejected !== null) {
+    patchQuickAddDraft(key, { error: `Attachment not added. ${rejected}` });
+    return;
+  }
+  const data = await readBase64(file);
+  const added = {
+    id: crypto.randomUUID(),
+    filename: file.name || 'pasted-image.png',
+    mimeType: file.type,
+    data,
+    sizeBytes: file.size,
+  };
+  patchQuickAddDraft(key, { pending: [...quickAddDraft(key).pending, added] });
+}
+
+async function addTask(key: string, port: number, projectId: string): Promise<void> {
+  const { pending, created, ...draft } = quickAddDraft(key);
+  const title = draft.title.trim();
+  const requestId = draft.requestId || crypto.randomUUID();
+  patchQuickAddDraft(key, { adding: true, error: null, requestId });
+  try {
+    const id = created || (await useTodosStore.getState().create(port, { title, requestId }, projectId)).id;
+    patchQuickAddDraft(key, { created: id });
+    const results = await Promise.allSettled(pending.map(({ id: _, ...file }) => uploadAttachment(port, id, file)));
+    const remaining = pending.filter((_, index) => results[index]?.status === 'rejected');
+    patchQuickAddDraft(key, { pending: remaining });
+    if (remaining.length) {
+      patchQuickAddDraft(key, { error: 'Task saved. Press Enter to retry the remaining images.' });
+      return;
+    }
+    patchQuickAddDraft(key, { created: '' });
+    setTitle(key, '');
+  } catch (err) {
+    const reason = err instanceof Error ? `: ${err.message}` : '.';
+    patchQuickAddDraft(key, { error: `Couldn’t create the task${reason}` });
+  } finally {
+    patchQuickAddDraft(key, { adding: false });
+  }
 }
 
 export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
-  const create = useTodosStore((s) => s.create);
-  const [draft, setDraftText] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [pending, setPending] = useState<PendingAttachment[]>([]);
-  const request = useRef('');
-  const [created, setCreated] = useState('');
+  const key = `${port}:${projectId}`;
+  const { title, pending, error, adding, created } = useQuickAddDraft(key);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const setDraft = (value: string): void => {
-    request.current = '';
-    setDraftText(value);
-    setError(null);
-  };
-
-  const addFile = async (file: File): Promise<void> => {
-    const rejected = rejectFile(file);
-    if (rejected !== null) {
-      setError(`Attachment not added. ${rejected}`);
-      return;
-    }
-    const data = await readBase64(file);
-    setPending((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        filename: file.name || 'pasted-image.png',
-        mimeType: file.type,
-        data,
-        sizeBytes: file.size,
-      },
-    ]);
-  };
 
   const onPaste = (event: ClipboardEvent): void => {
     const files = Array.from(event.clipboardData?.files ?? []);
     if (files.length === 0) return;
     event.preventDefault();
-    for (const file of files) void addFile(file);
+    for (const file of files) void addFile(key, file);
   };
 
   const submit = async (): Promise<void> => {
-    const title = draft.trim();
-    if (title.length === 0 || adding) return;
-    setAdding(true);
-    setError(null);
-    try {
-      request.current ||= crypto.randomUUID();
-      const id = created || (await create(port, { title, requestId: request.current }, projectId)).id;
-      setCreated(id);
-      const results = await Promise.allSettled(pending.map(({ id: _, ...file }) => uploadAttachment(port, id, file)));
-      const remaining = pending.filter((_, index) => results[index]?.status === 'rejected');
-      setPending(remaining);
-      if (remaining.length) {
-        setError('Task saved. Press Enter to retry the remaining images.');
-        return;
-      }
-      setCreated('');
-      setDraft('');
-    } catch (err) {
-      setError(`Couldn’t create the task${err instanceof Error ? `: ${err.message}` : '.'}`);
-    } finally {
-      setAdding(false);
-      // `disabled` blurred the input during the awaited create — refocus after
-      // the re-enable renders, or "Enter, next task" needs a click in between.
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
+    if (title.trim().length === 0 || adding) return;
+    await addTask(key, port, projectId);
+    // `disabled` blurred the input during the awaited create — refocus after
+    // the re-enable renders, or "Enter, next task" needs a click in between.
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -100,20 +92,23 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
       event.preventDefault();
       void submit();
     }
-    if (event.key === 'Escape' && !created) setDraft('');
+    if (event.key === 'Escape' && title && !created) {
+      event.preventDefault();
+      setTitle(key, '');
+    }
   };
 
   const clearPending = () => {
     if (adding) return;
     if (created) {
-      setCreated('');
-      setDraft('');
+      patchQuickAddDraft(key, { created: '' });
+      setTitle(key, '');
     }
-    setPending([]);
+    patchQuickAddDraft(key, { pending: [] });
   };
   return {
-    draft,
-    setDraft,
+    draft: title,
+    setDraft: (value) => setTitle(key, value),
     error,
     adding,
     saved: !!created,
@@ -122,6 +117,5 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
     inputRef,
     onPaste,
     onKeyDown,
-    submit,
   };
 }

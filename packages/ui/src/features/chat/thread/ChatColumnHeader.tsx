@@ -1,5 +1,4 @@
-import { SurfaceRail, VisiblePanes } from '@/layout/SurfaceRail';
-import { useContext } from 'react';
+import { SurfaceRail } from '@/layout/SurfaceRail';
 import { Brain, Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { TitleBarButton } from '@/layout/TitleBarButton';
@@ -7,16 +6,15 @@ import { cloudConfigured } from '@/features/cloud/account';
 import { useProjectPeople } from '@/features/cloud/use-project-people';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
-import { useNoProjects } from '@/features/sessions/new-thread/use-no-projects';
-import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
-import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { SessionActions } from '@/features/session-actions/SessionActions';
-import { PageHeaderTools } from '@/features/projects/page/PageHeaderTools';
+import { CoordinatorMenu, OverviewToggle } from '@/features/projects/page/PageHeaderTools';
 import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
+import { cn } from '@/lib/utils';
 import { SessionTitle } from './SessionTitle';
 import { ConversationTitleButton } from './ConversationTitleButton';
 import { GuestHeaderSlot } from './GuestHeader';
-import { useConversationTitle } from './use-conversation-title';
+import { useConversationTitle, type ConversationTitle } from './use-conversation-title';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
 
 function audience(names: string[]) {
   if (names.length > 3) return `${names.length} people`;
@@ -68,11 +66,22 @@ function BotSettings({ projectId, chatId }: { projectId: string; chatId?: string
   );
 }
 
-function SessionHeader() {
-  const title = useConversationTitle();
-  const panes = useContext(VisiblePanes);
-  const noProjects = useNoProjects();
-  const details = useHasSessionDetails(title.chatId) && (title.chatId || title.projectId || !noProjects);
+/** One header over the Overview and the chat of Home or a project. */
+function PageHeader({ title, bot }: { title: ConversationTitle; bot: ProjectBot }) {
+  return (
+    <>
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <ConversationTitleButton title={title} />
+        <OverviewToggle />
+      </div>
+      <CoordinatorMenu bot={bot} projectId={title.projectId} />
+      {title.projectId && <ProjectTools projectId={title.projectId} />}
+      <SessionActions />
+    </>
+  );
+}
+
+function SessionHeader({ title }: { title: ConversationTitle }) {
   return (
     <>
       <div className="flex min-w-0 flex-1">
@@ -85,35 +94,30 @@ function SessionHeader() {
       <div className="flex shrink-0 items-center gap-1 empty:hidden">
         <SessionActions collapse={title.kind === 'session'} />
       </div>
-      {title.kind === 'project' && title.projectId && <ProjectTools projectId={title.projectId} />}
       {title.kind === 'bot' && title.projectId && <BotSettings projectId={title.projectId} chatId={title.chatId} />}
-      {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
-      {!panes.workspace && <SurfaceRail />}
-      <PageHeaderTools />
     </>
   );
 }
 
-export function ChatColumnHeader() {
-  const panes = useContext(VisiblePanes);
+function OpenConversationHeader() {
+  const title = useConversationTitle();
+  const bot = useDirectBot(title.chatId);
+  return bot?.coordinator ? <PageHeader title={title} bot={bot} /> : <SessionHeader title={title} />;
+}
+
+export function ChatColumnHeader({ className }: { className?: string }) {
   const hasGuest = useColumnGuest() != null;
   return (
     <header
       data-testid="chat-header"
       data-drag-region
-      className="flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1"
+      className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1', className)}
     >
       <SidebarToggle />
       {/* Measured without the sidebar's controls, which grow when it is hidden. */}
       <div className="@container/trailing flex min-w-0 flex-1 items-center gap-1">
-        {hasGuest ? (
-          <>
-            <GuestHeaderSlot />
-            {!panes.workspace && <SurfaceRail />}
-          </>
-        ) : (
-          <SessionHeader />
-        )}
+        {hasGuest ? <GuestHeaderSlot /> : <OpenConversationHeader />}
+        <SurfaceRail />
       </div>
     </header>
   );

@@ -4,9 +4,9 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useBotMentions } from '@/features/chat/composer/bot-mentions';
-import { TranscriptCover } from '@/features/chat/thread/transcript-cover';
-import { useViewTabs } from '@/store/view-tabs';
-import { PageHeaderTools } from '../page/PageHeaderTools';
+import { usePageSplit } from '@/store/page-split';
+import { useDirectBot } from '../bot-directory';
+import { CoordinatorMenu, OverviewToggle } from '../page/PageHeaderTools';
 import { BotExchangeSlots } from '@/features/chat/messages/BotExchanges';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
@@ -159,12 +159,21 @@ function Child() {
     <span>Ordinary chat</span>
   );
 }
+function Header() {
+  const bot = useDirectBot(fake.chat);
+  if (!bot?.coordinator) return null;
+  return (
+    <>
+      <OverviewToggle />
+      <CoordinatorMenu bot={bot} projectId={fake.chat.startsWith('scratch') ? undefined : fake.project} />
+    </>
+  );
+}
 function app() {
   return (
     <DaemonPortProvider port={42231}>
-      <PageHeaderTools />
+      <Header />
       <BotWorkspace conversation={fake.chat}>
-        <TranscriptCover />
         <BotExchangeSlots>
           <Child />
         </BotExchangeSlots>
@@ -191,7 +200,7 @@ afterEach(() => {
   fake.running.clear();
   fake.brokeOff.clear();
   resetBotDirectories();
-  useViewTabs.setState({ tabs: {} });
+  usePageSplit.setState({ fits: true, open: false });
 });
 
 export { app, bot, directory, fake };

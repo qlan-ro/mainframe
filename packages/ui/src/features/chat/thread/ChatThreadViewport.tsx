@@ -12,7 +12,6 @@ import { useThreadBottomPin } from './use-thread-bottom-pin';
 import { OwnedChatThreadViewport } from './OwnedChatThreadViewport';
 import { useElementHeight } from './use-element-height';
 import { TranscriptScrollToBottom } from './TranscriptScrollToBottom';
-import { TranscriptCover, useTranscriptCovered } from './transcript-cover';
 import { TranscriptScrollProvider } from './transcript-scroll-context';
 import { TRANSCRIPT_WIDTH_VAR, TranscriptWidthHandle } from './TranscriptWidthHandle';
 import { ChatThreadLoadingSpinner, LoadErrorBanner } from './ChatThreadIndicators';
@@ -52,7 +51,6 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
     [footerRef],
   );
   const messageCount = useThreadMessagesSelector((messages) => messages.length);
-  const covered = useTranscriptCovered();
   const chatId = useChatExtras()?.state.chatId;
   const rootRef = useRef<HTMLDivElement>(null);
   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);
@@ -90,8 +88,7 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
           <ChatThreadLoadingSpinner />
           <div
             ref={contentRef}
-            inert={covered}
-            className="relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 py-4"
+            className="relative mx-auto w-[calc(100%-1.75rem)] max-w-(--mf-transcript-width) flex-1 px-5 py-4"
           >
             <TranscriptWidthHandle side="left" rootRef={rootRef} />
             <TranscriptWidthHandle side="right" rootRef={rootRef} />
@@ -103,7 +100,7 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
           </div>
           <ThreadFooter variant={variant} readOnly={readOnly} footerRef={composedFooterRef} />
           <TranscriptScrollToBottom
-            host={covered ? null : overlayHost}
+            host={overlayHost}
             footerHeight={footerHeight}
             isPinned={pin.isPinned}
             subscribePinned={pin.subscribePinned}
@@ -111,7 +108,6 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
           />
         </ThreadPrimitive.Viewport>
         <div ref={setOverlayHost} className="pointer-events-none absolute inset-0" />
-        <TranscriptCover bottom={footerHeight} />
       </div>
     </TranscriptScrollProvider>
   );

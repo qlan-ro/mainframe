@@ -18,7 +18,7 @@ import { useFileTreeReveal } from './use-file-tree-reveal';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { placeKey } from '@/lib/place-key';
-import { useFileTreeMemory } from '@/store/file-tree-memory';
+import { useFileTreeMemory, type FileListChoice } from '@/store/file-tree-memory';
 import { FileTreeMemoryRoot, usePruneFileTreeListing } from './use-file-tree-memory';
 import { FileTreeScrollContent } from './FileTreeScrollContent';
 import { lastSegment, sortEntries } from './file-tree-utils';
@@ -101,6 +101,17 @@ function useCollapseFileTree(root: string | undefined, clearReveal: () => void) 
   return { collapseAll, collapseKey, scrollReset };
 }
 
+/** The list picked last in this place. The panel goes away and comes back while the person works. */
+function useFileListChoice(place: string, revealPath: string | null) {
+  const remember = useFileTreeMemory((s) => s.choose);
+  const picked = useState(() => (revealPath ? undefined : useFileTreeMemory.getState().choices[place]));
+  const [choice] = picked;
+  useEffect(() => {
+    if (choice) remember(place, choice);
+  }, [place, choice, remember]);
+  return picked;
+}
+
 type FileTreeViewProps = FileTreeProps & { base?: string; root?: string };
 
 function FileTreeView(props: FileTreeViewProps) {
@@ -111,7 +122,7 @@ function FileTreeView(props: FileTreeViewProps) {
 
   const [query, setQuery] = useState('');
   const find = useFindFile({ ...props, query: query.trim() });
-  const [choice, choose] = useState<'all' | 'changes'>();
+  const [choice, choose] = useFileListChoice(placeOf(props), revealPath);
   const reveal = onVerifiedRow ?? revealPath;
   const [lastReveal, setLastReveal] = useState({ reveal });
   if (lastReveal.reveal !== reveal) {
@@ -137,8 +148,10 @@ function FileTreeView(props: FileTreeViewProps) {
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Escape') setQuery('');
-              else if (query.trim()) find.handleKeyDown(event);
+              if (event.key === 'Escape' && query) {
+                event.preventDefault();
+                setQuery('');
+              } else if (query.trim()) find.handleKeyDown(event);
             }}
           />
         </MenuSearchField>
@@ -209,6 +222,9 @@ function FileTreeView(props: FileTreeViewProps) {
   );
 }
 
+const FILTER =
+  'h-7 flex-none rounded-md! px-2.5 text-xs text-muted-foreground data-[state=on]:bg-chrome-chip data-[state=on]:text-foreground';
+
 function FileTreeHeader({
   label,
   refresh,
@@ -222,7 +238,7 @@ function FileTreeHeader({
   collapseAll: () => void;
   count: number;
   changed: boolean;
-  choose: (choice: 'all' | 'changes') => void;
+  choose: (choice: FileListChoice) => void;
 }) {
   return (
     <FileTreeRowMenu
@@ -235,19 +251,18 @@ function FileTreeHeader({
         <Hint label={lastSegment(label)}>
           <ToggleGroup
             type="single"
-            variant="segmented"
             size="sm"
-            className="w-full"
+            className="gap-1 pl-1"
             value={changed ? 'changes' : 'all'}
             onValueChange={(v) => {
               if (v === 'changes' || v === 'all') choose(v);
             }}
             aria-label={`Files of ${lastSegment(label)}`}
           >
-            <ToggleGroupItem className="h-6 text-xs" value="changes" disabled={!count} data-testid="files-changed">
+            <ToggleGroupItem className={FILTER} value="changes" disabled={!count} data-testid="files-changed">
               Changed {count}
             </ToggleGroupItem>
-            <ToggleGroupItem className="h-6 text-xs" value="all" data-testid="files-all">
+            <ToggleGroupItem className={FILTER} value="all" data-testid="files-all">
               All files
             </ToggleGroupItem>
           </ToggleGroup>

@@ -27,6 +27,7 @@ import { useComposerSegments } from '@/features/chat/composer/segments/segment-s
 import { serializeComposition } from '@/features/chat/composer/segments/serialize-composition';
 import { prepareSideChat } from '@/features/side-chat/side-chat-context';
 
+vi.mock('@/layout/RightColumn', () => ({ PANE_BESIDE_COLUMN: 480, RightColumn: () => null }));
 vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
 vi.mock('@/layout/TitleBarActions', () => ({ TitleBarActions: () => null }));

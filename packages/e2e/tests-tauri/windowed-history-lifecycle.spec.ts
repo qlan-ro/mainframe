@@ -110,7 +110,7 @@ test.describe('windowed history lifecycle', () => {
 
   test('Activity loads one earlier page without losing the bottom pin', async () => {
     const page = app.page;
-    const toggle = page.getByTestId('session-panel-toggle');
+    const toggle = page.getByTestId('right-column-toggle');
     if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
     await expandActivity(page);
     // The rest of the history sits behind the open-ended Earlier group.

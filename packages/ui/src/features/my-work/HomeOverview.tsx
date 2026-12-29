@@ -4,7 +4,6 @@ import { cloudConfigured, useNotesOwner } from '../cloud/account';
 import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
-import { useTranscriptCovered } from '../chat/thread/transcript-cover';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
 import { NewsSection } from '../needs-you/NewsSection';
 import { useNeedsYouOnScreen } from '../needs-you/on-screen';
@@ -17,6 +16,7 @@ import { OpenArtifact } from '../projects/page/open-artifact';
 import { OverviewPage } from '../projects/page/OverviewSection';
 import { useSharedLibraries } from '../projects/page/shared-library';
 import { useProjects } from '../sessions/use-projects';
+import { usePageSplit } from '@/store/page-split';
 import { AssignedSection } from './AssignedSection';
 import type { Assignment } from './assignments';
 import { TodaySection } from './TodaySection';
@@ -89,7 +89,7 @@ function RecentArtifacts() {
 /** Home: what waits for this person, the news from teammates, their day, and the latest artifacts of every project. */
 export function HomeOverview({ conversation }: { conversation: string }) {
   const accountId = useNotesOwner();
-  useNeedsYouOnScreen(useTranscriptCovered());
+  useNeedsYouOnScreen(usePageSplit((s) => s.fits || s.open));
   const needs = useNeedsYou().filter(
     (item) => item.kind !== 'session' || (item.session.remoteId ?? item.session.id) !== conversation,
   );

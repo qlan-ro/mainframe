@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../cloud/account';
@@ -26,6 +26,10 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   await user.click(await screen.findByRole('option', { name: 'Fieldnotes' }));
   await user.click(screen.getByRole('button', { name: 'Add' }));
   expect(rows('Today')[0]).toHaveTextContent(/Check the plan.*Fieldnotes/);
+  await user.click(screen.getByRole('button', { name: 'Check the plan' }));
+  // An unused Escape would also send the floating Overview away.
+  expect(fireEvent.keyDown(screen.getByRole('textbox', { name: 'Item title' }), { key: 'Escape' })).toBe(false);
+  expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Check the plan' }));
   await user.clear(screen.getByRole('textbox', { name: 'Item title' }));
   await user.type(screen.getByRole('textbox', { name: 'Item title' }), 'Send the plan{Enter}');

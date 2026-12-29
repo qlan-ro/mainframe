@@ -5,7 +5,7 @@
  */
 import { useContext, useEffect, useMemo } from 'react';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -52,7 +52,7 @@ export function useTranscriptTurns(
   scope: TurnScope,
   controllerOf: () => AcpChatController | undefined,
 ): TurnModel {
-  const column = useContext(PanelColumnContext) === 'main';
+  const column = useContext(MainColumnContext);
   const owner = column ? controllerOf() : undefined;
   const view = scope.rootThreadId;
   const presentation = useUiPrefs(presentationOf);

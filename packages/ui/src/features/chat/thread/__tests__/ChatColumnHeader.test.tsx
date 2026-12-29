@@ -5,11 +5,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
 
-const active = vi.hoisted(() => ({ firstRun: false, identity: {} as object, titles: {} as Record<string, string> }));
+const active = vi.hoisted(() => ({ identity: {} as object, titles: {} as Record<string, string> }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active.identity }));
 vi.mock('@/features/sessions/sidebar/use-merged-projects', () => ({ useMergedProjects: (own: object[]) => own }));
 vi.mock('@/features/sessions/use-projects', () => ({
-  useProjects: () => ({ listed: true, projects: active.firstRun ? [] : [{ id: 'p', name: 'Northwind' }] }),
+  useProjects: () => ({ listed: true, projects: [{ id: 'p', name: 'Northwind' }] }),
 }));
 vi.mock('@/features/chat/orchestration/use-session-items', () => ({
   useSessionItems: () => [],
@@ -29,6 +29,7 @@ import { useDirectory } from '@/features/projects/bot-listings';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SharedSessionView } from '@/features/shared-sessions';
 import { makeFrame, makeShare } from '@/features/shared-sessions/__tests__/fixtures';
+import { useLayoutStore } from '@/store/layout';
 import { useOverlaysStore } from '@/store/overlays';
 import { ChatColumnHeader } from '../ChatColumnHeader';
 
@@ -40,7 +41,6 @@ vi.mock('@/features/cloud/account', async (original) => ({
 const bots = (...list: object[]) => ({ loading: false, data: { bots: list } as unknown as BotDirectory });
 
 beforeEach(() => {
-  active.firstRun = false;
   active.titles = { fix: 'Fix the parser' };
   useOverlaysStore.setState({ paletteOpen: false });
   useProjectSettings.setState({ projectId: undefined, tab: 'general' });
@@ -70,23 +70,22 @@ const show = (identity: object, column?: ReactNode) => {
   );
   return onOpenChange;
 };
-const DETAILS = /session details$/;
 const SETTINGS = 'Project settings';
 const SHARE = 'Share project';
 const COORDINATOR = 'Ada memory and settings';
 
 it.each<[string, object, string, (RegExp | string)[]]>([
-  ['a session', { chatId: 'fix', projectId: 'p' }, 'Northwind / Fix the parser', [DETAILS]],
-  ['a session with no title yet', { chatId: 'new', projectId: 'p' }, 'Northwind / Untitled session', [DETAILS]],
-  ['a session outside projects', { chatId: 'fix', noProject: true }, 'Fix the parser', [DETAILS]],
-  ['a draft', { projectId: 'p' }, 'Northwind / New session', [DETAILS]],
-  ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', [DETAILS, 'QA memory and settings']],
+  ['a session', { chatId: 'fix', projectId: 'p' }, 'Northwind / Fix the parser', []],
+  ['a session with no title yet', { chatId: 'new', projectId: 'p' }, 'Northwind / Untitled session', []],
+  ['a session outside projects', { chatId: 'fix', noProject: true }, 'Fix the parser', []],
+  ['a draft', { projectId: 'p' }, 'Northwind / New session', []],
+  ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', ['QA memory and settings']],
   ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, SETTINGS]],
   ['Home', { chatId: 'mine', noProject: true }, 'Home', []],
 ])('names %s, and offers only what applies to it', (_, identity, name, controls) => {
   show(identity);
   expect(screen.getByRole('button', { name: `Switch conversation, now in ${name}` })).toBeVisible();
-  const offered = [DETAILS, SHARE, COORDINATOR, SETTINGS, 'QA memory and settings'].filter((label) =>
+  const offered = [SHARE, COORDINATOR, SETTINGS, 'QA memory and settings'].filter((label) =>
     screen.queryByRole('button', { name: label }),
   );
   expect(offered).toEqual(controls);
@@ -112,7 +111,6 @@ it('names a teammate’s session that has the column, with its own actions, and 
   expect(header).toHaveTextContent('Shared by James · Read-only');
   expect(within(header).getByRole('button', { name: 'Fork privately' })).toBeEnabled();
   expect(screen.queryByTestId('session-actions')).toBeNull();
-  expect(screen.queryByRole('button', { name: DETAILS })).toBeNull();
 });
 
 it('opens search from the name, and hides the sidebar', async () => {
@@ -162,8 +160,9 @@ it.each<[string, string, () => KnownCloud | null, string]>([
   expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
 });
 
-it('hides session details on first run', () => {
-  active.firstRun = true;
-  show({ noProject: true });
-  expect(screen.queryByRole('button', { name: DETAILS })).toBeNull();
+it('keeps the workspace button last in the header while the workspace is open', () => {
+  act(() => useLayoutStore.setState({ layout: { top: ['chat', 'workspace'], topFlex: {} } }));
+  show({ chatId: 'c', projectId: 'p' });
+  const buttons = within(screen.getByTestId('chat-header')).getAllByRole('button');
+  expect(buttons[buttons.length - 1]).toHaveAccessibleName('Hide workspace');
 });

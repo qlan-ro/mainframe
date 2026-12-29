@@ -290,8 +290,8 @@ components:
     backgroundColor: "{colors.bubble}"
     textColor: "{colors.ink}"
     typography: "{typography.transcript}"
-    rounded: "{rounded.panel}"
-    padding: "8px 14px"
+    rounded: "16px"
+    padding: "8px 16px"
   work-row:
     textColor: "{colors.ink2}"
     typography: "{typography.body}"
@@ -305,15 +305,13 @@ components:
     rounded: "{rounded.md}"
     padding: "8px 12px"
   session-panel:
-    backgroundColor: "{colors.sheet}"
-    rounded: "{rounded.panel}"
+    backgroundColor: "{colors.side}"
     width: "300px"
   panel-row:
     textColor: "{colors.ink2}"
     typography: "{typography.body}"
-    rounded: "{rounded.row}"
     height: "28px"
-    padding: "0 10px"
+    padding: "0 16px"
   panel-tile:
     backgroundColor: "{colors.q}"
     textColor: "{colors.ink2}"
@@ -403,12 +401,12 @@ Use neutrals for the work area. Give colour a specific meaning.
 - The opaque chat and workspace sheets meet the sidebar at a square edge.
 - **Card** (`card`): the composer card, gate cards, menus, dialogs and the shortcuts sheet.
 - **Chip** (`chip`): search fields, the URL bar, title bar toggles and segmented-control wells.
-- **Well** (`q`) and **Bubble** (`bubble`): queued-message rows, attachment chips, panel tiles, selected gate options and keycaps (`q`), and the user's message bubble (`bubble`).
+- **Well** (`q`) and **Bubble** (`bubble`): queued-message rows, attachment chips, panel tiles, selected gate options and keycaps (`q`), and the user's messages and the code in a reply (`bubble`).
 - **Hairlines** (`hair`, `hair2`): `hair` for every divider and resting outline, and `hair2` for stronger outlines (outline buttons, the idle Send ring, title bar separators, radio rings).
 - **Selection and interaction fills** (`sel`, `hover`, `press`): the selected row of any list and the current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
 - **Tooltip** (`tipbg`, `tipink`) is the inverted palette shared by tooltips and toasts.
-- **Code tint** (`code`): inline code, code blocks, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
+- **Code tint** (`code`): inline code, code in tool rows, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
 - **Provider dots** (`claude`, `codex`): 8 px dots beside a provider name, such as the usage disclosure. The composer's closed model control has none; its accessible name and tooltip name the provider. The model picker's strip draws an unselected provider's glyph in its brand colour instead of a dot (Codex has none and stays neutral).
 - **Picker palette** (`picker-*` in `styles/picker-tokens.css`): the model and permission pickers' own surface, ink, hairline, lit row, blue tile, lavender slider fill, track, thumb and Fast chip, defined for both themes.
 
@@ -458,7 +456,7 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 - **Body** (400, 13 px, 1.45): the default UI size, used for sidebar rows, panel rows, menus, tool rows, toolbar controls and dialog copy.
 - **Control** (500, 13 px, 20 px): labels that are the thing you act on, such as the permissions label, menu item names and gate buttons.
 - **Small** (400, 13 px): session and workspace tabs, the activity strip, the bottom strip, attachment names and the file tree.
-- **Label** (500, 12 px, `meta`): group headers (Today, Yesterday), panel section labels, gate eyebrows and shortcut-sheet groups, all in sentence case and never uppercase.
+- **Label** (500, 12 px, `meta`): group headers (Today, Yesterday), gate eyebrows and shortcut-sheet groups, all in sentence case and never uppercase.
 - **Meta** (400, 12 px, `meta`): times, counts, values, tooltips, menu descriptions and table headers.
 - **Caption** (600, 12 px): menu group labels and the queued-row index.
 - **Mono** (400, 12 px, 19 px): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches and paths. Inline code sits at 0.92 em with a 5 px tint.
@@ -476,12 +474,14 @@ The window is a set of fixed columns that line up from the title bar to the comp
 
 - Each pane has a 48 px drag header. A 6% foreground hairline divides each header from its pane and separates the two panes.
 - The sidebar header reserves 80 px for native traffic lights. Keep the sidebar toggle beside them, followed by More, updates, Search and appearance. When collapsed, move those controls to the first pane. Provider usage lives at the foot of the sidebar. In a narrow window the sidebar gives up width, down to 264 px, so the area beside it keeps 320 px.
-- The session title opens its menu. Put Workspace at the right of the chat header, before Overview and Chat on Home and project pages. Once the workspace opens, put both pane toggles above it. Highlight only the panes on screen.
-- The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
-- **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
-- **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, never under 320 px, and the chat column keeps at least 320 px. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers, and the docked file tree is 224 px.
+- The session title opens its menu. Put Workspace at the right of the chat header, whether it is open or closed. Highlight only the panes on screen.
+- Tasks, Automations, the advisor and Settings have one bar. What a view adds to it follows its name (`lib/view-header.tsx`): the search, filters and sorting on Tasks, and an open automation's name, state and buttons in place of the word Automations. In a narrow window the filters take a line of their own.
+- Home and a project's page show the Overview on the left and the chat on the right. The chat starts at 548 px and each keeps at least 400 px. In less room the Overview slides over the chat.
+- The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The person's messages, code in a reply and the message box reach 16 px past the text on both sides. The composer sits 16 px above the window bottom.
+- **Right column**: Session and Files share one grey column of 300 px at the window's right edge, with the sidebar's grey and one hairline towards the page. It has its own place while each pane beside it keeps 480 px. Otherwise it slides over the edge.
+- **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, and it and the chat each keep at least 320 px, or 480 px while the right column has its own place. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers.
 - **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 400 px the merged chip takes the model's place on the left. Between 320 and 400 px the model name in the chip truncates before anything wraps. Below 320 px the chip shows only the permission status, and the context ring and the one Send or Stop button wrap onto a second toolbar row only when they no longer fit.
-- **Rhythm**: the default pitch is 28 px for sidebar rows, panel rows, activity rows, work rows and toolbar controls. Group headers are 24 px with 14 px above (4 px for the first), and panel section labels are 22 px with 12 px above, both bottom-aligned close to their rows. Panel sections end with 10 px, and their dividers are inset 16 px to line up with the text. Transcript turns are 16 px apart.
+- **Rhythm**: the default pitch is 28 px for sidebar rows, panel rows, activity rows, work rows and toolbar controls. Group headers are 24 px with 14 px above (4 px for the first), bottom-aligned close to their rows. Panel section names have 16 px above and no divider. Transcript turns are 16 px apart.
 - **Overflow**: the activity strip caps at 6 rows and the gate slot at 45 % of the height, both scrolling inside. Menus cap at the viewport height minus 16 px. Overflowing tab rows scroll with a 28 px fade at the right edge.
 
 ### Named Rules
@@ -497,12 +497,12 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ### Shadow Vocabulary
 - **Card lift** (`box-shadow: inset 0 0 0 1px <hair>, 0 1px 2px rgba(0,0,0,.04), 0 3px 10px rgba(0,0,0,.05)`): the composer card and its top strip. Dark: `0 1px 2px rgba(0,0,0,.3), 0 3px 10px rgba(0,0,0,.25)`.
-- **Float** (`box-shadow: 0 0 0 1px <hair>, 0 2px 4px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.16)`): menus, confirm dialogs, the shortcuts sheet and the floating session panel. Dark: `0 2px 4px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5)`.
+- **Float** (`box-shadow: 0 0 0 1px <hair>, 0 2px 4px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.16)`): menus, confirm dialogs, the shortcuts sheet, and the right column or the Overview while it slides over the page. Dark: `0 2px 4px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5)`.
 - Selected session and workspace tabs use 5% foreground over the sheet. Hover uses the same fill. Graphite uses 9% in light mode and 12% in dark mode.
 - **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (`box-shadow: 0 6px 20px rgb(0 0 0 / 0.2)`).
 - **Focused composer** (`outline: 2px solid <focus>` on the card's own edge, card lift unchanged): replaces the hairline while the card has focus. No translucent halo.
 - **Gate halo** (`border: 1px solid <accent 40%>; box-shadow: 0 0 0 3px <accent 15%>`): a pending gate, in amber (`warn-dot`) for permission gates.
-- **Scrims**: the floating panel's scrim is the sheet at 40 %, and the shortcuts sheet's is `rgba(0,0,0,.32)`.
+- **Scrims**: the shortcuts sheet's is `rgba(0,0,0,.32)`. A panel that slides over the page has none.
 
 ### Named Rules
 **The Two-Lift Rule.** The composer card lifts slightly and floating surfaces lift clearly. Nothing else casts a shadow, and no resting border is thicker than 1 px.
@@ -511,7 +511,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The person's messages and code in a reply are 16 px too. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, panel rows, fields and code in tool rows are 8 px. Work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
@@ -532,7 +532,7 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 - **Segmented control** (`components/ui/segmented.tsx`): one choice of a few. The chosen option is a white pill with `ink` text and a small shadow on a grey track, and the others are `meta`. Options are as wide as their labels. 28 px in forms and settings, 24 px in viewer headers and cards. Never blue text.
 - **Disabled buttons** stay readable on grey. Keep temporarily unavailable actions focusable and explain why on hover, focus or press. A working button keeps its colour and label with a spinner. Show Saved briefly or Try again beside the reason.
 - **Fields** show the error in place of help with a warning icon. For a one-line address the reason can sit inside the field.
-- **Choices** use a switch for yes or no and a segmented control for two to four short options. Underline the open page tab. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries, where Enter keeps the current choice until something is typed. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
+- **Choices** use a switch for yes or no and a segmented control for two to four short options. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries, where Enter keeps the current choice until something is typed. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
 
 ### Send, Stop and Queue (signature)
 The bottom-right slot of the composer always holds the action that matters now. Each is a 28 px circle:
@@ -561,7 +561,7 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 
 ### Cards / Containers
 - **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Content aligns to a 50 px text column, and the answers are the Item's actions. Pinned above the composer, one gate at a time.
-- **Session panel:** 14 px radius, `sheet` fill (in dark, card at 55 % over the sheet), a real 1 px `hair` border, and a sticky 44 px header ("Session" plus a "Sections" button). Sections are separated by inset hairlines.
+- **Session panel:** plain sections on the right column's grey, without cards, dividers or icons before file names. Section names are 12 px, semibold and `ink`, and everything starts 16 px from the edge. A section that unfolds has its arrow right after the name. A list with nothing in it stays away.
 - **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
 - **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or the close button when present. Deleting asks first and names the item.
 - **Confirmations** name the action, put the item on its own line and explain what will be lost. Repeat the action on the button. Ask beside the marked row when space permits, also when it is in an open menu, and centre other questions. Keep the question open during work. Show the reason and Try again on failure.
@@ -600,14 +600,14 @@ A `card` surface with 10 px radius, the float shadow and 4 px padding. Items hav
 28 px rows inside the top drawer, 13 px. Needs-you rows come first, with an amber icon and value and an "Open" action in Blue Ink. Running rows follow, with a Live Blue spinner, tabular elapsed time and an immediate "Stop" (a toast confirms it afterwards). A chevron on the first row collapses the strip to one row plus "+N". A Mac app under Computer Use has a row above all of these that never collapses, with "see only" or "see and control" in place of a time.
 
 ### Transcript
-- **User bubbles:** right-aligned and neutral (`bubble`), 14 px radius, at most 85 % wide.
+- **User bubbles:** right-aligned and neutral (`bubble`), 16 px radius, at most 85 % wide.
 - **Agent prose:** sits on the sheet with no container.
 - **Folded turns:** one expandable work record per finished turn. A child still running does not keep the parent turn open. See the [transcript brief](packages/ui/.impeccable/surfaces/src-features-chat-thread.md) for grouping, failure disclosure and scroll behaviour.
 - **Markers:** events (skills, plans, schedules, monitors, worktrees, notifications) are 26 px pills centred on the spine, outside the fold. One with content opens a 12 px card under it, at most 600 px wide.
 - **Links:** one style, Blue Ink with an underline; a raw URL or a file path is in mono, with no glyph.
 - **Changed lines:** ink on the tint; colour only in the +/− column. The workspace terminal fills its pane with the workspace surface, uses secondary ink for text and cursor, and keeps 10 px vertical and 14 px horizontal padding. Open terminals follow theme changes in place.
 - **Dividers:** hairlines with a centred 12 px `meta` label ("Context compacted").
-- **Code blocks:** every code view is shadcn's Code Block (`components/ui/code-block.tsx`) in its small size, with the component's own spacing and no per-body padding: 8 px radius, the `code` tint under a hairline, mono 12 px on a 19.5 px line (`text-xs`, `leading-relaxed`). The header holds the title (a file's path with its icon, a fence's language, a snippet's range, or Terminal), the language beside a file's path, then the actions: wrap, Open in editor for a file, Open in the diff editor for an edit, and Copy. One block has no header: the editor's comment snippet, whose widget header already names the range beside the code it quotes. Lines are highlighted through the component's `useHighlightedCode` with the code tokens (`--mf-code-*`) as CSS variables, so a mode change needs no new pass and output that grows (a background command's, re-read while it runs) colours only its new lines. A foreground command shows its output when it finishes: neither provider's adapter forwards output while the command runs. A file's lines number from its own line (`startLine`); an edit numbers each line by its side and marks a hunk break with an unnumbered `⋯`, highlights each hunk's old and new side on its own from a fresh grammar state, with the `+`/`−` marker in the gutter, spoken Added and Removed labels, and its code highlighted on the tint, where `kw`, `str` and `fn` darken to keep 4.5:1. Long bodies use the docs' Show More: a cap of exactly the preview's visual rows (12 for a file, 16 for an edit, 7 for a review snippet) plus the top padding, whose last row fades. The cap counts rows, not source lines: an edit's `⋯` hunk break and each extra row of a wrapped line take one, so such a preview shows fewer source lines. A file or edit up to two lines past its preview (14 or 18 lines) shows whole with no control, since two lines cost less than the control; a review snippet has no allowance. The control is a footer button reading "Show all N lines" or "Show less"; expanded, the cap rises to a 384 px scroll. The terminal keeps its own ground (`terminal` variant), wraps by default and scrolls past 256 px, as the docs put output in a Trace. A step's Code Block sits in its Trace row's content; a fence in a reply, a review snippet and the workspace's markdown preview are standalone blocks outside any Trace.
+- **Code blocks:** every code view is shadcn's Code Block (`components/ui/code-block.tsx`) in its small size, with the component's own spacing and no per-body padding: 8 px radius, the `code` tint under a hairline (a fence in a reply: 16 px radius on `bubble`, no hairline), mono 12 px on a 19.5 px line (`text-xs`, `leading-relaxed`). The header holds the title (a file's path with its icon, a fence's language, a snippet's range, or Terminal), the language beside a file's path, then the actions: wrap, Open in editor for a file, Open in the diff editor for an edit, and Copy. One block has no header: the editor's comment snippet, whose widget header already names the range beside the code it quotes. Lines are highlighted through the component's `useHighlightedCode` with the code tokens (`--mf-code-*`) as CSS variables, so a mode change needs no new pass and output that grows (a background command's, re-read while it runs) colours only its new lines. A foreground command shows its output when it finishes: neither provider's adapter forwards output while the command runs. A file's lines number from its own line (`startLine`); an edit numbers each line by its side and marks a hunk break with an unnumbered `⋯`, highlights each hunk's old and new side on its own from a fresh grammar state, with the `+`/`−` marker in the gutter, spoken Added and Removed labels, and its code highlighted on the tint, where `kw`, `str` and `fn` darken to keep 4.5:1. Long bodies use the docs' Show More: a cap of exactly the preview's visual rows (12 for a file, 16 for an edit, 7 for a review snippet) plus the top padding, whose last row fades. The cap counts rows, not source lines: an edit's `⋯` hunk break and each extra row of a wrapped line take one, so such a preview shows fewer source lines. A file or edit up to two lines past its preview (14 or 18 lines) shows whole with no control, since two lines cost less than the control; a review snippet has no allowance. The control is a footer button reading "Show all N lines" or "Show less"; expanded, the cap rises to a 384 px scroll. The terminal keeps its own ground (`terminal` variant), wraps by default and scrolls past 256 px, as the docs put output in a Trace. A step's Code Block sits in its Trace row's content; a fence in a reply, a review snippet and the workspace's markdown preview are standalone blocks outside any Trace.
 - **Touch transcript find** opens from Find in chat in the session menu. A native find bar takes the composer's place: the field, the match count ("2 of 5", "No results"), Previous and Next, and Done. The hidden composer keeps its draft, attachments and quote, and the activity trays above it hide with it. The WebView searches the daemon's whole history and highlights each match, and closing find leaves the transcript where it is. The menu offers Find in chat only when the daemon offers history search.
 - **Phone activity** fits on one line above the message box. It leads with anything that needs attention. Send now or Resume stays visible for a paused queue. Tap for a single list of tasks, missing results and numbered queued messages. Open one message at a time for Edit, Copy and Remove. During an edit the box offers Cancel and Save.
 - **Phone sessions** show waiting sessions and unseen failures first. Short requests open in a sheet that advances as each answer arrives. Plans and long requests open in the session. A request leaves the message box visible while the person types and keeps voice controls available during a call.

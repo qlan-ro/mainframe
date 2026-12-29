@@ -4,6 +4,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
 import { SpotlightPalette } from '@/features/palette/SpotlightPalette';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { FilesPanel } from '@/features/files/FilesPanel';
+import { shownSide, useRightColumn } from '@/store/right-column';
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 import { WorkspaceEmptyState } from '../WorkspaceEmptyState';
 import { EditorTabBody } from '../surfaces/EditorTabBody';
@@ -18,12 +20,17 @@ function Bodies() {
   });
 }
 
+function Files() {
+  return useRightColumn(shownSide) === 'files' && <FilesPanel />;
+}
+
 export function mount() {
   render(
     <DaemonPortProvider port={4321}>
       <TooltipProvider>
         <TitleBarWorkspace />
         <Bodies />
+        <Files />
         <DirectoryPickerModal />
         <SpotlightPalette />
         <Toaster />

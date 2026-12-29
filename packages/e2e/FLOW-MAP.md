@@ -39,7 +39,7 @@ _Spec: `session-panel.spec.ts` — the sizing and what each section shows._
 
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
-| SP1 | Two display modes | P0 | chat active | session-panel-toggle, session-panel-root, session-panel, session-panel-overlay | beside the transcript where it fits, else floating over it; Escape or a press outside dismisses the floating one |
+| SP1 | Two display modes | P0 | chat active | right-column-toggle, right-column | in its own place where it fits, else slid over the window's edge; Escape or a press outside dismisses the floating one |
 | SP6 | Launch section | P1 | ≥1 launch config | session-panel-launch-row-${…}, session-panel-launch-spinner-${…} | lists every config with a start glyph, no live rows when nothing is running; a live row opens its console and has its own Stop |
 | SP8 | Plan section collapse | P1 | todos exist on the session | session-panel-plan, session-panel-plan-toggle, session-panel-plan-step-${…} | section is hidden until todos exist; expanding reveals steps with the in-progress one showing its `activeForm`; collapsing hides steps but keeps the header and progress bar |
 | SP10 | Attachment tiles | P1 | ≥1 attachment | session-panel-attachment-${…}, session-panel-attachment-grid | image tiles open the lightbox; non-image tiles do not |
@@ -76,7 +76,7 @@ side._
 |---|------|-----|---------------|--------------|---------------|
 | WS1 | Empty vs. populated surface | P0 | workspace surface lit | workspace-surface, workspace-empty-state, workspace-pane-${…} | The title bar keeps + and Files visible when the empty card is showing. |
 | WS2 | Empty-state picker rows | P1 | workspace empty | workspace-picker-open-file, workspace-picker-open-url, workspace-picker-new-terminal, workspace-picker-launch-${…} | launch rows are data-driven, present only when there's something to list |
-| WS3 | Files panel toggle | P0 | workspace surface lit | workspace-files-open, workspace-files-panel | strip button toggles the floating panel; `aria-pressed` mirrors open state; Escape or a pointer outside (portal- and trigger-aware) light-dismisses; hidden, not unmounted, when closed — expanded folders and scroll position survive a dismiss |
+| WS3 | Files side of the right column | P0 | workspace surface lit | right-column-toggle, right-column-files, workspace-files-panel | the column's button shows the side used last; Session and Files switch in its header; Files is there only while the workspace is lit |
 | WS4 | Files panel — no project | P1 | no active project/chat | workspace-files-panel | shows "Open a session to browse its files." instead of a tree |
 | WS5 | File tree browse | P0 | project active | file-tree-row-${…} | expand/collapse lazily fetches children; clicking a file opens it as a workspace editor tab and closes the panel (`onCollapse`) |
 | WS6 | Scope-filtered tabs | P0 | active session has a launch scope (project + worktree) | — | the surface renders only tabs matching the active session's `scopeKey`; a tab opened under another project/worktree does not leak in; legacy tabs predating per-tab scope keys fall back to the first scope with statuses for the active project |

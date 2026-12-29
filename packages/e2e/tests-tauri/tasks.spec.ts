@@ -31,14 +31,12 @@ async function openQuickDialog(page: Page): Promise<void> {
 }
 
 /**
- * Show the session panel, which always renders the Tasks section once open —
- * there is no per-card toggle any more (D20). `title-bar-details` TOGGLES the
- * WHOLE panel — clicking it while the panel is up would close it — so this
- * only clicks when the panel is absent.
+ * Shows the session panel, which has the Tasks section in every project. Its button TOGGLES the
+ * column, so this only clicks while the section is away.
  */
 async function openTasksCard(page: Page): Promise<void> {
   const card = page.getByTestId('session-panel-card-tasks');
-  if ((await card.count()) === 0) await page.getByTestId('session-panel-toggle').click();
+  if ((await card.count()) === 0) await page.getByTestId('right-column-toggle').click();
   await expect(card).toBeVisible({ timeout: 10_000 });
 }
 
@@ -74,9 +72,7 @@ test.describe('§tasks', () => {
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
-    // Wide enough for the session panel to dock INLINE (host must clear
-    // INLINE_MIN_WIDTH = 1044); at the harness default of 1280 the panel
-    // only floats, and the first board click would light-dismiss it.
+    // Room for the right column in a place of its own.
     await app.page.setViewportSize({ width: 2100, height: 900 });
     project = await createTauriProject(app.page);
     testImagePath = path.join(project.projectPath, 'test-attachment.png');
@@ -111,10 +107,9 @@ test.describe('§tasks', () => {
     await closeBoard(page);
 
     // The Tasks card replaced the left-sidebar section; a project is active, so
-    // it scopes to that project rather than showing the no-project note.
+    // it scopes to that project.
     await openTasksCard(page);
     await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
   });
 
   // ─── Quick-create (⌘⇧T) ─────────────────────────────────────────────────

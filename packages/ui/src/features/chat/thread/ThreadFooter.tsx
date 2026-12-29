@@ -32,7 +32,7 @@ export function ThreadFooter({
       <div
         data-testid="chat-thread-footer"
         data-chat-footer
-        className={`mx-auto flex w-[calc(100%-0.5rem)] min-h-0 max-w-(--mf-transcript-width) flex-col px-5 ${ThreadComposer ? 'pb-4' : 'has-[*]:pb-4'}`}
+        className={`mx-auto flex w-[calc(100%-1.75rem)] min-h-0 max-w-(--mf-transcript-width) flex-col px-1 ${ThreadComposer ? 'pb-4' : 'has-[*]:pb-4'}`}
       >
         {threadId && <ReadingBar place={threadId} />}
         <ChatGateMount />

@@ -1,16 +1,14 @@
 /**
  * ContextSections — what the agent is working from: the memory files it
  * loaded, the files this session mentioned or edited, the skills it invoked,
- * and the session's attachments. Empty ones hide, except Skills.
+ * and the session's attachments. Empty ones hide.
  *
  * Every section reads the SAME source, the session context, so the panel
  * fetches it once (`SessionContextProvider`). Skills lists the skills THIS
  * session invoked (`skillFiles`), not the adapter's catalog — that belongs to
- * the Setup Advisor, which Manage reaches. It is the only route to that sheet,
- * so the Skills section renders even when empty.
+ * the Setup Advisor, which Manage reaches.
  */
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { FileText } from 'lucide-react';
 import { StateRow } from '@/features/shared/StateRow';
 import { useSessionContext, type SessionContextState } from '@/features/sessions/use-session-context';
 import { useSetupAdvisor } from '@/features/setup-advisor/use-setup-advisor';
@@ -20,7 +18,7 @@ import { deriveContextFiles, type ContextFileRow } from './context-groups';
 import { deriveSessionItems } from './derive-session-items';
 import { formatTokens } from './context-tokens';
 import { PanelAttachmentsGrid } from './PanelAttachmentsGrid';
-import { PanelEmpty, PanelRow, PanelSection, ShowAllRow } from './PanelSection';
+import { PanelRow, PanelSection, ShowAllRow } from './PanelSection';
 
 const PanelContext = createContext<SessionContextState>({
   context: null,
@@ -38,7 +36,6 @@ function MemoryFileRow({ row }: { row: ContextFileRow }) {
     <PanelRow
       data-testid={`session-panel-context-file-${row.path}`}
       onClick={() => emitSurfaceIntent({ type: 'open-file', path: row.path })}
-      icon={<FileText />}
       label={row.label}
       tooltip={row.path}
       value={
@@ -89,34 +86,25 @@ export function MentionsSection() {
   );
 }
 
-function NoSkills() {
-  const { context, chatId, failed, retry } = useContext(PanelContext);
-  if (context === null && failed) {
-    return (
-      <div className="px-4 py-1">
-        <StateRow
-          state="failed"
-          message="Couldn’t load the skills"
-          reason="The worker didn’t answer"
-          onRetry={retry}
-          testId="session-panel-skills-retry"
-        />
-      </div>
-    );
-  }
-  if (context === null && chatId) {
-    return (
-      <PanelEmpty data-testid="session-panel-skills-loading">
-        <StateRow state="loading" message="Loading skills…" onRetry={retry} testId="session-panel-skills-retry" />
-      </PanelEmpty>
-    );
-  }
-  return null;
+function SkillsFailed() {
+  const { retry } = useContext(PanelContext);
+  return (
+    <div className="px-4 py-1">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the skills"
+        reason="The worker didn’t answer"
+        onRetry={retry}
+        testId="session-panel-skills-retry"
+      />
+    </div>
+  );
 }
 
 export function SkillsSection() {
-  const skillFiles = useContext(PanelContext).context?.skillFiles ?? [];
+  const { context, failed } = useContext(PanelContext);
   const openSheet = useSetupAdvisor((s) => s.openSheet);
+  if (context ? context.skillFiles.length === 0 : !failed) return null;
   return (
     <PanelSection
       section="skills"
@@ -126,17 +114,15 @@ export function SkillsSection() {
           type="button"
           data-testid="session-panel-skills-manage"
           onClick={() => openSheet('skills')}
-          // The label line is 22px: the inset widens the target without moving the text.
+          // The label line is 20px: the inset widens the target without moving the text.
           className="relative before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] hover:text-foreground"
         >
           Manage
         </button>
       }
     >
-      {skillFiles.length === 0 ? (
-        <NoSkills />
-      ) : (
-        skillFiles.map((f) => (
+      {context ? (
+        context.skillFiles.map((f) => (
           <ContextFileItem
             key={f.path}
             testId={`session-panel-skill-${f.path}`}
@@ -144,6 +130,8 @@ export function SkillsSection() {
             displayName={f.displayName}
           />
         ))
+      ) : (
+        <SkillsFailed />
       )}
     </PanelSection>
   );

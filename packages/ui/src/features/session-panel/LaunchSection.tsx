@@ -1,21 +1,14 @@
 import { Spinner } from '@/components/ui/spinner';
 import { useRef } from 'react';
-import { Eye, Terminal } from 'lucide-react';
 import { PlayIcon } from '@/components/ui/glyphs';
 import { Hint } from '@/components/ui/hint';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { LAUNCH_ROW, LAUNCH_VALUE_AWAY, LaunchStop } from '@/features/run/LaunchStop';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
-import {
-  SET_UP_LAUNCH_ICON,
-  SET_UP_LAUNCH_LABEL,
-  useSetUpLaunchConfigs,
-} from '@/features/run/use-set-up-launch-configs';
-import type { LaunchConfigsState } from '@/features/run/use-launch-configs';
 import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
-import { deriveLaunchRows, NO_PROJECT_LAUNCH_LABEL, type LaunchRow } from './launch-view';
-import { PanelEmpty, PanelRow, PanelSection } from './PanelSection';
+import { deriveLaunchRows, type LaunchRow } from './launch-view';
+import { PanelRow, PanelSection } from './PanelSection';
 import { useFocusReturn } from './use-row-focus';
 
 function LaunchValue({ row }: { row: LaunchRow }) {
@@ -80,7 +73,6 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
           aria-label={`${action}${STATUS_LABEL[row.status]}`}
           disabled={disabled}
           onClick={onActivate}
-          icon={row.config.preview ? <Eye /> : <Terminal />}
           label={row.name}
           value={<LaunchValue row={row} />}
         />
@@ -113,35 +105,17 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
   );
 }
 
-function NoRows({ state, onRetry }: { state: LaunchConfigsState; onRetry: () => void }) {
-  const setUp = useSetUpLaunchConfigs();
-  if (state === 'failed') {
-    return (
-      <div className="px-4 py-1">
-        <StateRow
-          state="failed"
-          message="Couldn’t load the launches"
-          reason="The worker didn’t answer"
-          onRetry={onRetry}
-          testId="session-panel-launch-retry"
-        />
-      </div>
-    );
-  }
-  if (state === 'loading') {
-    return (
-      <PanelEmpty data-testid="session-panel-launch-loading">
-        <StateRow state="loading" message="Loading launches…" onRetry={onRetry} testId="session-panel-launch-retry" />
-      </PanelEmpty>
-    );
-  }
+function LaunchesFailed({ onRetry }: { onRetry: () => void }) {
   return (
-    <PanelRow
-      data-testid="session-panel-launch-set-up"
-      onClick={setUp}
-      icon={<SET_UP_LAUNCH_ICON />}
-      label={SET_UP_LAUNCH_LABEL}
-    />
+    <div className="px-4 py-1">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the launches"
+        reason="The worker didn’t answer"
+        onRetry={onRetry}
+        testId="session-panel-launch-retry"
+      />
+    </div>
   );
 }
 
@@ -158,13 +132,12 @@ export function LaunchSection({ port }: { port: number }) {
     refetch,
   } = useLaunchActions(port, projectId, chatId, draftFolder);
   const rows = deriveLaunchRows(configs, scopeStatuses, selectedConfigName);
+  if (rows.length === 0 && (projectId == null || configsState !== 'failed')) return null;
 
   return (
     <PanelSection section="launch" data-testid="session-panel-card-launch">
-      {projectId == null ? (
-        <PanelEmpty data-testid="session-panel-launch-empty">{NO_PROJECT_LAUNCH_LABEL}</PanelEmpty>
-      ) : rows.length === 0 ? (
-        <NoRows state={configsState} onRetry={refetch} />
+      {rows.length === 0 ? (
+        <LaunchesFailed onRetry={refetch} />
       ) : (
         rows.map((row) => (
           <LaunchRowView
