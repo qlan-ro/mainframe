@@ -134,17 +134,17 @@ it('keeps the chosen mode when a failed first message is left, reopened and sent
   const view = await openNewSession();
   press('composer-chip-model');
   press('composer-sheet-model-perm-row');
-  press('composer-sheet-perm-mode-yolo');
+  press('composer-sheet-perm-mode-acceptEdits');
   write('Remove the old logs');
   daemon.dropNextPrompt = true;
   await send();
   view.unmount();
 
   await openNewSession();
-  expect(shownMode()).toBe('Permission mode: Unattended');
+  expect(shownMode()).toBe('Permission mode: Auto-edits');
   await send();
   expect(daemon.sessions.size).toBe(1);
-  expect(ranWith()).toEqual(['Permission mode: Unattended']);
+  expect(ranWith()).toEqual(['Permission mode: Auto-edits']);
 });
 
 it('moves the session of a failed first message to the mode now on screen', async () => {

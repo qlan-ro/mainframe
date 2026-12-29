@@ -11,7 +11,7 @@ vi.mock('../../../../lib/api', () => ({
   switchChatProvider: vi.fn(),
 }));
 
-vi.mock('../../../../lib/switch-provider', () => ({ switchProviderWithConfirm: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../../lib/switch-provider', () => ({ switchProvider: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock('../config-api', () => ({ patchChatConfig: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../../lib/acp-session-config', () => ({ setChatOption: vi.fn().mockResolvedValue([]) }));

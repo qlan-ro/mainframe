@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import {
-  hasEarlierSession,
   parseProviderSwitchMarker,
   providerSwitchBlockedReason,
   providerSwitchDetails,
@@ -118,22 +117,6 @@ describe('providerSwitchDetails', () => {
       'Claude: 1 turn · 5 tokens in',
       "Codex's earlier session was too full to catch up, so a new one started.",
     ]);
-  });
-});
-
-describe('hasEarlierSession', () => {
-  const segment = (adapterId: string, nativeSessionId: string | null, borrowed = false) => ({
-    id: `seg_${adapterId}`,
-    adapterId,
-    nativeSessionId,
-    borrowed,
-  });
-
-  it('is true only for a resumable, owned session of that provider', () => {
-    expect(hasEarlierSession([segment('claude', 'ns_1'), segment('codex', 'ns_2')], 'codex')).toBe(true);
-    expect(hasEarlierSession([segment('claude', 'ns_1')], 'codex')).toBe(false);
-    expect(hasEarlierSession([segment('codex', null)], 'codex')).toBe(false);
-    expect(hasEarlierSession([segment('codex', 'ns_2', true)], 'codex')).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { chat, mockedPatchChatConfig } from './composer-config-rig';
 import { renderHook, act } from '@testing-library/react';
 import { getChatSegments } from '../../../../lib/api';
-import { switchProviderWithConfirm } from '../../../../lib/switch-provider';
+import { switchProvider } from '../../../../lib/switch-provider';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { DRAFT_CHAT_ID } from '../../../../store/draft-session';
@@ -100,7 +100,7 @@ describe('useComposerConfig switching provider in place', () => {
 
   beforeEach(() => {
     vi.mocked(getChatSegments).mockReset();
-    vi.mocked(switchProviderWithConfirm).mockClear();
+    vi.mocked(switchProvider).mockClear();
     useAdaptersStore.setState({ adapters });
     useChatsStore.setState({ chats: [chat] });
   });
@@ -151,7 +151,7 @@ describe('useComposerConfig switching provider in place', () => {
     expect(result.current.providerLockNote).toBe('Wait for the current turn to finish or interrupt it');
   });
 
-  it('hands a switch to the confirm flow with provider display names', async () => {
+  it('switches to another provider with the pick itself', async () => {
     vi.mocked(getChatSegments).mockResolvedValue([]);
     const { result } = renderHook(() =>
       useComposerConfig('chat-1', { queuedCount: 0, running: false, hasMessages: true }),
@@ -160,12 +160,6 @@ describe('useComposerConfig switching provider in place', () => {
 
     act(() => result.current.switchProvider('codex', 'gpt-5.5'));
 
-    expect(switchProviderWithConfirm).toHaveBeenCalledWith({
-      chatId: 'chat-1',
-      fromName: 'Claude',
-      toAdapterId: 'codex',
-      toName: 'Codex',
-      model: 'gpt-5.5',
-    });
+    expect(switchProvider).toHaveBeenCalledExactlyOnceWith('chat-1', 'codex', 'gpt-5.5');
   });
 });
