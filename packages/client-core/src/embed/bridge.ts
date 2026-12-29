@@ -181,6 +181,8 @@ export const embedFindState = z.object({
   total: z.number().int().min(0),
   loading: z.boolean(),
   truncated: z.boolean(),
+  /** The page lists the matches above the field. It ends when the person chooses one there. */
+  listing: z.boolean().optional(),
   error: z.string().optional(),
 });
 

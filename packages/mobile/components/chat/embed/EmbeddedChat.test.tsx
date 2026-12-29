@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { EmbeddedChat } from './EmbeddedChat';
+import { Keyboard } from 'react-native';
+import { setComposerQuote } from '../../../store/composer-quote';
 import { MV_LIGHT } from '../../../theme/tokens';
 import { embedFindCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
@@ -168,6 +170,35 @@ it('puts the find bar in the composer place while searching and gives the draft 
   expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
 });
 
+it('makes room for the message box when something is quoted, and opens with the same word again', () => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'lantern' } });
+
+  act(() => setComposerQuote('A lantern by the gate'));
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
+  expect(screen.getByLabelText('Reply').closest('[style*="display: none"]')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'query', 'lantern');
+  expect(screen.getByLabelText('Find in chat', { selector: 'input' })).toHaveValue('lantern');
+});
+
+it('puts the keyboard away once a match is chosen in the list, and keeps Find open', () => {
+  const dismiss = vi.spyOn(Keyboard, 'dismiss');
+  host.failure = null;
+  host.find = { ...findState('fictional-garden'), open: true, listing: true };
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(dismiss).not.toHaveBeenCalled();
+  host.find = { ...findState('fictional-garden'), open: true, listing: false };
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+});
+
 it('gives a restarted or reopened page the open search back once this screen is focused', () => {
   host.failure = null;
   host.find = findState('fictional-garden');
@@ -220,9 +251,8 @@ it('caps the find query at the length the page accepts', () => {
   fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'fern '.repeat(240) } });
   const typed = 'fern '.repeat(240);
   const sent = host.command.mock.lastCall?.[2] as string;
-  const accepts = (query: string) =>
-    embedFindCommand.safeParse({ version: 1, type: 'find', chatId: 'fictional-garden', action: 'query', query })
-      .success;
+  const command = { version: 1, type: 'find', chatId: 'fictional-garden', action: 'query' };
+  const accepts = (query: string) => embedFindCommand.safeParse({ ...command, query }).success;
   expect(sent).toBe(typed.slice(0, sent.length));
   expect([accepts(sent), accepts(typed.slice(0, sent.length + 1))]).toEqual([true, false]);
   expect(screen.getByLabelText('Find in chat')).toHaveValue(sent);

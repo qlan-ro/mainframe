@@ -1,11 +1,12 @@
 /** The phone's find bar is native: commands come in through the bridge and the find state goes back out. */
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 
 const f = vi.hoisted(() => ({ canSearch: true, post: vi.fn() }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtras: () => ({ state: { chatId: 'garden' }, canSearchHistory: f.canSearch }),
+  useChatExtrasSelector: () => undefined,
 }));
 vi.mock('@/features/chat/find/DaemonFind', () => ({ DaemonFind: () => null }));
 vi.mock('./native-bridge', () => ({ post: f.post }));
@@ -33,6 +34,7 @@ it('opens find from the native bar, steps through matches and reports the positi
     total: 0,
     loading: false,
     truncated: false,
+    listing: false,
   });
 
   command('query', 'lantern');
@@ -50,6 +52,32 @@ it('opens find from the native bar, steps through matches and reports the positi
 
   command('close');
   expect(lastState()).toMatchObject({ open: false, query: '', total: 0 });
+});
+
+it('lists the matches while the person types, until they choose or step', () => {
+  render(<EmbedFind chatId="garden" />);
+  const found = (itemId: string) => ({
+    messageId: itemId,
+    partIndex: 0,
+    charStart: -1,
+    charEnd: -1,
+    snippet: `a lantern by ${itemId}`,
+    snippetAt: 2,
+    role: 'user' as const,
+  });
+  command('query', 'lantern');
+  act(() => useFindInChatStore.setState({ matches: [found('the gate'), found('the pond')], activeIndex: 1 }));
+  expect(lastState()).toMatchObject({ listing: true });
+
+  fireEvent.click(screen.getByRole('button', { name: /the gate/ }));
+  expect(useFindInChatStore.getState()).toMatchObject({ activeIndex: 0, navigation: 1, isOpen: true });
+  expect(screen.queryByRole('group', { name: 'Matches' })).toBeNull();
+  expect(lastState()).toMatchObject({ listing: false, open: true });
+
+  command('query', 'lantern');
+  expect(screen.getByRole('button', { name: /the pond/ })).toBeInTheDocument();
+  command('next');
+  expect(screen.queryByRole('group', { name: 'Matches' })).toBeNull();
 });
 
 it('keeps the query and the stepped match when the native bar repeats it', () => {

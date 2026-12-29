@@ -114,6 +114,10 @@ Open Find from the chat header. Replace the composer and its trays with a
 native search field, count, Previous, Next and Done. Keep the draft, quote
 and attachments intact. Typing updates the count. Stepping through matches
 moves the transcript. Done leaves it at the last reading position.
+While the person types, the matches around the current one stand above the field, each with who said it and when.
+Choosing one, an arrow or Search puts the list and the keyboard away, and the word, the count and the arrows stay.
+A tap on the field brings both back. Quoting while Find is open closes it, so the message box shows the quote. The
+transcript stays where it was, and Find opens with the same word the next time.
 
 ## Composer on iOS
 
