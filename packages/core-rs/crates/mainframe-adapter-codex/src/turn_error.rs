@@ -5,10 +5,11 @@
 //! message with its status, and plain-text errors pass through unchanged.
 
 use chrono::{DateTime, Utc};
+use mainframe_types::stopped::LimitReached;
 use serde::Deserialize;
 
 use crate::chatgpt_subscription::{ChatgptSubscription, read_chatgpt_subscription};
-use crate::codex_error_info::{CodexErrorKind, classify, describe};
+use crate::codex_error_info::{CodexErrorKind, classify, describe, is_usage_limit};
 use crate::notification_types::TurnError;
 
 /// Codex returns this for every model once the ChatGPT plan lapses, and for a
@@ -38,6 +39,10 @@ pub(crate) fn explain_turn_error(error: &TurnError) -> String {
         read_chatgpt_subscription,
         Utc::now(),
     )
+}
+
+pub(crate) fn limit_reached(error: &TurnError) -> Option<LimitReached> {
+    is_usage_limit(error.codex_error_info.as_ref()).then(LimitReached::default)
 }
 
 /// An OpenAI envelope always takes the `explain` path, whatever Codex's own
