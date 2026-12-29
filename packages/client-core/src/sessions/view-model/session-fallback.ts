@@ -14,6 +14,7 @@
 import { matchesProjectScope } from '../filter/apply-session-filters';
 import type { SessionItem } from './chat-to-thread-custom';
 import { pickInitialSession } from './initial-session';
+import { sessionStatus } from './session-status';
 
 export function pickArchiveFallback(
   items: readonly SessionItem[],
@@ -22,4 +23,25 @@ export function pickArchiveFallback(
 ): string | null {
   const inProject = projectIds.size > 0 ? items.filter((i) => matchesProjectScope(i, projectIds)) : items;
   return pickInitialSession(inProject, preferredRemoteId) ?? pickInitialSession(items, preferredRemoteId);
+}
+
+interface News {
+  /** A failure the person has not seen. */
+  failed: (item: SessionItem) => boolean;
+  unread: (item: SessionItem) => boolean;
+}
+
+/** The next session with something new: one that waits, then one that failed, then one that finished. The latest of each. */
+export function pickNextNew(items: readonly SessionItem[], { failed, unread }: News): string | null {
+  const status = (item: SessionItem) => sessionStatus(item.custom);
+  const kinds = [
+    (item: SessionItem) => status(item) === 'needs-you',
+    failed,
+    (item: SessionItem) => status(item) === 'idle' && unread(item),
+  ];
+  for (const isKind of kinds) {
+    const next = pickInitialSession(items, null, isKind);
+    if (next) return next;
+  }
+  return null;
 }

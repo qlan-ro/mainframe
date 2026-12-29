@@ -4,7 +4,7 @@ import { confirmDiscardSession } from './confirm-discard-session';
 import { useOpenWorkerSession } from './use-open-worker-session';
 import { sessionRef } from '../runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
-import { pickArchiveFallback } from '../view-model/session-fallback';
+import { nextSession } from './next-session';
 import { useArchiving } from './undo-archive';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -92,7 +92,7 @@ function leaveIfOpen(threads: ReturnType<typeof useAui>['threads'], worker: stri
     const available = listedThreadItemsToSessionItems(threadItems).filter(
       (row) => row.remoteId !== remoteId && !pending.has(JSON.stringify([worker, row.remoteId ?? row.id])),
     );
-    const next = pickArchiveFallback(available, new Set());
+    const next = nextSession(available);
     if (next) void threads.switchToThread(next);
     else void threads.switchToNewThread();
   }
