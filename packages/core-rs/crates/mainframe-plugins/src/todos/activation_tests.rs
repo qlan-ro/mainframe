@@ -62,6 +62,35 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     assert_eq!(start(cleared).await, (json!(message), runs_on));
 }
 
+#[tokio::test]
+async fn a_task_from_github_is_started_by_its_issue_unless_the_issue_is_gone() {
+    let h = Harness::new().await;
+    h.create_todo(json!({ "title": "Other" })).await;
+    let todo = json!({ "title": "Quota", "body": "Counted twice", "dependencies": [1] });
+    let id = h.create_todo(todo).await["id"].as_str().unwrap().to_owned();
+    h.sql(
+        "INSERT INTO github_pairs (todo_id, project_id, issue_number, issue_url, owner, repo,
+           base_title, base_body, base_state, base_labels, base_at, created_at)
+         VALUES (?1, ?2, 412, 'https://github.com/acme/web/issues/412', 'acme', 'web', '', '', 'open', '[]', '', '')",
+        &[&id, &h.project],
+    )
+    .await;
+    let start = async || {
+        let request = format!("POST /todos/{id}/start-session");
+        let (_, body) = h.call(&request, json!({ "projectId": h.project })).await;
+        body["initialMessage"].clone()
+    };
+    let message = "**GitHub issue #412: Quota**\nhttps://github.com/acme/web/issues/412\nType: Feature | Priority: Medium | Labels: none\nDependencies: Mainframe task 1 Other (open)\n\n## Description\nCounted twice";
+    assert_eq!(start().await, json!(message));
+    h.sql(
+        "UPDATE github_pairs SET pair_state = 'remotely-unlinked'",
+        &[],
+    )
+    .await;
+    let message = start().await;
+    assert!(message.as_str().unwrap().starts_with("**#2 Quota**"));
+}
+
 /// A JSON upload must not be mistaken for a metadata record, and its name is
 /// sanitized on disk only.
 #[tokio::test]
