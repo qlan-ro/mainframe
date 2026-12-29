@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
+import { useArtifactLabels } from '@/features/artifact-library/tab-context';
+import { useConversationTitles } from '@/features/workspace-chat/conversation-tab-state';
 import type { RunPane, RunTab } from '@/store/run-pane';
+import { fileTitle } from './WorkspaceTabMenu';
 
 /** Names up to this long are never cut. */
 export const SHORT_NAME = 6;
@@ -62,9 +65,14 @@ export function useFittingTabs(pane: RunPane | null, statuses: Record<string, La
     return () => observer.disconnect();
   }, [pane?.id]);
   const tabs = pane?.tabs ?? [];
-  const measured = tabs.map((tab) => ({
+  const labels = useArtifactLabels();
+  const titles = useConversationTitles(
+    tabs,
+    tabs.map((tab) => (tab.artifact && labels.get(tab.artifact)?.title) || fileTitle(tab, tabs)),
+  );
+  const measured = tabs.map((tab, index) => ({
     id: tab.id,
-    title: tab.title,
+    title: titles[index]!,
     live: !!tab.config && isLaunchStatusLive(statuses[tab.config]),
   }));
   const ids = fittingTabs(measured, pane?.active ?? '', width);

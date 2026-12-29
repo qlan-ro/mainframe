@@ -52,7 +52,7 @@
  *   workspace-add-menu-<paneId>               — the "+" menu content
  *   workspace-pane-new-terminal-<paneId> / workspace-pane-launch-<config>-<paneId> — its rows
  *   workspace-pane-close-<paneId>             — secondary-pane close (un-split)
- *   run-console-pane                          — full-space ConsolePane (process tabs)
+ *   run-console-pane                          — full-space ConsoleTab (process tabs)
  *   session-panel-toggle                      — the chat header's session-panel switch
  *                                               (shell redesign D8/D20 — the floating rail and
  *                                               its per-card toggle/dot are both gone).
@@ -484,7 +484,7 @@ test.describe('§21 workspace-surface — failed launch config', () => {
     await expect(tab).toBeVisible({ timeout: 5_000 });
 
     // No dedicated "Failed" UI text exists on the console tab (verified: neither
-    // the tab pill's glyph nor ConsolePane render a status word) — the daemon's
+    // the tab pill's glyph nor ConsoleTab render a status word) — the daemon's
     // own launch-status endpoint is the observable source of truth here.
     await expect.poll(() => launchStatus(project.projectId, 'exit-immediately'), { timeout: 15_000 }).toBe('failed');
 

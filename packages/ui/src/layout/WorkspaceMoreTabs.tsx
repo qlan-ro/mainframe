@@ -41,7 +41,7 @@ function TabRow({ tab, paneId, failed, query, title }: RowProps & { title?: stri
     <DropdownMenuItem key={tab.id} data-testid={`workspace-more-${tab.id}`} onSelect={() => activate(paneId, tab.id)}>
       <FadeLabel>{title}</FadeLabel>
       <span className="ml-auto flex max-w-1/2 min-w-0 shrink-0 items-center gap-2">
-        {unsaved && <span className="text-meta text-warning">unsaved</span>}
+        {unsaved && <span className="text-meta text-foreground">unsaved</span>}
         {tab.path?.includes('/') && (
           <FadeLabel className="text-xs font-normal text-muted-foreground">
             {tab.path.slice(0, tab.path.lastIndexOf('/'))}

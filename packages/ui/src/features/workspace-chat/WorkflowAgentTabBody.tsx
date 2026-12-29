@@ -13,6 +13,7 @@ import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { ChatSelectionToolbar } from '@/features/chat/thread/ChatSelectionToolbar';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { getChatWorkflowRuns } from '@/lib/api/chats';
 import { ConversationFooter } from './ConversationFooter';
@@ -89,6 +90,7 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
           <RunStatus read={read} retry={retry} testKey={testKey} />
         </>
       )}
+      <ChatSelectionToolbar scopeRef={root} />
     </div>
   );
 }

@@ -237,7 +237,12 @@ function Steps(props: AgentStepsProps) {
   const { asked, view, hasEarlier } = usePromptView(props, nested, own);
   return (
     <NestedTurnsProvider model={model} liveChildren={children} counts={props.counts}>
-      <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
+      <div
+        data-testid="chat-agent-steps"
+        // In a tab of their own no message stands around the steps, and a selection needs one to be commented on.
+        data-message-id={bare || asChat ? props.toolCallId : undefined}
+        className="flex min-w-0 flex-col"
+      >
         {asked && !bare && <Asked {...props} asked={asked} />}
         {props.counts && !finishedTurn(model) && <BodyNote>{props.counts}</BodyNote>}
         {props.before}

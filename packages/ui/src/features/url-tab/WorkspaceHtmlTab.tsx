@@ -190,6 +190,7 @@ export function WorkspaceHtmlTab({ tab, active, visible }: HtmlTabProps) {
               openRequest={tab.openRequest}
               view={view}
               startFind={finding}
+              onFindStarted={() => setFinding(false)}
             />
           </Suspense>
         </div>

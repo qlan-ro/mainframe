@@ -82,6 +82,12 @@ it('shows each row beside its source line, which follows the row through a sort 
   filter('zoe');
   expect(rows()).toEqual([zoe]);
   expect(footer()).toHaveTextContent('1 of 3 rows·2 columns');
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Source' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
+  expect(rows()).toEqual([zoe]);
+  expect(screen.getByRole('textbox', { name: 'Find rows' })).toHaveValue('zoe');
+  expect(screen.getByRole('textbox', { name: 'Find rows' })).not.toHaveFocus();
 });
 
 it('keeps React keys unique when headers repeat, before and after a sort', () => {

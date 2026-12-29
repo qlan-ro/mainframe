@@ -251,13 +251,13 @@ _Specs: `viewers.spec.ts`, `preview.spec.ts` — thorough; rows below name the s
 |---|------|-----|---------------|--------------|---------------|
 | V1 | Image viewer zoom | P1 | image file open | viewer-image-zoom-in, viewer-image-zoom-out | opens in Fit mode with zoom controls disabled; switching to 100% enables them |
 | V2 | SVG preview/code toggle | P1 | svg file open | viewer-svg-source | opens in Preview mode by default; Code toggle shows the raw source |
-| V3 | CSV table | P1 | csv file open | viewer-csv-filter, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
+| V3 | CSV table | P1 | csv file open | viewer-csv-find, viewer-csv-find-field, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
 | V4 | Unsupported file | P2 | file type with no viewer | viewer-unsupported, viewer-unsupported-open, viewer-unsupported-reveal | offers open-externally and reveal-in-tree instead of a preview |
 | V5 | Reveal in tree | P1 | any viewer open | viewer-shell-reveal | highlights the open file in the Files panel (see WS5) |
 | P1 | Launch state machine | P0 | launch config exists | preview-body-starting, preview-body-running, preview-body-stopped, preview-body-failed | toolbar controls stay locked through Starting; unlock only once Running; a nonexistent executable reaches Failed, not a silent hang |
-| P2 | Device toggle | P2 | preview running | preview-device-desktop, preview-device-mobile | switches the frame between the desktop and a 390×844 mobile frame |
+| P2 | Phone width | P2 | preview running | preview-device-mobile | one toggle between the full width and at most 390 px |
 | P3 | Comment on the page | P0 | preview running | tab-comment | stays pressed as local UI state — there is no native element pick without a live webview |
-| P4 | Screenshot / region capture | P0 | preview running | preview-toolbar-capture, preview-toolbar-region | both open the annotation popover on completion; both need the native `webview.capture`/region-select bridge to produce a real result |
+| P4 | Capture | P0 | preview running | tab-capture | a drag takes a part, Enter the whole page; needs the native `webview.capture` bridge to produce a real result |
 | P5 | Stop / restart | P0 | preview running | preview-run-stop, preview-run-restart | Stop returns the body to the stopped CTA and re-locks the toolbar; clicking the stopped-body CTA restarts back to running |
 | P6 | URL bar | P1 | preview running | preview-url-input | normalizes valid input; flags invalid input inline |
 

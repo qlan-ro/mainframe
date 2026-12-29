@@ -60,6 +60,9 @@ function linesOf(node: Text) {
 }
 
 function paintText(context: CanvasRenderingContext2D, node: Text, style: CSSStyleDeclaration, area: DOMRect) {
+  const whole = document.createRange();
+  whole.selectNodeContents(node);
+  if (!meets(whole.getBoundingClientRect(), area)) return;
   context.fillStyle = style.color;
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   context.textBaseline = 'alphabetic';
@@ -71,6 +74,7 @@ function paintText(context: CanvasRenderingContext2D, node: Text, style: CSSStyl
 }
 
 async function paintPicture(context: CanvasRenderingContext2D, element: Element, box: DOMRect) {
+  if (element instanceof HTMLImageElement && element.naturalWidth === 0) return;
   if (element instanceof HTMLCanvasElement || element instanceof HTMLImageElement) {
     context.drawImage(element, box.left, box.top, box.width, box.height);
     return;
@@ -102,7 +106,11 @@ async function paint(context: CanvasRenderingContext2D, element: Element, area: 
     context.clip();
   }
   if (element.matches('img, canvas, svg')) {
-    if (meets(box, area)) await paintPicture(context, element, box);
+    if (meets(box, area)) {
+      await paintPicture(context, element, box).catch((error: unknown) =>
+        console.warn('[workspace-tab] left a picture out of the capture', error),
+      );
+    }
   } else {
     for (const child of element.childNodes) {
       if (child instanceof Text) paintText(context, child, style, area);
@@ -110,6 +118,12 @@ async function paint(context: CanvasRenderingContext2D, element: Element, area: 
     }
   }
   context.restore();
+}
+
+/** The colour behind an element that has none of its own. */
+function groundOf(element: Element): string {
+  const { backgroundColor } = getComputedStyle(element);
+  return CLEAR.test(backgroundColor) && element.parentElement ? groundOf(element.parentElement) : backgroundColor;
 }
 
 /** `region` is measured from the element's corner. `skip` is left out, for what covers the element meanwhile. */
@@ -122,7 +136,7 @@ export async function paintRegion(root: HTMLElement, region: Area, skip: Element
   const context = canvas.getContext('2d');
   if (!context || !canvas.width || !canvas.height) throw new Error('Nothing to draw on');
   context.scale(SCALE, SCALE);
-  context.fillStyle = getComputedStyle(document.body).backgroundColor;
+  context.fillStyle = groundOf(root);
   context.fillRect(0, 0, area.width, area.height);
   context.translate(-area.left, -area.top);
   await paint(context, root, area, skip);

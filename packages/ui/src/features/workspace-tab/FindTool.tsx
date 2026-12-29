@@ -14,7 +14,7 @@ interface FindFieldProps {
 
 /** Find in the bar: a button that becomes a field. Escape empties it and brings the button back. */
 export function FindField({ testId, placeholder, value, onChange, found, onStep }: FindFieldProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(value !== '');
   if (!open)
     return <TabTool worded icon={Search} label="Find" testId={`${testId}-find`} onClick={() => setOpen(true)} />;
   return (
@@ -22,7 +22,7 @@ export function FindField({ testId, placeholder, value, onChange, found, onStep 
       <label className="flex h-6 min-w-0 items-center gap-1.5 rounded-md bg-chrome-chip px-2 text-xs has-[input:focus-visible]:focus-line-inset">
         <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <input
-          autoFocus
+          autoFocus={value === ''}
           type="text"
           aria-label={placeholder}
           data-testid={`${testId}-find-field`}

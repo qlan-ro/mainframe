@@ -14,6 +14,7 @@ import { SessionTabMenu } from './SessionTabMenu';
 import { agentOutcome } from '@/features/chat/messages/turn/agent-outcome';
 import { findByChatId, findSession, useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { TaskChatSteps } from '@/features/chat/orchestration/TaskChatSteps';
+import { ChatSelectionToolbar } from '@/features/chat/thread/ChatSelectionToolbar';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { ConsultScope } from '@/features/projects/consults/ConsultScope';
 import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
@@ -233,6 +234,7 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
 function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
   const { status, chat } = useUnlistedTask(chatId);
   const facts = useTaskFacts(chat);
+  const root = useRef<HTMLDivElement>(null);
   if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
   return (
     <>
@@ -248,7 +250,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
           <PromoteChat chatId={chatId} itemId={chatId} menuItem={DropdownMenuItem} />
         </ConversationMenu>
       </ConversationFooter>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      <div ref={root} className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         <TaskChatSteps
           chatId={chatId}
           taskId={chatId}
@@ -258,6 +260,7 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
           fullTranscript
         />
       </div>
+      <ChatSelectionToolbar scopeRef={root} />
     </>
   );
 }

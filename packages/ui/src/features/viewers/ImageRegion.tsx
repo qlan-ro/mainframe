@@ -119,7 +119,7 @@ export function ImageRegion({ mode, close }: { mode: PointMode; close: () => voi
           const target = start.current;
           const box = rect(target, point(e));
           start.current = null;
-          if (box.width && box.height) pick(e.currentTarget, target, box);
+          if (box.width > 4 && box.height > 4) pick(e.currentTarget, target, box);
           else if (mode === 'comment') pick(e.currentTarget, target);
         }}
       >

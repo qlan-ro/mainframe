@@ -143,3 +143,30 @@ it('explains a damaged image instead of waiting forever', () => {
   fireEvent.error(screen.getByTestId('viewer-image').querySelector('img')!);
   expect(screen.getByRole('alert')).toHaveTextContent('damaged');
 });
+
+it.each([
+  ['the whole picture for a press that slips by a pixel', 1, [800, 600]],
+  ['the part that was dragged over', 40, [80, 80]],
+])('a comment on a picture takes %s', (_, drag, size) => {
+  const drawImage = vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+  Element.prototype.setPointerCapture = vi.fn();
+  render(<ImageViewer src={PNG} path="/a/photo.png" />);
+  const image = screen.getByTestId('viewer-image').querySelector('img')!;
+  Object.defineProperties(image, {
+    naturalWidth: { value: 800 },
+    naturalHeight: { value: 600 },
+    clientWidth: { value: 400 },
+    clientHeight: { value: 300 },
+  });
+  fireEvent.load(image);
+  fireEvent.click(screen.getByTestId('tab-comment'));
+  const cover = screen.getByTestId('image-select');
+  fireEvent.pointerDown(cover, { clientX: 100, clientY: 100 });
+  fireEvent.pointerUp(cover, { clientX: 100 + drag, clientY: 100 + drag });
+  expect(screen.getByRole('textbox', { name: 'Picture note' })).toBeVisible();
+  expect(drawImage.mock.lastCall!.slice(-2)).toEqual(size);
+  vi.restoreAllMocks();
+});

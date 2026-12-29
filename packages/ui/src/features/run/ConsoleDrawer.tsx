@@ -63,12 +63,12 @@ function DrawerResizeHandle(props: {
       data-testid="run-console-resize"
       role="separator"
       aria-orientation="horizontal"
-      className="group flex h-1.5 shrink-0 cursor-row-resize touch-none items-center"
+      className="group absolute inset-x-0 top-0 z-10 flex h-1.5 cursor-row-resize touch-none items-start"
       onPointerDown={props.onPointerDown}
       onPointerMove={props.onPointerMove}
       onPointerUp={props.onPointerUp}
     >
-      <div className="h-px w-full bg-border transition-colors group-hover:bg-muted-foreground group-active:bg-primary" />
+      <div className="h-px w-full transition-colors group-hover:bg-muted-foreground group-active:bg-primary" />
     </div>
   );
 }
@@ -94,7 +94,7 @@ export function ConsoleDrawer({ end, ...launch }: LaunchRef & { end?: ReactNode 
     </button>
   );
   return (
-    <div data-testid="run-console-drawer" className="flex min-h-0 shrink-0 flex-col">
+    <div data-testid="run-console-drawer" className="relative flex min-h-0 shrink-0 flex-col">
       {expanded && <DrawerResizeHandle {...resize} />}
       <TabFacts
         facts={[toggle]}

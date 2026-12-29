@@ -13,7 +13,16 @@ export function CommentsButton() {
       >
         {comments.length} comment{comments.length === 1 ? '' : 's'}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-1.5" aria-label="Comments in your message">
+      <PopoverContent
+        align="end"
+        className="w-96 max-w-[calc(100vw-2rem)] p-1.5"
+        aria-label="Comments in your message"
+        // The first comment would show its path over the next one.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.target as HTMLElement).focus();
+        }}
+      >
         <MessageNotesList />
       </PopoverContent>
     </Popover>

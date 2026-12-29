@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ClaudeWorkflowAgent, ClaudeWorkflowAgentFiles, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { TurnFixture } from '@/features/chat/messages/turn/__tests__/fixtures';
 
 const { world, api } = vi.hoisted(() => ({
   world: { runs: {} as Record<string, ClaudeWorkflowRun>, tasks: {} as Record<string, unknown> },
@@ -73,14 +74,16 @@ const holds = (held: ClaudeWorkflowRun) => void (world.runs = { 'task-1': held }
 
 const body = (agentIndex = 0, active = true) => (
   <TooltipProvider>
-    <WorkflowAgentTabBody
-      tabId="tab"
-      chatId="chat-1"
-      taskId="task-1"
-      agentIndex={agentIndex}
-      title="reviewer"
-      active={active}
-    />
+    <TurnFixture rootId="agent-tab" messages={[]}>
+      <WorkflowAgentTabBody
+        tabId="tab"
+        chatId="chat-1"
+        taskId="task-1"
+        agentIndex={agentIndex}
+        title="reviewer"
+        active={active}
+      />
+    </TurnFixture>
   </TooltipProvider>
 );
 const settle = () => act(async () => undefined);
@@ -115,6 +118,13 @@ it('shows a live agent’s title, kind, prompt and steps, says it loads until th
   expect(steps()).toBe('wf_run-1 aaa111 going');
   expect(screen.queryByRole('button', { name: /stop/i })).toBeNull();
   expect(api.files).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1', 'wf_run-1', 'aaa111');
+});
+
+it('offers Quote for words selected in what the agent was asked', async () => {
+  await show();
+  window.getSelection()!.selectAllChildren(screen.getByText('Review the change'));
+  fireEvent.mouseUp(document.body);
+  expect(await screen.findByRole('button', { name: 'Quote' })).toBeVisible();
 });
 
 it('opens a second agent with the same label on its own transcript', async () => {

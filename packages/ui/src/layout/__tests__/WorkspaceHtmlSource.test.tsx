@@ -2,6 +2,7 @@ import {
   editor,
   fetchFile,
   file,
+  literal,
   loaded,
   markup,
   open,
@@ -43,6 +44,23 @@ it('keeps an unfinished comment across preview and after its tab closes', async 
   await editor();
   expect(await screen.findByText('Check heading')).toBeEnabled();
   expect(screen.getByText('Not in your message')).toBeInTheDocument();
+});
+
+it('opens the source with its search once, not again when the tab is shown again', async () => {
+  open();
+  render(show());
+  await loaded(markup);
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  await editor();
+  const search = () => document.querySelector('.cm-search');
+  await waitFor(() => expect(search()).toBeInTheDocument());
+  const { id } = pane();
+  const html = pane().active!;
+  open(literal);
+  await waitFor(() => expect(screen.queryByTestId('editor-code')).toBeNull());
+  act(() => useLayoutStore.getState().activateRunTab(id, html));
+  await editor();
+  expect(search()).toBeNull();
 });
 
 it.each([

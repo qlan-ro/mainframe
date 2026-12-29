@@ -35,6 +35,7 @@ interface EditorTabProps {
   view?: ReactNode;
   /** Opens with its search. */
   startFind?: boolean;
+  onFindStarted?: () => void;
 }
 
 export function EditorTab(props: EditorTabProps) {
@@ -146,7 +147,7 @@ function useFileEditor(props: EditorFileProps) {
 }
 
 function EditorFile(props: EditorFileProps) {
-  const { path, view, startFind } = props;
+  const { path, view, startFind, onFindStarted } = props;
   const editor = useFileEditor(props);
   const { state, watch, saveError, retryLoad } = editor;
   if (state.status !== 'ready') {
@@ -182,6 +183,7 @@ function EditorFile(props: EditorFileProps) {
             editor={editor}
             view={view}
             startFind={startFind}
+            onFindStarted={onFindStarted}
           />
         )}
       />
@@ -189,14 +191,14 @@ function EditorFile(props: EditorFileProps) {
   );
 }
 
-interface SourceProps extends Pick<EditorTabProps, 'view' | 'startFind'> {
+interface SourceProps extends Pick<EditorTabProps, 'view' | 'startFind' | 'onFindStarted'> {
   path: string;
   value: string;
   outsideProject: boolean;
   editor: ReturnType<typeof useFileEditor>;
 }
 
-function SourceEditor({ path, value, outsideProject, editor, view, startFind }: SourceProps) {
+function SourceEditor({ path, value, outsideProject, editor, view, startFind, onFindStarted }: SourceProps) {
   const { buffer, edits, viewRef, lspConfig, lsp } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
@@ -242,7 +244,9 @@ function SourceEditor({ path, value, outsideProject, editor, view, startFind }: 
           extraExtensions={lsp.extraExtensions}
           onViewReady={(v) => {
             viewRef.current = v;
-            if (startFind) openSearchPanel(v);
+            if (!startFind) return;
+            openSearchPanel(v);
+            onFindStarted?.();
           }}
         />
       </EditorContextMenu>
