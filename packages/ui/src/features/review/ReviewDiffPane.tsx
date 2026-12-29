@@ -21,7 +21,8 @@ interface ReviewDiffPaneProps {
   additions?: number;
   deletions?: number;
   viewed: boolean;
-  onToggleViewed: () => void;
+  /** Absent for a file nobody has to read. */
+  onToggleViewed?: () => void;
   onOpenInWorkspace: () => void;
 }
 
