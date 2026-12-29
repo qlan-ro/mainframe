@@ -45,7 +45,10 @@ pub(super) fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatM
     }
 }
 
-fn setup(layout: SegmentLayout, adapter: &str) -> (Arc<FakeDeps>, Arc<FakeStore>, ChatManager) {
+pub(super) fn setup(
+    layout: SegmentLayout,
+    adapter: &str,
+) -> (Arc<FakeDeps>, Arc<FakeStore>, ChatManager) {
     let mut chat = test_chat("c1");
     chat.adapter_id = adapter.into();
     chat.vendor_session_id = (adapter == "claude").then(|| "c-1".to_string());
@@ -182,6 +185,7 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
 
     let sink = mgr.event_handler.build_sink("c1", None);
     sink.on_result(SessionResult {
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,

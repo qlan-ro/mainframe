@@ -36,6 +36,7 @@ export const Users = Icon;
 export const Lock = Icon;
 export const Shield = Icon;
 export const RefreshCw = Icon;
+export const RotateCw = Icon;
 export const MoreHorizontal = Icon;
 export const Plus = Icon;
 export const Trash2 = Icon;

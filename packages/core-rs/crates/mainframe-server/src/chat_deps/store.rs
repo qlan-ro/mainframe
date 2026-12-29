@@ -238,8 +238,11 @@ impl ChatStore for DaemonChatDeps {
             include_temporary,
         )
     }
-    fn chats_reset_working_to_idle(&self) -> Result<i64, SeamError> {
-        self.db.chats_reset_working_to_idle()
+    fn chats_reset_working_to_idle(&self, at: i64) -> Result<i64, SeamError> {
+        self.db.chats_reset_working_to_idle(at)
+    }
+    fn chats_stopped(&self) -> Result<Vec<String>, SeamError> {
+        self.db.chats_stopped()
     }
     fn chats_add_mention(&self, chat_id: &str, mention: &SessionMention) -> Result<(), SeamError> {
         self.db.chats_add_mention(chat_id, mention)

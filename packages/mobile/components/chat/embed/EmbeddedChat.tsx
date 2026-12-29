@@ -9,6 +9,7 @@ import { useUniwind } from 'uniwind';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ComputerStrip } from '../ComputerStrip';
+import { StoppedStrip } from '../StoppedStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
@@ -115,6 +116,7 @@ function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, co
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar or the page to close. */}
       <View style={search.searching || covered ? styles.hidden : styles.dockBody}>
         <ComputerStrip {...computer} />
+        {!readOnly && !stopped && <StoppedStrip chat={chat} />}
         <ReadingBar chatId={chatId} />
         {(readOnly || stopped) && <ActiveTasksStrip chatId={chatId} />}
         {readOnly ? (

@@ -23,6 +23,7 @@
  *   `<mainframe-task-result …>`             → AgentMessageCard
  *                                            (`markers/agent-message.ts`; the
  *                                            daemon mirrors the first for titles)
+ *   `<mainframe-continue …>`               → ContinuedOpener (`markers/continue-message.ts`)
  *
  * `\0__MF_PERMISSION__` (`view-model/map-assistant-blocks.ts`) is neither: the
  * projection invents it and it never travels on the wire.

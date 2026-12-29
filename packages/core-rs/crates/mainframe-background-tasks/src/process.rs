@@ -14,7 +14,7 @@ mod lsof;
 mod signal;
 
 pub use lsof::LsofError;
-pub(crate) use lsof::Writers;
+pub(crate) use lsof::{Listeners, Writers};
 pub(crate) use mainframe_runtime::process::identity::{
     Inspection, InspectionError, ProcessIdentity,
 };
@@ -24,6 +24,9 @@ pub(crate) trait ProcessOps: Send + Sync {
     /// longer exists or could not be probed is left out; `Err` means that no
     /// file got an answer.
     fn writers(&self, files: Vec<String>) -> BoxFuture<'_, Result<Writers, LsofError>>;
+
+    /// Every process listening on a TCP port.
+    fn listeners(&self) -> BoxFuture<'_, Result<Listeners, LsofError>>;
 
     fn inspect(&self, pid: u32) -> Inspection;
 
@@ -81,6 +84,10 @@ impl ProcessOps for OsProcesses {
             }
             writers
         })
+    }
+
+    fn listeners(&self) -> BoxFuture<'_, Result<Listeners, LsofError>> {
+        Box::pin(lsof::listeners(&self.path))
     }
 
     fn inspect(&self, pid: u32) -> Inspection {

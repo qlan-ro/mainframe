@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::post;
@@ -10,9 +10,17 @@ use mainframe_orchestration::input::check_id;
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok_empty};
 
+#[derive(serde::Deserialize)]
+struct CancelOptions {
+    /// Part of stopping everything: the parent is stopped too and hears nothing.
+    #[serde(default)]
+    silent: bool,
+}
+
 async fn cancel(
     State(ctx): State<Arc<AppCtx>>,
     Path((chat_id, task_id)): Path<(String, String)>,
+    Query(options): Query<CancelOptions>,
 ) -> Response {
     if check_id("chatId", &chat_id).is_err() || check_id("taskId", &task_id).is_err() {
         return fail(StatusCode::BAD_REQUEST, "Invalid id");
@@ -23,7 +31,7 @@ async fn cancel(
         async move {
             ctx.chat
                 .orchestration
-                .cancel_task_for_parent(&chat_id, &task_id)
+                .cancel_task_for_parent(&chat_id, &task_id, options.silent)
                 .await
         }
     })

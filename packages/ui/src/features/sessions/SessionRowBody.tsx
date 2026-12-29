@@ -60,6 +60,7 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
         actions={actionsSlot}
         rowKey={sessionKey(item)}
         waitingReason={custom.waitingReason}
+        stoppedBy={custom.stoppedBy}
         failed={failed}
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}

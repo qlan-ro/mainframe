@@ -5,12 +5,14 @@ use crate::settings::ExecutionMode;
 mod capabilities;
 mod context_usage;
 mod control_update;
+mod detected_pr;
 mod interrupt_outcome;
 mod message_metadata;
 mod session_options;
 pub use capabilities::AdapterCapabilities;
 pub use context_usage::{ContextBreakdown, ContextCategory, ContextCategoryKind, ContextUsage};
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
+pub use detected_pr::{DetectedPr, DetectedPrSource};
 pub use interrupt_outcome::InterruptOutcome;
 pub use message_metadata::{MessageMetadata, MessageUsage};
 pub use session_options::{SessionOptions, SessionSpawnOptions};
@@ -40,6 +42,9 @@ pub struct SessionResult {
     pub result: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_error: Option<bool>,
+    /// What ended the turn, when the person can send it on once that is over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_off: Option<crate::stopped::CutOff>,
 }
 
 /// What a fork's first spawn resumes from: the parent's provider session id
@@ -186,23 +191,6 @@ pub struct ProviderQuota {
     pub observed_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account_identity: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DetectedPrSource {
-    Created,
-    Mentioned,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DetectedPr {
-    pub url: String,
-    pub owner: String,
-    pub repo: String,
-    pub number: i64,
-    pub source: DetectedPrSource,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

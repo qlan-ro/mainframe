@@ -1,5 +1,6 @@
 import { useRequestToastSync } from './request-queue';
 import { useVisibleRequests } from './visible-requests';
+import { RestartNotice } from './RestartNotice';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
@@ -212,6 +213,7 @@ export function RequestToasts({ port }: { port: number }) {
 
   return (
     <>
+      <RestartNotice port={port} items={items} />
       {probes.map(([id, item]) => (
         <RequestProbe
           key={`${port}:${id}`}

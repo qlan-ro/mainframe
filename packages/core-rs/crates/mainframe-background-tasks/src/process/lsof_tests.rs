@@ -53,6 +53,26 @@ fn counts_each_process_once_per_file_it_can_write() {
     );
 }
 
+#[test]
+fn reads_the_ports_of_every_listening_process() {
+    let stdout = "p12\nf3\nn*:4173\nf4\nn[::1]:24678\np34\nf9\nn127.0.0.1:80\nf10\nn*:*\n";
+    assert_eq!(
+        parse_listeners(stdout),
+        HashMap::from([(12, vec![4173, 24678]), (34, vec![80])])
+    );
+}
+
+#[tokio::test]
+async fn a_real_listener_is_found_under_its_process() {
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = socket.local_addr().unwrap().port();
+    let path = ResolvedPath::from_value("/usr/sbin:/usr/bin:/sbin:/bin");
+    match listeners(&path).await {
+        Err(LsofError::NotInstalled) => {}
+        found => assert!(found.unwrap()[&std::process::id()].contains(&port)),
+    }
+}
+
 /// A real child writing `file`, as the CLI's background shells do.
 fn writer_of(file: File) -> std::process::Child {
     let mut command = std::process::Command::new("/bin/cat");

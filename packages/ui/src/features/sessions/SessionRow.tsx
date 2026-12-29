@@ -230,6 +230,7 @@ function SessionRowInner({
                 projectName={projectName}
                 noProject={custom.noProject}
                 adapterId={custom.adapterId}
+                servers={custom.servers}
                 temporary={custom.temporary}
                 worktreePath={custom.worktreePath}
                 branchName={custom.branchName}

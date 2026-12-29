@@ -19,6 +19,7 @@ impl ChatSurface for Surface {
 }
 fn result() -> SessionResult {
     SessionResult {
+        cut_off: None,
         total_cost_usd: Some(100.0),
         context_tokens: Some(90_000),
         usage: None,

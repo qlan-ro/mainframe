@@ -6,6 +6,7 @@ export * from './artifact-preview.js';
 export * from './html-preview.js';
 export * from './cli-update.js';
 export * from './computer.js';
+export * from './unattended.js';
 export * from './content.js';
 export * from './tags.js';
 export * from './task.js';

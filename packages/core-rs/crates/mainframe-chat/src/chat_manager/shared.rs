@@ -24,10 +24,12 @@ pub(super) fn enrich_chat(
 ) {
     let working = is_working(chat);
     // Live background work broadens the sidebar 'working' state, but never
-    // isRunning — the composer/thread indicator stays main-turn-only.
+    // isRunning — the composer/thread indicator stays main-turn-only. A server
+    // left running is no work: it would keep an answered chat spinning.
+    let background_works = live_tasks.iter().any(|task| task.port.is_none());
     chat.display_status = Some(if has_pending {
         DisplayStatus::Waiting
-    } else if working || !live_tasks.is_empty() || chat.orchestration.has_running_delegated_task {
+    } else if working || background_works || chat.orchestration.has_running_delegated_task {
         DisplayStatus::Working
     } else {
         DisplayStatus::Idle

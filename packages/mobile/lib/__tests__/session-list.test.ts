@@ -86,6 +86,31 @@ it('keeps new failures above pinned work until read and sends plans to the whole
   ]);
 });
 
+it('says when a session at its limit continues, and asks for the person only when it waits', () => {
+  const stopped = (id: string, waitsForYou: boolean) =>
+    chat(id, {
+      failedAt: '2026-12-07T12:00:00Z',
+      stoppedBy: { by: 'limit', resetsAt: now + 3_600_000, waitsForYou },
+    });
+  const all = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const chats = listedMobileSessions([stopped('Goes on', false), stopped('Waits', true)], new Set(), new Map());
+  const groups = mobileSessionGroups(chats, [], all, 'recent', '', { now });
+  expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
+    ['Needs you', ['Waits']],
+    ['Today', ['Goes on']],
+  ]);
+  expect(groups[0]?.rows[0]).toMatchObject({ limit: 'Limit', failed: true });
+  expect(groups[1]?.rows[0]).toMatchObject({
+    limit: expect.stringMatching(/^Continues at 1/) as string,
+    failed: false,
+  });
+});
+
 it('marks a chat with a proposal or a suggested hand-off like one that asks for permission', () => {
   const chats = [chat('Home', { decisionWaiting: true }), chat('Asks', { displayStatus: 'waiting' }), chat('Quiet')];
   const all = {
@@ -143,4 +168,30 @@ it('names the project of a session whose title is used in another project too', 
   const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', '', { now });
   const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
   expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: 'Orchard', four: 'Orchard' });
+});
+
+it('names a server left running without calling its session at work', () => {
+  const task = { id: 'b-1', kind: 'bash' as const, description: 'Preview', startedAt: now };
+  const server = { command: 'pnpm preview', port: 4173 };
+  const chats = [
+    chat('Answered', {
+      displayStatus: 'idle',
+      backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [{ ...task, server }] },
+    }),
+    chat('Builds', {
+      displayStatus: 'working',
+      backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [task] },
+    }),
+  ];
+  const all = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const [group] = mobileSessionGroups(listedMobileSessions(chats), [], all, 'recent', '', { now });
+  expect(group?.rows.map(({ id, working, stillRuns }) => [id, working, stillRuns])).toEqual([
+    ['Answered', false, 'pnpm preview, port 4173'],
+    ['Builds', true, undefined],
+  ]);
 });

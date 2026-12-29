@@ -33,6 +33,14 @@ export interface BackgroundTask {
   foreground?: true;
   workflowName?: string;
   runId?: string;
+  /** The TCP port a server listens on. Absent for work that ends by itself. */
+  port?: number;
+}
+
+/** A server left running: what was typed to start it, and its port. */
+export interface RunningServer {
+  command: string;
+  port: number;
 }
 
 export interface BackgroundTaskStartedEvent {
@@ -65,6 +73,8 @@ export interface BackgroundActivityTask {
   recovered?: true;
   workflowName?: string;
   runId?: string;
+  /** Set for a server, which does not count as work. */
+  server?: RunningServer;
 }
 
 /** Live background work for a chat — derived from the tracker, never persisted. */
@@ -82,6 +92,7 @@ export const BackgroundActivityTaskSchema: z.ZodType<BackgroundActivityTask> = z
   recovered: z.literal(true).optional(),
   workflowName: z.string().optional(),
   runId: z.string().optional(),
+  server: z.object({ command: z.string(), port: z.number().int() }).optional(),
 });
 
 export const BackgroundActivitySchema: z.ZodType<BackgroundActivity> = z.object({

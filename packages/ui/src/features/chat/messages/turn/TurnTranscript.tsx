@@ -16,7 +16,9 @@ import { CoordinatorForks } from '../CoordinatorForks';
 import { AssistantMessage } from '../AssistantMessage';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
+import { ContinuedOpener } from './ContinuedOpener';
 import { TaskResultOpener, isDeliveredResult } from './LateResults';
+import { continueOf } from '@qlan-ro/mainframe-client-core/transcript/markers/continue-message';
 import { TurnProgressProvider } from './TurnProgress';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TurnSlice } from './TurnSlice';
@@ -71,6 +73,7 @@ function UserSlice() {
   // A delivered result opens the turn it wakes: never drawn as the viewer's message. Its task's row, when loaded,
   // still shows what came back, and Find goes there through the absorbed message's place.
   const delivered = useMessageSelector(isDeliveredResult);
+  const continued = useMessageSelector(continueOf);
   const steered = useMessageSelector((message) => messageMeta(message)?.steered === true);
   if (delivered && !steered)
     return (
@@ -79,6 +82,7 @@ function UserSlice() {
         <TaskResultOpener />
       </>
     );
+  if (continued) return <ContinuedOpener message={continued} />;
   return calls ? <Absorbed calls={calls} /> : <boundedMessageComponents.UserMessage />;
 }
 function SystemSlice() {

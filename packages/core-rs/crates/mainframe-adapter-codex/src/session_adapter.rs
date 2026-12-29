@@ -6,10 +6,7 @@ impl AdapterSession for CodexSession {
         true
     }
     fn remember_compaction_boundary(&self, vendor_id: &str) {
-        self.state
-            .lock_recover()
-            .compact_item_ids
-            .insert(vendor_id.to_owned());
+        self.state.lock_recover().remember_compaction(vendor_id);
     }
     fn ready_for_input(&self) -> bool {
         self.state.lock_recover().maintenance.ready()
@@ -151,6 +148,9 @@ impl AdapterSession for CodexSession {
         self.queued_write_guards.lock_recover().remove(uuid);
     }
     fn supports_steer(&self) -> bool {
+        true
+    }
+    fn supports_replay_ack(&self) -> bool {
         true
     }
     fn steer(

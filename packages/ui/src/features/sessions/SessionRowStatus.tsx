@@ -10,6 +10,7 @@ import type { SessionCustom } from './view-model/chat-to-thread-custom';
  */
 import type { ReactNode } from 'react';
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import { limitStop, limitWord } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
 import { CloudOffIcon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
@@ -28,6 +29,7 @@ interface ValueProps {
   move?: MoveMark;
   state: ChatState;
   failed?: boolean;
+  stoppedBy?: SessionCustom['stoppedBy'];
   offline: boolean;
   updatedAt: number;
   /** Whose chat it is, when it is someone else's. */
@@ -45,8 +47,8 @@ interface SessionRowTrailingProps extends ValueProps {
 
 /** The actions take the time's place. Beside anything else they have their own, so pointing at a row never shortens its name. */
 export function SessionRowTrailing({ actions, ...props }: SessionRowTrailingProps) {
-  const { offline, state, move, moved, person } = props;
-  const time = !offline && state === 'idle' && !move && !moved && !person;
+  const { offline, state, move, moved, person, stoppedBy } = props;
+  const time = !offline && state === 'idle' && !move && !moved && !person && stoppedBy?.by !== 'limit';
   if (time) return actions ?? <Trailing {...props} />;
   return (
     <>
@@ -75,12 +77,20 @@ function Trailing({ rowKey, ...given }: Omit<SessionRowTrailingProps, 'actions'>
   );
 }
 
-function Value({ move, waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
+function Value(value: ValueProps) {
+  const { move, waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' } = value;
   const now = useNow();
+  const limit = limitStop(value.stoppedBy, now);
   if (move === 'moving') return <Moving />;
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="text-live" />} />;
   if (state === 'needs-you') return <StateIcon state={waitingReason ?? 'needs-you'} />;
+  if (limit)
+    return (
+      <span data-testid="sessions-row-limit" className={cn('whitespace-nowrap', !limit.byItself && 'text-fail')}>
+        {limitWord(limit, now)}
+      </span>
+    );
   if (failed && state === 'unread') return <StateIcon state="failed" />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;

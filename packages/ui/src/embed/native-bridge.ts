@@ -6,6 +6,7 @@ import {
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { queuePause } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -65,13 +66,13 @@ function observe(controller: Controller): () => void {
       queuedCount: Object.keys(state.interactions.queued).length,
       queueRows: Object.values(state.interactions.queued)
         .filter((row) => !row.steered)
-        .map(({ messageId, content, attachmentIds, pauseReason, heldByWork, delivery }) => ({
-          messageId,
-          content,
-          attachmentIds,
-          delivery,
-          pauseReason: delivery ? undefined : pauseReason,
-          heldByWork,
+        .map((row) => ({
+          messageId: row.messageId,
+          content: row.content,
+          attachmentIds: row.attachmentIds,
+          delivery: row.delivery,
+          pauseReason: row.delivery ? undefined : queuePause(row, state.chatConfig?.stoppedBy),
+          heldByWork: row.heldByWork,
         })),
       heldRows: heldRecords(state).map(shownHeld),
       gatePending: Object.keys(state.interactions.permissions).length > 0,

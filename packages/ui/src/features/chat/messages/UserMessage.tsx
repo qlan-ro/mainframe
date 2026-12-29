@@ -50,6 +50,7 @@ import { PlanApprovedMarker } from './PlanApprovedMarker';
 import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
 import { SendFailureNotice } from './SendFailureNotice';
+import { UnreadLine } from './UnreadLine';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 
@@ -202,6 +203,8 @@ function UserMessageImpl() {
               {extras}
             </>
           )}
+
+          {meta.queued && meta.steered && !agentText && <UnreadLine messageId={messageId} />}
 
           {meta.error != null && (
             <SendFailureNotice

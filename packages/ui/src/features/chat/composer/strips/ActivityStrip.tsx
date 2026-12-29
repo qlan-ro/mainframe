@@ -22,6 +22,7 @@ import { ComposerHint } from '../composer-card-context';
 import { stripItems, stripSummary, type StripItem } from './activity-strip-model';
 import { ItemRow } from './ActivityRow';
 import { ComputerRow } from './ComputerRow';
+import { StoppedRow, useStoppedChat } from './StoppedRow';
 import { STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
 
 const TOGGLE =
@@ -81,6 +82,7 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
 export function ActivityStrip() {
   const { entries, chatId, adapterId, now } = useActivityEntries();
   const computer = useChatComputer(chatId);
+  const stopped = useStoppedChat();
   const stalled = useTurnStalled();
   const gates = useGateQueue();
   const collapsed = useUiPrefs((s) => s.activityStripCollapsed);
@@ -96,7 +98,7 @@ export function ActivityStrip() {
   const all = (inPanel ? [] : stripItems(entries, gates.waitingCalls)).filter(
     ({ entry }) => front?.from == null || !front.from.matches(entry),
   );
-  if (chatId == null || (!stalled && !computer.notice && all.length === 0)) return null;
+  if (chatId == null || (!stalled && !stopped && !computer.notice && all.length === 0)) return null;
   const stalledLabel = stalled && (
     <span className="shrink-0 text-warning" data-testid="composer-activity-stalled">
       No activity from Codex for 10 min
@@ -109,6 +111,7 @@ export function ActivityStrip() {
       <div className={TOP_STRIP} data-testid="composer-activity-strip">
         {stalledLabel}
         <div role="list" aria-label="Ongoing work" className={cn(STRIP_COLUMNS, 'flex-1')}>
+          {stopped && <StoppedRow {...stopped} />}
           <ComputerRow chatId={chatId} computer={computer} />
           {all.length > 0 && <SummaryRow items={all} onExpand={() => setExpandedFor(front.entry.requestId)} />}
         </div>
@@ -149,6 +152,7 @@ export function ActivityStrip() {
           toggle && 'grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]',
         )}
       >
+        {stopped && <StoppedRow {...stopped} />}
         <ComputerRow chatId={chatId} computer={computer} />
         {shown.map((item, index) => (
           <ItemRow

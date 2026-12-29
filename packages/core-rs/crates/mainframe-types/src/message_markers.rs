@@ -95,10 +95,13 @@ const AGENT_MESSAGE_CLOSE: &str = "</mainframe-agent-message>";
 
 /// The body of a whole-message agent marker (`chat_launch` and `chat_send`
 /// prompts from the orchestration MCP server), so a chat an agent launched is
-/// titled after the prompt, not the marker. Anything else passes through
-/// unchanged.
+/// titled after the prompt, not the marker. The message that sends a stopped
+/// chat on gives its words. Anything else passes through unchanged.
 pub fn unwrap_agent_message(text: &str) -> String {
-    agent_message_body(text).unwrap_or(text).to_string()
+    agent_message_body(text)
+        .or_else(|| crate::stopped::continuation_words(text))
+        .unwrap_or(text)
+        .to_string()
 }
 
 /// Whether another chat's agent wrote this prompt.

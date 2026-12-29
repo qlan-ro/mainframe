@@ -18,8 +18,7 @@ pub(crate) struct ChatShared {
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
     pub(crate) queued_refs: QueuedRefs,
     pub(crate) queued_contexts: super::queued_context::QueuedContexts,
-    /// Steered inputs awaiting the provider's receipt, by chat and input id:
-    /// true once the provider replayed one (`input_receipts.rs`).
+    /// Steered inputs, by chat and input id: true once the provider replayed one (`input_receipts.rs`).
     pub(crate) input_receipts: DashMap<String, bool>,
     pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
@@ -43,6 +42,7 @@ pub(crate) struct ChatShared {
         std::sync::OnceLock<Arc<dyn crate::credential_waits::CredentialWaits>>,
     pub(crate) history_failures: Mutex<HashMap<String, (tokio::time::Instant, String)>>,
     storage_errors: Mutex<HashMap<String, std::time::Instant>>,
+    pub(crate) limits: crate::event_handler::Limits,
 }
 
 impl ChatShared {
@@ -85,6 +85,7 @@ impl ChatShared {
             credential_waits: std::sync::OnceLock::new(),
             history_failures: Default::default(),
             storage_errors: Mutex::new(HashMap::new()),
+            limits: Default::default(),
         })
     }
 
