@@ -38,7 +38,7 @@ interface TabFrameProps {
 }
 
 const PICKING =
-  '[&_[data-comment-target]:hover]:bg-primary/10 [&_.cm-line:hover]:bg-primary/10 [&_.xterm-rows]:pointer-events-auto! [&_.xterm-rows>div:hover]:bg-primary/10 [&_*]:cursor-pointer!';
+  '[&_[data-comment-target]:hover]:bg-primary/10 [&_.cm-editor:not(.cm-merge-a)_.cm-line:hover]:bg-primary/10 [&_.xterm-rows]:pointer-events-auto! [&_.xterm-rows>div:hover]:bg-primary/10 [&_*]:cursor-pointer! [&_.cm-merge-a_*]:cursor-default!';
 
 function useEscape({ mode, stop }: Pointing) {
   useEffect(() => {

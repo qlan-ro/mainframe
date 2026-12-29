@@ -5,7 +5,7 @@ import { commentOpener } from './inline-comments/comment-gutter';
 
 /** The editor in a tab. In changes, the new side, which is the one that takes comments. */
 function editorIn(content: HTMLElement): EditorView | null {
-  const root = content.querySelector<HTMLElement>('.cm-merge-b .cm-editor') ?? content.querySelector('.cm-editor');
+  const root = content.querySelector<HTMLElement>('.cm-editor.cm-merge-b') ?? content.querySelector('.cm-editor');
   return root && EditorView.findFromDOM(root as HTMLElement);
 }
 

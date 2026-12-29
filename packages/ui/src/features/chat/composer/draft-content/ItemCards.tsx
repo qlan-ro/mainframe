@@ -12,6 +12,7 @@ import {
   type DraftNote,
   type DraftQuote,
 } from './draft-content-store';
+import { regionPlace } from './PickedNote';
 import { ExtensionLead, IconLead, RemoveTileButton, ThumbLead } from './DraftTile';
 import { NoteCard, oneLine, type NoteCardProps, type NoteOpen } from './NoteCard';
 
@@ -44,7 +45,7 @@ const Small = ({ children }: { children: ReactNode }) => (
 
 export function CaptureCard({ label, ...card }: { label: string } & CardOf<DraftCapture>) {
   const { imageDataUrl, selector, region } = card.item;
-  const size = region && `Region ${Math.round(region.w)}×${Math.round(region.h)}`;
+  const size = region && regionPlace(region);
   const where = [label, selector ?? size].filter(Boolean).join(' · ');
   return (
     <ItemCard

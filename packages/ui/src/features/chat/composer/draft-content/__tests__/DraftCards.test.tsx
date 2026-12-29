@@ -66,7 +66,7 @@ it('say what an element, a region and code lines are, with the rest in the toolt
   expect(element).toHaveTextContent('Show the next reset');
   expect(element).toHaveTextContent('.capsule .reset');
   expect(element!.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
-  expect(region).toHaveTextContent('Region 640×180Add a note');
+  expect(region).toHaveTextContent('Region 640 × 180Add a note');
   const [code] = screen.getAllByTestId('composer-code-tile');
   expect(code).toHaveTextContent(/^rs.*codex\.rs:32–38Keep resets_at$/);
 
@@ -161,7 +161,7 @@ it.each<[string, NewDraftItem, string, RegExp]>([
     'composer-quote-card',
     /It runs at noon\.From the reply/,
   ],
-  ['a capture', REGION, 'composer-capture-tile', /screenshot1 · Region 640×180/],
+  ['a capture', REGION, 'composer-capture-tile', /screenshot1 · Region 640 × 180/],
 ])(
   'opens the note of %s picked without words, and Enter goes back to the message',
   async (_what, item, card, preview) => {

@@ -510,7 +510,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card, the question card right above it, the answered question, the person's messages and code in a reply are 16 px. Permission and plan cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, panel rows, fields and code in tool rows are 8 px. Work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card, the question card right above it, the answered question, the person's messages and code in a reply are 16 px. Permission and plan cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Session tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Workspace tabs, controls, rows, panel rows, fields and code in tool rows are 8 px. Work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
