@@ -3,6 +3,7 @@ import { StateRow } from '@/features/shared/StateRow';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useAdapters } from '@/store/adapters';
 import { InstallRow } from '@/features/provider-setup/InstallRow';
+import { WELCOME_TEXT } from './welcome-parts';
 import { useLocalSetup } from '@/features/provider-setup/use-local-setup';
 
 function SetupList({ onBegin }: { onBegin: () => void }) {
@@ -19,13 +20,13 @@ function SetupList({ onBegin }: { onBegin: () => void }) {
     );
   if (!setup || rows.some((row) => row.account === 'signed-in') || !rows.length) return null;
   return (
-    <section aria-label="Set up a provider">
-      <p className="px-2 pb-1.5 text-body text-muted-foreground">
+    <section aria-label="Set up a provider" className={WELCOME_TEXT}>
+      <p className="pb-1.5 text-body text-muted-foreground">
         {rows.some((row) => row.installed)
           ? 'Sessions run on Claude Code or Codex, and one is enough. Sign in to start.'
           : 'Sessions run on Claude Code or Codex. Neither is installed on this Mac yet, and one is enough.'}
       </p>
-      <div className="mx-2 divide-y">
+      <div className="divide-y">
         {rows.map((row) => (
           <InstallRow key={row.provider} row={row} api={setup.api} canRun={setup.canRun} update={update} />
         ))}

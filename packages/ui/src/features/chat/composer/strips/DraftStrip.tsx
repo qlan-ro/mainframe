@@ -12,7 +12,6 @@ import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { DraftBranchPicker } from './DraftBranchPicker';
 import { DraftFolderPicker } from './DraftFolderPicker';
-import { TOP_STRIP } from './strip-chrome';
 
 function ProjectShortcut({ open }: { open: () => void }) {
   useShortcutAction('chat.project-picker', open);
@@ -46,14 +45,16 @@ export function DraftStrip() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div data-testid="composer-draft-strip" className={cn(TOP_STRIP, 'gap-1 has-[[data-busy-note]]:flex-wrap')}>
+    <div
+      data-testid="composer-draft-strip"
+      className="flex shrink-0 items-center gap-1 px-1 pb-1 text-body has-[[data-busy-note]]:flex-wrap"
+    >
       {focused && <ProjectShortcut open={() => setOpen(true)} />}
       <WelcomeProjectPicker
         projectId={draft?.projectId}
         onSelect={(id) => void selectProject(id)}
         open={open}
         onOpenChange={setOpen}
-        className="h-7 rounded-lg px-2 hover:bg-sidebar-accent"
       />
       {threadId != null && <RunOnPicker threadId={threadId} />}
       {threadId != null && draft?.projectId != null && (

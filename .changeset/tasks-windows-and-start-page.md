@@ -6,3 +6,5 @@
 Tasks stand as white cards on one pale grey page, without panels or lines, and an empty column is one short block. In the list on the left the titles start near the edge, with the number at the end of the row. The status ring stands once, before the group's name, and shows in a row when you point at its mark. The search finds any word of a task: its number, type, priority, label or person too. It replaces the menus for type, priority and label. A GitHub sync that overwrote nothing no longer puts a strip above the board.
 
 The small windows for branches, worktree and permissions share one width and one search or title line at the top. Space parts their groups instead of lines, and a long worktree note is plain grey text.
+
+On the page of a new session the title, the names, the rows and the project all start on one line. The project and branch are a plain line above the message box, without a second outline.
