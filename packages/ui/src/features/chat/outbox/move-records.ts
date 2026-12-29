@@ -59,19 +59,19 @@ async function portable(r: OutboxRecord, load: LoadFile) {
   for (const picture of pictures) lost.add(picture.name);
   const files = message?.attachments?.slice(pictures.length) ?? [];
   const ids = message?.attachmentIds?.slice(pictures.length) ?? [];
-  const cards = draft?.files ?? draft?.attachments.map((file) => file.id) ?? [];
-  const kept = files.length ? [...cards] : [];
+  const uploaded = draft?.files ?? draft?.attachments.map((file) => file.id) ?? [];
+  const kept = files.length ? [...(draft?.cards ?? uploaded)] : [];
   if (!files.length)
     for (const [i, id] of ids.entries()) {
       try {
         files.push(await load(r.chat, id));
-        kept.push(cards[i] ?? '');
+        kept.push(uploaded[i] ?? '');
       } catch {
         lost.add(r.fileNames?.[i + pictures.length] ?? id);
       }
     }
   // Quotes and notes on files go along. What is about the old checkout leaves its words.
-  const plain = draft && { ...draft, items: draft.items.filter(isOwn), files: kept, references: {} };
+  const plain = draft && { ...draft, items: draft.items.filter(isOwn), files: kept, cards: kept, references: {} };
   const besides = {
     files: files.map(({ name, mediaType }, i) => ({ id: kept[i] ?? '', name, image: mediaType.startsWith('image/') })),
   };

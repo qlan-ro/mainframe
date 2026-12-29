@@ -84,6 +84,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
 
     // Created first but at the HIGHEST line — the submit order must not be insertion order.
     fireEvent.click(screen.getByTestId('md-note-add-5-5'));
+    expect(screen.getByTestId('editor-comment-widget')).toHaveTextContent('Paragraph 2');
     typeDraft('preview note');
 
     toSource();

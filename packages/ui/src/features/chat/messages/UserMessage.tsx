@@ -24,7 +24,7 @@
  * but the text itself starts with `/command`, the formatter will emit a command
  * chip — so both paths produce a chip, just at different levels.
  */
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -83,11 +83,19 @@ function SlashPill({ kind, name }: SlashPillProps) {
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
 
-function UserText({ text }: { text: string }) {
-  const body = (
+function UserText({ text, lead }: { text: string; lead?: ReactNode }) {
+  const markdown = (
     <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
       {text}
     </Markdown>
+  );
+  const body = lead ? (
+    <div className="[&>[data-slot=badge]+p]:inline">
+      {lead}
+      {markdown}
+    </div>
+  ) : (
+    markdown
   );
   return /^> /m.test(text) ? (
     <div data-text-part className="aui-md min-w-0">
@@ -153,10 +161,7 @@ function UserMessageImpl() {
 
   const body =
     planBody || agentText ? null : slashProps ? (
-      <ReadMoreBubble>
-        <SlashPill kind={slashProps.kind} name={slashProps.name} />
-        {slashProps.userText}
-      </ReadMoreBubble>
+      <UserText text={slashProps.userText} lead={<SlashPill kind={slashProps.kind} name={slashProps.name} />} />
     ) : cleanText ? (
       <UserText text={cleanText} />
     ) : null;

@@ -58,6 +58,7 @@ import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from '../attachment-adapter';
 import { itemsOf } from '../draft-content/draft-rest';
+import { settlePicks } from '../draft-content/open-picks';
 import type { DraftStash } from '../../runtime/draft-stash';
 import { composeDraft, referenceId, taskId } from '../draft-content/compose-message';
 import { useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
@@ -140,6 +141,7 @@ function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition
   );
   return (mode) => {
     if (!threadId || pending.current === visit.current) return;
+    settlePicks(threadId);
     const checking = checkDraftNotes(threadId);
     if (!checking) return submit(mode);
     const here = watchPlace(threadId);

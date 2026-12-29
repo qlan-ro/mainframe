@@ -116,6 +116,12 @@ describe('quitting', () => {
   });
 });
 
+const PLAN = { name: 'plan.txt', mediaType: 'text/plain', data: 'YQ==' };
+const asAttachment = ({ name, mediaType, data }: typeof PLAN) => ({
+  ...{ id: `card of ${name}`, name, contentType: mediaType },
+  content: [{ type: 'text', text: `data:${mediaType};base64,${data}` }],
+});
+
 describe('quitting before arrival', () => {
   it('takes the words of a message along without its comments once the chat moved', async () => {
     const app = await start();
@@ -128,11 +134,6 @@ describe('quitting before arrival', () => {
     ]);
   });
 
-  const PLAN = { name: 'plan.txt', mediaType: 'text/plain', data: 'YQ==' };
-  const asAttachment = ({ name, mediaType, data }: typeof PLAN) => ({
-    ...{ id: `card of ${name}`, name, contentType: mediaType },
-    content: [{ type: 'text', text: `data:${mediaType};base64,${data}` }],
-  });
   it.each([
     ['stage', { ...HERE, message: { attachmentIds: ['up-1'] } }],
     ['activate', { ...THERE, message: { attachments: [PLAN] } }],
@@ -164,6 +165,24 @@ describe('quitting before arrival', () => {
       ]);
     },
   );
+});
+
+it('keeps each note on its own file when a new file stands before one its worker has', async () => {
+  const app = await start();
+  const message = { attachmentIds: ['up-1'], attachments: [PLAN] };
+  putBack(app, 'see the plan', message);
+  typeIn(app, 'see the plan', [asAttachment({ ...PLAN, name: 'new.txt', data: 'Yg==' }), asAttachment(PLAN)]);
+  const target = { on: 'file' as const, id: 'card of plan.txt', name: 'plan.txt' };
+  app.useDraftContent.getState().noteOn('c1', target, 'the second step');
+  await handOff(app);
+  await wait();
+  expect(copies(app)).toMatchObject([
+    {
+      ...THERE,
+      draft: { files: ['card of new.txt', 'card of plan.txt'], items: [{ ...target, note: 'the second step' }] },
+      message: { attachments: [{ name: 'new.txt' }, { name: 'plan.txt' }] },
+    },
+  ]);
 });
 
 describe('when the chat stays', () => {

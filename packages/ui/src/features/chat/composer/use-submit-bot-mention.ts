@@ -20,6 +20,8 @@ import { chosenFileFor, useFileReferences } from '../file-reference/file-referen
 import { referenceRefusal } from '../file-reference/submit-guard';
 import type { SubmitComposition } from './send/use-submit-composition';
 
+const ONLY_A_QUESTION = 'Remove attachments, quotes, notes and references before you ask a bot.';
+
 function hasExtraContent(threadId: string) {
   const draft = composerOnly(readDraft(threadId, []));
   return !isEmptyDraft({ ...draft, rest: draft.rest && { ...draft.rest, file: undefined } });
@@ -93,8 +95,7 @@ function consultTarget(mentions: Mentions, draft: BotMentionDraft, threadId: str
   const bot = target && mentions.bots.find(({ id }) => id === target.id);
   if (!bot || bot.shared !== target?.shared || draft.targets.length !== 1)
     return 'Remove the bot mention and choose an available bot again.';
-  if (attachments || hasExtraContent(threadId) || hasReferences(draft))
-    return 'Remove attachments, quotes and references before you ask a bot.';
+  if (attachments || hasExtraContent(threadId) || hasReferences(draft)) return ONLY_A_QUESTION;
   if (!draft.question) return 'Add a question for the bot.';
   const selected = mentions.selection;
   const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
@@ -139,7 +140,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     if (!mentions) return reject('Remove the bot mention and choose an available bot again.');
     const state = readLiveComposerState(composer);
     if (state.text !== draft.text) return;
-    if (!threadId) return reject('Remove attachments, quotes and references before you ask a bot.');
+    if (!threadId) return reject(ONLY_A_QUESTION);
     const target = consultTarget(mentions, draft, threadId, state.attachments.length);
     if (typeof target === 'string') return reject(target);
     const { bot, sharedSend, choice, chosen } = target;

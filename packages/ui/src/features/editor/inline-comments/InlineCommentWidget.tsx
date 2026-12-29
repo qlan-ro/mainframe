@@ -8,6 +8,8 @@ export interface InlineCommentWidgetProps {
   lineNumber?: number;
   endLine?: number;
   lineContent?: string;
+  /** Names it where no line numbers show: "Paragraph 1". */
+  place?: string;
   notice?: string;
   onTextChange: (text: string) => void;
   onSave: () => void;
@@ -29,7 +31,7 @@ export function InlineCommentWidget(props: InlineCommentWidgetProps) {
     <div data-testid="editor-comment-widget" className="px-3.5 py-[5px] font-sans whitespace-normal">
       <NoteBox
         testId="editor-comment-widget"
-        place={linesOf(lineNumber, endLine)}
+        place={props.place ?? linesOf(lineNumber, endLine)}
         note={text}
         setNote={props.onTextChange}
         add={props.onSave}

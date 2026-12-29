@@ -19,8 +19,16 @@ import type { InsertPasteAsText } from './use-long-text-paste';
 
 const PASTE_START = 600;
 
-function PastedText({ file, note, insertAsText }: { file: File; note: string; insertAsText?: InsertPasteAsText }) {
+interface PastedTextProps {
+  threadId: string;
+  file: File;
+  note: string;
+  insertAsText?: InsertPasteAsText;
+}
+
+function PastedText({ threadId, file, note, insertAsText }: PastedTextProps) {
   const { attachment } = useAui();
+  const id = useAuiState((s) => s.attachment.id);
   const composer = useComposerCard();
   const [start, setStart] = useState('');
   useEffect(() => {
@@ -36,7 +44,8 @@ function PastedText({ file, note, insertAsText }: { file: File; note: string; in
   const insert =
     insertAsText &&
     ((text: string) =>
-      insertAsText(file, note.trim() ? `${text}\n\n${note}` : text, async () => {
+      insertAsText({ file, id, note }, text, async () => {
+        useDraftContent.getState().remove(threadId, id);
         await attachment.remove();
         composer?.querySelector<HTMLElement>('[data-mf-composer-input]')?.focus();
       }));
@@ -106,7 +115,7 @@ export function FileCard({
         <div className="space-y-1">
           {isImage && <Picture name={name} src={src} />}
           {file?.type === PASTED_TEXT_MEDIA_TYPE && (
-            <PastedText file={file} note={note.note} insertAsText={insertAsText} />
+            <PastedText threadId={threadId} file={file} note={note.note} insertAsText={insertAsText} />
           )}
           <p className="px-1 text-meta text-muted-foreground wrap-anywhere">{`${name} · ${facts}`}</p>
         </div>

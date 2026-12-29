@@ -74,6 +74,7 @@ function filesOf(rows: readonly OutboxRecord[], box: DraftStash) {
     ids: files.flatMap(({ capture, id = '', data }, index) =>
       !capture && (whole && found.some(Boolean) ? found[index] : data) ? [id] : [],
     ),
+    cards: files.flatMap(({ capture, id = '', data }) => (!capture && data !== undefined ? [id] : [])),
   };
 }
 
@@ -142,7 +143,7 @@ export function submitBox(chat: string, input: NewRecord & { message: Message })
 
 function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
   const written = draftOf(box);
-  const { uploaded, lost, files, ids } = filesOf(rows, box);
+  const { uploaded, lost, files, ids, cards } = filesOf(rows, box);
   const fileReference = box.rest?.file?.reference;
   const message: Message = {
     text: messageOf(written, besideOf(box, setup)).body,
@@ -171,7 +172,7 @@ function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
     box: true,
     temporary: setup?.temporary === true,
     setup,
-    draft: { ...written, files: ids },
+    draft: { ...written, files: ids, cards },
     message,
     lost: absent.length ? absent : undefined,
     localFiles: lost,

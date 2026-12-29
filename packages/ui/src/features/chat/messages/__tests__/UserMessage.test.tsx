@@ -76,7 +76,7 @@ describe('UserMessage', () => {
       'a command’s text without them',
       '/review',
       { command: { name: 'review', source: 'commands', userText: `\n${REFERENCED}` } },
-      '/review\nlook at @session[Fix foo] please',
+      '/reviewlook at Fix foo please',
     ],
   ])('draws %s', (_what, text, meta, shown) => {
     const { container } = show(text, meta);
@@ -99,6 +99,14 @@ describe('UserMessage', () => {
     const { container } = show('/zzz do the thing');
     expect(container.querySelector('[data-directive-type="command"]')).toHaveTextContent('/zzz');
     expect(bubble()).toHaveTextContent('do the thing');
+  });
+
+  it('draws the quotes and notes under a command as such, not as marks', () => {
+    const userText = 'the diff\n\n> the total\n\n**Notes**\n\n- `a.png`: make it blue';
+    show('', { command: { name: 'review', source: 'commands', userText } });
+    expect(bubble()).toHaveTextContent('/review');
+    expect(screen.getByRole('listitem')).toHaveTextContent('a.png: make it blue');
+    expect(bubble().textContent).not.toMatch(/\*\*|>/);
   });
 
   const SKILL = { id: 's', name: 'my-skill', invocationName: 'plugin:my-skill' } as Skill;

@@ -14,6 +14,8 @@ export interface SubmittedDraft {
   readonly attachments: readonly Attachment[];
   /** Ids of the files that went with it, in order, for the notes on them. */
   readonly files?: readonly string[];
+  /** Ids of the files in the record's message, in order. In memory only, as those files are. */
+  readonly cards?: readonly string[];
   readonly references: Readonly<Record<string, string>>;
 }
 

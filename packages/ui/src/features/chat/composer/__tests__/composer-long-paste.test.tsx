@@ -42,7 +42,7 @@ it.each([
 });
 
 describe.each(FIELD_MODES)('undo (%s)', (mode) => {
-  it('takes back the tile, or the text the tile was inserted as, and keeps the draft', async () => {
+  it('takes back the tile, or the text the tile and its note were inserted as, and keeps the draft', async () => {
     setFieldMode(mode);
     render(<Harness />);
     const field = await findField();
@@ -56,12 +56,15 @@ describe.each(FIELD_MODES)('undo (%s)', (mode) => {
 
     paste(field, LONG);
     fireEvent.click(await screen.findByTestId('composer-note-add'));
+    fireEvent.change(await screen.findByTestId('composer-note-input'), { target: { value: 'check the end' } });
     fireEvent.click(await screen.findByTestId('composer-attachment-preview'));
     fireEvent.click(await screen.findByTestId('pasted-text-insert'));
-    await waitFor(() => expect(fieldText(field)).toBe(`${DRAFT}\n${LONG}`));
+    await waitFor(() => expect(fieldText(field)).toBe(`${DRAFT}\n${LONG}\n\ncheck the end`));
     expect(tiles()).toEqual([]);
+    expect(Object.values(useDraftContent.getState().byThread).flat()).toEqual([]);
     undo(field);
-    await screen.findByTestId('composer-note-add');
+    await waitFor(() => expect(tiles()).toEqual([expect.stringMatching(/^txtpasted-text-\d+\.txtcheck the end$/)]));
+    expect(screen.queryByTestId('composer-left-note')).toBeNull();
     await waitFor(() => expect(fieldText(field)).toBe(DRAFT));
   });
 });
