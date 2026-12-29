@@ -12,3 +12,5 @@ A phone screenshot you tap in an answer opens at the size it had on the phone.
 Running tasks, undelivered results and queued messages share one white drawer behind the message box. Each queued message shows two lines of its text with Edit, Copy and Remove below. A picture in the message box is smaller and shows its full name.
 
 The keyboard comes back when you close the window you opened while writing, and it opens when you quote a reply.
+
+A question, a permission request or a plan has a small handle on the phone. Pull it down or tap it, and the card shrinks to one line so you can read the chat. Tap the line and it is back with what you had picked or typed.
