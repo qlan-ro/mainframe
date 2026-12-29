@@ -1,5 +1,5 @@
 /**
- * TasksFilterBar — search + project/type/priority/label filters + sort for Tasks.
+ * TasksFilterBar — search, filters and sort, after the word Tasks in the view's bar. In a narrow window the filters take their own line.
  *
  * Composed from: search Input, FilterMenu (type/priority/labels) with its chips,
  * and SortMenu. Props-driven; the store owns state via useTodosStore.
@@ -7,6 +7,7 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { InViewHeader } from '@/lib/view-header';
 import { SortMenu } from '@/components/ui/sort-menu';
 import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
 import { hasActiveFilters, NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
@@ -90,31 +91,31 @@ export function TasksFilterBar(props: Props): React.ReactElement {
   const clearAll = () => onChange(NO_FILTERS);
 
   return (
-    <div className="px-3 py-2 border-b border-border bg-background shrink-0">
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        {/* Search input */}
-        <div className="relative flex max-w-[230px] flex-1 basis-36 items-center">
-          <Search size={12} className="absolute left-2 text-muted-foreground pointer-events-none" />
-          <Input
-            data-testid="tasks-filter-search"
-            type="text"
-            value={filters.search}
-            onChange={(e) => onChange({ ...filters, search: e.target.value })}
-            placeholder="Search tasks…"
-            className="h-8 w-full pr-6 pl-6"
-          />
-          {filters.search && (
-            <button
-              onClick={() => onChange({ ...filters, search: '' })}
-              className="absolute right-1.5 text-muted-foreground hover:text-foreground"
-              data-testid="tasks-filter-clear-search"
-              aria-label="Clear search"
-            >
-              <X size={12} />
-            </button>
-          )}
-        </div>
+    <InViewHeader>
+      {/* Search input */}
+      <div className="relative ml-2 flex max-w-60 flex-1 basis-36 items-center">
+        <Search size={12} className="absolute left-2 text-muted-foreground pointer-events-none" />
+        <Input
+          data-testid="tasks-filter-search"
+          type="text"
+          value={filters.search}
+          onChange={(e) => onChange({ ...filters, search: e.target.value })}
+          placeholder="Search tasks…"
+          className="h-8 w-full pr-6 pl-6"
+        />
+        {filters.search && (
+          <button
+            onClick={() => onChange({ ...filters, search: '' })}
+            className="absolute right-1.5 text-muted-foreground hover:text-foreground"
+            data-testid="tasks-filter-clear-search"
+            aria-label="Clear search"
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
 
+      <div className="flex min-w-fit flex-auto flex-wrap items-center gap-2">
         <FilterMenu
           clear={active ? clearAll : undefined}
           groups={[
@@ -140,6 +141,6 @@ export function TasksFilterBar(props: Props): React.ReactElement {
           <SortMenu sort={sort} options={ORDERS} onChange={onSortChange} testId="tasks-sort" />
         </div>
       </div>
-    </div>
+    </InViewHeader>
   );
 }

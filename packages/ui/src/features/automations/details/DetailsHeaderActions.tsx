@@ -93,7 +93,7 @@ export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsPr
     <>
       <FadeLabel
         data-testid="automations-details-project"
-        className="max-w-48 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground @max-xl/automations:hidden"
+        className="max-w-48 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground @max-xl/view-header:hidden"
       >
         {projectName}
       </FadeLabel>

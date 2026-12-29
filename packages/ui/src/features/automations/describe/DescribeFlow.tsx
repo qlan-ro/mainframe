@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useState } from 'react';
 import { ChevronLeft, Lightbulb, MessageSquareText } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
+import { InViewHeader } from '@/lib/view-header';
 import type { AutomationCreateInput } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -30,7 +31,7 @@ export function DescribeFlow() {
 
   return (
     <div data-testid="automations-describe" className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-border px-3.5 py-3">
+      <InViewHeader>
         <Hint label="Back">
           <button
             type="button"
@@ -41,9 +42,9 @@ export function DescribeFlow() {
             <ChevronLeft size={15} aria-hidden />
           </button>
         </Hint>
-        <MessageSquareText size={16} className="text-accent-ink" aria-hidden />
-        <span className="text-base font-semibold tracking-tight text-foreground">Describe your automation</span>
-      </div>
+        <MessageSquareText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="text-sm font-semibold">Describe your automation</span>
+      </InViewHeader>
 
       <div className="flex shrink-0 gap-2.5 border-b border-border p-3.5">
         <Textarea

@@ -2,6 +2,8 @@ import { CenteredState } from '@/features/shared/CenteredState';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useNow } from '@/lib/use-now';
+import { InViewHeader } from '@/lib/view-header';
+import { Zap } from 'lucide-react';
 import type { AutomationRunSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, selectModalLibrary, useAutomationsStore } from '../data/use-automations-store';
@@ -14,7 +16,6 @@ import { RunHistory } from './RunHistory';
 import { formatRunMoment } from '../domain/moments';
 import { RunTrace } from '../run/RunTrace';
 import { RUN_STATUS_LABEL } from '../run/status-meta';
-import { AutomationsHeaderPortal } from '../header-slot';
 
 /** "failed 2m ago" once a run is over; "running, started 2m ago" until then. */
 function runSummary(run: AutomationRunSummary, now: number): string {
@@ -72,12 +73,13 @@ type Details = ReturnType<typeof useDetails>;
 function Heading({ automation, selectedRun, progress, now }: Details) {
   if (!automation) return null;
   return (
-    <AutomationsHeaderPortal>
-      <FadeLabel className="flex-1 text-base font-semibold tracking-tight text-foreground">
+    <InViewHeader>
+      <Zap aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <FadeLabel className="flex-1 text-sm font-semibold">
         {automation.name}
         {selectedRun && (
-          <span className="ml-1.5 text-sm font-normal text-muted-foreground">
-            {' '}
+          <span className="ml-1.5 text-body font-normal text-muted-foreground">
+            {'· '}
             {(selectedRun.status === 'waiting' || selectedRun.status === 'running') &&
             progress?.runId === selectedRun.id
               ? progress.label
@@ -86,7 +88,7 @@ function Heading({ automation, selectedRun, progress, now }: Details) {
         )}
       </FadeLabel>
       <DetailsHeaderActions run={selectedRun} automation={automation} />
-    </AutomationsHeaderPortal>
+    </InViewHeader>
   );
 }
 function Missing({ library, reload }: Details) {

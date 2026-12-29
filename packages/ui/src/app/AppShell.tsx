@@ -13,11 +13,13 @@ import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { WorkerLinks } from '@/features/projects/WorkerLinks';
 import { ReleaseForks } from '@/features/cloud/release-forks';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { SettingsTitle } from '@/features/settings/SettingsTitle';
 import { ListChecks, ScanSearch, Settings, type LucideIcon } from 'lucide-react';
 import { BoltIcon } from '@/components/ui/glyphs';
+import { ViewHeaderSlot } from '@/lib/view-header';
+import { cn } from '@/lib/utils';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
@@ -83,21 +85,27 @@ const VIEW_TITLES: Record<Exclude<SidebarView, 'chats'>, { label: string; icon: 
 };
 
 /** The header of every view but the chats, whose surfaces bring their own. */
-function AuxiliaryHeader() {
+function AuxiliaryHeader({ slot }: { slot: (element: HTMLElement | null) => void }) {
   const view = useUiPrefs((s) => s.sidebarView);
   if (view === 'chats') return null;
   const { icon: Icon, label } = VIEW_TITLES[view];
+  // An open automation puts its own icon and name here.
+  const gives = view === 'automations' && 'group-has-[[data-slot=view-header-content]:not(:empty)]/view-header:sr-only';
   return (
     <header
       data-testid="view-header"
       data-drag-region
-      className="flex h-12 shrink-0 items-center gap-2 border-b border-(--pane-line) px-1"
+      className={cn(
+        'group/view-header @container/view-header flex min-h-12 shrink-0 items-center gap-2 border-b border-(--pane-line) pr-3 pl-1',
+        view === 'tasks' && 'flex-wrap py-1.5',
+      )}
     >
       <SidebarToggle />
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <h1 className="min-w-0 text-sm font-semibold">
+      <Icon aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', gives)} />
+      <h1 className={cn('min-w-0 text-sm font-semibold', gives)}>
         <FadeLabel>{view === 'settings' ? <SettingsTitle /> : label}</FadeLabel>
       </h1>
+      <div ref={slot} data-slot="view-header-content" className="contents" />
     </header>
   );
 }
@@ -193,6 +201,7 @@ function RuntimeBody({ port }: { port: number }) {
   const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
   const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
   const painted = useAfterFirstPaint();
+  const [viewHeader, setViewHeader] = useState<HTMLElement | null>(null);
   useHeldPageFocus();
 
   return (
@@ -216,8 +225,10 @@ function RuntimeBody({ port }: { port: number }) {
         <WindowSidebar />
         <ContentCard>
           <SidebarInset data-testid="main-surface-shell" className="overflow-hidden">
-            <AuxiliaryHeader />
-            <MainSurface port={port} />
+            <AuxiliaryHeader slot={setViewHeader} />
+            <ViewHeaderSlot.Provider value={viewHeader}>
+              <MainSurface port={port} />
+            </ViewHeaderSlot.Provider>
           </SidebarInset>
         </ContentCard>
       </div>

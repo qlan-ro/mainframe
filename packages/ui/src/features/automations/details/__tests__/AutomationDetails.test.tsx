@@ -10,7 +10,7 @@ import type { AutomationsGateway } from '../../data/gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { resetAutomationsNav, useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { AutomationsHeaderSlot } from '../../header-slot';
+import { ViewHeaderSlot } from '@/lib/view-header';
 import { RunHistory } from '../RunHistory';
 import { runsForAutomation } from '../../data/library-cache';
 import { AutomationDetails } from '../AutomationDetails';
@@ -64,7 +64,7 @@ function open(gateway: Partial<AutomationsGateway> = {}) {
     return (
       <>
         <div data-testid="automations-header-slot" ref={setSlot} />
-        <AutomationsHeaderSlot.Provider value={slot}>
+        <ViewHeaderSlot.Provider value={slot}>
           <RunHistory
             runs={runsForAutomation(libraries, 'auto-1')}
             runsUnknown={!!library?.runsUnknown.includes('auto-1')}
@@ -74,7 +74,7 @@ function open(gateway: Partial<AutomationsGateway> = {}) {
             onSelect={nav().selectRun}
           />
           <AutomationDetails />
-        </AutomationsHeaderSlot.Provider>
+        </ViewHeaderSlot.Provider>
       </>
     );
   }
