@@ -58,11 +58,10 @@ beforeEach(() => {
 });
 
 describe('TasksSection', () => {
-  it('says there is no active project, and loads nothing', () => {
+  it('stays away without an active project, and loads nothing', () => {
     fake.projectId = undefined;
     mount();
-    expect(screen.getByTestId('session-panel-tasks-no-project')).toHaveTextContent('No active project');
-    expect(screen.queryByPlaceholderText('New task')).toBeNull();
+    expect(screen.queryByRole('region')).toBeNull();
     expect(fake.api.listTodos).not.toHaveBeenCalled();
   });
 

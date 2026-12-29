@@ -1,13 +1,14 @@
 import { errorMessage } from '@/lib/error-message';
-import { BookmarkIcon, XIcon } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
-import { Button } from '@/components/ui/button';
+import { BookmarkX } from 'lucide-react';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
 import { mfToast } from '@/lib/toast';
 import { PanelRow, PanelSection } from './PanelSection';
 import { jumpToActivitySource } from './activity-source';
 import { useRightColumn } from '@/store/right-column';
+
+const clock = (time: string | number) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export function BookmarksSection() {
   const { chatId } = useActiveIdentity();
@@ -24,36 +25,27 @@ export function BookmarksSection() {
   };
   return (
     <PanelSection section="bookmarks" data-testid="session-panel-bookmarks">
-      <div className="mx-3.5 divide-y divide-border rounded-lg border border-border bg-muted/30">
-        {rows.map((row) => (
-          <div className="flex items-center pr-1" key={row.messageId}>
+      {rows.map((row) => (
+        <ContextMenu key={row.messageId}>
+          <ContextMenuTrigger asChild>
             <PanelRow
-              className="mx-0 min-w-0 flex-1 px-2"
               data-testid="session-panel-bookmark-jump"
-              icon={<BookmarkIcon />}
               label={row.excerpt}
-              value={
-                row.turnTime
-                  ? new Date(row.turnTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                  : undefined
-              }
+              value={row.turnTime ? clock(row.turnTime) : undefined}
               onClick={() => void jump(row.messageId)}
             />
-            <Hint label="Remove bookmark">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove bookmark for ${row.excerpt}`}
-                data-testid="session-panel-bookmark-remove"
-                busy={pending.has(row.messageId)}
-                onClick={() => void change(row, false)}
-              >
-                {!pending.has(row.messageId) && <XIcon />}
-              </Button>
-            </Hint>
-          </div>
-        ))}
-      </div>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem
+              data-testid="session-panel-bookmark-remove"
+              disabled={pending.has(row.messageId)}
+              onSelect={() => void change(row, false)}
+            >
+              <BookmarkX /> Remove bookmark
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ))}
     </PanelSection>
   );
 }

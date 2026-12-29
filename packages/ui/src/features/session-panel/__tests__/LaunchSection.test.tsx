@@ -12,16 +12,6 @@ const fake = vi.hoisted(() => ({
     fetchLaunchStatuses: vi.fn(),
   },
 }));
-const composer = vi.hoisted(() => ({ text: '', focus: vi.fn() }));
-vi.mock('@/features/chat/composer/focus-composer', () => ({ focusVisibleComposer: composer.focus }));
-vi.mock('@/features/chat/composer/thread-composer', () => ({
-  useThreadComposer: () => () => ({
-    getState: () => ({ text: composer.text }),
-    setText: (text: string) => {
-      composer.text = text;
-    },
-  }),
-}));
 vi.mock('@/lib/api/launch', () => fake.api);
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => fake.identity }));
 
@@ -53,7 +43,6 @@ const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.t
 
 beforeEach(() => {
   vi.resetAllMocks();
-  composer.text = '';
   fake.identity = { projectId: 'proj-1', chatId: 'chat-9', noProject: false };
   const configs = [config('dev server'), config('preview-app', true), config('api'), config('worker')];
   fake.api.fetchLaunchConfigs.mockResolvedValue(configs);
@@ -139,29 +128,19 @@ it('does nothing without a chat, from which the daemon knows the worktree', asyn
   expect(start).not.toHaveBeenCalled();
 });
 
-it('says launch is not available without a project, and asks for nothing', async () => {
+it('stays away without a project, and asks for nothing', () => {
   fake.identity = { chatId: 'chat-9', noProject: true };
   render(<LaunchSection port={31415} />);
-  expect(screen.getByTestId('session-panel-launch-empty')).toHaveTextContent(
-    'Launch isn’t available for a chat with no project.',
-  );
+  expect(screen.queryByRole('region')).toBeNull();
   expect(fake.api.fetchLaunchConfigs).not.toHaveBeenCalled();
   expect(fake.api.fetchLaunchStatuses).not.toHaveBeenCalled();
 });
 
-it.each([
-  ['', '/launch-config'],
-  ['for the api', '/launch-config for the api'],
-  ['/launch-config web', '/launch-config web'],
-])('offers to set up a project that has none, with %j in the composer', async (typed, next) => {
+it('stays away in a project that has no configurations', async () => {
   fake.api.fetchLaunchConfigs.mockResolvedValue([]);
-  composer.text = typed;
   render(<LaunchSection port={31415} />);
-  // Not before the answer is in.
-  expect(screen.queryByText('Set up launch configurations')).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Set up launch configurations' }));
-  expect(composer.text).toBe(next);
-  expect(composer.focus).toHaveBeenCalledOnce();
+  expect(screen.getByRole('region', { name: 'Launch' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('region')).toBeNull());
 });
 
 it('says so when the configurations could not be read, and reads them again', async () => {

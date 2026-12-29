@@ -62,15 +62,15 @@ describe('ActivitySection', () => {
     expect(names()).toEqual(ongoing);
   });
 
-  it('says when nothing runs, scrolls into view when asked for, and loads an open-ended history from Earlier', () => {
+  it('stays away without entries, scrolls into view when asked for, and loads an open-ended history from Earlier', () => {
     const show = renderSection();
+    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
+    show(row('now'));
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     for (const times of [1, 2]) {
       act(() => useRightColumn.getState().revealActivity());
       expect(scrolled.mock.instances).toEqual(Array(times).fill(screen.getByTestId('session-panel-card-activity')));
     }
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-activity-empty')).toHaveTextContent('No background activity');
     expect(screen.queryByTestId('session-panel-activity-earlier')).toBeNull();
 
     state.history = { hasMore: true, loading: false };
@@ -84,13 +84,10 @@ describe('ActivitySection', () => {
 });
 
 describe('ActivitySection — tasks that are not known', () => {
-  const claims = () => screen.queryByTestId('session-panel-activity-empty');
-
   it('says it is loading, and gives Earlier no counts', () => {
     state.known = false;
     renderSection(row('done', { state: 'failed', endedAt: 1 }));
     expect(screen.getByRole('status')).toHaveTextContent('Loading activity…');
-    expect(claims()).toBeNull();
     expect(button('Earlier')).toHaveTextContent(/^Earlier$/);
   });
 
@@ -98,7 +95,6 @@ describe('ActivitySection — tasks that are not known', () => {
     Object.assign(state, { known: false, loadError: 'offline' });
     renderSection();
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity · offline');
-    expect(claims()).toBeNull();
     fireEvent.click(button('Retry'));
     expect(state.retry).toHaveBeenCalledOnce();
   });

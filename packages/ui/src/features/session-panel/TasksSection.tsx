@@ -6,9 +6,7 @@
  * Reminder-style entry: the first row IS the create input — type a title,
  * Enter adds the task and keeps focus for the next one (`useQuickAddTodo`,
  * shared with the sidebar Tasks list). Rows open the ONE task edit modal
- * (`useTasksModal.openEdit`, mounted in `TasksModalHost`). Without an active
- * project there is nothing to scope to, so the card says so instead of
- * rendering an empty list that reads as "no tasks".
+ * (`useTasksModal.openEdit`, mounted in `TasksModalHost`). Away without an active project.
  */
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { useEffect, useState } from 'react';
@@ -21,18 +19,16 @@ import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useQuickAddTodo } from '@/features/tasks/use-quick-add-todo';
 import { filterShared, useSharedTasks } from '@/features/tasks/shared/use-shared-tasks';
 import { newestFirst, NO_FILTERS } from '@/features/tasks/todos-filters';
-import { PanelEmpty, PanelRow, PanelSection, RowIcon, ShowAllRow } from './PanelSection';
+import { PanelNote, PanelRow, PanelSection, ShowAllRow } from './PanelSection';
 
 /** The newest tasks; the rest wait behind Show all. */
 const TASKS_SHOWN = 5;
 
 function AttachmentCountChip({ count, onClear }: { count: number; onClear: () => void }) {
-  // Indented to the text column (16px lane + 8px gap), sized like the row
-  // badges elsewhere in the panel.
   return (
     <span
       data-testid="session-panel-tasks-attachments"
-      className="ml-6 inline-flex h-[18px] w-fit items-center gap-1 rounded-full bg-muted pr-0.5 pl-1.5 text-xs text-muted-foreground"
+      className="inline-flex h-[18px] w-fit items-center gap-1 rounded-full bg-muted pr-0.5 pl-1.5 text-xs text-muted-foreground"
     >
       <Paperclip size={10} aria-hidden />
       {count} attachment{count === 1 ? '' : 's'}
@@ -60,11 +56,8 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
   // quiet wash and the focus line on the whole row, so the input opts out of
   // the fallback line with data-noring.
   return (
-    <div className="mx-1.5 flex min-h-7 flex-col justify-center gap-1 rounded-md px-2.5 py-1 transition-colors focus-within:bg-foreground/5 has-[input:focus-visible]:focus-line-inset">
+    <div className="mx-2 flex min-h-7 flex-col justify-center gap-1 rounded-lg px-2 py-1 transition-colors focus-within:bg-foreground/5 has-[input:focus-visible]:focus-line-inset">
       <div className="flex w-full items-center gap-2">
-        <RowIcon>
-          <Plus />
-        </RowIcon>
         <input
           ref={quick.inputRef}
           data-testid="session-panel-tasks-new"
@@ -77,12 +70,13 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
           onKeyDown={quick.onKeyDown}
           aria-label="New task"
           placeholder="New task"
-          className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-body text-foreground outline-none placeholder:text-ink-secondary disabled:opacity-50"
+          className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-body text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50"
         />
+        <Plus aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       </div>
       {quick.pending.length > 0 && <AttachmentCountChip count={quick.pending.length} onClear={quick.clearPending} />}
       {quick.error && (
-        <div ref={bringIntoView} data-testid="session-panel-tasks-error" className="ml-6">
+        <div ref={bringIntoView} data-testid="session-panel-tasks-error">
           <FieldMessage error={quick.error} />
         </div>
       )}
@@ -106,9 +100,9 @@ function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boole
   }
   if (!empty || entry.loaded) return null;
   return (
-    <PanelEmpty data-testid="session-panel-tasks-loading">
+    <PanelNote data-testid="session-panel-tasks-loading">
       <StateRow state="loading" message="Loading tasks…" onRetry={onRetry} testId="session-panel-tasks-retry" />
-    </PanelEmpty>
+    </PanelNote>
   );
 }
 
@@ -151,32 +145,27 @@ export function TasksSection() {
   const [expandedIn, setExpandedIn] = useState<string>();
   const all = projectId != null && expandedIn === projectId;
 
+  if (projectId == null) return null;
   return (
     <PanelSection section="tasks" data-testid="session-panel-card-tasks">
-      {projectId == null ? (
-        <PanelEmpty data-testid="session-panel-tasks-no-project">No active project</PanelEmpty>
-      ) : (
-        <>
-          <QuickAddRow key={projectId} port={port} projectId={projectId} />
-          <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
-          {(all ? active : active.slice(0, TASKS_SHOWN)).map((task) => (
-            <PanelRow
-              key={task.id}
-              data-testid={`session-panel-task-row-${task.id}`}
-              onClick={task.open}
-              label={task.title}
-              value={task.value}
-            />
-          ))}
-          {active.length > TASKS_SHOWN && (
-            <ShowAllRow
-              testId="session-panel-tasks-all"
-              count={active.length}
-              all={all}
-              onToggle={() => setExpandedIn(all ? undefined : projectId)}
-            />
-          )}
-        </>
+      <QuickAddRow key={projectId} port={port} projectId={projectId} />
+      <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
+      {(all ? active : active.slice(0, TASKS_SHOWN)).map((task) => (
+        <PanelRow
+          key={task.id}
+          data-testid={`session-panel-task-row-${task.id}`}
+          onClick={task.open}
+          label={task.title}
+          value={task.value}
+        />
+      ))}
+      {active.length > TASKS_SHOWN && (
+        <ShowAllRow
+          testId="session-panel-tasks-all"
+          count={active.length}
+          all={all}
+          onToggle={() => setExpandedIn(all ? undefined : projectId)}
+        />
       )}
     </PanelSection>
   );

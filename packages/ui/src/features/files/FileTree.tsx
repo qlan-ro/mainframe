@@ -209,6 +209,9 @@ function FileTreeView(props: FileTreeViewProps) {
   );
 }
 
+const FILTER =
+  'h-7 flex-none rounded-md! px-2.5 text-xs text-muted-foreground data-[state=on]:bg-chrome-chip data-[state=on]:text-foreground';
+
 function FileTreeHeader({
   label,
   refresh,
@@ -235,19 +238,18 @@ function FileTreeHeader({
         <Hint label={lastSegment(label)}>
           <ToggleGroup
             type="single"
-            variant="segmented"
             size="sm"
-            className="w-full"
+            className="gap-1 pl-1"
             value={changed ? 'changes' : 'all'}
             onValueChange={(v) => {
               if (v === 'changes' || v === 'all') choose(v);
             }}
             aria-label={`Files of ${lastSegment(label)}`}
           >
-            <ToggleGroupItem className="h-6 text-xs" value="changes" disabled={!count} data-testid="files-changed">
+            <ToggleGroupItem className={FILTER} value="changes" disabled={!count} data-testid="files-changed">
               Changed {count}
             </ToggleGroupItem>
-            <ToggleGroupItem className="h-6 text-xs" value="all" data-testid="files-all">
+            <ToggleGroupItem className={FILTER} value="all" data-testid="files-all">
               All files
             </ToggleGroupItem>
           </ToggleGroup>

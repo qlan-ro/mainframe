@@ -12,7 +12,7 @@ import {
   SkillsSection,
 } from './ContextSections';
 import { LaunchSection } from './LaunchSection';
-import { PanelEmpty } from './PanelSection';
+import { PanelNote } from './PanelSection';
 import { PlanSection } from './PlanSection';
 import { PullRequestsSection } from './PullRequestsSection';
 import { TasksSection } from './TasksSection';
@@ -81,7 +81,7 @@ export function SessionPanel() {
         className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-4"
       >
         {sections.length === 0 ? (
-          <PanelEmpty data-testid="session-panel-none">Every section is turned off</PanelEmpty>
+          <PanelNote data-testid="session-panel-none">Every section is turned off</PanelNote>
         ) : (
           sections.map((key) => renderSection(key, port))
         )}

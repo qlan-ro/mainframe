@@ -49,7 +49,7 @@ function ColumnHeader({ side }: { side: ColumnSide }) {
                 key={id}
                 value={id}
                 data-testid={`right-column-${id}`}
-                className="h-7 flex-none px-2.5 text-body data-[state=active]:bg-chrome-chip data-[state=active]:shadow-none"
+                className="h-7 flex-none px-2.5 text-body data-active:bg-chrome-chip data-active:shadow-none!"
               >
                 {NAMES[id]}
               </TabsTrigger>

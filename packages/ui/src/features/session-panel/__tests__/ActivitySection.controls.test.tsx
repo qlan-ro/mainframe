@@ -226,7 +226,7 @@ describe('ActivitySection — focus', () => {
     expect(rowOf('agent')).toHaveFocus();
   });
 
-  it('goes to the nearest row when the row is gone, then to the section', () => {
+  it('goes to the nearest row when the row is gone, then to the column’s button', () => {
     const rows = (...ids: string[]) => ids.map((id) => row(id, { task, source }));
     const show = renderSection(...rows('a', 'b', 'c'));
     focusStop('b');
@@ -234,8 +234,11 @@ describe('ActivitySection — focus', () => {
     expect(rowOf('c')).toHaveFocus();
     show(...rows('a'));
     expect(rowOf('a')).toHaveFocus();
+    const toggle = document.body.appendChild(document.createElement('button'));
+    toggle.dataset.rightColumnToggle = '';
     show();
-    expect(screen.getByTestId('session-panel-card-activity')).toHaveFocus();
+    expect(toggle).toHaveFocus();
+    toggle.remove();
   });
 
   it('is not taken from elsewhere, nor for another session’s rows', () => {

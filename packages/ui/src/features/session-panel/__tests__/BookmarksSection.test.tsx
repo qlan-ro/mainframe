@@ -13,17 +13,17 @@ vi.mock('@/features/turn-bookmarks/use-bookmarks', () => ({
 }));
 vi.mock('../activity-source', () => ({ jumpToActivitySource: data.jump }));
 
-it('lists a bookmark, jumps by message ID, and removes it separately', () => {
+it('lists a bookmark, jumps by message ID, and removes it from its menu', () => {
   const view = render(<BookmarksSection />);
   const section = screen.getByRole('region', { name: 'Bookmarks' });
-  expect(within(section).getAllByRole('button')).toHaveLength(2);
   const jumpButton = within(section).getByRole('button', { name: /^Draft a menu/ });
   const time = new Date(data.rows[0]!.turnTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   expect(within(jumpButton).getByText(time)).toBeTruthy();
   fireEvent.click(jumpButton);
   expect(data.jump).toHaveBeenCalledWith('session', { messageId: 'old-message' }, expect.any(Function));
+  fireEvent.contextMenu(jumpButton);
   const [bookmark] = data.rows.splice(0);
-  fireEvent.click(within(section).getByRole('button', { name: 'Remove bookmark for Draft a menu' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove bookmark' }));
   expect(data.change).toHaveBeenCalledWith(bookmark, false);
   view.rerender(<BookmarksSection />);
   expect(screen.queryByRole('region', { name: 'Bookmarks' })).toBeNull();

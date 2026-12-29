@@ -1,5 +1,4 @@
 import { createContext, useState, type ReactNode } from 'react';
-import { Bot } from 'lucide-react';
 import { ActivitySpinner } from './ActivitySpinner';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { PanelRow } from './PanelSection';
@@ -32,7 +31,7 @@ export function activityGroups(rows: ActivityEntry[], entries: readonly Activity
   });
 }
 
-/** Set for the rows of an open batch: they stand under its name, without an icon each. */
+/** Set for the rows of an open batch. */
 export const InBatch = createContext(false);
 
 function BatchValue({ rows }: { rows: ActivityEntry[] }) {
@@ -63,7 +62,6 @@ export function ActivityBatch({ rows, children }: { rows: ActivityEntry[]; child
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         unfolds
-        icon={<Bot />}
         label={rows.length + ' agents'}
         value={<BatchValue rows={rows} />}
       />

@@ -43,7 +43,7 @@ export type SessionPanelOpenSectionId = Exclude<SessionPanelSectionId, 'summary'
 /** Context is the reference material you scan, so it starts open. */
 const SESSION_PANEL_SECTION_DEFAULTS: Record<SessionPanelOpenSectionId, boolean> = {
   plan: false,
-  activity: false,
+  activity: true,
   context: true,
 };
 
