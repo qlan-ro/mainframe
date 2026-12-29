@@ -123,7 +123,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         }
         if (field.control === 'chiparea' || field.control === 'code') {
           return (
-            <FieldRow key={field.key} label={field.label} top>
+            <FieldRow key={field.key} label={field.label}>
               <TriggerTextField
                 value={singlePart(value)}
                 onChange={(next) => set(field.key, textToChipText(next))}
@@ -141,8 +141,8 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         const sourceValue = field.columnsSourceKey ? singlePart(params[field.columnsSourceKey] ?? []) : '';
         const columns = field.columnsByOption?.[sourceValue] ?? [];
         return (
-          <FieldRow key={field.key} label={field.label} top>
-            <div className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2.5">
+          <FieldRow key={field.key} label={field.label}>
+            <div className="flex flex-col gap-1.5">
               {columns.map((column) => (
                 <div key={column} className="flex items-center gap-2.5">
                   <span className="w-[76px] shrink-0 text-xs font-medium text-muted-foreground">{column}</span>

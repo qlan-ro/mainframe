@@ -102,6 +102,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
           <Label className="grid gap-1.5">
             Title
             <Input
+              lead
               value={title}
               disabled={busy}
               placeholder="What needs to happen?"

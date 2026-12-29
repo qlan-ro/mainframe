@@ -9,7 +9,7 @@ import { useCredentials } from './use-credentials';
 export function CredentialsPane({ port }: { port: number }) {
   const workerId = useActiveWorkerId();
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-testid="settings-pane-credentials">
+    <div className="flex min-w-0 flex-col gap-7" data-testid="settings-pane-credentials">
       {isWorkspace(workerId) ? (
         <p className="text-sm text-muted-foreground" data-testid="credentials-project-worker">
           A project worker belongs to the whole team, so it holds no personal credentials. Choose one of your own

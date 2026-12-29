@@ -1,6 +1,6 @@
 /** One trigger: what starts the automation in words, and under it the fields that change it. */
 import { useState, type ReactNode } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Trash2 } from 'lucide-react';
 import { Button, RowActions } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { onFirstClick } from '@/lib/first-click';
@@ -59,21 +59,16 @@ function TriggerFields({ trigger, onChange, automationId, testId, invalid, ...pr
 interface ToggleProps extends Pick<TriggerRowProps, 'trigger' | 'projects' | 'testId'> {
   open: boolean;
   onToggle: () => void;
-  invalid: boolean;
   fill: boolean;
 }
 
-function Toggle({ trigger, projects, testId, open, onToggle, invalid, fill }: ToggleProps) {
+function Toggle({ trigger, projects, testId, open, onToggle, fill }: ToggleProps) {
   const { icon: Icon } = TRIGGER_META[trigger.kind];
   return (
     <Button
       variant="outline"
       aria-expanded={open}
-      className={cn(
-        'max-w-full min-w-0 justify-start font-normal',
-        fill && 'flex-1',
-        invalid && 'border-fail/55 dark:border-fail/55',
-      )}
+      className={cn('max-w-full min-w-0 justify-start font-normal', fill && 'flex-1')}
       data-testid={testId + '-toggle'}
       onClick={onToggle}
     >
@@ -107,7 +102,7 @@ export function TriggerRow({ note, sentence, issues, initialOpen, ...props }: Tr
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {sentence?.before}
           <Toggle
-            {...{ trigger, projects, testId, open, invalid }}
+            {...{ trigger, projects, testId, open }}
             onToggle={() => setOpen(!open)}
             fill={sentence === undefined}
           />
@@ -121,7 +116,7 @@ export function TriggerRow({ note, sentence, issues, initialOpen, ...props }: Tr
             aria-label="Remove trigger"
             onClick={onFirstClick(() => onChange(null))}
           >
-            <X />
+            <Trash2 />
           </Button>
         </RowActions>
       </div>

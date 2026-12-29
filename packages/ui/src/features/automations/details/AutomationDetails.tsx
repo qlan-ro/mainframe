@@ -1,6 +1,7 @@
 import { CenteredState } from '@/features/shared/CenteredState';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { useProjects } from '@/features/sessions/use-projects';
 import { useNow } from '@/lib/use-now';
 import { InViewHeader } from '@/lib/view-header';
 import { Zap } from 'lucide-react';
@@ -71,21 +72,22 @@ function useDetails() {
 }
 type Details = ReturnType<typeof useDetails>;
 function Heading({ automation, selectedRun, progress, now }: Details) {
+  const { projects } = useProjects();
   if (!automation) return null;
+  const { projectId } = automation;
+  const project = projectId == null ? 'All projects' : (projects.find((p) => p.id === projectId)?.name ?? projectId);
+  const live = selectedRun?.status === 'waiting' || selectedRun?.status === 'running';
   return (
     <InViewHeader>
       <Zap aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <FadeLabel className="flex-1 text-sm font-semibold">
         {automation.name}
-        {selectedRun && (
-          <span className="ml-1.5 text-body font-normal text-muted-foreground">
-            {'· '}
-            {(selectedRun.status === 'waiting' || selectedRun.status === 'running') &&
-            progress?.runId === selectedRun.id
-              ? progress.label
-              : runSummary(selectedRun, now)}
-          </span>
-        )}
+        <span className="ml-1.5 text-body font-normal text-muted-foreground">
+          {' '}
+          {selectedRun &&
+            `${live && progress?.runId === selectedRun.id ? progress.label : runSummary(selectedRun, now)} · `}
+          <span data-testid="automations-details-project">{project}</span>
+        </span>
       </FadeLabel>
       <DetailsHeaderActions run={selectedRun} automation={automation} />
     </InViewHeader>

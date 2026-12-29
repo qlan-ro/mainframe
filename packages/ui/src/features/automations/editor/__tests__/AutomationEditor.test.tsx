@@ -66,23 +66,32 @@ beforeEach(() => {
   useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
 });
 
-it('creates a new automation once it has a name and a step, in the only project there is', async () => {
+it('a new automation opens ready to write in, complains only once it is written in, and is named by the request', async () => {
   const sent = open(undefined, { projects: [BETA] });
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('');
+  expect(screen.queryByTestId('automations-editor-name')).toBeNull();
   expect(save()).toHaveTextContent('Create');
   expect(save()).toHaveAttribute('aria-disabled', 'true');
-  expect(screen.getByText('2 to fix')).toBeInTheDocument();
+  expect(screen.queryByText('Write what the agent should do.')).toBeNull();
+  expect(screen.queryByText(/to fix/)).toBeNull();
 
-  await userEvent.type(screen.getByTestId('automations-editor-name'), 'My automation');
+  await userEvent.keyboard('Read the release notes. List what breaks.');
+  expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
-  expect(document.activeElement).toHaveAttribute('aria-required', 'true');
+  expect(screen.getByText('1 to fix')).toBeInTheDocument();
   await userEvent.keyboard('Ready');
-  expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
 
   await saveAndClose();
   expect(sent).toMatchObject([
-    { name: 'My automation', scope: 'project', projectId: 'beta', definition: { steps: [{ kind: 'notify' }] } },
+    {
+      name: 'Read the release notes',
+      scope: 'project',
+      projectId: 'beta',
+      definition: {
+        triggers: [{ schedule: { type: 'daily', at: '09:00' } }],
+        steps: [{ kind: 'ask_agent' }, { kind: 'notify' }],
+      },
+    },
   ]);
 });
 
@@ -184,7 +193,8 @@ it('renaming a value rewrites the later steps that use it, but not a longer look
 
   await click('automations-step-setup-n1');
   expect(screen.getByTestId('automations-step-config-n1-message')).toHaveValue('Ship $title, not $headliner');
-  expect(issues().textContent).toBe('Notify me: This step uses $headliner, but no earlier step defines it.');
+  expect(screen.getByText('This step uses $headliner, but no earlier step defines it.')).toBeInTheDocument();
+  expect(issues()).toHaveTextContent(/^Notify me$/);
 });
 
 // The editor shows `$name` text, but a saved ref addresses its step: as a bare name it would rebind when a producer moves.
@@ -239,22 +249,19 @@ it.each([
 
 it('a one-off is ready with the date it starts with, and cannot be created with an empty one', async () => {
   const sent = open();
-  await userEvent.type(screen.getByTestId('automations-editor-name'), 'Once');
-  await click('automations-recipe-root-add');
-  await click('automations-recipe-root-add-verb-notify');
-  expect(document.activeElement).toHaveAttribute('aria-required', 'true');
-  await userEvent.keyboard('Ready');
+  await userEvent.keyboard('Tidy up');
+  await userEvent.click(screen.getByRole('button', { name: 'Remove trigger' }));
   await click('automations-when-add');
   await click('automations-when-add-once');
   const date = screen.getByLabelText<HTMLInputElement>('Date and time');
   const at = date.value;
   await waitFor(() => expect(save()).not.toHaveAttribute('aria-disabled'));
   fireEvent.change(date, { target: { value: '2000-01-01T09:00' } });
-  await waitFor(() => expect(issues()).toHaveTextContent('This time has passed'));
+  await waitFor(() => expect(screen.getByText(/This time has passed/)).toBeInTheDocument());
   expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   fireEvent.change(date, { target: { value: '' } });
-  expect(issues()).toHaveTextContent('Pick a date and time for the one-off run.');
+  expect(screen.getByText('Pick a date and time for the one-off run.')).toBeInTheDocument();
   expect(save()).toHaveAttribute('aria-disabled', 'true');
 
   fireEvent.change(date, { target: { value: at } });

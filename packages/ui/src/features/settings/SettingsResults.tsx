@@ -107,7 +107,7 @@ export function SettingsResults({ waiting, ...props }: SearchProps & { waiting: 
         return (
           <section
             key={id}
-            className="mb-6 [&:not(:has([data-setting-row]))]:hidden [section:has([data-setting-row])~&]:border-t [section:has([data-setting-row])~&]:border-border [section:has([data-setting-row])~&]:pt-6"
+            className="mb-6 [&:not(:has([data-setting-row]))]:hidden [section:has([data-setting-row])~&]:pt-6"
           >
             <h3 className="mb-2">
               <button

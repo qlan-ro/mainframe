@@ -137,6 +137,7 @@ export function RepeatBody({ step, onChange, tokens, catalog, issues, depth }: R
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        inLoop={(step.concurrency ?? 1) <= 1}
         needsStep
         testId={`automations-recipe-${step.id}-steps`}
       />

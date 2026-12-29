@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { DialogScroll } from '@/components/ui/dialog-scroll';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -135,8 +136,8 @@ export function TaskEditModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={form.submit} className="flex min-h-0 flex-1 flex-col gap-6">
-          <div className="-mx-6 -my-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-1">
+        <form onSubmit={form.submit} className="flex min-h-0 flex-1 flex-col gap-4">
+          <DialogScroll>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="tasks-edit-title">Title</Label>
               <Input
@@ -147,52 +148,57 @@ export function TaskEditModal({
                 placeholder="Task title"
                 autoFocus
                 required
+                lead
               />
             </div>
 
-            {showProjectField && !form.created && !form.saving && (
+            <div className="flex flex-col gap-3">
+              {showProjectField && !form.created && !form.saving && (
+                <div className="flex flex-col gap-1.5">
+                  <Label>Project</Label>
+                  <TaskProjectChips projects={projects} value={projectId} onChange={setProjectId} />
+                </div>
+              )}
+
+              <TaskSelectFields
+                canResolve={todo != null}
+                type={fields.type}
+                onTypeChange={set('type')}
+                priority={fields.priority}
+                onPriorityChange={set('priority')}
+                status={fields.status}
+                onStatusChange={set('status')}
+              />
+            </div>
+
+            <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
-                <Label>Project</Label>
-                <TaskProjectChips projects={projects} value={projectId} onChange={setProjectId} />
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor="tasks-edit-body">Description</Label>
+                  <span className="text-xs text-muted-foreground">Markdown — paste an image to attach</span>
+                </div>
+                <Textarea
+                  id="tasks-edit-body"
+                  data-testid="tasks-edit-body"
+                  rows={4}
+                  value={fields.body}
+                  onChange={(e) => set('body')(e.target.value)}
+                  onPaste={(e) => void form.attachPasted(e)}
+                  placeholder="Describe the task…"
+                  className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
+                />
               </div>
-            )}
 
-            <TaskSelectFields
-              canResolve={todo != null}
-              type={fields.type}
-              onTypeChange={set('type')}
-              priority={fields.priority}
-              onPriorityChange={set('priority')}
-              status={fields.status}
-              onStatusChange={set('status')}
-            />
+              {form.attachErr && <p className="text-sm text-fail">{form.attachErr}</p>}
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <Label htmlFor="tasks-edit-body">Description</Label>
-                <span className="text-xs text-muted-foreground">Markdown — paste an image to attach</span>
-              </div>
-              <Textarea
-                id="tasks-edit-body"
-                data-testid="tasks-edit-body"
-                rows={4}
-                value={fields.body}
-                onChange={(e) => set('body')(e.target.value)}
-                onPaste={(e) => void form.attachPasted(e)}
-                placeholder="Describe the task…"
-                className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
+              <TaskAttachments
+                port={port}
+                todoId={todo?.id}
+                pending={form.pending}
+                onPendingChange={form.setPending}
+                onRejectFile={form.setAttachErr}
               />
             </div>
-
-            {form.attachErr && <p className="text-sm text-fail">{form.attachErr}</p>}
-
-            <TaskAttachments
-              port={port}
-              todoId={todo?.id}
-              pending={form.pending}
-              onPendingChange={form.setPending}
-              onRejectFile={form.setAttachErr}
-            />
 
             <TaskMetaFields
               labelList={fields.labelList}
@@ -211,7 +217,7 @@ export function TaskEditModal({
               currentNumber={todo?.number}
               allTodos={allTodos}
             />
-          </div>
+          </DialogScroll>
 
           <ModalFooter
             todo={todo}

@@ -1,4 +1,3 @@
-import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { Pencil, Play, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,7 +5,6 @@ import { Hint } from '@/components/ui/hint';
 import { Switch } from '@/components/ui/switch';
 import { mfToast } from '@/lib/toast';
 import { requestConfirm } from '@/lib/confirm-bridge';
-import { useProjects } from '@/features/sessions/use-projects';
 import type { AutomationRunSummary, AutomationSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -24,14 +22,8 @@ function useActions(automation: AutomationSummary) {
   const setEnabled = useAutomationsStore((s) => s.setEnabled);
   const startRun = useAutomationsStore((s) => s.startRun);
   const selectRun = useAutomationsNav((s) => s.selectRun);
-  const { projects } = useProjects();
   const [toggling, setToggling] = useState(false);
   const [running, setRunning] = useState(false);
-
-  const projectName =
-    automation.projectId == null
-      ? 'All projects'
-      : (projects.find((p) => p.id === automation.projectId)?.name ?? automation.projectId);
 
   async function handleToggle(next: boolean): Promise<void> {
     if (toggling) return;
@@ -58,7 +50,7 @@ function useActions(automation: AutomationSummary) {
     }
   }
 
-  return { running, toggling, projectName, handleRun, handleToggle };
+  return { running, toggling, handleRun, handleToggle };
 }
 
 function useDelete(automation: AutomationSummary) {
@@ -86,17 +78,11 @@ function useDelete(automation: AutomationSummary) {
   return { handleDelete };
 }
 export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsProps) {
-  const { running, toggling, projectName, handleRun, handleToggle } = useActions(automation);
+  const { running, toggling, handleRun, handleToggle } = useActions(automation);
 
   const started = useRef(-Infinity);
   return (
     <>
-      <FadeLabel
-        data-testid="automations-details-project"
-        className="max-w-48 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground @max-xl/view-header:hidden"
-      >
-        {projectName}
-      </FadeLabel>
       {run && (run.status === 'running' || run.status === 'waiting') ? (
         <Stop key={run.id} id={run.id} started={started} />
       ) : (

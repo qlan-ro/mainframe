@@ -530,6 +530,7 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 - **Cancel:** always the outline button.
 - **Segmented control** (`components/ui/segmented.tsx`): one choice of a few. The chosen option is a white pill with `ink` text and a small shadow on a grey track, and the others are `meta`. Options are as wide as their labels. 28 px in forms and settings, 24 px in viewer headers and cards. Never blue text.
 - **Disabled buttons** stay readable on grey. Keep temporarily unavailable actions focusable and explain why on hover, focus or press. A working button keeps its colour and label with a spinner. Show Saved briefly or Try again beside the reason.
+- **Long forms** put names above the fields you type in and part groups with space. The first field, which names what the form makes, is 44 px with 16 px semibold text (`lead` on `Input`). `DialogScroll` ends a form that doesn’t fit at one line across the dialog.
 - **Fields** show the error in place of help with a warning icon. For a one-line address the reason can sit inside the field.
 - **Choices** use a switch for yes or no and a segmented control for two to four short options. Explain longer choices in a Settings menu or a short radio list elsewhere. Open selects below the field and offer search from nine entries, where Enter keeps the current choice until something is typed. Name the order in words, such as “Newest first”. Keep blocked menu actions reachable and give the reason below the name.
 

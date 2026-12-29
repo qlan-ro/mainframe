@@ -32,6 +32,8 @@ beforeEach(() => {
 
 const nav = () => useAutomationsNav.getState();
 const type = (text: string) => userEvent.type(screen.getByTestId('automations-editor-name'), text);
+/** What the agent should do, the first field of a new automation. */
+const request = () => screen.getByPlaceholderText('What should the agent do?');
 
 it('Cancel closes an unchanged editor at once, back to the run it was opened from', async () => {
   open([NOTIFY]);
@@ -58,16 +60,16 @@ it.each([
   await waitFor(() => expect(nav().editorTarget).toBeNull());
 });
 
-it('opening another automation or a new draft asks too, and a new draft starts empty', async () => {
+it('opening another automation or a new draft asks too, and a new draft starts over', async () => {
   open();
   vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await type('Half done');
+  await userEvent.type(request(), 'Half done');
   act(() => nav().openDetails('auto-1'));
   await waitFor(() => expect(requestConfirm).toHaveBeenCalledOnce());
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Half done');
+  expect(request()).toHaveValue('Half done');
 
   act(() => nav().openEditor({ mode: 'new' }));
-  await waitFor(() => expect(screen.getByTestId('automations-editor-name')).toHaveValue(''));
+  await waitFor(() => expect(request()).toHaveValue(''));
   expect(nav().editorDirty).toBe(false);
 });
 
@@ -128,9 +130,9 @@ it('a save that ends after a switch closes only its own draft', async () => {
   await click('automations-editor-save');
   switchTo('studio');
   act(() => nav().openEditor({ mode: 'new' }));
-  await type('Weekly digest');
+  await userEvent.type(request(), 'Weekly digest');
   await act(async () => stored(libraries.all!.definitions[0]!));
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Weekly digest');
+  expect(request()).toHaveValue('Weekly digest');
 
   switchTo('local');
   expect(nav().editorTarget).toBeNull();

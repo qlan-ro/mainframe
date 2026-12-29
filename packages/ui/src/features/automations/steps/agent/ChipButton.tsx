@@ -1,11 +1,8 @@
 /**
- * ChipButton — the Agent card's toolbar chip (todo #234 T15), shaped on the
- * composer's `config-toolbar/PermissionSelect` so both surfaces read as the
- * same control.
+ * ChipButton — one choice under the Agent step's request, as plain words.
  *
- * A chip shows only its *value*; the field it configures is carried on
- * `aria-label`. At 20px there is no room for "Model: Sonnet 5", and the icon
- * already names the field for sighted users. The visible hover hint is a
+ * It shows only its *value*; the field it configures is carried on
+ * `aria-label`, and the icon names it for sighted users. The visible hover hint is a
  * `Hint` at the call site — it has to wrap the menu trigger, which is outside
  * this component.
  */
@@ -14,10 +11,8 @@ import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const CHIP_BASE = [
-  'flex h-[20px] shrink-0 items-center gap-[5px] rounded-[11px] border-[0.5px] border-border px-[8px]',
-  'text-xs font-medium transition-colors',
-  'hover:bg-accent hover:text-accent-foreground',
-  'data-[state=open]:border-primary data-[state=open]:bg-sidebar-selection',
+  'flex h-6 max-w-full shrink-0 items-center gap-1.5 rounded-sm text-body transition-colors',
+  'hover:text-foreground data-[state=open]:text-foreground',
   'disabled:pointer-events-none disabled:opacity-50 focus-visible:focus-line',
 ].join(' ');
 
@@ -52,7 +47,7 @@ export const ChipButton = forwardRef<HTMLButtonElement, ChipButtonProps>(functio
       className={cn(CHIP_BASE, tintClass(destructive, caution), className)}
       {...props}
     >
-      <Icon size={12} className="shrink-0" aria-hidden />
+      <Icon size={14} className="shrink-0" aria-hidden />
       {children}
       {chevron && <ChevronDown size={12} className="shrink-0 text-muted-foreground" aria-hidden />}
     </button>

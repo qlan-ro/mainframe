@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { requestConfirm } from '@/lib/confirm-bridge';
-import type { AutomationStep } from '../../contract';
+import type { AutomationStep, LoopBlock } from '../../contract';
 import type { TokenDescriptor } from '../../domain/tokens';
 import { action, click, renderRecipe, TODAY } from './recipe-harness';
 
@@ -109,11 +109,19 @@ it('If: Otherwise shows when it has steps, and opening an empty one changes noth
 });
 
 // The engine fails a loop that uses up its passes, so the ceiling must be visible and a cleared one must reach validation as 0.
+it('Repeat: changes what makes it go round, keeps its steps, and remembers the way it was', async () => {
+  const steps = renderRecipe([{ ...LOOP, steps: [{ id: 'n9', kind: 'notify', message: ['hi'] }] }]);
+  const before = steps();
+  await userEvent.click(screen.getByRole('radio', { name: 'For each item' }));
+  expect(steps()).toEqual([{ id: 'b1', kind: 'repeat', items: TODAY.ref, steps: (before[0] as LoopBlock).steps }]);
+  await userEvent.click(screen.getByRole('radio', { name: 'Until' }));
+  expect(steps()).toEqual(before);
+});
+
 it('Loop: edits the mode and the pass ceiling', async () => {
   const steps = renderRecipe([LOOP]);
-  expect(field('loop-mode-b1-until')).toHaveAttribute('aria-pressed', 'true');
-  expect(field('loop-mode-b1-while')).toHaveAttribute('aria-pressed', 'false');
-  await click('automations-loop-mode-b1-while');
+  expect(screen.getByRole('radio', { name: 'Until' })).toBeChecked();
+  await userEvent.click(screen.getByRole('radio', { name: 'While' }));
   expect(steps()).toEqual([{ ...LOOP, mode: 'while' }]);
 
   expect(field('loop-max-b1')).toHaveValue(20);

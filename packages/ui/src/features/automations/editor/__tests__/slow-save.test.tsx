@@ -16,9 +16,14 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
 const HOOK = { id: 'hook', kind: 'webhook' } as unknown as AutomationCreateInput['definition']['triggers'][number];
-const DIGEST = { name: 'Digest', scope: 'global' as const, definition: { triggers: [HOOK], steps: [NOTIFY] } };
+const DIGEST = { name: '', scope: 'global' as const, definition: { triggers: [HOOK], steps: [NOTIFY] } };
 const nav = () => useAutomationsNav.getState();
 const field = (name: string) => screen.getByTestId(`automations-editor-${name}`);
+/** Writes on in the notification of a new automation, which shows no name or description. */
+async function write(text: string) {
+  if (!screen.queryByTestId('automations-step-config-n1-message')) await click('automations-step-setup-n1');
+  await userEvent.type(screen.getByTestId('automations-step-config-n1-message'), text);
+}
 const saves: { id?: string; input: AutomationCreateInput; answer: () => Promise<void> }[] = [];
 
 beforeEach(() => {
@@ -65,9 +70,10 @@ it('saves a new automation once: what follows changes the one that was made', as
   act(() => nav().openEditor({ mode: 'new', draft: DIGEST }));
   render(<AutomationEditor />);
   await click('automations-editor-save');
-  await userEvent.type(field('description'), 'Weekly');
+  await write(' all');
   await saves[0]!.answer();
-  expect(field('description')).toHaveValue('Weekly');
+  expect(screen.getByTestId('automations-step-config-n1-message')).toHaveValue('hi all');
+  expect(field('name')).toHaveValue('hi');
 
   await click('automations-editor-save');
   expect(saves.map(({ id }) => id)).toEqual([undefined, 'made']);
@@ -101,13 +107,13 @@ it('makes a new automation once when the person leaves during the save and comes
   cleanup();
   act(() => nav().openEditor({ mode: 'new', draft: DIGEST }));
   render(<AutomationEditor />);
-  await userEvent.type(field('description'), 'Weekly');
+  await write(' all');
   await click('automations-editor-save');
   cleanup();
   render(<AutomationEditor />);
   await click('automations-editor-save');
   expect(saves).toHaveLength(1);
-  await userEvent.type(field('description'), ' news');
+  await write(' of you');
   await saves[0]!.answer();
 
   await click('automations-editor-save');
@@ -119,7 +125,8 @@ it('leaves another editor opened during the save alone', async () => {
   await userEvent.type(field('name'), '!');
   await click('automations-editor-save');
   await act(async () => nav().openEditor({ mode: 'new' }));
-  await userEvent.type(field('name'), 'Weekly digest');
+  const request = screen.getByPlaceholderText('What should the agent do?');
+  await userEvent.type(request, 'Weekly digest');
   await saves[0]!.answer();
-  expect(field('name')).toHaveValue('Weekly digest');
+  expect(request).toHaveValue('Weekly digest');
 });

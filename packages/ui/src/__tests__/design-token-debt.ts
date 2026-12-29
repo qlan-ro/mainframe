@@ -26,8 +26,6 @@ export const DEBT: Record<string, Record<string, number>> = {
   'stock Tailwind palette utilities': {
     'features/automations/fields/TokenChip.tsx: bg-black': 1,
     'features/automations/fields/TokenChip.tsx: bg-white': 1,
-    'features/automations/steps/AttachmentsField.tsx: bg-black': 1,
-    'features/automations/steps/AttachmentsField.tsx: bg-white': 1,
     'features/automations/steps/CredentialConnect.tsx: bg-black': 1,
     'features/automations/steps/CredentialConnect.tsx: bg-white': 1,
     'components/ui/questionnaire.tsx: text-white': 1,

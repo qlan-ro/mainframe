@@ -6,6 +6,7 @@ import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
+import { useIntroducedWorkers } from './introduced-workers';
 
 /**
  * `draft` lets Describe-it's "Open in editor" hand its canned draft straight
@@ -44,6 +45,8 @@ export const waitingEditor = {
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
   describeOpen: boolean;
+  /** Opens the form for the first automation, once per worker. */
+  introduce: (hasAny: boolean) => void;
   detailsAutomationId: string | null;
   /** The recent runs's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
   selectedRunId: string | null;
@@ -84,6 +87,13 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
   return {
     editorTarget: null,
     describeOpen: false,
+    introduce(hasAny) {
+      const { editorTarget, openEditor } = get();
+      const { id } = getActiveDaemon();
+      if (useIntroducedWorkers.getState()[id]) return;
+      useIntroducedWorkers.setState({ [id]: true });
+      if (!hasAny && !editorTarget) openEditor({ mode: 'new' });
+    },
     detailsAutomationId: null,
     selectedRunId: null,
     openHost: () => useUiPrefs.getState().setSidebarView('automations'),

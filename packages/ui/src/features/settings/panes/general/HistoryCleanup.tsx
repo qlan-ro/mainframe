@@ -83,7 +83,7 @@ function Counts({ state }: { state: ReturnType<typeof useManual> }) {
       ) : !data ? (
         <StateRow state="loading" message="Loading the counts…" onRetry={refresh} testId="cleanup-loading-retry" />
       ) : (
-        <div className="divide-y border-y">
+        <div>
           {groups.map((g, i) => {
             const count = total(data[i] ?? []);
             if (g === 'ended' && !count) return null;

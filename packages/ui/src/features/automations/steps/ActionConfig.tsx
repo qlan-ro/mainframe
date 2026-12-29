@@ -1,30 +1,14 @@
-/**
- * ActionConfig — picked-action header + Change; embeds `ActionCatalog` when
- * unpicked (ts153 wf2-stepconfig.jsx `WfActionConfig`, ported onto the
- * contract's `RunActionStep` — `actionId`/`credential`/`params`/`outputAs`
- * are all top-level fields, never nested under an `args` bag like ts153's
- * `step.args`). Composes `AutoForm` (params), `CredentialConnect` (only
- * when `action.auth === 'token'`, for the label `credentialTarget` picks),
- * the outputAs segment (`schema.hasOutputAs` —
- * `run_command` and `files.read`, the two actions whose params accept it) +
- * `CommandPreview` (`run_command`-only, A1), and `FailureToggle` under
- * `MoreOptions`. The header
- * glyph/tint and the embedded catalog reuse `ActionCatalog`'s
- * `actionIcon`/`actionAccent` tables so the picked-action chrome and the
- * catalog list never drift apart.
- *
- * Picking (fresh or via "Change") always replaces the step with a bare
- * `{id, kind, actionId, params}` holding only the new action's defaults — a deliberate improvement over ts153,
- * which kept `args` across a re-pick even though the new action's field
- * keys don't match the old one's.
- */
-import { useState } from 'react';
+/** An action's own form: which action it is, its inputs, its login and what to do when it fails. */
 import { buildVariableNamespace, textToRefs } from '@qlan-ro/mainframe-types';
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/segmented';
 import type { ActionCatalogEntry, RunActionStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
-import { actionAccent, actionIcon, ActionCatalog } from './ActionCatalog';
-import { asActionParamsSchema, credentialTarget, singlePart, startingParams } from './action-fields';
+import { StepMenu } from '../editor/AddStepMenu';
+import { gap } from '../editor/issue-focus';
+import type { StepChoice } from '../editor/new-step';
+import { actionLook } from './action-look';
+import { asActionParamsSchema, credentialTarget, singlePart } from './action-fields';
 import { AutoForm } from './AutoForm';
 import { CommandPreview } from './CommandPreview';
 import { CredentialConnect } from './CredentialConnect';
@@ -37,6 +21,9 @@ export interface ActionConfigProps {
   onChange: (next: RunActionStep) => void;
   tokens: TokenDescriptor[];
   catalog: ActionCatalogEntry[];
+  /** Another action, or another kind of step, takes this one's place. */
+  onReplace: (choice: StepChoice) => void;
+  inLoop: boolean;
   testId: string;
 }
 
@@ -45,48 +32,34 @@ const OUTPUT_AS_OPTIONS: Array<{ id: NonNullable<RunActionStep['outputAs']>; lab
   { id: 'lines', label: 'Lines' },
 ];
 
-export function ActionConfig({ step, onChange, tokens, catalog, testId }: ActionConfigProps) {
+export function ActionConfig({ step, onChange, tokens, catalog, onReplace, inLoop, testId }: ActionConfigProps) {
   const action = catalog.find((a) => a.id === step.actionId);
-  const [picking, setPicking] = useState(false);
+  const menu = { catalog, inLoop, current: step.actionId, onPick: onReplace, testId: `${testId}-change` };
 
-  function pick(next: ActionCatalogEntry) {
-    onChange({ id: step.id, kind: 'run_action', actionId: next.id, params: startingParams(catalog, next.id) });
-    setPicking(false);
-  }
-
-  if (!action || picking) {
+  if (!action) {
     return (
-      <div className="h-[380px] overflow-hidden rounded-md border-[0.5px] border-border">
-        <ActionCatalog catalog={catalog} onPick={pick} testId={`${testId}-catalog`} />
-      </div>
+      <StepMenu {...menu}>
+        <Button variant="outline" data-testid={menu.testId} {...gap(true)}>
+          Choose an action
+        </Button>
+      </StepMenu>
     );
   }
 
   const schema = asActionParamsSchema(action);
   const isRunCommand = action.id === 'run_command';
-  const HeaderIcon = actionIcon(action.id);
-  const accent = actionAccent(action.id);
+  const { icon: HeaderIcon } = actionLook(action.id);
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        data-testid={`${testId}-header`}
-        className={cn(
-          'flex items-center gap-[9px] rounded-md border-[0.5px] px-2.5 py-[7px]',
-          accent.headerBorderClass,
-          accent.headerTintClass,
-        )}
-      >
-        <HeaderIcon size={14} className={accent.iconClass} aria-hidden />
-        <span className="flex-1 text-sm font-semibold text-foreground">{action.title}</span>
-        <button
-          type="button"
-          data-testid={`${testId}-change`}
-          onClick={() => setPicking(true)}
-          className="h-[24px] rounded-sm border-[0.5px] border-border bg-card px-2.5 text-xs font-semibold text-muted-foreground hover:bg-accent"
-        >
-          Change
-        </button>
+      <div data-testid={`${testId}-header`} className="-ml-7 flex items-center gap-3">
+        <HeaderIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="min-w-0 flex-1 text-body font-medium text-foreground">{action.title}</span>
+        <StepMenu {...menu}>
+          <Button variant="outline" size="xs" data-testid={menu.testId}>
+            Change
+          </Button>
+        </StepMenu>
       </div>
 
       <AutoForm
@@ -107,24 +80,13 @@ export function ActionConfig({ step, onChange, tokens, catalog, testId }: Action
 
       {schema.hasOutputAs && (
         <FieldRow label="Treat output as">
-          <div className="inline-flex gap-0.5 rounded-md bg-muted p-0.5">
-            {OUTPUT_AS_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                data-testid={`${testId}-outputas-${option.id}`}
-                onClick={() => onChange({ ...step, outputAs: option.id })}
-                className={cn(
-                  'rounded-sm px-2.5 py-1 text-xs font-medium',
-                  (step.outputAs ?? 'text') === option.id
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground',
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Treat output as"
+            className="self-start"
+            value={step.outputAs ?? 'text'}
+            onChange={(outputAs) => onChange({ ...step, outputAs })}
+            options={OUTPUT_AS_OPTIONS.map((option) => ({ ...option, testId: `${testId}-outputas-${option.id}` }))}
+          />
         </FieldRow>
       )}
 

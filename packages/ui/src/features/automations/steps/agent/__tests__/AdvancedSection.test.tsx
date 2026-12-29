@@ -10,8 +10,6 @@ const SCOPE: AutomationExpectedOutput = { key: 'scope', type: 'text' };
 const SIZE: AutomationExpectedOutput = { key: 'size', type: 'choice', options: ['xs', 's'] };
 
 it.each<[string, Partial<AskAgentStep>, Edit[], Partial<AskAgentStep>]>([
-  ['adds an attachment', { attachments: ['a.md'] }, ['attachments-add'], { attachments: ['a.md', 'screenshot-1.png'] }],
-  ['removes an attachment', { attachments: ['a.md', 'b.png'] }, ['attachments-remove-0'], { attachments: ['b.png'] }],
   ['sets the timeout', {}, [{ into: 'timeout', type: '4' }], { timeoutMinutes: 4 }],
   [
     'clears the timeout',

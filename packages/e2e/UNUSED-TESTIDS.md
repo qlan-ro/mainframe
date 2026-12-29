@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e references
-(641). Unused: 1628._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2265) minus e2e references
+(641). Unused: 1624._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -191,11 +191,8 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `chat-workflow-upnext-${…}`
 - `chat-workflow-upnext-toggle`
 
-## automations (93)
+## automations (89)
 
-- `automations-blank-build`
-- `automations-blank-describe`
-- `automations-blank-state`
 - `automations-condition-${…}`
 - `automations-condition-add-${…}`
 - `automations-condition-remove-${…}`
@@ -233,7 +230,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `automations-if-remove-otherwise-confirm-${…}`
 - `automations-library`
 - `automations-loop-max-${…}`
-- `automations-loop-mode-${…}`
 - `automations-loop-recipe-${…}`
 - `automations-older-runs`
 - `automations-parallel-add-branch-${…}`

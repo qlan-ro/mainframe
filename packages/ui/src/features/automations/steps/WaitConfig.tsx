@@ -105,7 +105,7 @@ export function WaitConfig({ step, onChange, testId }: WaitConfigProps) {
           </div>
         </div>
       </FieldRow>
-      <p className="pl-[86px] text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         The run parks and costs nothing while waiting. Resumes on the next 30-second check, so short waits round up.
       </p>
     </div>

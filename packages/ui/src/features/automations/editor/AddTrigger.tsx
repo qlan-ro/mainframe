@@ -1,4 +1,5 @@
 /** The menu behind Add trigger: everything that can start an automation, by name. */
+import { Plus } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,61 +9,34 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { AutomationTrigger } from '../contract';
-import { AddButton } from '../parts/AddButton';
-import { patternFor } from './schedule-patterns';
-
-const GROUPS = [
-  {
-    label: 'On a schedule',
-    choices: [
-      { id: 'schedule', label: 'Every day' },
-      { id: 'weekdays', label: 'Weekdays' },
-      { id: 'weekly', label: 'On chosen days' },
-      { id: '4', label: 'Every few hours' },
-      { id: 'once', label: 'Once' },
-    ],
-  },
-  {
-    label: 'When something happens',
-    choices: [
-      { id: 'session.finished', label: 'A session finishes' },
-      { id: 'automation.finished', label: 'Another automation finishes' },
-      { id: 'automation.failed', label: 'Another automation fails' },
-    ],
-  },
-  { label: 'From another app', choices: [{ id: 'webhook', label: 'Webhook', hint: 'a call to its web address' }] },
-] as const;
-type Choice = (typeof GROUPS)[number]['choices'][number]['id'];
-
-function newTrigger(choice: Choice, projectId?: string | null): AutomationTrigger {
-  const id = crypto.randomUUID();
-  switch (choice) {
-    case 'webhook':
-      return { id, kind: 'webhook', hookId: crypto.randomUUID() };
-    case 'session.finished':
-      return { id, kind: 'event', event: choice, projectId: projectId ?? undefined };
-    case 'automation.finished':
-    case 'automation.failed':
-      return { id, kind: 'event', event: choice };
-    default:
-      return { id, kind: 'schedule', schedule: patternFor(choice === 'schedule' ? 'daily' : choice), onMissed: 'skip' };
-  }
-}
+import { newTrigger, TRIGGER_GROUPS } from './new-trigger';
 
 export interface AddTriggerProps {
   /** A session trigger starts out watching this project. */
   projectId?: string | null;
+  /** Nothing starts the automation yet but the person. */
+  first: boolean;
   onAdd: (trigger: AutomationTrigger) => void;
 }
 
-export function AddTrigger({ projectId, onAdd }: AddTriggerProps) {
+export function AddTrigger({ projectId, first, onAdd }: AddTriggerProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <AddButton data-testid="automations-when-add">Add trigger</AddButton>
+        <button
+          type="button"
+          data-testid="automations-when-add"
+          className="flex min-h-9 w-full items-start gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-left text-body text-muted-foreground hover:bg-accent focus-visible:focus-line-inset data-[state=open]:bg-accent"
+        >
+          <Plus className="mx-0.5 my-[calc((1lh-1rem)/2)] size-4 shrink-0" aria-hidden />
+          <span className="flex min-w-0 flex-wrap gap-x-6">
+            <span>Add trigger</span>
+            {first && <span>You run it by hand until you add one.</span>}
+          </span>
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72 max-w-[90vw]" data-testid="automations-when-add-menu">
-        {GROUPS.map(({ label, choices }) => (
+        {TRIGGER_GROUPS.map(({ label, choices }) => (
           <DropdownMenuGroup key={label} aria-label={label}>
             <DropdownMenuLabel>{label}</DropdownMenuLabel>
             {choices.map((choice) => (
