@@ -32,7 +32,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     'features/chat/gates/shared/GateShell.tsx: text-white': 1,
     'features/chat/parts/ImageLightbox.tsx: bg-black': 3,
     'features/chat/parts/ImageLightbox.tsx: text-white': 2,
-    'features/shortcuts/ShortcutsCheatSheet.tsx: bg-black': 1,
   },
   'arbitrary or off-scale typography': {
     "features/chat/composer/draft-content/DraftTile.tsx: fontSize: '0.5625rem'": 1,

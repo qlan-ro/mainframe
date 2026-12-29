@@ -804,6 +804,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2265) minus e2e ref
 - `bot-scope`
 - `bot-scope-all`
 - `bot-scope-project`
+- `bot-setup`
 - `bot-share-${…}`
 - `bot-skill-${…}`
 - `bot-skill-remove-${…}`
