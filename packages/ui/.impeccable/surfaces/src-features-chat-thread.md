@@ -40,6 +40,8 @@ On desktop, link absolute paths, local file URLs and paths under a known daemon 
 
 With "Show files in the chat" on (a preview setting, off by default, kept per device), the last three HTML pages and images a finished reply mentions show under it. Each has its name and Open in a header. Pages get a 420 px frame, images their own size up to 400 px. A file that can't be read shows nothing.
 
+A page an agent shows in the chat has a … button at its top right, there while the pointer or the keyboard is on it. Save to Downloads writes it as one HTML file under the page's title. An existing file is never replaced: the next one gets a number.
+
 Open HTML and HTM links in a Workspace browser tab. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
 
 ## Reading position and history

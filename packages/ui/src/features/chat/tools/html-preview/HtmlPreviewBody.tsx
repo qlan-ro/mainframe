@@ -6,6 +6,7 @@ import { ApiRequestError } from '@/lib/api/http';
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { BodyNote } from '../bodies/Surface';
 import { HtmlPreviewFrame } from './HtmlPreviewFrame';
+import { PreviewMenu } from './PreviewMenu';
 import { usePreviewVisibility } from './use-preview-visibility';
 
 interface BodyProps {
@@ -96,13 +97,16 @@ function FetchedPreview({
       </div>
     );
   return (
-    <HtmlPreviewFrame
-      url={result.url}
-      title={title ?? 'HTML preview'}
-      testId={`${testId}-frame`}
-      height={height}
-      onHeight={onHeight}
-      onRetry={retry}
-    />
+    <div className="group/page relative">
+      <HtmlPreviewFrame
+        url={result.url}
+        title={title ?? 'HTML preview'}
+        testId={`${testId}-frame`}
+        height={height}
+        onHeight={onHeight}
+        onRetry={retry}
+      />
+      <PreviewMenu chatId={chatId} toolCallId={toolCallId} reference={reference} testId={testId} />
+    </div>
   );
 }

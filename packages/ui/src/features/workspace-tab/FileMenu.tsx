@@ -27,7 +27,7 @@ export function TabMenu({ testId, children }: { testId: string; children: ReactN
   );
 }
 
-export function FileMenu({ path }: { path: string }) {
+export function FileMenu({ path, children }: { path: string; children?: ReactNode }) {
   const reveal = useNativeFileAction(path, 'reveal');
   const open = useNativeFileAction(path, 'open');
   const absolute = useViewerAbsolutePath(path);
@@ -48,6 +48,7 @@ export function FileMenu({ path }: { path: string }) {
         Reveal in Finder
       </DropdownMenuItem>
       <DropdownMenuSeparator />
+      {children}
       <DropdownMenuItem data-testid="viewer-shell-copy-path" onSelect={() => void writeToClipboard(absolute ?? path)}>
         Copy path
       </DropdownMenuItem>

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { getHost } from '@/lib/host';
 import { fetchFile, local, native, open, show, file } from './workspace-html-harness';
 
 it.each(['ready', 'failed'])('waits for the interactive report host to signal %s', async (result) => {
@@ -33,6 +34,35 @@ it.each(['ready', 'failed'])('waits for the interactive report host to signal %s
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
   if (result === 'ready') expect(native()).not.toHaveAttribute('aria-disabled');
   else expect(await screen.findByRole('alert')).toHaveTextContent('The interactive report didn’t start');
+});
+
+it('saves an opened report under its own name with its pictures inside', async () => {
+  const grant = {
+    absolutePath: '/repo/wt/' + file,
+    access: 'worktree',
+    documentId: 'd'.repeat(22),
+    ticket: 't'.repeat(43),
+  };
+  const picture = 'data:image/png;base64,QkFSUw==';
+  fetchFile.mockResolvedValueOnce(Response.json({ success: true, data: grant })).mockResolvedValueOnce(
+    Response.json({
+      html: '<h1>Usage</h1><img src="bars.png"><script src="run.js"></script>',
+      images: { 'bars.png': picture },
+      scripts: { 'run.js': 'start()' },
+      styles: {},
+    }),
+  );
+  open();
+  render(show());
+  await screen.findByTestId('html-preview-frame');
+  const save = vi.spyOn(getHost().fs, 'saveDownload').mockResolvedValue();
+  fireEvent.keyDown(screen.getByTestId('viewer-menu'), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Save to Downloads' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const [name, content] = save.mock.calls[0]!;
+  expect(name).toBe(file.split('/').pop());
+  expect(content).toContain(`<img src="${picture}">`);
+  expect(content).toContain('src="data:text/javascript;charset=utf-8,start()"');
 });
 
 it('replaces the sandbox when a verified development tunnel opens or closes', async () => {
