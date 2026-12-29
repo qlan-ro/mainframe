@@ -96,11 +96,11 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
       <Button
         type="button"
         data-testid="tasks-attach-add"
-        variant="ghost"
+        variant="outline"
         size="sm"
         busy={uploading}
         onClick={() => inputRef.current?.click()}
-        className="w-fit font-normal text-muted-foreground"
+        className="w-full justify-start font-normal text-muted-foreground"
       >
         {!uploading && <UploadIcon />}
         Add image

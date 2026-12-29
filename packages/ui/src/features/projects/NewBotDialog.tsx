@@ -9,6 +9,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { DialogScroll } from '@/components/ui/dialog-scroll';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -74,7 +75,7 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
     <>
       <Label className="grid gap-2">
         Name
-        <Input autoFocus data-testid="bot-name" value={text.name} onChange={(e) => text.setName(e.target.value)} />
+        <Input lead autoFocus data-testid="bot-name" value={text.name} onChange={(e) => text.setName(e.target.value)} />
       </Label>
       {everyone && (
         <Label className="grid gap-2">
@@ -98,9 +99,11 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
         />
       </Label>
       {audience && <BotAudience {...audience} openWorkers={openWorkers} disabled={busy} />}
-      <ProviderField bot={bot} />
-      <WorkerField bot={bot} />
-      {scope && <BotScope {...scope} disabled={busy} worker={choiceLabel(runsOn.choices, runsOn.worker)} />}
+      <div className="grid gap-3">
+        <ProviderField bot={bot} />
+        <WorkerField bot={bot} />
+        {scope && <BotScope {...scope} disabled={busy} worker={choiceLabel(runsOn.choices, runsOn.worker)} />}
+      </div>
       <BotSkillsField
         selected={skills.selected}
         onChange={skills.setSelected}
@@ -138,7 +141,7 @@ export function NewBotDialog({ id, template, close }: Props) {
     <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent
         showCloseButton={false}
-        className="max-h-[90vh] overflow-y-auto"
+        className="flex max-h-[90vh] flex-col"
         onInteractOutside={keepOpen}
         {...(audience && { 'aria-describedby': undefined })}
       >
@@ -148,14 +151,16 @@ export function NewBotDialog({ id, template, close }: Props) {
         </DialogHeader>
         {bot.everyone && <CloudAway />}
         <form
-          className="grid gap-3"
+          className="flex min-h-0 flex-1 flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (bot.ready) void bot.submit();
           }}
         >
-          <Fields bot={bot} openWorkers={openWorkers} />
-          {!bot.provider.adapters.length && <p role="status">Install a provider to create a bot.</p>}
+          <DialogScroll>
+            <Fields bot={bot} openWorkers={openWorkers} />
+            {!bot.provider.adapters.length && <p role="status">Install a provider to create a bot.</p>}
+          </DialogScroll>
           <FieldMessage error={bot.error} />
           <DialogFooter>
             <Button data-testid="bot-cancel" type="button" variant="outline" onClick={() => leave()} disabled={busy}>
