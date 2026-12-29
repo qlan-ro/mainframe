@@ -37,9 +37,11 @@ function useSeen() {
 
 function Question({ name, text }: { name: string; text: string }) {
   return (
-    <UserBubble>
-      <span className="font-medium">@{name}</span> <span className="whitespace-pre-wrap">{text}</span>
-    </UserBubble>
+    <div className="-mr-(--mf-tr-outset) flex min-w-0 flex-col">
+      <UserBubble>
+        <span className="font-medium">@{name}</span> <span className="whitespace-pre-wrap">{text}</span>
+      </UserBubble>
+    </div>
   );
 }
 

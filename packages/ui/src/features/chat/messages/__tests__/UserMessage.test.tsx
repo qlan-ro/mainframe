@@ -9,7 +9,8 @@ import { UserMessage } from '../UserMessage';
 
 const state = vi.hoisted(() => ({ message: {}, skills: [] as object[], retry: vi.fn() }));
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (selector: (s: unknown) => unknown) => selector({ message: state.message }),
+  useAuiState: (selector: (s: unknown) => unknown) =>
+    selector({ message: state.message, thread: { messages: [state.message] } }),
   MessagePrimitive: { Root: (props: HTMLAttributes<HTMLDivElement>) => <div {...props} /> },
 }));
 vi.mock('../../runtime/chat-extras', () => ({

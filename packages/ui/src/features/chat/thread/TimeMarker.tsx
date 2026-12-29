@@ -20,7 +20,7 @@ export function TimeMarker({ index }: { index: number }) {
   );
   if (!label) return null;
   return (
-    <Checkpoint data-testid="chat-time-marker" className="mt-1 -mb-1 mf-tr-clock text-(--mf-tr-muted) tabular-nums">
+    <Checkpoint data-testid="chat-time-marker" className="mf-tr-time mf-tr-clock text-(--mf-tr-muted) tabular-nums">
       {label}
     </Checkpoint>
   );
