@@ -219,7 +219,7 @@ dedicated spec file yet._
 | T4 | Status cycle | P0 | ≥1 task | tasks-sidebar-cycle-${…} | open → in progress → done → open on the sidebar row, no dialog needed |
 | T6 | Dependency picker | P1 | edit modal open, ≥1 other task | tasks-dep-input, tasks-dep-opt-${…}, tasks-dep-remove-${…} | adds/removes a dependency; the picker's candidate list excludes the task being edited |
 | T7 | Attachments | P1 | edit modal open | tasks-attach-add, tasks-attach-delete-${…} | add and delete round-trip through the modal |
-| T8 | Filter + sort | P1 | ≥3 tasks | tasks-filter-search, tasks-filter-opt-${…}, tasks-filter-clear | search narrows the list; a filter chip narrows further; Clear resets both; the sort menu's priority-then-number ordering is deterministic |
+| T8 | Filter + sort | P1 | ≥3 tasks | tasks-filter-search, tasks-filter-clear-search | search finds a title, number, type, priority, label or person; its cross clears it; the sort menu's priority-then-number ordering is deterministic |
 | T10 | Delete | P1 | ≥1 task | tasks-card-delete-${…}, tasks-edit-delete | from the board card and from the edit dialog |
 | T11 | GitHub — link / import | P1 | GitHub credential connected | tasks-github-link-dialog, tasks-github-import-dialog, tasks-github-import-issue-${…} | link requires an explicit confirm; import lists candidate issues and supports "import all" |
 | T12 | GitHub — publish | P1 | task not yet linked | tasks-github-publish-dialog, tasks-github-publish-labels | publish dialog carries its own label picker, separate from the task's own labels field |

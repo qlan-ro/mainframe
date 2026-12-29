@@ -18,7 +18,7 @@ import { StateRow } from '@/features/shared/StateRow';
 import React from 'react';
 import { usePageTasks } from './use-page-tasks';
 import { useTodosStore } from './use-todos-store';
-import { extractAllLabels, hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
+import { hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
 import { refreshCloud } from '../cloud/workspace';
 import { confirmDeleteTask } from './confirm-delete-task';
 import { TasksLoadError } from './TasksLoadError';
@@ -73,7 +73,6 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
     void loadSync();
   }, [port, singleProjectId, initSync, loadSync]);
 
-  const allLabels = extractAllLabels(todos);
   // `ownShown` is already in project-list order, so the stable sort below keeps
   // that as the tie-break for equal sort keys.
   const filtered = sortTodos(ownShown, sort);
@@ -104,19 +103,11 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
     // height), so percentage sizing here doesn't resolve reliably — flex-grow
     // makes this fill available space regardless, threading through to
     // TaskBoardView (already flex-1) and the board's columns.
-    <div data-testid="tasks-board" className="flex flex-1 flex-col min-h-0 overflow-hidden">
+    <div data-testid="tasks-board" className="flex flex-1 flex-col min-h-0 overflow-hidden bg-board">
       <SyncRunBanner />
 
       {/* Filter bar */}
-      <TasksFilterBar
-        filters={filters}
-        onChange={setFilters}
-        allLabels={allLabels}
-        sort={sort}
-        onSortChange={setSort}
-        todos={todos}
-        projects={options}
-      >
+      <TasksFilterBar filters={filters} onChange={setFilters} sort={sort} onSortChange={setSort} projects={options}>
         {singleProjectId != null && <GitHubSyncControl />}
       </TasksFilterBar>
       {!nothingLoaded && <TasksLoadError own={error !== null} shared={shared.failed} retry={reload} />}

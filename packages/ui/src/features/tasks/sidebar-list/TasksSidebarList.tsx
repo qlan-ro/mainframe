@@ -1,15 +1,18 @@
 /**
  * TasksSidebarList — the sidebar's Tasks view: "New task", then the tasks the
  * board shows, under the board's filter, in three groups with Done collapsed.
+ * Its lines stand level with the board's: New task with the board's own, and
+ * the first group with the first card.
  * As on the board, shared tasks come first. A row opens its task, and Start
  * opens a session in the row's own project.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight, ListPlus, Plus, Users } from 'lucide-react';
+import { ChevronRight, ListPlus, Users } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
+import { CountBadge } from '@/components/ui/count-badge';
 import type { Todo } from '@/lib/api/todos';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
@@ -22,7 +25,7 @@ import { useTodosStore } from '../use-todos-store';
 import { newestFirst } from '../todos-filters';
 import { useTasksProjects } from '../use-tasks-projects';
 import { STATUS_NAMES } from '../task-names';
-import { SidebarRow, nextTodoStatus } from './SidebarRow';
+import { SidebarRow, StatusGlyph, nextTodoStatus } from './SidebarRow';
 import { TaskSidebarRow } from './TaskSidebarRow';
 
 const GROUPS: { status: Todo['status']; collapsedByDefault: boolean }[] = [
@@ -31,18 +34,14 @@ const GROUPS: { status: Todo['status']; collapsedByDefault: boolean }[] = [
   { status: 'done', collapsedByDefault: true },
 ];
 
-/** The "New task" row under the header — ONE CLICK, always; mirrors Chats'
- *  "New session" row (SessionSidebar.tsx) exactly. Opens the shared create
- *  form of the project the page shows. */
+/** Opens the form for a new task in the project the page shows. */
 function NewTaskRow({ onClick }: { onClick: () => void }) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        {/* `pl-1`: lines up with "Tasks", same as Chats' "New session" row. */}
-        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={onClick}>
+        <SidebarMenuButton data-testid="tasks-sidebar-new" onClick={onClick}>
           <ListPlus />
           <FadeLabel className="flex-1">New task</FadeLabel>
-          <Plus aria-hidden className="shrink-0 text-muted-foreground" />
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -50,18 +49,19 @@ function NewTaskRow({ onClick }: { onClick: () => void }) {
 }
 
 function TaskGroup({
-  label,
+  status,
   count,
   open,
   onToggle,
   children,
 }: {
-  label: string;
+  status: Todo['status'];
   count: number;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
 }) {
+  const label = STATUS_NAMES[status];
   return (
     <section data-testid={`tasks-sidebar-group-${label}`}>
       <button
@@ -69,13 +69,21 @@ function TaskGroup({
         data-testid={`tasks-sidebar-group-toggle-${label}`}
         aria-expanded={open}
         onClick={onToggle}
-        className="flex h-7 w-full items-center gap-1 px-2 text-xs font-semibold text-muted-foreground"
+        className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-body font-semibold text-foreground focus-visible:focus-line-inset"
       >
-        <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} aria-hidden />
-        <FadeLabel className="flex-1 text-left">{label}</FadeLabel>
-        <span className="tabular-nums">{count}</span>
+        <span aria-hidden className="grid w-4 shrink-0 place-items-center">
+          <StatusGlyph status={status} />
+        </span>
+        <span className="flex flex-1 items-center gap-1.5">
+          {label}
+          <ChevronRight
+            className={cn('size-3 text-muted-foreground transition-transform', open && 'rotate-90')}
+            aria-hidden
+          />
+        </span>
+        <CountBadge count={count} />
       </button>
-      {open && <div className="flex flex-col gap-0.5">{children}</div>}
+      {open && children}
     </section>
   );
 }
@@ -114,11 +122,7 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
               id={`shared-${task.issue.id}`}
               status={status}
               title={task.issue.title}
-              lead={
-                <span className={cn('flex shrink-0', ownShown.length > 0 && 'w-8')}>
-                  <Users role="img" aria-label="Shared" className="size-3.5 text-muted-foreground" />
-                </span>
-              }
+              tail={<Users role="img" aria-label="Shared" className="size-3.5" />}
               project={multi ? { id: task.projectId, name: task.project.name } : undefined}
               onCycle={() => void shared.move(task, nextTodoStatus(status))}
               onOpen={() => openShared({ task })}
@@ -174,14 +178,14 @@ function TaskList({ port, tasks, canAdd, onReload }: TaskListProps) {
   if (none) return canAdd ? null : <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
   if (statuses.length === 0) return <Note testId="tasks-sidebar-no-match">No tasks match.</Note>;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-3">
       {GROUPS.map(({ status }) => {
         const count = statuses.filter((s) => s === status).length;
         if (count === 0) return null;
         return (
           <TaskGroup
             key={status}
-            label={STATUS_NAMES[status]}
+            status={status}
             count={count}
             open={!collapsed[status]}
             onToggle={() => setCollapsed((prev) => ({ ...prev, [status]: !prev[status] }))}
@@ -208,12 +212,7 @@ export function TasksSidebarList() {
 
   return (
     <>
-      <SidebarHeader className="gap-3">
-        <div className="flex h-9 items-center pl-1">
-          <span className="text-base font-semibold">Tasks</span>
-        </div>
-        {newTask && <NewTaskRow onClick={newTask} />}
-      </SidebarHeader>
+      <SidebarHeader className="pt-1 pb-3">{newTask && <NewTaskRow onClick={newTask} />}</SidebarHeader>
       <SidebarScrollRegion>
         <div className="px-2">
           <TaskList port={port} tasks={tasks} canAdd={newTask !== null} onReload={reload} />

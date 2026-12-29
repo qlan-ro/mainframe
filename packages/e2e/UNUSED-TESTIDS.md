@@ -647,10 +647,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2265) minus e2e ref
 - `tasks-edit-status-`
 - `tasks-empty-clear`
 - `tasks-empty-new`
-- `tasks-filter-`
-- `tasks-filter-clear-search`
-- `tasks-filter-options-`
-- `tasks-filter-remove-`
+- `tasks-filter-options-project`
 - `tasks-github-banner`
 - `tasks-github-banner-dismiss`
 - `tasks-github-banner-report`

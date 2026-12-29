@@ -1,9 +1,7 @@
 /**
  * SyncRunBanner — what the last run did, above the Tasks board's filter bar.
  *
- * The "View report" button is the only entry point to the report, so it is
- * offered exactly when there is something to read: a run that overwrote
- * nothing says so and offers no link.
+ * A run that overwrote nothing needs no words: the repo's button says when it was.
  */
 import React from 'react';
 import { CircleDot, TriangleAlert, X } from 'lucide-react';
@@ -17,8 +15,8 @@ export function SyncRunBanner(): React.ReactElement | null {
   if (lastRun === null || bannerDismissed) return null;
 
   const failed = lastRun.failure !== null;
+  if (!failed && lastRun.overwrites === 0) return null;
   const counts = `${plural(lastRun.pairsReconciled, 'pair')} synced · ${plural(lastRun.overwrites, 'field')} overwritten`;
-  const detail = lastRun.failure?.message ?? (lastRun.overwrites === 0 ? 'Nothing was overwritten.' : null);
 
   return (
     <div
@@ -48,7 +46,7 @@ export function SyncRunBanner(): React.ReactElement | null {
             </button>
           )}
         </div>
-        {detail !== null && <span className="text-xs text-muted-foreground">{detail}</span>}
+        {failed && <span className="text-xs text-muted-foreground">{lastRun.failure?.message}</span>}
       </div>
 
       <button

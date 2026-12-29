@@ -352,7 +352,7 @@ test.describe('§tasks', () => {
 
   // ─── Filters ─────────────────────────────────────────────────────────────
 
-  test('filters: search narrows the board; the priority filter narrows further; Clear resets', async () => {
+  test('the search finds a word of the title or a priority, and its cross clears it', async () => {
     const { page } = app;
     await openBoard(page);
 
@@ -360,28 +360,17 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-card-3')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-1')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-4')).toHaveCount(0);
-    await page.getByTestId('tasks-filter-search').fill('');
 
-    // Only task #5 ("Zulu security review") has priority=critical. FilterMenu is a
-    // native DropdownMenu of checkbox items that `preventDefault()` on select (so
-    // several filters can be ticked in one open); Escape is the deterministic close,
-    // and the next click must not race the menu's exit.
-    await page.getByTestId('tasks-filter').click();
-    await page.getByTestId('tasks-filter-priority').click();
-    await page.getByTestId('tasks-filter-opt-critical').click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tasks-filter-opt-critical')).toHaveCount(0, { timeout: 5_000 });
+    // Only task #5 ("Zulu security review") has priority=critical.
+    await page.getByTestId('tasks-filter-search').fill('critical');
     await expect(page.getByTestId('tasks-card-5')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-1')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-3')).toHaveCount(0);
-    await expect(page.getByTestId('tasks-filter-remove-priority')).toBeVisible();
 
-    await page.getByTestId('tasks-filter').click();
-    await page.getByTestId('tasks-filter-clear-all').click();
+    await page.getByTestId('tasks-filter-clear-search').click();
     await expect(page.getByTestId('tasks-card-1')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-3')).toBeVisible();
     await expect(page.getByTestId('tasks-card-5')).toBeVisible();
-    await expect(page.getByTestId('tasks-filter-remove-priority')).toHaveCount(0);
 
     await closeBoard(page);
   });

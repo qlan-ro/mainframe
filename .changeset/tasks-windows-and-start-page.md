@@ -1,0 +1,6 @@
+---
+"@qlan-ro/mainframe-app-tauri": patch
+"@qlan-ro/mainframe-ui": patch
+---
+
+Tasks stand as white cards on one pale grey page, without panels or lines, and an empty column is one short block. In the list on the left the titles start near the edge, with the number at the end of the row. The status ring stands once, before the group's name, and shows in a row when you point at its mark. The search finds any word of a task: its number, type, priority, label or person too. It replaces the menus for type, priority and label. A GitHub sync that overwrote nothing no longer puts a strip above the board.
