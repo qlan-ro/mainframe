@@ -29,6 +29,7 @@ vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
 }));
 
 import { WorkspaceMoreTabs } from '../WorkspaceMoreTabs';
+import { SurfaceRail } from '../SurfaceRail';
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
 const render = (ui = <TitleBarWorkspace />) => rtlRender(ui, { wrapper: TooltipProvider });
@@ -173,6 +174,7 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   openTabs(SHELL, WEB);
   render(
     <>
+      <SurfaceRail />
       <TitleBarWorkspace />
     </>,
   );

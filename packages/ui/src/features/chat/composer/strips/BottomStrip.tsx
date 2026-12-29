@@ -12,7 +12,7 @@
  */
 import { useContext, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -36,7 +36,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
   const [strip, setStrip] = useState<HTMLElement | null>(null);
   const chat = useChatExtrasSelector((extras) => extras?.state.chatConfig ?? null);
   const listed = useListedSession();
-  const inColumn = useContext(PanelColumnContext) === 'main';
+  const inColumn = useContext(MainColumnContext);
   const session = chat ?? listed;
   const bot = useDirectBot(session?.id);
   if (session == null || session.id.startsWith('__LOCALID_')) return null;

@@ -42,7 +42,7 @@ Do not look for an assistant-ui answer to transcript code.
 - Hiding is not closing. `toggleSurface('workspace')` keeps the panes and kills nothing. Kill-before-remove (`store/terminal-cleanup.ts`) and tunnel release belong to the real close paths: `closeRunTab` and `releaseRunScope`.
 - The floor is whichever surface is the last one showing, not chat. Either surface can be hidden until it is the last.
 - One chat surface. Its header names the open conversation, and the name opens search to switch. There is no row of session tabs. ⌘W and ⌃⇥ go back through the chats opened in this run (`features/recent-chats/`) and never close one. While the focus is in the workspace, ⌘W closes its open tab instead (`store/workspace-tab-actions.ts`), and a terminal asks first. A second chat column was rejected: a session opens beside the conversation as a workspace tab. Surfaces never exchange tabs.
-- The Files tree is a docked sidebar inside the workspace surface (`WorkspaceFilesPanel`). This was decided on 2026-08-15, reversing a floating panel that closed on an outside click. The panel pushes the content pane instead of covering it, keeps its open state per project or worktree scope, and closes only through its own toggle.
+- One right column holds Session and Files, one at a time (`layout/RightColumn.tsx`, `store/right-column.ts`). It has its own place while every pane beside it keeps 480 px. Otherwise it floats over the window's edge and leaves on Escape, a press outside or an opened file. Files is offered only while the workspace is open, and a coordinator's page never docks it.
 
 ## Components and theme
 

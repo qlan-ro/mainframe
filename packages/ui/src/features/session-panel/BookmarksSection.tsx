@@ -7,16 +7,16 @@ import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
 import { mfToast } from '@/lib/toast';
 import { PanelRow, PanelSection } from './PanelSection';
 import { jumpToActivitySource } from './activity-source';
-import { usePanelControl, type PanelColumnId } from './panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 
-export function BookmarksSection({ columnId }: { columnId: PanelColumnId }) {
+export function BookmarksSection() {
   const { chatId } = useActiveIdentity();
   const { rows, pending, change } = useBookmarks(chatId ?? undefined);
-  const closeOverlay = usePanelControl((state) => state.setOverlayOpen);
+  const dismiss = useRightColumn((s) => s.dismiss);
   if (!chatId || rows.length === 0) return null;
   const jump = async (messageId: string) => {
     try {
-      const outcome = await jumpToActivitySource(chatId, { messageId }, () => closeOverlay(columnId, false));
+      const outcome = await jumpToActivitySource(chatId, { messageId }, dismiss);
       if (outcome === 'missing') mfToast.info('The bookmarked turn is no longer in this transcript');
     } catch (error) {
       mfToast.error('Couldn’t open the bookmarked turn', { description: errorMessage(error) });

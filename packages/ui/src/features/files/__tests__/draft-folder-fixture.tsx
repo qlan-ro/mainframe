@@ -78,7 +78,7 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { environmentPatch } from '@/features/chat/composer/strips/draft-environment';
 import { DraftFolderPicker } from '@/features/chat/composer/strips/DraftFolderPicker';
-import { WorkspaceFilesPanel } from '@/features/files/WorkspaceFilesPanel';
+import { FilesPanel } from '@/features/files/FilesPanel';
 import { applySetup } from '@/features/sessions/new-thread/move-draft';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import {
@@ -183,7 +183,7 @@ function Body() {
   return (
     <>
       {draft && <DraftFolderPicker localId={aui.threads.getState().mainThreadId} projectId="p1" draft={draft} />}
-      <WorkspaceFilesPanel />
+      <FilesPanel />
       {tab && <EditorTabBody key={tab.id} tab={tab} active />}
     </>
   );

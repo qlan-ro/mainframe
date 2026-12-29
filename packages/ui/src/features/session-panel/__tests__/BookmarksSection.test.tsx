@@ -14,7 +14,7 @@ vi.mock('@/features/turn-bookmarks/use-bookmarks', () => ({
 vi.mock('../activity-source', () => ({ jumpToActivitySource: data.jump }));
 
 it('lists a bookmark, jumps by message ID, and removes it separately', () => {
-  const view = render(<BookmarksSection columnId="main" />);
+  const view = render(<BookmarksSection />);
   const section = screen.getByRole('region', { name: 'Bookmarks' });
   expect(within(section).getAllByRole('button')).toHaveLength(2);
   const jumpButton = within(section).getByRole('button', { name: /^Draft a menu/ });
@@ -25,6 +25,6 @@ it('lists a bookmark, jumps by message ID, and removes it separately', () => {
   const [bookmark] = data.rows.splice(0);
   fireEvent.click(within(section).getByRole('button', { name: 'Remove bookmark for Draft a menu' }));
   expect(data.change).toHaveBeenCalledWith(bookmark, false);
-  view.rerender(<BookmarksSection columnId="main" />);
+  view.rerender(<BookmarksSection />);
   expect(screen.queryByRole('region', { name: 'Bookmarks' })).toBeNull();
 });

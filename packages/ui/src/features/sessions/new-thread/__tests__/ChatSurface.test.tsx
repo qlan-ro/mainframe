@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
-import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
 const fake = vi.hoisted(() => ({
   thread: { id: '', remoteId: undefined as string | undefined, status: 'new', messages: 0 },
@@ -51,9 +50,6 @@ vi.mock('../../../projects/BotWorkspace', () => ({
 vi.mock('@/features/chat/find/DaemonFind', () => ({ DaemonFind: () => null }));
 vi.mock('../NewSessionState', () => ({ NewSessionState: () => <div data-testid="welcome" /> }));
 vi.mock('../FirstRunState', () => ({ FirstRunState: () => <div data-testid="first-run" /> }));
-vi.mock('@/features/session-panel/SessionPanel', () => ({
-  SessionPanel: ({ state }: { state: SessionPanelState }) => <div data-testid="panel" data-mode={state.mode} />,
-}));
 vi.mock('@/features/side-chat/use-side-chat-tab', () => ({ useSideChatTab: fake.sideChatTab }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
@@ -123,7 +119,7 @@ beforeEach(() => {
   setDraftConfig(DRAFT, { projectId: 'proj-a', adapterId: 'claude' });
 });
 
-const NEW_SESSION = ['thread', 'welcome', 'panel'];
+const NEW_SESSION = ['thread', 'welcome'];
 const INITIALIZING = ['Starting the session…'];
 
 it.each<[string, string[], () => void]>([
@@ -175,21 +171,20 @@ it.each<[string, string[], () => void]>([
   ],
   [
     'a session loaded before the draft list updates',
-    ['thread', 'panel'],
+    ['thread'],
     () => {
       fake.chatId = 'chat-1';
     },
   ],
-  ['a sent chat', ['thread', 'panel'], sentChat],
+  ['a sent chat', ['thread'], sentChat],
 ])('for %s shows %s', (_thread, pieces, arrange) => {
   arrange();
   render(surface());
   const shown = [
-    ...['thread', 'welcome', 'first-run', 'panel'].filter((id) => screen.queryByTestId(id)),
+    ...['thread', 'welcome', 'first-run'].filter((id) => screen.queryByTestId(id)),
     ...['Starting the session…', 'Couldn’t start the session'].filter((text) => screen.queryByText(text)),
   ];
   expect(shown).toEqual(pieces);
-  expect(fake.observed).toHaveLength(pieces.includes('panel') ? 1 : 0);
 });
 
 it('retries a failed initialization', () => {
@@ -198,15 +193,6 @@ it('retries a failed initialization', () => {
   render(surface());
   fireEvent.click(screen.getByTestId('new-session-initialization-retry'));
   expect(retry).toHaveBeenCalledOnce();
-});
-
-it('measures the whole column, so the workspace beside it shrinks what the panel gets (W6)', () => {
-  render(surface());
-  expect(fake.observed).toEqual([column()]);
-  expect(column()).toContainElement(screen.getByTestId('thread'));
-  expect(column()).toContainElement(screen.getByTestId('panel'));
-  // jsdom reports a 0px host, so nothing flashes before the first real measure.
-  expect(screen.getByTestId('panel')).toHaveAttribute('data-mode', 'hidden');
 });
 
 it('is the conversation of its draft, and by the daemon’s id once the draft is a chat', () => {
@@ -218,7 +204,7 @@ it('is the conversation of its draft, and by the daemon’s id once the draft is
   fake.chatId = 'chat-1';
   render(surface());
   expect(column().dataset.conversation).toBe('chat-1');
-  fireEvent.pointerDown(screen.getByTestId('panel'));
+  fireEvent.pointerDown(screen.getByTestId('thread'));
   expect(heldConversation()).toBe('chat-1');
   expect(fake.sideChatTab).toHaveBeenLastCalledWith({ parentChatId: 'chat-1', sessionId: 'chat-1' });
 });
@@ -283,7 +269,6 @@ it('keeps the transcript readable during a disconnect and yields to a shared ses
   );
   expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
   expect(screen.getByTestId('thread').closest('[inert]')).toBeNull();
-  expect(screen.getByTestId('panel').closest('[inert]')).toBeNull();
 
   act(() => followShare({ localId: 'proj-a', share: makeShare() }));
   expect(screen.getByTestId('shared')).toBeVisible();
@@ -292,7 +277,7 @@ it('keeps the transcript readable during a disconnect and yields to a shared ses
   setActiveDaemon(local);
 });
 
-it('keeps a chat that cannot be drawn from taking down the panel or the next chat', () => {
+it('keeps a chat that cannot be drawn from taking down the next chat', () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   onTestFinished(() => {
     fake.broken = '';
@@ -302,7 +287,6 @@ it('keeps a chat that cannot be drawn from taking down the panel or the next cha
   fake.broken = 'chat-123';
   render(surface());
   expect(screen.getByText(/Everything else keeps working/)).toBeVisible();
-  expect(screen.getByTestId('panel')).toBeVisible();
   act(() => {
     fake.thread = { id: 'chat-2', remoteId: 'chat-2', status: 'regular', messages: 4 };
     for (const changed of fake.watchers) changed();

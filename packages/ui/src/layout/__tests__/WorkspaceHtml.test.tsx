@@ -31,7 +31,7 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 it('loads only on first display and exposes just the saved file in the sandbox and local action', async () => {
@@ -123,7 +123,7 @@ it.each(['close', 'daemon', 'scope', 'reload'])('ignores a late response after %
 });
 
 it('opens one permanent preview from the tree, picker, reply path and Open file menu', async () => {
-  useWorkspaceFilesPanel.getState().setOpen(true);
+  useRightColumn.getState().show('files');
   render(
     <TooltipProvider>
       <SpotlightPalette />

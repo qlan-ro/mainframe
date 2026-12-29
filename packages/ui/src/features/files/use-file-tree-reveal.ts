@@ -3,7 +3,6 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useFilesStore, type VerifiedFileReveal } from '@/store/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
 
 function isCurrent(reveal: VerifiedFileReveal): boolean {
   return useActiveBasesStore.getState().tree === reveal.tree && getActiveDaemon().id === reveal.tree.daemonId;
@@ -44,7 +43,6 @@ export function useFileTreeReveal(
   const openAndScroll = useCallback(
     (row: HTMLButtonElement) => {
       if (!scoped || !isCurrent(scoped)) return;
-      useWorkspaceFilesPanel.getState().setOpen(true);
       const frame = requestAnimationFrame(() => {
         if (row.isConnected && isCurrent(scoped)) row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });

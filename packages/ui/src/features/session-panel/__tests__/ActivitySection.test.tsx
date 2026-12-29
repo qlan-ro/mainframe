@@ -15,7 +15,7 @@ import {
   state,
   task,
 } from './activity-section-harness';
-import { usePanelControl } from '../panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 
 describe('ActivitySection', () => {
   it('lists ongoing work, needs-you first, and folds finished work under Earlier, the latest first', () => {
@@ -66,7 +66,7 @@ describe('ActivitySection', () => {
     const show = renderSection();
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     for (const times of [1, 2]) {
-      act(() => usePanelControl.getState().revealActivity('main'));
+      act(() => useRightColumn.getState().revealActivity());
       expect(scrolled.mock.instances).toEqual(Array(times).fill(screen.getByTestId('session-panel-card-activity')));
     }
     expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('ActivitySection — row clicks', () => {
     const kinds = ['monitor', 'command', 'scheduled', 'workflow'] as const;
     renderSection(...kinds.map((kind) => row(kind, { kind, source, task })));
     for (const kind of kinds) {
-      usePanelControl.setState({ overlayOpen: { main: true } });
+      useRightColumn.setState({ floating: true });
       expect(rowOf(kind)).not.toHaveAttribute('aria-expanded');
       clickRow(kind);
       // The floating panel would cover the row it went to.
@@ -134,7 +134,7 @@ describe('ActivitySection — row clicks', () => {
       [{ chatId: 'chat-1', toolCallId: 'call-0', messageId: undefined, title: 'early' }, focus],
     ]);
 
-    usePanelControl.setState({ overlayOpen: { main: true } });
+    useRightColumn.setState({ floating: true });
     clickRow('child');
     expect(state.openTask).toHaveBeenCalledExactlyOnceWith(state.threads, 'child', focus);
     expect(floats()).toBe(false);

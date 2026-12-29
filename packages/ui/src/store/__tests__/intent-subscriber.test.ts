@@ -9,7 +9,7 @@ import { subscribeToFileIntents } from '../intent-subscriber';
 import { useOverlaysStore } from '../overlays';
 import { useSettingsStore } from '../settings';
 import { useUiPrefs } from '../ui-prefs';
-import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '../workspace-files-panel';
+import { shownSide, useRightColumn } from '@/store/right-column';
 
 const WORKTREE = '/Users/dev/myapp/.worktrees/feat-wt';
 const PROJECT = '/Users/dev/myapp';
@@ -17,8 +17,7 @@ const PROJECT = '/Users/dev/myapp';
 const isWorkspaceActive = () => useLayoutStore.getState().layout.top.includes('workspace');
 const tabs = () => useLayoutStore.getState().run?.panes.flatMap((p) => p.tabs) ?? [];
 const activeTabId = () => useLayoutStore.getState().run?.panes[0]?.active ?? null;
-const isFilesPanelOpen = () =>
-  isWorkspaceFilesPanelOpen(useWorkspaceFilesPanel.getState().openByScope, useActiveBasesStore.getState().scopeKey);
+const isFilesPanelOpen = () => shownSide(useRightColumn.getState()) === 'files';
 const emit = emitSurfaceIntent;
 
 let unsub: () => void;
@@ -32,7 +31,7 @@ beforeEach(() => {
   useEditorStore.setState({ revealTargets: new Map() });
   useFilesStore.setState({ revealTarget: null });
   useActiveBasesStore.setState({ bases: {}, scopeKey: null });
-  useWorkspaceFilesPanel.setState({ openByScope: {} });
+  useRightColumn.setState({ floating: false, side: 'session', sides: ['session', 'files'] });
   useOverlaysStore.setState({ paletteOpen: false, findInPath: null, reviewOpen: false });
   unsub = subscribeToFileIntents();
 });
@@ -128,7 +127,7 @@ describe('open-file', () => {
   });
 
   it.each(['open-file', 'open-diff'] as const)('%s does not close the Files panel', (type) => {
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     emit({ type, path: 'src/main.ts' });
     expect(isFilesPanelOpen()).toBe(true);
   });
@@ -249,7 +248,7 @@ describe('overlay and command intents', () => {
   });
 
   it('toggle-workspace-files shows an open panel the hidden workspace keeps out of sight', () => {
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     emit({ type: 'toggle-workspace-files' });
     expect(isFilesPanelOpen()).toBe(true);
     expect(isWorkspaceActive()).toBe(true);
@@ -257,7 +256,7 @@ describe('overlay and command intents', () => {
 
   it('toggle-workspace-files closes a panel on screen without touching the layout', () => {
     useLayoutStore.setState({ layout: { top: ['chat', 'workspace'], topFlex: {} } });
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     const layoutBefore = useLayoutStore.getState().layout;
     emit({ type: 'toggle-workspace-files' });
     expect(isFilesPanelOpen()).toBe(false);

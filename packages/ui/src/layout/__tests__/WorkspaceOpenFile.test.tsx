@@ -22,7 +22,7 @@ import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 
 it('hides browsing in a No project chat', () => {
   useActiveBasesStore.getState().setActiveBases({}, null);
@@ -71,7 +71,7 @@ it.each([
   async ({ root, pinned, other, firstText, otherText, readOnly }) => {
     const { reads } = serveFiles();
     scope(root);
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     mount();
     click('workspace-picker-search-files');
     fireEvent.change(screen.getByTestId('file-picker-input'), { target: { value: 'a.ts' } });
@@ -94,7 +94,7 @@ it.each([
     expect(panes().flatMap((p) => p.tabs.map((t) => t.id))).toEqual(['shell', preview, id]);
     expect(await screen.findByText(otherText)).toBeVisible();
     expect(reads).toEqual([pinned, other, other]);
-    expect(screen.getByTestId('workspace-files-open')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('workspace-files-panel')).toBeVisible();
   },
 );
 

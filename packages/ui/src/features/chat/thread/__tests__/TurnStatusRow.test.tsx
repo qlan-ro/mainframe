@@ -1,7 +1,8 @@
 /** The legacy list's status row: the turn's phase in words, its clock and the background tasks that outlive it. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
+import { useRightColumn } from '@/store/right-column';
 
 interface Turn {
   isRunning: boolean;
@@ -142,16 +143,16 @@ it.each([
 const task = { id: 't1', kind: 'command', description: 'dev server', startedAt: 0 };
 it('outlives the turn while tasks run, reveals them in Activity, and says when they finished', () => {
   turn.set({ isRunning: false, state: { backgroundTasks: { t1: task, t2: task } } });
-  usePanelControl.setState({ activityReveals: {} });
+  useRightColumn.setState({ activityReveals: 0 });
   render(
-    <PanelColumnContext.Provider value="main">
+    <MainColumnContext.Provider value>
       <TurnStatusRow />
-    </PanelColumnContext.Provider>,
+    </MainColumnContext.Provider>,
   );
   expect(screen.queryByTestId('chat-thread-running')).toBeNull();
   expect(screen.getByTestId('chat-thread-running-tasks')).toHaveTextContent('2 running tasks');
   fireEvent.click(screen.getByTestId('chat-thread-running-tasks'));
-  expect(usePanelControl.getState().activityReveals.main).toBe(1);
+  expect(useRightColumn.getState().activityReveals).toBe(1);
   change({ state: { backgroundTasks: {} } });
   expect(screen.getByTestId('chat-thread-tasks-finished')).toHaveTextContent('2 tasks finished');
   wait(1500);

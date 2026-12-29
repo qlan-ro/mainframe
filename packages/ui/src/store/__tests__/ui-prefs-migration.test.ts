@@ -26,7 +26,6 @@ const savedPreferences = {
   historyTurns: 10,
   transcriptScroller: 'plain' as const,
   activityStripCollapsed: false,
-  sessionPanelOpen: true,
   sessionPanelSections: { plan: true, context: false },
   sessionPanelHiddenSections: ['launch' as const],
   dialogSizes: { settings: { width: 920, height: 720 } },
@@ -48,7 +47,6 @@ it('v4 → v5 turns the Activity/Launch section bits and the card collapse into 
   const fresh = await reloadStore();
   expect(fresh.getState()).toMatchObject({
     sidebarWidth: 356,
-    sessionPanelOpen: true,
     sidebarView: 'chats',
     finishedWork: 'open',
   });
@@ -56,19 +54,6 @@ it('v4 → v5 turns the Activity/Launch section bits and the card collapse into 
   expect(fresh.getState()).not.toHaveProperty('sessionPanelCollapsed');
   fresh.getState().setSidebarWidth(320);
   expect(written().state).not.toHaveProperty('sessionPanelCollapsed');
-  expect(written().state.sessionPanelOpen).toBe(true);
-});
-
-it.each([
-  ['an empty map, where session defaulted open', {}, true, 256, 316],
-  ['session closed with nothing else open', { session: false }, false, 260, 316],
-  ['a non-session card open with session closed', { session: false, tasks: true }, true, 340, 396],
-  ['a bit that is already one boolean', false, false, 340, 396],
-])('v7 → v8 collapses the card map to one panel bit: %s', async (_name, sessionPanelOpen, expected, width, kept) => {
-  seed({ sidebarWidth: width, sessionPanelOpen, sidebarView: 'automations' }, 7);
-  const fresh = await reloadStore();
-  expect(fresh.getState()).toMatchObject({ sidebarWidth: kept, sidebarView: 'automations' });
-  expect(fresh.getState().sessionPanelOpen).toBe(expected);
 });
 
 it.each([
@@ -79,13 +64,12 @@ it.each([
   seed({ sidebarWidth: 300, ...state }, version);
   expect((await reloadStore()).getState()).toMatchObject({
     sidebarWidth: 356,
-    sessionPanelOpen: true,
     dontWarnOnTuningChange: false,
   });
 });
 
 it('v10 → v11 gives the sidebar the rail’s column, once, and leaves the rest alone', async () => {
-  const rest = { sidebarView: 'tasks', sessionPanelOpen: false, sessionPanelSections: {} };
+  const rest = { sidebarView: 'tasks', sessionPanelSections: {} };
   seed({ sidebarWidth: 300, ...rest }, 10);
   expect((await reloadStore()).getState()).toMatchObject({ sidebarWidth: 356, ...rest });
   seed({ sidebarWidth: 356, ...rest }, 11);

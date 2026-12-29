@@ -9,7 +9,9 @@ related_targets: []
 
 Lead with live Activity. Keep finished work under Earlier, with kind icons and trailing status in both groups. The Sections menu controls visibility per viewer. Before the first message show only project-level sections. Worktree, branch and changes belong below the composer.
 
-- Measure the restored split before docking at 1044 px of chat width. Below that, float above the composer. Follow the session panel dimensions and float shadow in DESIGN.md.
+- Session and Files share one grey column of 300 px at the window's right edge. One button there opens the side used last. The column has its own place while each pane beside it keeps 480 px. Otherwise it slides over the edge and leaves on Escape, a press outside or an opened file.
+- A chat without a project has no Session side until it has something of its own. The person's global memory file doesn't count.
+- While Session shows Activity, the list of running work above the message box stays away, unless a request waits there.
 - Until Activity, Skills or Project tasks has its first answer, show a loading line. If it fails, show the error with Retry. Say there is nothing only when that is known, and leave out Earlier’s counts until every task was read.
 - Project tasks lists what is still open: the shared tasks first, each with its assignee, then the person's own with their number.
 - ⌘I toggles the panel and focuses its first action. Up and Down move through controls.
