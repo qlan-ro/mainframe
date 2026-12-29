@@ -161,6 +161,28 @@ it('opens new selections inline and returns to the message without grouping the 
   expect(notes()).toEqual(['Keep resets_at', 'Separate']);
 });
 
+it('shows a selection’s numbered lines while its note is written, and its first line once folded', async () => {
+  strip();
+  const lineContent = '\n  if (cached) {\n    return cached;\n  }';
+  act(() => add({ ...CODE, startLine: 50, endLine: 53, note: '', lineContent }));
+  const row = screen.getByTestId('composer-code-tile');
+  expect(row).toHaveTextContent('codex.rs:50–53crates/quota/src');
+  expect(within(row).getAllByText(/if \(cached\)/)).toHaveLength(1);
+  expect(row.querySelector('pre')).toHaveTextContent('return cached;');
+  expect(row.querySelector('pre')).toHaveStyle({ counterReset: 'line 49' });
+
+  fireEvent.keyDown(screen.getByTestId('composer-note-input'), { key: 'Escape' });
+  const folded = screen.getByRole('button', { name: 'Add a note on codex.rs:50–53' });
+  expect(folded).toHaveFocus();
+  expect(folded).toHaveTextContent('if (cached) { …codex.rs:50–53');
+  expect(row).not.toHaveTextContent('return cached;');
+
+  fireEvent.click(folded);
+  expect(screen.getByTestId('composer-note-input')).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: /^Fold the lines/ }));
+  expect(screen.queryByTestId('composer-note-input')).toBeNull();
+});
+
 it('undo restores the removed group in place alongside newer notes and edits', async () => {
   add(ELEMENT, CODE, REGION, { ...CODE, note: 'Second' });
   strip();

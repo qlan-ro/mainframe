@@ -37,7 +37,7 @@ function LaunchValue({ row }: { row: LaunchRow }) {
   }
   return (
     <>
-      {status === 'failed' && <span className="pr-6 text-fail">Failed</span>}
+      {status === 'failed' && <span className="pr-6 text-fail">failed</span>}
       {status !== 'failed' && (
         <span data-testid={`session-panel-launch-start-${name}`}>
           <PlayIcon

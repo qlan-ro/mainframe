@@ -1,11 +1,11 @@
 'use client';
 
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { cn } from '@/lib/utils';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { AttachmentTrigger } from '@/components/ui/attachment';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
-import { ComposerHint } from '../composer-card-context';
 import { DraftTile, RemoveTileButton } from './DraftTile';
 
 export interface NoteActions {
@@ -16,6 +16,11 @@ export interface NoteActions {
   setEditing: (open: boolean) => void;
   selection?: boolean;
 }
+
+/** The same words, whether being written or folded, as the message under them. */
+const WRITTEN = 'text-composer-input';
+const BARE_FIELD =
+  'min-h-0 rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:border-0 focus-visible:shadow-none focus-visible:outline-none dark:bg-transparent';
 
 interface NoteTileProps extends NoteActions {
   testId: string;
@@ -33,12 +38,14 @@ export function NoteInput({
   setNote,
   close,
   placeholder = 'Add a note…',
+  className,
 }: {
   subject: string;
   note: string;
   setNote: (value: string) => void;
   close: (escape: boolean) => void;
   placeholder?: string;
+  className?: string;
 }) {
   return (
     <Textarea
@@ -61,80 +68,85 @@ export function NoteInput({
         event.stopPropagation();
         close(event.key === 'Escape');
       }}
-      className="min-h-10 max-h-32 resize-none text-body"
+      className={cn('min-h-10 max-h-32 resize-none text-body', className)}
     />
   );
 }
 
-function SelectionHeader({
+/** What was picked, on one line: for code its first line, and where it is from. */
+function SelectionLine({
   control,
   subject,
   detail,
-  where,
   excerpt,
   lead,
   note,
   editing,
   setEditing,
 }: NoteTileProps & { control: Ref<HTMLButtonElement> }) {
+  const [first, ...rest] = (excerpt ?? '').split('\n').filter((line) => line.trim());
   return (
-    <ComposerHint
-      label={
-        <span className="block max-h-52 overflow-auto whitespace-pre-wrap wrap-anywhere">
-          {where}
-          {excerpt && '\n' + excerpt}
-        </span>
-      }
+    <button
+      type="button"
+      ref={control}
+      data-testid={note.trim() ? 'composer-note-edit' : 'composer-note-add'}
+      aria-label={note.trim() ? `Edit the note on ${subject}` : `Add a note on ${subject}`}
+      aria-expanded={editing}
+      onClick={() => setEditing(!editing)}
+      className="relative flex w-full min-w-0 items-center gap-3 py-0.5 pr-8 pl-3 text-left font-mono text-meta/[19px] text-muted-foreground before:absolute before:inset-y-[3px] before:left-0 before:w-0.5 before:rounded-full before:bg-hairline-strong hover:text-foreground focus-visible:focus-line-inset"
     >
-      <button
-        type="button"
-        ref={control}
-        data-testid={note.trim() ? 'composer-note-edit' : 'composer-note-add'}
-        aria-label={note.trim() ? `Edit the note on ${subject}` : `Add a note on ${subject}`}
-        aria-expanded={editing}
-        onClick={() => setEditing(!editing)}
-        className="flex w-full min-w-0 items-center gap-2 border-l-2 border-hairline-strong py-1 pr-8 pl-2 text-left font-mono text-meta text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
-      >
-        {!excerpt && lead}
-        {excerpt && <FadeLabel className="flex-1">{excerpt}</FadeLabel>}
-        <FadeLabel>{detail}</FadeLabel>
-      </button>
-    </ComposerHint>
+      {first === undefined ? (
+        lead
+      ) : (
+        <FadeLabel className="flex-1">{first.trim() + (rest.length ? ' …' : '')}</FadeLabel>
+      )}
+      <FadeLabel className={first === undefined ? undefined : 'max-w-1/2 shrink-0'}>{detail}</FadeLabel>
+    </button>
   );
 }
 
 function SelectionRow(props: NoteTileProps) {
   const { testId, subject, excerpt, preview, note, editing, setEditing, remove } = props;
+  const row = useRef<HTMLDivElement>(null);
   const control = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(editing);
+  useEffect(() => {
+    // Folding takes the focused field away. Enter has already moved on to the message.
+    if (wasEditing.current && !editing && document.activeElement === document.body) control.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const close = (escape: boolean) => {
-    setEditing(false);
-    if (escape) control.current?.focus();
-    else
-      control.current
+    if (!escape)
+      row.current
         ?.closest('[data-testid="chat-composer"]')
         ?.querySelector<HTMLElement>('[data-testid="chat-composer-input"]')
         ?.focus();
+    setEditing(false);
   };
   return (
-    <div data-testid={testId} className="group/tile relative w-full min-w-0">
-      <SelectionHeader {...props} control={control} />
+    <div ref={row} data-testid={testId} className="group/tile relative w-full min-w-0 space-y-1 px-1">
+      {(!editing || excerpt === undefined) && <SelectionLine {...props} control={control} />}
+      {editing && preview}
       <RemoveTileButton
         data-testid="composer-draft-item-remove"
         label={`Remove ${subject}`}
         onClick={remove}
-        className="absolute top-0 right-1 opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100"
+        className={cn(
+          'absolute right-1 opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100',
+          editing && excerpt !== undefined ? 'top-2 right-2' : 'top-0',
+        )}
       />
       {editing ? (
-        <div className="space-y-1">
-          {(!excerpt || excerpt.includes('\n')) && preview}
-          <NoteInput {...props} close={close} placeholder="Add a message…" />
-        </div>
+        <NoteInput {...props} close={close} placeholder="Add a message…" className={cn(BARE_FIELD, WRITTEN)} />
       ) : (
         <button
           type="button"
           data-testid="composer-selection-note"
           onClick={() => setEditing(true)}
-          className="block w-full text-left text-body whitespace-pre-wrap wrap-anywhere focus-visible:focus-line-inset data-empty:text-muted-foreground"
+          className={cn(
+            'block w-full text-left whitespace-pre-wrap wrap-anywhere focus-visible:focus-line-inset data-empty:text-muted-foreground',
+            WRITTEN,
+          )}
           data-empty={!note.trim() || undefined}
         >
           {note.trim() ? note : 'Add a message…'}
