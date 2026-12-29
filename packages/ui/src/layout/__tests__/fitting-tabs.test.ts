@@ -5,7 +5,12 @@ const tab = (id: string, title = id, live = false) => ({ id, title, live });
 const LONG = '0042_add_idempotency_keys_to_transfers.sql';
 
 it.each([
-  ['shows every tab when their smallest widths fit', ['rate-limiter.ts', 'window.ts', 'rate-limits.md', 'usage.csv'], 480, 4],
+  [
+    'shows every tab when their smallest widths fit',
+    ['rate-limiter.ts', 'window.ts', 'rate-limits.md', 'usage.csv'],
+    480,
+    4,
+  ],
   ['shows fewer in a narrower row', ['rate-limiter.ts', 'window.ts', 'rate-limits.md', 'usage.csv'], 420, 2],
   ['counts a short name at its own width', ['rate-limiter.ts', 'zsh', 'web', 'api'], 420, 4],
 ])('%s', (_, names, row, count) => {

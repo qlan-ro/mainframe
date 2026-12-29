@@ -97,7 +97,9 @@ test.describe('§preview — running lifecycle', () => {
 
     // Run control swaps from "Run" to "Stop"/"Restart".
     await expect(page.locator('[data-testid^="workspace-tab-stop-"]').first()).toBeVisible();
-    await expect(page.getByTestId('run-console-restart')).toBeVisible();
+    await page.getByTestId('page-menu').click();
+    await expect(page.getByTestId('run-console-restart')).toBeEnabled();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('preview-body-cta')).toHaveCount(0);
 
     // URL bar reflects the resolved local URL and unlocks.
@@ -106,7 +108,7 @@ test.describe('§preview — running lifecycle', () => {
     await expect(page.getByTestId('preview-url-reload')).toBeEnabled();
     await expect(page.getByTestId('preview-url-open-browser')).toBeEnabled();
 
-    await expect(page.getByTestId('preview-toolbar-inspect')).toBeEnabled();
+    await expect(page.getByTestId('tab-comment')).toBeEnabled();
   });
 
   test('URL bar normalizes valid input and flags invalid input', async () => {
@@ -143,31 +145,18 @@ test.describe('§preview — running lifecycle', () => {
     await expect(mobile).toHaveAttribute('aria-pressed', 'false');
     await mobile.click();
     await expect(mobile).toHaveAttribute('aria-pressed', 'true');
-    await expect(mobile).toContainText(/\d+/);
     await mobile.click();
     await expect(mobile).toHaveAttribute('aria-pressed', 'false');
   });
-  test('Inspect button toggles its own active indicator (local state, no native pick)', async () => {
+  test('Comment stays pressed until the page is picked or the button is pressed again', async () => {
     const { page } = app;
-    // PreviewBodyState computes the "Click an element" badge purely from the local
-    // `inspectActive` boolean (packages/ui/src/features/preview/PreviewBodyState.tsx) —
-    // toggling it is toolbar chrome, not a native inspect result. Actually receiving
-    // a picked element (`InspectResult`) requires the native webview — see the
-    // TODO(tauri-native) test below.
-    const inspectBtn = page.getByTestId('preview-toolbar-inspect');
-    await expect(page.getByTestId('preview-inspect-active-indicator')).toHaveCount(0);
-    await expect(inspectBtn).toHaveAttribute('aria-pressed', 'false');
-
-    await inspectBtn.click();
-    // v2 `Toggle` — pressed state is aria-pressed (its data-state is clobbered by
-    // the wrapping Hint's TooltipTrigger; see PreviewCaptureCluster.tsx).
-    await expect(inspectBtn).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('preview-inspect-active-indicator')).toBeVisible();
-    await expect(page.getByTestId('preview-inspect-active-indicator')).toContainText('Click an element or drag');
-
-    await inspectBtn.click();
-    await expect(inspectBtn).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('preview-inspect-active-indicator')).toHaveCount(0);
+    // A real pick needs the native webview — see the TODO(tauri-native) test below.
+    const comment = page.getByTestId('tab-comment');
+    await expect(comment).toHaveAttribute('aria-pressed', 'false');
+    await comment.click();
+    await expect(comment).toHaveAttribute('aria-pressed', 'true');
+    await comment.click();
+    await expect(comment).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('Stop returns the body to the stopped CTA state and re-locks the toolbar', async () => {

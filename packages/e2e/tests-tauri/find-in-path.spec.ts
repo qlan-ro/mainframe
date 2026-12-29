@@ -225,7 +225,7 @@ test.describe('§find-in-path', () => {
     const strip = page.locator(WORKSPACE.strip);
     await expect(strip.getByRole('tab', { selected: true })).toContainText('alpha.ts', { timeout: 10_000 });
 
-    await expect(page.getByTestId('tab-facts')).toHaveText('Ln 3, Col 7', { timeout: 5_000 });
+    await expect(page.getByTestId('tab-facts')).toHaveText('src·Ln 3, Col 7', { timeout: 5_000 });
   });
 
   test('Enter opens the active result via the keyboard', async () => {
@@ -246,7 +246,7 @@ test.describe('§find-in-path', () => {
     const strip = page.locator(WORKSPACE.strip);
     await expect(strip.getByRole('tab', { selected: true })).toContainText('gamma.ts', { timeout: 10_000 });
 
-    await expect(page.getByTestId('tab-facts')).toHaveText('Ln 2, Col 7', { timeout: 5_000 });
+    await expect(page.getByTestId('tab-facts')).toHaveText('src·Ln 2, Col 7', { timeout: 5_000 });
   });
 
   test('Escape closes the dialog', async () => {

@@ -14,19 +14,6 @@
  *    `chat-row-open-diff-<toolCallId>` action opens a diff tab with those PRE-resolved
  *    sides (no daemon fetch — see `DiffTab.tsx`'s `hasPreResolved` branch).
  *
- * CORRECTION (the dispatch's "known gap" does not hold — verified by direct
- * source read, not just a rerun): `DiffTab.tsx` DOES pass `filePath={path}`
- * to `<DiffHeader>`, and `path` is a required, always-truthy prop — so
- * `diff-reveal` (DiffHeader's `{filePath && (...)}` guard) mounts
- * whenever the diff tab reaches its 'ready' fetch state. The original
- * "pinned absent" test was a race, not a product gap: it ran immediately after
- * the file's first test, and could observe either the brief 'loading' state
- * (DiffHeader — and therefore diff-reveal — not yet mounted at all) or the
- * settled 'ready' state (diff-reveal mounted), depending on timing — exactly
- * matching the flaky 0-then-1 counts seen live. Fixed below to wait for the
- * diff tab's ready state first, then assert `diff-reveal` present (real,
- * reachable behavior), not absent.
- *
  * ── T6.2 DECISION: this describe was rewritten onto the spotlight `#` route, not
  * ── the review modal, and not deleted. ───────────────────────────────────────
  * The right-sidebar revamp deleted `ChangesPanel` and the Inspector's Changes tab
@@ -57,19 +44,13 @@
  *   search-palette-change-row-<path> — a changed-file row; click emits a bare-path open-diff
  *   diff-tab                  — DiffTab root (also renders the "This file has no uncommitted changes" / "Loading…" states)
  *   editor-diff               — CmDiffEditor host; MergeView mounts two `.cm-editor` panes inside
- *   diff-prev-change          — DiffHeader "previous change" button
- *   diff-next-change          — DiffHeader "next change" button
- *   diff-reveal               — DiffHeader reveal button; mounts once the diff tab is 'ready'
- *     (absent only in the 'loading'/'unavailable' states, where DiffHeader itself
- *     doesn't mount) — see the correction note above
+ *   diff-prev-change          — the bar's "Previous change" button
+ *   diff-next-change          — the bar's "Next change" button
  *   chat-row-<toolCallId>     — the edit's row in the transcript (`toolRow(page, 'Edit')`)
  *   chat-row-open-diff-<toolCallId> — that row's "Open … in the diff editor" action
  *   editor-save-status        — EditorTab's dirty/saved chip — never rendered for a diff tab
  *   editor-tab-save-error     — EditorTab's save-failed banner — never rendered for a diff tab
- *
- * The DiffHeader toolbar (`role="toolbar" aria-label="Diff navigation"`) has no
- * testid; it's located by role/name. Its chunk-count text has no singular form
- * in source (`{changeCount} changes`, always plural) — asserted verbatim.
+ *   tab-facts                 — the line under the diff: folder, counts, `N changes` or `change N of M`
  */
 
 import { test, expect } from '@playwright/test';
@@ -177,9 +158,7 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
     const panes = editorDiff.locator('.cm-editor');
     await expect(panes).toHaveCount(2);
 
-    // DiffTab never passes additions/deletions to DiffHeader, so it falls
-    // through to the plain "{changeCount} changes" branch.
-    await expect(page.getByRole('toolbar', { name: 'Diff navigation' })).toContainText('2 changes');
+    await expect(diffTab.getByTestId('tab-facts')).toContainText('2 changes');
 
     // Left pane (a/original, always read-only) is HEAD content: no markers.
     await expect(panes.nth(0)).toContainText(`line${TOP_LINE} = ${TOP_LINE};`);
@@ -187,21 +166,6 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
     // Right pane (b/modified) is the working-tree content: has the top marker
     // (near line 1, inside the initial render range — no scroll needed).
     await expect(panes.nth(1)).toContainText('TOP_MARKER');
-  });
-
-  test('the reveal button mounts once the diff tab is ready — DiffTab always passes filePath to DiffHeader', async () => {
-    const { page } = app;
-    // DiffHeader (packages/ui/src/features/editor/DiffHeader.tsx) only mounts
-    // `diff-reveal` when given a `filePath` prop, but DiffTab.tsx DOES supply
-    // one (`filePath={path}`, a required, always-truthy prop) — so the button is
-    // reachable and present once the diff tab settles into its 'ready' state.
-    // Wait for the diff tab's content (the prev/next toolbar) to be interactive
-    // first so this doesn't race the same 'loading'-state window that made the
-    // original "pinned absent" assertion flaky.
-    await expect(page.getByTestId('diff-prev-change')).toBeEnabled({ timeout: 10_000 });
-    const reveal = page.getByTestId('diff-reveal');
-    await expect(reveal).toBeVisible();
-    await expect(reveal).toHaveAttribute('aria-label', 'Reveal in file tree');
   });
 
   // Previously: the far-apart-chunk scroll-into-view landed short of the
@@ -326,16 +290,14 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
 
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toContainText('no uncommitted changes', { timeout: 10_000 });
-    // The unavailable branch renders a plain message div — DiffHeader (and
-    // therefore diff-prev-change/diff-next-change/diff-reveal) never mounts.
+    // The unavailable branch renders a plain message div, so the bar never mounts.
     // This is the strongest form of "disabled": the controls are entirely
-    // absent rather than present-but-disabled (DiffHeader only ever disables
+    // absent rather than present-but-disabled (the bar only ever disables
     // prev/next together, gated on `changeCount === 0` in the ready state —
     // that combination isn't reachable from any spotlight changes row,
     // since every such row implies a real content diff; see spec report).
     await expect(page.getByTestId('diff-prev-change')).toHaveCount(0);
     await expect(page.getByTestId('diff-next-change')).toHaveCount(0);
-    await expect(page.getByTestId('diff-reveal')).toHaveCount(0);
   });
 });
 
@@ -379,7 +341,7 @@ test.describe('§editor-diff — Open in diff editor from the transcript', () =>
     await expect(panes).toHaveCount(2);
 
     // Recording's structuredPatch has exactly 1 hunk (a single inserted line).
-    await expect(page.getByRole('toolbar', { name: 'Diff navigation' })).toContainText(/1 change$/);
+    await expect(diffTab.getByTestId('tab-facts')).toContainText(/1 change$/);
 
     // original (left, HEAD-shaped) side: no comment.
     await expect(panes.nth(0)).toContainText('greeting = "hello"');

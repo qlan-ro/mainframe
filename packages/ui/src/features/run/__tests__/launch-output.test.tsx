@@ -104,7 +104,7 @@ it('detaches launch input on a scope switch and releases the display on close', 
   const pane = (scope: string) => (
     <Daemon>
       <ConsoleTab scopeKey={scope} processName="dev" />
-</Daemon>
+    </Daemon>
   );
   const { rerender, unmount } = render(pane(SCOPE));
   await waitFor(() => expect(lines()[0]).toBe('Starting server…'));
@@ -128,7 +128,7 @@ it('answers a cursor query of the running program, but not one in old output', a
   render(
     <Daemon>
       <ConsoleTab scopeKey={SCOPE} processName="dev" />
-</Daemon>,
+    </Daemon>,
   );
   await waitFor(() => expect(lines()[1]).toContain('old'));
   appendLog(SCOPE, 'dev', 'kept\x1b[6n', 'stdout', true);
@@ -146,7 +146,7 @@ describe('a large paste', () => {
   const dev = (
     <Daemon>
       <ConsoleTab scopeKey={SCOPE} processName="dev" />
-</Daemon>
+    </Daemon>
   );
   /** `run` takes `room` pieces, then refuses. */
   async function openWith(run: { id: string; room: number }) {

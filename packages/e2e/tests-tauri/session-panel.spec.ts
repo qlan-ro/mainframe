@@ -986,8 +986,8 @@ test.describe('§session-panel — Activity section (workflow)', () => {
 
     await agent.click();
     const workspace = page.locator('[data-surface="workspace"]');
-    await expect(workspace).toContainText('Workflow agent · release-readiness');
-    await expect(workspace.locator('[data-testid^="workspace-agent-status-"]')).toHaveText('running');
+    await expect(workspace).toContainText(/Workflow agent\s*·\s*release-readiness/);
+    await expect(workspace.locator('[data-testid^="workspace-agent-status-"]')).toHaveText(/^running/);
     await page.locator('[data-testid^="workspace-tab-close-"]').click();
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
   });

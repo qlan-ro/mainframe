@@ -17,7 +17,7 @@
  *   file-tree-row-${path}        — a tree row; opens the file on click
  *   WORKSPACE.strip              — a pane's tab-strip row (pane-id-keyed; see testids.ts)
  *   viewer-shell                 — ViewerShell root (wraps every non-code viewer)
- *   tab-facts          — footer left status string
+ *   tab-facts          — the line under the content: folder, sizes and counts
  *   viewer-shell-reveal          — "Reveal in file tree" menu item
  *   viewer-image                 — ImageViewer root
  *   viewer-image-zoom-in / -out  — zoom buttons (available after image load)
@@ -86,10 +86,6 @@ function tabByTitle(page: Page, title: string) {
   return page.locator(`${WORKSPACE.strip} [role="tab"]`).filter({ hasText: title });
 }
 
-function viewerFooter(page: Page) {
-  return page.getByTestId('tab-facts').locator('..');
-}
-
 test.describe('§viewers', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
@@ -149,14 +145,14 @@ test.describe('§viewers', () => {
     await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
     await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
-    await expect(viewerFooter(page)).toContainText('0.1 KB, 100%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/0\.1 KB100%$/);
 
     await page.getByTestId('viewer-image-zoom-in').click();
-    await expect(viewerFooter(page)).toContainText('0.1 KB, 125%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/0\.1 KB125%$/);
 
     await page.getByTestId('viewer-image-zoom-out').click();
     await page.getByTestId('viewer-image-zoom-out').click();
-    await expect(viewerFooter(page)).toContainText('0.1 KB, 75%');
+    await expect(page.getByTestId('tab-facts')).toHaveText(/0\.1 KB75%$/);
   });
 
   // ── SVG viewer ───────────────────────────────────────────────────────────
@@ -218,7 +214,7 @@ test.describe('§viewers', () => {
     const rows = page.locator('[data-testid="viewer-csv"] tbody tr');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Bob');
-    await expect(viewerFooter(page)).toContainText('1 of 3 rows, 2 columns');
+    await expect(page.getByTestId('tab-facts')).toHaveText('1 of 3 rows·2 columns');
 
     await filterInput.fill('zzznomatch');
     await expect(page.getByTestId('viewer-csv-empty')).toBeVisible();
