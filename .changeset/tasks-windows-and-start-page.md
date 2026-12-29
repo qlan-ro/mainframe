@@ -12,3 +12,5 @@ On the page of a new session the title, the names, the rows and the project all 
 The windows for conflicts, folders and keyboard shortcuts have one width, a large title and no lines, with the explanation right under the title. Conflicted files show their whole path.
 
 New bot asks for a name and instructions. One line says what else the bot gets, and opens those fields when you press it.
+
+A closed automation step shows a value in its text as a chip, not as `${today}`.
