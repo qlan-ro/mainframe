@@ -31,6 +31,7 @@ import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionRowRename } from './SessionRowRename';
 import { SessionRowTrailing } from './SessionRowStatus';
 import { archiveWorkerSession, pinWorkerSession, renameWorkerSession } from './sidebar/worker-session-actions';
+import { useIsUnsent } from './sidebar/unsent-chats';
 import { useTagPopoverTarget } from './tags/use-tag-popover-target';
 import type { SessionItem } from './view-model/chat-to-thread-custom';
 
@@ -203,6 +204,7 @@ function WorkerStatus({
   const { workerId, item } = session;
   const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
   const actions = actionsOf(session);
+  const unsent = useIsUnsent(item.id, workerId);
   return (
     <SessionRowTrailing
       actions={
@@ -218,6 +220,7 @@ function WorkerStatus({
       }
       rowKey={row.key}
       failed={failed}
+      unsent={unsent}
       waitingReason={item.custom.waitingReason}
       state={state}
       move={move}

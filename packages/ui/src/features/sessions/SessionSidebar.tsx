@@ -6,10 +6,12 @@ import { unseenFailure, useSeenFailures } from './seen-failures';
  * It subscribes to the stable `threads.threadItems` array, projects it once, then
  * filters and orders it with the pure view-models.
  */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
 import { SidebarHeader } from '@/components/ui/sidebar';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useStableList } from '@/lib/use-stable-list';
+import { placeIn, useSessionPlaces } from '@/store/session-places';
 import { useSessionFilters } from '@/store/session-filters';
 import { ProjectSources } from '../projects/ProjectSources';
 import { useUnreadStore } from '@/store/unread-store';
@@ -32,6 +34,7 @@ import type { TagChoices } from './view-menu/SessionOptions';
 import { arrangeSessions } from './view-model/group-sessions';
 import { ShareSources } from './sidebar/ShareSources';
 import { useSidebarProjects } from './sidebar/use-sidebar-projects';
+import { WatchUnsentChats } from './sidebar/unsent-chats';
 import { WorkerSources } from './sidebar/WorkerSources';
 import { useListedSessions } from '../projects/consults/consult-chats';
 
@@ -64,8 +67,13 @@ export function SessionSidebar() {
   const counts = statusCounts([...allItems.map(state), ...workers.map((r) => r.state)]);
   const items = useStableList(matching(allItems, filters, (item) => item, state));
   const sortedProjects = useSidebarProjects(projects, allItems);
+  const places = useSessionPlaces((s) => s.places);
+  const placeOf = useCallback((item: SessionItem) => placeIn(places, getActiveDaemon().id, item), [places]);
 
-  const groups = useMemo(() => arrangeSessions(items, 'project', undefined, sortedProjects), [items, sortedProjects]);
+  const groups = useMemo(
+    () => arrangeSessions(items, 'project', undefined, sortedProjects, placeOf),
+    [items, sortedProjects, placeOf],
+  );
 
   // Fork lineage (todo #343): shared with every row via context rather than
   // per-row prop drilling. `unfilteredIds` distinguishes a parent hidden by a
@@ -79,6 +87,7 @@ export function SessionSidebar() {
       <ProjectSources projects={projects} />
       <WorkerSources projects={sortedProjects} />
       <ShareSources projects={sortedProjects} />
+      <WatchUnsentChats />
       <SidebarHeader className="gap-0 pt-0 pb-0">
         <SidebarNav draft={draft} projectName={sortedProjects.find((p) => p.id === draft.model?.projectId)?.name} />
       </SidebarHeader>

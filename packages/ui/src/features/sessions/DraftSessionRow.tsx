@@ -21,9 +21,10 @@ export function DraftSessionRow({ projectName = 'No project', selected, onSelect
     <SidebarMenuItem>
       <SidebarMenuButton
         data-testid="sessions-draft-row"
+        size="sm"
         isActive={selected}
         onClick={onSelect}
-        className="gap-2.5 pr-2 group-has-data-[sidebar=menu-action]/menu-item:pr-2 text-body data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
+        className="gap-2.25 pr-2 pl-2.25 group-has-data-[sidebar=menu-action]/menu-item:pr-2 text-body data-active:bg-chrome-selected data-active:font-normal data-active:hover:bg-chrome-selected"
       >
         <SquarePen className="text-ink-secondary" />
         <span data-testid="sessions-draft-row-title" className="shrink-0">

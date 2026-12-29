@@ -1,6 +1,6 @@
 import { unseenFailure, useSeenFailures } from '../sessions/seen-failures';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
@@ -13,19 +13,18 @@ import { linkedByProject, useLinkedChats } from '../sessions/sidebar/linked-chat
 import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
 import { isSessionUnread } from '../sessions/view-model/session-unread';
 import { useDirectoryEntries } from './bot-directory';
-import { isActive, NO_PROJECT, projectTree, type ProjectGroup } from './project-tree';
+import { placeIn, placeNew, useSessionPlaces, type Placed } from '@/store/session-places';
+import { isActive, NO_PROJECT, projectTree, type LinkedTreeRow, type PlaceOf, type ProjectGroup } from './project-tree';
 
 import { matchingWorkers } from '../sessions/filter/sidebar-filters';
 import { useSessionFilters } from '@/store/session-filters';
 const allOpen = (projects: readonly SidebarProject[]) =>
   Object.fromEntries([...projects.map((p) => p.id), NO_PROJECT].map((id) => [id, false]));
 
-function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | undefined, hold: (key?: string) => void) {
+/** Keeps the row of the open chat in its folded project, also once the chat is read. Only the person unfolds a project. */
+function useHoldOpenChat(groups: readonly ProjectGroup[], active: string | undefined, hold: (key?: string) => void) {
   const settled = useRef<string | undefined>(undefined);
-  const thread = useAuiState((s) => s.threadListItem?.id);
-  const draft = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (active == null) draft.current = thread;
     if (active === settled.current) return;
     if (active == null) {
       settled.current = undefined;
@@ -35,10 +34,33 @@ function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | und
     const group = groups.find((g) => g.open || g.rows.some((row) => isActive(row, active)));
     if (!group) return;
     settled.current = active;
-    const started = thread !== undefined && thread === draft.current;
     hold(group.folded ? group.rows.find((row) => isActive(row, active))?.key : undefined);
-    if (group.folded && started) useSidebarPrefs.getState().setFolded(group.id, false);
-  }, [groups, active, thread, hold]);
+  }, [groups, active, hold]);
+}
+
+/** A teammate's chat keeps the place it was first seen at. */
+const SHARED = 'shared';
+const sharedRow = ({ key, updatedAt }: LinkedTreeRow): Placed => ({ id: key, custom: { updatedAt } });
+
+function usePlaceOf(linked: ReadonlyMap<string, readonly LinkedTreeRow[]>): PlaceOf {
+  const places = useSessionPlaces((s) => s.places);
+  useEffect(() => {
+    placeNew(
+      SHARED,
+      [...linked.values()]
+        .flat()
+        .filter((row) => !row.session)
+        .map(sharedRow),
+    );
+  }, [linked]);
+  return useCallback(
+    (row) => {
+      if (row.kind === 'session') return placeIn(places, getActiveDaemon().id, row.item);
+      if (row.session) return placeIn(places, row.session.workerId, row.session.item);
+      return placeIn(places, SHARED, sharedRow(row));
+    },
+    [places],
+  );
 }
 
 export function useProjectTree(projects: readonly SidebarProject[], groups: SessionGroupResult[], filtered: boolean) {
@@ -58,6 +80,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const shown = useIsSelectionElsewhere(active) ? undefined : active;
   const [held, setHeld] = useState<string>();
   const linked = useMemo(() => linkedByProject(sources), [sources]);
+  const placeOf = usePlaceOf(linked);
   const bots = useMemo(() => new Map([...entries].map(([id, entry]) => [id, entry.data?.bots ?? []])), [entries]);
   const { tree, hidden } = useMemo(() => {
     const tree = projectTree({
@@ -78,7 +101,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
       active: shown,
       held,
       guest: guest?.row,
-      byTime: true,
+      placeOf,
     });
     const matches = filtered ? tree.filter((group) => !group.empty) : tree;
     const excluded = new Set(hiddenProjects);
@@ -101,7 +124,8 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     guest?.row,
     filters,
     filtered,
+    placeOf,
   ]);
-  useFollowOpenChat(tree, active, setHeld);
-  return { tree, hidden };
+  useHoldOpenChat(tree, active, setHeld);
+  return { tree, hidden, placeOf };
 }

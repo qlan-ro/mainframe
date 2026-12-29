@@ -11,6 +11,8 @@ Keep the virtualised list scannable by project and status.
 
 - Start with 100 recent sessions plus pins, restored tabs, active tasks and their parents. Load older sessions extends the list by 100. Search and Archived sessions look beyond the loaded rows.
 - Keep each session on one line. Show Pin and Archive on hover or focus. Keep activity visible and show Failed until read. Lead the card with the request or the last answer, including for sessions on other workers.
+- Tell project, session and fork apart by size: 14 px names, 13 px sessions, 12 px grey forks. A thin line runs along the sessions of an open project, and another joins a fork to its parent.
+- Colour marks only what wants the person: unread, needs you and failed. A working session has a small grey spinner. A session that holds an unsent message shows a pencil in place of the time.
 - Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Keep permission and activity changes that arrive while the first page loads. Refresh after a disconnect to catch missed events.
@@ -21,7 +23,7 @@ Keep the virtualised list scannable by project and status.
 - Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
 - A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
 - An idle session without a worktree leaves the list and the open view immediately. Undo reopens it. After six seconds, archive it on the original worker only if it stayed unchanged. A running side chat counts as work. Ask before stopping work or archiving a session with a worktree. Leave deletion unchecked and enable it only after the worker confirms it is safe.
-- Name the speaker beside each conversation match. Show up to 100 archived matches and invite a narrower search. An archived session opened from Search, a task or any other link stays archived and on screen. One archived while on screen gives way to another session. Offer Restore where the composer normally sits and keep any retry there.
+- Name the speaker beside each conversation match. Show up to 100 archived matches and invite a narrower search. An archived session opened from Search, a task or any other link stays archived and on screen. One archived while on screen gives way to the next session with something new: waiting, then failed, then finished. With none, the last-used session opens. Offer Restore where the composer normally sits and keep any retry there.
 - Remove project says what is deleted for good and what comes back. When the row stands for copies on several computers, it names the one whose copy goes.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
 
@@ -29,9 +31,10 @@ Keep the virtualised list scannable by project and status.
 
 Home, Tasks and New session come first, then Projects. Home shows how many things wait. Search is in the title row above.
 
-- A project's name opens its page. Only its chevron folds it. Keep the open conversation visible even for a bot or a folded project.
-- The project used last comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
+- A project's name opens its page. Only its chevron folds it. A folded project shows the chevron beside its name, an open one on hover or focus. Mainframe never folds or unfolds a project by itself. Keep the open conversation visible even for a bot or a folded project.
+- A session rises when the person writes in it. It keeps its place while agents work, finish or fail. The project with the highest session comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
 - Hover or focus reveals Bots, New session and More. More and right-click open the same project menu. Show Reveal in Finder only for a local project.
+- A project without sessions is only its name, without a chevron. Its Bots button stays on hover and focus.
 - Chats without a project stand under No project, which shows only while there are any.
 - View groups sessions by project by default. Status and Day combine projects and put a project mark on each row. Only Project offers activity in folded projects.
 - Needs you, Unread and Running show counts. A session can match any selected state and must carry every selected tag. Clear the filters from the heading. The heading also counts visible projects when some are hidden.

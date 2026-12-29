@@ -46,7 +46,6 @@ function tree(prefs: Partial<TreeInput['prefs']> = {}, input: Partial<TreeInput>
     prefs: { folded: {}, pinnedProjects: [], hiddenProjects: [], activityInFolded: true, ...prefs },
     isUnread: () => false,
     isOffline: () => false,
-    byTime: true,
     ...input,
   });
 }

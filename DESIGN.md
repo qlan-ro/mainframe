@@ -383,7 +383,7 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Blue Ink** (`accent-ink`): blue as readable text and icons, such as the active Filter button, the Plan status ("Planning · then Auto-Edits"), gate tiles, "Recommended" tags, and keywords in code views. Use it whenever blue must pass 4.5:1 as text.
 - **Deep Blue Fill** (`accent-fill`): solid filled buttons with white text (gate primary, confirm primary, the selected radio). It is darker than System Blue so white text passes.
 - **Focus Blue** (`focus`): the 2 px focus line on every focusable element, the composer card's focused outline and the resize grip highlight. Its job is focus only.
-- **Live Blue** (`live`): running spinners and dots (session tab dot, sidebar spinner, activity strip, panel rows). It means "an agent is working right now".
+- **Live Blue** (`live`): running spinners and dots (session tab dot, activity strip, panel rows), except in the sidebar's rows, where the spinner is `meta` grey. It means "an agent is working right now".
 - **Selection** (`sel-bg`): text selection.
 
 ### Secondary
@@ -426,7 +426,7 @@ Design names and Tailwind utility names can differ. Check `packages/ui/src/style
 | Amber (`warn`) | `--warning` | `text-warning` |
 | `fail` | `--fail` | `text-fail`, `bg-fail`, `border-fail` |
 | `focus` | `--focus` (`--ring` and `--sidebar-ring` alias it) | `focus-line`, `focus-line-inset`, `*-focus` |
-| `live` | `--live` | `text-live` on the session row spinner |
+| `live` | `--live` | `text-live` on running spinners |
 | `accent-ink` | `--accent-ink` | `text-accent-ink` on the active sidebar filter |
 | `tipbg`, `tipink` | `--tooltip`, `--tooltip-foreground` | `bg-tooltip`, `text-tooltip-foreground` on shared tooltips |
 | Meta (12 px) | `--text-meta` | `text-meta` on group labels and shared tooltips |
@@ -451,7 +451,7 @@ Below page names use 12 px for details and code, 13 px for controls and rows, an
 - **Title** (600, 14 px, 20 px): the session title in the header, gate titles (the question itself, "Ready to implement"), dialog and sheet titles.
 - **Transcript** (400, 14 px, 22 px): agent prose and user bubbles, in a reading column of 740 px by default (about 85–90 characters).
 - **Input** (400, 14 px, 21 px): the composer field, growing line by line.
-- **Body** (400, 13 px, 1.45): the default UI size, used for sidebar rows, panel rows, menus, tool rows, toolbar controls and dialog copy.
+- **Body** (400, 13 px, 1.45): the default UI size, used for sidebar sessions, panel rows, menus, tool rows, toolbar controls and dialog copy.
 - **Control** (500, 13 px, 20 px): labels that are the thing you act on, such as the permissions label, menu item names and gate buttons.
 - **Small** (400, 13 px): session and workspace tabs, the activity strip, the bottom strip, attachment names and the file tree.
 - **Label** (500, 12 px, `meta`): group headers (Today, Yesterday), gate eyebrows and shortcut-sheet groups, all in sentence case and never uppercase.
@@ -479,7 +479,7 @@ The window is a set of fixed columns that line up from the title bar to the comp
 - **Right column**: Session and Files share one grey column of 300 px at the window's right edge, with the sidebar's grey and one hairline towards the page. It has its own place while each pane beside it keeps 480 px. Otherwise it slides over the edge.
 - **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, and it and the chat each keep at least 320 px, or 480 px while the right column has its own place. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers.
 - **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 400 px the merged chip takes the model's place on the left. Between 320 and 400 px the model name in the chip truncates before anything wraps. Below 320 px the chip shows only the permission status, and the context ring and the one Send or Stop button wrap onto a second toolbar row only when they no longer fit.
-- **Rhythm**: the default pitch is 28 px for sidebar rows, panel rows, activity rows, work rows and toolbar controls. Group headers are 24 px with 14 px above (4 px for the first), bottom-aligned close to their rows. Panel section names have 16 px above and no divider. Transcript turns are 16 px apart.
+- **Rhythm**: the default pitch is 28 px for sidebar rows, panel rows, activity rows, work rows and toolbar controls. In the sidebar, project names are 30 px with 14 px after each project, and forks are 24 px. Panel section names have 16 px above and no divider. Transcript turns are 16 px apart.
 - **Overflow**: the activity strip caps at 6 rows and the gate slot at 45 % of the height, both scrolling inside. Menus cap at the viewport height minus 16 px. Overflowing tab rows scroll with a 28 px fade at the right edge.
 
 ### Named Rules
@@ -588,8 +588,8 @@ When Thinking takes over a command group, its Trace disclosure keeps the title's
 ### Navigation
 - **Workspace tabs** are 30 px high with a 14 px icon for their kind and a 13 px name. Add parent folders to distinguish duplicate names. A dot on the icon marks unsaved edits (black) or a chat that needs you (amber). A name of up to six letters is never cut, and the open tab takes at most 64% of the row when the others don’t fit beside it. Keep the active tab visible. The More menu lists overflow tabs and flags failures or requests for input.
 - **Session tabs:** 32 px, 9 px radius, 13 px text, 180 px default width shrinking to 96 px. An 8 px status dot leads (`idle-dot` idle, Live Blue running, amber ring for needs you). The selected tab uses the neutral tab fill. Close is a 24 px icon button.
-- **Sidebar rows** use a 28 px height and 8 px radius. Fade long titles. Keep the state visible on hover, with a blue spinner during work, an amber icon when waiting (shield for Permission, question mark for Question, check for Plan) and a muted rose cross after a failure until read. Sidebar rows show no state words. The hover card says them. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
-- **Sidebar group headers** use 12 px medium labels. The Projects heading names active filters and lets you clear them. View groups sessions by project, status or day. Project tools appear on hover or keyboard focus.
+- **Sidebar rows** use a 28 px height and 8 px radius. A project name is 14 px, a session 13 px and a fork 12 px in `meta` grey, 16 px further in. A 1 px line runs along an open project's sessions, and another joins a fork to its parent. Fade long titles. Keep the state visible on hover, with a 12 px grey spinner during work, a pencil for an unsent message, an amber icon when waiting (shield for Permission, question mark for Question, check for Plan) and a muted rose cross after a failure until read. Sidebar rows show no state words. The hover card says them. Hover or focus reveals Pin on the left and Archive on the right. Tags live in the session menu. Tab from the row reaches the hover card’s links.
+- **Sidebar group headers** use 12 px medium labels. The Projects heading names active filters and lets you clear them. View groups sessions by project, status or day. Project tools appear on hover or keyboard focus. A folded project keeps its arrow beside the name. The name parked at the top while scrolling lies on a strip of 4% of the text colour.
 - **Rail:** 38 px buttons with 10 px radius and 20 px icons. Pressed takes `chip`.
 
 ### Menus

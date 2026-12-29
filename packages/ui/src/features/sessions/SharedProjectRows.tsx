@@ -28,17 +28,17 @@ export function SharedProjectRows({ projects }: { projects: readonly SidebarProj
   const unlinked = live ? known.filter((project) => !projects.some((p) => p.cloud === project.id)) : [];
   if (unlinked.length === 0) return null;
   return (
-    <SidebarMenu className="gap-0 px-2 pb-1">
+    <SidebarMenu className="gap-3.5 px-2 pb-3.5">
       {unlinked.map((project) => (
         <SidebarMenuItem key={project.id}>
           <Hint label={`Set up ${project.name} on this worker`}>
             <SidebarMenuButton
-              className="h-auto min-h-7.5 px-2 py-1 text-body font-medium text-muted-foreground"
+              className="h-auto min-h-7.5 px-2 py-1 text-title font-medium text-muted-foreground"
               data-testid={`shared-project-${project.id}`}
               disabled={linking !== undefined}
               onClick={() => void link(project)}
             >
-              {linking === project.id ? <Spinner className="size-4.5!" /> : <Cloud className="size-4.5!" />}
+              {linking === project.id ? <Spinner className="size-4.5" /> : <Cloud className="size-4.5" />}
               <FadeLabel className="flex-1">{project.name}</FadeLabel>
               <span className="shrink-0 text-meta font-normal">Not set up here</span>
             </SidebarMenuButton>

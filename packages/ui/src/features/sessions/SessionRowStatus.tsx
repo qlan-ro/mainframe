@@ -11,7 +11,7 @@ import type { SessionCustom } from './view-model/chat-to-thread-custom';
 import type { ReactNode } from 'react';
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
-import { CloudOffIcon } from 'lucide-react';
+import { CloudOffIcon, PencilIcon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
 import { StateIcon } from '../shared/StateWord';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,8 @@ interface ValueProps {
   move?: MoveMark;
   state: ChatState;
   failed?: boolean;
+  /** It holds a message that was not sent. */
+  unsent?: boolean;
   offline: boolean;
   updatedAt: number;
   /** Whose chat it is, when it is someone else's. */
@@ -39,18 +41,18 @@ interface ValueProps {
 
 interface SessionRowTrailingProps extends ValueProps {
   rowKey: string;
-  /** What the pointed-at row can do, or null while nobody points at it. Absent for a row without actions. */
+  /** What the pointed-at row can do, while somebody does. */
   actions?: ReactNode;
 }
 
-/** The actions take the time's place. Beside anything else they have their own, so pointing at a row never shortens its name. */
+/** The actions take the time's place, and stand beside anything else. */
 export function SessionRowTrailing({ actions, ...props }: SessionRowTrailingProps) {
   const { offline, state, move, moved, person } = props;
   const time = !offline && state === 'idle' && !move && !moved && !person;
-  if (time) return actions ?? <Trailing {...props} />;
+  if (time && actions) return <span className="-mr-1.25 flex min-w-8.25 shrink-0 justify-end">{actions}</span>;
   return (
     <>
-      {actions === null ? <span aria-hidden className="size-6 shrink-0" /> : actions}
+      {actions}
       <Trailing {...props} />
     </>
   );
@@ -65,7 +67,7 @@ function Trailing({ rowKey, ...given }: Omit<SessionRowTrailingProps, 'actions'>
       data-testid="sessions-row-status"
       data-status={value.offline ? 'offline' : value.state}
       className={cn(
-        'flex h-4 max-w-[40%] min-w-6 shrink-0 items-center justify-end text-meta/[1.45] text-muted-foreground',
+        'flex h-4 max-w-[40%] min-w-7 shrink-0 items-center justify-end text-meta/[1.45] text-muted-foreground',
         'group-data-active/menu-item:text-sidebar-foreground/80',
         'group-data-in-workspace/menu-button:text-sidebar-foreground/80',
       )}
@@ -75,22 +77,33 @@ function Trailing({ rowKey, ...given }: Omit<SessionRowTrailingProps, 'actions'>
   );
 }
 
-function Value({ move, waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
+function Value(value: ValueProps) {
+  const { move, waitingReason, failed, state, offline, updatedAt, person, moved, projectId = '' } = value;
   const now = useNow();
   if (move === 'moving') return <Moving />;
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
-  if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="text-live" />} />;
+  if (state === 'running') return <Glyph label="Running" icon={<Spinner aria-hidden className="mx-px size-3" />} />;
   if (state === 'needs-you') return <StateIcon state={waitingReason ?? 'needs-you'} />;
   if (failed && state === 'unread') return <StateIcon state="failed" />;
   if (state === 'unread')
-    return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;
+    return <Glyph label="Unread" icon={<span aria-hidden className="mx-[3px] size-2 rounded-full bg-accent-fill" />} />;
   if (moved?.to.startsWith(MEMBER_LINK)) return <Holder projectId={projectId} link={moved.to} />;
   if (moved) return <Moving />;
   if (person) return <FadeLabel>{person}</FadeLabel>;
-  return (
+  const time = (
     <span data-testid="sessions-row-relative-time" className="tabular-nums">
       {Number.isFinite(updatedAt) && formatCompactTime(updatedAt, now)}
     </span>
+  );
+  if (!value.unsent) return time;
+  // The open session shows the text itself.
+  return (
+    <>
+      <span className="group-data-active/menu-item:hidden">
+        <Glyph label="Unsent message" icon={<PencilIcon aria-hidden className="size-3" />} />
+      </span>
+      <span className="hidden group-data-active/menu-item:block">{time}</span>
+    </>
   );
 }
 

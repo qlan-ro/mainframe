@@ -1131,7 +1131,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2269) minus e2e ref
 - `sessions-meta-card-started-by`
 - `sessions-meta-card-temporary`
 - `sessions-meta-card-title`
-- `sessions-row-fork-nest-2`
 - `sessions-row-hint`
 - `sessions-row-holder`
 - `sessions-row-moved`

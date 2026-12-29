@@ -8,10 +8,8 @@ import { sessionSections, type Line, type Section } from './session-sections';
 /** The sidebar's projects, each with its name parked at the top while its chats scroll under it. */
 import { useCallback, useEffect, useMemo, type ComponentPropsWithoutRef } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { ChevronRight } from 'lucide-react';
 import { GroupedVirtuoso, type TopItemListProps } from 'react-virtuoso';
 import type { TagColor } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useScrollRegion } from '../shared/SidebarScrollRegion';
 import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
@@ -24,7 +22,7 @@ import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-project
 import { takeTurn } from '../sessions/navigation-turn';
 import { useOpenProjectHome, useStartElsewhere } from './open-elsewhere';
 import { ChatTreeRow } from './ChatTreeRow';
-import { ProjectHeader } from './ProjectHeader';
+import { PARKED, ProjectHeader } from './ProjectHeader';
 import { isPinned, NO_PROJECT, type ChatRow, type ProjectGroup } from './project-tree';
 import { useKeptFocus } from './use-kept-focus';
 import { useParkedHeads } from './use-parked-heads';
@@ -79,11 +77,11 @@ function useTreeActions(showBots: Props['showBots']) {
 
 export function ProjectTree({ projects, groups, filtered, colorOf, showBots }: Props) {
   const parent = useScrollRegion();
-  const { tree, hidden } = useProjectTree(projects, groups, filtered);
+  const { tree, hidden, placeOf } = useProjectTree(projects, groups, filtered);
   const actions = useTreeActions(showBots);
   const mode = useSessionFilters((s) => s.groupBy);
   const today = useToday();
-  const sections = useMemo(() => sessionSections(tree, mode, today), [tree, mode, today]);
+  const sections = useMemo(() => sessionSections(tree, mode, today, placeOf), [tree, mode, today, placeOf]);
   const flat = useMemo(() => sections.flatMap((s) => s.lines), [sections]);
   const rows = useMemo(() => flat.flatMap((line) => line.row ?? []), [flat]);
   const keys = useMemo(() => sections.flatMap((s) => ['group:' + s.id, ...s.lines.map((l) => l.key)]), [sections]);
@@ -121,7 +119,6 @@ export function ProjectTree({ projects, groups, filtered, colorOf, showBots }: P
               end={mode === 'project' && flat[index + 1]?.group !== line.group}
               mark={mode !== 'project'}
               colorOf={colorOf}
-              showBots={showBots}
             />
           )
         );
@@ -130,61 +127,43 @@ export function ProjectTree({ projects, groups, filtered, colorOf, showBots }: P
   );
 }
 
-function EmptyProject({ group, showBots }: { group: ProjectGroup; showBots: Props['showBots'] }) {
-  const { id, project } = group;
-  if (project && !isHere(project))
-    return <p className="ml-8.5 py-1 text-meta text-muted-foreground">No sessions yet.</p>;
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      className="ml-6.5 gap-0.5 font-normal text-muted-foreground"
-      data-testid={`project-view-bots-${id}`}
-      onClick={(e) => showBots(id, e.currentTarget)}
-    >
-      View bots
-      <ChevronRight />
-    </Button>
-  );
-}
-
 function SectionHeading({ section }: { section: Section }) {
   return (
     <h3
       data-project-head=""
-      className="flex items-center gap-1.5 bg-sidebar px-4 pt-3 pb-1 text-meta font-medium text-muted-foreground"
+      className={cn(
+        'flex items-center gap-1.5 bg-sidebar px-4 pt-3 pb-1 text-meta font-medium text-muted-foreground',
+        PARKED,
+      )}
     >
       {section.id} <span className="font-normal tabular-nums">{section.lines.length}</span>
     </h3>
   );
 }
 
-function TreeLine({
-  line,
-  end,
-  mark,
-  colorOf,
-  showBots,
-}: Pick<Props, 'colorOf' | 'showBots'> & { line: Line; end: boolean; mark: boolean }) {
+function TreeLine({ line, end, mark, colorOf }: Pick<Props, 'colorOf'> & { line: Line; end: boolean; mark: boolean }) {
   if (line.blank) return <div className="h-7" />;
-  const { row, group } = line;
+  const { row, group, fork } = line;
   const project = group.project;
+  if (!row) return null;
   return (
-    <div className={cn('px-2', end && 'pb-1')}>
-      {row ? (
-        <div className={cn('relative', mark && project && isPinned(row) && 'pl-5')}>
-          {mark && project && (
-            <Hint label={project.name}>
-              <span role="img" aria-label={project.name} className="absolute left-1 top-1.5">
-                <ProjectAvatar size={16} name={project.name} color={projectColor(group.id)} />
-              </span>
-            </Hint>
-          )}
-          <ChatTreeRow row={row} projectName={project?.name} colorOf={colorOf} />
-        </div>
-      ) : (
-        <EmptyProject group={group} showBots={showBots} />
-      )}
+    <div className={cn('px-2', end && 'pb-3.5')}>
+      <div className={cn('relative', mark && project && isPinned(row) && 'pl-5')}>
+        {mark && project && (
+          <Hint label={project.name}>
+            <span role="img" aria-label={project.name} className="absolute top-1.5 left-2.25 flex">
+              <ProjectAvatar size={16} name={project.name} color={projectColor(group.id)} />
+            </span>
+          </Hint>
+        )}
+        <ChatTreeRow
+          row={row}
+          projectName={project?.name}
+          colorOf={colorOf}
+          inOpenProject={!mark && !group.folded}
+          fork={fork}
+        />
+      </div>
     </div>
   );
 }

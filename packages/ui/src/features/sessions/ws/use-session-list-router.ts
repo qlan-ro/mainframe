@@ -43,7 +43,6 @@ import { useMountedConversations } from '../../workspace-chat/mounted-conversati
 import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import { attentionSession } from '../../projects/consults/consult-chats';
 import { useIsConnected } from '../../../app/ConnectionStatusContext';
-import { useSidebarPrefs } from '../../../store/sidebar-prefs';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
@@ -52,15 +51,14 @@ import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { threadItemsToSessionItems } from '../view-model/chat-to-thread-custom';
-import { pickArchiveFallback } from '../view-model/session-fallback';
+import { nextSession } from '../sidebar/next-session';
+import { useKeepPlaces } from '../sidebar/use-keep-places';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
 import { useGhostChatPrune } from './use-ghost-chat-prune';
 import { useOutboxUpkeep } from './use-outbox-upkeep';
 import { useSavedWorkspacePrune } from './use-saved-workspace-prune';
 import { useBootAutoSelect } from './use-boot-auto-select';
-
-const ALL: ReadonlySet<string> = new Set();
 
 /** Persist the newly-active session (boot restore + per-project + workspace layout). */
 function rememberActiveSession(active: SessionItem | undefined): void {
@@ -79,14 +77,6 @@ function rememberActiveSession(active: SessionItem | undefined): void {
 function showArchived(chatId: string, lastActive: { current: string | null }): void {
   lastActive.current = null;
   if (useLayoutStore.getState().activeSessionId !== chatId) useLayoutStore.getState().setActiveSession(chatId);
-}
-
-/** Desktop parity: the last-used (else most-recent) live session, from a project the sidebar shows if there is one. */
-function archiveFallback(items: readonly SessionItem[]): string | null {
-  const { hiddenProjects } = useSidebarPrefs.getState();
-  const { lastSessionId } = useLastSessionStore.getState();
-  const shown = items.filter((item) => item.custom.noProject || !hiddenProjects.includes(item.custom.projectId));
-  return pickArchiveFallback(shown, ALL, lastSessionId) ?? pickArchiveFallback(items, ALL, lastSessionId);
 }
 
 /** Opening a chat reads it, except while its worker is offline: then it is read once the worker is back. */
@@ -133,6 +123,7 @@ export function useSessionListRouter(): void {
     );
   }, [items, viewedId, viewedInTabs]);
   useReadWhileViewed(items, viewedId, viewedInTabs);
+  useKeepPlaces(items);
 
   const flushUpdates = useRef<(() => void) | null>(null);
 
@@ -210,7 +201,7 @@ export function useSessionListRouter(): void {
     const active = items.find((t) => t.id === mainThreadId);
     if (seenLiveRef.current !== mainThreadId) seenLiveRef.current = null;
 
-    const fallback = () => archiveFallback(items);
+    const fallback = () => nextSession(items);
 
     if (active?.remoteId == null) {
       // Recover selection if only the remote-keyed item has list metadata.

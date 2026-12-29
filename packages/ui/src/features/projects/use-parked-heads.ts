@@ -6,8 +6,8 @@ export function useParkedHeads(viewport: HTMLElement | null): () => void {
     if (!viewport) return;
     const top = viewport.getBoundingClientRect().top;
     for (const head of viewport.querySelectorAll('[data-project-head]')) {
-      const { top: at, height } = head.getBoundingClientRect();
-      head.toggleAttribute('data-parked', viewport.scrollTop > 0 && at < top + height);
+      const { top: at } = head.getBoundingClientRect();
+      head.toggleAttribute('data-parked', viewport.scrollTop > 0 && at < top + 1);
     }
   }, [viewport]);
   useEffect(() => {
