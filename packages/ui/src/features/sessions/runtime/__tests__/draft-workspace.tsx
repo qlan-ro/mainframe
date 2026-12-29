@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { vi } from 'vitest';
 import { ImageRegion } from '@/features/viewers/ImageRegion';
 import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
@@ -15,8 +15,15 @@ import { ComposerPrimitive } from '@assistant-ui/react';
 
 export const preview = fakePreviewHandle();
 export function Preview() {
-  const capture = usePreviewCapture(preview.handle, true);
-  return <PreviewCaptureCluster isRunning {...capture} />;
+  const page = useRef<HTMLDivElement>(null);
+  const { note, ...capture } = usePreviewCapture(preview.handle, true, page);
+  return (
+    <>
+      <PreviewCaptureCluster isRunning {...capture} />
+      <div ref={page} />
+      {note}
+    </>
+  );
 }
 
 export async function capture() {
@@ -24,6 +31,8 @@ export async function capture() {
   fireEvent.click(inspect);
   await act(async () => void fireEvent.keyDown(inspect, { key: 'Enter' }));
 }
+
+export const addPicked = () => fireEvent.click(screen.getByTestId('picked-note-save'));
 
 /** jsdom has no layout and no canvas. */
 export function stubPictures() {
@@ -47,7 +56,7 @@ export function Picture() {
 
 export function notePicture(note: string) {
   fireEvent.keyDown(screen.getByTestId('image-select'), { key: 'Enter' });
-  fireEvent.change(screen.getByTestId('image-note'), { target: { value: note } });
+  fireEvent.change(screen.getByTestId('picked-note-input'), { target: { value: note } });
 }
 
 export function project(projectId = 'p1') {

@@ -68,7 +68,7 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
     rememberAddress(effectiveProjectId, next);
     setUrlTabTarget(tabId, next, urlTabTitle(next));
   };
-  const { inspectActive, onInspectClick } = usePreviewCapture(handle, visible && !response.failed);
+  const { inspectActive, onInspectClick, note } = usePreviewCapture(handle, visible && !response.failed, anchorRef);
 
   // The tunnel's edge DNS resolved after this tab already loaded, so what the
   // webview is showing is a 404 until it navigates again (D11).
@@ -97,6 +97,7 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
       />
       {dns.recheck && <UrlTabDnsNotice onRecheck={dns.recheck} checking={dns.checking} />}
       {inspectActive && <PickHint testId="url-tab-inspect-active-indicator" />}
+      {note}
       <div ref={containerRef} className="relative min-h-0 flex-1">
         <UrlTabBodyState
           target={target}

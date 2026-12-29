@@ -74,7 +74,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   // there; skip the MutationObserver entirely when compositesAboveDom is false.
   const occluded = usePreviewOcclusion(anchorRef, status === 'running' && (handle?.compositesAboveDom ?? false));
   usePreviewVisibility(handle, visible, occluded);
-  const { inspectActive, onInspectClick } = usePreviewCapture(handle, visible);
+  const { inspectActive, onInspectClick, note } = usePreviewCapture(handle, visible, anchorRef);
 
   function handleStart() {
     if (!config) return;
@@ -130,6 +130,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
         handle={handle}
       />
       {inspectActive && <PickHint testId="preview-inspect-active-indicator" />}
+      {note}
       <div ref={containerRef} className="relative min-h-0 flex-1">
         <PreviewBodyState
           status={status}

@@ -29,12 +29,12 @@ describe('InlineCommentWidget', () => {
   });
 
   it.each([
-    { name: 'a range', props: { lineNumber: 4, endLine: 5 }, label: 'L4–5 · Ctrl+↩ to add' },
-    { name: 'one line', props: { lineNumber: 4 }, label: 'L4 · Ctrl+↩ to add' },
+    { name: 'a range', props: { lineNumber: 4, endLine: 5 }, label: 'Lines 4–5' },
+    { name: 'one line', props: { lineNumber: 4 }, label: 'Line 4' },
     { name: 'no position and an over-cap empty quote', props: { lineContent: '' }, label: null },
   ])('labels $name', ({ props, label }) => {
     render(<InlineCommentWidget {...defaultProps} {...props} />);
-    expect(screen.queryByText(/^L\d/)?.textContent ?? null).toBe(label);
+    expect(screen.queryByText(/^Lines? \d/)?.textContent ?? null).toBe(label);
     expect(screen.queryByTestId('editor-comment-widget-snippet')).toBeNull();
   });
 

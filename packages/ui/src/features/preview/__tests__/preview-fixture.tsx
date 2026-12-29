@@ -23,7 +23,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => mocks.isLocal }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: mocks.toastError } }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock('@/lib/api/launch', () => ({ startLaunchConfig: mocks.start, stopLaunchConfig: mocks.stop }));
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => mocks.addToDraft }));
 

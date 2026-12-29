@@ -2,6 +2,7 @@ import { contentOf, flush, mount, openDraft, prompts, send, toast, type, SETUP }
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
+  addPicked,
   capture,
   comment,
   Controls,
@@ -42,6 +43,7 @@ it('captures after setup and a worktree pick without reopening the preview', asy
   choose(id, '/tree');
   nameWorkerDatabase('primary');
   await capture();
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
   expect(toast.warning).not.toHaveBeenCalled();
 });
@@ -68,6 +70,7 @@ it('adds a capture that finishes after the first message went out', async () => 
   await send();
   expect(prompts()).toEqual(['start']);
   await act(async () => image.resolve(new Uint8Array([0])));
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
 });
 
@@ -79,7 +82,7 @@ it('adds a picture note written before the first message went out', async () => 
   await type('start');
   await send();
   expect(prompts()).toEqual(['start']);
-  fireEvent.click(screen.getByTestId('image-add'));
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture', note: 'make this blue' }]);
 });
 
@@ -89,10 +92,10 @@ it('keeps a picture note on screen, and says why, when the folder changed under 
   const id = await openDraft();
   notePicture('make this blue');
   choose(id, '/tree');
-  fireEvent.click(screen.getByTestId('image-add'));
+  addPicked();
   expect(contentOf(id).items).toEqual([]);
   expect(screen.getByDisplayValue('make this blue')).toBeVisible();
-  expect(toast.warning).toHaveBeenCalledWith('This picture belongs to another session or folder', expect.anything());
+  expect(toast.warning).toHaveBeenCalledWith('This belongs to another session or folder', expect.anything());
 });
 
 it('offers Undo for a comment typed after picking a worktree', async () => {
@@ -128,6 +131,7 @@ it('shows a pending file comment on reopen after first send and accepts a captur
   fireEvent.click(screen.getByText('Toggle file'));
   expect(screen.getByDisplayValue('unfinished')).toBeVisible();
   await capture();
+  addPicked();
   expect(contentOf(id).items).toMatchObject([{ kind: 'capture' }]);
 });
 
