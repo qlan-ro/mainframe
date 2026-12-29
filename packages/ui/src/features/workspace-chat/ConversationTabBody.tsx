@@ -14,6 +14,7 @@ import { SideChatTabBody } from './SideChatTabBody';
 import { SubagentTabBody } from './SubagentTabBody';
 import { WorkflowAgentTabBody } from './WorkflowAgentTabBody';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
+import { SecondChat } from '@/features/chat/composer/second-chat';
 import { ComposerAutofocus } from '@/features/chat/composer/composer-autofocus';
 import { useTabBodyFocus } from './tab-focus';
 
@@ -92,7 +93,9 @@ export function ConversationTabBody({ tab, active }: { tab: RunTab; active: bool
     >
       <ConversationVisibility.Provider value={active}>
         <ComposerAutofocus.Provider value={autofocus}>
-          <Body tab={tab} active={active} />
+          <SecondChat.Provider value>
+            <Body tab={tab} active={active} />
+          </SecondChat.Provider>
         </ComposerAutofocus.Provider>
       </ConversationVisibility.Provider>
     </div>

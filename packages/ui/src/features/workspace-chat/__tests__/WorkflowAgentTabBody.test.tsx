@@ -107,11 +107,11 @@ beforeEach(() => {
 it('shows a live agent’s title, kind, prompt and steps, says it loads until they are read, and has no Stop', async () => {
   render(body());
   expect(screen.getByRole('status')).toHaveTextContent('Loading the workflow agent…');
-  expect([text('history'), text('brief'), steps()]).toEqual([null, 'PromptReview…', null]);
+  expect([text('history'), text('brief'), steps()]).toEqual([null, 'Review…', null]);
   await settle();
   expect(screen.queryByRole('status')).toBeNull();
-  expect(text('footer')).toBe('Workflow agent · review · opusrunning');
-  expect(text('brief')).toBe('PromptReview the change');
+  expect(text('footer')).toBe('Workflow agent·review·Opus·read-onlyrunning');
+  expect(text('brief')).toBe('Review the change');
   expect(steps()).toBe('wf_run-1 aaa111 going');
   expect(screen.queryByRole('button', { name: /stop/i })).toBeNull();
   expect(api.files).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1', 'wf_run-1', 'aaa111');
@@ -144,9 +144,9 @@ describe.each<[ClaudeWorkflowRun['status'], [Agent, Files, Shown][]]>([
       [{ state: 'start' }, missing, ['running', null, WAITING, null]],
       [{ state: 'start', agentId: '' }, saved, ['running', null, WAITING, null]],
       // Another agent keeps the run going, not this one.
-      [{ state: 'done' }, { ...missing, result: 'ok' }, [null, null, UNSAVED, 'Resultok']],
-      [{ state: 'error', error: '**Boom**' }, missing, ['failed', null, UNSAVED, 'Error**Boom**']],
-      [{ state: 'done' }, saved, [null, 'done', null, null]],
+      [{ state: 'done' }, { ...missing, result: 'ok' }, ['done in 1 s', null, UNSAVED, 'ok']],
+      [{ state: 'error', error: '**Boom**' }, missing, ['failed', null, UNSAVED, '**Boom**']],
+      [{ state: 'done' }, saved, ['done in 1 s', 'done', null, null]],
     ],
   ],
   [
@@ -160,12 +160,12 @@ describe.each<[ClaudeWorkflowRun['status'], [Agent, Files, Shown][]]>([
     'completed',
     [
       [{ state: 'progress' }, saved, [null, 'unknown', CUT_OFF, null]],
-      [{ state: 'progress' }, { result: 'Late.' }, [null, 'unknown', null, 'ResultLate.']],
+      [{ state: 'progress' }, { result: 'Late.' }, [null, 'unknown', null, 'Late.']],
       [{ state: 'error' }, saved, ['failed', 'failed', null, null]],
-      [{ state: 'done' }, { result: '**Ship** it.' }, [null, 'done', null, 'ResultShip it.']],
-      [{ state: 'done' }, { result: { verdict: 'ship' } }, [null, 'done', null, `Result${JSON_RESULT}`]],
-      [{ state: 'done', resultPreview: 'Short' }, missing, [null, null, UNSAVED, 'Result (preview)Short']],
-      [{ state: 'done', resultPreview: 'Short' }, none, [null, null, OLD, 'Result (preview)Short']],
+      [{ state: 'done' }, { result: '**Ship** it.' }, ['done in 1 s', 'done', null, 'Ship it.']],
+      [{ state: 'done' }, { result: { verdict: 'ship' } }, ['done in 1 s', 'done', null, JSON_RESULT]],
+      [{ state: 'done', resultPreview: 'Short' }, missing, ['done in 1 s', null, UNSAVED, 'Short']],
+      [{ state: 'done', resultPreview: 'Short' }, none, ['done in 1 s', null, OLD, 'Short']],
     ],
   ],
   ['stopped', [[{ state: 'unknown' }, saved, [null, 'unknown', CUT_OFF, null]]]],

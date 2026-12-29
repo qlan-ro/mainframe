@@ -4,7 +4,7 @@ import { TranscriptScrollProvider } from '@/features/chat/thread/transcript-scro
 import { useScrollOwner } from '@/features/chat/thread/use-scroll-owner';
 
 const SCROLLER =
-  'flex min-h-0 flex-1 flex-col overflow-y-auto px-[22px] pt-3 pb-4 outline-none focus-visible:focus-line-inset [&_.mf-tr-mono]:translate-y-0';
+  'flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-3 pb-4 outline-none focus-visible:focus-line-inset [&_.mf-tr-mono]:translate-y-0';
 
 interface Props {
   label: string;

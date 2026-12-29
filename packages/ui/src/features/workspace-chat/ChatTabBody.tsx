@@ -30,14 +30,13 @@ import { ConversationFooter, StopButton } from './ConversationFooter';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
 import { useCaretToColumn } from './tab-focus';
-import { listedTaskStatus, TaskStatusLabel, useUnlistedTaskStatus } from './task-tab';
+import { listedTaskStatus, TaskStatusLabel, taskTime, useTaskFacts, useUnlistedTask } from './task-tab';
 import { useConversationThread } from './use-conversation-thread';
 import { OwnFiles } from './OwnFiles';
 import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** How long a chat may take to reach a loaded session list (a new fork's reload) before its tab calls it gone. */
 const LISTING_GRACE_MS = 5_000;
-const DELEGATED_KIND = 'Delegated task · read-only';
 
 export interface ChatTabBodyProps {
   tab: RunTab;
@@ -105,7 +104,11 @@ function TaskControls({ chatId, title, custom }: { chatId: string; title: string
   );
   return (
     <>
-      <TaskStatusLabel chatId={chatId} status={listedTaskStatus(custom)} />
+      <TaskStatusLabel
+        chatId={chatId}
+        status={listedTaskStatus(custom)}
+        timing={custom.createdAt === undefined ? undefined : taskTime(custom.createdAt, delegation)}
+      />
       {onStop && <StopButton title={title} busy={stopping} onStop={onStop} testId={`workspace-chat-stop-${chatId}`} />}
     </>
   );
@@ -172,11 +175,12 @@ function ThreadActions(props: ThreadActionsProps) {
   const { tab, chatId } = props;
   const title = useAuiState((s) => s.threadListItem?.title) || tab.title;
   const custom = useAuiState((s) => s.threadListItem?.custom as SessionCustom | undefined);
+  const facts = useTaskFacts(custom?.delegation ? custom : undefined);
   return (
     <>
       <ThreadMenu {...props} />
       {custom?.delegation && (
-        <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={title} kind={DELEGATED_KIND}>
+        <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={title} facts={facts}>
           <TaskControls chatId={chatId} title={title} custom={custom} />
         </ConversationFooter>
       )}
@@ -227,17 +231,24 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
 }
 
 function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
-  const status = useUnlistedTaskStatus(chatId);
+  const { status, chat } = useUnlistedTask(chatId);
+  const facts = useTaskFacts(chat);
   if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
   return (
     <>
-      <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} kind={DELEGATED_KIND}>
-        {status !== 'unknown' && <TaskStatusLabel chatId={chatId} status={status} />}
+      <ConversationFooter testId={`workspace-chat-footer-${chatId}`} title={tab.title} facts={facts}>
+        {status !== 'unknown' && (
+          <TaskStatusLabel
+            chatId={chatId}
+            status={status}
+            timing={chat ? taskTime(Date.parse(chat.createdAt), chat.delegation) : undefined}
+          />
+        )}
         <ConversationMenu tabId={tab.id}>
           <PromoteChat chatId={chatId} itemId={chatId} menuItem={DropdownMenuItem} />
         </ConversationMenu>
       </ConversationFooter>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         <TaskChatSteps
           chatId={chatId}
           taskId={chatId}

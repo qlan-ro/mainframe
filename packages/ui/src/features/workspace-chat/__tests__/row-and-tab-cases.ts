@@ -13,7 +13,7 @@ export const tasks = (...statuses: Status[]) =>
         kind: 'agent',
         toolUseId: 'call-1',
         status,
-        startedAt: id,
+        startedAt: Date.now() + id,
         summary: `Summary ${id}`,
       }) as BackgroundTask,
   );

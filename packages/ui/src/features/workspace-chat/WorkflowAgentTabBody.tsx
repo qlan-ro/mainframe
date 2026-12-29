@@ -85,7 +85,7 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
         <WorkflowAgentDetail chatId={chatId} state={state} run={run} agent={agent} testKey={testKey} active={active} />
       ) : (
         <>
-          <ConversationFooter testId={`workspace-agent-footer-${testKey}`} title={title} kind="Workflow agent" />
+          <ConversationFooter testId={`workspace-agent-footer-${testKey}`} title={title} facts={['Workflow agent']} />
           <RunStatus read={read} retry={retry} testKey={testKey} />
         </>
       )}
@@ -95,7 +95,7 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
 
 function RunStatus({ read, retry, testKey }: { read: RunRead; retry: () => void; testKey: string }) {
   return (
-    <div className="px-[22px] pt-3">
+    <div className="px-6 pt-3">
       {read.state === 'failed' ? (
         <StateRow
           state="failed"

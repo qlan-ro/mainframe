@@ -21,9 +21,12 @@ export interface FittingTab {
   live: boolean;
 }
 
+/** How far a tab with a long name shrinks: its Stop and the open tab's close button keep their room. */
+export const smallestTab = (live: boolean, open: boolean) => SMALLEST + (Number(live) + Number(open)) * BUTTON;
+
 function leastWidth({ title, live }: FittingTab): number {
-  const name = title.length > SHORT_NAME ? SMALLEST : ICON_AND_PADDING + title.length * LETTER;
-  return name + (live ? BUTTON : 0) + GAP;
+  const short = ICON_AND_PADDING + title.length * LETTER + (live ? BUTTON : 0);
+  return (title.length > SHORT_NAME ? smallestTab(live, false) : short) + GAP;
 }
 
 function openWidth({ title, live }: FittingTab, row: number): number {

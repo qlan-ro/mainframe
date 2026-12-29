@@ -22,6 +22,8 @@ import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
 import { cn } from '@/lib/utils';
 import { ComposerToolbar, type ComposerToolbarHandle } from './config-toolbar/ComposerToolbar';
 import { ComposerContext } from './config-toolbar/ComposerContext';
+import { SecondChat } from './second-chat';
+import { BottomStrip } from './strips/BottomStrip';
 import { ComposerCardProvider } from './composer-card-context';
 import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
@@ -57,6 +59,9 @@ const RecipientAsk = createContext<string | undefined>(undefined);
 function RecipientAskProvider({ children }: { children: ReactNode }) {
   return <RecipientAsk value={useRecipient()?.ask}>{children}</RecipientAsk>;
 }
+
+const SECOND_CARD = 'rounded-tile bg-foreground/5 focus-within:bg-card';
+const SECOND_TOOLBAR = '[&_button]:h-6 [&_button]:text-xs [&_button[data-size^=icon]]:w-6 [&_button.rounded-full]:w-6';
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean, side: boolean): string {
@@ -103,6 +108,7 @@ function ComposerCard({
   variant: 'main' | 'side';
   cardRef: (element: HTMLFormElement | null) => void;
 }) {
+  const second = useContext(SecondChat);
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const threadId = useActiveThreadId();
   const hasLiveQuote = useComposerSegments((s) =>
@@ -171,7 +177,8 @@ function ComposerCard({
           if (canSend) submit();
         }}
         className={cn(
-          'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors',
+          'relative z-1 min-h-0 min-w-0 overflow-y-auto transition-colors',
+          second ? SECOND_CARD : 'rounded-[16px] bg-card shadow-card',
           'has-[[data-slot=input-group-control]:focus-visible]:focus-line-inset has-[textarea:focus-visible]:focus-line-inset',
           chipField && 'has-[[contenteditable=true]:focus-visible]:focus-line-inset',
         )}
@@ -181,8 +188,10 @@ function ComposerCard({
             data-testid="composer-dropzone"
             showControlFocus={false}
             className={cn(
-              'items-stretch rounded-[16px] border-0 px-2.5 pt-2.5 pb-2 text-foreground shadow-none dark:bg-transparent',
-              '@max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
+              'items-stretch rounded-[inherit] border-0 text-foreground shadow-none dark:bg-transparent',
+              second
+                ? 'px-2 pt-1.5 pb-1'
+                : 'px-2.5 pt-2.5 pb-2 @max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
               'data-[dragging]:bg-sidebar-selection data-[dragging]:ring-2 data-[dragging]:ring-primary data-[dragging]:ring-inset',
             )}
           >
@@ -199,7 +208,12 @@ function ComposerCard({
             </InputGroupAddon>
 
             {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-            <div className="relative grid max-h-48 min-h-13 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0">
+            <div
+              className={cn(
+                'relative grid max-h-48 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0',
+                !second && 'min-h-13',
+              )}
+            >
               {voice}
               <div className="col-start-1 row-start-1 min-w-0">
                 <ComposerField
@@ -218,7 +232,10 @@ function ComposerCard({
               align="block-end"
               data-testid="chat-composer-toolbar"
               focusControl={chipField?.focus}
-              className="min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2"
+              className={cn(
+                'min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2',
+                second && SECOND_TOOLBAR,
+              )}
             >
               <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
               <ComposerToolbar
@@ -227,6 +244,7 @@ function ComposerCard({
                 context={<ComposerContext />}
                 actions={
                   <>
+                    {second && variant !== 'side' && <BottomStrip inside />}
                     {variant !== 'side' && <ComposerVoiceButton />}
                     <SendControls
                       live={canSend && variant !== 'side' && <ComposerVoiceButton live />}

@@ -24,7 +24,7 @@ import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
 import { Prose } from './Prose';
-import { StepPrompt } from './StepPrompt';
+import { Asked } from './StepPrompt';
 import { StepList } from './StepList';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
@@ -71,6 +71,8 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   after?: ReactNode;
   /** The steps alone: what was asked and what came back are shown around them. */
   bare?: boolean;
+  /** The whole of a tab: drawn as a chat, with what was asked as its message and what came back as its answer. */
+  asChat?: boolean;
   /** The held steps stop before the agent's end (its newest pages were dropped): none of them is its answer. */
   endsEarly?: boolean;
   startsLate?: boolean;
@@ -216,7 +218,7 @@ function usePromptView(
 }
 
 function Steps(props: AgentStepsProps) {
-  const { messages, outcome, prompt, result = '', bare, endsEarly = false, startsLate, resultRound } = props;
+  const { messages, outcome, prompt, result = '', bare, asChat, endsEarly = false, startsLate, resultRound } = props;
   const scope = useTranscriptScope();
   const isRunning = outcome === 'going';
   const model = useMemo(() => buildTurns(messages, { ...scope, isRunning }), [messages, scope, isRunning]);
@@ -236,7 +238,7 @@ function Steps(props: AgentStepsProps) {
   return (
     <NestedTurnsProvider model={model} liveChildren={children} counts={props.counts}>
       <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
-        {asked && !bare && <StepPrompt toolCallId={props.toolCallId} asked={asked} />}
+        {asked && !bare && <Asked {...props} asked={asked} />}
         {props.counts && !finishedTurn(model) && <BodyNote>{props.counts}</BodyNote>}
         {props.before}
         {hasEarlier && props.earlierSteps}
@@ -258,7 +260,12 @@ function Steps(props: AgentStepsProps) {
           </NestedSkills.Provider>
         </View.Provider>
         {props.after}
-        {text && (
+        {text && asChat && label !== 'Error' && (
+          <div data-testid="chat-agent-result" className="mf-prose mf-tr-answer mt-1.5">
+            <Prose text={text} />
+          </div>
+        )}
+        {text && (!asChat || label === 'Error') && (
           <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
             {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
           </Block>

@@ -18,7 +18,11 @@ vi.mock('@assistant-ui/react', () => ({
       thread: { messages: [] },
       threads: {
         threadItems: [
-          { id: 'parent-1', title: 'Fix the parser', custom: { projectId: 'p1', worktreePath: '/wt/parent' } },
+          {
+            id: 'parent-1',
+            title: 'Fix the parser',
+            custom: { projectId: 'p1', worktreePath: '/wt/parent', branchName: 'coupons' },
+          },
         ],
       },
     }),
@@ -99,8 +103,9 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
   show();
   expect(screen.getByTestId('thread')).toHaveTextContent('side:parent-1:side-1');
   fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
-  expect(screen.getByText('Beside “Fix the parser”')).toBeVisible();
-  expect(screen.getByTestId('side-chat-header-side-1')).toHaveTextContent('Doesn’t see the main chat, works in the same folder');
+  expect(screen.getByTestId('side-chat-footer-side-1')).toHaveTextContent(
+    'Beside “Fix the parser”·doesn’t see itcoupons',
+  );
   expect(screen.getByTestId('keeper-side-1')).toBeInTheDocument();
   expect(screen.getByTestId('notice-parent-1')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('thread'));

@@ -18,7 +18,7 @@ import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
 import { TabRename, useIsRenaming } from '@/features/workspace-chat/TabRename';
-import { SHORT_NAME } from './fitting-tabs';
+import { SHORT_NAME, smallestTab } from './fitting-tabs';
 import { TabIcon } from './TabIcon';
 import { useTabUnsaved } from './use-tab-unsaved';
 import { isConversationTab, type RunPane, type RunTab } from '@/store/run-pane';
@@ -72,6 +72,7 @@ function TabPill({
   const renaming = useIsRenaming(tab.id);
   const title = label?.title ?? name;
   const closeChord = closeTabChord(pane, tab);
+  const cuttable = title.length > SHORT_NAME;
 
   return (
     <WorkspaceTabMenu pane={pane} tab={tab}>
@@ -88,11 +89,12 @@ function TabPill({
           if (tab.kind === 'terminal') requestTerminalFocus(tab.id);
         }}
         onDoubleClick={() => promoteFileTab(tab.id)}
-        className={tabShape(
-          isActive,
-          cn('min-w-0', isActive ? 'max-w-(--open-tab)' : 'max-w-48 shrink-[99]', (isActive || live) && 'pr-1'),
-        )}
-        style={tabGround(isActive)}
+        className={tabShape(isActive, cn(isActive ? 'max-w-(--open-tab)' : 'max-w-48', (isActive || live) && 'pr-1'))}
+        style={{
+          ...tabGround(isActive),
+          minWidth: cuttable ? smallestTab(live, isActive) : undefined,
+          flexShrink: cuttable ? (isActive ? 1 : 99) : 0,
+        }}
       >
         <TabIcon tab={tab} active={isActive} locked={!!label?.privateDraft} />
         {renaming && tab.chatId ? (
@@ -101,10 +103,7 @@ function TabPill({
           <FadeLabel
             data-testid={`workspace-tab-title-${tab.id}`}
             tooltip={tooltip}
-            className={cn(
-              title.length > SHORT_NAME ? cn('min-w-11', !isActive && 'flex-1') : 'shrink-0',
-              tab.mode === 'preview' && 'italic',
-            )}
+            className={cn(cuttable ? !isActive && 'flex-1' : 'shrink-0', tab.mode === 'preview' && 'italic')}
           >
             {title}
           </FadeLabel>

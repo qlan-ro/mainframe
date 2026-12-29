@@ -9,7 +9,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { partStatusOf } from '@qlan-ro/mainframe-client-core/transcript/view-model/part-status';
 import { readAgentWork } from '@/features/chat/messages/turn/agent-work';
-import { describeAgent, pendingCalls, sessionRuns, stoppableTask, type AgentTasks } from '../agent-status';
+import { agentTiming, describeAgent, pendingCalls, sessionRuns, stoppableTask, type AgentTasks } from '../agent-status';
 import { BOTH, caseInputs, expectAgreement, expectedLabel, LISTS, matrix, RESULTS, tasks } from './row-and-tab-cases';
 
 interface World {
@@ -215,4 +215,25 @@ it('finds a call at any depth in its top-level message, as the same object until
   const found = findSubagentCall(transcript, 'outer');
   expect(findSubagentCall([...transcript, message('m-3')], 'outer')).toBe(found);
   expect(findSubagentCall([message('m-2', { ...outer })], 'outer')).not.toBe(found);
+});
+
+const at = (startedAt: number, endedAt: number | null) => ({ ...tasks('completed')[0]!, startedAt, endedAt });
+it.each([
+  ['its tasks, from the first start to the last end', {}, [at(5, 9), at(2, 7)], { startedAt: 2, completedAt: 9 }],
+  ['its tasks, while one still runs', {}, [at(5, 9), at(2, null)], { startedAt: 2 }],
+  [
+    'the call it was started with',
+    { timing: { startedAt: 1, completedAt: 4 } },
+    null,
+    { startedAt: 1, completedAt: 4 },
+  ],
+  [
+    'nothing, for a background call that returned at once',
+    { args: { run_in_background: true }, timing: { startedAt: 1, completedAt: 2 } },
+    null,
+    undefined,
+  ],
+])('takes an agent’s time from %s', (_, part, listed, timing) => {
+  const call = { messageId: 'm', part: { type: 'tool-call', toolCallId: 'c', toolName: 'Task', args: {}, ...part } };
+  expect(agentTiming(call as unknown as SubagentCall, listed)).toEqual(timing);
 });
