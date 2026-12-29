@@ -66,7 +66,7 @@ it('clears the previous file and listing as soon as navigation starts, even if i
   await press('Enter');
   expect(get('loading')).toBeVisible();
   expect(get('confirm')).toHaveAttribute('aria-disabled', 'true');
-  expect(get('selected-path').textContent).toBe('/denied');
+  expect(query('selected-path')).toBeNull();
   expect(rows()).toEqual([]);
 
   await act(async () => reject(new Error('EACCES')));

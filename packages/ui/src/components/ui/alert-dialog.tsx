@@ -26,7 +26,7 @@ function AlertDialogOverlay({ className, ...props }: React.ComponentProps<typeof
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 has-[~[data-dims][data-state=open]]:bg-transparent has-[~[data-dims][data-state=open]]:backdrop-blur-none!',
         className,
       )}
       {...props}
@@ -44,7 +44,7 @@ function AlertDialogContent({
   const held = useHeldFocus(ref);
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay data-dims="" />
       <AlertDialogPrimitive.Content
         ref={held}
         data-slot="alert-dialog-content"

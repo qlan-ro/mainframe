@@ -14,14 +14,14 @@ import type { FlatNode, FlatTree } from '@/components/overlays/directory-picker/
 export { buildTree, EMPTY_TREE } from '@/components/overlays/directory-picker/picker-tree-model';
 export type { FlatNode, FlatTree } from '@/components/overlays/directory-picker/picker-tree-model';
 
-/** Indent formula carried from the v1 picker: depth level × 16px + row inset. */
+/** Indent formula carried from the v1 picker: depth level × 18px + row inset. */
 function rowIndent(depth: number): number {
-  return depth * 16 + 10;
+  return depth * 18 + 8;
 }
 
 /** Per-node inline state rows (Empty/Loading/error) sit one level deeper. */
 function nodeStateIndent(depth: number): number {
-  return (depth + 1) * 16 + 30;
+  return (depth + 1) * 18 + 30;
 }
 
 interface PickerRowProps {
@@ -35,7 +35,6 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
   const { entry, expanded, depth } = node;
   const isDirectory = entry.type === 'directory';
   const isSelected = selectedPath === entry.path;
-  const folderState = isSelected || expanded;
 
   return (
     <button
@@ -45,10 +44,8 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
         if (isDirectory) onToggle(node);
         onSelect(node);
       }}
-      className={`flex w-full items-center gap-1.5 rounded-sm px-2.5 py-1 text-left focus-visible:focus-line-inset ${
-        isSelected
-          ? 'bg-chrome-selected font-semibold text-foreground'
-          : 'font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+      className={`flex w-full items-center gap-1.5 h-6.5 rounded-md px-2.5 text-left focus-visible:focus-line-inset ${
+        isSelected ? 'bg-chrome-selected font-medium' : 'hover:bg-accent'
       }`}
       style={{ paddingLeft: `${rowIndent(depth)}px` }}
     >
@@ -62,15 +59,9 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
         <span className="size-3 shrink-0" />
       )}
       {isDirectory ? (
-        <FolderIcon
-          className="size-3.5 shrink-0 text-accent-ink"
-          fill={folderState ? 'currentColor' : 'none'}
-          // lucide has no filled FolderIcon variant; 0.2 approximates the solid
-          // glyph without swallowing the outline.
-          fillOpacity={folderState ? 0.2 : undefined}
-        />
+        <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
       ) : (
-        <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileIcon className="size-4 shrink-0 text-muted-foreground" />
       )}
       <FadeLabel>{entry.name}</FadeLabel>
     </button>
@@ -122,7 +113,7 @@ export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggl
   const rows = collectRows(tree);
 
   return (
-    <div className="py-1.5">
+    <div>
       {rows.map(({ node, isLoadingChildren, isEmpty }) => (
         <div key={node.entry.path}>
           <PickerRow node={node} selectedPath={selectedPath} onSelect={onSelect} onToggle={onToggle} />

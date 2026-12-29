@@ -502,7 +502,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 - **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (`box-shadow: 0 6px 20px rgb(0 0 0 / 0.2)`).
 - **Focused composer** (`outline: 2px solid <focus>` on the card's own edge, card lift unchanged): replaces the hairline while the card has focus. No translucent halo.
 - **Gate halo** (`border: 1px solid <accent 40%>; box-shadow: 0 0 0 3px <accent 15%>`): a pending permission (amber, `warn-dot`) or plan. A question has only its 1 px accent line.
-- **Scrims**: the shortcuts sheet's is `rgba(0,0,0,.32)`. A panel that slides over the page has none.
+- **Scrims**: a dialog dims the page by 10 %, and of two open dialogs only the top one does. A small question beside its row, and a panel that slides over the page, have none.
 
 ### Named Rules
 **The Two-Lift Rule.** The composer card lifts slightly and floating surfaces lift clearly. Nothing else casts a shadow, and no resting border is thicker than 1 px.
@@ -565,10 +565,11 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 ### Cards / Containers
 - **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Everything beside the icon starts in one 50 px column: the command, the plan, the rules and the answers. The command is 13.5 px mono in `ink`, right under the title. “Details” stands at the right of the title. The answers are the Item's actions, each as wide as its words, and Reject is always outlined. “Always allow saves … in this project’s local settings:” says the place once over plain 20 px mono rows, whose tool name and brackets are `meta`. Changes that forbid, or go elsewhere, get their own line above. A long list scrolls by itself under a fade, so the command and the answers stay in view. A plan's modes sit on the `chip` track without an outline. Pinned above the composer, one gate at a time.
 - **Session panel:** plain sections on the right column's grey, without cards, dividers or icons before file names. Section names are 12 px, semibold and `ink`, and everything starts 16 px from the edge. A section that unfolds has its arrow right after the name. A list with nothing in it stays away.
-- **Dialog close:** omit the × when Cancel is present. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
+- **Dialog close:** omit the × when Cancel is present, except in the folder and file window. Otherwise centre it on the title line. In a dialog with a ruled header, that is the middle of the header.
 - **Leaving a form:** an unchanged form closes at once. A changed one ignores outside clicks and asks “Discard changes?” on Escape, Cancel or the close button when present. Deleting asks first and names the item.
 - **Confirmations** name the action, put the item on its own line and explain what will be lost. Repeat the action on the button. Ask beside the marked row when space permits, also when it is in an open menu, and centre other questions. Keep the question open during work. Show the reason and Try again on failure.
-- **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in the interface font on `q`.
+- **Windows with a large title** (conflicts, folders and files, shortcuts; `dialog-window.tsx`): 448 px, 24 px margins, an 18 px title, and what explains the window right under it in grey. Only space parts the pieces: `WindowScroll` draws a line where a list goes on out of sight. A marked row is a soft bar 16 px from the edges. The cross ends where the buttons end.
+- **Shortcuts sheet:** rows 24 px apart, grouped Sessions / Chat / Workspace / App under 13 px semibold names. Keys are plain grey text in two columns, the held keys and then the pressed one, as in the Mac's menus.
 
 ### Questionnaire
 

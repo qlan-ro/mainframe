@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type Ref } from 'react';
 import { HOME_PATH } from '@/components/overlays/directory-picker/use-picker-tree';
 import { Button } from '@/components/ui/button';
+import { WindowScroll } from '@/components/ui/dialog-window';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { KeyHints } from '../../shared/KeyHints';
 import { workerLabel } from '../../projects/placement/worker-client';
@@ -113,7 +114,7 @@ function Folders({ picker, field, existing }: FoldersProps) {
         back={picker.back}
         open={open}
       />
-      <div className="h-80 min-h-0 overflow-y-auto" data-testid={atStart ? 'directory-picker-start' : undefined}>
+      <WindowScroll className="h-80" data-testid={atStart ? 'directory-picker-start' : undefined}>
         <FolderRows
           groups={groups}
           listId={listId}
@@ -132,7 +133,7 @@ function Folders({ picker, field, existing }: FoldersProps) {
           empty={paths.length ? undefined : emptyNote(text)}
           retry={picker.retry}
         />
-      </div>
+      </WindowScroll>
     </>
   );
 }

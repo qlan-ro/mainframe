@@ -37,7 +37,7 @@ export function FolderField({ ref, text, placeholder, type, listId, activeId, ..
     run();
   }
   return (
-    <MenuSearchField className="mx-2 my-2 h-8 w-auto">
+    <MenuSearchField className="mt-3 mb-2 h-8">
       <MenuSearchInput
         ref={ref}
         autoFocus

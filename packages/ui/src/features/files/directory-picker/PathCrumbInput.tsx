@@ -15,8 +15,8 @@ export function PathCrumbInput({ value, onNavigate }: PathCrumbInputProps) {
   useEscapeFirst(draft !== value, () => setDraft(value));
 
   return (
-    <div className="flex shrink-0 items-center gap-1.5 border-b px-3.5 py-2 has-[input:focus-visible]:focus-line-inset">
-      <FolderIcon className="size-3 shrink-0 text-muted-foreground/70" fill="currentColor" />
+    <div className="flex shrink-0 items-center -mx-1 gap-1.5 rounded-sm px-1 py-0.5 has-[input:focus-visible]:focus-line-inset">
+      <FolderIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <input
         type="text"
         data-testid="directory-picker-path-input"
