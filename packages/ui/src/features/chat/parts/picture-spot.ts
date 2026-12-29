@@ -7,6 +7,8 @@ export interface PictureSpot {
 const CENTRE: PictureSpot = { x: 0.5, y: 0.5 };
 /** A screenshot this wide was taken on a display with two pixels to the point. */
 const RETINA_WIDTH = 1800;
+/** An upright picture this slim is a phone's screenshot, which has two to four pixels to the point. */
+const PHONE_SHAPE = { slimmest: 2.4, widest: 1.7, minWidth: 640, maxWidth: 1440, points: 390 };
 
 const within = (part: number, whole: number) => Math.min(1, Math.max(0, part / whole));
 
@@ -18,6 +20,10 @@ export function tappedSpot(picture: Element, { clientX, clientY }: { clientX: nu
 }
 
 /** The width a picture has on a desktop display, in CSS pixels. */
-export function desktopWidth(naturalWidth: number): number {
+export function desktopWidth(naturalWidth: number, naturalHeight: number): number {
+  const shape = naturalHeight / naturalWidth;
+  const { slimmest, widest, minWidth, maxWidth, points } = PHONE_SHAPE;
+  if (shape >= widest && shape <= slimmest && naturalWidth >= minWidth && naturalWidth <= maxWidth)
+    return naturalWidth / Math.round(naturalWidth / points);
   return naturalWidth > RETINA_WIDTH ? naturalWidth / 2 : naturalWidth;
 }

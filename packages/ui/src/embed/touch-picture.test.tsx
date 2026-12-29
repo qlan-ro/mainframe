@@ -47,6 +47,14 @@ it('opens a picture at the tapped spot, as large as on the desktop, and shows th
   expect(scrollTo).toHaveBeenLastCalledWith(-200, -300);
 });
 
+it('opens a phone’s own screenshot at the width it had on that phone', () => {
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(1170);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(2532);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(340);
+  openAt(100, 150);
+  expect(screen.getByTestId('chat-image-zoom-image')).toHaveStyle({ width: '390px' });
+});
+
 it('shows a picture that already fits as it is', () => {
   vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(320);
   openAt(100, 150);
