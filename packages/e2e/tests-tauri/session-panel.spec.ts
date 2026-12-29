@@ -30,7 +30,7 @@ import { expandActivity } from '../helpers/tauri/activity.js';
  * docks with no interaction), OVERLAY (1150 → column is short, panel starts
  * `hidden`, `title-bar-details` floats it), HIDDEN (900 → column fits nothing;
  * proves the toggle itself survives rather than that it floats). Mode is
- * asserted by `session-panel-root`'s `data-mode` attribute and testid presence,
+ * asserted by `right-column`'s `data-mode` attribute and testid presence,
  * never by measuring boxes.
  *
  * ── Ground truth under mock-cli (read before adding assertions) ──────────────
@@ -56,9 +56,9 @@ import { expandActivity } from '../helpers/tauri/activity.js';
  * Testid reference (verified against packages/ui/src):
  *   title-bar-details             — the panel's ONE switch (layout/TitleBar.tsx's right
  *                                    cluster); `aria-pressed` mirrors the persisted open bit
- *   session-panel-root[data-mode] — "inline" | "overlay" | "hidden" ("hidden" renders null)
+ *   right-column[data-mode] — "inline" | "overlay" | "hidden" ("hidden" renders null)
  *   session-panel                 — the INLINE column's own wrapper (docked mode only)
- *   session-panel-overlay         — the FLOATING column's own root (role=dialog), with
+ *   right-column         — the FLOATING column's own root (role=dialog), with
  *                                    `session-panel-scrim` behind it
  *   session-panel-sections        — the one scrolling column, present in BOTH modes
  *   session-panel-sections-menu / -sections-menu-<key> — the Sections button and its checkbox items
@@ -220,13 +220,13 @@ async function ensurePanelOpen(page: Page): Promise<Locator> {
     await page.keyboard.press('ControlOrMeta+Shift+W');
     await expect(workspaceSurface).toHaveCount(0, { timeout: 5_000 });
   }
-  const root = page.getByTestId('session-panel-root');
+  const root = page.getByTestId('right-column');
   await root.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {
     /* expected when the panel really is closed — the toggle below reopens it */
   });
   if ((await root.count()) === 0) {
     await page
-      .getByTestId('session-panel-toggle')
+      .getByTestId('right-column-toggle')
       .click({ timeout: 5_000 })
       .catch(() => undefined /* the re-measure landed first and brought it back */);
   }
@@ -254,36 +254,36 @@ test.describe('§session-panel — docking modes', () => {
   test('DOCKED: the panel opens inline on its own, with no click', async () => {
     const { page } = app;
     await page.setViewportSize(DOCKED);
-    const root = page.getByTestId('session-panel-root');
+    const root = page.getByTestId('right-column');
     await expect(root).toBeVisible({ timeout: 10_000 });
     await expect(root).toHaveAttribute('data-mode', 'inline');
     await expect(page.getByTestId('session-panel')).toBeVisible();
-    await expect(page.getByTestId('session-panel-overlay')).toHaveCount(0);
+    await expect(page.getByTestId('right-column')).toHaveCount(0);
     await expect(page.getByTestId('session-panel').getByRole('heading', { name: 'Session' })).toBeVisible();
-    await expect(page.getByTestId('session-panel-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'true');
 
     // Clicking the toggle while docked just closes it outright (no float — room was never the issue).
-    await page.getByTestId('session-panel-toggle').click();
+    await page.getByTestId('right-column-toggle').click();
     await expect(root).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId('session-panel-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'false');
 
     // Restore for the tests below.
-    await page.getByTestId('session-panel-toggle').click();
+    await page.getByTestId('right-column-toggle').click();
     await expect(root).toBeVisible({ timeout: 5_000 });
   });
 
   test('OVERLAY: starts hidden on a short column; the toggle floats it, and it light-dismisses', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const root = page.getByTestId('session-panel-root');
-    const overlay = page.getByTestId('session-panel-overlay');
+    const root = page.getByTestId('right-column');
+    const overlay = page.getByTestId('right-column');
 
     // The open bit is true (default), but the column is short of 1044 and
     // nothing has floated it yet — the panel renders nothing.
     await expect(root).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.getByTestId('session-panel-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'false');
 
-    await page.getByTestId('session-panel-toggle').click();
+    await page.getByTestId('right-column-toggle').click();
     await expect(root).toBeVisible({ timeout: 5_000 });
     await expect(root).toHaveAttribute('data-mode', 'overlay');
     await expect(overlay).toBeVisible();
@@ -292,7 +292,7 @@ test.describe('§session-panel — docking modes', () => {
     await expect(overlay.getByRole('heading', { name: 'Session' })).toBeVisible();
     // Not the docked form: the inline wrapper never mounts alongside the float.
     await expect(page.getByTestId('session-panel')).toHaveCount(0);
-    await expect(page.getByTestId('session-panel-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('right-column-toggle')).toHaveAttribute('aria-pressed', 'true');
 
     await dismissOverlayWithEscape(page);
     await expect(overlay).toHaveCount(0, { timeout: 5_000 });
@@ -302,8 +302,8 @@ test.describe('§session-panel — docking modes', () => {
   test('OVERLAY: the panel ends 8px above the composer, which stays usable', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('session-panel-overlay');
-    await page.getByTestId('session-panel-toggle').click();
+    const overlay = page.getByTestId('right-column');
+    await page.getByTestId('right-column-toggle').click();
     await expect(overlay).toBeVisible({ timeout: 5_000 });
 
     const footer = (await page.getByTestId('chat-thread-footer').boundingBox())!;
@@ -321,9 +321,9 @@ test.describe('§session-panel — docking modes', () => {
   test('OVERLAY: a pointer outside the floated column dismisses it too', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('session-panel-overlay');
+    const overlay = page.getByTestId('right-column');
 
-    await page.getByTestId('session-panel-toggle').click();
+    await page.getByTestId('right-column-toggle').click();
     await expect(overlay).toBeVisible({ timeout: 5_000 });
 
     // The title bar sits above the host row the panel spans, so its own empty
@@ -336,15 +336,15 @@ test.describe('§session-panel — docking modes', () => {
   test('OVERLAY: a click on the scrim closes the floated panel', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('session-panel-overlay');
-    const toggle = page.getByTestId('session-panel-toggle');
+    const overlay = page.getByTestId('right-column');
+    const toggle = page.getByTestId('right-column-toggle');
 
     await toggle.click();
     await expect(overlay).toBeVisible({ timeout: 5_000 });
 
     await page.getByTestId('session-panel-scrim').click({ position: { x: 10, y: 100 } });
     await expect(overlay).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId('session-panel-root')).toHaveCount(0);
+    await expect(page.getByTestId('right-column')).toHaveCount(0);
   });
 
   // Replaces the old rail's "survives a width that fits neither the stack nor
@@ -353,36 +353,36 @@ test.describe('§session-panel — docking modes', () => {
   test('HIDDEN: the panel renders nothing by default, and the toggle survives the width', async () => {
     const { page } = app;
     await page.setViewportSize(HIDDEN);
-    await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 10_000 });
-    const toggle = page.getByTestId('session-panel-toggle');
+    await expect(page.getByTestId('right-column')).toHaveCount(0, { timeout: 10_000 });
+    const toggle = page.getByTestId('right-column-toggle');
     await expect(toggle).toBeVisible();
     await expect(toggle).toBeEnabled();
 
     // It still floats the panel at this width, same as OVERLAY.
     await toggle.click();
-    await expect(page.getByTestId('session-panel-overlay')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('right-column')).toBeVisible({ timeout: 5_000 });
     await dismissOverlayWithEscape(page);
-    await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId('right-column')).toHaveCount(0, { timeout: 5_000 });
   });
 
   test('OVERLAY: closing it gives the focus back to its toggle', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const toggle = page.getByTestId('session-panel-toggle');
+    const toggle = page.getByTestId('right-column-toggle');
     await toggle.click();
-    await expect(page.getByTestId('session-panel-overlay')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('right-column')).toBeVisible({ timeout: 5_000 });
     await dismissOverlayWithEscape(page);
-    await expect(page.getByTestId('session-panel-overlay')).toHaveCount(0);
+    await expect(page.getByTestId('right-column')).toHaveCount(0);
     await expect(toggle).toBeFocused();
   });
 
   test('OVERLAY: the toggle that opened it closes it', async () => {
     const { page } = app;
     await page.setViewportSize(OVERLAY);
-    const overlay = page.getByTestId('session-panel-overlay');
-    await page.getByTestId('session-panel-toggle').click();
+    const overlay = page.getByTestId('right-column');
+    await page.getByTestId('right-column-toggle').click();
     await expect(overlay).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId('session-panel-toggle').click();
+    await page.getByTestId('right-column-toggle').click();
     await expect(overlay).toHaveCount(0, { timeout: 5_000 });
   });
 });

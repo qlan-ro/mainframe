@@ -13,7 +13,7 @@ const tabs = '[data-testid^="workspace-tab-"][role=tab]';
 const links = {
   '[data-testid=workspace-files-open][aria-pressed=false]': 'files',
   '[data-testid=workspace-files-open][aria-pressed=true]': 'editor',
-  '[data-testid=session-panel-toggle]': 'panel',
+  '[data-testid=right-column-toggle]': 'panel',
   '[data-testid=composer-changes]': 'review',
   '[data-testid=review-close]': 'editor',
   [' :nth-child(1 of ' + tabs + ')']: 'console',
@@ -75,10 +75,10 @@ const views = [
     'panel',
     async (p) => {
       await p.getByTestId('workspace-files-open').click();
-      await p.getByTestId('session-panel-toggle').click();
-      await p.getByTestId('session-panel-overlay').waitFor();
+      await p.getByTestId('right-column-toggle').click();
+      await p.getByTestId('right-column').waitFor();
     },
-    { ...links, '[data-testid=session-panel-toggle]': 'editor' },
+    { ...links, '[data-testid=right-column-toggle]': 'editor' },
   ),
   state('review', async (p) => {
     await p.keyboard.press('Escape');

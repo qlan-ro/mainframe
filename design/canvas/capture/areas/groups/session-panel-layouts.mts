@@ -15,8 +15,8 @@ export const groups: CaptureArea['groups'] = [
         id: 'hidden',
         caption: '**Closed.** The toggle in the session header opens it again.',
         setup: async ({ page }) => {
-          await page.getByTestId('session-panel-toggle').click();
-          await page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
+          await page.getByTestId('right-column-toggle').click();
+          await page.getByTestId('right-column').waitFor({ state: 'detached' });
           await parkPointer(page);
         },
       },
@@ -31,7 +31,7 @@ export const groups: CaptureArea['groups'] = [
       await ctx.page.setViewportSize({ width: 1440, height: 900 });
       await seedSession(ctx, PLAN_TURN);
       await ctx.page.setViewportSize({ width: 1180, height: 900 });
-      await ctx.page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
+      await ctx.page.getByTestId('right-column').waitFor({ state: 'detached' });
     },
     states: [
       {
@@ -39,8 +39,8 @@ export const groups: CaptureArea['groups'] = [
         caption:
           '**Floating on a narrow column.** It ends 8 px above the composer, which stays usable. Esc, or a press outside, parks it again.',
         setup: async ({ page }) => {
-          await page.getByTestId('session-panel-toggle').click();
-          await page.getByTestId('session-panel-overlay').waitFor();
+          await page.getByTestId('right-column-toggle').click();
+          await page.getByTestId('right-column').waitFor();
           await parkPointer(page);
         },
       },
@@ -77,7 +77,7 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.keyboard.press('Meta+Shift+W');
           await page.getByTestId('workspace-surface').waitFor();
-          await page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
+          await page.getByTestId('right-column').waitFor({ state: 'detached' });
           await parkPointer(page);
         },
       },
@@ -85,8 +85,8 @@ export const groups: CaptureArea['groups'] = [
         id: 'floating',
         caption: '**The toggle floats it over the chat column.**',
         setup: async ({ page }) => {
-          await page.getByTestId('session-panel-toggle').click();
-          await page.getByTestId('session-panel-overlay').waitFor();
+          await page.getByTestId('right-column-toggle').click();
+          await page.getByTestId('right-column').waitFor();
           await parkPointer(page);
         },
       },

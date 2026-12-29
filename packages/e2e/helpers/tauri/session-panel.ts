@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test';
  * does not.
  */
 export async function dismissOverlayWithEscape(page: Page): Promise<void> {
-  const overlay = page.getByTestId('session-panel-overlay');
+  const overlay = page.getByTestId('right-column');
   await overlay.getByRole('heading', { name: 'Session' }).click();
   for (let attempt = 0; attempt < 3 && (await overlay.count()) > 0; attempt++) {
     await page.keyboard.press('Escape');

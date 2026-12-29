@@ -131,8 +131,8 @@ test.describe('§overlay-scrollbars', () => {
     const { page } = app;
     await createTauriChat(page, project.projectId);
     await page.setViewportSize({ width: 1150, height: 430 });
-    await page.getByTestId('session-panel-toggle').click();
-    const panel = page.getByTestId('session-panel-overlay');
+    await page.getByTestId('right-column-toggle').click();
+    const panel = page.getByTestId('right-column');
     const card = panel.getByTestId('session-panel-card-activity');
     await card.hover();
     await expect(thumb(page)).toHaveCount(1);
