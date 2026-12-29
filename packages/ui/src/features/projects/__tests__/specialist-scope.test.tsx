@@ -37,6 +37,7 @@ it('offers a specialist in an already open second project only when explicitly m
   );
   await screen.findByText('No bots');
   fireEvent.change(screen.getByTestId('bot-name'), { target: { value: 'Finch' } });
+  fireEvent.click(screen.getByTestId('bot-setup'));
   expect(screen.getByRole('radio', { name: 'This project' })).toBeChecked();
   fireEvent.click(screen.getByRole('radio', { name: 'All my projects' }));
   fireEvent.click(screen.getByTestId('bot-create'));

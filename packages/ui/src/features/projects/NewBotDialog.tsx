@@ -12,65 +12,16 @@ import {
 import { DialogScroll } from '@/components/ui/dialog-scroll';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { CloudAway } from '../cloud/CloudAway';
 import { useDiscardGuard } from '../shared/use-discard-guard';
-import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { BotAudience } from './BotAudience';
-import { BotScope } from './BotScope';
-import { choiceLabel, WorkerSelect } from './placement/WorkerSelect';
+import { BotSetup } from './BotSetup';
 import { useOpenSettingsHere } from './open-settings-here';
 import { useNewBot, type NewBot } from './use-new-bot';
 
-function ProviderField({ bot }: { bot: NewBot }) {
-  const { adapters, adapter, setAdapter } = bot.provider;
-  return (
-    <Label className="flex items-center justify-between gap-3">
-      Provider
-      <Select value={adapter} onValueChange={setAdapter} disabled={bot.busy || !adapters.length}>
-        <SelectTrigger className="w-56" aria-label="Provider" data-testid="bot-provider">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {adapters.map((a) => (
-            <SelectItem data-testid={`bot-provider-${a.id}`} key={a.id} value={a.id}>
-              {a.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Label>
-  );
-}
-
-function WorkerField({ bot }: { bot: NewBot }) {
-  const { runsOn, everyone, busy } = bot;
-  const field = { label: 'Runs on', testId: 'bot-worker', disabled: busy };
-  if (!everyone)
-    return (
-      <WorkerSelect
-        {...field}
-        choices={runsOn.choices}
-        value={runsOn.worker}
-        onChange={(id) => id && runsOn.setWorker(id)}
-      />
-    );
-  return (
-    <div className="grid gap-1">
-      <WorkerSelect
-        {...field}
-        choices={everyone.workers.map((w) => ({ id: w.id, label: w.name }))}
-        value={everyone.worker?.id}
-        onChange={everyone.pick}
-      />
-      {everyone.notOffered && <p className="text-meta text-muted-foreground">{everyone.notOffered}</p>}
-    </div>
-  );
-}
-
 function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) {
-  const { text, audience, runsOn, everyone, scope, skills, busy } = bot;
+  const { text, audience, everyone, busy } = bot;
   return (
     <>
       <Label className="grid gap-2">
@@ -99,18 +50,7 @@ function Fields({ bot, openWorkers }: { bot: NewBot; openWorkers: () => void }) 
         />
       </Label>
       {audience && <BotAudience {...audience} openWorkers={openWorkers} disabled={busy} />}
-      <div className="grid gap-3">
-        <ProviderField bot={bot} />
-        <WorkerField bot={bot} />
-        {scope && <BotScope {...scope} disabled={busy} worker={choiceLabel(runsOn.choices, runsOn.worker)} />}
-      </div>
-      <BotSkillsField
-        selected={skills.selected}
-        onChange={skills.setSelected}
-        available={skills.available}
-        note={everyone?.worker && `${everyone.worker.name} must have them too.`}
-        disabled={busy}
-      />
+      <BotSetup bot={bot} />
     </>
   );
 }
@@ -157,7 +97,7 @@ export function NewBotDialog({ id, template, close }: Props) {
             if (bot.ready) void bot.submit();
           }}
         >
-          <DialogScroll>
+          <DialogScroll className="pb-1">
             <Fields bot={bot} openWorkers={openWorkers} />
             {!bot.provider.adapters.length && <p role="status">Install a provider to create a bot.</p>}
           </DialogScroll>

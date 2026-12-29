@@ -38,6 +38,7 @@ The coordinator's name in the chat's header opens a menu with its memory and Fin
 
 ## Bots
 
+- New bot asks for a name and instructions. One line below says what the bot gets, such as “Claude Code · This Mac · This project · No skills”. A press opens Provider, Runs on, Available in and Skills, and it opens by itself when one of them stops Create. “Who can use it” stays in sight for the owner of a shared project.
 - The Bots button opens a menu beside the project: Your bots, then Shared bots, then Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker, Offline, or In all projects. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
 - Each bot has one conversation per person. The open conversation has its own row even when the project is folded.
 - A bot's chat stays on its worker, so Hand off is off there and says so.
