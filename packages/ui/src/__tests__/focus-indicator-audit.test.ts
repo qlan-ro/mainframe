@@ -111,10 +111,6 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the model search’s 2 px Focus Blue underline, drawn on its label with `focus-within`',
   },
   'features/chat/find/FindBar.tsx': { count: 1, shownBy: 'the find field’s line, around its search icon too' },
-  'features/editor/inline-comments/InlineCommentWidget.tsx': {
-    count: 1,
-    shownBy: 'the comment card’s `focus-within` line',
-  },
   'features/automations/editor/ConditionRow.tsx': { count: 1, shownBy: 'the value field’s line' },
   'features/automations/fields/TriggerTextField.tsx': {
     count: 1,
@@ -138,6 +134,7 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the ring its `after` draws around the whole row',
   },
+  'features/shared/NoteBox.tsx': { count: 1, shownBy: 'the box’s line while its field is focused' },
   'features/tasks/BoardEntry.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/QuickTaskLines.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/sidebar/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },

@@ -37,7 +37,10 @@ export function NoteBox({ testId, place, note, setNote, add, close, blocked, ...
   return (
     <div
       data-note-editor
-      className={cn('overflow-hidden rounded-lg border border-primary bg-card shadow-md', parts.className)}
+      className={cn(
+        'overflow-hidden rounded-lg border border-primary bg-card shadow-md has-[textarea:focus-visible]:focus-line-inset',
+        parts.className,
+      )}
     >
       {parts.children}
       <Textarea
