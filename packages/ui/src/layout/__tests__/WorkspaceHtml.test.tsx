@@ -46,8 +46,7 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
   expect(screen.queryByRole('status')).toBeNull();
   expect(screen.getByRole('group', { name: 'About this tab' })).toHaveTextContent('1 word');
-  for (const name of ['Comment', 'Capture'])
-    expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(/sealed off/);
+  expect(screen.getByRole('button', { name: 'Capture' })).toHaveAccessibleDescription(/sealed off/);
   fireEvent.click(native());
   expect(openPath).toHaveBeenCalledWith('/repo/wt/' + file);
   const [url, init] = fetchFile.mock.calls[0]!;

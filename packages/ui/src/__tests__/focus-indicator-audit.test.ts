@@ -99,8 +99,7 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the composer card’s `focus-within` line',
     frame: 'features/chat/composer/Composer.tsx',
   },
-  // The chip fields (setting on): the live field in the composer card, quote
-  // segments in the same card, and the edit card's field.
+  // The chip fields (setting on): the live field in the composer card and the edit card's field.
   'features/chat/composer/lexical/chip-editor-class.ts': {
     count: 1,
     shownBy: 'the composer card’s or the edit card’s line while its contenteditable is focused',
@@ -138,7 +137,7 @@ const EXEMPT: Record<string, Exemption> = {
   'features/tasks/BoardEntry.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/QuickTaskLines.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/tasks/sidebar/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },
-  'features/viewers/CsvViewer.tsx': { count: 1, shownBy: 'the filter chip’s line' },
+  'features/workspace-tab/FindTool.tsx': { count: 1, shownBy: 'the find field’s line, around its search icon too' },
 };
 
 /** Class lists as written: one string literal each. Counts the ones that drop the outline and bring nothing. */

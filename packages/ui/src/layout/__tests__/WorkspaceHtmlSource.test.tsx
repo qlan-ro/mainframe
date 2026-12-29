@@ -63,6 +63,24 @@ it('opens the source with its search once, not again when the tab is shown again
   expect(search()).toBeNull();
 });
 
+it('starts a comment on a report in its source, where a press on a line opens the note', async () => {
+  open();
+  render(show());
+  await loaded(markup);
+  const comment = () => screen.getByRole('button', { name: 'Comment' });
+  fireEvent.click(comment(), { detail: 1 });
+  await editor();
+  expect(comment()).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(document.querySelector('.cm-line')!);
+  expect(await screen.findByRole('textbox', { name: 'Note on Line 1' })).toBeVisible();
+  expect(comment()).toHaveAttribute('aria-pressed', 'false');
+  open();
+  await loaded(markup);
+  source();
+  await editor();
+  expect(comment()).toHaveAttribute('aria-pressed', 'false');
+});
+
 it.each([
   [alias, absolute],
   [absolute, alias],
