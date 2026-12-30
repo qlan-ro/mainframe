@@ -85,7 +85,8 @@ async fn a_listing_applies_the_requested_ignore_rules() {
         (everything, [&project[..], &dependency].concat()),
         (builtin_only, project.to_vec()),
     ] {
-        let mut files = list_files_with_ripgrep(dir.path().to_str().unwrap(), &opts).await;
+        let files = list_files_with_ripgrep(dir.path().to_str().unwrap(), &opts).await;
+        let mut files = files.to_vec();
         files.sort();
         expected.sort();
         assert_eq!(files, expected, "{opts:?}");

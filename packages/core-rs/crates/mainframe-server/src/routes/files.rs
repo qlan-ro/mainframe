@@ -89,8 +89,8 @@ async fn search_files(
         },
     )
     .await;
-    for rel in files {
-        if let Some((rank, hit)) = file_hit(&rel, &query)
+    for rel in files.iter() {
+        if let Some((rank, hit)) = file_hit(rel, &query)
             && ranked_hits[rank].len() < limit
         {
             ranked_hits[rank].push(hit);

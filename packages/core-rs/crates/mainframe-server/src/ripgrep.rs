@@ -15,6 +15,7 @@ use crate::fs_utils::{has_binary_extension, is_ignored_dir, relative};
 use crate::own_files::OwnFiles;
 use sink::ContentSink;
 
+mod listing;
 mod sink;
 
 const DEFAULT_MAX_RESULTS: usize = 200;
@@ -135,7 +136,7 @@ fn disable_ignore_rules(builder: &mut WalkBuilder) {
 }
 
 /// Options for [`list_files_with_ripgrep`].
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ListFilesOptions {
     pub include_ignored: bool,
     pub use_builtin_ignore_only: bool,
@@ -144,16 +145,14 @@ pub struct ListFilesOptions {
 /// Lists files under `dir_path`, relative to it. `use_builtin_ignore_only`
 /// skips `.gitignore` (surfacing gitignored config files like `.env`) but
 /// still excludes the project's ignored directories; `include_ignored`
-/// disables every ignore rule outright.
+/// disables every ignore rule outright. Searches typed in a row share one walk.
 pub(crate) async fn list_files_with_ripgrep(
     dir_path: &str,
     opts: &ListFilesOptions,
-) -> Vec<String> {
-    let dir_path = dir_path.to_string();
-    let opts = opts.clone();
-    tokio::task::spawn_blocking(move || list_files_blocking(&dir_path, &opts))
-        .await
-        .unwrap_or_default()
+) -> listing::Files {
+    let key = (dir_path.to_string(), opts.clone());
+    let (dir_path, opts) = key.clone();
+    listing::shared(key, move || list_files_blocking(&dir_path, &opts)).await
 }
 
 fn list_files_blocking(dir_path: &str, opts: &ListFilesOptions) -> Vec<String> {
