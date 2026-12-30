@@ -166,6 +166,7 @@ impl SessionSinkImpl {
                 if reason == Some(ChatUpdatedReason::Error) {
                     guard.chat.failed_at = Some(mainframe_types::time::now_iso8601());
                     guard.chat.failure_reason = Some(failure.to_owned());
+                    guard.chat.unread_at = guard.chat.failed_at.clone();
                 }
                 guard.chat.process_state = Some(None);
                 guard.running_since_ms = None;
@@ -178,6 +179,7 @@ impl SessionSinkImpl {
                     &ChatPatch {
                         failed_at: Some(chat.failed_at.clone()),
                         failure_reason: Some(chat.failure_reason.clone()),
+                        unread_at: Some(chat.unread_at.clone()),
                         process_state: Some(None),
                         ..Default::default()
                     },

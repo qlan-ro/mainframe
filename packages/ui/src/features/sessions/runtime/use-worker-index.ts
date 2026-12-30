@@ -8,7 +8,6 @@ import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useStableList } from '@/lib/use-stable-list';
 import { underOwnNames } from '@/store/project-names';
 import { useProjectsStore } from '@/store/projects';
-import { useUnreadStore } from '@/store/unread-store';
 import { useCloudAccount } from '../../cloud/account';
 import { remoteDaemonsLoaded, useRemoteDaemons } from '../../daemon/use-daemon-registry';
 import { useDirectoryEntries } from '../../projects/bot-directory';
@@ -42,19 +41,10 @@ export function useOwnListReady(): boolean {
   return loaded && listed && !loading;
 }
 
-/** Marks what turned unread while this worker was in the background. */
-function useCarryUnread(workerId: string): void {
-  useEffect(() => {
-    for (const id of useWorkerSessions.getState().workers[workerId]?.unread ?? [])
-      useUnreadStore.getState().markUnread(id);
-  }, [workerId]);
-}
-
 function useRecordActive(workerId: string): void {
   const threads = useThreadItems();
   const projects = useProjectsStore((s) => s.projects);
   const directories = useDirectoryEntries();
-  const unread = useUnreadStore((s) => s.unread);
   const ready = useOwnListReady();
   const connected = useIsConnected();
   useEffect(() => {
@@ -67,8 +57,8 @@ function useRecordActive(workerId: string): void {
     for (const { data } of directories.values())
       for (const { chatId, removedAt, name, coordinator } of data?.bots ?? [])
         if (chatId && !removedAt) bots[chatId] = { name, coordinator };
-    recordWorker(workerId, { items, projects: underOwnNames(projects), bots, unread: [...unread] });
-  }, [ready, connected, workerId, threads, projects, directories, unread]);
+    recordWorker(workerId, { items, projects: underOwnNames(projects), bots });
+  }, [ready, connected, workerId, threads, projects, directories]);
 }
 
 /** A session picked on another worker has arrived once it is the open one. */
@@ -93,7 +83,6 @@ export function useWorkerIndex(): void {
   const workers = useSessionWorkerIds();
   const followed = useFollowedIds(active, workers);
   const painted = useAfterFirstPaint();
-  useCarryUnread(active);
   useRecordActive(active);
   useSettleOpening(active);
   useEffect(() => {

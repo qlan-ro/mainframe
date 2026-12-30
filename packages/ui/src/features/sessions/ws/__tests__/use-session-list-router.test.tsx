@@ -14,6 +14,7 @@ import {
   unread,
   asked,
   opened,
+  focused,
 } from './router-fixture';
 import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { useOutbox } from '@/features/chat/outbox/outbox';
@@ -23,40 +24,36 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import type { DaemonEvent, DetectedPr } from '@qlan-ro/mainframe-types';
 import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
-import { registerSideChat } from '@/features/side-chat/side-chat-ids';
 import { useLastSessionStore } from '@/store/last-session';
 import { useLayoutStore } from '@/store/layout';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
-import { useUnreadStore } from '@/store/unread-store';
+import { useReadMarks } from '../../read-marks';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
-it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], banners?: string[][]]>([
+it.each<[name: string, event: DaemonEvent, reads: string[], banners?: string[][]]>([
   ['a created chat', { type: 'chat.created', chat: CHAT }, ['c1'], []],
   ['an ended chat', { type: 'chat.ended', chatId: 'c1' }, ['c1'], []],
-  ['a chat that works', updated({}), ['c1'], []],
-  ['a chat that waits', updated({ displayStatus: 'waiting' }), ['c1'], ['c1']],
-  ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), ['c1'], ['c1']],
-  ['a failed run', updated({ displayStatus: 'idle' }, 'error'), ['c1'], ['c1']],
-  ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), ['c1'], []],
-  ['a side chat answer', updated({ temporary: true, parentChatId: 'p' }, 'completed'), ['p'], ['c1']],
-  ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p'], []],
-  ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1'], []],
-  ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1'], []],
-  ['a started background task', { type: 'background_task.started', chatId: 'c1', task: TASK }, ['c1'], []],
-  ['an updated background task', { type: 'background_task.updated', chatId: 'c1', task: TASK }, ['c1'], []],
-  ['an ended background task', { type: 'background_task.ended', chatId: 'c1', task: TASK }, ['c1'], []],
-  ['an unrelated event', { type: 'context.updated', chatId: 'c1' }, [], []],
-  ['a notification', notification('c1'), [], ['c1']],
-  ['a finished task', notification('c1', 'task_complete'), [], ['c1']],
-  ['a side chat notification', notification('side-1'), [], []],
-  ['an attention request', notification('c1', 'attention_request'), [], ['c1'], [['Title', 'Body']]],
-])('reads the chat of %s, and updates the dots and the OS banner', (_name, event, reads, dots, banners = []) => {
-  registerSideChat('side-1', 'c1');
+  ['a chat that works', updated({}), ['c1']],
+  ['a chat that waits', updated({ displayStatus: 'waiting' }), ['c1']],
+  ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), ['c1']],
+  ['a failed run', updated({ displayStatus: 'idle' }, 'error'), ['c1']],
+  ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), ['c1']],
+  ['a side chat answer', updated({ temporary: true, parentChatId: 'p' }, 'completed'), ['p']],
+  ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), ['p']],
+  ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, ['c1']],
+  ['a delegated task', { type: 'delegated_task.updated', task: DELEGATED }, ['child', 'c1']],
+  ['a started background task', { type: 'background_task.started', chatId: 'c1', task: TASK }, ['c1']],
+  ['an updated background task', { type: 'background_task.updated', chatId: 'c1', task: TASK }, ['c1']],
+  ['an ended background task', { type: 'background_task.ended', chatId: 'c1', task: TASK }, ['c1']],
+  ['an unrelated event', { type: 'context.updated', chatId: 'c1' }, []],
+  ['a notification', notification('c1'), []],
+  ['a finished task', notification('c1', 'task_complete'), []],
+  ['an attention request', notification('c1', 'attention_request'), [], [['Title', 'Body']]],
+])('reads the chat of %s, and shows the OS banner', (_name, event, reads, banners = []) => {
   open(null, []);
   emit(event);
   expect(asked()).toEqual(reads.length > 0 ? [reads] : []);
   expect(h.threads.reload).not.toHaveBeenCalled();
-  expect(unread()).toEqual(dots);
   expect(h.notify.mock.calls).toEqual(banners);
 });
 
@@ -104,31 +101,65 @@ it('logs a banner the host could not show', async () => {
   expect(warn).toHaveBeenCalledTimes(1);
 });
 
-it('gives a chat on screen a banner but no dot, in the chat column or in a tab in front', () => {
-  viewInTabs('thread-B', 'chat-B');
-  open('thread-A', [
-    item('thread-A', 1, { remoteId: 'chat-A' }),
-    item('thread-B', 1, { remoteId: 'chat-B' }),
-    item('chat-C'),
-  ]);
-  const all = ['thread-A', 'chat-A', 'thread-B', 'chat-B', 'chat-C'];
-  all.forEach((id) => emit(notification(id, 'attention_request')));
-  expect(unread()).toEqual(['chat-C']);
-  expect(h.notify).toHaveBeenCalledTimes(all.length);
-
-  viewInTabs();
-  all.forEach((id) => emit(notification(id)));
-  expect(unread()).toEqual(['chat-C', 'thread-B', 'chat-B']);
-  viewInTabs('thread-B', 'chat-B');
-  expect(unread()).toEqual(['chat-C']);
+it('gives a chat on screen a banner too', () => {
+  open('chat-A', [item('chat-A'), item('chat-C')]);
+  ['chat-A', 'chat-C'].forEach((id) => emit(notification(id, 'attention_request')));
+  expect(h.notify).toHaveBeenCalledTimes(2);
 });
 
-it('clears the dots of the chat it opens, under both of its ids', () => {
-  useUnreadStore.setState({ unread: new Set(['chat-A', '__LOCALID_B', 'chat-B']) });
-  const view = open('chat-A', [item('chat-A'), item('__LOCALID_B', 1, { remoteId: 'chat-B' })]);
-  expect(unread()).toEqual(['__LOCALID_B', 'chat-B']);
-  view.show({ mainThreadId: '__LOCALID_B' });
+const AT = '2026-12-30T12:50:00.000Z';
+const ended = (id: string, custom: object = {}, extra: Parameters<typeof item>[2] = {}) =>
+  item(id, 1, {
+    custom: { ...item(id).custom, unreadAt: AT, ...custom } as ReturnType<typeof item>['custom'],
+    ...extra,
+  });
+const told = () => h.markChatRead.mock.calls.map(([, id, at]) => [id, at]);
+
+it('shows what the worker calls new, and tells it what is on screen here, in the chat column or in a tab', () => {
+  viewInTabs('chat-B', 'side-A');
+  const rows = [
+    ended('thread-A', { sideChatId: 'side-A', sideChatUnreadAt: AT }, { remoteId: 'chat-A' }),
+    ended('chat-B'),
+    ended('chat-C', { sideChatId: 'side-C', sideChatUnreadAt: AT }),
+  ];
+  const view = open('thread-A', rows);
+  expect(unread()).toEqual(['chat-C', 'side-C']);
+  expect(told().map(([id]) => id)).toEqual(['chat-A', 'side-A', 'chat-B']);
+
+  // The worker still says so until it has heard it. An answer that came since is new again.
+  viewInTabs();
+  view.show({ mainThreadId: 'chat-C' });
+  expect(unread()).toEqual(['side-C']);
+  view.show({ threadItems: [ended('chat-B', { unreadAt: '2026-12-30T12:51:00.000Z' }), rows[2]!] });
+  expect(unread()).toEqual(['chat-B', 'side-C']);
+});
+
+it('takes a chat that another device read as read', () => {
+  const view = open(null, [ended('chat-A')]);
+  expect(unread()).toEqual(['chat-A']);
+  view.show({ threadItems: [item('chat-A')] });
   expect(unread()).toEqual([]);
+});
+
+it('hands the worker the failures this device had seen before the worker kept them', () => {
+  useReadMarks.setState({ [JSON.stringify(['local', 'seen'])]: AT });
+  open(null, [ended('seen', { failedAt: AT }), ended('missed', { failedAt: AT })]);
+  expect(unread()).toEqual(['missed']);
+  expect(told()).toEqual([['seen', AT]]);
+});
+
+it('leaves an answer unread on the other devices while nobody is at the window', () => {
+  focused.mockReturnValue(false);
+  open('chat-A', [ended('chat-A')]);
+  expect(unread()).toEqual([]);
+  expect(told()).toEqual([]);
+  focused.mockReturnValue(true);
+  act(() => void window.dispatchEvent(new Event('focus')));
+  expect(told()).toEqual([['chat-A', AT]]);
+});
+
+it('opens the layout of a chat under its worker’s id', () => {
+  open('__LOCALID_B', [item('__LOCALID_B', 1, { remoteId: 'chat-B' })]);
   expect(useLayoutStore.getState().activeSessionId).toBe('chat-B');
 });
 
@@ -260,16 +291,15 @@ it('gives every chat and draft its own layout, and remembers only chats as the l
   expect(layout().layout.top).toEqual(['chat']);
 });
 
-it('keeps a chat unread when it is opened while its worker is offline, until the worker is back', () => {
-  useUnreadStore.setState({ unread: new Set(['chat-A']) });
+it('reads a chat that was opened while its worker was offline once the worker is back', () => {
   let state: 'connected' | 'disconnected' = 'disconnected';
-  const view = open('chat-A', [item('chat-A')], ({ children }) => (
+  const view = open('chat-A', [ended('chat-A')], ({ children }) => (
     <ConnectionStatusProvider value={{ state, daemonStatus: '' }}>{children}</ConnectionStatusProvider>
   ));
-  expect(unread()).toEqual(['chat-A']);
+  expect(told()).toEqual([]);
   state = 'connected';
   view.show({});
-  expect(unread()).toEqual([]);
+  expect(told()).toEqual([['chat-A', AT]]);
 });
 
 it('opens a session, and its remembered layout, while the storage is full', () => {

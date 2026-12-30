@@ -108,6 +108,9 @@ pub struct Chat {
     /// When the person last wrote in it or in its side chat, on any device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_written_at: Option<String>,
+    /// When the last run ended or failed, until the person sees it on any device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_running: Option<bool>,
     /// Live background work (agents/bash/workflows) — derived per response, never
@@ -212,6 +215,9 @@ pub struct Chat {
     /// Set only when `side_chat_id` is `Some`. Never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_updated_at: Option<String>,
+    /// The side chat's own `unread_at`. Never a stored column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_unread_at: Option<String>,
     /// The chat carries on elsewhere and this original takes no more input.
     /// Derived on every read from the committed move, never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]

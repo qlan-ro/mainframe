@@ -1,5 +1,5 @@
 import { SessionActivity } from './SessionActivity';
-import { unseenFailure, useSeenFailures } from './seen-failures';
+import { unseenFailure, useReadMarks } from './read-marks';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 /**
  * A session on one of the person's other workers. It looks and works like any
@@ -202,7 +202,7 @@ function WorkerStatus({
   showActions,
 }: RowProps & { move: ReturnType<typeof moveMark>; showActions: boolean }) {
   const { workerId, item } = session;
-  const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
+  const failed = useReadMarks((marks) => unseenFailure(marks, item, workerId));
   const actions = actionsOf(session);
   const unsent = useIsUnsent(item.id, workerId);
   return (

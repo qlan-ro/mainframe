@@ -407,6 +407,7 @@ never answers a permission, a plan, a form of another program or a secret.
 | Method & Path | Purpose | Body | Response |
 |---|---|---|---|
 | `POST /api/chats/{id}/questions/{requestId}/wait` | Stop a question's clock, so it waits for the person | None | `ok_empty`; `404` when it has none |
+| `POST /api/chats/{id}/read` | The person saw the chat on one of their devices. Clears `Chat.unreadAt` for all of them, unless the chat ended again after `unreadAt` | `{ unreadAt }`, the mark that device showed | `ok_empty`; `404` for an unknown chat |
 | `POST /api/chats/{id}/decisions/{decisionId}` | Send the agent another answer and take the decision off the list. It joins a running turn, else starts one | `{ answer }` | `ok_empty`; `400` for an empty answer; `404` when it is no longer listed; `409` when it could not be sent |
 
 ### Context and Mentions

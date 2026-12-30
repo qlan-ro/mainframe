@@ -121,6 +121,8 @@ export interface Chat extends UnattendedQuestions {
   importedAt?: string;
   /** When the person last wrote in it or in its side chat, on any device. */
   lastWrittenAt?: string;
+  /** When the last run ended or failed, until the person sees it on any device. */
+  unreadAt?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;
@@ -189,6 +191,8 @@ export interface Chat extends UnattendedQuestions {
   sideChatRunning?: boolean;
   /** The side chat's own `updatedAt`. Absent without one, and from a daemon too old to say. */
   sideChatUpdatedAt?: string;
+  /** The side chat's own `unreadAt`. */
+  sideChatUnreadAt?: string;
   /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
   moved?: MovedTo;
   /**

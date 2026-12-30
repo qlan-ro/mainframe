@@ -383,12 +383,8 @@ test.describe('§sessions-rows Unread title + copy session id', () => {
     await closeTauriApp(app);
   });
 
-  // Previously: a backgrounded chat's `chat.notification` WS event never reached
-  // the client — `broadcastEvent` scoped delivery to `client.subscriptions.has(chatId)`,
-  // and per-chat subscriptions are torn down on deactivation, so the unread mark
-  // never showed. Fixed by the product-bug-fix campaign: `chat.notification` is
-  // now connection-global (websocket.rs `CONNECTION_GLOBAL_EVENT_TYPES`),
-  // reaching every client regardless of which chat it's currently subscribed to.
+  // The daemon sets `unreadAt` when a turn ends, and `chat.updated` reaches every
+  // client. Opening the chat with somebody at the window clears it.
   test('marks the row unread once a response lands while a different chat is active, and clears it on reselect', async () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
@@ -402,13 +398,11 @@ test.describe('§sessions-rows Unread title + copy session id', () => {
 
     await sendMessage(page, 'What is 2 + 2? Reply with just the number.');
     // Switch away immediately — A is now the BACKGROUND chat while its response
-    // streams in, which is exactly the scenario chat.notification exists for. The
+    // streams in. The
     // switch has to beat the reply, so nothing may be awaited between the two.
     await selectRow(rowB);
 
-    // A's response lands in the background: chat.notification reaches the
-    // client and session-list-router's onMarkUnread(chatIdA) marks the
-    // title unread.
+    // A's response lands in the background and its row turns unread.
     await expect(titleA).toHaveAttribute('data-unread', 'true', { timeout: 45_000 });
 
     // Reselecting A clears the unread flag.

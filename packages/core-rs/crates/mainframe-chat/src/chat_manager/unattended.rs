@@ -88,7 +88,7 @@ impl ChatManager {
         self.keep_decisions(chat_id, |kept| kept.retain(|decision| decision.id != id));
     }
 
-    /// The person wrote to the chat, so they have seen the list. A side chat has no
+    /// The person wrote to the chat, so they have seen the list and what it said. A side chat has no
     /// row of its own: writing in it counts for its parent.
     pub fn person_wrote(&self, chat_id: &str, at: &str) {
         self.keep_decisions(chat_id, Vec::clear);
@@ -100,11 +100,13 @@ impl ChatManager {
         let row = row.unwrap_or_else(|| chat_id.to_owned());
         let patch = ChatPatch {
             last_written_at: Some(at.to_owned()),
+            unread_at: Some(None),
             ..Default::default()
         };
         let update = self.shared.prepare_live_update(&row, &patch);
         if let Some(cell) = self.get_active(&row) {
-            cell.lock_recover().chat.last_written_at = Some(at.to_owned());
+            let chat = &mut cell.lock_recover().chat;
+            (chat.last_written_at, chat.unread_at) = (Some(at.to_owned()), None);
         }
         if let Some(chat) = self.get_chat(&row) {
             update.emit(chat, None);

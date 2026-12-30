@@ -1,4 +1,4 @@
-import { useSeenFailures } from '../../../store/seen-failures';
+import { useReadMarks } from '../../../store/read-marks';
 import { sortProjectsByRecentActivity } from '@qlan-ro/mainframe-client-core/sessions/view-model/project-activity';
 import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-probe';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
@@ -40,7 +40,6 @@ export default function SessionsScreen() {
   }, [chats]);
   const limit = useChatsStore((s) => s.limit);
   const listedAutomationIds = useChatsStore((s) => s.listedAutomationIds);
-  const unread = useChatsStore((s) => s.unread);
   const projects = useProjectsStore((s) => s.projects);
 
   const loading = useChatsStore((s) => !s.chatsLoaded);
@@ -62,11 +61,11 @@ export default function SessionsScreen() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [tags, setTags] = useState(new Set<string>());
   const [synthetic, setSynthetic] = useState(new Set<SyntheticTag>());
-  const seen = useSeenFailures();
+  const marks = useReadMarks();
   const archiving = useArchiving();
   const items = useMemo(
-    () => listedMobileSessions(withoutArchiving(chats, serverId, archiving), listedAutomationIds, seen),
-    [chats, serverId, archiving, listedAutomationIds, seen],
+    () => listedMobileSessions(withoutArchiving(chats, serverId, archiving), listedAutomationIds, marks),
+    [chats, serverId, archiving, listedAutomationIds, marks],
   );
   const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, items), [projects, items]);
   const scope = useMemo(
@@ -125,7 +124,7 @@ export default function SessionsScreen() {
     () => ({ filterProjectIds: scope, statusFilter: status, selectedTags: tags, selectedSynthetic: synthetic }),
     [scope, status, tags, synthetic],
   );
-  const state = useMemo(() => ({ unread, members, now, unsent }), [unread, members, now, unsent]);
+  const state = useMemo(() => ({ members, now, unsent }), [members, now, unsent]);
   const groups = useMemo(
     () => mobileSessionGroups(items, sortedProjects, filters, sort, state),
     [items, sortedProjects, filters, sort, state],

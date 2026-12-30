@@ -60,7 +60,7 @@ function save() {
 }
 const list = (id: string, ...workers: DaemonTarget[]) => {
   const item = { id, custom: { temporary: false } } as SessionItem;
-  const sessions = { online: true, items: [item], projects: [], bots: {}, unread: [] };
+  const sessions = { online: true, items: [item], projects: [], bots: {} };
   useWorkerSessions.setState({ workers: Object.fromEntries(workers.map(({ id }) => [id, sessions])) });
 };
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));

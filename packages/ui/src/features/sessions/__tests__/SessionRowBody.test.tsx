@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
-import { useSeenFailures, markFailuresSeen, unseenFailure } from '../seen-failures';
+import { useReadMarks, markRead, unseenFailure } from '../read-marks';
 import { SessionActivity } from '../SessionActivity';
 import { clearMove, showMove, type Move } from '../../session-moves/moves';
 import { RowBody } from '../SessionRowBody';
@@ -108,15 +108,15 @@ it('says why a session failed and since when, instead of its last answer', () =>
 });
 
 it('marks only the viewed failure as read, even when two workers use the same session ID', async () => {
-  const failed = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:00:00Z' });
-  const seen = useSeenFailures.getState;
-  expect(unseenFailure(seen(), failed)).toBe(true);
-  markFailuresSeen([failed], new Set([failed.id]));
-  await useSeenFailures.persist.rehydrate();
-  expect(unseenFailure(seen(), failed)).toBe(false);
-  expect(unseenFailure(seen(), failed, 'another-worker')).toBe(true);
-  const again = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:01:00Z' });
-  expect(unseenFailure(seen(), again)).toBe(true);
+  const at = (failedAt: string) => rowItem('other', { displayStatus: 'idle', failedAt, unreadAt: failedAt });
+  const failed = at('2026-12-01T10:00:00Z');
+  const isNew = (item = failed, worker?: string) => unseenFailure(useReadMarks.getState(), item, worker);
+  expect(isNew()).toBe(true);
+  markRead('local', new Map([['other', '2026-12-01T10:00:00Z']]));
+  await useReadMarks.persist.rehydrate();
+  expect(isNew()).toBe(false);
+  expect(isNew(failed, 'another-worker')).toBe(true);
+  expect(isNew(at('2026-12-01T10:01:00Z'))).toBe(true);
 });
 
 it.each<[string, Move['state'], string, string]>([

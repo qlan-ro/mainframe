@@ -102,6 +102,9 @@ export const continueChat = (chatId: string, adapterId?: string) =>
 export const waitForMe = (chatId: string, wait: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).waitForMe(0, chatId, wait));
 
+export const markChatRead = (chatId: string, unreadAt: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).markChatRead(0, chatId, unreadAt));
+
 export const getAdapters = () => withDaemon((http) => createAdaptersApi(http, createQuery).getAdapters(0));
 
 export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: string) =>

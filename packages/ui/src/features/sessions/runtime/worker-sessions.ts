@@ -24,7 +24,6 @@ export interface WorkerList {
   projects: Project[];
   /** The bot behind a chat, by chat id. */
   bots: Record<string, WorkerBot>;
-  unread: string[];
 }
 export interface WorkerEntry extends WorkerList {
   /** The worker answered the last time it was asked. */
@@ -35,7 +34,7 @@ type Entries = Readonly<Record<string, WorkerEntry>>;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v != null && typeof v === 'object';
 const isList = (v: unknown): v is WorkerList =>
-  isRecord(v) && [v.items, v.projects, v.unread].every(Array.isArray) && isRecord(v.bots);
+  isRecord(v) && [v.items, v.projects].every(Array.isArray) && isRecord(v.bots);
 
 function readSaved(): Entries {
   try {
@@ -116,11 +115,10 @@ export function recordWorker(workerId: string, list: WorkerList): void {
       items: settled(list.items, before?.items),
       projects: same(list.projects, before?.projects),
       bots: same(list.bots, before?.bots),
-      unread: same(list.unread, before?.unread),
       online: true,
     };
     const unchanged =
-      before?.online && (['items', 'projects', 'bots', 'unread'] as const).every((key) => next[key] === before[key]);
+      before?.online && (['items', 'projects', 'bots'] as const).every((key) => next[key] === before[key]);
     return unchanged ? before : next;
   });
 }
@@ -138,13 +136,6 @@ export function patchWorkerItem(workerId: string, chatId: string, change: (item:
     return { ...entry, items };
   });
 }
-
-export const markWorkerUnread = (workerId: string, chatId: string) =>
-  put(workerId, (entry) =>
-    entry && lists(entry, chatId) && !entry.unread.includes(chatId)
-      ? { ...entry, unread: [...entry.unread, chatId] }
-      : entry,
-  );
 
 /** Drops the workers that are no longer paired. */
 export function keepWorkers(ids: ReadonlySet<string>): void {

@@ -1,6 +1,5 @@
 import type { useAui } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { becameUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import { listChats } from '@/lib/api/chats';
 import { sessionListEpoch, type ListOutcome } from '../runtime/list-load-state';
@@ -124,31 +123,9 @@ function readNamed(threads: Threads, port: number, reload: () => Promise<ListOut
   });
 }
 
-type Rows = ReadonlyMap<string, SessionRow>;
-
-const customOf = (row: SessionRow | undefined) => row?.custom as unknown as SessionCustom | undefined;
-
-/** Reads the list again after an outage. No event told what happened meanwhile, so the rows before it do. */
-async function catchUp(
-  before: Rows,
-  reload: () => Promise<ListOutcome>,
-  onMissed: (chatId: string) => void,
-): Promise<void> {
-  if ((await reload()) !== 'refreshed') return;
-  for (const [id, row] of sessionRows.all()) {
-    const [was, now] = [customOf(before.get(id)), customOf(row)];
-    if (was && now && becameUnread(was, now)) onMissed(id);
-  }
-}
-
-export function sessionUpdates(
-  threads: Threads,
-  port: number,
-  reload: () => Promise<ListOutcome>,
-  onMissed: (chatId: string) => void,
-) {
+export function sessionUpdates(threads: Threads, port: number, reload: () => Promise<ListOutcome>) {
   const pending = new Map<string, Chat>();
-  let atReconnect: Rows | null = null;
+  let missed = false;
 
   const names = readNamed(threads, port, reload);
   const update = (chat: Chat, buffered = false): SessionRow | undefined => {
@@ -170,17 +147,17 @@ export function sessionUpdates(
       if (row) placeRows(threads, [row]);
     },
     reconnect() {
-      if (threads.getState().isLoading) atReconnect = sessionRows.all();
-      else void catchUp(sessionRows.all(), reload, onMissed);
+      if (threads.getState().isLoading) missed = true;
+      else void reload();
     },
     flush() {
       if (threads.getState().isLoading) return;
       const chats = [...pending.values()];
       pending.clear();
       const rows = chats.flatMap((chat) => update(chat, true) ?? []);
-      if (atReconnect) {
-        void catchUp(atReconnect, reload, onMissed);
-        atReconnect = null;
+      if (missed) {
+        missed = false;
+        void reload();
       } else if (rows.length > 0) placeRows(threads, rows);
       names.resume();
     },

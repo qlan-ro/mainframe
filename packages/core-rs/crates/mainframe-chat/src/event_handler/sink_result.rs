@@ -155,6 +155,7 @@ impl SessionSinkImpl {
                 ProcessState::Idle
             },
             last_answer,
+            unread: reason != ChatUpdatedReason::Interrupted && remaining == 0,
             failed_at: failed.then(now_iso8601),
             failure_reason: (failed && !temporary).then(|| failure_reason(error_text(data))),
             stopped_by: None,
@@ -200,6 +201,9 @@ impl SessionSinkImpl {
         chat.failure_reason = turn.failure_reason;
         chat.stopped_by = turn.stopped_by;
         chat.last_answer = turn.last_answer;
+        if turn.unread {
+            chat.unread_at = Some(turn.updated_at.clone());
+        }
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
             chat.total_cost = totals.total_cost;

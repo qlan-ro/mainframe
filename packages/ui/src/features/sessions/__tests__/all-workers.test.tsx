@@ -108,7 +108,7 @@ it('keeps an offline worker’s sessions grey, asks it less and less, and marks 
   await pass(60_000);
   expect(asked.mock.calls.filter(([, path]) => path === '/api/chats').length).toBeLessThanOrEqual(4);
   studio.online = true;
-  studio.chats = [chat('c1', 'Studio landing page', 'p-studio', 0)];
+  studio.chats = [{ ...chat('c1', 'Studio landing page', 'p-studio', 0), unreadAt: '2026-12-30T12:50:00.000Z' }];
   await pass(60_000);
   await waitFor(async () => expect(statusOf(await rowOf('studio', 'c1'))).toBe('unread'));
   expect(titles()).not.toContain('Studio budget');

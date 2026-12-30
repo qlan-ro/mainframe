@@ -12,7 +12,6 @@ const list = (...items: SessionItem[]): WorkerList => ({
   items,
   projects: [{ id: 'p', name: 'P' } as Project],
   bots: { b: { name: 'Bot', coordinator: false } },
-  unread: ['a'],
 });
 const entry = (id: string) => useWorkerSessions.getState().workers[id];
 

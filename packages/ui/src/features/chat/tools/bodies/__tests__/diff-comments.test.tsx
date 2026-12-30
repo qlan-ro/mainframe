@@ -42,7 +42,6 @@ beforeEach(() => {
         online: true,
         items: [{ id: 'chat-1', title: 'Changes', custom: { temporary: false } } as never],
         projects: [],
-        unread: [],
         bots: {},
       },
     },
@@ -95,7 +94,6 @@ it('names the other session and worker that have an unfinished diff comment', ()
         online: true,
         items: [{ id: 'chat-2', title: 'Review icons', custom: { temporary: false } } as never],
         projects: [],
-        unread: [],
         bots: {},
       },
     },
@@ -111,7 +109,7 @@ it('names the other session and worker that have an unfinished diff comment', ()
 const ended = () => {
   let send: (event: DaemonEvent) => void = () => {};
   const ws = { onEvent: (listener: typeof send) => ((send = listener), () => {}) } as unknown as DaemonWsClient;
-  new SessionListRouter(ws, { onChatsNamed() {}, onMarkUnread() {}, onChatUpdated() {} });
+  new SessionListRouter(ws, { onChatsNamed() {}, onChatUpdated() {} });
   send({ type: 'chat.ended', chatId: 'chat-1' } as DaemonEvent);
 };
 it.each([

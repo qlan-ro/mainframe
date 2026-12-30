@@ -29,5 +29,9 @@ export function stoppedChats(http: StoppedChatHttp) {
       answer,
     });
 
-  return { continueChat, waitForMe, waitForAnswer, changeDecision };
+  /** The person saw the chat. `unreadAt` is the mark this device showed: what ended later stays unread. */
+  const markChatRead = (port: number | undefined, chatId: string, unreadAt: string): Promise<void> =>
+    http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/read`, { unreadAt });
+
+  return { continueChat, waitForMe, waitForAnswer, changeDecision, markChatRead };
 }

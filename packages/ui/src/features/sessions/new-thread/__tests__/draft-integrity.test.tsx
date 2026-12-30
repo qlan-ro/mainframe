@@ -123,7 +123,6 @@ it('does not save a deleted chat again from its composer or editor', async () =>
   const router = new SessionListRouter(daemonWs, {
     onChatsNamed: () => {},
     onChatUpdated: () => {},
-    onMarkUnread: () => {},
   });
   const [send] = vi.mocked(daemonWs.onEvent).mock.lastCall!;
   await act(async () => send({ type: 'chat.ended', chatId: main() }));

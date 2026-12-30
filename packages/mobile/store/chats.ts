@@ -1,6 +1,3 @@
-import { rememberFailure } from './seen-failures';
-import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
-import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
 import type { Chat, AdapterProcess, DelegatedTask } from '@qlan-ro/mainframe-types';
 
@@ -10,11 +7,9 @@ interface ChatsState {
   chatsLoaded: boolean;
   /** The last read failed and there is no earlier list to keep. */
   chatsFailed: boolean;
-  unread: Set<string>;
   listedAutomationIds: Set<string>;
   focusedChatId: string | null;
   focusChat: (id: string | null) => void;
-  markUnread: (id: string) => void;
   processes: Map<string, AdapterProcess>;
   setChats: (chats: Chat[], focused?: string | null) => void;
   addChat: (chat: Chat) => void;
@@ -47,6 +42,8 @@ const LIVE_SNAPSHOT_FIELDS = [
   'sideChatWaiting',
   'sideChatUpdatedAt',
   'lastAnswer',
+  'unreadAt',
+  'sideChatUnreadAt',
   'requiresFullReview',
   'agentOutbox',
   'delegatedWaiting',
@@ -66,11 +63,11 @@ function mergeSnapshot(current: Chat, snapshot: Chat): Chat {
   return next;
 }
 
-/** Applies `merge` to the chat with `id` and moves it to the top of the list, as the daemon's recency order does. */
+/** Applies `merge` to the chat with `id`. A newer one moves to the top of the list, as the daemon's recency order does. */
 function mergeAndRaise(chats: Chat[], id: string, merge: (current: Chat) => Chat): Chat[] {
   const next = chats.map((c) => (c.id === id ? merge(c) : c));
   const idx = next.findIndex((c) => c.id === id);
-  if (idx > 0) {
+  if (idx > 0 && next[idx]!.updatedAt !== chats[idx]!.updatedAt) {
     const [chat] = next.splice(idx, 1);
     next.unshift(chat!);
   }
@@ -88,24 +85,9 @@ export const useChatsStore = create<ChatsState>((set, get) => ({
   chats: [],
   chatsLoaded: false,
   chatsFailed: false,
-  unread: new Set<string>(),
   listedAutomationIds: new Set<string>(),
   focusedChatId: null,
-  focusChat: (id) => {
-    const { chats, focusedChatId } = get();
-    const chat = chats.find((c) => c.id === (id ?? focusedChatId));
-    if (chat && 'failedAt' in chat && typeof chat.failedAt === 'string') rememberFailure(chat.id, chat.failedAt);
-    set((s) => ({
-      focusedChatId: id,
-      unread: id == null ? s.unread : setUnread(s.unread, id, false),
-    }));
-  },
-  markUnread: (id) =>
-    set((s) => {
-      const chat = s.chats.find((item) => item.id === id);
-      if (s.focusedChatId === id || (chat && isSideChat(chat))) return s;
-      return { unread: setUnread(s.unread, id, true) };
-    }),
+  focusChat: (id) => set({ focusedChatId: id }),
   processes: new Map(),
 
   setChats: (chats, focused) =>
@@ -174,7 +156,6 @@ export function emptyChatsState() {
     chatsLoaded: false,
     chatsFailed: false,
     focusedChatId: null,
-    unread: new Set<string>(),
     listedAutomationIds: new Set<string>(),
     processes: new Map<string, AdapterProcess>(),
   };

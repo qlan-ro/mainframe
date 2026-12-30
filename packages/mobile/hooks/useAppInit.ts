@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
 import { useSandboxStore } from '../store/sandbox';
 import { useServersStore } from '../store/servers';
-import { noteReconnect } from '../lib/chat-window';
+import { keepReadState } from '../lib/read-state';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
 import { keepPushRegistered } from '../lib/push-registration';
@@ -27,10 +27,10 @@ export function useAppInit() {
 
     loadInitialData();
     const stopPush = keepPushRegistered();
+    const stopReading = keepReadState();
 
     const unsubConnection = daemonClient.onConnectionChange((connected) => {
       if (connected) {
-        noteReconnect();
         loadInitialData();
       } else useSandboxStore.getState().connectionLost();
     });
@@ -52,6 +52,7 @@ export function useAppInit() {
       listReload.dispose();
       unsubConnection();
       stopPush();
+      stopReading();
       appStateSub.remove();
       daemonClient.disconnect();
     };

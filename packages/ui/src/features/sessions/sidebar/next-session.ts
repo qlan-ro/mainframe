@@ -3,7 +3,7 @@ import { useLastSessionStore } from '@/store/last-session';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 import { listedNow } from '../../projects/consults/consult-chats';
-import { unseenFailure, useSeenFailures } from '../seen-failures';
+import { unseenFailure, useReadMarks } from '../read-marks';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { pickArchiveFallback, pickNextNew } from '../view-model/session-fallback';
 import { isSessionUnread } from '../view-model/session-unread';
@@ -12,9 +12,9 @@ const ALL: ReadonlySet<string> = new Set();
 
 function pick(items: readonly SessionItem[]): string | null {
   const { unread } = useUnreadStore.getState();
-  const seen = useSeenFailures.getState();
+  const marks = useReadMarks.getState();
   return pickNextNew(items, {
-    failed: (item) => unseenFailure(seen, item),
+    failed: (item) => unseenFailure(marks, item),
     unread: (item) => isSessionUnread(item, unread) || !!(item.custom.sideChatId && unread.has(item.custom.sideChatId)),
   });
 }

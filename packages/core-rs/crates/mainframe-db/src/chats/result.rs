@@ -28,6 +28,8 @@ pub struct TurnResult {
     pub failure_reason: Option<String>,
     pub stopped_by: Option<StoppedBy>,
     pub last_answer: Option<String>,
+    /// Whether the person has something new to see. An interrupted run is their own doing.
+    pub unread: bool,
     pub updated_at: String,
 }
 
@@ -86,6 +88,7 @@ impl TurnResult {
             failure_reason: Some(self.failure_reason.clone()),
             stopped_by: Some(self.stopped_by.clone()),
             last_answer: Some(self.last_answer.clone()),
+            unread_at: self.unread.then(|| Some(self.updated_at.clone())),
             updated_at: Some(self.updated_at.clone()),
             ..Default::default()
         }

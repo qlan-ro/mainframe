@@ -117,3 +117,19 @@ fn existing_named_sessions_keep_the_folder_available_at_upgrade() {
     );
     assert_eq!(rows, vec!["draft unset", "sent /first"]);
 }
+
+#[test]
+fn only_a_failure_is_unread_after_the_upgrade() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 109).unwrap();
+    seed_project(&db);
+    db.execute_batch(&format!(
+        "INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at, failed_at)
+         VALUES ('done', 'claude', 'p1', 'active', '{NOW}', '{NOW}', NULL),
+                ('failed', 'claude', 'p1', 'active', '{NOW}', '{NOW}', '{NOW}');"
+    ))
+    .unwrap();
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    let unread = strings(&db, "SELECT id FROM chats WHERE unread_at IS NOT NULL");
+    assert_eq!(unread, vec!["failed"]);
+}

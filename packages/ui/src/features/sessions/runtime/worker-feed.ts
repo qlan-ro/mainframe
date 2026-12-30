@@ -4,30 +4,17 @@
  * stream missed. A worker that doesn't answer is asked less and less often.
  */
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import {
-  isSideChat,
-  sessionAttentionId,
-  sessionListNeedsReload,
-} from '@qlan-ro/mainframe-client-core/side-band/session-events';
-import { becameUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
+import { isSideChat, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
 import { getHost } from '@/lib/host';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { recentIds } from '../../recent-chats/recent-chats';
-import { attentionSession } from '../../projects/consults/consult-chats';
 import { takeProjectChoices } from '../../projects/project-choices';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
-import { chatToSessionItem, type SessionItem } from '../view-model/chat-to-thread-custom';
+import { chatToSessionItem } from '../view-model/chat-to-thread-custom';
 import { isReplaced, withoutTaskChats } from '../view-model/task-chats';
-import {
-  markOffline,
-  markWorkerUnread,
-  patchWorkerItem,
-  recordWorker,
-  useWorkerSessions,
-  type WorkerBot,
-} from './worker-sessions';
+import { markOffline, patchWorkerItem, recordWorker, type WorkerBot } from './worker-sessions';
 
 const RECENT = 200;
 const COALESCE_MS = 1500;
@@ -74,16 +61,6 @@ function raiseBanner({ title, body }: { title: string; body: string }): void {
   getHost()
     .notify(title, body)
     .catch((error: unknown) => console.warn('[sessions/worker-feed] notify failed', error));
-}
-
-/** Marks the sessions whose events were lost between the two lists. */
-function markMissed(workerId: string, before: readonly SessionItem[], now: readonly SessionItem[]): void {
-  const held = new Map(before.map((item) => [item.id, item.custom]));
-  for (const { id, custom } of now) {
-    const was = held.get(id);
-    const attention = was && becameUnread(was, custom) && attentionSession(workerId, id);
-    if (attention) markWorkerUnread(workerId, attention);
-  }
 }
 
 class WorkerFeed {
@@ -150,17 +127,10 @@ class WorkerFeed {
         projects.map(({ id }) => id),
       );
     if (this.stopped) return;
-    const seen = this.known;
     this.known = new Set(chats.map((chat) => chat.id));
     const items = listed(chats);
     takeProjectChoices(this.workerId, projects, asked);
-    const held = useWorkerSessions.getState().workers[this.workerId];
-    const unread = held?.unread ?? [];
-    const ids = new Set(items.map((item) => item.id));
-    recordWorker(this.workerId, { items, projects, bots: this.bots, unread: unread.filter((id) => ids.has(id)) });
-    // Also while the stream is open: one that died in a sleeping laptop still says it is.
-    const before = held?.items.filter(({ id }) => seen.has(id)) ?? [];
-    markMissed(this.workerId, before, items);
+    recordWorker(this.workerId, { items, projects, bots: this.bots });
     if (this.events?.connected) return;
     this.events?.close();
     this.events = openWorkerEvents(api.endpoint, {
@@ -178,9 +148,6 @@ class WorkerFeed {
   }
 
   private onEvent = (event: DaemonEvent) => {
-    const chatId = sessionAttentionId(event, () => false);
-    const attention = chatId && attentionSession(this.workerId, chatId);
-    if (attention) markWorkerUnread(this.workerId, attention);
     if (event.type === 'chat.notification' && event.kind === 'attention_request') raiseBanner(event);
     if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;

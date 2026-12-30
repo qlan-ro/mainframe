@@ -84,7 +84,7 @@ it('sends a draft from a project worker to a personal worker through project and
 
 it('doesn’t offer a worker that is offline', async () => {
   setActiveDaemon(STUDIO);
-  recordWorker(LOCAL.id, { items: [], projects: [], bots: {}, unread: [] });
+  recordWorker(LOCAL.id, { items: [], projects: [], bots: {} });
   markOffline(LOCAL.id);
   render(
     <DaemonPortProvider port={2}>

@@ -14,24 +14,26 @@ import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-mode
 import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { SessionRowVM } from '../components/SessionRow';
+import { isNew } from '../store/read-marks';
 import { unsentWord, type UnsentMessage } from './unsent-message';
 
 export function listedMobileSessions(
   chats: Chat[],
   listedAutomationIds: ReadonlySet<string> = new Set(),
-  seen: ReadonlyMap<string, string> = new Map(),
+  marks: ReadonlyMap<string, string> = new Map(),
 ) {
   return listedThreadItemsToSessionItems(
     chats
       .filter((chat) => !isSideChat(chat))
       .map((chat) => {
         const item = chatToSessionItem(chat);
+        const unread = isNew(marks, chat.id, chat.unreadAt);
         return {
           ...item,
           custom: {
             ...item.custom,
-            unseenFailure:
-              !!chat.failedAt && seen.get(chat.id) !== chat.failedAt && item.custom.displayStatus === 'idle',
+            unread,
+            unseenFailure: !!chat.failedAt && unread && item.custom.displayStatus === 'idle',
             reason: chat.waitingReason,
             fullReview: chat.requiresFullReview || chat.waitingReason === 'plan',
             // A proposal or a suggested hand-off waits like a permission request.
@@ -69,7 +71,6 @@ function whereItWent({ to }: MovedTo, members: readonly CloudMember[]): string {
 }
 
 export interface ListState {
-  unread?: ReadonlySet<string>;
   /** Everyone in the person's shared projects. */
   members?: readonly CloudMember[];
   now?: number;
@@ -82,7 +83,7 @@ export type ListedSession = ReturnType<typeof listedMobileSessions>[number];
 export function sessionRow(
   { id, title, custom }: ListedSession,
   project: string | undefined,
-  { unread, members = [], now = Date.now(), unsent }: ListState,
+  { members = [], now = Date.now(), unsent }: ListState,
 ): SessionRowVM {
   const status = sessionStatus(custom);
   const limit = limitStop(custom.stoppedBy, now);
@@ -101,7 +102,7 @@ export function sessionRow(
     time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
     working: status === 'running',
     attention: status === 'needs-you',
-    unread: unread?.has(id) ?? false,
+    unread: 'unread' in custom && custom.unread === true,
     unsent: waits && { word: unsentWord(waits), text: waits.text || 'Pictures' },
     temporary: custom.temporary,
   };

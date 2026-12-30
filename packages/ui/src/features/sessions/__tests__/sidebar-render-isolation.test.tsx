@@ -195,7 +195,7 @@ it.each<[string, () => Promise<void>, { rows: Record<string, number>; lists: num
   [
     'an unread mark, for the marked row',
     async () => {
-      act(() => useUnreadStore.getState().markUnread('chat-c'));
+      act(() => useUnreadStore.setState({ unread: new Set(['chat-c']) }));
       await flush();
     },
     { rows: { 'chat-c': 1 }, lists: 0 },

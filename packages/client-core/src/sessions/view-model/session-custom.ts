@@ -45,6 +45,10 @@ export interface SessionCustom {
   /** When it was brought in from the terminal; absent for one started here. */
   importedAt?: Chat['importedAt'];
   lastWrittenAt?: number;
+  /** The daemon's mark for a run that ended unseen. It goes away once any device has shown it. */
+  unreadAt?: string;
+  /** The same for the side chat, which has no row. */
+  sideChatUnreadAt?: string;
   updatedAt: number;
   /** The chat this one was forked from, or absent/null for a chat with no parent (todo #343). */
   parentChatId?: string | null;

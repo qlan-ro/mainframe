@@ -31,7 +31,7 @@ export async function start() {
   const items = [
     { id: 'c1', custom: { temporary: false } } as import('../../sessions/view-model/chat-to-thread-custom').SessionItem,
   ];
-  useWorkerSessions.setState({ workers: { local: { online: true, items, projects: [], bots: {}, unread: [] } } });
+  useWorkerSessions.setState({ workers: { local: { online: true, items, projects: [], bots: {} } } });
   const app = {
     ...daemon,
     ...(await import('../move-runner')),

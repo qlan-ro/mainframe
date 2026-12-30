@@ -250,7 +250,7 @@ it('stops asking about the device once the offer is over', async () => {
 it('switches to the worker that has the chat to check a device there', async () => {
   fake.paired = [{ id: 'studio', label: 'Studio server' }];
   const listed = { id: 'c1', title: TITLE, custom: { projectId: 'p1' } };
-  const studio = { items: [listed], projects: [], bots: {}, unread: [], online: true };
+  const studio = { items: [listed], projects: [], bots: {}, online: true };
   useWorkerSessions.setState({ workers: { studio } as never });
   await refused('http://studio');
   press(TITLE);

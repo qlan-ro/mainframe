@@ -5,6 +5,7 @@ use rusqlite::Connection;
 mod base;
 mod orchestration;
 mod special;
+mod v110_unread;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
@@ -285,6 +286,7 @@ const MIGRATIONS: &[Migration] = &[
         "news_seen_at",
         "INTEGER NOT NULL DEFAULT 0"
     ),
+    Migration::new(110, v110_unread::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

@@ -238,7 +238,7 @@ it('keeps a chat taken over in a project the person left off every project page'
 
 it('lists sessions that wait on other workers, by their own project, including offline workers', () => {
   const list = { items: [session({ hasPending: true }), session({})], projects: [{ id: 'local', name: 'Garden' }] };
-  const entry = { ...list, bots: {}, unread: [], online: true } as never;
+  const entry = { ...list, bots: {}, online: true } as never;
   const question = {
     ...list,
     items: [session({ hasPending: true, waitingReason: 'question', waitingText: 'Which report?' })],
@@ -264,7 +264,7 @@ it('lists a chat whose hand-off stopped, on this worker or another, and none tha
     to: 'Studio',
     state,
   });
-  const entry = { items: [chat], projects: [], bots: {}, unread: [], online: true } as never;
+  const entry = { items: [chat], projects: [], bots: {}, online: true } as never;
   const listed = (state: Move['state']) => {
     const moves = [move('here', state), move('den', state)];
     const elsewhere = waitingElsewhere({ den: entry }, 'here', moves);

@@ -107,7 +107,8 @@ impl ChatShared {
         });
         chat.side_chat_running =
             side_id.map(|_| side.as_ref().is_some_and(|side| self.shows_work(side)));
-        chat.side_chat_updated_at = side.map(|side| side.updated_at);
+        (chat.side_chat_updated_at, chat.side_chat_unread_at) =
+            side.map_or((None, None), |side| (Some(side.updated_at), side.unread_at));
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);

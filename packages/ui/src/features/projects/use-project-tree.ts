@@ -1,4 +1,4 @@
-import { unseenFailure, useSeenFailures } from '../sessions/seen-failures';
+import { unseenFailure, useReadMarks } from '../sessions/read-marks';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -67,7 +67,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
   const filters = useAppliedFilters();
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
-  const seen = useSeenFailures();
+  const marks = useReadMarks();
   const unread = useUnreadStore((s) => s.unread);
   const connected = useIsConnected();
   const stoppedOf = useStoppedMoves();
@@ -94,8 +94,8 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
         hiddenProjects: [],
         activityInFolded,
       },
-      isFailed: (item, worker) => unseenFailure(seen, item, worker),
-      isUnread: (item) => unseenFailure(seen, item) || isSessionUnread(item, unread),
+      isFailed: (item, worker) => unseenFailure(marks, item, worker),
+      isUnread: (item) => unseenFailure(marks, item) || isSessionUnread(item, unread),
       isOffline: () => !connected && getActiveDaemon().kind === 'remote',
       isStopped: (item) => stoppedOf(item) !== undefined,
       active: shown,
@@ -115,7 +115,7 @@ export function useProjectTree(projects: readonly SidebarProject[], groups: Sess
     pinnedProjects,
     hiddenProjects,
     activityInFolded,
-    seen,
+    marks,
     unread,
     connected,
     stoppedOf,

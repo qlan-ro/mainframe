@@ -11,7 +11,6 @@ import { guardedStorage } from '@/lib/guarded-storage';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
-import { useUnreadStore } from '@/store/unread-store';
 import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import {
   threadItemsToSessionItems,
@@ -44,7 +43,6 @@ export function rememberConsults(session: HomeRef, rows: readonly ConsultRow[]):
   useConsultChats.setState({
     asking: Object.fromEntries([...Object.entries(asking), ...added].slice(-KEPT)) as Asking,
   });
-  for (const { chatId } of fresh) useUnreadStore.getState().clearUnread(chatId);
 }
 
 /** The session to mark unread for something new in `chatId`: the one that asked, or none while that is on another worker. */

@@ -151,7 +151,6 @@ it.each<[string, () => void, string | null]>([
         online: true,
         items: [{ id: 'chat', title: 'Review icons', custom: { temporary: false } } as never],
         projects: [],
-        unread: [],
         bots: {},
       },
     },

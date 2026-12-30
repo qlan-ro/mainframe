@@ -18,7 +18,7 @@ let lost = ownerProject;
 let account: Account;
 const link = (workerId: string, localId: string, membershipId = lost.membershipId) =>
   localStorage.setItem('mf:project-link:' + JSON.stringify([workerId, jamesMember.id, lost.id, membershipId]), localId);
-const worker = (online: boolean) => ({ items: [], projects: [], bots: {}, unread: [], online });
+const worker = (online: boolean) => ({ items: [], projects: [], bots: {}, online });
 const answer = (projects = [lost]) => vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer({ projects }));
 
 beforeEach(async () => {
