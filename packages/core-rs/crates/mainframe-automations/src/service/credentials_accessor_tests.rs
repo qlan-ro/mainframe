@@ -23,7 +23,8 @@ async fn credentials_accessor_sees_writes_made_through_the_engine_instance() {
     let store = engine.credentials();
     assert_eq!(store.get("github").await.unwrap(), None);
 
-    store
+    engine
+        .credentials
         .set(
             "github",
             Credentials {

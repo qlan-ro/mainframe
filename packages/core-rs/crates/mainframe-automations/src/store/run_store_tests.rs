@@ -8,16 +8,16 @@ use crate::error::StoreError;
 
 use super::test_support::{harness, seed_automation, step_entry};
 use super::{
-    AutomationCheckpoint, RunStatus, RunTriggerContext, RunTriggerKind, StepStatus, TerminalStatus,
+    AutomationCheckpoint, InteractionStatus, RunStatus, RunTriggerContext, RunTriggerKind,
+    StepStatus, TerminalStatus,
 };
 
 fn schedule_trigger() -> RunTriggerContext {
     RunTriggerContext {
-        late: None,
         kind: RunTriggerKind::Schedule,
         trigger_id: Some("t1".to_string()),
         scheduled_for: Some("2026-07-12T09:00:00".to_string()),
-        payload: None,
+        ..RunTriggerContext::manual()
     }
 }
 
@@ -109,7 +109,12 @@ async fn corrupt_checkpoint_row_is_finalized_failed_and_excluded_from_live() {
         .await
         .unwrap();
 
+    let form = h.interactions.create("bad-run", "s1", "Pick", vec![]);
+    let form = form.await.unwrap();
+
     assert!(h.runs.list_live_runs().await.unwrap().is_empty());
+    let closed = h.interactions.get(&form.id).await.unwrap().unwrap();
+    assert_eq!(closed.status, InteractionStatus::Cancelled);
 
     let failed = h.runs.get_run("bad-run").await.unwrap().unwrap();
     assert_eq!(failed.status, RunStatus::Failed);

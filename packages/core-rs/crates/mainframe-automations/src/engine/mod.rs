@@ -5,10 +5,12 @@
 pub(crate) mod advance;
 pub(crate) mod agent;
 mod agent_settle;
+mod agent_start;
 pub(crate) mod blocks;
 pub(crate) mod blocks_concurrent;
 pub(crate) mod blocks_concurrent_repeat;
 pub(crate) mod blocks_parallel;
+pub(crate) mod cancel;
 pub(crate) mod checkpoint;
 mod deadline;
 pub(crate) mod expects;
@@ -31,7 +33,6 @@ pub use run_action_verb::RunActionVerb;
 use serde_json::{Map, Value};
 
 use crate::domain::{AskAgentStep, AskMeStep, NotifyStep, RunActionStep};
-use crate::error::StoreError;
 use crate::tokens::{NameMap, Scope};
 
 pub(crate) use mainframe_types::BoxFuture;
@@ -87,13 +88,11 @@ pub trait RunFinalizedHook: Send + Sync {
     fn on_finalized<'a>(&'a self, run: &'a crate::store::RunRecord) -> BoxFuture<'a, ()>;
 }
 
-/// Late-bound advance handle: the settle/respond paths re-enter the
-/// interpreter after an external completion, but the interpreter owns the
-/// VerbPorts that contain those verbs — a trait breaks the construction
-/// cycle. `settle_out_of_band` writes a parked step's outcome and advances
+/// Late-bound advance handle: the settle path re-enters the interpreter after
+/// an external completion, but the interpreter owns the VerbPorts that contain
+/// that verb — a trait breaks the construction cycle. `settle_out_of_band` writes a parked step's outcome and advances
 /// the run (see `out_of_band.rs`).
 pub(crate) trait RunAdvancer: Send + Sync {
-    fn advance_run<'a>(&'a self, run_id: &'a str) -> BoxFuture<'a, Result<(), StoreError>>;
     fn settle_out_of_band<'a>(
         &'a self,
         run_id: &'a str,
@@ -148,7 +147,7 @@ pub(crate) mod test_support;
 pub(crate) use sent::tests::HalfLocked;
 
 #[cfg(test)]
-mod agent_test_support;
+pub(crate) mod agent_test_support;
 
 #[cfg(test)]
 mod agent_tests;
@@ -163,10 +162,19 @@ mod blocks_condition_tests;
 mod variables_tests;
 
 #[cfg(test)]
+mod blocks_nested_tests;
+
+#[cfg(test)]
+mod blocks_refill_tests;
+
+#[cfg(test)]
 mod blocks_repeat_tests;
 
 #[cfg(test)]
 mod blocks_retry_tests;
+
+#[cfg(test)]
+mod cancel_agent_tests;
 
 #[cfg(test)]
 mod cancel_tests;

@@ -49,9 +49,9 @@ impl WalkFrame {
     }
 }
 
-/// Builds the frame's flat token scope: trigger payload keys, every plain-ref
-/// entry's outputs, this frame's own exact-suffix iteration entries under their
-/// plain id (other iterations and deeper-nested entries stay invisible), and
+/// Builds the frame's flat token scope: trigger payload keys, the outputs of
+/// every step outside blocks and of the passes around this frame under their
+/// plain id (other passes and deeper-nested entries stay invisible), and
 /// the `current` item of every Repeat around the frame.
 pub(crate) fn build_scope(
     checkpoint: &AutomationCheckpoint,
@@ -109,13 +109,10 @@ fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckp
 
 /// The plain step id a checkpoint ref is visible under in this frame, if any.
 fn visible_plain_id<'r>(step_ref: &'r str, ref_suffix: &str) -> Option<&'r str> {
-    if !step_ref.contains('#') {
-        return Some(step_ref);
-    }
-    if ref_suffix.is_empty() {
-        return None;
-    }
-    step_ref
-        .strip_suffix(ref_suffix)
-        .filter(|plain| !plain.contains('#'))
+    let (plain_id, entry_suffix) = match step_ref.find('#') {
+        Some(at) => step_ref.split_at(at),
+        None => (step_ref, ""),
+    };
+    let deeper = ref_suffix.strip_prefix(entry_suffix)?;
+    (deeper.is_empty() || deeper.starts_with('#')).then_some(plain_id)
 }

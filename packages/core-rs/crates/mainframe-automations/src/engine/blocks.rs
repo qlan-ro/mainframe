@@ -214,6 +214,16 @@ pub(crate) async fn run_loop(
         }
     }
 
+    // The last allowed pass may be the one that met the condition.
+    let (keep_going, current) =
+        loop_continues(block, current, ctx, frame, block.max_iterations).await?;
+    if !keep_going {
+        return Ok(StepsResult {
+            result: WalkResult::Done,
+            checkpoint: current,
+        });
+    }
+
     // Bound exhausted with the condition still unmet. Failing is the honest
     // report — a poll that never went green must not read as one that did.
     Ok(StepsResult {

@@ -8,7 +8,7 @@ use crate::ports::{CompletedStatus, CuratedEvent};
 use super::router::{EventTriggerBinding, match_event_triggers};
 
 #[test]
-fn an_automation_never_chains_off_its_own_completion() {
+fn an_automation_runs_once_per_chain() {
     let binding = |automation_id: &str, filter: Option<&str>| EventTriggerBinding {
         project_filter: None,
         automation_id: automation_id.to_string(),
@@ -19,23 +19,27 @@ fn an_automation_never_chains_off_its_own_completion() {
     let bindings = [
         binding("loop", None),
         binding("self-named", Some("self-named")),
+        binding("watcher", Some("loop")),
         binding("watcher", None),
     ];
-    for (source, expected) in [
-        ("loop", vec!["watcher"]),
-        ("self-named", vec!["loop", "watcher"]),
+    for (earlier, source, expected) in [
+        (vec![], "loop", vec!["watcher"]),
+        (vec![], "self-named", vec!["loop", "watcher"]),
+        (vec!["watcher"], "loop", vec![]),
+        (vec!["loop", "watcher"], "self-named", vec![]),
     ] {
         let event = CuratedEvent::AutomationCompleted {
             automation_id: source.to_string(),
             run_id: format!("{source}-run"),
             status: CompletedStatus::Succeeded,
             result: String::new(),
+            chain: earlier.iter().map(ToString::to_string).collect(),
         };
         let fired: Vec<String> = match_event_triggers(&bindings, &event, &|_| false)
             .into_iter()
             .map(|m| m.automation_id)
             .collect();
-        assert_eq!(fired, expected, "source {source}");
+        assert_eq!(fired, expected, "{earlier:?} then {source}");
     }
 }
 
@@ -46,6 +50,7 @@ fn an_event_trigger_offers_exactly_the_values_its_event_delivers() {
         run_id: "run".to_string(),
         status,
         result: "42".to_string(),
+        chain: vec![],
     };
     let finished = CuratedEvent::SessionFinished {
         project_id: "p1".into(),
@@ -97,8 +102,8 @@ fn an_event_trigger_offers_exactly_the_values_its_event_delivers() {
 #[test]
 fn scoped_sessions_keep_legacy_watchers_and_skip_other_projects() {
     let binding = |project: Option<&str>| EventTriggerBinding {
-        automation_id: "a".into(),
-        trigger_id: project.unwrap_or("any").into(),
+        automation_id: project.unwrap_or("any").into(),
+        trigger_id: "t".into(),
         event: AutomationEventName::SessionFinished,
         automation_filter: None,
         project_filter: project.map(str::to_owned),
@@ -113,7 +118,7 @@ fn scoped_sessions_keep_legacy_watchers_and_skip_other_projects() {
     assert_eq!(
         matches
             .into_iter()
-            .map(|m| m.trigger_id)
+            .map(|m| m.automation_id)
             .collect::<Vec<_>>(),
         ["any", "alpha"]
     );

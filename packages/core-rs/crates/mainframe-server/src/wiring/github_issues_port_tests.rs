@@ -6,7 +6,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use mainframe_automations::credentials::{CredentialError, CredentialStore, Credentials};
+use mainframe_automations::credentials::{
+    CredentialError, CredentialStore, Credentials, FileCredentialStore, RefreshingCredentialStore,
+};
+use mainframe_automations::testkit::FakeClock;
+use mainframe_github::device::GithubDeviceFlow;
 use mainframe_plugins::{
     CreateIssue, GitHubIssues, GitHubPortError, IssuePatch, IssueState, RepoRef,
 };
@@ -60,6 +64,11 @@ impl CredentialStore for MutableCredentialStore {
     }
 }
 
+fn refreshing(store: Arc<dyn CredentialStore>) -> Arc<RefreshingCredentialStore> {
+    let clock = Arc::new(FakeClock::default());
+    Arc::new(RefreshingCredentialStore::new(store, clock))
+}
+
 fn repo() -> RepoRef {
     RepoRef {
         owner: "qlan".to_string(),
@@ -78,7 +87,7 @@ fn issue_json(number: u64) -> serde_json::Value {
 #[tokio::test]
 async fn missing_credential_fails_without_reaching_the_network() {
     let store = Arc::new(MutableCredentialStore::default());
-    let port = DaemonGitHubIssuesPort::with_base_url("http://127.0.0.1:0", store)
+    let port = DaemonGitHubIssuesPort::with_base_url("http://127.0.0.1:0", refreshing(store))
         .expect("the test port must build");
 
     let err = port.get_issue(&repo(), 1, "github").await.unwrap_err();
@@ -101,7 +110,7 @@ async fn a_credential_connected_after_construction_resolves_on_the_next_call() {
         .await;
 
     let store = Arc::new(MutableCredentialStore::default());
-    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), store.clone())
+    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), refreshing(store.clone()))
         .expect("the test port must build");
 
     assert!(port.get_issue(&repo(), 1, "github").await.is_err());
@@ -110,6 +119,42 @@ async fn a_credential_connected_after_construction_resolves_on_the_next_call() {
     let issue = port.get_issue(&repo(), 1, "github").await.unwrap();
     assert_eq!(issue.number, 1);
     assert_eq!(issue.state, IssueState::Open);
+}
+
+#[tokio::test]
+async fn an_expired_token_is_refreshed_before_it_is_sent() {
+    let server = MockServer::start().await;
+    let fresh = serde_json::json!({
+        "access_token": "ghu_fresh", "refresh_token": "ghr_fresh", "expires_in": 28800
+    });
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fresh))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/qlan/mainframe/issues/1"))
+        .and(header("authorization", "Bearer ghu_fresh"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(issue_json(1)))
+        .mount(&server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = FileCredentialStore::load(dir.path().join("credentials.json")).await;
+    let expired = Credentials {
+        refresh_token: Some("ghr_old".into()),
+        expires_at: Some(0),
+        ..Credentials::token("ghu_old".into())
+    };
+    store.set("github", expired).await.unwrap();
+    let token_url = format!("{}/token", server.uri());
+    let github = GithubDeviceFlow::with_urls("http://unused", token_url, "test-client");
+    let clock = Arc::new(FakeClock::default());
+    let store = RefreshingCredentialStore::with_github(Arc::new(store), clock, github);
+    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), Arc::new(store)).unwrap();
+
+    let issue = port.get_issue(&repo(), 1, "github").await.unwrap();
+    assert_eq!(issue.number, 1);
 }
 
 #[tokio::test]
@@ -123,7 +168,7 @@ async fn not_found_maps_to_the_plugins_crate_error_variant() {
 
     let store = Arc::new(MutableCredentialStore::default());
     store.set("tok");
-    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), store)
+    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), refreshing(store))
         .expect("the test port must build");
 
     let err = port.get_issue(&repo(), 9, "github").await.unwrap_err();
@@ -146,7 +191,7 @@ async fn create_and_update_round_trip_through_the_mirrored_dtos() {
 
     let store = Arc::new(MutableCredentialStore::default());
     store.set("tok");
-    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), store)
+    let port = DaemonGitHubIssuesPort::with_base_url(server.uri(), refreshing(store))
         .expect("the test port must build");
 
     let created = port
