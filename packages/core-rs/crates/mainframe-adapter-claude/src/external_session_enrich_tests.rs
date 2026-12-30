@@ -67,7 +67,7 @@ async fn a_session_is_hidden_or_titled_by_its_best_source() {
             mtime_ms: 1000.0,
             size: 0,
         };
-        let session = enrich_session(&candidate, "/p").await;
+        let session = enrich_session(&candidate, &"/p".into()).await;
         let shown = session
             .as_ref()
             .map(|s| (s.title.as_deref().unwrap(), s.first_prompt.as_deref()));
@@ -100,6 +100,6 @@ async fn a_session_is_listed_with_the_model_that_answered_last() {
         mtime_ms: 1000.0,
         size: 0,
     };
-    let session = enrich_session(&candidate, "/p").await.unwrap();
+    let session = enrich_session(&candidate, &"/p".into()).await.unwrap();
     assert_eq!(session.model.as_deref(), Some("claude-opus-5-5"));
 }

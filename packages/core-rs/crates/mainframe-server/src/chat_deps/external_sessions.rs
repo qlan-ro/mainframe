@@ -1,3 +1,5 @@
+use mainframe_types::paths::SessionFolders;
+
 use super::*;
 
 impl ExternalSessionDeps for DaemonChatDeps {
@@ -22,7 +24,7 @@ impl ExternalSessionDeps for DaemonChatDeps {
     fn list_external_sessions<'a>(
         &'a self,
         adapter_id: &'a str,
-        project_path: &'a str,
+        folders: &'a SessionFolders,
         exclude_ids: &'a [String],
         offset: i64,
         limit: i64,
@@ -41,12 +43,7 @@ impl ExternalSessionDeps for DaemonChatDeps {
                 });
             };
             Ok(adapter
-                .list(
-                    project_path.to_string(),
-                    exclude_ids.to_vec(),
-                    offset,
-                    limit,
-                )
+                .list(folders.clone(), exclude_ids.to_vec(), offset, limit)
                 .await)
         })
     }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{FakeDeps, test_chat};
+use crate::test_support::{FakeDeps, external_session, test_chat};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::settings_kv::SettingsKv as _;
 
@@ -118,4 +118,51 @@ async fn stop_auto_scan_cancels_the_initial_pass() {
     service.stop_auto_scan("p1");
     tokio::task::yield_now().await;
     assert!(deps.events().is_empty());
+}
+
+/// Someone who keeps worktrees beside the project's folder finds what ran there.
+#[tokio::test]
+async fn a_scan_covers_the_projects_worktrees_wherever_they_lie() {
+    use mainframe_services::workspace::WorktreeEntry;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let at = |folder: &str| root.join(folder).to_string_lossy().into_owned();
+    let trees = ["shop", "shop-fix", "shop/.worktrees/cart"].map(|folder| {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+        std::fs::write(root.join(folder).join(".git"), "").unwrap();
+        WorktreeEntry {
+            path: at(folder),
+            branch: None,
+        }
+    });
+    let ran = [
+        "shop",
+        "shop/apps/web",
+        "shop-fix",
+        "shop-fix/apps/web",
+        "shop-gone",
+    ];
+    let sessions = ran.map(|folder| external_session(folder, Some(at(folder))));
+    for (project, expected) in [
+        ("shop", &ran[..4]),
+        ("shop/apps/web", &["shop/apps/web", "shop-fix/apps/web"]),
+        ("shop-fix", &["shop-fix", "shop-fix/apps/web"]),
+    ] {
+        std::fs::create_dir_all(root.join(project)).unwrap();
+        let deps = FakeDeps::arc();
+        deps.set_project_path(&at(project));
+        deps.set_listing(trees.to_vec());
+        *deps.external_sessions.lock().unwrap() = sessions.to_vec();
+        let page = service(&deps).scan_page("p1", 0, 50).await.unwrap();
+        let mut found: Vec<_> = page
+            .sessions
+            .iter()
+            .map(|s| s.session_id.as_str())
+            .collect();
+        found.sort_unstable();
+        let mut expected = expected.to_vec();
+        expected.sort_unstable();
+        assert_eq!(found, expected, "{project}");
+    }
 }

@@ -13,10 +13,39 @@ pub fn is_uuid(value: &str) -> bool {
 /// Whether `cwd` is `project` or a directory under it, compared by path
 /// component: `/a/b/c` is under `/a/b` and `/a/b/`, `/a/bc` is not. An empty
 /// project contains nothing.
-pub fn cwd_belongs_to_project(cwd: Option<&str>, project: &str) -> bool {
+fn cwd_belongs_to_project(cwd: Option<&str>, project: &str) -> bool {
     match cwd {
         Some(cwd) if !project.is_empty() => Path::new(cwd).starts_with(project),
         _ => false,
+    }
+}
+
+/// Where a project's own terminal sessions ran.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionFolders {
+    pub project: String,
+    /// The project's folder in each of its worktrees outside `project`.
+    pub worktrees: Vec<String>,
+}
+
+impl SessionFolders {
+    pub fn all(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.project)
+            .chain(&self.worktrees)
+            .map(String::as_str)
+    }
+
+    pub fn hold(&self, cwd: Option<&str>) -> bool {
+        self.all().any(|folder| cwd_belongs_to_project(cwd, folder))
+    }
+}
+
+impl From<&str> for SessionFolders {
+    fn from(project: &str) -> Self {
+        Self {
+            project: project.to_owned(),
+            worktrees: Vec::new(),
+        }
     }
 }
 

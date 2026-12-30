@@ -4,6 +4,8 @@ use std::path::Path;
 
 use mainframe_services::workspace::{WorktreeEntry, is_worktree_present, short_branch};
 
+use mainframe_types::paths::SessionFolders;
+
 use super::ImportTitle;
 
 /// The session to bring in, as `scan_page` listed it.
@@ -17,6 +19,35 @@ pub struct ImportRequest<'a> {
     /// Where it ran, and the model that answered last.
     pub cwd: Option<&'a str>,
     pub model: Option<&'a str>,
+}
+
+/// Where `project`'s sessions ran: in its folder, and in the same folder of the
+/// worktrees made from it that lie elsewhere. A project that is itself a linked
+/// worktree has none of its own.
+pub(super) fn session_folders(worktrees: &[WorktreeEntry], project: String) -> SessionFolders {
+    let real = std::fs::canonicalize(&project).unwrap_or_else(|_| project.clone().into());
+    let mut folders = SessionFolders::from(project.as_str());
+    let Some((main, linked)) = worktrees.split_first() else {
+        return folders;
+    };
+    let Ok(place) = real.strip_prefix(&main.path) else {
+        return folders;
+    };
+    if linked.iter().any(|tree| real.starts_with(&tree.path)) {
+        return folders;
+    }
+    let elsewhere = linked
+        .iter()
+        .filter(|tree| !Path::new(&tree.path).starts_with(&real) && is_worktree_present(&tree.path))
+        .map(|tree| match place.as_os_str().is_empty() {
+            true => tree.path.clone(),
+            false => Path::new(&tree.path)
+                .join(place)
+                .to_string_lossy()
+                .into_owned(),
+        });
+    folders.worktrees = elsewhere.collect();
+    folders
 }
 
 /// The project's linked worktree around `cwd` and the branch checked out there now.

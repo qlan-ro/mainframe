@@ -11,6 +11,7 @@ use mainframe_types::adapter::{ExternalSession, ExternalSessionPage};
 use mainframe_types::chat::{Chat, NewChat};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::paths::SessionFolders;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 
@@ -35,7 +36,7 @@ pub trait ExternalSessionDeps: ChatManagerDeps {
     fn list_external_sessions<'a>(
         &'a self,
         adapter_id: &'a str,
-        project_path: &'a str,
+        folders: &'a SessionFolders,
         exclude_ids: &'a [String],
         offset: i64,
         limit: i64,

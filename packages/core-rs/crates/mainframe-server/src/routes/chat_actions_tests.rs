@@ -142,6 +142,8 @@ async fn an_imported_session_goes_on_where_it_ran_with_its_model() {
     let tree = format!("{repo}/.worktrees/cart");
     git(&repo, &["worktree", "add", "-q", "-b", "fix/cart", &tree]);
     std::fs::create_dir(format!("{tree}/src")).unwrap();
+    let beside = format!("{repo}-fix");
+    git(&repo, &["worktree", "add", "-q", "-b", "fix/tax", &beside]);
     let body = json!({ "path": repo, "name": "shop" });
     let project = client.data("POST /api/projects", body).await["id"].clone();
     let route = format!(
@@ -157,6 +159,7 @@ async fn an_imported_session_goes_on_where_it_ran_with_its_model() {
             json!(tree),
             json!("fix/cart"),
         ),
+        ("beside", beside.clone(), json!(beside), json!("fix/tax")),
         ("in-project", repo.clone(), Value::Null, Value::Null),
         (
             "gone",
@@ -171,6 +174,7 @@ async fn an_imported_session_goes_on_where_it_ran_with_its_model() {
         assert_eq!(chat["worktreePath"], worktree, "{session}");
         assert_eq!(chat["branchName"], branch, "{session}");
         assert_eq!(chat["model"], model, "{session}");
+        assert!(chat["importedAt"].is_string(), "{session}");
     }
 }
 

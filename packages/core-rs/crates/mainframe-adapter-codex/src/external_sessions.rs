@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::DateTime;
 use mainframe_types::adapter::{ExternalSession, ExternalSessionPage};
+use mainframe_types::paths::SessionFolders;
 use tokio::io::AsyncReadExt;
 
 use crate::external_session_details::{self, Details};
@@ -255,7 +256,7 @@ fn to_external_session(
 }
 
 pub async fn list_external_sessions(
-    project_path: &str,
+    folders: &SessionFolders,
     exclude_session_ids: &[String],
     offset: Option<usize>,
     limit: Option<usize>,
@@ -273,7 +274,7 @@ pub async fn list_external_sessions(
     let mut matched: Vec<MatchedSession> = Vec::new();
     for candidate in &candidates {
         if let Some(meta) = load_meta(candidate).await
-            && mainframe_types::paths::cwd_belongs_to_project(meta.cwd.as_deref(), project_path)
+            && folders.hold(meta.cwd.as_deref())
         {
             matched.push(MatchedSession {
                 meta,
@@ -295,13 +296,9 @@ pub async fn list_external_sessions(
     let mut sessions: Vec<ExternalSession> = Vec::with_capacity(window.len());
     for m in &window {
         let details = external_session_details::load(&m.candidate).await;
-        sessions.push(to_external_session(m, details, project_path));
+        sessions.push(to_external_session(m, details, &folders.project));
     }
-    let next_offset = if offset + limit < total as usize {
-        Some((offset + limit) as i64)
-    } else {
-        None
-    };
+    let next_offset = (offset + limit < matched.len()).then_some((offset + limit) as i64);
     ExternalSessionPage {
         sessions,
         total,

@@ -133,6 +133,7 @@ const FULL_ROW: &[(&str, &str, &str, &str)] = &[
     ("ultracode", "0", "ultracode", "false"),
     ("adaptive_thinking", "1", "adaptiveThinking", "true"),
     ("automation_run_id", "'run'", "automationRunId", r#""run""#),
+    ("imported_at", "'then'", "importedAt", r#""then""#),
     ("context_lost_at", "'lost'", "contextLostAt", r#""lost""#),
     ("scratch_path", "'/scratch'", "scratchPath", r#""/scratch""#),
     ("parent_chat_id", "'parent'", "parentChatId", r#""parent""#),

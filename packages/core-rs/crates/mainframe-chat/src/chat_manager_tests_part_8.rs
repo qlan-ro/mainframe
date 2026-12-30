@@ -1,23 +1,7 @@
 use crate::external_session_service::{ImportRequest, ImportTitle};
+use crate::test_support::external_session;
 
 // ── external_session_service() facade wiring ────────────────────────────────
-
-fn external_session(id: &str) -> mainframe_types::adapter::ExternalSession {
-    mainframe_types::adapter::ExternalSession {
-        session_id: id.to_string(),
-        adapter_id: "claude".to_string(),
-        project_path: "/tmp/p".to_string(),
-        cwd: None,
-        first_prompt: None,
-        title: None,
-        name: None,
-        message_count: None,
-        created_at: "now".to_string(),
-        modified_at: "now".to_string(),
-        git_branch: None,
-        model: None,
-    }
-}
 
 #[tokio::test]
 async fn with_external_sessions_wires_scan_page_through_the_facade() {
@@ -26,7 +10,7 @@ async fn with_external_sessions_wires_scan_page_through_the_facade() {
     ext.external_sessions
         .lock()
         .unwrap()
-        .push(external_session("s1"));
+        .push(external_session("s1", None));
     let mgr = ChatManager::new(ext.clone()).with_external_sessions(ext.clone());
 
     let facade = mgr.external_session_service().expect("service injected");

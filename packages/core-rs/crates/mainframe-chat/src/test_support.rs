@@ -16,6 +16,8 @@ mod fake_store;
 mod fake_workspace;
 pub(crate) use fake_adapters::FakeAdapterPort;
 pub(crate) use fake_deps::FakeDeps;
+#[cfg(test)]
+pub(crate) use fake_external::external_session;
 
 /// An empty settings store, for fakes whose every settings read is unset.
 pub fn no_settings() -> &'static mainframe_types::settings_kv::MemorySettings {
