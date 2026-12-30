@@ -126,9 +126,7 @@ function AddressFields({ form, verify: handleVerify }: { form: Form; verify: () 
         />
         <Server size={16} color={t.text4} />
       </View>
-      <Text className="pt-2 text-mv-13 text-mv-text-3">
-        In the worker’s settings, open Connections and press Pair….
-      </Text>
+      <Text className="pt-2 text-mv-13 text-mv-text-3">In the worker’s settings, open Connections and press Pair.</Text>
       <PairError testID={`${testID}-error`} error={error} />
       <View className="mt-5">
         <Btn
