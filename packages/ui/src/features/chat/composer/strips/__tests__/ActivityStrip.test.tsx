@@ -75,7 +75,7 @@ describe('ActivityStrip', () => {
     const subagentTab = [{ chatId: 'chat-1', ...source, title: 'Title run' }, { focus: true }];
     const nothing = { task: [], subagent: [], jump: [] };
     it.each([
-      ['a delegated task', delegated(), [], { ...nothing, task: [[threads, 'child-1', { focus: true }]] }],
+      ['a sub-agent', delegated(), [], { ...nothing, task: [[threads, 'child-1', { focus: true }]] }],
       ['a sub-agent', { source }, [], { ...nothing, subagent: [subagentTab] }],
       ['a sub-agent that needs you', { source }, ['call-1'], { ...nothing, subagent: [subagentTab] }],
       ['a command', { kind: 'command' as const, source }, [], { ...nothing, jump: [['chat-1', source]] }],
@@ -116,7 +116,7 @@ describe('ActivityStrip', () => {
         'the history could not be loaded',
         async () => Promise.reject(new Error('offline')),
         [],
-        ['Could not load the message', { description: 'offline' }],
+        ['Couldn’t load the message', { description: 'offline' }],
       ],
     ])('reports a failed jump only: %s', async (_name, outcome, info, error) => {
       jumpToActivitySource.mockImplementationOnce(outcome);
@@ -146,7 +146,7 @@ describe('ActivityStrip', () => {
       expect(stop).toHaveFocus();
     });
 
-    it('cancels a delegated task without opening it, also one with no chat to open yet', async () => {
+    it('cancels a sub-agent without opening it, also one with no chat to open yet', async () => {
       const user = userEvent.setup();
       mockActivity.entries = [
         entry('pending', { ...delegated({ taskId: 't2', itemId: '' }), startedAt: NOW }),

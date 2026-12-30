@@ -9,6 +9,12 @@
  * from the loaded set (deleted or discarded — the list carries archived
  * chats too) stays listed, since it has no card left to open it from.
  *
+ * The original of a chat that moved to another of the person's workers is left
+ * out here too, and its task chats are then listed like orphans.
+ *
+ * A bot's answer that waits for the person is left out while the session that
+ * asked shows its request.
+ *
  * Pure: no daemon calls, no React.
  */
 import {
@@ -18,6 +24,7 @@ import {
   type SessionItem,
   type ThreadListEntry,
 } from './chat-to-thread-custom';
+import { sessionStatus } from './session-status';
 
 /** Every id a loaded chat answers to: the thread id and its daemon id. */
 export function loadedChatIds(items: readonly SessionItem[]): Set<string> {
@@ -38,10 +45,32 @@ export function isNestedTaskChat(
   return custom.delegation != null && parent != null && loadedIds.has(parent);
 }
 
-/** `items` minus nested task chats; `loaded` is the full loaded set the parents are looked up in. */
+/** True once the chat this one became on another worker is there. That one is the only entry from then on. */
+export const isReplaced = ({ moved }: Pick<SessionCustom, 'moved'>): boolean => moved?.chatId != null;
+
+/** The listed sessions that show what a bot they asked, or a task of theirs, waits for. */
+function sessionsShowingRequests(loaded: readonly SessionItem[], loadedIds: ReadonlySet<string>): Set<string> {
+  return loadedChatIds(
+    loaded.filter(
+      ({ status, custom }) =>
+        custom.delegatedWaiting && status !== 'archived' && !isReplaced(custom) && !isNestedTaskChat(custom, loadedIds),
+    ),
+  );
+}
+
+/** `items` minus nested task chats, bots' requests that show where they were asked, and replaced originals; `loaded` is the full loaded set the parents are looked up in. */
 export function withoutTaskChats(items: readonly SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] {
-  const loadedIds = loadedChatIds(loaded);
-  return items.filter((it) => !it.custom.hiddenAutomationChat && !isNestedTaskChat(it.custom, loadedIds));
+  const loadedIds = loadedChatIds(loaded.filter((it) => !isReplaced(it.custom)));
+  const showing = sessionsShowingRequests(loaded, loadedIds);
+  const shownWhereAsked = ({ custom }: SessionItem) =>
+    custom.askedByChatId != null && showing.has(custom.askedByChatId) && sessionStatus(custom) === 'needs-you';
+  return items.filter(
+    (it) =>
+      !it.custom.hiddenAutomationChat &&
+      !isReplaced(it.custom) &&
+      !isNestedTaskChat(it.custom, loadedIds) &&
+      !shownWhereAsked(it),
+  );
 }
 
 /**

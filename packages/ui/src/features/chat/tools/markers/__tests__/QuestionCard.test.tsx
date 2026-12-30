@@ -33,9 +33,9 @@ const drawn = (card = screen.getByTestId('chat-ask-card')) =>
   within(card)
     .getAllByTestId('chat-ask-question')
     .map((page) => {
-      const own = /Written by you: .*/.exec(page.textContent ?? '')?.[0];
+      const own = within(page).queryByText('Your answer')?.previousElementSibling?.textContent;
       const checked = [...page.querySelectorAll<HTMLInputElement>('input:checked')].map(({ value }) =>
-        value === '__own_answer__' ? own : value,
+        value === '__own_answer__' ? `Written by you: ${own}` : value,
       );
       const said = ['chat-ask-answer-notes', 'chat-ask-status'].map(
         (id) => within(page).queryByTestId(id)?.textContent,
@@ -139,12 +139,6 @@ const ANSWERS = {
 };
 it.each<[string, ToolPart, Partial<TranscriptScope>, string]>([
   ['in a running turn', call(undefined), { live: true }, 'Waiting for your answer'],
-  [
-    'with its request pending',
-    call(undefined),
-    { live: false, pendingToolIds: new Set(['q']) },
-    'Waiting for your answer',
-  ],
   ['in a turn that ended without a result', call(undefined), { live: false }, 'Not answered'],
   ['in a turn that was cancelled', call(undefined), { live: false, cancelled: true }, 'Stopped, not answered'],
   ['the viewer skipped', call('User skipped the question'), {}, 'Skipped'],
@@ -196,15 +190,7 @@ it('freezes the questionnaire: every option shown, the chosen ones checked, noth
   ]);
   expect(screen.getAllByTestId('chat-ask-option')).toHaveLength(1);
   expect(screen.getByText('b')).toHaveClass('text-muted-foreground');
-  for (const row of screen.getAllByTestId('chat-ask-answer')) {
-    expect(row).toHaveClass(
-      'data-disabled:data-checked:border-muted-foreground/45',
-      'data-disabled:data-checked:bg-muted',
-    );
-    expect(row.querySelector('[data-slot="questionnaire-choice-indicator"]')).toHaveClass(
-      'group-[[data-disabled][data-checked]]/questionnaire-choice:bg-muted-foreground',
-    );
-  }
+  expect(screen.getByText('a')).toHaveClass('text-foreground');
 });
 
 const back = () => screen.getByRole('button', { name: 'Back to the previous question' });
@@ -230,11 +216,11 @@ it.each([
     back(),
     next(),
   ]);
-  const at = (header: string, title: string, page: number) => {
+  const at = (header: string | undefined, title: string, page: number) => {
     const pages = screen.getAllByTestId('chat-ask-question');
     expect(pages.map((other) => other.hidden)).toEqual([1, 2, 3].map((number) => number !== page));
     expect(pages.map((other) => other.hasAttribute('inert'))).toEqual([1, 2, 3].map((number) => number !== page));
-    expect(within(pages[page - 1]!).getByTestId('chat-ask-header')).toHaveTextContent(header);
+    expect(within(pages[page - 1]!).queryByTestId('chat-ask-header')?.textContent).toBe(header);
     expect(screen.getByText(title)).toBeVisible();
     expect(screen.getByTestId('chat-ask-progress').textContent).toBe(`Question ${page} of 3`);
     expect([back(), next()].map((button) => button.getAttribute('aria-disabled'))).toEqual([
@@ -246,14 +232,21 @@ it.each([
   at('Export · answered', 'Format?', 1);
   expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
   goNext();
-  at('Question', 'Tags?', 2);
+  at(undefined, 'Tags?', 2);
   goNext();
   goNext();
-  at('Question · answered', 'Ship?', 3);
+  at('Answered', 'Ship?', 3);
   // The end button is not disabled, so focus keeps its place.
   expect(next()).toHaveFocus();
   goBack();
   goBack();
   goBack();
   at('Export · answered', 'Format?', 1);
+});
+
+it('leaves a pending question to the gate and records the result when it closes', () => {
+  const { rerender } = render(inScope({ live: false, pendingToolIds: new Set(['q']) }, call(undefined)));
+  expect(screen.queryByTestId('chat-ask-card')).toBeNull();
+  rerender(inScope({ live: false }, call('User skipped the question')));
+  expect(screen.getByTestId('chat-ask-card')).toHaveTextContent('Skipped');
 });

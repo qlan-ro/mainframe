@@ -1,9 +1,13 @@
 use super::*;
 
 /// How long shutdown waits for history caches still stale from a recent turn.
-/// The desktop shell allows the daemon 10 s to stop; the flush runs beside the LSP
-/// stop (about 9 s at worst), so it adds to the total only if it outlasts it.
+/// The desktop shell allows the daemon 10 s to stop; the flush and the agents' stop
+/// after it (5 s at worst) run beside the LSP stop (about 9 s at worst), so they add
+/// to the total only if they outlast it.
 const HISTORY_FLUSH_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// How long shutdown waits for OpenAI to confirm the end of a Live call, beside the LSP stop.
+const VOICE_END_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct ReadyDaemon {
     daemon: Daemon,
@@ -33,6 +37,7 @@ impl Daemon {
         self.spawn_recent_tail_prewarm();
         self.ctx.chat.orchestration.reconcile_boot().await;
         spawn_worktree_backfill(self.ctx.core.db.clone());
+        crate::routes::session_moves::watch_kept(&self.ctx);
         self.start_catalog_refresh();
         if std::env::var_os("E2E_MODE").is_none() {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());
@@ -122,64 +127,58 @@ impl Daemon {
         scheduler
     }
 
-    async fn start_tunnel(ctx: &AppCtx, config: &MainframeConfig) {
-        let _boot = ctx.infra.tunnel_boot.write().await;
-        if config.tunnel == Some(true) {
-            let options = config.tunnel_token.clone().map(|token| TunnelStartOptions {
-                token: Some(token),
-                url: config.tunnel_url.clone(),
-                ..TunnelStartOptions::default()
-            });
-            match ctx
-                .infra
-                .tunnel_manager
-                .start(ctx.core.port, "daemon", options)
-                .await
-            {
-                Ok(url) => {
-                    ctx.set_tunnel_url(Some(url.clone()));
-                    info!(tunnel_url = %url, "Daemon tunnel started");
-                    tracing::warn!(
-                        "Daemon is publicly accessible via tunnel — do not share this URL in untrusted environments"
-                    );
-                }
-                Err(error) => {
-                    tracing::error!(%error, "Failed to start daemon tunnel — continuing without tunnel")
-                }
-            }
-        } else if let Some(url) = config.tunnel_url.clone() {
-            ctx.set_tunnel_url(Some(url.clone()));
-            info!(tunnel_url = %url, "Using configured tunnel URL (no auto-start)");
-        }
-    }
-
     pub async fn serve(self, signal: impl Future<Output = ()>) -> std::io::Result<()> {
         self.post_bind().await.serve(signal).await
     }
 
     async fn shutdown(ctx: Arc<AppCtx>, handles: DaemonHandles) {
         info!("Shutting down...");
-        if let Some(automations) = &ctx.services.automations {
+        handles.orchestration_events.abort();
+        ctx.stop_work().await;
+        drop(handles.keepalive);
+    }
+}
+
+impl AppCtx {
+    /// Ends everything the daemon runs or pays for.
+    pub async fn stop_work(&self) {
+        if let Some(automations) = &self.services.automations {
             automations.stop();
         }
-        ctx.chat.orchestration.credentials().revoke_all();
-        handles.orchestration_events.abort();
+        self.chat.orchestration.credentials().revoke_all();
         // The LSP stop (its grace periods run concurrently, about 9 s at worst)
         // is the long pole, so the history flush and everything else run
         // beside it instead of ahead of it. The flush must finish before the
-        // chat manager is disposed and the adapters are killed.
-        tokio::join!(ctx.infra.lsp_manager.shutdown_all(), async {
-            ctx.chat
-                .facade_hub
-                .flush_history_refreshes(HISTORY_FLUSH_BUDGET)
-                .await;
-            ctx.chat.chat_manager.dispose();
-            ctx.infra.plugin_manager.unload_all();
-            ctx.core.adapter_registry.kill_all();
-            shutdown_launches_and_tunnels(&ctx.infra.launch_registry, &ctx.infra.tunnel_manager)
-                .await;
-        });
-        drop(handles.keepalive);
+        // chat manager shuts down and the agents are stopped.
+        tokio::join!(
+            self.infra.lsp_manager.shutdown_all(),
+            self.end_voice(),
+            async {
+                self.chat
+                    .facade_hub
+                    .flush_history_refreshes(HISTORY_FLUSH_BUDGET)
+                    .await;
+                self.chat.chat_manager.shut_down();
+                self.infra.plugin_manager.unload_all();
+                tokio::join!(
+                    self.core.adapter_registry.stop_sessions(),
+                    shutdown_launches_and_tunnels(
+                        &self.infra.launch_registry,
+                        &self.infra.tunnel_manager,
+                    ),
+                );
+            }
+        );
+    }
+
+    async fn end_voice(&self) {
+        let ending = self.services.voice.end_sessions();
+        if tokio::time::timeout(VOICE_END_BUDGET, ending)
+            .await
+            .is_err()
+        {
+            tracing::warn!("voice sessions may still be open at the provider");
+        }
     }
 }
 
@@ -190,7 +189,7 @@ impl ReadyDaemon {
         let app = build_app(daemon.ctx.clone());
         info!(port = daemon.ctx.core.port, "Daemon ready");
         let ctx = daemon.ctx.clone();
-        let server = crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
+        let server = crate::wiring::shutdown::serve(daemon.listeners, app, signal, async {
             Daemon::shutdown(daemon.ctx, daemon.handles).await;
             self.liveness.stop();
         });
@@ -198,7 +197,7 @@ impl ReadyDaemon {
         // Claim the tunnel before accepting control requests, without delaying local chat reads.
         tokio::select! {
             biased;
-            () = Daemon::start_tunnel(&ctx, &daemon.config) => server.await,
+            () = boot_tunnel::open(&ctx, &daemon.config, boot_tunnel::FIRST_WAIT) => server.await,
             result = &mut server => result,
         }
     }

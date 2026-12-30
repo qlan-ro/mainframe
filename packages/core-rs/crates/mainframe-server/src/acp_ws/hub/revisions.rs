@@ -7,6 +7,7 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mainframe_acp::EncodedItem;
@@ -20,10 +21,28 @@ use super::FacadeHub;
 /// regardless of how many chats accumulate over a daemon's lifetime —
 /// logs exist only for chats an opted-in client has resumed at least once.
 const MAX_LOGGED_CHATS: usize = 32;
+/// Encoded bytes all logs may hold together: a few very long chats weigh more
+/// than the count above expects. A chat a client is showing is never dropped for it.
+const MAX_LOGGED_BYTES: usize = 256 * 1024 * 1024;
+
+struct LoggedChat {
+    log: Arc<Mutex<RevisionLog>>,
+    held_bytes: Arc<AtomicUsize>,
+}
+
+impl LoggedChat {
+    fn fresh() -> Self {
+        let log = RevisionLog::new(nanoid::nanoid!());
+        Self {
+            held_bytes: log.held_bytes(),
+            log: Arc::new(Mutex::new(log)),
+        }
+    }
+}
 
 #[derive(Default)]
 struct RegistryState {
-    logs: HashMap<String, Arc<Mutex<RevisionLog>>>,
+    logs: HashMap<String, LoggedChat>,
     /// Touch order, oldest first — a plain `Vec`-backed `VecDeque` rather
     /// than a real LRU structure; `MAX_LOGGED_CHATS` is small enough that a
     /// linear `retain` per touch is not worth a dependency.
@@ -47,7 +66,8 @@ impl RevisionRegistry {
         state
             .logs
             .entry(chat_id.to_string())
-            .or_insert_with(|| Arc::new(Mutex::new(RevisionLog::new(nanoid::nanoid!()))))
+            .or_insert_with(LoggedChat::fresh)
+            .log
             .clone()
     }
 
@@ -56,7 +76,7 @@ impl RevisionRegistry {
     /// recording into it would be pure bookkeeping with no reader.
     fn get(&self, chat_id: &str) -> Option<Arc<Mutex<RevisionLog>>> {
         let mut state = self.locked();
-        let log = state.logs.get(chat_id).cloned();
+        let log = state.logs.get(chat_id).map(|chat| Arc::clone(&chat.log));
         if log.is_some() {
             self.touch(&mut state, chat_id);
         }
@@ -72,10 +92,7 @@ impl RevisionRegistry {
     fn reset_epoch(&self, chat_id: &str) {
         let mut state = self.locked();
         if state.logs.contains_key(chat_id) {
-            state.logs.insert(
-                chat_id.to_string(),
-                Arc::new(Mutex::new(RevisionLog::new(nanoid::nanoid!()))),
-            );
+            state.logs.insert(chat_id.to_string(), LoggedChat::fresh());
         }
     }
 
@@ -98,6 +115,26 @@ impl RevisionRegistry {
         let mut state = self.locked();
         state.logs.remove(chat_id);
         state.order.retain(|id| id != chat_id);
+    }
+
+    /// Forget the least recently touched logs while all of them hold more than
+    /// `max_bytes`, sparing the ones `keep` names.
+    fn trim_to(&self, max_bytes: usize, keep: impl Fn(&str) -> bool) {
+        let mut state = self.locked();
+        let bytes = |chat: &LoggedChat| chat.held_bytes.load(Ordering::Relaxed);
+        let mut total: usize = state.logs.values().map(bytes).sum();
+        let mut next = 0;
+        while total > max_bytes && next < state.order.len() {
+            if keep(&state.order[next]) {
+                next += 1;
+                continue;
+            }
+            if let Some(id) = state.order.remove(next)
+                && let Some(dropped) = state.logs.remove(&id)
+            {
+                total = total.saturating_sub(bytes(&dropped));
+            }
+        }
     }
 
     fn locked(&self) -> std::sync::MutexGuard<'_, RegistryState> {
@@ -126,7 +163,10 @@ impl FacadeHub {
         opted_in: bool,
         chat_id: &str,
     ) -> Option<Arc<Mutex<RevisionLog>>> {
-        opted_in.then(|| self.revisions.get_or_create(chat_id))
+        opted_in.then(|| {
+            self.trim_revision_logs(chat_id);
+            self.revisions.get_or_create(chat_id)
+        })
     }
 
     /// Record one display revision into the chat's log, if it has one —
@@ -145,6 +185,7 @@ impl FacadeHub {
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> Option<RevisionCursor> {
         let log = self.revisions.get(chat_id)?;
+        self.trim_revision_logs(chat_id);
         let mut locked = log.lock_recover();
         match locked.record_delta(delta, full) {
             RecordOutcome::Recorded(_) => Some(locked.boundary()),
@@ -155,6 +196,12 @@ impl FacadeHub {
                 None
             }
         }
+    }
+
+    fn trim_revision_logs(&self, current: &str) {
+        self.revisions.trim_to(MAX_LOGGED_BYTES, |chat_id| {
+            chat_id == current || self.is_viewing(chat_id)
+        });
     }
 
     /// Whether `chat_id` has a revision log at all — `handle_display_revision`

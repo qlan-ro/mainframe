@@ -132,6 +132,27 @@ it('holds a half-revealed text exactly as far as it got, and reveals on from the
   expect(shown()).toBe(grown);
 });
 
+it('survives a reveal frame that had run but not rendered when it was made', async () => {
+  const view = mount([live('Hello wonderful world')]);
+  await settle(1000);
+  await view.update([live('Hello wonderful world and even more text keeps going for a while')]);
+  await settle(20);
+  const before = shown();
+  // Outside act, as in a browser: React renders the frame's text in a later task.
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+  vi.advanceTimersByTime(20);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  expect(shown()).toBe(before);
+  await select('wonderful');
+  await settle(500);
+  expect(shown()).toBe(before);
+  expectSelected('wonderful');
+
+  await changeSelection();
+  await settle(2000);
+  expect(shown()).toBe('Hello wonderful world and even more text keeps going for a while');
+});
+
 it('never shows its held text for another part that takes over its element', async () => {
   const other = item('Totally unrelated content', { id: 'm1-1', containerId: 'm1' });
   const running = threadState([live('Hello wonderful world'), other]);

@@ -1,3 +1,4 @@
+import { expandActivity } from '../../../../../packages/e2e/helpers/tauri/activity.js';
 import { FINISHED_TASKS, LIVE_TASKS } from './session-panel-fixtures.mts';
 import { parkPointer } from '../../seed.mts';
 import { TALL, stubSession, seedSession, SCHEDULE_TURN } from './session-panel-seed.mts';
@@ -12,16 +13,30 @@ export const groups: CaptureArea['groups'] = [
     seed: (ctx) => seedSession(ctx, SCHEDULE_TURN),
     states: [
       {
-        id: 'every-kind',
+        id: 'collapsed',
         caption:
-          '**Ongoing work.** Needs you first, then running, queued, scheduled. Finished work waits under Earlier with its failed count.',
+          '**Folded.** The agents stay in view while one needs you. The counts say what else runs, waits or failed.',
+        crop: 'session-panel-card-activity',
+        pad: 12,
+        setup: async ({ page }) => {
+          await page.getByTestId('session-panel-activity-toggle').click();
+          await parkPointer(page);
+        },
+      },
+      {
+        id: 'every-kind',
+        setup: async ({ page }) => {
+          await expandActivity(page);
+          await parkPointer(page);
+        },
+        caption:
+          '**Ongoing work.** Agents come first, then running and scheduled work. Finished work waits under Earlier with its failed count.',
         crop: 'session-panel-card-activity',
         pad: 12,
       },
       {
         id: 'workflow',
-        caption:
-          '**A workflow unfolds.** Its phases, the running phase’s agents, and Stop where the adapter can stop a task (the mock one can’t). No other row unfolds.',
+        caption: '**A workflow unfolds.** Its phases, and the agents of the running one, each with its state and time.',
         crop: 'session-panel-card-activity',
         pad: 12,
         setup: async ({ page }) => {
@@ -31,7 +46,7 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'earlier',
-        caption: '**Earlier open.** The kind icon stays; the value is the time it ended, or failed, stopped, removed.',
+        caption: '**Earlier open.** Each row says when it ended, or that it failed, stopped or was removed.',
         crop: 'session-panel-card-activity',
         pad: 12,
         setup: async ({ page }) => {
@@ -42,8 +57,7 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'row-stop',
-        caption:
-          '**Hover or focus.** A row that can be stopped shows Stop in place of its value (until K4), and a background command its full output.',
+        caption: '**Hover or focus.** A row that can be stopped shows Stop in place of its value.',
         crop: 'session-panel-card-activity',
         pad: 12,
         setup: async ({ page }) => {
@@ -55,8 +69,8 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'command-menu',
-        caption: '**A background command’s menu** has its full output, until its transcript row shows it.',
-        crop: [960, 48, 480, 852],
+        caption: '**A background command’s menu** also has its full output.',
+        crop: [960, 0, 480, 640],
         setup: async ({ page }) => {
           await page.getByTestId('session-panel-activity-task:c1').click({ button: 'right' });
           await page.getByTestId('session-panel-activity-output-task:c1').waitFor();
@@ -78,7 +92,7 @@ export const groups: CaptureArea['groups'] = [
         id: 'row-menu',
         caption:
           '**Right-click.** Stop while the work can be stopped, and Show in transcript where the history holds its call (not for this task).',
-        crop: [960, 48, 480, 852],
+        crop: [960, 0, 480, 640],
         setup: async ({ page }) => {
           await page.keyboard.press('Escape');
           await page.getByTestId('session-panel-output-dialog').waitFor({ state: 'detached' });
@@ -87,11 +101,5 @@ export const groups: CaptureArea['groups'] = [
         },
       },
     ],
-  },
-  {
-    board: 'Chat-SessionPanel-ActivitySection',
-    before: (page) => stubSession(page),
-    seed: (ctx) => seedSession(ctx),
-    states: [{ id: 'empty', caption: '**Nothing yet.**', crop: 'session-panel-card-activity', pad: 12 }],
   },
 ];

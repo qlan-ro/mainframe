@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_types::stopped::CutOff;
+
 pub(super) fn handle_result_event(
     session: &ClaudeSession,
     event: &Value,
@@ -27,7 +29,11 @@ pub(super) fn handle_result_event(
         "handling result event for parent session"
     );
 
+    let rejected = session.state.lock_recover().limit_reached.take();
+    let (result, cut_off) = failure(event, rejected);
+
     sink.on_result(SessionResult {
+        cut_off,
         total_cost_usd: session_cost(event),
         usage: usage.as_ref().map(|u| MessageUsage {
             input_tokens: Some(tokens_input),
@@ -44,7 +50,7 @@ pub(super) fn handle_result_event(
                 .and_then(Value::as_str)
                 .map(str::to_string)
         },
-        result: result_errors_detail(event),
+        result,
         is_error: event.get("is_error").and_then(Value::as_bool),
     });
     session.request_context_usage();
@@ -96,6 +102,21 @@ fn surface_command_error(event: &Value, sink: &dyn SessionSink) {
             sink.on_cli_message(result_text);
         }
     }
+}
+
+/// Why the turn failed. An API error ends it as a success with its text in
+/// `result` and no `errors`, and that text shows as an answer already, so it
+/// is only taken for what cut the turn off.
+fn failure(event: &Value, rejected: Option<CutOff>) -> (Option<String>, Option<CutOff>) {
+    let errors = result_errors_detail(event);
+    if event.get("is_error").and_then(Value::as_bool) != Some(true) {
+        return (errors, None);
+    }
+    let answer = || event.get("result").and_then(Value::as_str);
+    let text = errors.clone().or_else(|| answer().map(str::to_owned));
+    let cut_off = crate::quota_rate_limit::cut_off(text.as_deref(), rejected);
+    let result = if cut_off.is_some() { text } else { errors };
+    (result, cut_off)
 }
 
 fn result_errors_detail(event: &Value) -> Option<String> {

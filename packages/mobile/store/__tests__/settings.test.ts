@@ -21,7 +21,7 @@ async function restore(state: object | undefined) {
 
 it.each([
   ['a fresh install', undefined, false],
-  ['settings saved before the switch existed', { appearance: 'light', liveActivity: false }, false],
+  ['settings saved before the switch existed', { appearance: 'light' }, false],
   ['a malformed value', { showRunningSteps: 'yes' }, false],
   ['a choice to show them', { showRunningSteps: true }, true],
   ['a choice to group them', { showRunningSteps: false }, false],
@@ -41,4 +41,11 @@ it.each([
   expect(getState()[key]).toBe(false);
   getState()[choose](true);
   expect((await restore(JSON.parse(saved.value!).state)).getState()[key]).toBe(true);
+});
+
+it.each([
+  ['a fresh install', undefined, 'system'],
+  ['a look chosen earlier', { appearance: 'dark' }, 'dark'],
+])("follows the phone's light or dark setting until a look is chosen: %s", async (_what, state, appearance) => {
+  expect((await restore(state)).getState().appearance).toBe(appearance);
 });

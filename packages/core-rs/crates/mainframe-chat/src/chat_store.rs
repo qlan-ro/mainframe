@@ -7,6 +7,7 @@ use mainframe_types::{
     chat::{Chat, NewChat, TodoItem},
     chat_patch::ChatPatch,
     context::{SessionMention, SkillFileEntry},
+    private_fork::{NewPrivateFork, PrivateForkOutcome},
     seam_error::SeamError,
 };
 type Db = SqliteActor<DatabaseManager>;
@@ -31,6 +32,15 @@ impl ChatStore for Db {
         self.call_blocking(move |d| d.chats.create(&new_chat))
             .map_err(store_error)
     }
+    fn chats_create_private_fork(
+        &self,
+        new_chat: &NewChat,
+        fork: &NewPrivateFork,
+    ) -> Result<PrivateForkOutcome, SeamError> {
+        let (new_chat, fork) = (new_chat.clone(), fork.clone());
+        self.call_blocking(move |d| d.chats.create_private_fork(&new_chat, &fork))
+            .map_err(store_error)
+    }
     #[tracing::instrument(skip_all, fields(chat_id))]
     fn chats_delete(&self, chat_id: &str) -> Result<(), SeamError> {
         let chat_id = chat_id.to_string();
@@ -48,6 +58,12 @@ impl ChatStore for Db {
         let chat_id = chat_id.to_string();
         let patch = patch.clone();
         self.call_blocking(move |d| d.chats.update(&chat_id, &patch))
+            .map_err(store_error)
+    }
+    #[tracing::instrument(skip_all, fields(chat_id))]
+    fn start_task(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+        let chat_id = chat_id.to_string();
+        self.call_blocking(move |d| d.chats.start_task(&chat_id))
             .map_err(store_error)
     }
     #[tracing::instrument(skip_all, fields(chat_id))]
@@ -90,8 +106,12 @@ impl ChatStore for Db {
         self.call_blocking(move |d| d.chats.list_filtered(&filters))
             .map_err(store_error)
     }
-    fn chats_reset_working_to_idle(&self) -> Result<i64, SeamError> {
-        self.call_blocking(move |d| d.chats.reset_working_to_idle())
+    fn chats_reset_working_to_idle(&self, at: i64) -> Result<i64, SeamError> {
+        self.call_blocking(move |d| d.chats.reset_working_to_idle(at))
+            .map_err(store_error)
+    }
+    fn chats_stopped(&self) -> Result<Vec<String>, SeamError> {
+        self.call_blocking(move |d| d.chats.stopped())
             .map_err(store_error)
     }
     #[tracing::instrument(skip_all, fields(chat_id))]
@@ -221,18 +241,13 @@ impl ChatStore for Db {
         self.call_blocking(move |d| d.segments.set_session_file_path(&id, &path))
             .map_err(store_error)
     }
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError> {
-        let id = project_id.to_string();
-        self.call_blocking(move |d| d.chats.get_imported_session_ids(&id))
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
+        self.call_blocking(|d| d.chats.get_imported_session_ids())
             .map_err(store_error)
     }
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError> {
-        let (sid, pid) = (session_id.to_string(), project_id.to_string());
-        self.call_blocking(move |d| d.chats.find_by_external_session_id(&sid, &pid))
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError> {
+        let id = session_id.to_string();
+        self.call_blocking(move |d| d.chats.find_by_external_session_id(&id))
             .map_err(store_error)
     }
 }

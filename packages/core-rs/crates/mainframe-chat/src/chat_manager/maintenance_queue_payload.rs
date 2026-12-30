@@ -14,14 +14,25 @@ impl ChatManager {
         title: &str,
         results: &[QueuedTaskResult],
     ) -> Result<(), SendError> {
+        self.after_hold(|| self.queue_task_result(chat_id, content, title, results))
+            .await
+    }
+
+    async fn queue_task_result(
+        &self,
+        chat_id: &str,
+        content: &str,
+        title: &str,
+        results: &[QueuedTaskResult],
+    ) -> Result<(), SendError> {
         let _send = self.lifecycle.begin_send(chat_id).await;
         let _input = self
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        self.refuse_if_closing(chat_id)?;
+        self.admit_message(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        let outgoing = self.prepare_outgoing(chat_id, content, None, None).await;
+        let outgoing = self.prepare_typed(chat_id, content, None, None).await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);
         input
             .message
@@ -71,7 +82,7 @@ impl ChatManager {
             delivery: Default::default(),
             uuid,
             content: content.to_owned(),
-            text_prefix: text_prefix(content, &outgoing.text),
+            text_prefix: outgoing.prefix,
             prepared_text: outgoing.text,
             images: outgoing
                 .images
@@ -89,6 +100,9 @@ impl ChatManager {
             attempt: None,
             task_results: Vec::new(),
             parked: false,
+            grant_epoch: None,
+            private_context: false,
+            steered: false,
         }
     }
 }
@@ -108,18 +122,6 @@ pub(super) fn queued_invocation(
     }
 }
 
-/// What attachments put before the typed text in the prepared text.
-fn text_prefix(content: &str, prepared: &str) -> String {
-    if content.is_empty() {
-        return prepared.to_owned();
-    }
-    prepared
-        .strip_suffix(content)
-        .and_then(|p| p.strip_suffix("\n\n"))
-        .unwrap_or_default()
-        .to_owned()
-}
-
 fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde_json::Value> {
     let mut metadata = HashMap::from([
         ("queued".to_owned(), serde_json::json!(true)),
@@ -131,11 +133,13 @@ fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde
     metadata
 }
 
+/// `text` is what the provider reads for the row; a built-in renders its own.
 pub(super) async fn dispatch(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
+    text: String,
 ) -> Result<(), AdapterError> {
-    let result = write(session, input).await;
+    let result = write(session, input, text).await;
     info!(
         chat_id = input.message.chat_id,
         uuid = input.uuid,
@@ -147,7 +151,11 @@ pub(super) async fn dispatch(
     result
 }
 
-async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result<(), AdapterError> {
+async fn write(
+    session: &Arc<dyn AdapterSession>,
+    input: &QueuedInput,
+    text: String,
+) -> Result<(), AdapterError> {
     let images = input
         .images
         .iter()
@@ -175,15 +183,11 @@ async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result
             session.send_message(text, images, uuid).await
         }
         (None, Some(skill)) => {
-            let text = input.prepared_text.clone();
             session
                 .send_skill_message(text, images, skill.clone(), uuid)
                 .await
         }
-        (None, None) => {
-            let text = input.prepared_text.clone();
-            session.send_message(text, images, uuid).await
-        }
+        (None, None) => session.send_message(text, images, uuid).await,
     }
 }
 

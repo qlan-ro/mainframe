@@ -11,14 +11,16 @@ use serde_json::{Map, Value};
 use tokio::task::JoinHandle;
 
 use crate::actions::{ActionCatalogEntry, ActionRegistry};
-use crate::credentials::{
-    CredentialError, CredentialKind, CredentialStore, Credentials, RefreshingCredentialStore,
+use crate::credentials::{CredentialError, CredentialKind, CredentialStore, Credentials};
+use crate::domain::{
+    AutomationCreateInput, AutomationDefinition, ValidationError, ValidationLevel, validate_save,
 };
-use crate::domain::{AutomationCreateInput, ValidationError, ValidationLevel, validate};
 use crate::engine::{AgentVerb, Interpreter};
 use crate::error::StoreError;
 use crate::interactions::{InteractionError, InteractionService};
-use crate::ports::{AgentPort, Clock, EventSink, EventSource, Notifier, ProjectRegistry};
+use crate::ports::{
+    AgentPort, Clock, EventSink, EventSource, FileGuard, Notifier, ProjectRegistry,
+};
 use crate::store::{
     AutomationStore, InteractionRecord, InteractionStore, RunStore, WebhookStateStore,
 };
@@ -27,9 +29,12 @@ use crate::triggers::{
 };
 
 mod build;
+mod news;
 mod registration;
 mod runs;
+mod sign_in;
 mod start;
+mod step_tokens;
 mod summary;
 mod verb_ports;
 
@@ -46,7 +51,7 @@ pub enum EngineError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Credential(#[from] CredentialError),
-    #[error("Could not remove the automation’s chats. Try deleting the automation again.")]
+    #[error("Could not remove the automation’s sessions. Try deleting the automation again.")]
     ChatCleanup,
     #[error("A new run started during deletion. Try deleting the automation again.")]
     NewRun,
@@ -56,8 +61,7 @@ pub struct AutomationsConfig {
     /// `<dataDir>/mainframe.db`.
     pub db_path: PathBuf,
     /// Built by the caller — production boots via
-    /// `credentials::build_credential_store` (keychain, falling back to the
-    /// legacy `<dataDir>/automation-credentials.json`); tests build a bare
+    /// `credentials::build_credential_store`; tests build a bare
     /// `FileCredentialStore` over a tempdir so they never touch a real
     /// keychain.
     pub credentials: Arc<dyn CredentialStore>,
@@ -68,6 +72,7 @@ pub struct AutomationsPorts {
     pub notifier: Arc<dyn Notifier>,
     pub events: Arc<dyn EventSink>,
     pub projects: Arc<dyn ProjectRegistry>,
+    pub files: Arc<dyn FileGuard>,
     pub clock: Arc<dyn Clock>,
     /// Subscribed by `start()`; `None` disables event triggers.
     pub event_source: Option<Arc<dyn EventSource>>,
@@ -85,7 +90,8 @@ pub struct AutomationsEngine {
     interaction_service: InteractionService,
     interpreter: Arc<Interpreter>,
     registry: Arc<ActionRegistry>,
-    credentials: Arc<RefreshingCredentialStore>,
+    credentials: Arc<dyn CredentialStore>,
+    unsaved_sign_in: sign_in::UnsavedSignIn,
     webhooks: WebhookProcessor,
     /// The durable half of webhook state (the sample index is memory).
     webhook_deliveries: WebhookStateStore,
@@ -125,16 +131,21 @@ impl AutomationsEngine {
         }
     }
 
-    // ── automations CRUD (routes/automations) ───────────────────────────────
-
     pub async fn list(&self) -> Result<Vec<AutomationSummary>, EngineError> {
         let records = self.automations.list().await?;
-        Ok(records.iter().map(summary::to_summary).collect())
+        let mut summaries = Vec::with_capacity(records.len());
+        for record in records {
+            summaries.push(self.summary(&record).await?);
+        }
+        Ok(summaries)
     }
 
     pub async fn get(&self, id: &str) -> Result<Option<AutomationSummary>, EngineError> {
         let record = self.automations.get(id).await?;
-        Ok(record.as_ref().map(summary::to_summary))
+        match record {
+            Some(row) => Ok(Some(self.summary(&row).await?)),
+            None => Ok(None),
+        }
     }
 
     pub async fn create(
@@ -142,9 +153,10 @@ impl AutomationsEngine {
         mut input: AutomationCreateInput,
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
-        validated(&input)?;
+        validated(&input, None)?;
+        self.check_dates(&input.definition, None)?;
         let record = self.automations.create(input).await?;
-        Ok(summary::to_summary(&record))
+        self.summary(&record).await
     }
 
     pub async fn update(
@@ -153,9 +165,16 @@ impl AutomationsEngine {
         mut input: AutomationCreateInput,
     ) -> Result<AutomationSummary, EngineError> {
         registration::strip(&mut input.definition);
-        validated(&input)?;
+        let saved = self.automations.get(id).await?;
+        let saved = saved.ok_or_else(|| StoreError::NotFound {
+            kind: "automation",
+            id: id.to_string(),
+        })?;
+        validated(&input, Some(&saved.definition))?;
+        self.check_dates(&input.definition, Some(&saved.definition))?;
         let record = self.automations.update(id, input).await?;
-        Ok(summary::to_summary(&record))
+        self.forget_step_tokens(&saved.definition).await;
+        self.summary(&record).await
     }
 
     /// Disabling disarms triggers (derived state: the sweep/router skip
@@ -166,7 +185,7 @@ impl AutomationsEngine {
         enabled: bool,
     ) -> Result<AutomationSummary, EngineError> {
         let record = self.automations.set_enabled(id, enabled).await?;
-        Ok(summary::to_summary(&record))
+        self.summary(&record).await
     }
 
     // ── interactions / actions / credentials / webhooks ─────────────────────
@@ -197,40 +216,19 @@ impl AutomationsEngine {
         &self,
         label: &str,
     ) -> Result<Option<CredentialKind>, CredentialError> {
-        Ok(self
-            .credentials
-            .stored(label)
-            .await?
-            .map(|creds| creds.kind))
+        let creds = self.credentials.get(label).await?;
+        Ok(creds.map(|creds| creds.kind))
     }
 
     pub async fn set_credential(&self, label: &str, token: String) -> Result<(), CredentialError> {
-        self.set_credential_full(label, token, None, None).await
-    }
-
-    /// Used by the GitHub device-flow route to persist a GitHub-App token's
-    /// refresh material alongside it; every other caller (a pasted PAT) goes
-    /// through `set_credential` above, which leaves both fields `None`.
-    pub async fn set_credential_full(
-        &self,
-        label: &str,
-        token: String,
-        refresh_token: Option<String>,
-        expires_at: Option<i64>,
-    ) -> Result<(), CredentialError> {
-        let creds = Credentials {
-            refresh_token,
-            expires_at,
-            ..Credentials::token(token)
-        };
-        self.credentials.set(label, creds).await
+        self.credentials.set(label, Credentials::token(token)).await
     }
 
     /// The store the link dialog writes through (`set_credential` above), for
-    /// callers outside this crate (the GitHub port adapter). A second store
-    /// built at boot would never see a token connected after startup, and would
-    /// refresh the same token behind this one's back.
-    pub fn credentials(&self) -> Arc<RefreshingCredentialStore> {
+    /// callers outside this crate (the GitHub port adapter). The only other
+    /// permitted credential source: a second store built at boot would cache
+    /// its own snapshot and never see a token connected after startup.
+    pub fn credentials(&self) -> Arc<dyn CredentialStore> {
         self.credentials.clone()
     }
 
@@ -267,11 +265,11 @@ impl AutomationsEngine {
     }
 }
 
-fn validated(input: &AutomationCreateInput) -> Result<(), EngineError> {
-    // A rejection carries only what blocks it. Warnings never block — the
-    // editor computes and shows its own beside a working Save button, and a
-    // client that treats every returned issue as fatal would wedge on one.
-    let errors: Vec<_> = validate(&input.definition)
+fn validated(
+    input: &AutomationCreateInput,
+    saved: Option<&AutomationDefinition>,
+) -> Result<(), EngineError> {
+    let errors: Vec<_> = validate_save(&input.definition, saved)
         .into_iter()
         .filter(|e| e.level == ValidationLevel::Error)
         .collect();
@@ -287,9 +285,15 @@ mod credentials_accessor_tests;
 #[cfg(test)]
 mod delete_tests;
 #[cfg(test)]
+mod news_tests;
+#[cfg(test)]
 mod registration_tests;
 #[cfg(test)]
+mod schedule_tests;
+#[cfg(test)]
 mod service_tests;
+#[cfg(test)]
+mod step_tokens_tests;
 
 #[cfg(feature = "testkit")]
 impl AutomationsEngine {

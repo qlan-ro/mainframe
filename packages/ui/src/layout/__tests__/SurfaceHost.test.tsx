@@ -5,9 +5,11 @@ import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore, type SurfaceId } from '@/store/layout';
 import { emitSurfaceIntent, type SurfaceIntent } from '@/store/surface-intents';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { useRightColumn } from '@/store/right-column';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
 
-vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/RightColumn', () => ({ PANE_BESIDE_COLUMN: 480, RightColumn: () => null }));
+vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
 vi.mock('@/features/chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({ ChatSurface: () => <textarea aria-label="Draft" /> }));
@@ -41,17 +43,19 @@ function App() {
   const view = useUiPrefs((state) => state.sidebarView);
   return (
     <>
+      <SurfaceRail id="chat" />
       <SurfaceRail />
       {view === 'chats' && <SurfaceHost />}
     </>
   );
 }
-const railButton = (name: string) => screen.getByRole('button', { name });
+const railButton = (name: string) => screen.getByTestId('surface-rail-' + name.toLowerCase());
 const press = (surface: SurfaceId) => act(() => shortcutAction(`workspace.toggle-${surface}`)?.(0));
 const emit = (intent: SurfaceIntent) => act(() => emitSurfaceIntent(intent));
 
 beforeEach(() => {
   useLayoutStore.setState({ run: null, sessions: new Map() });
+  useRightColumn.setState({ sides: [], fits: false });
   place(['chat']);
   act(() => useUiPrefs.getState().setSidebarView('chats'));
   vi.stubGlobal(
@@ -185,6 +189,18 @@ describe('the slide (W4)', () => {
       expect(document.body.style.cursor).toBe('');
     });
 
+    it('leaves both panes 480 px while the right column has its own place', () => {
+      act(() => useRightColumn.setState({ sides: ['session'], fits: true, open: true }));
+      render(<SurfaceHost />);
+      place(BOTH);
+      fireEvent.pointerDown(divider());
+      pointer('pointermove', 0);
+      expect(share()).toBeCloseTo(0.52);
+      pointer('pointermove', 1000);
+      expect(share()).toBeCloseTo(0.48);
+      pointer('pointerup');
+    });
+
     it('steps with the arrow keys within the same limits, from a handle that clears the workspace', () => {
       render(<SurfaceHost />);
       place(BOTH);
@@ -227,7 +243,7 @@ it('switches between mounted panes below their combined minimum width', () => {
   expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(draft);
   expect(draft).toHaveValue('half a draft');
   const pane = useLayoutStore.getState().run?.panes.find((pane) => pane.active === 'agent-second');
-  expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-first', 'agent-second']));
+  expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-second']));
 });
 
 it.each<[string, () => void]>([

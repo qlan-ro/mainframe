@@ -10,8 +10,6 @@ const SCOPE: AutomationExpectedOutput = { key: 'scope', type: 'text' };
 const SIZE: AutomationExpectedOutput = { key: 'size', type: 'choice', options: ['xs', 's'] };
 
 it.each<[string, Partial<AskAgentStep>, Edit[], Partial<AskAgentStep>]>([
-  ['adds an attachment', { attachments: ['a.md'] }, ['attachments-add'], { attachments: ['a.md', 'screenshot-1.png'] }],
-  ['removes an attachment', { attachments: ['a.md', 'b.png'] }, ['attachments-remove-0'], { attachments: ['b.png'] }],
   ['sets the timeout', {}, [{ into: 'timeout', type: '4' }], { timeoutMinutes: 4 }],
   [
     'clears the timeout',
@@ -26,10 +24,10 @@ it.each<[string, Partial<AskAgentStep>, Edit[], Partial<AskAgentStep>]>([
     { expects: [SCOPE, { key: 'result_2', type: 'text' }] },
   ],
   [
-    'renames a result',
+    'renames a result once the whole name is typed',
     { expects: [SIZE, SCOPE] },
-    [{ into: 'expects-key-1', type: 's' }],
-    { expects: [SIZE, { ...SCOPE, key: 'scopes' }] },
+    [{ into: 'expects-key-1', type: '_note{Enter}' }],
+    { expects: [SIZE, { ...SCOPE, key: 'scope_note' }] },
   ],
   ['removes a result', { expects: [SCOPE, SIZE] }, ['expects-remove-0'], { expects: [SIZE] }],
   [

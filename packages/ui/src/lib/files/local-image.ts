@@ -8,7 +8,6 @@ import { parseFileHref } from './file-href';
 import { fileUriToPath } from './file-uri';
 
 const ABSOLUTE_RE = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
-const MAX_CACHE_ENTRIES = 32;
 
 const IMAGE_MIME: Record<string, string> = {
   png: 'image/png',
@@ -16,6 +15,7 @@ const IMAGE_MIME: Record<string, string> = {
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
+  svg: 'image/svg+xml',
 };
 
 /** Absolute host path of a local image source (`file://` or absolute path), else `null`. */
@@ -34,26 +34,18 @@ export function imageMimeForPath(path: string): string | null {
   return IMAGE_MIME[path.slice(dot + 1).toLowerCase()] ?? null;
 }
 
-const cache = new Map<string, Promise<string>>();
+const loading = new Map<string, Promise<string>>();
 
-/** Loads the image as a data URI. In-flight and settled results (rejections too) are cached, bounded. */
+/** Reads the image as a data URI. Only simultaneous loads share a read: the file at a path can change. */
 export function loadLocalImage(path: string): Promise<string> {
-  const key = apiBase() + path;
-  const hit = cache.get(key);
-  if (hit) return hit;
   const mime = imageMimeForPath(path);
-  const promise = mime
-    ? getExternalFile(0, path, 'base64').then((b64) => `data:${mime};base64,${b64}`)
-    : Promise.reject(new Error('not an image'));
-  cache.set(key, promise);
-  if (cache.size > MAX_CACHE_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
-  }
+  if (!mime) return Promise.reject(new Error('not an image'));
+  const key = apiBase() + path;
+  const shared = loading.get(key);
+  if (shared) return shared;
+  const promise = getExternalFile(0, path, 'base64')
+    .then((b64) => `data:${mime};base64,${b64}`)
+    .finally(() => loading.delete(key));
+  loading.set(key, promise);
   return promise;
-}
-
-/** Test-only. */
-export function resetLocalImageCache(): void {
-  cache.clear();
 }

@@ -1,4 +1,6 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, type ComponentProps } from 'react';
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { QuoteInMainChat } from '@/features/side-chat/QuoteInMainChat';
 import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { useAuiState } from '@assistant-ui/react';
@@ -9,6 +11,8 @@ import type { SessionCustom } from '@/features/sessions/view-model/chat-to-threa
 import type { ForkBaseInput } from '@/features/sessions/view-model/fork-availability';
 import { useForkChat } from '@/features/sessions/use-fork-chat';
 import { useAdaptersStore } from '@/store/adapters';
+import { CoordinatorForkDialog } from './CoordinatorForkDialog';
+import { useCoordinatorForks } from './CoordinatorForks';
 import { ActionIconButton } from './action-icon-button';
 import { assistantForkAvailability, assistantForkPoint, type AssistantForkPoint } from './assistant-fork-point';
 import { useTurnSelector } from './turn/turn-context';
@@ -33,33 +37,38 @@ function forkBaseInput(custom: SessionCustom, adapter?: AdapterInfo): ForkBaseIn
   };
 }
 
-function ForkButton({
-  chatId,
-  point,
-  tooltip,
-  disabled,
-}: {
-  chatId: string;
-  point: NonNullable<AssistantForkPoint>;
-  tooltip: string;
-  disabled: boolean;
-}) {
-  const fork = useForkChat();
+function ForkIcon(props: Omit<ComponentProps<typeof ActionIconButton>, 'tooltip'>) {
   return (
     <ActionIconButton
-      tooltip={tooltip}
-      disabled={disabled}
+      tooltip="Fork from here"
       aria-label="Fork from here"
       data-testid="chat-assistant-message-fork"
-      onClick={() => void fork(chatId, point.kind === 'before' ? { fromMessageId: point.messageId } : undefined)}
+      {...props}
     >
       <Split className="rotate-90" />
     </ActionIconButton>
   );
 }
 
-export function AssistantForkAction() {
-  const nested = useIsNestedTranscript();
+function ForkButton({
+  chatId,
+  point,
+  disabledReason,
+}: {
+  chatId: string;
+  point: NonNullable<AssistantForkPoint>;
+  disabledReason?: string;
+}) {
+  const fork = useForkChat();
+  return (
+    <ForkIcon
+      disabledReason={disabledReason}
+      onClick={() => void fork(chatId, point.kind === 'before' ? { fromMessageId: point.messageId } : undefined)}
+    />
+  );
+}
+
+function useAssistantForkAction() {
   const ownId = useMessageId();
   // The footer can sit on an earlier message of the turn than its last: the fork keeps the whole turn.
   const messageId = useTurnSelector(({ model }) => {
@@ -85,7 +94,6 @@ export function AssistantForkAction() {
   const point = assistantForkPoint(messages, messageId);
 
   if (
-    nested ||
     messageStatus !== 'complete' ||
     chatId == null ||
     custom == null ||
@@ -101,7 +109,35 @@ export function AssistantForkAction() {
     hasPending: custom.hasPending,
     hasMoreHistory,
   });
-  const tooltip = reason.enabled ? 'Fork from here' : reason.reason;
+  return { chatId, ownId, point, reason };
+}
 
-  return <ForkButton chatId={chatId} point={point} tooltip={tooltip} disabled={!reason.enabled} />;
+export function AssistantForkAction() {
+  const side = useSideChatScope();
+  const nested = useIsNestedTranscript();
+  if (nested) return null;
+  if (side) return <QuoteInMainChat parentChatId={side.parentChatId} />;
+  return <ForkAction />;
+}
+
+function ForkAction() {
+  const coordinator = useCoordinatorForks();
+  const action = useAssistantForkAction();
+  if (!action) return null;
+  const { chatId, ownId, point, reason } = action;
+  const disabledReason = reason.enabled ? undefined : reason.reason;
+  if (coordinator?.chatId === chatId) {
+    return reason.enabled ? (
+      <CoordinatorForkDialog
+        trigger={<ForkIcon />}
+        workerId={coordinator.workerId}
+        chatId={chatId}
+        replyId={ownId}
+        fromMessageId={point.kind === 'before' ? point.messageId : undefined}
+      />
+    ) : (
+      <ForkIcon disabledReason={disabledReason} />
+    );
+  }
+  return <ForkButton chatId={chatId} point={point} disabledReason={disabledReason} />;
 }

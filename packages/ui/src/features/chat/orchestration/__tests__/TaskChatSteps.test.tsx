@@ -1,5 +1,5 @@
 /**
- * A delegated task's steps inside its row, over the real `useTaskChat`: the
+ * A sub-agent's steps inside its row, over the real `useTaskChat`: the
  * child's controller is faked at the registry, as the row finds it.
  */
 import { Profiler, type ReactNode } from 'react';
@@ -57,7 +57,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
   ),
 }));
 
-import { TaskChatSteps, type TaskChatStepsProps } from '../TaskChatSteps';
+import { RunningTaskPreview, TaskChatSteps, type TaskChatStepsProps } from '../TaskChatSteps';
 
 let controller: FakeController;
 let rows = 0;
@@ -68,15 +68,7 @@ beforeEach(() => {
 
 type Messages = ChatThreadState['messages'];
 const steps = (props: Partial<TaskChatStepsProps> = {}) => (
-  <TaskChatSteps
-    chatId="kid"
-    taskId="task_kid"
-    messageId="m-parent"
-    toolCallId="tu-1"
-    outcome="done"
-    promptFromChatId="parent"
-    {...props}
-  />
+  <TaskChatSteps chatId="kid" taskId="task_kid" messageId="m-parent" toolCallId="tu-1" outcome="done" {...props} />
 );
 function show(state: Partial<ChatThreadState>, props?: Partial<TaskChatStepsProps>, host = steps(props)) {
   controller.set({ loadState: { type: 'ready' }, ...state });
@@ -88,17 +80,25 @@ function show(state: Partial<ChatThreadState>, props?: Partial<TaskChatStepsProp
     </DaemonPortProvider>,
   );
 }
+const NOTE = 'chat-tool-delegate-task-empty-task_kid';
+const FAILED = 'Couldn’t load the sub-agent’s steps · The worker didn’t send it';
 const BOOM = { type: 'error', error: new Error('boom') } as const;
 
 it.each<[string, ChatThreadState['loadState'], Messages, string]>([
-  ['it loads', { type: 'loading' }, [], "Loading the task's chat…"],
-  ['it could not be loaded', BOOM, [], "Couldn't load the task's chat."],
-  ['it could not be loaded again, over the messages it has', BOOM, [user('Held')], "Couldn't load the task's chat."],
+  ['it loads', { type: 'loading' }, [], 'Loading the sub-agent’s steps…'],
+  ['it could not be loaded', BOOM, [], FAILED],
+  ['it could not be loaded again, over the messages it has', BOOM, [user('Held')], FAILED],
   ['it has no messages', { type: 'ready' }, [], 'No messages yet.'],
 ])('says how the task’s chat stands when %s', (_when, loadState, messages, note) => {
   show({ loadState, messages });
-  expect(screen.getByTestId('chat-tool-delegate-task-empty-task_kid')).toHaveTextContent(note);
-  expect(screen.queryAllByText('Held')).toHaveLength(messages.length);
+  const row =
+    loadState.type === 'loading'
+      ? screen.getByRole('status')
+      : loadState.type === 'error'
+        ? screen.getByRole('alert')
+        : screen.getByTestId(NOTE);
+  expect(row).toHaveTextContent(note);
+  expect(screen.queryAllByText(/Held/)).toHaveLength(messages.length);
 });
 
 it('shows the latest twenty messages, with the task’s own files, and opens the full chat for the rest', async () => {
@@ -127,18 +127,18 @@ it.each([
   [
     'another agent',
     `<mainframe-agent-message from="peer" kind="send">${BRIEF}</mainframe-agent-message>`,
-    ['From chat peer'],
+    ['From another session'],
   ],
 ])('keeps the parent’s brief, clamped, once its message left the window and %s repeats it', async (_who, again, by) => {
   const earlier = Array.from({ length: 24 }, (_, i) => assistant([text(`step ${i}`)], `a${i}`));
-  show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF });
+  show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF, toolCallId: `tu-${by.length}` });
   const prompt = within(screen.getByTestId('chat-agent-prompt'));
-  expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+  expect(prompt.queryByTestId('chat-agent-message-attribution')).toBeNull();
   expect(screen.queryAllByTestId('chat-agent-message-card-follow-up').map((card) => card.textContent)).toEqual(
     by.map((from) => expect.stringContaining(from)),
   );
-  await userEvent.click(prompt.getByRole('button', { name: 'Read more', expanded: false }));
-  expect(prompt.getByRole('button', { name: 'Show less', expanded: true })).toBeVisible();
+  await userEvent.click(prompt.getByText(/^Asked:/));
+  expect(screen.getByTestId('chat-agent-prompt')).toHaveAttribute('data-state', 'open');
   expect(screen.getAllByText(BRIEF)).toHaveLength(2);
 });
 
@@ -219,4 +219,13 @@ it('holds the child’s stream while it is open, and re-renders only itself for 
   expect(controller.release).not.toHaveBeenCalled();
   view.unmount();
   expect([controller.unsubscribe.mock.calls.length, controller.release.mock.calls.length]).toEqual([1, 1]);
+});
+
+it('says under a closed row what the running task does now, and lets go of its stream with the row', () => {
+  const read = tool({ toolCallId: 'r', toolName: 'Read', args: { file_path: 'docs/quota.md' } });
+  const row = <RunningTaskPreview chatId="kid" rowKey="closed" failed={false} />;
+  const { unmount } = show({ messages: [user('Go'), assistant([text('Looking.'), read], 'a')] as Messages }, {}, row);
+  expect(screen.getByTestId('chat-agent-preview')).toHaveTextContent(/^Reading .*quota\.md$/);
+  unmount();
+  expect(controller.release).toHaveBeenCalledOnce();
 });

@@ -27,6 +27,7 @@ Options
   --sign          codesign with a Developer ID Application identity.
                   Uses $APPLE_SIGNING_IDENTITY, else auto-detects one from the keychain.
   --notarize      implies --sign; needs APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID.
+                  $COMPUTER_USE_HELPER_PROFILE may name the helper's provisioning profile.
   --updater       emit .app.tar.gz + .sig; needs TAURI_SIGNING_PRIVATE_KEY[_PASSWORD].
   --skip-deps     reuse the existing types/core/ui build output
   -h, --help      this message
@@ -146,7 +147,15 @@ build_tauri() {
   fi
 }
 
-if [ "$WANT_TAURI" -eq 1 ]; then
+# The helper and the daemon accept each other only when both carry the same Developer ID, so an
+# unsigned app goes without the helper, and its settings say so.
+if [ "$WANT_TAURI" -eq 1 ] && [ "$SIGN" -eq 1 ]; then
+  echo "==> building the Computer Use helper"
+  SIGN_IDENTITY="$APPLE_SIGNING_IDENTITY" PROFILE="${COMPUTER_USE_HELPER_PROFILE:-}" VERSION="${VERSION%%-*}" \
+    "$ROOT/packages/computer-use-helper/scripts/build-app.sh" --release
+  build_tauri "Tauri dmg (Rust daemon)" "" --config src-tauri/tauri.computer-helper.conf.json
+  node "$ROOT/.github/scripts/check-release-app.mjs" "$DMG_DIR/macos/Mainframe.app"
+elif [ "$WANT_TAURI" -eq 1 ]; then
   build_tauri "Tauri dmg (Rust daemon)" ""
 fi
 

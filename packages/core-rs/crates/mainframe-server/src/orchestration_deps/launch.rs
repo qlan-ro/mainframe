@@ -3,9 +3,10 @@
 //! plan mode, title, and agent provenance.
 
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
-use mainframe_orchestration::ports::{ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace};
+use mainframe_orchestration::ports::{
+    ChatFolders, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
+};
 use mainframe_services::settings::get_provider_config;
-use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{NO_PROJECT_ID, NewChat, SessionTuning};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::model_choice::CliDefaults;
@@ -17,11 +18,33 @@ use crate::cli_defaults::{self, Place};
 use crate::worktree_membership::check_existing_worktree;
 
 /// Where the new chat's row points before any worktree is provisioned.
+#[derive(Default)]
 struct Placement {
     worktree_path: Option<String>,
     branch_name: Option<String>,
+    /// The directory a non-project chat shares; `None` gives it its own.
+    scratch_path: Option<String>,
+    /// `None` takes the project's first folder.
+    folders: Option<ChatFolders>,
     /// `(base, branch)` to provision after the row exists.
     new_worktree: Option<(String, String)>,
+}
+
+impl Placement {
+    fn directory(&self) -> Option<&str> {
+        self.worktree_path
+            .as_deref()
+            .or(self.scratch_path.as_deref())
+            .or(self.folders.as_ref().map(|f| f.primary.as_str()))
+    }
+
+    /// The new chat's bound folder and its additional ones.
+    fn chat_folders(&self) -> (Option<String>, Vec<String>) {
+        match &self.folders {
+            Some(folders) => (Some(folders.primary.clone()), folders.inputs.clone()),
+            None => (None, Vec::new()),
+        }
+    }
 }
 
 impl DaemonOrchestrationPort {
@@ -35,6 +58,7 @@ impl DaemonOrchestrationPort {
                 .and_then(|parent| parent.automation_run_id),
             None => None,
         };
+        let (bound_project_path, input_folders) = placement.chat_folders();
         let chat = self
             .chats
             .create_chat_with_defaults(
@@ -46,6 +70,13 @@ impl DaemonOrchestrationPort {
                     automation_run_id,
                     temporary: false,
                     scratch_root: None,
+                    scratch_path: placement.scratch_path.clone(),
+                    bound_project_path,
+                    input_folders,
+                    worktree_path: None,
+                    branch_name: None,
+                    task_key: None,
+                    request_id: None,
                 },
                 placement.worktree_path.as_deref(),
                 placement.branch_name.as_deref(),
@@ -70,38 +101,49 @@ impl DaemonOrchestrationPort {
         project_id: &str,
         workspace: &LaunchWorkspace,
     ) -> Result<Placement, PortError> {
-        let shared = |worktree_path: Option<String>, branch_name: Option<String>| Placement {
-            worktree_path,
-            branch_name,
-            new_worktree: None,
-        };
         if project_id == NO_PROJECT_ID {
             return match workspace {
-                LaunchWorkspace::ProjectRoot => Ok(shared(None, None)),
+                LaunchWorkspace::ProjectRoot => Ok(Placement::default()),
+                LaunchWorkspace::SharedScratch { scratch_path } => Ok(Placement {
+                    scratch_path: Some(scratch_path.clone()),
+                    ..Default::default()
+                }),
                 _ => Err(invalid("A non-project chat has no worktree to use")),
             };
         }
         let project_path = self.project_path(project_id).await?;
         match workspace {
-            LaunchWorkspace::ProjectRoot => Ok(shared(None, None)),
+            LaunchWorkspace::ProjectRoot => Ok(Placement::default()),
             LaunchWorkspace::Shared {
                 worktree_path,
                 branch_name,
-            } => Ok(shared(worktree_path.clone(), branch_name.clone())),
+                folders,
+            } => Ok(Placement {
+                worktree_path: worktree_path.clone(),
+                branch_name: branch_name.clone(),
+                folders: folders.clone(),
+                ..Default::default()
+            }),
+            LaunchWorkspace::SharedScratch { .. } => {
+                Err(invalid("A project chat has no scratch directory"))
+            }
             LaunchWorkspace::NewWorktree {
                 base_branch,
                 branch_name,
+                folders,
             } => {
-                check_new_worktree(&project_path, base_branch, branch_name).await?;
+                let repository = folders.as_ref().map_or(&project_path, |f| &f.primary);
+                check_new_worktree(repository, base_branch, branch_name).await?;
                 Ok(Placement {
+                    folders: folders.clone(),
                     new_worktree: Some((base_branch.clone(), branch_name.clone())),
-                    ..shared(None, None)
+                    ..Default::default()
                 })
             }
-            LaunchWorkspace::ExistingWorktree { worktree_path } => {
-                let (path, branch) = check_existing_worktree(&project_path, worktree_path).await?;
-                Ok(shared(Some(path), branch))
-            }
+            LaunchWorkspace::ExistingWorktree {
+                worktree_path,
+                folders,
+            } => existing_worktree(&project_path, worktree_path, folders.as_ref()).await,
         }
     }
 
@@ -138,7 +180,7 @@ impl DaemonOrchestrationPort {
         let placement = self.place(project_id, workspace).await?;
         let place = Place {
             project_id: Some(project_id),
-            directory: placement.worktree_path.as_deref(),
+            directory: placement.directory(),
         };
         Ok(cli_defaults::read(&self.db, &self.adapters, adapter_id, place).await)
     }
@@ -152,17 +194,22 @@ impl DaemonOrchestrationPort {
         let placement = self.place(project_id, workspace).await?;
         let place = Place {
             project_id: Some(project_id),
-            directory: placement.worktree_path.as_deref(),
+            directory: placement.directory(),
         };
         Ok(cli_defaults::read_model(&self.db, &self.adapters, adapter_id, place).await)
     }
 
     /// Effort, plan mode, title, and provenance, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
-        if let Some(effort) = request.effort
-            && let Err(err) = self.store_effort(chat_id, effort).await
+        let tuning = SessionTuning {
+            effort: request.effort.map(Some),
+            fast: request.fast.map(Some),
+            ..Default::default()
+        };
+        if tuning != SessionTuning::default()
+            && let Err(err) = self.store_tuning(chat_id, tuning).await
         {
-            tracing::warn!(chat_id, error = %err, "setting the effort failed; archiving the new chat");
+            tracing::warn!(chat_id, error = %err, "setting effort or fast mode failed; archiving the new chat");
             self.chats.archive_chat(chat_id, false).await;
             return Err(err);
         }
@@ -212,20 +259,41 @@ impl DaemonOrchestrationPort {
     }
 
     /// The chat's own tuning, which the resolver reads first.
-    async fn store_effort(&self, chat_id: &str, effort: EffortLevel) -> Result<(), PortError> {
+    async fn store_tuning(&self, chat_id: &str, tuning: SessionTuning) -> Result<(), PortError> {
         let patch = ChatPatch {
-            tuning: SessionTuning {
-                effort: Some(Some(effort)),
-                ..Default::default()
-            },
+            tuning,
             ..Default::default()
         };
         let (id, stored) = (chat_id.to_string(), patch.clone());
         self.db
             .call(move |d| d.chats.update(&id, &stored))
             .await
-            .map_err(|err| PortError::Internal(format!("set effort: {err}")))?;
+            .map_err(|err| PortError::Internal(format!("set tuning: {err}")))?;
         self.chats.sync_chat_fields(chat_id, patch);
         Ok(())
     }
+}
+
+/// A worktree of the caller's folder keeps its folders; else it must be the project's own.
+async fn existing_worktree(
+    project_path: &str,
+    worktree_path: &str,
+    folders: Option<&ChatFolders>,
+) -> Result<Placement, PortError> {
+    if let Some(own) = folders
+        && let Ok((path, branch)) = check_existing_worktree(&own.primary, worktree_path).await
+    {
+        return Ok(Placement {
+            worktree_path: Some(path),
+            branch_name: branch,
+            folders: folders.cloned(),
+            ..Default::default()
+        });
+    }
+    let (path, branch) = check_existing_worktree(project_path, worktree_path).await?;
+    Ok(Placement {
+        worktree_path: Some(path),
+        branch_name: branch,
+        ..Default::default()
+    })
 }

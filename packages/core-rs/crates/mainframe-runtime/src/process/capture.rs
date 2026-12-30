@@ -2,17 +2,15 @@ use std::{
     future::Future,
     io,
     pin::Pin,
-    process::{ExitStatus, Output},
+    process::{ExitStatus, Output, Stdio},
     time::Duration,
 };
 
 use tokio::{
-    io::{AsyncRead, AsyncReadExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::{Child, Command},
     sync::oneshot,
 };
-
-use super::signal::{Signal, Target, signal};
 
 /// Why a captured run did not complete. The child is killed and reaped on
 /// every error variant, and when the owning future is cancelled.
@@ -56,25 +54,39 @@ pub async fn run_captured_limited(
     timeout: Option<Duration>,
     stream_limit: usize,
 ) -> Result<Output, ExecError> {
-    let child = spawn_piped(command).map_err(ExecError::Spawn)?;
-    supervise(child, timeout, stream_limit, Overflow::Fail, Reach::Child)
-        .await?
-        .into_output()
+    let child = spawn_piped(command, Stdio::null()).map_err(ExecError::Spawn)?;
+    capture(child, timeout, stream_limit).await
 }
 
-/// [`run_captured_limited`] in a process group of its own. A run that is cut
-/// short takes every process it started down with it; one that ends by itself
-/// leaves its background jobs running.
-pub async fn run_captured_group(
-    mut command: Command,
+/// [`run_captured`] with `input` as the child's stdin.
+pub async fn run_captured_with_input(
+    command: Command,
+    timeout: Option<Duration>,
+    input: Vec<u8>,
+) -> Result<Output, ExecError> {
+    let mut child = spawn_piped(command, Stdio::piped()).map_err(ExecError::Spawn)?;
+    if let Some(mut pipe) = child.stdin.take() {
+        tokio::spawn(async move {
+            // A child that fails early closes its stdin; its exit status says why.
+            if let Err(error) = pipe.write_all(&input).await {
+                tracing::debug!(%error, "captured child left input unread");
+            }
+        });
+    }
+    capture(child, timeout, usize::MAX).await
+}
+
+async fn capture(
+    child: Child,
     timeout: Option<Duration>,
     stream_limit: usize,
 ) -> Result<Output, ExecError> {
-    command.process_group(0);
-    let child = spawn_piped(command).map_err(ExecError::Spawn)?;
-    supervise(child, timeout, stream_limit, Overflow::Fail, Reach::Group)
-        .await?
-        .into_output()
+    let run = supervise(child, timeout, stream_limit, Overflow::Fail).await?;
+    Ok(Output {
+        status: run.ended?,
+        stdout: run.stdout,
+        stderr: run.stderr,
+    })
 }
 
 /// [`run_captured`] that keeps the first `limit` bytes of each stream, even
@@ -86,8 +98,8 @@ pub async fn run_captured_prefix(
     timeout: Duration,
     limit: usize,
 ) -> io::Result<RetainedOutput> {
-    let child = spawn_piped(command)?;
-    let run = supervise(child, Some(timeout), limit, Overflow::Discard, Reach::Child).await?;
+    let child = spawn_piped(command, Stdio::null())?;
+    let run = supervise(child, Some(timeout), limit, Overflow::Discard).await?;
     let (timed_out, exit_code) = match run.ended {
         Ok(status) => (false, status.code()),
         Err(ExecError::Timeout) => (true, None),
@@ -111,13 +123,6 @@ enum Overflow {
     Discard,
 }
 
-/// What dies when a run is cut short.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reach {
-    Child,
-    Group,
-}
-
 /// The output read by the time a run ended, kept even when it ended badly.
 struct Run {
     ended: Result<ExitStatus, ExecError>,
@@ -125,21 +130,11 @@ struct Run {
     stderr: Vec<u8>,
 }
 
-impl Run {
-    fn into_output(self) -> Result<Output, ExecError> {
-        Ok(Output {
-            status: self.ended?,
-            stdout: self.stdout,
-            stderr: self.stderr,
-        })
-    }
-}
-
-fn spawn_piped(mut command: Command) -> io::Result<Child> {
+fn spawn_piped(mut command: Command, stdin: Stdio) -> io::Result<Child> {
     command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdin(stdin)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
 }
@@ -151,12 +146,9 @@ async fn supervise(
     timeout: Option<Duration>,
     limit: usize,
     overflow: Overflow,
-    reach: Reach,
 ) -> io::Result<Run> {
     let (cancel, cancelled) = oneshot::channel::<()>();
-    let owner = tokio::spawn(own_capture(
-        child, timeout, limit, overflow, reach, cancelled,
-    ));
+    let owner = tokio::spawn(own_capture(child, timeout, limit, overflow, cancelled));
     let run = owner
         .await
         .map_err(|error| io::Error::other(error.to_string()))?;
@@ -169,7 +161,6 @@ async fn own_capture(
     timeout: Option<Duration>,
     limit: usize,
     overflow: Overflow,
-    reach: Reach,
     cancelled: oneshot::Receiver<()>,
 ) -> Run {
     let (mut stdout_pipe, mut stderr_pipe) = (child.stdout.take(), child.stderr.take());
@@ -199,28 +190,16 @@ async fn own_capture(
     if ended.is_ok() {
         keep_draining(stdout_pipe);
         keep_draining(stderr_pipe);
-    } else {
-        kill_and_reap(&mut child, reach).await;
+    } else if let Err(error) = child.kill().await {
+        tracing::warn!(%error, "failed to kill and reap captured child");
+        if let Err(error) = child.wait().await {
+            tracing::warn!(%error, "failed to reap captured child");
+        }
     }
     Run {
         ended,
         stdout,
         stderr,
-    }
-}
-
-async fn kill_and_reap(child: &mut Child, reach: Reach) {
-    if reach == Reach::Group
-        && let Some(leader) = child.id()
-        && let Err(error) = signal(Target::Group(leader), Signal::Kill)
-    {
-        tracing::warn!(%error, "failed to kill the captured process group");
-    }
-    if let Err(error) = child.kill().await {
-        tracing::warn!(%error, "failed to kill and reap captured child");
-        if let Err(error) = child.wait().await {
-            tracing::warn!(%error, "failed to reap captured child");
-        }
     }
 }
 

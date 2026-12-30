@@ -1,14 +1,26 @@
+import type { ArtifactLocation } from './artifact-tab';
 import type { TranscriptToolCallPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { sameAgentTab, type WorkflowAgentTab } from './agent-tab-identity';
 
 export type RunTabKind =
-  'preview' | 'console' | 'terminal' | 'code' | 'diff' | 'skill' | 'viewer' | 'html' | 'url' | 'chat' | 'agent';
+  | 'artifact'
+  | 'preview'
+  | 'console'
+  | 'terminal'
+  | 'code'
+  | 'diff'
+  | 'skill'
+  | 'viewer'
+  | 'html'
+  | 'url'
+  | 'chat'
+  | 'agent';
 
 /** Why a chat is open beside the conversation (W9): how it relates to the chat in the column. */
 export const CHAT_TAB_ROLES = ['fork', 'side', 'task', 'session'] as const;
 export type ChatTabRole = (typeof CHAT_TAB_ROLES)[number];
 
-/** Preview = the single italic replace-me slot per pane; permanent = pinned. File tabs only. */
+/** Preview = the single italic replace-me slot, one for files and one for agents; permanent = pinned. */
 export type TabMode = 'preview' | 'permanent';
 
 /** A tab inside a workspace pane (a launched preview/console, a terminal, a file, or a URL tab). */
@@ -17,11 +29,18 @@ export interface RunTab {
   kind: RunTabKind;
   title: string;
   daemonId?: string;
+  artifact?: ArtifactLocation;
   path?: string;
   /** Launch-config name for preview (webview) and console (process) tabs. */
   config?: string;
   /** Resolved dev-server port for a preview tab (the webview loads localhost:port). */
   port?: number;
+  /** A launch without a launch.json: a `console` until its page is up, a `preview` from then on. */
+  detected?: true;
+  /** `preview` and `console`: what the launch runs. */
+  command?: string;
+  /** `terminal`: the folder it was opened in, with ~ for the home folder. */
+  folder?: string;
   /** Normalized address for a `url` tab (http/https only — see normalizePreviewUrl). */
   url?: string;
   /** `chat`: the chat shown. `agent`: the chat whose transcript holds the sub-agent's call. */
@@ -35,7 +54,7 @@ export interface RunTab {
   workflowAgent?: WorkflowAgentTab;
   savedNestedCall?: TranscriptToolCallPart;
   messageId?: string;
-  /** Preview/permanent slot for file-backed tabs; absent on every other kind. */
+  /** File-backed and `agent` tabs; absent on every other kind. */
   mode?: TabMode;
   openRequest?: number;
   htmlIdentity?: string;
@@ -66,19 +85,19 @@ function isLaunchTab(t: RunTab): boolean {
   return t.kind === 'preview' || t.kind === 'console';
 }
 
-/**
- * A predicate matching the existing tab `addRunTab` should focus instead of
- * duplicating, or `null` when `tab` has no dedup identity. Launch tabs dedup by
- * `config` + `scopeKey`; `url` tabs dedup by exact (already-normalized) `url` +
- * `scopeKey` — same shape, different identity field. A chat is open once, and so
- * is a sub-agent.
- */
 function dedupMatcher(tab: RunTab): ((t: RunTab) => boolean) | null {
   if (isLaunchTab(tab) && tab.config) {
     return (t) => isLaunchTab(t) && t.config === tab.config && t.scopeKey === tab.scopeKey;
   }
   if (tab.kind === 'url' && tab.url) {
     return (t) => t.kind === 'url' && t.url === tab.url && t.scopeKey === tab.scopeKey;
+  }
+  if (tab.kind === 'artifact') {
+    return (t) =>
+      t.kind === 'artifact' &&
+      t.scopeKey === tab.scopeKey &&
+      t.daemonId === tab.daemonId &&
+      JSON.stringify(t.artifact) === JSON.stringify(tab.artifact);
   }
   if (tab.kind === 'chat') return (t) => t.kind === 'chat' && t.chatId === tab.chatId;
   if (tab.kind === 'agent') {
@@ -115,6 +134,15 @@ export function emptyRun(): RunState {
   return { dir: 'v', flex: [1, 1], panes: [{ id: genId('pane'), tabs: [], active: null }] };
 }
 
+/** Puts an agent where the one looked at before is, unless that one was kept. */
+function replaceAgentPreview(run: RunState, tab: RunTab): RunState | null {
+  const isSlot = (t: RunTab) => t.kind === 'agent' && t.mode === 'preview';
+  const pane = run.panes.find((p) => p.tabs.some(isSlot));
+  if (!pane) return null;
+  const tabs = pane.tabs.map((t) => (isSlot(t) ? tab : t));
+  return { ...run, panes: run.panes.map((p) => (p === pane ? { ...p, tabs, active: tab.id } : p)) };
+}
+
 /**
  * Append a tab to a pane and focus it. With no `paneId`, targets the first pane
  * (back-compat) and creates the workspace state if absent. Returns a new `RunState` on
@@ -126,12 +154,6 @@ export function emptyRun(): RunState {
  */
 export function addRunTab(run: RunState | null, tab: RunTab, paneId?: string): RunState | null {
   const base = run ?? emptyRun();
-  // Launch-config tabs (preview webview OR console process) and url tabs are
-  // singletons per identity WITHIN a launch scope: if one already exists (in
-  // any pane), focus it instead of stacking a duplicate — the run button
-  // re-launches the same config repeatedly, and typing the same address twice
-  // shouldn't open a second webview. Different scopes get their own tab. This
-  // is the "or activates" half of addRunTab.
   const matcher = dedupMatcher(tab);
   if (matcher) {
     const pane = base.panes.find((p) => p.tabs.some(matcher));
@@ -140,6 +162,8 @@ export function addRunTab(run: RunState | null, tab: RunTab, paneId?: string): R
       return activateRunTab(base, pane.id, existing.id, tab.suppressComposerAutofocus);
     }
   }
+  const replaced = tab.kind === 'agent' && tab.mode === 'preview' && replaceAgentPreview(base, tab);
+  if (replaced) return replaced;
   let idx: number;
   if (paneId) {
     idx = base.panes.findIndex((p) => p.id === paneId);
@@ -180,12 +204,15 @@ export function activateRunTab(
  * Remove a tab from a pane; drop any pane left empty. Returns `null` when the
  * whole workspace is now empty (caller closes the workspace surface).
  */
-export function closeRunTab(run: RunState, paneId: string, tabId: string): RunState | null {
+export function closeRunTab(run: RunState, paneId: string, tabId: string, visible?: RunPane): RunState | null {
   const panes = run.panes
     .map((p) => {
       if (p.id !== paneId) return p;
       const tabs = p.tabs.filter((t) => t.id !== tabId);
-      const active = p.active === tabId ? (tabs[tabs.length - 1]?.id ?? null) : p.active;
+      const shown = visible ?? p;
+      const index = shown.tabs.findIndex((t) => t.id === tabId);
+      const neighbour = shown.tabs[index + 1] ?? shown.tabs[index - 1];
+      const active = shown.active === tabId ? (neighbour?.id ?? tabs[0]?.id ?? null) : p.active;
       return { ...p, tabs, active };
     })
     .filter((p) => p.tabs.length > 0);
@@ -193,27 +220,10 @@ export function closeRunTab(run: RunState, paneId: string, tabId: string): RunSt
   return { ...run, panes, flex: panes.length === 1 ? [1, 1] : run.flex };
 }
 
-/**
- * Close a whole pane (un-split). Returns `null` when no panes remain.
- */
-export function closePane(run: RunState, paneId: string): RunState | null {
-  const panes = run.panes.filter((p) => p.id !== paneId);
-  if (panes.length === 0) return null;
-  return { ...run, panes, flex: [1, 1] };
-}
-
 /** Every tab id of `kind` in the workspace state (across all panes). */
 export function tabIdsInRun(run: RunState | null, kind: RunTabKind): string[] {
   if (!run) return [];
   return run.panes.flatMap((p) => p.tabs.filter((t) => t.kind === kind).map((t) => t.id));
-}
-
-/** Tab ids of `kind` in a single pane. */
-export function tabIdsInPane(run: RunState | null, paneId: string, kind: RunTabKind): string[] {
-  if (!run) return [];
-  const pane = run.panes.find((p) => p.id === paneId);
-  if (!pane) return [];
-  return pane.tabs.filter((t) => t.kind === kind).map((t) => t.id);
 }
 
 /** Tab ids of `kind` belonging to a launch scope (across all panes). */

@@ -9,7 +9,7 @@
 //! snapshot map, so the MAINFRAME_ORIG_PATH clean-env contract is
 //! unit-testable without mutating global state.
 
-use mainframe_runtime::process::{Signal, TailBuffer};
+use mainframe_runtime::process::Signal;
 use mainframe_types::sync::LockExt;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 use mainframe_types::events::{DaemonEvent, LaunchStream};
-use mainframe_types::launch::{LaunchConfiguration, LaunchProcessStatus};
-use tokio::process::Command;
+use mainframe_types::launch::{LaunchConfiguration, LaunchPort, LaunchProcessStatus};
+use pty_process::Command;
 use tokio::sync::{oneshot, watch};
 use tokio::time::sleep;
 
@@ -26,8 +26,6 @@ use crate::launch_process_state::{LaunchOutputEntry, LaunchProcessState};
 use crate::process::{ChildRegistryPort, ManagedChildEntry, ManagedChildKind};
 use crate::tunnel_manager::{BroadcastFn, TunnelManager};
 use mainframe_types::time::now_ms;
-
-const MAX_STDERR_LINES: usize = 20;
 
 /// Lexically resolve a relative executable against an absolute project dir,
 /// normalizing `.`/`..` without touching the filesystem: a relative program
@@ -46,13 +44,16 @@ fn lexical_resolve(base: &str, rel: &str) -> String {
     format!("/{}", stack.join("/"))
 }
 
-/// Tunable timings: the port poll interval, the port-readiness timeout, and the
-/// 5s SIGTERM→SIGKILL grace.
+/// Tunable timings: the port poll interval, the port-readiness timeout, how long
+/// after a stop its port may stay in use, the 5s SIGTERM→SIGKILL grace, and the
+/// first wait before a dead preview tunnel is replaced.
 #[derive(Debug, Clone)]
 pub struct LaunchTimings {
     pub port_poll: Duration,
     pub port_timeout: Duration,
+    pub port_release: Duration,
     pub stop_grace: Duration,
+    pub tunnel_retry: Duration,
 }
 
 impl Default for LaunchTimings {
@@ -60,15 +61,21 @@ impl Default for LaunchTimings {
         Self {
             port_poll: Duration::from_millis(1_000),
             port_timeout: Duration::from_millis(60_000),
+            port_release: Duration::from_millis(10_000),
             stop_grace: Duration::from_millis(5_000),
+            tunnel_retry: Duration::from_millis(2_000),
         }
     }
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
-    #[error("Daemon is shutting down")]
+    #[error("Mainframe is shutting down")]
     ShuttingDown,
+    #[error(
+        "Port {port} is already in use. Stop the server that uses it, then run \"{name}\" again."
+    )]
+    PortInUse { name: String, port: u16 },
     #[error("failed to spawn launch process '{name}': {source}")]
     Spawn {
         name: String,
@@ -125,6 +132,7 @@ static ENV_ALLOWLIST_EXACT: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 const ENV_ALLOWLIST_PREFIXES: [&str; 2] = ["LANG", "LC_"];
 
 struct ManagedProcess {
+    terminal: pty::Terminal,
     status: Arc<Mutex<LaunchProcessStatus>>,
     pid: Option<u32>,
     exit_rx: watch::Receiver<bool>,
@@ -136,7 +144,10 @@ struct Inner {
     on_event: BroadcastFn,
     tunnel_manager: Option<Arc<TunnelManager>>,
     processes: DashMap<String, ManagedProcess>,
-    stops: DashMap<String, Arc<tokio::sync::Mutex<()>>>,
+    /// Locked while a stop of the name runs; holds when the last one ended.
+    stops: DashMap<String, Arc<tokio::sync::Mutex<Option<Instant>>>>,
+    /// When a session with no saved chat yet last started each name.
+    unsent_starts: DashMap<String, String>,
     /// Status, output and run generation of each name. A finished process's
     /// exit task touches the name's status and preview tunnel only while its
     /// run is still the latest, so it cannot clobber a newer process started
@@ -161,17 +172,19 @@ pub struct LaunchManager {
 #[path = "launch_manager_tests.rs"]
 mod tests;
 
+mod address;
 mod construction;
-mod env;
+pub(crate) mod env;
 mod lifecycle;
 mod process;
+mod pty;
 mod ready;
 mod start;
 mod state;
 use env::compose_launch_env;
 use process::{
-    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_for_port,
-    wait_until_exited, wait_until_group_gone,
+    ExitWatch, pump_output, signal_group, wait_for_exit_task, wait_until_exited,
+    wait_until_group_gone,
 };
 pub use ready::preview_tunnel_label;
 use ready::tcp_port;

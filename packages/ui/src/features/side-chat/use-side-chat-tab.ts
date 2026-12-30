@@ -23,6 +23,8 @@ import { useEffect, useRef } from 'react';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { closeChatTab, findChatTab, openChatTab, sessionRun } from '@/features/workspace-chat/conversation-tabs';
 import { useKeepAttached } from '@/features/workspace-chat/use-conversation-thread';
+import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
+import { useIsDeleted } from '@/features/undo-delete/pending';
 import { useLayoutStore } from '@/store/layout';
 import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { isRegisteredSideChatId } from './side-chat-ids';
@@ -34,7 +36,8 @@ export function openSideChatTab(sideChatId: string, sessionId?: string | null): 
   openChatTab({ chatId: sideChatId, role: 'side', title: 'Side chat' }, sessionId ?? undefined);
 }
 
-function openAutomaticSideChatTab(sideChatId: string, sessionId: string): void {
+/** The same, leaving the keyboard where it is: the person did not just ask for this tab. */
+export function openAutomaticSideChatTab(sideChatId: string, sessionId: string): void {
   openChatTab({ chatId: sideChatId, role: 'side', title: 'Side chat' }, sessionId, { suppressComposerAutofocus: true });
 }
 
@@ -80,7 +83,10 @@ export function useSideChatTab({
 }): void {
   const chat = useChatExtras()?.state.chatConfig;
   const loaded = chat != null && chat.id === parentChatId;
-  const sideChatId = loaded ? (chat.sideChatId ?? null) : undefined;
+  const discarded = useIsDeleted('side-chat');
+  const worker = useActiveWorkerId();
+  const known = chat?.sideChatId && !discarded(worker, chat.sideChatId) ? chat.sideChatId : null;
+  const sideChatId = loaded ? known : undefined;
   const controller = useSideChatController(sideChatId);
   useKeepAttached(controller);
   useCloseGone({ chatId: parentChatId, sideChatId, sessionId });

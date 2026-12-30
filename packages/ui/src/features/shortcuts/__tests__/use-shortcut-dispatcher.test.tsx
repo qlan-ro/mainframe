@@ -67,6 +67,11 @@ it.each<[name: string, where: Target, init: KeyboardEventInit, id: ShortcutId, c
   ['⌘F', 'terminal', cmd('KeyF'), 'chat.find'],
   ['⌘L', 'textarea', cmd('KeyL'), 'chat.focus-composer'],
   ['⌘.', 'textarea', cmd('Period'), 'chat.stop'],
+  ['⌘=', 'terminal', cmd('Equal', { key: '=' }), 'chat.text-larger'],
+  ['⌘−', 'editor', cmd('Minus', { key: '-' }), 'chat.text-smaller'],
+  ['⌘− of a German keyboard, where ⌘/ stands on others,', 'window', cmd('Slash', { key: '-' }), 'chat.text-smaller'],
+  ['⌘− of a French Mac, where ⌘= stands on others,', 'window', cmd('Equal', { key: '-' }), 'chat.text-smaller'],
+  ['⌘0', 'textarea', cmd('Digit0', { key: '0' }), 'chat.text-reset'],
   ['⌘;', 'textarea', cmd('Semicolon'), 'chat.project-picker'],
   ['⌘,', 'textarea', cmd('Comma'), 'app.settings'],
   ['⌘/', 'terminal', cmd('Slash'), 'app.cheat-sheet'],
@@ -103,6 +108,7 @@ it.each<[name: string, where: Target, init: KeyboardEventInit]>([
   ['⌘M, which no entry claims', 'window', cmd('KeyM')],
   ['⌘F, the editor’s own find,', 'editor', cmd('KeyF')],
   ['⌘/, the editor’s own comment,', 'editor', cmd('Slash')],
+  ['⌘I, the editor’s own selection,', 'editor', cmd('KeyI')],
   ['⌥↵, the composer’s own key,', 'textarea', { code: 'Enter', altKey: true }],
   ['⇧⇥, the composer’s own key,', 'textarea', { code: 'Tab', shiftKey: true }],
   ['⌘⇧A outside dev', 'window', cmdShift('KeyA')],
@@ -111,6 +117,20 @@ it.each<[name: string, where: Target, init: KeyboardEventInit]>([
   mountAll();
   expect(press(where, init)).toBe(false);
   expect(fired).toEqual([]);
+});
+
+it.each<[name: string, open: string, fires: boolean]>([
+  ['a dialog', '<div data-slot="dialog-overlay" data-state="open"></div>', false],
+  ['an alert dialog', '<div data-slot="alert-dialog-overlay" data-state="open"></div>', false],
+  ['a dialog on its way out', '<div data-slot="dialog-overlay" data-state="closed"></div>', true],
+  ['the session panel', '<div role="dialog" data-state="open"></div>', true],
+])('with %s open (%s), the shortcuts that leave the session fire: %s', (_name, open, fires) => {
+  mountAll();
+  document.body.insertAdjacentHTML('beforeend', open);
+  const leaving = [cmd('KeyN'), cmd('Digit2'), ctrl('Tab'), ctrl('Tab', { shiftKey: true })];
+  expect(leaving.map((init) => press('window', init))).toEqual(leaving.map(() => fires));
+  expect(fired).toHaveLength(fires ? 4 : 0);
+  expect(press('window', cmd('KeyB'))).toBe(true);
 });
 
 it('off macOS Ctrl stands in for ⌘, and a literal Ctrl chord keeps its key', () => {

@@ -1,5 +1,25 @@
 use super::*;
 
+/// What the session list says about a chat, taken before a send changes it.
+pub(in crate::chat_manager) struct PriorState {
+    process_state: Option<ProcessState>,
+    failed_at: Option<String>,
+    failure_reason: Option<String>,
+    stopped_by: Option<mainframe_types::stopped::StoppedBy>,
+}
+
+impl PriorState {
+    pub(in crate::chat_manager) fn of(post: &Mutex<ActiveChat>) -> Self {
+        let guard = post.lock_recover();
+        Self {
+            process_state: guard.chat.process_state.flatten(),
+            failed_at: guard.chat.failed_at.clone(),
+            failure_reason: guard.chat.failure_reason.clone(),
+            stopped_by: guard.chat.stopped_by.clone(),
+        }
+    }
+}
+
 pub(super) struct PendingMessage<'a> {
     pub(super) chat_id: &'a str,
     pub(super) content: &'a str,
@@ -24,7 +44,7 @@ impl ChatManager {
         post: &Arc<Mutex<ActiveChat>>,
         chat_id: &str,
         message: &ChatMessage,
-        prior_state: Option<ProcessState>,
+        prior: PriorState,
         err: &mainframe_adapter_api::AdapterError,
     ) {
         tracing::warn!(chat_id, error = %err, "adapter refused the turn");
@@ -36,13 +56,19 @@ impl ChatManager {
         let update = self.shared.prepare_live_update(
             chat_id,
             &ChatPatch {
-                process_state: Some(prior_state),
+                failed_at: Some(prior.failed_at.clone()),
+                failure_reason: Some(prior.failure_reason.clone()),
+                stopped_by: Some(prior.stopped_by.clone()),
+                process_state: Some(prior.process_state),
                 ..Default::default()
             },
         );
         let chat = {
             let mut guard = post.lock_recover();
-            guard.chat.process_state = Some(prior_state);
+            guard.chat.failed_at = prior.failed_at;
+            guard.chat.failure_reason = prior.failure_reason;
+            guard.chat.stopped_by = prior.stopped_by;
+            guard.chat.process_state = Some(prior.process_state);
             guard.chat.clone()
         };
         update.emit(chat, None);
@@ -67,7 +93,7 @@ impl ChatManager {
             images,
         } = pending;
         self.record_message_context(post, chat_id, content);
-        let prior_state = post.lock_recover().chat.process_state.flatten();
+        let prior = PriorState::of(post);
         self.set_working(post, &now_iso8601());
         let uuid = Some(message_uuid.clone());
         if is_queued {
@@ -87,7 +113,7 @@ impl ChatManager {
             if is_queued {
                 self.remove_queued_ref(chat_id, &message_uuid);
             }
-            self.roll_back_refused_turn(post, chat_id, &message, prior_state, &err);
+            self.roll_back_refused_turn(post, chat_id, &message, prior, &err);
             return Err(err.into());
         }
         if is_queued {

@@ -12,7 +12,7 @@ import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-cont
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { subagentPromptId } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import type { AgentOutcome } from './agent-outcome';
-import { mergeLivePreview, mergeResumedRecords } from './merge-resumed-records';
+import { mergeLivePreview, mergeResumedRecords, stepsBySource } from './merge-resumed-records';
 import { loadSubagentPage, type LoadSide, type SubagentHistoryEntry } from './subagent-history-store';
 import { useStreamedSteps } from './use-streamed-steps';
 import { useAnnounceSubagentPages, useEdgePaging } from './use-subagent-paging';
@@ -102,7 +102,8 @@ export function useShownSteps(
   { livePreview, mergeLive }: { livePreview: boolean | undefined; mergeLive: boolean },
 ): readonly TranscriptMessage[] {
   const saved = entry?.messages;
-  const streamed = useStreamedSteps(livePreview === true, own, subagentPromptId(toolCallId), saved);
+  const live = useMemo(() => (livePreview ? stepsBySource(own) : own), [livePreview, own]);
+  const streamed = useStreamedSteps(livePreview === true, live, subagentPromptId(toolCallId), saved);
   // Pages a refresh read after the card ended are authoritative for the parts they hold.
   const settled = outcome !== 'going' && entry?.settled === true;
   return useMemo(() => {

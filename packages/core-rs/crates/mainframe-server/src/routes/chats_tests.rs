@@ -2,15 +2,20 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::chat::{ChatMessage, ChatStatus, NewChat};
 use mainframe_types::chat_patch::ChatPatch;
+use mainframe_types::events::DaemonEvent;
 use mainframe_types::transcript::TranscriptLocation;
 use serde_json::{Value, json};
 
 use crate::chat_test_support::StubAdapter;
 use crate::ctx::AppCtx;
-use crate::routes::route_test_support::{RouteClient, new_chat};
+use crate::routes::route_test_support::{
+    RouteClient, create_chat, create_project, new_chat, send_and_disconnect,
+};
 
 /// The ids, by label, of projects `p` and `q` and of their chats.
 async fn seed(ctx: &AppCtx) -> HashMap<&'static str, String> {
@@ -147,7 +152,8 @@ async fn a_tool_result_is_read_from_the_transcript_the_adapter_locates_and_remem
 #[tokio::test]
 async fn a_tool_result_without_a_transcript_is_missing_and_stores_no_path() {
     let (client, id) = tool_client(StubAdapter::new("codex", false)).await;
-    let route = format!("GET /api/chats/{id}/tool-result/tool_1 | | No session file for chat");
+    let route =
+        format!("GET /api/chats/{id}/tool-result/tool_1 | | The session’s history file is missing");
     client.assert_refused(404, &route).await;
     assert_eq!(stored_transcript(&client, &id).await, None);
 }
@@ -177,6 +183,7 @@ async fn a_subagent_tool_result_comes_from_the_named_agents_transcript() {
     assert_eq!(image.await.unwrap().data, "AAAA");
 }
 include!("chats_tests_archive.rs");
+include!("chats_tests_tool_sessions.rs");
 
 #[tokio::test]
 async fn recent_sessions_expand_without_losing_ties_pins_or_open_tabs() {
@@ -222,3 +229,59 @@ async fn recent_sessions_expand_without_losing_ties_pins_or_open_tabs() {
         ["c1", "temporary", "c4", "c3", "c2"].map(|key| ids[key].clone())
     );
 }
+
+#[tokio::test]
+async fn named_sessions_come_with_their_parents_and_without_side_chats_or_deleted_ones() {
+    let client = RouteClient::start(AppCtx::test_ctx()).await;
+    let ids = seed(&client.ctx).await;
+    let [child, parent, side, deleted] =
+        ["c4", "c1", "temporary", "c3"].map(|key| ids[key].clone());
+    let seeded = client.ctx.core.db.call({
+        let (child, parent, side, deleted) =
+            (child.clone(), parent.clone(), side.clone(), deleted.clone());
+        move |db| {
+            let set = "UPDATE chats SET parent_chat_id=?1 WHERE id IN (?2, ?3)";
+            db.connection().execute(set, [&parent, &child, &side])?;
+            db.chats.mark_deleted(&deleted)?;
+            Ok(())
+        }
+    });
+    seeded.await.unwrap();
+    let archived = &ids["archived"];
+    let path =
+        format!("GET /api/chats?ids={child},{side},{deleted},{archived}&includeTemporary=true");
+    let answer = client.data(&path, "").await;
+    let mut named: Vec<&str> = answer
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|chat| chat["id"].as_str().unwrap())
+        .collect();
+    named.sort_unstable();
+    let mut expected = [child.as_str(), parent.as_str(), archived.as_str()];
+    expected.sort_unstable();
+    assert_eq!(named, expected);
+}
+
+#[tokio::test]
+async fn a_pin_reaches_every_connected_device() {
+    let (client, _, chat) = RouteClient::with_chat().await;
+    let mut events = client.ctx.core.broadcast.subscribe();
+    let route = format!("PATCH /api/chats/{}/pinned", chat.id);
+    for pinned in [true, false] {
+        let body = json!({ "pinned": pinned });
+        assert_eq!(client.data(&route, body).await["pinned"], pinned);
+        let told = std::iter::from_fn(|| events.try_recv().ok()).any(|event| {
+            matches!(event, DaemonEvent::ChatUpdated { chat: told, .. }
+                if told.id == chat.id && told.pinned == Some(pinned))
+        });
+        assert!(told, "pinned: {pinned}");
+    }
+}
+
+#[path = "conversation_search_tests.rs"]
+mod conversation_search;
+#[path = "conversation_search_bench.rs"]
+mod timing;
+#[path = "conversation_search_codex_bench.rs"]
+mod timing_codex;

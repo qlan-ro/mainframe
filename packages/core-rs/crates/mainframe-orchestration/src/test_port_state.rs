@@ -9,10 +9,10 @@ use mainframe_types::model_choice::CliDefaults;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::ports::{
-    AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
+    AdapterView, BotKind, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
 };
 use crate::test_port_steer::FakeSteering;
-use crate::test_support::model;
+use crate::test_support::{chat_view, model};
 
 #[derive(Default)]
 pub struct FakeState {
@@ -21,13 +21,19 @@ pub struct FakeState {
     pub adapters: Vec<AdapterView>,
     pub defaults: HashMap<String, LaunchDefaults>,
     pub projects: HashSet<String>,
+    /// Which chats are bots' conversations.
+    pub bots: HashMap<String, BotKind>,
+    pub bot_reads_fail: bool,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
+    pub steer_queues: bool,
     pub steer_attempts: usize,
     /// Every accepted steer, as `(chat, text)`.
     pub steered: Vec<(String, String)>,
     /// Receipts and transcripts for task-result steers.
     pub steering: FakeSteering,
+    /// Every line shown to the person, as `(chat, text)`.
+    pub notices: Vec<(String, String)>,
     pub interrupted: Vec<String>,
     pub ignore_interrupt: bool,
     pub launched: Vec<LaunchRequest>,
@@ -41,6 +47,8 @@ pub struct FakeState {
     pub send_runs_at: Option<Option<EffortLevel>>,
     /// `send` fails for these chats (their CLI does not start).
     pub send_fails: HashSet<String>,
+    /// The reason a failed `send` gives; without one it is an internal error.
+    pub send_refusal: Option<ToolError>,
     /// Every failed `send`.
     pub failed_sends: usize,
     /// Every retired chat, and whether its worktree went with it.
@@ -64,6 +72,8 @@ pub struct FakeState {
     pub queued_tasks: Option<crate::test_tasks::FakeTasks>,
     /// `(chat, task)` results still unsent in a parent's queue, so withdrawable.
     pub unsent_results: Vec<(String, String)>,
+    /// Whether every chat's new worktree is set up, when chats have one.
+    pub setup: Option<tokio::sync::watch::Receiver<bool>>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
     /// Awaited at the start of every withdrawal, as the parent's queue lock is.
@@ -71,14 +81,38 @@ pub struct FakeState {
 }
 
 impl FakeState {
+    pub(crate) fn awaits_setup(&self) -> Option<BoxFuture<'static, ()>> {
+        let mut setup = self.setup.clone()?;
+        let waits = !*setup.borrow();
+        waits.then(|| -> BoxFuture<'static, ()> {
+            Box::pin(async move { drop(setup.wait_for(|done| *done).await) })
+        })
+    }
+
+    pub(crate) fn launch(&mut self, request: LaunchRequest) -> ChatView {
+        let id = format!("launched{}", self.launched.len() + 1);
+        let mut chat = chat_view(&id);
+        chat.project_id = request.project_id.clone();
+        chat.adapter_id = request.adapter_id.clone();
+        chat.model = request.model.clone();
+        chat.permission_mode = request.permission_mode;
+        chat.plan_mode = request.plan_mode;
+        chat.title = request.title.clone();
+        chat.created_by_chat_id = Some(request.created_by_chat_id.clone());
+        chat.parent_chat_id = request.parent_chat_id.clone();
+        self.chats.insert(id, chat.clone());
+        self.launched.push(request);
+        chat
+    }
+
     /// Takes `(chat, task)` out of `unsent_results`; `true` when it was there.
-    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<(), PortError> {
+    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<bool, PortError> {
         self.steer_attempts += 1;
         if self.steer_fails {
             return Err(PortError::Internal("steer refused".into()));
         }
         self.steered.push((chat_id.into(), text.into()));
-        Ok(())
+        Ok(self.steer_queues)
     }
 
     /// The task is acknowledged with it, as the daemon's single write does.
@@ -140,7 +174,11 @@ pub(crate) fn check_workspace(
     project_id: &str,
     workspace: &LaunchWorkspace,
 ) -> Result<(), PortError> {
-    if project_id == NO_PROJECT_ID && !matches!(workspace, LaunchWorkspace::ProjectRoot) {
+    let loose = matches!(
+        workspace,
+        LaunchWorkspace::ProjectRoot | LaunchWorkspace::SharedScratch { .. }
+    );
+    if project_id == NO_PROJECT_ID && !loose {
         return Err(ToolError::new(
             ErrorCode::WorkspaceInvalid,
             "A non-project chat has no worktree to use",
@@ -148,7 +186,9 @@ pub(crate) fn check_workspace(
         .into());
     }
     match workspace {
-        LaunchWorkspace::ExistingWorktree { worktree_path } if worktree_path.contains("bad") => {
+        LaunchWorkspace::ExistingWorktree { worktree_path, .. }
+            if worktree_path.contains("bad") =>
+        {
             Err(ToolError::new(ErrorCode::WorkspaceInvalid, "not a worktree").into())
         }
         _ => Ok(()),

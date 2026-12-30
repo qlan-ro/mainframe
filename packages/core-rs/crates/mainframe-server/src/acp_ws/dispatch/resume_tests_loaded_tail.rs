@@ -105,7 +105,12 @@ async fn open(fixture: &Fixture) -> Vec<Value> {
         &fixture.ctx.chat.chat_manager,
     ))));
     start_resume(request, &fixture.ctx, &connection, ports);
-    drain(&mut rx).await
+    let mut frames = Vec::new();
+    while !frames.iter().any(|frame: &Value| frame["id"] == json!(1)) {
+        frames.push(next_frame(&mut rx).await);
+    }
+    frames.extend(drain(&mut rx).await);
+    frames
 }
 
 async fn tail_stored(fixture: &Fixture) -> bool {

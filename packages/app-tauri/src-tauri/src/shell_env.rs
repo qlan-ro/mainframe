@@ -1,7 +1,7 @@
 /// Login-shell environment capture (C1 requirement).
 ///
-/// Runs `$SHELL -lic env` (default `/bin/zsh`), parses KEY=VALUE lines, and
-/// returns the full env map. When the capture fails, callers use
+/// Runs `env` in `$SHELL -lic` (default `/bin/zsh`), parses its KEY=VALUE
+/// entries, and returns the full env map. When the capture fails, callers use
 /// [`build_fallback_env`], which prepends common user-level PATH locations the
 /// bare launchd env omits.
 ///
@@ -13,7 +13,7 @@
 /// callers ([`crate::env_boot`]) never block the window on it and start the
 /// daemon from a cached capture.
 use std::collections::HashMap;
-use std::io::{BufRead, Read};
+use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,9 @@ pub type Env = HashMap<String, String>;
 /// background refresh waits this long; the daemon waits at most
 /// [`crate::env_boot::DAEMON_ENV_WAIT`].
 pub const SHELL_KILL_AFTER: Duration = Duration::from_secs(30);
+
+/// The first NUL ends the start-up files' output. Plain `env` is for an older macOS without `-0`.
+const DUMP_ENV: &str = r"printf '\0'; env -0; env";
 
 const CAPTURE_POLL: Duration = Duration::from_millis(20);
 /// After the shell exits, how long to wait for its stdout to drain. A process
@@ -73,7 +76,7 @@ pub fn capture_login_env(shell: &str, kill_after: Duration) -> Result<Env, Strin
 fn capture_shell_env(shell: &str, kill_after: Duration) -> Result<Env, String> {
     let mut command = Command::new(shell);
     command
-        .args(["-lic", "env"])
+        .args(["-lic", DUMP_ENV])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .stdin(Stdio::null());
@@ -162,16 +165,23 @@ fn kill_tree(child: &mut std::process::Child) {
 }
 
 fn parse_env_output(raw: &[u8]) -> Result<Env, String> {
+    let dump = match raw.iter().position(|byte| *byte == b'\0') {
+        Some(fence) => &raw[fence + 1..],
+        None => raw,
+    };
+    let (entries, separator) = match dump.iter().rposition(|byte| *byte == b'\0') {
+        Some(end) => (&dump[..end], b'\0'),
+        None => (dump, b'\n'),
+    };
     let mut env = HashMap::new();
-    for line in raw.lines() {
-        let line = line.map_err(|e| format!("env output read error: {e}"))?;
-        if let Some(eq) = line.find('=') {
-            if eq == 0 {
-                continue; // skip lines that start with '='
+    for entry in entries.split(|byte| *byte == separator) {
+        let entry =
+            std::str::from_utf8(entry).map_err(|e| format!("env output read error: {e}"))?;
+        match entry.split_once('=') {
+            Some((key, value)) if !key.is_empty() => {
+                env.insert(key.to_string(), value.to_string());
             }
-            let key = line[..eq].to_string();
-            let val = line[eq + 1..].to_string();
-            env.insert(key, val);
+            _ => {}
         }
     }
     Ok(env)
@@ -211,9 +221,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_env_output_basic() {
-        let raw = b"PATH=/usr/bin:/bin\nHOME=/Users/test\nFOO=bar=baz\n";
+    fn parse_env_output_without_nul_support() {
+        let raw = b"GREETING=hi\n\0PATH=/usr/bin:/bin\nHOME=/Users/test\nFOO=bar=baz\n";
         let env = parse_env_output(raw).unwrap();
+        assert!(!env.contains_key("GREETING"));
         assert_eq!(env["PATH"], "/usr/bin:/bin");
         assert_eq!(env["HOME"], "/Users/test");
         assert_eq!(env["FOO"], "bar=baz"); // values with '=' preserved
@@ -416,6 +427,27 @@ mod tests {
             alive,
             "the kill reached a process outside the shell's session"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn capture_keeps_multi_line_values_whole() {
+        let dir = crate::env_boot::test_support::scratch_dir("multiline");
+        let shell = script(
+            &dir,
+            "multiline-shell",
+            "#!/bin/sh\necho GREETING=hi\nexport MF_KEY='-----BEGIN KEY-----\nQUJD=\n-----END KEY-----'\nexec /bin/sh -c \"$2\"\n",
+        );
+
+        let env = capture_login_env(shell.to_str().unwrap(), SHELL_KILL_AFTER).unwrap();
+
+        assert_eq!(
+            env["MF_KEY"],
+            "-----BEGIN KEY-----\nQUJD=\n-----END KEY-----"
+        );
+        assert!(!env.contains_key("QUJD"));
+        assert!(!env.keys().any(|key| key.contains("GREETING")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

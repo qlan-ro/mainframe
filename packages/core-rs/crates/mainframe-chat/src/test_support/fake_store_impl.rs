@@ -3,20 +3,16 @@ use mainframe_db::chats::{ResultTotals, TurnResult};
 
 impl ChatStore for FakeDeps {
     crate::test_support::fake_idle_store::idle_store_methods!();
-    fn get_imported_session_ids(&self, project: &str) -> Result<Vec<String>, SeamError> {
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
         Ok(self
-            .chats_list(project)?
+            .chats_list_all()?
             .into_iter()
             .filter_map(|c| c.vendor_session_id)
             .collect())
     }
-    fn find_by_external_session_id(
-        &self,
-        session: &str,
-        project: &str,
-    ) -> Result<Option<Chat>, SeamError> {
+    fn find_by_external_session_id(&self, session: &str) -> Result<Option<Chat>, SeamError> {
         Ok(self
-            .chats_list(project)?
+            .chats_list_all()?
             .into_iter()
             .find(|c| c.vendor_session_id.as_deref() == Some(session)))
     }
@@ -60,14 +56,16 @@ impl ChatStore for FakeDeps {
             self.store.created.lock_recover().push(new_chat.clone());
             // The repository persists before returning: offload-of-a-just-created
             // chat tests need `chats_get("new")` to find it afterward.
-            let chat = test_chat("new");
+            let mut chat = test_chat("new");
+            chat.bound_project_path = new_chat.bound_project_path.clone();
+            chat.worktree_path = new_chat.worktree_path.clone();
+            chat.branch_name = new_chat.branch_name.clone();
             self.store.insert(chat.clone());
             chat
         })
     }
     fn chats_delete(&self, chat_id: &str) -> Result<(), SeamError> {
         self.store.chats.lock_recover().remove(chat_id);
-
         Ok(())
     }
     /// Reads skip a deleted row, so the fake drops it.
@@ -114,15 +112,12 @@ impl ChatStore for FakeDeps {
         Ok(totals)
     }
     fn chats_list(&self, _project_id: &str) -> Result<Vec<Chat>, SeamError> {
+        self.chats_list_all()
+    }
+    fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError> {
         if let Some(error) = self.store.list_failure.lock_recover().clone() {
             return Err(SeamError::msg(error));
         }
-        Ok({
-            self.store
-                .with_derived_side_chat_ids(self.store.raw_chats())
-        })
-    }
-    fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError> {
         Ok({
             self.store
                 .with_derived_side_chat_ids(self.store.raw_chats())
@@ -149,18 +144,11 @@ impl ChatStore for FakeDeps {
 
         Ok(())
     }
-    fn chats_reset_working_to_idle(&self) -> Result<i64, SeamError> {
-        Ok({
-            let mut count = 0;
-            let mut chats = self.store.chats.lock_recover();
-            for c in chats.values_mut() {
-                if c.process_state == Some(Some(ProcessState::Working)) {
-                    c.process_state = Some(Some(ProcessState::Idle));
-                    count += 1;
-                }
-            }
-            count
-        })
+    fn chats_stopped(&self) -> Result<Vec<String>, SeamError> {
+        Ok(self.store.stopped())
+    }
+    fn chats_reset_working_to_idle(&self, at: i64) -> Result<i64, SeamError> {
+        Ok(self.store.cut_off(at))
     }
     fn add_plan_file(&self, _chat_id: &str, _file_path: &str) -> Result<bool, SeamError> {
         Ok(false)

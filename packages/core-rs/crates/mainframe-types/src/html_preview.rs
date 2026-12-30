@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::chat::{MessageContent, MessageContentNode};
 use crate::orchestration::MCP_SERVER_NAME;
 
 /// Largest HTML document one preview may hold, in UTF-8 bytes.
@@ -56,15 +55,6 @@ pub fn strip_html_render_input(name: &str, input: &mut HashMap<String, Value>) {
     if let Some(html) = input.remove("html") {
         let bytes = html.as_str().map_or(0, str::len);
         input.insert("htmlBytes".to_string(), Value::from(bytes));
-    }
-}
-
-/// [`strip_html_render_input`] for every call among `blocks`.
-pub fn strip_html_render_inputs(blocks: &mut [MessageContent]) {
-    for block in blocks {
-        if let MessageContent::Node(MessageContentNode::ToolUse { name, input, .. }) = block {
-            strip_html_render_input(name, input);
-        }
     }
 }
 

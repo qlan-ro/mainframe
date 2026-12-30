@@ -40,7 +40,9 @@ pub enum OfferError {
     NotPending,
     #[error("A worktree switch is already in progress")]
     SwitchInProgress,
-    #[error("Finish or stop the current response before switching worktrees")]
+    #[error(
+        "Finish or stop the current response and answer any open request before switching worktrees"
+    )]
     ChatBusy,
     #[error("Worktree no longer exists")]
     Vanished,

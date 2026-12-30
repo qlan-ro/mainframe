@@ -1,5 +1,5 @@
 /**
- * §review-panel — the Cmd+Shift+R Review Changes modal.
+ * §review-panel — the Cmd+Shift+R Review changes modal.
  *
  * Cluster D, spec #28 of docs/plans/2026-07-03-tauri-e2e-test-plan.md.
  *
@@ -7,7 +7,7 @@
  * ReviewFileTree,ReviewDiffPane,ReviewFileToolbar,ReviewDiffView,ReviewCommitRail,
  * use-review-data,git-status-to-files}.tsx, features/editor/CmDiffEditor.tsx,
  * features/chat/messages/{UserMessage,ReviewCommentCard}.tsx,
- * features/chat/view-model/parse-review-comment.ts, lib/format-line-comment.ts,
+ * features/chat/view-model/parse-review-comment.ts, lib/editor/format-line-comment.ts,
  * store/{overlays,intent-subscriber}.ts, app/use-global-overlay-hotkeys.ts,
  * lib/git-status-kind.ts, packages/core/src/server/routes/types.ts (getEffectivePath),
  * packages/core/src/git/git-service.ts (workingStat/commitAll).
@@ -56,15 +56,19 @@
  *   review-open-in-workspace     — toolbar "Open in workspace"
  *   review-viewed-toggle         — toolbar Viewed checkbox (aria-pressed)
  *   editor-diff                  — CmDiffEditor (MergeView) host
- *   review-comment-selected-line — "Line N — snippet" once a diff line is clicked
- *   review-comment-input         — comment textarea
- *   review-comment-submit        — comment submit button (disabled until line+text)
+ *   editor-comment-widget-*      — the note card, shared with the editor and the Diff tab
+ *   message-comments(-btn)   — the bar that sends every note. An open Diff tab can
+ *                                  show its own behind the modal, so scope to review-modal
+ *   review-notes-hint            — how to add a comment, while there is none
+ *   review-notes-apart           — notes whose line changed or is gone, or whose file is
+ *                                  not listed
  *   review-commit-input          — commit message textarea
- *   review-commit-suggestion-<word> — prefix chip (feat/fix/refactor/chore/docs)
- *   review-commit-unviewed-warning  — "{n} files not yet reviewed."
- *   review-commit-submit         — Commit button (disabled until message + fileCount>0)
- *   review-commit-cancel         — Cancel button (pre-commit)
- *   review-commit-done           — "Done" button (post-commit success state)
+ *   review-commit-unviewed-warning  — "{n} files not viewed"
+ *   review-commit-submit         — Commit button (disabled until message + fileCount>0, or a merge
+ *                                  that changes no files); "Continue rebase" while one is stopped
+ *   review-commit-hint           — what a stopped rebase or a merge without files will do
+ *   review-rebase-stopped        — the files of the next conflict the rebase stopped at
+ *   review-commit-push           — Commit and push button (pre-commit)
  *   review-commit-error          — commit failure message
  *   chat-user-review-comment     — the parsed review-comment message card
  *   chat-user-review-comment-L<n> — a single comment section within that card
@@ -73,8 +77,7 @@
  *                                  a strip is keyed by pane id since the Files+Run merge)
  *
  * Selected/viewed file rows carry no ARIA state (ReviewFileTree renders plain
- * `<button>`s), so the selection tint is asserted by class — `bg-sidebar-selection`
- * since the v2 port (it was `bg-mf-selection` in the warm-chrome tree; that alias is gone).
+ * `<button>`s), so the selection tint is asserted by class: `bg-chrome-selected`.
  */
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'child_process';
@@ -159,7 +162,7 @@ test.describe('§review-panel — layout, files, diff, viewed toggle', () => {
     // Auto-select: whichever file rendered first in the list carries the
     // selection tint, and its diff loads into the center pane.
     const firstRow = page.locator('[data-testid^="review-file-row-"]').first();
-    await expect(firstRow).toHaveClass(/bg-sidebar-selection/);
+    await expect(firstRow).toHaveClass(/bg-chrome-selected/);
     await expect(page.getByTestId('review-viewed-toggle')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('review-viewed-counter')).toHaveText(/0\/3 viewed/);
 
@@ -172,8 +175,8 @@ test.describe('§review-panel — layout, files, diff, viewed toggle', () => {
   test('clicking a file row selects it and swaps the diff to that file', async () => {
     const { page } = app;
     await page.getByTestId('review-file-row-index.ts').click();
-    await expect(page.getByTestId('review-file-row-index.ts')).toHaveClass(/bg-sidebar-selection/);
-    await expect(page.getByTestId('review-file-row-CLAUDE.md')).not.toHaveClass(/bg-sidebar-selection/);
+    await expect(page.getByTestId('review-file-row-index.ts')).toHaveClass(/bg-chrome-selected/);
+    await expect(page.getByTestId('review-file-row-CLAUDE.md')).not.toHaveClass(/bg-chrome-selected/);
 
     const diffRoot = page.getByTestId('editor-diff');
     const modifiedPane = diffRoot.locator('.cm-content').nth(1);
@@ -213,14 +216,12 @@ test.describe('§review-panel — layout, files, diff, viewed toggle', () => {
   });
 });
 
-// ─── Comment on a diff line → posted to chat ──────────────────────────────────
+// ─── Notes on diff lines → one message to the chat ────────────────────────────
 //
-// Posting a comment goes through the real runtime.append → onNew →
-// controller.sendMessage path (ReviewPanel.tsx handleAppend), the same one a
-// composer send uses — so it needs a live chat and, when E2E_MODE=mock, a
-// recording. `thread` is reused (content-agnostic replay — see mock-cli
-// DESIGN.md's "positional is sufficient"); this test never inspects the
-// assistant's reply, only that the user turn it produces renders.
+// The send goes through the chat controller, as a composer send does, so it
+// needs a live chat and, when E2E_MODE=mock, a recording. `thread` is reused:
+// replay is positional, and this test never inspects the assistant's reply,
+// only that the user turn it produces renders.
 
 test.describe('§review-panel — comment to chat', () => {
   let app: TauriAppFixture;
@@ -238,43 +239,42 @@ test.describe('§review-panel — comment to chat', () => {
     await closeTauriApp(app);
   });
 
-  test('selecting a diff line and submitting a comment appends a ReviewCommentCard to the chat', async () => {
+  test('notes stay on their lines across a close, then go to the chat in one ReviewCommentCard', async () => {
     const { page } = app;
+    const modal = page.getByTestId('review-modal');
+    const rows = modal.locator('[data-testid^="editor-note-row-"]');
+    const input = modal.getByTestId('editor-comment-widget-input');
     await openReview(page);
 
-    await page.getByTestId('review-file-row-index.ts').click();
-    const diffRoot = page.getByTestId('editor-diff');
-    const modifiedPane = diffRoot.locator('.cm-content').nth(1);
-    // 3, not 2: `dirtyRepo()`'s `appendFileSync` writes a trailing '\n' after the
-    // 2nd (real) line — same on-disk-hygiene pattern documented in
-    // editor-diff.spec.ts ("the file is written with a trailing '\n' ... which
-    // CM6 shows as an Nth extra empty line"). CM6 renders that trailing newline
-    // as a 3rd, empty `.cm-line`. Fixed after a live failing run confirmed
-    // "Received: 3" reproducibly (not flaky — every retry agreed).
-    await expect(modifiedPane.locator('.cm-line')).toHaveCount(3, { timeout: 10_000 });
+    await modal.getByTestId('review-file-row-index.ts').click();
+    await expect(modal.locator('.cm-content').nth(1)).toContainText('farewell', { timeout: 10_000 });
 
     // Line 2 is the appended line (`export const farewell = "bye";` — see dirtyRepo()).
-    await modifiedPane.locator('.cm-line').nth(1).click();
-    await expect(page.getByTestId('review-comment-selected-line')).toHaveText(/Line 2/, { timeout: 5_000 });
-
-    await page.getByTestId('review-comment-input').fill('Should this be a template literal?');
-    const submit = page.getByTestId('review-comment-submit');
-    await expect(submit).toBeEnabled();
-    await submit.click();
-
-    // The form clears; the panel itself stays open (only the commit flow closes it).
-    await expect(page.getByTestId('review-comment-input')).toHaveValue('');
-    await expect(page.getByTestId('review-comment-selected-line')).toHaveCount(0);
+    // The add button shows only on hover, but is always in the gutter.
+    await modal.locator('.cm-comment-gutter-add').nth(1).click();
+    await input.fill('Should this be a template literal?');
+    await modal.getByTestId('editor-comment-widget-save').click();
+    await modal.locator('.cm-comment-gutter-add').nth(0).click();
+    await input.fill('Keep this one as it is.');
+    await modal.getByTestId('editor-comment-widget-save').click();
+    await expect(rows).toHaveCount(2);
 
     await page.getByTestId('review-close').click();
-    await expect(page.getByTestId('review-modal')).toHaveCount(0);
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId('chat-user-review-comment')).toHaveCount(0);
 
+    await openReview(page);
+    await modal.getByTestId('review-file-row-index.ts').click();
+    await expect(rows).toHaveCount(2, { timeout: 10_000 });
+    await expect(modal.getByTestId('message-comments')).toContainText('2 comments');
+    await page.getByTestId('review-close').click();
+    await expect(modal).toHaveCount(0);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const card = page.getByTestId('chat-user-review-comment');
-    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card).toHaveCount(1, { timeout: 15_000 });
     await expect(card).toContainText('index.ts');
-    const section = page.getByTestId('chat-user-review-comment-L2');
-    await expect(section).toBeVisible();
-    await expect(section).toContainText('Should this be a template literal?');
+    await expect(page.getByTestId('chat-user-review-comment-L1')).toContainText('Keep this one as it is.');
+    await expect(page.getByTestId('chat-user-review-comment-L2')).toContainText('Should this be a template literal?');
   });
 });
 
@@ -302,39 +302,27 @@ test.describe('§review-panel — commit rail', () => {
     await expect(page.getByTestId('review-commit-submit')).toBeDisabled();
   });
 
-  test('a suggestion chip prefixes the commit message and enables submit', async () => {
-    const { page } = app;
-    await page.getByTestId('review-commit-suggestion-feat').click();
-    await expect(page.getByTestId('review-commit-input')).toHaveValue('feat: ');
-    await expect(page.getByTestId('review-commit-submit')).toBeEnabled();
-  });
-
   test('unviewed files are flagged before commit', async () => {
     const { page } = app;
     // None of the 3 changed files have been marked Viewed in this describe.
-    await expect(page.getByTestId('review-commit-unviewed-warning')).toContainText('3 files not yet reviewed.');
+    await expect(page.getByTestId('review-commit-unviewed-warning')).toContainText('3 files not viewed');
   });
 
-  test('committing stages and commits every changed file, showing the done state', async () => {
+  test('committing stages and commits every changed file, and closes the review', async () => {
     const { page } = app;
     await page.getByTestId('review-commit-input').fill('e2e: dirty-repo review commit');
     await page.getByTestId('review-commit-submit').click();
-    await expect(page.getByTestId('review-commit-done')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('review-modal')).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText('Committed 3 files')).toBeVisible();
 
     // commitAll stages every changed file (git add -A + commit) — the
     // repository must be fully clean afterward.
     const status = execFileSync('git', ['status', '--porcelain'], { cwd: project.projectPath }).toString();
     expect(status.trim()).toBe('');
   });
-
-  test('the Done button closes the review modal', async () => {
-    const { page } = app;
-    await page.getByTestId('review-commit-done').click();
-    await expect(page.getByTestId('review-modal')).toHaveCount(0);
-  });
 });
 
-// ─── Close controls (Cancel / header X / Escape) ──────────────────────────────
+// ─── Close controls (header X / Escape) ──────────────────────────────
 
 test.describe('§review-panel — close controls', () => {
   let app: TauriAppFixture;
@@ -350,13 +338,6 @@ test.describe('§review-panel — close controls', () => {
   test.afterAll(async () => {
     cleanupTauriProject(project);
     await closeTauriApp(app);
-  });
-
-  test('the commit rail Cancel button closes the panel', async () => {
-    const { page } = app;
-    await openReview(page);
-    await page.getByTestId('review-commit-cancel').click();
-    await expect(page.getByTestId('review-modal')).toHaveCount(0);
   });
 
   test('the header close button closes the panel', async () => {

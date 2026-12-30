@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rowName, toolRowFacts } from '../../../../../src/transcript/view-model/turn/tool-row';
+import { settledStatus } from '../../../../../src/transcript/view-model/turn/tool-status';
 import type { ToolPart, ToolStatus } from '../../../../../src/transcript/view-model/turn/types';
 import { bash, call } from './fixtures';
 
@@ -16,6 +17,7 @@ describe('verb, target and receipt by tool', () => {
       { verb: 'Read', target: 'src/a.ts', receipt: '2 lines' },
     ],
     ['one line', call('Read', { file_path: 'a' }, { result: 'one' }), { receipt: '1 line' }],
+    ['blank lines around', call('Read', { file_path: 'a' }, { result: '\none\n\n' }), { receipt: '3 lines' }],
     ['image', call('Read', { file_path: 'a.png' }, { result: { content: '', images: [{}] } }), { receipt: 'image' }],
     [
       'truncated read',
@@ -83,6 +85,25 @@ describe('verb, target and receipt by tool', () => {
       { verb: 'Delegated', target: 'Check it', mono: false },
     ],
     ['workflow', call('Workflow', { name: 'review' }), { verb: 'Started workflow', target: 'review' }],
+    [
+      'a step copied with a moved chat',
+      call('imported_step', { tool: 'Edit' }, { result: '1 line changed' }),
+      { verb: 'Called', target: 'Edit' },
+    ],
+    [
+      'a copied step of another server',
+      call('imported_step', { tool: 'mcp__linear__get_issue' }, { result: 'ok' }),
+      { verb: 'Called', target: 'get_issue', where: 'on Linear' },
+    ],
+    [
+      'private draft',
+      call(
+        'mcp__mainframe__artifact_create',
+        { title: 'Report', entrypoint: 'index.html' },
+        { result: '{"artifactId":"d1","title":"Report","revision":2}' },
+      ),
+      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private' },
+    ],
   ])('%s', (_name, part, expected) => expect(row(part)).toMatchObject(expected));
 
   it('says what Codex reported a command did', () => {
@@ -109,8 +130,23 @@ describe('verb and receipt by status', () => {
 
   it('states the exit code of a failed command when it has one', () => {
     expect(row(bash('x', { result: 'Exit code 2\nboom', isError: true }), 'failed').receipt).toBe('exit 2');
-    expect(row(bash('x', { result: 'boom', isError: true }), 'failed').receipt).toBe('failed');
-    expect(row(call('mcp__a__b', {}, { isError: true }), 'failed').receipt).toBe('failed');
+  });
+
+  it('says the disk is full instead of a code that explains nothing', () => {
+    const result = 'Exit code 101\nerror: No space left on device (os error 28)';
+    expect(row(bash('x', { result, isError: true }), 'failed').receipt).toBe('the disk is full');
+    const write = call('Write', {}, { result: 'ENOSPC: no space left on device, write', isError: true });
+    expect(row(write, 'failed').receipt).toBe('the disk is full');
+  });
+
+  it('says once that a call failed: in the verb, or behind a name that leaves it out', () => {
+    const failed = (part: Parameters<typeof row>[0]) => {
+      const { verb, receipt } = row(part, 'failed');
+      return [verb, receipt];
+    };
+    expect(failed(bash('x', { result: 'boom', isError: true }))).toEqual(['Failed to run', undefined]);
+    expect(failed(call('mcp__a__b', {}, { isError: true }))).toEqual(['Failed to call', undefined]);
+    expect(failed(call('Task', { subagent_type: 'Explore' }, { isError: true }))).toEqual(['Explore', 'failed']);
   });
 
   it('claims no change for an edit that failed or was denied', () => {
@@ -182,5 +218,62 @@ describe('a bare command line on a touch screen', () => {
     ],
   ])('prefers %s', (_what, part, name) => {
     expect(rowName(toolRowFacts(part, 'success', touch))).toBe(name);
+  });
+});
+
+describe('Computer Use', () => {
+  const tool = (name: string, args: Record<string, unknown>, result?: unknown, isError = false) =>
+    call(`mcp__mainframe__computer_${name}`, args, {
+      result: (typeof result === 'string' ? result : JSON.stringify(result)) as ToolPart['result'],
+      isError,
+      ...(result === undefined && { status: { type: 'running' } }),
+    });
+  const notes = { name: 'Notes', bundleId: 'com.apple.Notes' };
+  const ask = { app: 'com.apple.Notes', mode: 'seeAndControl' };
+  const no = "computer_unavailable: The person said no. Don't ask again unless they tell you to.";
+
+  it.each<[string, ToolPart, ToolStatus, string]>([
+    ['a look', tool('observe', {}, 'Looked at Notes'), 'success', 'Looked at Notes'],
+    ['a look that runs', tool('observe', {}), 'running', 'Looking at the app'],
+    ['a look that failed', tool('observe', {}, 'computer_unavailable: x', true), 'failed', 'Failed to look at the app'],
+    ['an action', tool('act', { actionCount: 1 }, 'Pressed Save in Notes'), 'success', 'Pressed Save in Notes'],
+    [
+      'a refused action',
+      tool('act', {}, 'Tried an action in Notes: refused'),
+      'failed',
+      'Tried an action in Notes | refused',
+    ],
+    [
+      'an unknown result',
+      tool('act', {}, 'Typed text, pressed Save in Notes, then result unknown'),
+      'unknown',
+      'Typed text, pressed Save in Notes | result unknown',
+    ],
+    ['a question', tool('request_app', ask), 'running', 'Asking to see and control com.apple.Notes'],
+    ['a question by path', tool('request_app', { app: '/Applications/My App.app' }), 'running', 'Asking to see My App'],
+    [
+      'an open question',
+      tool('request_app', ask, { state: 'waitingForApproval' }),
+      'success',
+      'Asked to see and control com.apple.Notes | not answered yet',
+    ],
+    [
+      'an approval for less than was asked',
+      tool('request_app', ask, { state: 'active', app: notes, mode: 'seeOnly' }),
+      'success',
+      'Allowed to see Notes',
+    ],
+    ['a no', tool('request_app', ask, no, true), 'failed', 'Asked to see and control com.apple.Notes | you said no'],
+    [
+      'a status',
+      tool('status', {}, { state: 'helperMissing' }),
+      'success',
+      'Checked Computer Use | helper not running',
+    ],
+    ['a release', tool('release', {}, { released: true }), 'success', 'Gave back the app'],
+  ])('%s', (_name, part, status, expected) => {
+    expect(settledStatus(part, new Set(), status === 'running')).toBe(status);
+    const facts = toolRowFacts(part, status);
+    expect([rowName(facts), facts.receipt].filter(Boolean).join(' | ')).toBe(expected);
   });
 });

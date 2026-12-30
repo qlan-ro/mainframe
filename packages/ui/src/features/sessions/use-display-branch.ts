@@ -39,24 +39,29 @@ export function useDisplayBranch({
   const canRead = painted && (!hasRecordedBase || visible);
   const boundPath = hasRecordedBase ? worktreePath : undefined;
   const [revision, setRevision] = useState(0);
-  const request = useMemo(
-    () => ({ port, projectId, chatId, branchName, noProject, boundPath, revision, canRead }),
-    [port, projectId, chatId, branchName, noProject, boundPath, revision, canRead],
+  const place = useMemo(
+    () => ({ port, projectId, chatId, branchName, noProject, boundPath }),
+    [port, projectId, chatId, branchName, noProject, boundPath],
   );
-  const [live, setLive] = useState<{ request: typeof request; branch: string | null }>();
-  const liveBranch = live?.request === request ? live.branch : undefined;
+  const request = useMemo(() => ({ place, revision, canRead }), [place, revision, canRead]);
+  // Kept per place, not per request: a refetch that hid the branch would unmount its open menu.
+  const [live, setLive] = useState<{ place: typeof place; branch: string | null }>();
+  const liveBranch = live?.place === place ? live.branch : undefined;
   const refetch = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
-    const { port, projectId, chatId, noProject, canRead } = request;
+    const { place, canRead } = request;
+    const { port, projectId, chatId, noProject } = place;
     if (!canRead || !projectId || noProject) return;
     let cancelled = false;
     getGitBranch(port, projectId, chatId)
       .then(({ branch }) => {
-        if (!cancelled) setLive({ request, branch });
+        if (!cancelled) setLive({ place, branch });
       })
       .catch((err: unknown) => {
-        if (!cancelled) console.warn('[use-display-branch] failed to read current branch', err);
+        if (cancelled) return;
+        setLive(undefined);
+        console.warn('[use-display-branch] failed to read current branch', err);
       });
     return () => {
       cancelled = true;

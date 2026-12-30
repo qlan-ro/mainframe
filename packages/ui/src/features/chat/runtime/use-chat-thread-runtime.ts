@@ -21,7 +21,7 @@ import { createAttachmentAdapter } from '../composer/attachment-adapter';
 export const CHAT_ATTACHMENT_ADAPTER = createAttachmentAdapter();
 const ATTACHMENT_ADAPTER = CHAT_ATTACHMENT_ADAPTER;
 import type { AppendMessage, AssistantRuntime } from '@assistant-ui/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../controller/transcript-projector';
@@ -29,10 +29,10 @@ import type { StoreMessage } from '../view-model/aui-bridge';
 import { buildChatExtras, isRunningFromState, useChatExtrasState } from './chat-extras';
 import { createForLocal } from '../../sessions/runtime/new-thread-coordinator';
 import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
-import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
-import { failUnsent, moveUnsent, unsentIdOf } from '../composer/unsent/unsent-store';
-import { reportUnsent } from '../composer/unsent/report-unsent';
-import { captureIfMarked, handoffDraft, takeStash } from './draft-stash';
+import { change, getRecord, outboxIdOf, useOutbox } from '../outbox/outbox';
+import { reportUnsent } from '../outbox/report-unsent';
+import { sendFailureReason } from '../controller/describe-send-error';
+import { useComposerDraft } from './use-composer-draft';
 
 // ---------------------------------------------------------------------------
 // Controller state → useSyncExternalStore
@@ -50,50 +50,15 @@ export function useControllerState(controller: AcpChatController): ChatThreadSta
 }
 
 // ---------------------------------------------------------------------------
-// Failed send → attachments back to the composer
-// ---------------------------------------------------------------------------
-
-async function restoreAttachments(
-  runtime: AssistantRuntime | null,
-  attachments: AppendMessage['attachments'],
-): Promise<boolean> {
-  const composer = runtime?.thread.composer;
-  const pending = attachments ?? [];
-  if (!composer || pending.length === 0) return false;
-
-  let restored = 0;
-  for (const attachment of pending) {
-    // A preview capture returns as its tile, note included. The controller may already have put it back.
-    if (restoreSentCapture(attachment.id)) {
-      restored += 1;
-      continue;
-    }
-    const file = attachment.file;
-    if (!file) continue;
-    try {
-      await composer.addAttachment(file);
-      restored += 1;
-    } catch (error) {
-      console.warn('[chat-runtime] could not restore an attachment to the composer', error);
-    }
-  }
-  forgetSentCaptures(pending.map((attachment) => attachment.id));
-  return restored === pending.length;
-}
-
-// ---------------------------------------------------------------------------
 // Main hook
 // ---------------------------------------------------------------------------
 
 export function useChatThreadRuntime(
   controller: AcpChatController,
   port: number,
-  opts?: { active?: boolean; chatId?: string; ownsComposer?: boolean; shownInTab?: boolean },
+  opts?: { active?: boolean; chatId?: string; ownsComposer?: boolean; shownInTab?: boolean; archived?: boolean },
 ): AssistantRuntime {
   const state = useControllerState(controller); // uses controller.subscribeState (always)
-
-  // Match the thread item id used by OffloadRelease when marking the stash.
-  const stashKey = opts?.chatId ?? controller.getThreadId();
 
   // Seed from REST once on mount (deduped by loadPromise inside controller).
   // A __LOCALID_* thread is a no-op here — controller.load() early-returns until
@@ -125,50 +90,37 @@ export function useChatThreadRuntime(
   // every unchanged tool-call part) referentially stable across frames, which
   // is what lets assistant-ui skip the rest of the transcript on a chunk.
   const projector = useMemo(() => new TranscriptProjector(), []);
-  const messageRepository = useMemo(() => projector.projectRepository(state), [projector, state]);
+  const unsent = useOutbox((s) => s.records);
+  const messageRepository = useMemo(() => projector.projectRepository(state, unsent), [projector, state, unsent]);
 
   const extrasState = useChatExtrasState(state);
   const extras = useMemo(() => buildChatExtras(controller, port, extrasState), [controller, port, extrasState]);
-
-  // The restore below needs the runtime this hook produces, which doesn't exist
-  // yet when onNew is created — the ref closes that loop.
-  const runtimeRef = useRef<AssistantRuntime | null>(null);
 
   // onNew: a new (__LOCALID_*) thread has no daemon chat yet — create it, adopt
   // its id (setRemoteId), then send. A thread that already has a remoteId
   // (pre-existing chat, or one created earlier this session) just sends.
   const onNew = useCallback(
     async (message: AppendMessage): Promise<void> => {
-      const unsentId = unsentIdOf(message);
+      const id = outboxIdOf(message);
       // Creating the chat can fail before a pending bubble exists, after the composer reset.
       try {
         if (!controller.hasRemoteId()) {
-          const { remoteId } = await createForLocal(controller.getThreadId(), port);
+          const { remoteId } = await createForLocal(controller.getThreadId(), port, getRecord(id)?.setup?.taskKey);
           chatControllerRegistry.adopt(controller, remoteId);
         }
-        if (unsentId) moveUnsent(unsentId, controller.getDaemonId());
         await controller.sendMessage(message);
-        reportUnsent(unsentId);
       } catch (error) {
-        // A draft's first message is kept whole for the user to restore.
-        if (unsentId) {
-          failUnsent(unsentId, error);
-          reportUnsent(unsentId);
-          return;
-        }
-        // Safe against the composer reset: sendMessage cannot reject before its
-        // first await (the upload fetch), so this lands after append() has
-        // dropped this promise and use-submit-composition has reset the composer.
-        if (await restoreAttachments(runtimeRef.current, message.attachments)) {
-          controller.markAttachmentsRestoredForFailure(error);
-        }
-        throw error;
+        // A send that got as far as the controller has said so there.
+        const failed = change(id, ['sending'], () => ({ state: 'failed', reason: sendFailureReason(error) }));
+        if (failed) reportUnsent(failed);
+        console.warn('[chat] send failed', error);
       }
     },
     [controller, port],
   );
 
   const runtime = useExternalStoreRuntime<StoreMessage>({
+    isDisabled: opts?.archived,
     isLoading: state.loadState.type === 'loading',
     isRunning,
     messageRepository,
@@ -179,69 +131,12 @@ export function useChatThreadRuntime(
       await controller.cancel();
     },
   });
-  runtimeRef.current = runtime;
 
-  // Draft continuity across an offload release (#178): a stash left by
-  // OffloadRelease for this SAME thread id (no id-flip on reopen — see the
-  // controller registry header) is restored into the composer once, mirroring
-  // the load-once effect above.
-  //
-  // Only the composer the user sees takes it (`useChatRuntimeHook`): a chat open
-  // in a workspace tab restores there instead (`DraftKeeper`).
-  const ownsComposer = opts?.ownsComposer ?? true;
-  const tookDraftRef = useRef(false);
-  useEffect(() => {
-    if (!ownsComposer) return;
-    const draft = takeStash(stashKey);
-    if (draft == null) return;
-    tookDraftRef.current = true;
-    const composer = runtimeRef.current?.thread?.composer;
-    if (composer == null) return;
-    composer.setText(draft.text);
-    for (const file of draft.attachments) {
-      void composer.addAttachment(file).catch((error: unknown) => {
-        console.warn('[chat-runtime] could not restore a stashed attachment', error);
-      });
-    }
-  }, [stashKey, ownsComposer]);
-
-  // Handoff: the chat just opened in a workspace tab, which has its own
-  // composer. Whatever this one holds (a restored draft, or text typed in the
-  // chat column) goes to the stash for the tab, and is cleared here so it cannot
-  // come back stale.
-  const shownInTab = opts?.shownInTab ?? false;
-  const wasShownInTabRef = useRef(shownInTab);
-  useEffect(() => {
-    const wasShownInTab = wasShownInTabRef.current;
-    wasShownInTabRef.current = shownInTab;
-    if (wasShownInTab || !shownInTab) return;
-    const composer = runtimeRef.current?.thread?.composer;
-    if (composer == null) return;
-    const composerState = composer.getState();
-    const attachments = composerState.attachments
-      .map((attachment) => attachment.file)
-      .filter((file): file is File => file != null);
-    if (!tookDraftRef.current && composerState.text === '' && attachments.length === 0) return;
-    handoffDraft(stashKey, { text: composerState.text, attachments });
-    tookDraftRef.current = false;
-    composer.setText('');
-    void composer.clearAttachments();
-  }, [stashKey, shownInTab]);
-
-  // Capture the composer draft on unmount, but only when OffloadRelease marked
-  // this thread first (markForStash) — an unmount from delete/archive never
-  // remounts, so stashing there would leak forever with nothing to restore.
-  useEffect(() => {
-    return () => {
-      const composer = runtimeRef.current?.thread?.composer;
-      if (composer == null) return;
-      const composerState = composer.getState();
-      const attachments = composerState.attachments
-        .map((attachment) => attachment.file)
-        .filter((file): file is File => file != null);
-      captureIfMarked(stashKey, { text: composerState.text, attachments });
-    };
-  }, [stashKey]);
+  useComposerDraft(runtime, {
+    threadId: opts?.chatId ?? controller.getThreadId(),
+    ownsComposer: opts?.ownsComposer ?? true,
+    shownInTab: opts?.shownInTab ?? false,
+  });
 
   return runtime;
 }

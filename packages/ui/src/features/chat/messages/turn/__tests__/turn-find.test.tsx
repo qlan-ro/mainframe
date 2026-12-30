@@ -9,7 +9,8 @@ import type { AcpChatController } from '../../../controller/acp-chat-controller'
 import { DaemonFind } from '../../../find/DaemonFind';
 import { FindBar } from '../../../find/FindBar';
 import { useFindInChatStore } from '../../../find/find-in-chat-store';
-import { TurnFixture, assistant, bash, prompt, stamp, system, text, tool, user } from './fixtures';
+import { BotLookProvider } from '../../bot/bot-look';
+import { TurnFixture, assistant, bash, plainList, prompt, stamp, stamps, system, text, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -20,6 +21,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
 vi.mock('../../../orchestration/TaskChatSteps', async () => {
   const { AgentSteps } = await import('../AgentSteps');
   return {
+    RunningTaskPreview: () => null,
     TaskChatSteps: ({ chatId, ...props }: Record<string, unknown> & { chatId: string }) => (
       <AgentSteps {...(props as unknown as Parameters<typeof AgentSteps>[0])} chatId={chatId} messages={[]} />
     ),
@@ -35,13 +37,14 @@ beforeEach(() => {
 afterEach(() => act(() => useFindInChatStore.getState().close()));
 
 /** Opens Find on a query whose one match the daemon places in `containerId`: not shown until it is stepped to. */
-async function find(messages: readonly ThreadMessage[], query: string, containerId: string) {
+async function find(messages: readonly ThreadMessage[], query: string, containerId: string, bot?: string) {
   useFindInChatStore.getState().open();
   useFindInChatStore.getState().setQuery(query);
   const loadEarlier = vi.fn().mockResolvedValue(true);
-  const searchHistory = vi
-    .fn()
-    .mockResolvedValue({ total: 1, matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0 }] });
+  const searchHistory = vi.fn().mockResolvedValue({
+    total: 1,
+    matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0, role: 'assistant' }],
+  });
   const extras = buildChatExtras(
     { canSearchHistory: true, searchHistory, loadEarlier } as unknown as AcpChatController,
     31415,
@@ -51,18 +54,26 @@ async function find(messages: readonly ThreadMessage[], query: string, container
   render(
     <div data-chat-column>
       <div data-mf-chat-thread data-mf-chat-id="chat-fixture">
-        <TurnFixture rootId={`find-${roots}`} messages={messages} extras={extras}>
-          <FindBar />
-          <DaemonFind />
-        </TurnFixture>
+        <BotLookProvider chatId="chat-fixture" name={bot}>
+          <TurnFixture
+            rootId={`find-${roots}`}
+            messages={messages}
+            extras={extras}
+            scroll={bot ? plainList() : undefined}
+          >
+            <FindBar />
+            <DaemonFind />
+          </TurnFixture>
+        </BotLookProvider>
       </div>
     </div>,
   );
   await waitFor(() => expect(useFindInChatStore.getState().serverTotal).toBe(1));
-  expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  if (!bot) expect(toggle()).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText(new RegExp(query))).toBeNull();
   fireEvent.click(screen.getByTestId('thread-find-next'));
-  expect(await screen.findByText(new RegExp(query))).toBeVisible();
+  // A line that quotes the text can go away as its row opens.
+  await waitFor(() => expect(screen.getByText(new RegExp(query))).toBeVisible());
   expect(loadEarlier).toHaveBeenCalledWith(`${containerId}-item`);
 }
 const toggle = () => screen.getByTestId(/^chat-work-toggle-/);
@@ -96,10 +107,13 @@ it('shows a match in a delivered result in its task’s row', async () => {
   ];
   await find(messages, 'Needle found', 'results');
   const row = document.querySelector<HTMLElement>('[data-activity-id="call-two"]')!;
-  expect(row).toHaveAttribute('data-activity-flash');
+  await waitFor(() => expect(row).toHaveAttribute('data-activity-flash'));
   // Of the two results in the message, only the one that matches is opened and marked.
   expect(row.style.outline).not.toBe('');
-  expect(screen.queryByText('All quiet')).toBeNull();
+  expect(document.querySelector('[data-activity-id="call-one"] [aria-expanded]')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await waitFor(() => expect(useFindInChatStore.getState().loading).toBe(false));
   expect(useFindInChatStore.getState().error).toBeNull();
   // It stays on the row: the message itself draws nothing to go to.
@@ -122,4 +136,33 @@ it('shows a match in a skill’s text in its marker', async () => {
   ];
   await find(messages, 'Needle rule', 'loaded');
   expect(screen.getByTestId('chat-skill-content')).toHaveTextContent('Needle rule');
+});
+
+it.each([
+  ['a message the answers leave out', ['Needle in a remark'], ['Two things.']],
+  ['the message of the answer', [], ['Needle in a remark', 'Two things.']],
+])('shows a match in a bot’s remark, in %s', async (_where, before, last) => {
+  const words = (value: string, itemId: string) => ({
+    ...text(value),
+    providerMetadata: { mainframe: { itemId } },
+  });
+  const facts = { facts: { end: 'finished' } } as const;
+  const holder = before.length ? 'steps' : 'answer';
+  const messages = [
+    prompt('Hi', 'q'),
+    ...(before.length
+      ? [
+          assistant([words(before[0]!, 'steps-item'), bash('b', 'ls')], 'steps', {
+            stamps: stamps('q', ['work', 'work']),
+          }),
+        ]
+      : []),
+    assistant(
+      last.map((value, index) => words(value, index === last.length - 1 ? 'the-answer' : 'answer-item')),
+      'answer',
+      { stamps: stamps('q', last.length > 1 ? ['work', 'answer'] : ['answer'], facts) },
+    ),
+  ];
+  await find(messages, 'Needle in a remark', holder, 'Atlas');
+  expect(screen.getByText('Two things.')).toBeVisible();
 });

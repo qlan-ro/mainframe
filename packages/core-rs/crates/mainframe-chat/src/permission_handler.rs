@@ -22,6 +22,7 @@ mod respond;
 pub use error::PermissionError;
 
 pub struct ChatPermissionHandler {
+    answers: mainframe_runtime::sync::KeyedMutex,
     shared: Arc<ChatShared>,
     /// Display revisions for an answer's text, and the surface it drives.
     event_handler: Arc<EventHandler>,
@@ -50,6 +51,7 @@ impl ChatPermissionHandler {
         plan_mode: Arc<PlanModeHandler<ChatPlanModeCtx>>,
     ) -> Self {
         Self {
+            answers: Default::default(),
             shared,
             event_handler,
             lifecycle,
@@ -74,10 +76,7 @@ impl ChatPermissionHandler {
     }
 
     fn session_spawned(cell: &Arc<Mutex<ActiveChat>>) -> bool {
-        cell.lock_recover()
-            .session
-            .as_ref()
-            .is_some_and(|s| s.is_spawned())
+        crate::types::running_session(cell).is_some()
     }
 
     pub async fn get_pending_permission(&self, chat_id: &str) -> Option<ControlRequest> {

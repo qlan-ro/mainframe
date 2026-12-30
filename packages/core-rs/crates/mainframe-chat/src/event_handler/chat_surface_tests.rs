@@ -46,6 +46,7 @@ fn harness_with_surface(process_state: ProcessState) -> (Harness, Arc<RecordingS
 
 fn result(is_error: Option<bool>, subtype: Option<&str>) -> SessionResult {
     SessionResult {
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: Some(MessageUsage {
             input_tokens: Some(0),
@@ -206,7 +207,7 @@ fn on_context_usage_notifies_usage() {
         percentage: 42.0,
         total_tokens: 4200,
         max_tokens: 10000,
-        breakdown: None,
+        ..Default::default()
     });
 
     assert!(
@@ -246,6 +247,7 @@ fn a_context_breakdown_is_kept_on_the_cell_and_off_the_usage_frame() {
         total_tokens: 4200,
         max_tokens: 10000,
         breakdown: Some(vec![messages.clone()]),
+        auto_compact_tokens: Some(9000),
     });
     let kept = || {
         h.shared
@@ -261,6 +263,7 @@ fn a_context_breakdown_is_kept_on_the_cell_and_off_the_usage_frame() {
             total_tokens: 4200,
             max_tokens: 10000,
             categories: vec![messages],
+            auto_compact_tokens: Some(9000),
         })
     );
     assert!(surface.events().iter().any(|e| matches!(
@@ -272,7 +275,7 @@ fn a_context_breakdown_is_kept_on_the_cell_and_off_the_usage_frame() {
         percentage: 50.0,
         total_tokens: 5000,
         max_tokens: 10000,
-        breakdown: None,
+        ..Default::default()
     });
     assert_eq!(kept(), None);
 }

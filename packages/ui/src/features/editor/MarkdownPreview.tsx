@@ -17,35 +17,16 @@ import Markdown from 'react-markdown';
 import type { ExtraProps } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
-import { useHost } from '@/lib/host';
 import { urlTransform } from '@/features/chat/parts/markdown-url-transform';
 import { fenceOf, MarkdownCodeBlock } from '@/features/chat/parts/markdown-code';
 import { MarkdownAnnotatedBlock } from './MarkdownAnnotatedBlock';
+import { numberBlocks } from './markdown-block-place';
 import { MarkdownNotesProvider, type MarkdownNotesContextValue } from './markdown-notes-context';
+import { PreviewFileContext, PreviewImage, PreviewLink } from './markdown-preview-links';
 
 type HastElement = NonNullable<ExtraProps['node']>;
 type ElProps<T extends keyof JSX.IntrinsicElements> = ComponentPropsWithoutRef<T>;
 type BlockProps<T extends keyof JSX.IntrinsicElements> = ElProps<T> & { node?: HastElement };
-
-// ── Anchor ────────────────────────────────────────────────────────────────────
-
-function Anchor({ href, children, ...props }: ElProps<'a'>) {
-  const host = useHost();
-  return (
-    <a
-      {...props}
-      href={href}
-      className="text-accent-ink underline underline-offset-2"
-      onClick={(e) => {
-        if (!href) return;
-        e.preventDefault();
-        void host.shell.openExternal(href);
-      }}
-    >
-      {children}
-    </a>
-  );
-}
 
 // ── Component map ─────────────────────────────────────────────────────────────
 // Warm-chrome prose overrides. Self-contained so the preview doesn't depend on
@@ -53,8 +34,9 @@ function Anchor({ href, children, ...props }: ElProps<'a'>) {
 // Annotatable elements (p, h1-h6, li, pre, blockquote, table) wrap their
 // rendered tag in MarkdownAnnotatedBlock, which no-ops without a notes context.
 
-const components = {
-  a: Anchor,
+export const documentComponents = {
+  a: PreviewLink,
+  img: PreviewImage,
   h1: ({ node, ...p }: BlockProps<'h1'>) => (
     <MarkdownAnnotatedBlock node={node}>
       <h1 {...p} className="mt-4 mb-2 text-base font-semibold text-foreground" />
@@ -145,17 +127,24 @@ const components = {
 
 interface MarkdownPreviewProps {
   value: string;
+  /** The previewed file, which its links and images are relative to. */
+  path: string;
   /** Lifted note-set wiring; absent renders exactly as before (no annotation affordance). */
   notes?: Omit<MarkdownNotesContextValue, 'source'>;
 }
 
-export function MarkdownPreview({ value, notes }: MarkdownPreviewProps) {
+export function MarkdownPreview({ value, path, notes }: MarkdownPreviewProps) {
   // The map is a module constant; only the <Markdown> element itself needs
   // memoizing so an unrelated re-render (e.g. a draft keystroke) doesn't give
   // every block a new component identity and remount an open note's widget.
   const markdownElement = useMemo(
     () => (
-      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} urlTransform={urlTransform} components={components}>
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        rehypePlugins={[numberBlocks]}
+        urlTransform={urlTransform}
+        components={documentComponents}
+      >
         {value}
       </Markdown>
     ),
@@ -165,8 +154,10 @@ export function MarkdownPreview({ value, notes }: MarkdownPreviewProps) {
 
   return (
     <div data-testid="markdown-preview" className="mf-editor-selectable h-full overflow-auto">
-      <div className="px-10 pb-16 pt-[36px]">
-        <MarkdownNotesProvider value={notesContextValue}>{markdownElement}</MarkdownNotesProvider>
+      <div className="pt-1 pr-10 pb-16 pl-4">
+        <PreviewFileContext value={path}>
+          <MarkdownNotesProvider value={notesContextValue}>{markdownElement}</MarkdownNotesProvider>
+        </PreviewFileContext>
       </div>
     </div>
   );

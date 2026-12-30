@@ -10,6 +10,8 @@
  * load can be older than the socket, so once it is in the list asks again, and a
  * failed second request leaves the first answer in place.
  */
+import { useOutbox } from '@/features/chat/outbox/outbox';
+import { hold } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useMemo, type FC } from 'react';
 import { beforeEach, expect, it, vi, onTestFinished } from 'vitest';
@@ -38,10 +40,12 @@ const { ws, listChats, chatExists } = vi.hoisted(() => {
 
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: async () => {} }) }));
+// `use-saved-workspace-prune.test.tsx` has the worker's answer.
+vi.mock('@/lib/api/worker-id', () => ({ readWorkerId: () => new Promise(() => {}) }));
 vi.mock('@/lib/api/chats', () => ({ listChats, chatExists, getChat: vi.fn() }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { useUnreadStore } from '@/store/unread-store';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { makeChatsRemoteAdapter } from '../../runtime/chats-remote-adapter';
 import { useThreadItems } from '../../runtime/use-thread-items';
@@ -106,7 +110,7 @@ it.each([
   ['a gate that opened', WAITING, 'needs-you'],
   ['a run that ended', ENDED, 'idle'],
 ])('shows %s while the socket was down, and forgets what it held for a removed session', async (_what, now, status) => {
-  // A paired daemon: one on this machine is not asked (`useHeldQueuePrune`).
+  // A paired daemon: one on this machine is not asked (`useOutboxUpkeep`).
   const local = getActiveDaemon();
   setActiveDaemon({ ...local, id: 'paired', kind: 'remote' });
   onTestFinished(() => setActiveDaemon(local));
@@ -114,7 +118,7 @@ it.each([
   await shows('running');
 
   act(() => setConnected(false));
-  useHeldQueue.getState().hold('removed', {
+  hold('removed', {
     messageId: 'm1',
     chatId: 'removed',
     uuid: 'u1',
@@ -126,7 +130,32 @@ it.each([
 
   act(() => setConnected(true));
   await shows(status);
-  await waitFor(() => expect(useHeldQueue.getState().byChat).toEqual({}));
+  await waitFor(() => expect(useOutbox.getState().records).toEqual([]));
+});
+
+it('marks what ended while the socket was down, but not the open session', async () => {
+  useUnreadStore.setState({ unread: new Set() });
+  const others = [
+    { ...RUNNING, id: 'chat-b', title: 'Beta' },
+    { ...RUNNING, id: 'chat-c', title: 'Gamma' },
+    { ...ENDED, id: 'chat-d', title: 'Delta' },
+  ];
+  listChats.mockResolvedValue([RUNNING, ...others]);
+  render(<Harness />);
+  fireEvent.click(await screen.findByText('Alpha'));
+  const row = () => screen.getByText('Alpha').closest('[data-testid="sessions-row"]');
+  await waitFor(() => expect(row()).toHaveAttribute('data-active', 'true'));
+
+  act(() => setConnected(false));
+  const [beta, gamma, delta] = others;
+  listChats.mockResolvedValue([
+    { ...ENDED, unreadAt: '2026-10-01T00:05:00.000Z' },
+    { ...beta, displayStatus: 'idle', isRunning: false, unreadAt: '2026-10-01T00:05:00.000Z' },
+    { ...gamma, displayStatus: 'waiting', isRunning: false },
+    { ...delta, pinned: true },
+  ]);
+  act(() => setConnected(true));
+  await waitFor(() => expect([...useUnreadStore.getState().unread]).toEqual(['chat-b']));
 });
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

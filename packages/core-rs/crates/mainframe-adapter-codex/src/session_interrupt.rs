@@ -5,6 +5,47 @@ use super::*;
 
 impl CodexSession {
     pub(super) async fn interrupt_inner(&self) -> Result<InterruptOutcome, AdapterError> {
+        let outcome = self.interrupt_parent().await?;
+        if outcome != InterruptOutcome::ForceStopped && self.interrupt_helpers().await {
+            return Ok(InterruptOutcome::Stopped);
+        }
+        Ok(outcome)
+    }
+
+    /// Codex's interrupt ends one thread's turn, so a helper still at work is
+    /// interrupted on its own thread, and waited for. Whether any was.
+    async fn interrupt_helpers(&self) -> bool {
+        let Some(client) = self.client.lock_recover().clone() else {
+            return false;
+        };
+        let helpers: Vec<String> = {
+            let state = self.state.lock_recover();
+            let unowned = &state.unowned_busy_threads;
+            state.busy_children.iter().chain(unowned).cloned().collect()
+        };
+        let mut ending = std::collections::HashSet::new();
+        let _deadline = tokio::time::timeout(Duration::from_secs(5), async {
+            for thread in helpers {
+                // An empty turn id ends whatever turn the thread runs.
+                let params = json!({ "threadId": thread, "turnId": "" });
+                match client.request("turn/interrupt", Some(params)).await {
+                    Ok(_) => {
+                        ending.insert(thread);
+                    }
+                    Err(error) => {
+                        tracing::warn!(thread_id = thread, %error, "helper not interrupted");
+                    }
+                }
+            }
+            while !(self.state.lock_recover().busy_children).is_disjoint(&ending) {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await;
+        !ending.is_empty()
+    }
+
+    async fn interrupt_parent(&self) -> Result<InterruptOutcome, AdapterError> {
         let maintenance = self.state.lock_recover().maintenance.clone();
         if !maintenance.ready() {
             maintenance.timeout();

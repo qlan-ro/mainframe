@@ -114,3 +114,12 @@ printf '%s\n' '{"type":"control_response","response":{"request_id":"effective-mo
         Some("claude-fable-5-1")
     );
 }
+
+#[tokio::test]
+async fn refreshing_the_context_usage_asks_the_cli_for_it() {
+    let session = session();
+    let mut writes = spawned_with_stdin(&session);
+    AdapterSession::refresh_context_usage(&*session);
+    let request: Value = serde_json::from_slice(&writes.try_recv().unwrap()).unwrap();
+    assert_eq!(request["request"]["subtype"], "get_context_usage");
+}

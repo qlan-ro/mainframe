@@ -1,3 +1,13 @@
+/// `typed` as the provider's transcript holds it after a turn with memory.
+fn sent_with_memory(typed: &str) -> String {
+    let memory = mainframe_types::turn_context::TurnContext {
+        global_memory: Some("Never touch @src/private.ts".into()),
+        ..Default::default()
+    };
+    let block = mainframe_types::turn_context::turn_preamble(None, Some(&memory)).unwrap();
+    format!("{block}\n\n{typed}")
+}
+
 fn dual_history_session() -> mainframe_adapter_api::test_support::FakeSession {
     mainframe_adapter_api::test_support::FakeSession {
         session_id: Some("dual-sess".into()),
@@ -6,7 +16,7 @@ fn dual_history_session() -> mainframe_adapter_api::test_support::FakeSession {
         history: vec![text_msg(
             "m1",
             ChatMessageType::User,
-            "please check @src/real.ts",
+            &sent_with_memory("please check @src/real.ts"),
         )],
         scan_records: Some(vec![
             text_msg(
@@ -97,7 +107,7 @@ async fn assert_history_sources(reuse_canonical: bool) {
         loads: loads.clone(),
     }));
     let chat = create_dual_chat(&deps);
-    let canonical = dual_history_session().history;
+    let canonical = mainframe_chat::typed_history(dual_history_session().history);
     AdapterPort::scan_loaded_history(
         &deps,
         &chat.id,

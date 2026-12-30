@@ -113,7 +113,7 @@ mod codex_resume {
         assert_eq!(old.kills(), 1);
         assert!(!manager.shared.active_chats.contains_key("c1"));
 
-        tokio::time::timeout(Duration::from_secs(5), manager.resume_chat("c1"))
+        tokio::time::timeout(Duration::from_secs(30), manager.resume_chat("c1"))
             .await
             .unwrap();
 

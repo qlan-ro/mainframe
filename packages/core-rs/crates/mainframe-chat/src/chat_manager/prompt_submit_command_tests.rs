@@ -28,6 +28,8 @@ fn launch_config_with_link() -> PromptSubmission {
         })),
         route: PromptRoute::Hold,
         message_id: Some("m1".into()),
+        turn_context: None,
+        read_only: false,
     }
 }
 
@@ -206,6 +208,38 @@ async fn hold_attached(
     let admitted = hold(manager, submission).await;
     *deps.workspace.attachments.lock_recover() = None;
     admitted
+}
+
+/// The runtime runs `/name` only at the start of the message, and reads the
+/// name up to the first space.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_command_goes_ahead_of_its_attached_file() {
+    let mut session = IdleTestSession::new();
+    session.reads_slash = true;
+    let (manager, deps, session) = fixture(session).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    let file = "<attached_file_path name=\"api.md\"/>";
+    *deps.workspace.attachments.lock_recover() = Some(ProcessedAttachments {
+        text_prefix: vec![file.to_owned()],
+        ..Default::default()
+    });
+    let attached = |text: &str, id: &str| PromptSubmission {
+        attachment_ids: Some(vec!["a1".into()]),
+        ..prompt(text, PromptRoute::Hold, Some(id))
+    };
+    let direct = manager.submit_prompt("c", attached("/review\n", "m1"));
+    direct.await.unwrap();
+    let (id, watch) = hold(&manager, attached("look around", "m2")).await;
+    let edit = manager.edit_queued_message("c", &id, "/review it", None);
+    edit.await.unwrap();
+    finish_turn(&session, false);
+    assert_eq!(settle(watch).await, PromptPhase::Inserted);
+    let sent = session.sent.lock_recover().clone();
+    let texts: Vec<_> = sent.into_iter().map(|(text, _)| text).collect();
+    assert_eq!(
+        texts,
+        [format!("/review {file}"), format!("/review it {file}")]
+    );
 }
 
 /// Chat "c"'s queue in order: each row's id, why it is parked, and its text.

@@ -7,6 +7,7 @@ import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-clie
  * yet active, so the normal apiBase/http.ts wrappers must not be used).
  */
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
+import { guardedLocalStorage } from '@/lib/guarded-storage';
 import { checkEndpointPolicy, INSECURE_ENDPOINT_MESSAGE } from './endpoint-policy';
 
 const STORAGE_KEY = 'mf:client-device-id';
@@ -41,7 +42,7 @@ export function parseRemoteUrl(input: string): RemoteUrlParts {
   try {
     u = new URL(prefixed);
   } catch {
-    throw new Error(`Invalid daemon URL: "${input}"`);
+    throw new Error(`Invalid worker address: "${input}"`);
   }
 
   const scheme = u.protocol.slice(0, -1) as 'http' | 'https';
@@ -90,11 +91,11 @@ export class PairingError extends Error {
  * The server validates this as a UUID, so it must be a real v4 UUID.
  */
 export function getOrCreateClientDeviceId(): string {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = guardedLocalStorage.getItem(STORAGE_KEY);
   if (stored) return stored;
 
   const id = crypto.randomUUID();
-  localStorage.setItem(STORAGE_KEY, id);
+  guardedLocalStorage.setItem(STORAGE_KEY, id);
   return id;
 }
 

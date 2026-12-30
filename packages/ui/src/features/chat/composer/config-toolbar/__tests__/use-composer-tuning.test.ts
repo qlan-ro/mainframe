@@ -24,18 +24,20 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn() }));
 vi.mock('@/lib/api/chats', () => chats);
 vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption, applySetupConfig: vi.fn() }));
-vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null, getCliDefaults: vi.fn() }));
+vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: vi.fn(), getCliDefaults: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => view.extras }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({
   patchDraftConfig,
+  getDraftConfig: () => view.draft,
   useDraftConfig: (localId: string | null) => (localId == null ? undefined : view.draft),
 }));
+vi.mock('@/features/sessions/new-thread/unplaced-draft', () => ({ useUnplacedDraft: () => undefined }));
 vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitializeDraftAdapter }));
 
 import { useComposerTuning, useProviderDefaults, type ComposerTuningHook } from '../use-composer-tuning';
 import { displayEffort, effectiveFeature } from '@/lib/model-tuning';
-import { getCliDefaults } from '@/lib/api/adapters';
+import { getCliDefaults, getEffectiveModel } from '@/lib/api/adapters';
 import { getProviderSettings } from '@/lib/api/settings';
 import { useSettingsStore } from '@/store/settings';
 
@@ -88,6 +90,7 @@ beforeEach(() => {
   setSessionOption.mockResolvedValue([]);
   vi.mocked(getProviderSettings).mockResolvedValue({});
   vi.mocked(getCliDefaults).mockResolvedValue(cli(null));
+  vi.mocked(getEffectiveModel).mockResolvedValue(null);
   view.thread = { isRunning: false, messages: [] };
   view.draft = DRAFT;
   loadProviders({});
@@ -205,7 +208,7 @@ describe('where a control writes', () => {
       adapterId: 'codex',
       model: 'gpt',
     });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not switch provider', { description }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Couldn’t switch the provider', { description }));
   });
 });
 
@@ -255,6 +258,20 @@ describe('provider defaults', () => {
     turn('working', '/elsewhere');
     expect(effort()).toBe('unknown');
     await waitFor(() => expect(effort()).toBe('low'));
+  });
+
+  it('an unsent Codex session inherits the effort and model of the folder picked for it', async () => {
+    const draft = { projectId: 'proj-draft', adapterId: 'codex', model: 'default', boundProjectPath: '/src/api' };
+    view.draft = draft;
+    showDraft();
+    const { rerender } = renderTuning();
+    for (const worktreePath of [undefined, '/src/wt']) {
+      view.draft = { ...draft, worktreePath };
+      rerender();
+      const call = [PORT, 'codex', 'proj-draft', { folder: worktreePath ?? '/src/api' }] as const;
+      await waitFor(() => expect(getCliDefaults).toHaveBeenLastCalledWith(...call));
+      await waitFor(() => expect(getEffectiveModel).toHaveBeenLastCalledWith(...call));
+    }
   });
 
   it.each([

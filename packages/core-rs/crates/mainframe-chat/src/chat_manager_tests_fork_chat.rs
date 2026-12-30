@@ -25,20 +25,20 @@ async fn adapter_with_a_version_specific_reason_surfaces_it_422() {
     let chat = chat_with("c1", "codex", Some("sess-1"));
     let deps = FakeDeps::with_chats(vec![chat]);
     deps.set_fork_unavailable_reason(
-        "Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)",
+        "Forking Codex sessions needs Codex 0.143.0 or newer (installed: 0.140.0)",
     );
     let mgr = ChatManager::new(deps);
     let err = mgr.fork_chat("c1", ForkPoint::Current).await.unwrap_err();
     assert_eq!(
         err,
         ForkChatError::UnavailableWithReason(
-            "Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)".to_string()
+            "Forking Codex sessions needs Codex 0.143.0 or newer (installed: 0.140.0)".to_string()
         )
     );
     assert_eq!(err.status_kind(), StatusKind::Unprocessable);
     assert_eq!(
         err.to_string(),
-        "Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)"
+        "Forking Codex sessions needs Codex 0.143.0 or newer (installed: 0.140.0)"
     );
 }
 

@@ -10,12 +10,12 @@ import { isOngoing, type ActivityEntry, type ActivityKind, type ActivityState } 
 
 export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   workflow: 'Workflow',
-  subagent: 'Agent',
-  delegated: 'Delegated task',
+  subagent: 'Sub-agent',
+  delegated: 'Sub-agent',
   monitor: 'Monitor',
   scheduled: 'Scheduled',
   command: 'Background command',
-  background: 'Background task',
+  background: 'Background work',
 };
 
 export interface ActivityStatus {
@@ -39,6 +39,12 @@ function runningText(row: ActivityEntry, now: number, run: ClaudeWorkflowRun | u
   return formatRunDuration(now - row.startedAt);
 }
 
+/** Under a batch's name a finished agent stands among those that still run, so it says how long it took as they do. */
+export function batchedStatus(row: ActivityEntry, now: number): ActivityStatus {
+  if (row.state !== 'completed' || row.endedAt === undefined) return activityStatus(row, now);
+  return plain(formatRunDuration(row.endedAt - row.startedAt));
+}
+
 export function activityStatus(row: ActivityEntry, now: number, run?: ClaudeWorkflowRun): ActivityStatus {
   switch (row.state) {
     case 'running':
@@ -54,7 +60,7 @@ export function activityStatus(row: ActivityEntry, now: number, run?: ClaudeWork
         row.endedAt ? new Date(row.endedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'done',
       );
     default:
-      return plain(row.state);
+      return plain(row.outcome ?? row.state);
   }
 }
 

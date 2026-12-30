@@ -6,13 +6,16 @@ use super::queued_message_actions::Removal;
 use super::*;
 use crate::message_cache::{PromptPhase, PromptWatch};
 use mainframe_types::sync::LockExt as _;
+use mainframe_types::turn_context::TurnContext;
 
 /// How a prompt reaches a chat whose agent is busy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptRoute {
     /// Waits for the running turn, then starts its own.
     Hold,
-    /// Joins the running turn, and is held when there is none to join.
+    /// Starts its own turn now, or is refused.
+    Now,
+    /// Joins the running turn, or starts one past the queue.
     Steer,
     /// Joins the running turn, or is refused.
     SteerOnly,
@@ -32,6 +35,10 @@ pub struct PromptSubmission {
     pub route: PromptRoute,
     /// The id the message takes; minted when absent.
     pub message_id: Option<String>,
+    /// The worker holds this turn’s private context in memory while it waits.
+    pub turn_context: Option<TurnContext>,
+    /// The agent can read to answer it, and change nothing.
+    pub read_only: bool,
 }
 
 /// Where a submitted prompt's message stands.
@@ -48,14 +55,24 @@ impl ChatManager {
     pub async fn submit_prompt(
         &self,
         chat_id: &str,
-        submission: PromptSubmission,
+        mut submission: PromptSubmission,
     ) -> Result<PromptAdmission, SendError> {
+        self.keep_specialists(chat_id, &mut submission.turn_context);
+        // Before the send: the turn it starts may ask at once.
+        self.shared.orchestration.person_message(chat_id);
+        let waits = self.shared.credential_waits.get();
+        let env_keys = waits.map_or_else(Vec::new, |waits| waits.env_keys_of(chat_id));
         let id = (submission.message_id.clone()).unwrap_or_else(|| nanoid::nanoid!());
         let mut watch = self.watch(chat_id, &id);
         let sent = self
             .route_prompt(chat_id, &submission, &id, &mut watch)
             .await;
-        match (watch.phase(), sent) {
+        let phase = watch.phase();
+        let admitted = phase == PromptPhase::Inserted || sent.is_ok();
+        if let Some(waits) = waits.filter(|_| admitted) {
+            waits.withdraw_env_keys(chat_id, &env_keys);
+        }
+        match (phase, sent) {
             (PromptPhase::Inserted, _) => Ok(PromptAdmission::Inserted(id)),
             (_, Ok(())) => Ok(PromptAdmission::Held(id, watch)),
             (_, Err(error)) => {
@@ -79,7 +96,12 @@ impl ChatManager {
         let mut messages = self.shared.messages.lock_recover();
         Ok(match messages.prompt_phase(chat_id, message_id) {
             None => None,
-            Some(PromptPhase::Inserted) => Some(PromptAdmission::Inserted(message_id.to_owned())),
+            Some(PromptPhase::Inserted) => {
+                drop(messages);
+                // The daemon may have stopped between inserting it and starting the task.
+                self.shared.message_inserted(chat_id);
+                Some(PromptAdmission::Inserted(message_id.to_owned()))
+            }
             Some(_) => {
                 let watch = messages.watch_prompt(chat_id, message_id);
                 Some(PromptAdmission::Held(message_id.to_owned(), watch))
@@ -104,6 +126,18 @@ impl ChatManager {
         Ok(())
     }
 
+    /// The context without the specialists it named, which this chat's coordinator keeps.
+    fn keep_specialists(&self, chat_id: &str, context: &mut Option<TurnContext>) {
+        let named = context.as_mut().and_then(|c| c.remote_specialists.take());
+        if context.as_ref().is_some_and(TurnContext::is_empty) {
+            *context = None;
+        }
+        let kept = named.map(|bots| self.shared.deps.keep_remote_specialists(chat_id, &bots));
+        if let Some(Err(error)) = kept {
+            tracing::warn!(chat_id, %error, "could not keep the specialists on other workers");
+        }
+    }
+
     fn watch(&self, chat_id: &str, id: &str) -> PromptWatch {
         self.shared
             .messages
@@ -120,24 +154,30 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         let text = submission.text.as_str();
         let attachments = submission.attachment_ids.as_deref();
-        let message = NewMessage {
+        let mut message = NewMessage {
             id: Some(id),
             blocks: Some(&submission.content),
+            context: submission.turn_context.as_ref(),
+            unheld: submission.route == PromptRoute::Now,
+            read_only: submission.read_only,
+            steered: false,
         };
+        self.check_read_only(chat_id, submission.read_only)?;
         match (submission.route, &submission.invocation) {
-            (PromptRoute::Hold, _) | (PromptRoute::Steer, Some(_)) => {}
+            (PromptRoute::Hold | PromptRoute::Now, _) | (PromptRoute::Steer, Some(_)) => {}
             (PromptRoute::SteerOnly, Some(_)) => return Err(SendError::CommandNotSteerable),
-            (route, None) => {
+            (PromptRoute::SteerOnly, None) => {
                 let delivery = Delivery::Steer(message);
-                match self.steer_with(chat_id, text, attachments, delivery).await {
-                    Ok(()) => return Ok(()),
-                    // Only a steer that never reached the agent may go out again.
-                    Err(error) if route == PromptRoute::SteerOnly || !error.never_delivered() => {
-                        return Err(error);
-                    }
-                    // An exit while it was written may have settled the steer's watch.
-                    Err(_) => *watch = self.watch(chat_id, id),
-                }
+                return self.steer_with(chat_id, text, attachments, delivery).await;
+            }
+            (PromptRoute::Steer, None) => {
+                let joined = self.join_turn(chat_id, text, attachments, message);
+                let Some(unjoined) = joined.await? else {
+                    return Ok(());
+                };
+                message = unjoined;
+                // An exit while it was written may have settled the steer's watch.
+                *watch = self.watch(chat_id, id);
             }
         }
         let invocation = submission.invocation.clone();
@@ -149,7 +189,7 @@ impl ChatManager {
 
 #[cfg(test)]
 #[path = "prompt_submit_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "prompt_submit_command_tests.rs"]
@@ -158,3 +198,15 @@ mod command_tests;
 #[cfg(test)]
 #[path = "prompt_submit_exit_tests.rs"]
 mod exit_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_reference_tests.rs"]
+mod reference_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_context_tests.rs"]
+mod context_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_spoken_tests.rs"]
+mod spoken_tests;

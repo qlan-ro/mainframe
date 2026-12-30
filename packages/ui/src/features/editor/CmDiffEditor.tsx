@@ -1,27 +1,15 @@
-/**
- * CmDiffEditor — side-by-side diff editor using @codemirror/merge MergeView.
- *
- * Props:
- *   original  — base document string (always read-only)
- *   modified  — changed document string
- *   language  — CM6 lang-pack id (see lib/editor/file-types.ts)
- *   path      — file path; reserved for future view-state caching (unused by render)
- *   readOnly  — when true, the modified pane is also read-only (default false)
- *
- * Warm-chrome diff tints come from the existing --mf-diff-* tokens in globals.css
- * applied via an EditorView.theme overlay on both panes.
- *
- * setActiveMergeView is called on mount so that external nav controls
- * (nextChange / prevChange in diff-nav.ts) always hold the live MergeView.
- */
+import { enableFoldKeys, revealComments } from './review-folds';
 import { useEffect, useRef } from 'react';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState, type Extension, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { makeRoomForNotes, roomField } from './inline-comments/room-for-notes';
 import { MergeView } from '@codemirror/merge';
+import { applyTextEdits } from '@/lib/editor/apply-text-edits';
 import type { LangPackId } from '@/lib/editor/file-types';
 import { useTheme } from '@/store/theme';
 import { buildBaseExtensions, createEditorCompartments, makeWarmTheme, resolveLanguage } from './cm-setup';
 import { setActiveMergeView, clearActiveMergeView } from './diff-nav';
+import { diffTheme } from './diff-theme';
 
 /** Line selection payload reported by onLineSelect. */
 export interface LineSelection {
@@ -30,35 +18,6 @@ export interface LineSelection {
   /** The full text of that line (without the trailing newline). */
   text: string;
 }
-
-// ── Warm-chrome diff theme overlay ──────────────────────────────────────────
-//
-// @codemirror/merge decorates changed/inserted/deleted lines with specific CSS
-// classes. We override their backgrounds + borders to match the warm-chrome
-// palette from --mf-diff-* tokens (defined in styles/domain-tokens.css).
-
-const diffTheme = EditorView.theme({
-  '.cm-insertedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
-  },
-  '.cm-deletedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--red) 15%, transparent)',
-  },
-  // The merge extension's own rules name the side, so these do too.
-  '&.cm-merge-b .cm-changedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--success) 15%, transparent)',
-  },
-  '&.cm-merge-a .cm-changedLine': {
-    backgroundColor: 'color-mix(in srgb, var(--red) 15%, transparent)',
-  },
-  '.cm-changedText': {
-    backgroundColor: 'color-mix(in srgb, var(--mf-diff-add-bg) 60%, transparent)',
-  },
-  '.cm-mergeGap': {
-    borderLeft: '1px solid var(--mf-diff-add-border)',
-    borderRight: '1px solid var(--mf-diff-del-border)',
-  },
-});
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -70,6 +29,7 @@ export interface DiffStats {
 }
 
 export interface CmDiffEditorProps {
+  reviewRanges?: readonly { startLine: number; endLine: number }[];
   original: string;
   modified: string;
   language: LangPackId;
@@ -109,11 +69,17 @@ export interface CmDiffEditorProps {
   onViewReady?: (view: EditorView) => void;
 }
 
+/** `to` is one past the last line's end, or the same as `from` when this side has none of the change. */
+function changedLines(doc: Text, from: number, to: number, end: number): number {
+  return from === to ? 0 : doc.lineAt(end).number - doc.lineAt(from).number + 1;
+}
+
 export function CmDiffEditor({
   original,
   modified,
   language,
   readOnly = false,
+  reviewRanges,
   onChunksChange,
   onStats,
   onLineSelect,
@@ -183,6 +149,7 @@ export function CmDiffEditor({
           diffTheme,
           aLang.of(langExt),
           aRo.of(EditorState.readOnly.of(true)), // original is always read-only
+          roomField,
         ],
       },
       b: {
@@ -196,13 +163,16 @@ export function CmDiffEditor({
           bClickExt,
           // Annotation gutter etc. — installed on the modified pane only (#213).
           ...(extraExtensionsRef.current ?? []),
+          makeRoomForNotes(() => mergeViewRef.current),
         ],
       },
       parent: hostRef.current,
+      collapseUnchanged: reviewRanges ? { margin: 3, minSize: 4 } : undefined,
       highlightChanges: true,
       gutter: true,
     });
 
+    const cleanup = reviewRanges ? enableFoldKeys(mv.dom) : undefined;
     mergeViewRef.current = mv;
     // @codemirror/merge forces each pane's own `.cm-scroller` to
     // `height: auto !important; overflow-y: visible !important` (so the two
@@ -223,33 +193,41 @@ export function CmDiffEditor({
     // The mv object itself is long-lived; diff-nav reads mv.chunks at call time,
     // so registering once at mount is sufficient.
     setActiveMergeView(mv);
-    // Hand the modified pane's live view to any host (e.g. the comment gutter)
-    // so it can dispatch effects / read state fields on the pane carrying
-    // extraExtensions.
     onViewReadyRef.current?.(mv.b);
-    // Report the initial chunk count synchronously after construction so that
-    // parent controls (DiffHeader) can display an accurate count without
-    // polling the global singleton or using a timer.
     onChunksChange?.(mv.chunks.length);
     // Compute and report add/del line statistics from chunks.
     if (onStats) {
       let additions = 0;
       let deletions = 0;
       for (const chunk of mv.chunks) {
-        additions += chunk.toB - chunk.fromB;
-        deletions += chunk.toA - chunk.fromA;
+        additions += changedLines(mv.b.state.doc, chunk.fromB, chunk.toB, chunk.endB);
+        deletions += changedLines(mv.a.state.doc, chunk.fromA, chunk.toA, chunk.endA);
       }
       onStats({ additions, deletions });
     }
 
     return () => {
+      cleanup?.();
       clearActiveMergeView(mv);
       mv.destroy();
       mergeViewRef.current = null;
     };
-    // Mount-only: language/readOnly are kept in sync by separate effects below.
+    // Mount-only: text/language/readOnly are kept in sync by separate effects below.
     // onLineSelect is read via ref so no dep needed.
   }, []);
+
+  // ── Sync text changes ────────────────────────────────────────────────────
+
+  useEffect(() => {
+    const mv = mergeViewRef.current;
+    if (!mv) return;
+    applyTextEdits(mv.a, original);
+    applyTextEdits(mv.b, modified);
+  }, [original, modified]);
+
+  useEffect(() => {
+    if (mergeViewRef.current && reviewRanges?.length) revealComments(mergeViewRef.current, reviewRanges);
+  }, [reviewRanges, original, modified]);
 
   // ── Sync language changes ────────────────────────────────────────────────
 

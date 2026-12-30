@@ -17,11 +17,6 @@ export default {
   states: [
     S('empty', 'New session', { views: undefined, pairs: [empty, strip, card] }),
     S('empty-window', 'New session, whole window', { pairs: [], shot: true }),
-    S('row-hover', 'A session row hovered', {
-      proto: P.all(P.preset('new-session'), blur, P.hover("qa('.nsr')[1]")),
-      app: P.all(start, blur, P.hover("tid('sessions-welcome-session-s2')")),
-      pairs: [{ id: 'row, hovered', p: "qa('.nsr')[1]", a: "tid('sessions-welcome-session-s2')" }],
-    }),
     S('project-menu', 'Project menu', {
       proto: P.all(P.preset('new-session'), P.openByKey("q('[data-id=proj]')")),
       app: P.all(start, P.openByKey("tid('welcome-project')")),

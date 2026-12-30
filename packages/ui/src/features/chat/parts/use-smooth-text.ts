@@ -12,7 +12,7 @@
  *   resumes from there.
  * - Under `prefers-reduced-motion: reduce` the text shows whole.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 const DRAIN_MS = 250;
 const MAX_CHAR_INTERVAL_MS = 5;
@@ -96,13 +96,18 @@ export function useSmoothText(
   const [shown, setShown] = useState(() => (running && !reducedMotion ? '' : text));
   const [shownPart, setShownPart] = useState(part);
   const revealRef = useRef<Reveal | null>(null);
+  const onScreen = useRef(shown);
 
   let next: string;
   if (reducedMotion) next = text;
   else if (part !== shownPart) next = restart(text, running);
-  else next = resync(shown, text, running);
+  // The last frame may still be waiting to render when the hold starts; it would replace the selected text.
+  else next = resync(paused ? onScreen.current : shown, text, running);
   if (part !== shownPart) setShownPart(part);
   if (next !== shown) setShown(next);
+  useLayoutEffect(() => {
+    onScreen.current = next;
+  });
 
   useEffect(() => {
     revealRef.current ??= new Reveal(shown, part, setShown);
@@ -110,6 +115,7 @@ export function useSmoothText(
     const partChanged = reveal.part !== part;
     reveal.part = part;
     if (reducedMotion) reveal.shown = text;
+    else if (paused) reveal.shown = next;
     else reveal.shown = partChanged ? restart(text, running) : resync(reveal.shown, text, running);
     reveal.target = text;
     if (paused || reveal.shown === text) reveal.stop();

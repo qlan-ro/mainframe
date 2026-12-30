@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::tokens::TokenValue;
 
-use super::http::{ActionClient, send_json};
+use super::http::{client, send_json};
 use super::manifest::{
     ActionAuth, ActionField, ActionGroup, ActionManifest, ActionMeta, ActionOutput,
     ActionOutputType, ActionParam,
@@ -38,7 +38,7 @@ struct CreatedPage {
 
 pub struct NotionAddRowAction {
     base: String,
-    client: ActionClient,
+    client: Result<reqwest::Client, reqwest::Error>,
 }
 
 impl NotionAddRowAction {
@@ -49,7 +49,7 @@ impl NotionAddRowAction {
     pub fn with_base_url(base: impl Into<String>) -> Self {
         Self {
             base: base.into(),
-            client: ActionClient::new(),
+            client: client(),
         }
     }
 }
@@ -105,7 +105,8 @@ impl Action for NotionAddRowAction {
 
             let mut request = self
                 .client
-                .get()?
+                .as_ref()
+                .map_err(|err| ActionError(format!("HTTP client initialization failed: {err}")))?
                 .post(format!("{}/v1/pages", self.base))
                 .header("Notion-Version", NOTION_VERSION)
                 .json(&json!({
@@ -133,9 +134,9 @@ mod tests {
     async fn a_failed_client_build_is_the_step_error_not_a_bare_client() {
         let action = NotionAddRowAction {
             base: "http://127.0.0.1:1".to_string(),
-            client: ActionClient::build(
-                mainframe_runtime::http::builder().user_agent("invalid\nagent"),
-            ),
+            client: mainframe_runtime::http::builder()
+                .user_agent("invalid\nagent")
+                .build(),
         };
         let error = action
             .execute(&json!({"databaseId": "db-1"}), &ctx("/tmp"))

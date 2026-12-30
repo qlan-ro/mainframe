@@ -1,31 +1,14 @@
-/**
- * Automations v2 navigation store — which body `AutomationsView` renders
- * (editor | describe | details), mirroring `use-workflows-modal.ts`'s shape.
- *
- * Automations is a rail view now (D1/D5), not a dialog: `openHost` shows the
- * body by setting `sidebarView` ('automations') in `ui-prefs` — the shared
- * chrome store, so this is not a reach-through into another feature's store,
- * same allowance `use-session-tab-handlers.ts` takes for Chats.
- *
- * 2026-10 redesign: there is no body-wide library any more — the sidebar list
- * is the only "browse automations" surface, and a selected automation's runs
- * live in a second-level column next to it rather than a Runs/Overview tab
- * switch. `detailsAutomationId` + `selectedRunId` together are that column's
- * state: `selectedRunId` is the chosen run, or `null` for "Overview". Opening
- * a NEW automation (`openDetails`/`openEditor`/`openDescribe`) always clears
- * the other two, but `openEditor`/`openDescribe` deliberately leave
- * `detailsAutomationId` alone — editing or describing on top of an open
- * details view remembers it, so closing the editor/describe flow (`closeEditor`/
- * `closeDescribe`) falls straight back to it. A brand-new editor/describe
- * flow (reached from the empty state, where no automation is open) finds
- * `detailsAutomationId` already null, so the same "fall back" behavior lands
- * on the empty state instead — no special-casing needed.
- */
+import type { IssueFocusRequest } from '../editor/issue-focus';
 import { create } from 'zustand';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
+import { showUnsaved } from '../../shared/unsaved-notice';
+import { editorOnScreen } from './editor-on-screen';
+import { useIntroducedWorkers } from './introduced-workers';
+import { isSaving, leftWhileSaving } from './running-saves';
 
 /**
  * `draft` lets Describe-it's "Open in editor" hand its canned draft straight
@@ -33,87 +16,183 @@ import type { DraftState } from '../editor/draft';
  * target can start pre-filled instead of empty.
  */
 export type AutomationsEditorTarget =
-  { mode: 'new'; draft?: AutomationCreateInput } | { mode: 'edit'; automationId: string };
+  { mode: 'new'; draft?: AutomationCreateInput } | { mode: 'edit'; automationId: string; focus?: IssueFocusRequest };
 
 export interface EditorState {
   draft: DraftState;
   projectId: string | null;
 }
 
-/** Unsaved changes of an editor that is off screen because another view is showing. */
+/** Unsaved changes of an editor that is off screen because another view or another worker is showing. */
 export interface ParkedEditor {
+  workerId: string;
   target: AutomationsEditorTarget;
   opened: EditorState;
   state: EditorState;
+  /** From its notice: it replaces whatever the editor on screen shows. */
+  reopened?: boolean;
 }
+
+const EDITOR = 'automation-editor';
+const waiting = createShelf<ParkedEditor>();
+
+/** The one editor whose changes wait for each worker. */
+export const waitingEditor = {
+  peek: (workerId: string) => waiting.peek(workerId, EDITOR),
+  replace(workerId: string, editor: ParkedEditor | null) {
+    if (editor) waiting.keep(workerId, EDITOR, editor);
+    else waiting.take(workerId, EDITOR);
+  },
+};
 
 interface AutomationsNavState {
   editorTarget: AutomationsEditorTarget | null;
   describeOpen: boolean;
+  /** Opens the form for the first automation, once per worker. */
+  introduce: (hasAny: boolean) => void;
   detailsAutomationId: string | null;
-  /** The runs column's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
+  /** The recent runs's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
   selectedRunId: string | null;
-  /** Whether the open editor holds changes nobody saved. While it does, anything that replaces the editor asks first. */
+  /** Whether the open editor holds changes nobody saved. What replaces the editor then leaves a notice that reopens it. */
   editorDirty: boolean;
   setEditorDirty: (dirty: boolean) => void;
   parkedEditor: ParkedEditor | null;
-  /** Keeps the leaving editor's changes for its return; nothing once the editor was closed or replaced. */
-  parkEditor: (editor: ParkedEditor | null) => void;
+  /** Keeps the changes of the editor that leaves `workerId` for its return; nothing once it was closed or replaced. */
+  parkEditor: (workerId: string, editor: ParkedEditor | null) => void;
   openHost: () => void;
   openEditor: (target: AutomationsEditorTarget) => void;
   /** Closes without asking: the draft was saved. */
   closeEditor: () => void;
-  /** Closes on the person's request, asking first when there is something to lose. */
+  /**
+   * Webhook triggers saved a moment ago that still have to connect, by automation. The page
+   * that shows them does it, so a signing secret never leaves that page.
+   */
+  webhooksToConnect: Record<string, string[]>;
+  /** Closes the saved editor on the automation's Overview, which connects these webhook triggers. */
+  closeEditorOnPage: (automationId: string, triggerIds: string[]) => void;
+  /** Whether this trigger was waiting to connect. It no longer is after the call. */
+  takeWebhookToConnect: (automationId: string, triggerId: string) => boolean;
+  /** Closes on the person's request. Unsaved changes stay behind a notice for a while. */
   cancelEditor: () => void;
   openDescribe: () => void;
   closeDescribe: () => void;
   /** Opens an automation's details. `runId` pins the column's initial selection — a toast's "View run" — omitted, the column defaults to the automation's most recent run itself. */
   openDetails: (automationId: string, runId?: string) => void;
   closeDetails: () => void;
-  /** Changes the runs-column selection without leaving details: a run row click, Overview, or a fresh run replacing the one just viewed. */
+  /** Leaves every view of a deleted automation, its unsaved changes included. */
+  forget: (automationId: string) => void;
+  /** Changes the run selection without leaving details: a run row click, Overview, or a fresh run replacing the one just viewed. */
   selectRun: (runId: string | null) => void;
 }
 
 export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
-  /** Applies `next` at once, or after `Discard changes?` when the editor holds unsaved ones. */
-  function leaveEditor(next: Partial<AutomationsNavState>): void {
-    if (!get().editorDirty) {
-      set(next);
-      return;
-    }
-    void requestConfirm({
-      title: 'Discard changes?',
-      body: 'Your changes to this automation are not saved.',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
-      destructive: true,
-      testid: 'automations-discard-confirm',
-    }).then((discard) => {
-      if (discard) set({ ...next, editorDirty: false, parkedEditor: null });
-    });
-  }
-
+  const leaveEditor = (next: Partial<AutomationsNavState>) => leave(get(), set, next);
   return {
     editorTarget: null,
     describeOpen: false,
+    introduce(hasAny) {
+      const { editorTarget, openEditor } = get();
+      const { id } = getActiveDaemon();
+      if (useIntroducedWorkers.getState()[id]) return;
+      useIntroducedWorkers.setState({ [id]: true });
+      if (!hasAny && !editorTarget) openEditor({ mode: 'new' });
+    },
     detailsAutomationId: null,
     selectedRunId: null,
     openHost: () => useUiPrefs.getState().setSidebarView('automations'),
     editorDirty: false,
     setEditorDirty: (editorDirty) => set({ editorDirty }),
     parkedEditor: null,
-    parkEditor: (editor) => {
+    parkEditor: (workerId, editor) => {
+      if (workerId !== getActiveDaemon().id) {
+        waitingEditor.replace(workerId, editor);
+        return;
+      }
       const parkedEditor = editor && editor.target === get().editorTarget ? editor : null;
       set({ parkedEditor, editorDirty: parkedEditor != null });
     },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
     closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
+    webhooksToConnect: {},
+    closeEditorOnPage: (detailsAutomationId, triggerIds) =>
+      set((s) => ({
+        editorTarget: null,
+        editorDirty: false,
+        parkedEditor: null,
+        describeOpen: false,
+        detailsAutomationId,
+        selectedRunId: null,
+        webhooksToConnect: { ...s.webhooksToConnect, [detailsAutomationId]: triggerIds },
+      })),
+    takeWebhookToConnect: (automationId, triggerId) => {
+      const { webhooksToConnect } = get();
+      const waiting = webhooksToConnect[automationId] ?? [];
+      if (!waiting.includes(triggerId)) return false;
+      const left = waiting.filter((id) => id !== triggerId);
+      set({ webhooksToConnect: { ...webhooksToConnect, [automationId]: left } });
+      return true;
+    },
     cancelEditor: () => leaveEditor({ editorTarget: null }),
     openDescribe: () => leaveEditor({ describeOpen: true, editorTarget: null }),
     closeDescribe: () => set({ describeOpen: false }),
     openDetails: (detailsAutomationId, runId) =>
       leaveEditor({ detailsAutomationId, editorTarget: null, describeOpen: false, selectedRunId: runId ?? null }),
     closeDetails: () => set({ detailsAutomationId: null, selectedRunId: null }),
+    forget: (automationId) => {
+      const { editorTarget, detailsAutomationId, closeEditor, closeDetails } = get();
+      if (editorTarget?.mode === 'edit' && editorTarget.automationId === automationId) closeEditor();
+      if (detailsAutomationId === automationId) closeDetails();
+    },
     selectRun: (selectedRunId) => set({ selectedRunId }),
   };
 });
+
+/** Leaves the previous worker's automations and brings back the draft that waited on this one. */
+export function resetAutomationsNav(): void {
+  const { parkedEditor: left } = useAutomationsNav.getState();
+  if (left) waiting.keep(left.workerId, EDITOR, left);
+  const parkedEditor = waiting.take(getActiveDaemon().id, EDITOR) ?? null;
+  useAutomationsNav.setState({
+    editorTarget: parkedEditor?.target ?? null,
+    editorDirty: parkedEditor != null,
+    parkedEditor,
+    describeOpen: false,
+    detailsAutomationId: null,
+    selectedRunId: null,
+    webhooksToConnect: {},
+  });
+}
+
+function leave(
+  state: AutomationsNavState,
+  set: (patch: Partial<AutomationsNavState>) => void,
+  next: Partial<AutomationsNavState>,
+) {
+  if (!state.editorDirty) {
+    set(next);
+    return;
+  }
+  const screen = editorOnScreen();
+  const editor = screen && screen.target === state.editorTarget ? screen : state.parkedEditor;
+  set({ ...next, editorDirty: false, parkedEditor: null });
+  if (!editor) return;
+  if (isSaving(editor.target)) leftWhileSaving.keep(editor);
+  else noteUnsaved(editor);
+}
+
+export function noteUnsaved(editor: ParkedEditor): void {
+  showUnsaved(`${nameOf(editor)} wasn’t saved`, () => reopen(editor));
+}
+
+const nameOf = ({ target, opened }: ParkedEditor) =>
+  target.mode === 'new' ? 'New automation' : `“${opened.draft.name}”`;
+
+/** Brings an editor back as it was. One that is open by then leaves the same way. */
+function reopen(editor: ParkedEditor): void {
+  if (editor.workerId !== getActiveDaemon().id) return waitingEditor.replace(editor.workerId, editor);
+  const parkedEditor = { ...editor, target: { ...editor.target }, reopened: true };
+  const nav = useAutomationsNav.getState();
+  leave(nav, useAutomationsNav.setState, { editorTarget: parkedEditor.target, describeOpen: false });
+  useAutomationsNav.setState({ parkedEditor, editorDirty: true });
+  nav.openHost();
+}

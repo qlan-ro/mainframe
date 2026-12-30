@@ -28,14 +28,15 @@ pub(super) async fn verify_document(server: &Server, preview_id: &str, ticket: &
         "connect-src 'none'",
         "frame-src 'none'",
         "form-action 'none'",
-        "base-uri 'none'",
+        "base-uri about:",
     ] {
         assert!(
             policy.split("; ").any(|part| part == directive),
             "missing {directive}"
         );
     }
-    assert!(document.text().await.unwrap().ends_with(PAGE));
+    let carried = PAGE.replace('<', "\\u003c");
+    assert!(document.text().await.unwrap().contains(&carried));
     assert_eq!(
         reqwest::get(url).await.unwrap().status(),
         StatusCode::NOT_FOUND
@@ -55,8 +56,15 @@ impl Server {
             "{}/api/chats/{chat_id}/html-previews/{preview_id}?toolCallId={call}",
             self.base.trim_end_matches("/mcp")
         );
+        let stored = reqwest::get(&url).await.unwrap();
         let res = reqwest::Client::new().post(url).send().await.unwrap();
         let status = res.status();
+        assert_eq!(stored.status(), status, "both answer for the same page");
+        if status == StatusCode::OK {
+            assert_eq!(stored.headers()["cache-control"], "no-store");
+            let stored: Value = stored.json().await.unwrap();
+            assert_eq!(stored["data"]["html"], PAGE);
+        }
         (status, res.json().await.unwrap_or(Value::Null))
     }
 }

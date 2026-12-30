@@ -45,6 +45,26 @@ impl BackgroundTaskTracker {
         });
     }
 
+    /// The port a running task listens on, `None` once it stopped listening.
+    /// Emits `Updated` when that changed.
+    pub(crate) fn set_port(&self, chat_id: &str, task_id: &str, port: Option<u16>) {
+        let Some(mut chat) = self.by_chat.get_mut(chat_id) else {
+            return;
+        };
+        let Some(task) = chat
+            .get_mut(task_id)
+            .filter(|task| task.port != port && task.status == BackgroundTaskStatus::Running)
+        else {
+            return;
+        };
+        task.port = port;
+        let task = task.clone();
+        self.emit(TaskEvent::Updated {
+            chat_id: chat_id.to_string(),
+            task,
+        });
+    }
+
     fn place(
         &self,
         chat_id: &str,
@@ -71,6 +91,7 @@ impl BackgroundTaskTracker {
             foreground,
             workflow_name: seed.workflow_name,
             run_id: None,
+            port: None,
         };
         let running = chat
             .get(&task.id)
@@ -80,6 +101,7 @@ impl BackgroundTaskTracker {
             task.started_at = existing.started_at;
             task.last_output_line.clone_from(&existing.last_output_line);
             task.run_id.clone_from(&existing.run_id);
+            task.port = existing.port;
             task.workflow_name = task
                 .workflow_name
                 .or_else(|| existing.workflow_name.clone());

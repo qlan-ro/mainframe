@@ -66,6 +66,16 @@ pub struct BackgroundTask {
     pub workflow_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// The TCP port a server listens on. Absent for work that ends by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+}
+
+/// A server left running: what was typed to start it, and its port.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunningServer {
+    pub command: String,
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,10 +107,16 @@ pub struct BackgroundActivityTask {
     pub kind: BackgroundWorkKind,
     pub description: String,
     pub started_at: i64,
+    /// True for a task from before a daemon restart: no live CLI session owns it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovered: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workflow_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// Set for a server, which does not count as work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<RunningServer>,
 }
 
 /// Live background work for a chat — derived from the tracker, never persisted.
@@ -125,9 +141,27 @@ pub fn to_activity_task(task: &BackgroundTask) -> BackgroundActivityTask {
             task.description.clone()
         },
         started_at: task.started_at,
+        recovered: task.recovered,
         workflow_name: task.workflow_name.clone(),
         run_id: task.run_id.clone(),
+        server: task.port.map(|port| RunningServer {
+            command: last_command(&task.command).to_string(),
+            port,
+        }),
     }
+}
+
+/// The command a chain such as `cd app && pnpm preview > log 2>&1` ends in.
+pub fn last_command(line: &str) -> &str {
+    let last = line.trim().rsplit(['\n', ';']).next().unwrap_or(line);
+    let last = last.rsplit("&&").next().unwrap_or(last);
+    let end = [" >", " 2>", " &", " |"]
+        .iter()
+        .filter_map(|mark| last.find(mark))
+        .min()
+        .unwrap_or(last.len());
+    let command = last[..end].trim();
+    if command.is_empty() { line } else { command }
 }
 
 /// Aggregate live tasks into the `backgroundActivity` payload; `None` when nothing

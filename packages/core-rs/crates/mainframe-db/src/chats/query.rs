@@ -7,44 +7,9 @@ use rusqlite::types::Value as SqlValue;
 use super::ChatsRepository;
 use super::row::ChatRow;
 use crate::DbError;
-use crate::delegated_tasks::open_task_statuses;
 use crate::sql_types::FromRow;
 
-const CHAT_SELECT_FIELDS: &str = concat!(
-    "id, adapter_id, project_id, \
-  title, claude_session_id, model, \
-  permission_mode, status, \
-  created_at, updated_at, \
-  total_cost, total_tokens_input, \
-  total_tokens_output, last_context_tokens_input, \
-  last_context_total_tokens, last_context_max_tokens, \
-  mentions, modified_files, \
-  worktree_path, branch_name, base_branch, \
-  process_state, todos, pinned, effort, \
-  plan_mode, detected_prs, \
-  session_file_path, \
-  transcript_missing, \
-  fast, ultracode, adaptive_thinking, \
-  automation_run_id, \
-  temporary, vendor_session_ephemeral, \
-  context_lost_at, scratch_path, \
-  parent_chat_id, \
-  (SELECT s.id FROM chats s WHERE s.parent_chat_id = chats.id AND s.temporary = 1 \
-     AND s.deleted_at IS NULL) AS sideChatId, \
-  created_by_chat_id as createdByChatId, \
-  (SELECT t.id || ' ' || t.role || ' ' || t.status FROM delegated_tasks t \
-     WHERE t.child_chat_id = chats.id) AS delegation, \
-  (WITH RECURSIVE open_tasks(child) AS ( \
-       SELECT t.child_chat_id FROM delegated_tasks t \
-         WHERE t.parent_chat_id = chats.id AND t.status IN ",
-    open_task_statuses!(),
-    " UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN open_tasks o \
-         ON t.parent_chat_id = o.child WHERE t.status IN ",
-    open_task_statuses!(),
-    ") SELECT group_concat(child, ' ') FROM open_tasks) AS activeDelegatedChildIds, \
-     EXISTS(SELECT 1 FROM delegated_tasks t WHERE t.parent_chat_id = chats.id \
-       AND t.status = 'running') AS hasRunningDelegatedTask"
-);
+const CHAT_SELECT_FIELDS: &str = ChatRow::PROJECTION;
 
 /// Every chat read skips a row `session/delete` marked.
 const VISIBLE: &str = "chats.deleted_at IS NULL";
@@ -85,6 +50,8 @@ impl ChatsRepository {
           SELECT id FROM chats WHERE id=? AND deleted_at IS NULL
           UNION SELECT c.id FROM tree JOIN chats c ON c.parent_chat_id=tree.id
           WHERE c.deleted_at IS NULL AND c.temporary=0
+          UNION SELECT c.id FROM tree JOIN project_bot_consults r ON r.home_chat_id=tree.id
+            JOIN chats c ON c.id=r.chat_id WHERE c.deleted_at IS NULL
         ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE id IN (SELECT id FROM tree)"
         );
         let mut chats = self.query_chats(&sql, [root])?;
@@ -108,6 +75,26 @@ impl ChatsRepository {
         let mut chats = self.query_chats(
             &sql,
             rusqlite::params![limit, temporary, serde_json::to_string(keep)?],
+        )?;
+        self.populate_bulk_tags(&mut chats)?;
+        Ok(chats)
+    }
+
+    /// The listed chats among `ids`, with the chats they were delegated from: a
+    /// task without its parent would show as a session of its own.
+    pub fn named(&self, ids: &[String], temporary: bool) -> Result<Vec<Chat>, DbError> {
+        let sql = format!(
+            "WITH RECURSIVE wanted(id) AS (
+               SELECT value FROM json_each(?1)
+               UNION SELECT c.parent_chat_id FROM chats c JOIN wanted w ON c.id=w.id
+                 WHERE c.parent_chat_id IS NOT NULL AND c.deleted_at IS NULL
+             ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE {VISIBLE}
+             AND id IN (SELECT id FROM wanted)
+             AND (temporary=0 OR (?2 AND parent_chat_id IS NULL))"
+        );
+        let mut chats = self.query_chats(
+            &sql,
+            rusqlite::params![serde_json::to_string(ids)?, temporary],
         )?;
         self.populate_bulk_tags(&mut chats)?;
         Ok(chats)
@@ -168,26 +155,22 @@ impl ChatsRepository {
         self.query_chat("id = ?", rusqlite::params![id])
     }
 
-    /// Deleted chats count too: their native sessions are not offered for import again.
-    pub fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, DbError> {
-        let mut stmt = self
-            .db
-            .prepare("SELECT n.native_session_id FROM chat_native_sessions n JOIN chats c ON c.id = n.chat_id \
-                      WHERE c.project_id = ? AND n.native_session_id IS NOT NULL \
-                      AND n.borrowed_from_chat_id IS NULL")?;
-        let rows = stmt.query_map([project_id], |row| row.get::<_, String>(0))?;
+    /// The native sessions chats of any project own, since projects can share a
+    /// folder. Deleted chats count too: theirs are not offered for import again.
+    pub fn get_imported_session_ids(&self) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare(
+            "SELECT native_session_id FROM chat_native_sessions \
+             WHERE native_session_id IS NOT NULL AND borrowed_from_chat_id IS NULL",
+        )?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
-    pub fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, DbError> {
+    pub fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, DbError> {
         self.query_chat(
             "id IN (SELECT chat_id FROM chat_native_sessions WHERE native_session_id = ? \
-             AND borrowed_from_chat_id IS NULL) AND project_id = ?",
-            rusqlite::params![session_id, project_id],
+             AND borrowed_from_chat_id IS NULL)",
+            rusqlite::params![session_id],
         )
     }
 
@@ -200,7 +183,8 @@ impl ChatsRepository {
     ) -> Result<Option<Chat>, DbError> {
         let sql =
             format!("SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE ({condition}) AND {VISIBLE}");
-        let Some(mut chat) = self.query_chats(&sql, params)?.pop() else {
+        let mut stmt = self.db.prepare_cached(&sql)?;
+        let Some(mut chat) = Self::read_chats(stmt.query(params)?)?.pop() else {
             return Ok(None);
         };
         chat.tags = Some(self.chat_tags.list_for_chat(&chat.id)?);
@@ -209,10 +193,13 @@ impl ChatsRepository {
 
     fn query_chats<P: rusqlite::Params>(&self, sql: &str, params: P) -> Result<Vec<Chat>, DbError> {
         let mut stmt = self.db.prepare(sql)?;
-        let mut rows = stmt.query(params)?;
+        Self::read_chats(stmt.query(params)?)
+    }
+
+    fn read_chats(mut rows: rusqlite::Rows<'_>) -> Result<Vec<Chat>, DbError> {
         let mut chats = Vec::new();
         while let Some(row) = rows.next()? {
-            chats.push(map_row(row)?);
+            chats.push(ChatRow::from_row(row)?.into_chat());
         }
         Ok(chats)
     }
@@ -228,11 +215,4 @@ impl ChatsRepository {
         }
         Ok(())
     }
-}
-
-fn map_row(row: &rusqlite::Row<'_>) -> Result<Chat, DbError> {
-    let mut chat = ChatRow::from_row(row)?.into_chat();
-    chat.side_chat_id = row.get("sideChatId")?;
-    chat.orchestration = crate::orchestration::map_orchestration(row)?;
-    Ok(chat)
 }

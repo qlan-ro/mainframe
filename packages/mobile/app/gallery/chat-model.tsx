@@ -7,6 +7,7 @@ import { permDef, type CatalogProvider } from '../../components/chat/composer/co
 import type { ComposerConfig } from '../../components/chat/composer/useComposerConfig';
 import { useChatsStore } from '../../store/chats';
 import { MV_CHAT } from '../../gallery/fixtures';
+import { composerDraftKey } from '../../store/composer-drafts';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 import { MV_ADAPTERS } from '../../theme/tokens';
 
@@ -46,7 +47,7 @@ export const MV_COMPOSER_CONFIG: ComposerConfig = {
   effortLabel: 'High',
   effortLocked: false,
   supportedEfforts: ['low', 'medium', 'high'],
-  effortForModel: (m) => (m.supportedEfforts.length ? { value: 'high', label: 'High', locked: false } : null),
+  effortAdjustable: true,
   permissionMode: 'acceptEdits',
   perm: permDef('acceptEdits'),
   planMode: false,
@@ -86,7 +87,13 @@ export default function GalleryChatModel() {
     <View testID="gallery-chat-model" className="flex-1 bg-mv-window-bg">
       <ChatHeader chat={MV_CHAT} isWorking={false} />
       <View className="flex-1" />
-      <Composer onSend={() => {}} chatId={MV_CHAT.id} projectId={MV_CHAT.projectId} adapterId={MV_CHAT.adapterId} />
+      <Composer
+        onSend={() => {}}
+        draftKey={composerDraftKey(null, 'gallery')}
+        chatId={MV_CHAT.id}
+        projectId={MV_CHAT.projectId}
+        adapterId={MV_CHAT.adapterId}
+      />
       <ComposerSheets config={MV_COMPOSER_CONFIG} active="model" onClose={() => {}} testID="gallery-chat-model-sheet" />
     </View>
   );

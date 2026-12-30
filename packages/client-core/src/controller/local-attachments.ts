@@ -17,10 +17,20 @@ export interface LocalAttachmentPreview {
   data: string;
 }
 
+/** `id` is the daemon's, once the upload has one. */
+type ProjectedPreview = LocalAttachmentPreview & { id?: string };
+
 export interface LocalAttachmentProjection {
   imageParts: TranscriptPart[];
   attachments: TranscriptAttachment[];
   attachmentPreviews?: MainframeMessageMeta['attachmentPreviews'];
+}
+
+/** The formats the daemon stores as images (`is_prompt_image_type`); it hands the agent any other as a file. */
+const PROMPT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+function isPromptImage({ mediaType }: LocalAttachmentPreview): boolean {
+  return PROMPT_IMAGE_TYPES.has(mediaType.split(';')[0]!.trim().toLowerCase());
 }
 
 function decodedSize(base64: string): number {
@@ -28,13 +38,14 @@ function decodedSize(base64: string): number {
   return Math.floor((base64.length * 3) / 4) - padding;
 }
 
-export function projectLocalAttachments(previews: readonly LocalAttachmentPreview[]): LocalAttachmentProjection {
-  const images = previews.filter((p) => p.mediaType.startsWith('image/'));
-  const files = previews.filter((p) => !p.mediaType.startsWith('image/'));
+export function projectLocalAttachments(previews: readonly ProjectedPreview[]): LocalAttachmentProjection {
+  const images = previews.filter(isPromptImage);
+  // Two files can share a name, so a file without a daemon id is told apart by its position.
+  const files = previews.filter((p) => !isPromptImage(p)).map((p, at) => ({ ...p, id: p.id ?? `${at}:${p.name}` }));
   return {
     imageParts: images.map((p) => ({ type: 'image', image: `data:${p.mediaType};base64,${p.data}` })),
     attachments: files.map((p) => ({
-      id: p.name,
+      id: p.id,
       type: 'file',
       name: p.name,
       contentType: p.mediaType,
@@ -43,6 +54,7 @@ export function projectLocalAttachments(previews: readonly LocalAttachmentPrevie
     })),
     ...(files.length > 0 && {
       attachmentPreviews: files.map((p) => ({
+        id: p.id,
         name: p.name,
         kind: 'file' as const,
         sizeBytes: decodedSize(p.data),

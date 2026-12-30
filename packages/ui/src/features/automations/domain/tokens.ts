@@ -10,8 +10,8 @@ export {
   builtinTokens,
   triggerTokens,
   findStepById,
+  repeatBodyScope,
   stepLabel,
   stepProduces,
   scopeAt,
-  loopConditionScope,
 } from '@qlan-ro/mainframe-types';

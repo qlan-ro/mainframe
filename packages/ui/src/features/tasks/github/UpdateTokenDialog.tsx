@@ -12,7 +12,7 @@ import { useGitHubSyncStore } from './use-github-sync-store';
 
 export function UpdateTokenDialog(): React.ReactElement | null {
   const { dialog, openDialog, closeDialog } = useGitHubSyncStore();
-  const { busy, save } = useSaveGitHubToken();
+  const { busy, save, consent } = useSaveGitHubToken();
 
   if (dialog?.kind !== 'token') return null;
   const returnTo = dialog.returnTo;
@@ -40,6 +40,7 @@ export function UpdateTokenDialog(): React.ReactElement | null {
           </DialogDescription>
         </DialogHeader>
         <GitHubTokenField busy={busy} onSave={(token) => void onSave(token)} testId="tasks-github-token" />
+        {consent}
       </DialogContent>
     </Dialog>
   );

@@ -13,7 +13,7 @@ use crate::tokens;
 use super::test_support::{
     FakePorts, ask_agent_step, completed, cond_is, definition, empty_outputs, harness, loop_step,
     manual, manual_with_payload, notify_step, parallel_step, repeat_step, retry_step,
-    set_variable_step, text, token_ref,
+    set_variable_step, text, token, token_ref,
 };
 
 fn rendering_ports(rendered: Arc<Mutex<Vec<String>>>) -> FakePorts {
@@ -61,6 +61,49 @@ async fn a_set_variable_binds_a_name_and_an_unknown_name_stays_literal() {
     assert_eq!(
         rendered.lock().unwrap().as_slice(),
         ["Release v2 / $missing"]
+    );
+}
+
+#[tokio::test]
+async fn a_nested_repeat_reads_the_items_of_every_repeat_around_it() {
+    let h = harness().await;
+    let rendered = Arc::new(Mutex::new(Vec::new()));
+    let engine = h.interpreter(rendering_ports(rendered.clone()));
+    let def = definition(vec![repeat_step(
+        "prs",
+        token_ref("trigger", "prs", None),
+        vec![repeat_step(
+            "files",
+            token_ref("current", "item", Some("files")),
+            vec![notify_step(
+                "check",
+                vec![
+                    text("$item.url $item_2 / "),
+                    token("current", "outer_item", Some("url")),
+                    text(" "),
+                    token("current", "item", None),
+                ],
+            )],
+        )],
+    )]);
+    let payload = json!({"prs": [
+        {"url": "pr/1", "files": ["a.ts", "b.ts"]},
+        {"url": "pr/2", "files": ["c.ts"]}
+    ]});
+
+    let run = engine
+        .start_run(&h.automation_id, def, manual_with_payload(payload), None)
+        .await
+        .unwrap();
+    engine.advance(&run.id).await.unwrap();
+
+    assert_eq!(
+        rendered.lock().unwrap().as_slice(),
+        [
+            "pr/1 a.ts / pr/1 a.ts",
+            "pr/1 b.ts / pr/1 b.ts",
+            "pr/2 c.ts / pr/2 c.ts"
+        ]
     );
 }
 

@@ -4,6 +4,7 @@
  * Below 400 px the model and the permissions share one chip (C6). It opens the model picker with
  * the permissions inline; while a turn runs only the permissions can change.
  */
+import { FadeName } from '@/features/chat/parts/FadeName';
 import { useState } from 'react';
 import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -26,7 +27,7 @@ export function CombinedSelect({ disabled, className, ...menu }: CombinedSelectP
   const [open, setOpen] = useState(false);
   const active = activeModel(menu);
   const { modelLabel } = active;
-  const { mode, planning, requestHint } = permissionDisplay(menu.chat, menu.providerDefaults);
+  const { mode, planning, requestHint } = permissionDisplay(menu.chat);
   const status = permissionStatus(mode, planning);
   const { label, notes } = nextTurnNotes(active, disabled);
   const rest = [status, requestHint].filter(Boolean);
@@ -39,6 +40,7 @@ export function CombinedSelect({ disabled, className, ...menu }: CombinedSelectP
           <button
             type="button"
             data-testid="composer-model-permission-select"
+            data-model-control
             data-permissions-control
             aria-haspopup="dialog"
             aria-label={`Model and permissions: ${summary}`}
@@ -52,7 +54,7 @@ export function CombinedSelect({ disabled, className, ...menu }: CombinedSelectP
             )}
           >
             <span className="flex min-w-0 items-baseline">
-              <span className="min-w-0 truncate @max-[321px]/composer:hidden">{modelLabel}&nbsp;·&nbsp;</span>
+              <FadeName className="@max-[321px]/composer:hidden">{modelLabel}&nbsp;·&nbsp;</FadeName>
               <span
                 className={cn(
                   'shrink-0 @max-[240px]/composer:shrink @max-[240px]/composer:whitespace-normal',

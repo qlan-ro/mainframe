@@ -115,6 +115,26 @@ fn every_kind_of_live_work_blocks_idle_release_until_it_ends() {
 }
 
 #[test]
+fn a_command_from_before_a_restart_is_not_the_sessions_work() {
+    let session = session();
+    let tracker = session.state.lock_recover().background_tasks.clone();
+    let recovered = json!({
+        "id": "b-1", "kind": "bash", "toolName": "Bash", "toolUseId": "tu-1",
+        "command": "pnpm dev", "description": "dev server", "startedAt": 1000,
+        "status": "running", "recovered": true,
+    });
+    let chat = session.state.lock_recover().mainframe_chat_id.clone();
+    let tracker = tracker.unwrap();
+    tracker.adopt(&chat, serde_json::from_value(recovered).unwrap());
+    assert_eq!(tracker.list_live(&chat).len(), 1);
+
+    assert!(!session.blocks_idle_offload());
+    session.state.lock_recover().current_turn_id = Some("turn".into());
+    session.last_activity_ms.store(0, Ordering::SeqCst);
+    assert!(session.silent_for(600_000, 600_000));
+}
+
+#[test]
 fn idle_close_loses_to_reader_work_after_the_initial_check() {
     let session = session();
     let handlers = handlers(&session);

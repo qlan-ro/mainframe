@@ -1,15 +1,18 @@
 import { create } from 'zustand';
 
+export const UNPICKED_PROJECT = Symbol('unpicked-project');
+export type SwitchTargetProjectId = string | null | typeof UNPICKED_PROJECT;
+
 interface NewThreadSwitchPendingState {
   count: number;
-  targetProjectId?: string | null;
+  targetProjectId?: SwitchTargetProjectId;
 }
 
 export const useNewThreadSwitchPending = create<NewThreadSwitchPendingState>(() => ({ count: 0 }));
 // A newer request invalidates earlier requests even after its switch finishes.
 let switchGeneration = 0;
 
-export function beginNewThreadSwitch(projectId: string | null) {
+export function beginNewThreadSwitch(projectId: SwitchTargetProjectId) {
   const generation = ++switchGeneration;
   const isCurrent = () => generation === switchGeneration;
   useNewThreadSwitchPending.setState((s) => ({ count: s.count + 1, targetProjectId: projectId }));

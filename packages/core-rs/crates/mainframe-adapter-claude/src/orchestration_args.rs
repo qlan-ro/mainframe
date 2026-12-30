@@ -7,10 +7,22 @@
 //! allow rule: the daemon enforces the privilege ceiling itself, and a
 //! user's own `deny` rules still win over this CLI-argument rule.
 
+use mainframe_types::adapter::SessionSpawnOptions;
 use mainframe_types::orchestration::{
     MCP_CLIENT_TIMEOUT_MS, MCP_SERVER_NAME, MCP_TOKEN_ENV, OrchestrationMcpLaunch,
 };
 use serde_json::json;
+
+/// What a spawn may use beyond, or instead of, the CLI's own tools.
+pub(crate) fn tool_args(options: &SessionSpawnOptions) -> Vec<String> {
+    if options.read_only {
+        // An MCP server can change things too, so none is loaded.
+        return ["--tools", "Read,Grep,Glob", "--strict-mcp-config"]
+            .map(str::to_string)
+            .to_vec();
+    }
+    orchestration_args(options.orchestration_mcp.as_ref())
+}
 
 /// The argv additions for one spawn; empty when the chat gets no tools.
 pub(crate) fn orchestration_args(launch: Option<&OrchestrationMcpLaunch>) -> Vec<String> {
@@ -30,12 +42,17 @@ pub(crate) fn orchestration_args(launch: Option<&OrchestrationMcpLaunch>) -> Vec
             }
         }
     });
-    vec![
+    let mut args = vec![
         "--mcp-config".to_string(),
         config.to_string(),
         "--allowedTools".to_string(),
         format!("mcp__{MCP_SERVER_NAME}"),
-    ]
+    ];
+    if launch.only_these_tools {
+        // No built-in tool, and no MCP server but ours.
+        args.extend(["--tools", "", "--strict-mcp-config"].map(str::to_string));
+    }
+    args
 }
 
 /// Puts the token in the child's environment, or clears an inherited one so a

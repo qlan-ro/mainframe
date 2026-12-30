@@ -3,6 +3,7 @@
 //! ⟨mood⟩/⟨sleep⟩/⟨Today⟩ render into the notion.add_row + files.append params.
 
 use crate::harness::Rig;
+use mainframe_automations::ports::AutomationEvent;
 use mainframe_automations::store::RunStatus;
 use serde_json::{Value, json};
 
@@ -61,5 +62,44 @@ async fn health_log_form_answers_feed_notion_and_file_params() {
     assert_eq!(
         field(&file[0], "content"),
         "2026-07-12 — mood: great, appetite: normal, sleep: 7h, symptoms: cough\n"
+    );
+}
+
+#[tokio::test]
+async fn a_run_says_it_waits_before_it_asks_and_runs_again_once_answered() {
+    let rig = Rig::completing("").await;
+    let run_id = rig.start("daily-health-log").await;
+    rig.wait(&run_id, RunStatus::Waiting).await;
+    let asked =
+        |event: &AutomationEvent| matches!(event, AutomationEvent::InteractionCreated { .. });
+    rig.sink.wait_for(asked).await;
+    {
+        let events = rig.sink.events.lock().unwrap();
+        let at = events.iter().position(asked).unwrap();
+        assert!(matches!(
+            events[..at].last(),
+            Some(AutomationEvent::RunUpdated { run }) if run.status == RunStatus::Waiting
+        ));
+    }
+
+    let interaction = rig.pending().await;
+    rig.respond(
+        &interaction.id,
+        json!({ "mood": "great", "appetite": "normal", "sleep": 7, "symptoms": [] }),
+    )
+    .await;
+    rig.wait(&run_id, RunStatus::Succeeded).await;
+    let events = rig.sink.events.lock().unwrap();
+    let answered = events
+        .iter()
+        .position(|e| matches!(e, AutomationEvent::InteractionResolved { .. }))
+        .unwrap();
+    let running = events[answered..]
+        .iter()
+        .filter(|e| matches!(e, AutomationEvent::RunUpdated { run } if run.status == RunStatus::Running))
+        .count();
+    assert!(
+        running >= 4,
+        "both actions report their start and their end, got {running}"
     );
 }

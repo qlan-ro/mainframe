@@ -13,6 +13,8 @@ import { describeHttpFailure } from './http-failure';
 /** One entry of a route's `errors[]` — `stepId` is the automations engine's; other routes may key their own. */
 export interface ApiErrorDetail {
   stepId: string | null;
+  /** The automations engine's too, for a problem with a trigger. */
+  triggerId?: string;
   message: string;
 }
 
@@ -46,9 +48,10 @@ function errorDetails(raw: unknown): ApiErrorDetail[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
     if (entry === null || typeof entry !== 'object') return [];
-    const { stepId, message } = entry as { stepId?: unknown; message?: unknown };
+    const { stepId, triggerId, message } = entry as { stepId?: unknown; triggerId?: unknown; message?: unknown };
     if (typeof message !== 'string') return [];
-    return [{ stepId: typeof stepId === 'string' ? stepId : null, message }];
+    const step = { stepId: typeof stepId === 'string' ? stepId : null, message };
+    return [typeof triggerId === 'string' ? { ...step, triggerId } : step];
   });
 }
 
@@ -163,7 +166,25 @@ function envelopeRequests(
     if (!res.ok) throw await extractError(res);
   }
 
-  return { request, requestEmpty, requestNoContent };
+  /** POSTs JSON to a route that answers with raw bytes. */
+  async function requestBytes(url: string, body: unknown): Promise<ArrayBuffer> {
+    const res = await fetchChecked(url, fetchInit('POST', body));
+    if (!res.ok) throw await extractError(res);
+    if (!res.arrayBuffer) throw new Error('This client can’t receive files.');
+    return res.arrayBuffer();
+  }
+
+  /** Sends raw bytes and unwraps the envelope of the answer. */
+  async function sendBytes<T>(method: string, url: string, type: string, bytes: ArrayBuffer): Promise<T> {
+    const headers = { ...fetchInit(method).headers, 'Content-Type': type };
+    const res = await fetchChecked(url, { method, headers, body: bytes });
+    if (!res.ok) throw await extractError(res);
+    const json = (await res.json()) as ApiResponse<T>;
+    if (!json.success) throw new Error(json.error);
+    return json.data;
+  }
+
+  return { request, requestEmpty, requestNoContent, requestBytes, sendBytes };
 }
 
 function pluginRequests(

@@ -1,7 +1,8 @@
-//! Concurrent branch driver. `walk_frame` stops at the first `Parked`; this runs
-//! a list of branches within one checkpoint instead, so N agents can be waiting
-//! at once. `blocks_parallel` passes its authored branches and
-//! `blocks_concurrent_repeat` decides which iterations make up the list.
+//! Concurrent branch driver. `walk_frame` used to return on the
+//! first `Parked`, which made starting N agents at once impossible — agent 1
+//! parks and the walk stops before agent 2 ever starts. This module runs a
+//! list of branches within one checkpoint instead; `blocks_concurrent_repeat`
+//! is the only caller today, deciding WHICH branches make up that list.
 
 use crate::domain::Step;
 use crate::error::StoreError;
@@ -109,14 +110,23 @@ pub(crate) async fn run_branches(
             BranchOutcome::Settled => {}
             BranchOutcome::Parked => parked = true,
             BranchOutcome::Broke => {
-                let error = format!("internal: break escaped a concurrent branch of '{block_id}'");
-                return Ok(StepsResult::failed(error, current));
+                return Ok(StepsResult {
+                    result: WalkResult::Failed {
+                        error: format!(
+                            "internal: break escaped a concurrent branch of '{block_id}'"
+                        ),
+                    },
+                    checkpoint: current,
+                });
             }
         }
     }
 
     if parked {
-        return Ok(StepsResult::new(WalkResult::Parked, current));
+        return Ok(StepsResult {
+            result: WalkResult::Parked,
+            checkpoint: current,
+        });
     }
     let result = branches
         .iter()
@@ -130,5 +140,8 @@ pub(crate) async fn run_branches(
         })
         .map(|error| WalkResult::Failed { error })
         .unwrap_or(WalkResult::Done);
-    Ok(StepsResult::new(result, current))
+    Ok(StepsResult {
+        result,
+        checkpoint: current,
+    })
 }

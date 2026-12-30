@@ -1,10 +1,11 @@
 import { isTerminalTaskStatus, type Chat, type TaskStatus } from '@qlan-ro/mainframe-types';
-import { isNestedTaskChat } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
+import { isNestedTaskChat, isReplaced } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import type { DelegatedTaskRow } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import type { Href } from 'expo-router';
 
 export function backHref(chat: Chat | undefined, chats: readonly Chat[]): Href {
-  if (chat && chat.parentChatId !== chat.id && isNestedTaskChat(chat, new Set(chats.map((item) => item.id)))) {
+  const listed = new Set(chats.filter((item) => !isReplaced(item)).map((item) => item.id));
+  if (chat && chat.parentChatId !== chat.id && isNestedTaskChat(chat, listed)) {
     return `/chat/${chat.parentChatId}`;
   }
   return '/(tabs)/sessions';
@@ -23,10 +24,10 @@ export function activeTasks(rows: readonly DelegatedTaskRow[]): DelegatedTaskRow
 }
 
 function tasks(n: number): string {
-  return `${n} ${n === 1 ? 'task' : 'tasks'}`;
+  return `${n} ${n === 1 ? 'sub-agent' : 'sub-agents'}`;
 }
 
-/** `N tasks running · M waiting` over open tasks; finished ones are not counted. */
+/** `N sub-agents running · M waiting` over open tasks; finished ones are not counted. */
 export function activeTasksLabel(rows: readonly DelegatedTaskRow[]): string {
   const waiting = rows.filter((row) => taskActivity(row) === 'waiting').length;
   const running = rows.filter((row) => taskActivity(row) === 'running').length;

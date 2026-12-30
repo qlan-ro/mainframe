@@ -11,6 +11,7 @@ use mainframe_types::html_preview::is_tool_call_id;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::preview_guard;
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
@@ -24,18 +25,36 @@ struct PreviewQuery {
     tool_call_id: Option<String>,
 }
 
+/// The publishing call, once all three ids can be ones.
+fn checked_call(chat_id: &str, preview_id: &str, query: PreviewQuery) -> Result<String, ApiError> {
+    let tool_call_id = query.tool_call_id.unwrap_or_default();
+    if check_id("chatId", chat_id).is_err()
+        || check_id("previewId", preview_id).is_err()
+        || !is_tool_call_id(&tool_call_id)
+    {
+        return Err(ApiError::BadRequest("Invalid id".into()));
+    }
+    Ok(tool_call_id)
+}
+
+/// The page as the agent wrote it, to take out of the chat.
+async fn stored_page(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((chat_id, preview_id)): Path<(String, String)>,
+    Query(query): Query<PreviewQuery>,
+) -> Result<Response, ApiError> {
+    let tool_call_id = checked_call(&chat_id, &preview_id, query)?;
+    let preview = load_preview(&ctx, chat_id, tool_call_id, preview_id).await?;
+    let page = ok(json!({ "html": preview.html }));
+    Ok(([(header::CACHE_CONTROL, "no-store")], page).into_response())
+}
+
 async fn mint_ticket(
     State(ctx): State<Arc<AppCtx>>,
     Path((chat_id, preview_id)): Path<(String, String)>,
     Query(query): Query<PreviewQuery>,
 ) -> Result<Response, ApiError> {
-    let tool_call_id = query.tool_call_id.unwrap_or_default();
-    if check_id("chatId", &chat_id).is_err()
-        || check_id("previewId", &preview_id).is_err()
-        || !is_tool_call_id(&tool_call_id)
-    {
-        return Err(ApiError::BadRequest("Invalid id".into()));
-    }
+    let tool_call_id = checked_call(&chat_id, &preview_id, query)?;
     load_preview(
         &ctx,
         chat_id.clone(),
@@ -68,7 +87,7 @@ async fn load_preview(
 
 const POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
 style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; \
-frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri about:";
 
 #[derive(Deserialize)]
 struct DocumentQuery {
@@ -97,19 +116,23 @@ async fn document(
                 "cross-origin",
             ),
         ],
-        format!(
-            "{}{}",
-            include_str!("html_previews/head.html"),
-            preview.html
-        ),
+        page(&preview.html).map_err(|error| ApiError::internal("encode html preview", error))?,
     )
         .into_response())
+}
+
+fn page(html: &str) -> Result<String, serde_json::Error> {
+    let html = serde_json::to_string(&[include_str!("html_previews/head.html"), html].concat())?;
+    // The page's own `</script>` must not end the script that carries it.
+    let html = html.replace('<', "\\u003c");
+    let host = preview_guard::host(include_str!("html_previews/host.html"));
+    Ok(host.replacen("\"__PAGE__\"", &html, 1))
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new().route(
         "/api/chats/{chatId}/html-previews/{previewId}",
-        post(mint_ticket),
+        post(mint_ticket).get(stored_page),
     )
 }
 
@@ -125,7 +148,7 @@ async fn workspace_host(
     let sources = report_tunnels::connections(&ctx, query.tunnels.as_deref());
     const HOST_POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; \
         style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; connect-src {sources}; \
-        frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+        frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri about:";
     (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
@@ -145,7 +168,7 @@ async fn workspace_host(
                 "cross-origin",
             ),
         ],
-        include_str!("workspace_html/host.html"),
+        preview_guard::host(include_str!("workspace_html/host.html")),
     )
         .into_response()
 }

@@ -1,6 +1,7 @@
+use super::plan_guard::LaunchBypass;
 use super::*;
+use crate::cli_capabilities::{CliCapabilities, cli_capabilities};
 use crate::fork::ResumeTarget;
-use crate::partial_stream::cli_capabilities;
 
 impl ClaudeSession {
     pub async fn spawn(
@@ -21,6 +22,7 @@ impl ClaudeSession {
             .map_err(|_| AdapterError::ProjectDirMissing(self.project_path.clone()))?;
         self.state().real_project_path = real.to_string_lossy().to_string();
 
+        self.caches.commands.read_files(&self.project_path).await;
         let mut cmd = build_spawn_command(
             &executable,
             &args,
@@ -32,10 +34,13 @@ impl ClaudeSession {
             &mut cmd,
             options.orchestration_mcp.as_ref(),
         );
-        let mut child = cmd.spawn()?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|error| AdapterError::cli_spawn("Claude Code", error))?;
 
         let pid = child.id().unwrap_or(0);
         self.start_stdin(child.stdin.take());
+        self.guard_new_process()?;
         self.apply_spawn_tuning(&options);
         let pumps = [
             self.start_output(child.stdout.take(), active_sink.clone(), handle_stdout),
@@ -84,8 +89,13 @@ impl ClaudeSession {
 
         *self.executable.lock_recover() = executable.clone();
         let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
+        let bypass = LaunchBypass::of(options.permission_mode, capabilities);
+        self.reset_plan_guard(bypass);
         let target = self.resume_target().await;
         let resume = persistent_target(options, &target);
+        if let Some(ResumeTarget::Own(id)) = resume {
+            self.restore_task_list(id).await;
+        }
         if matches!(resume, Some(ResumeTarget::Own(_) | ResumeTarget::Fork(_)))
             && options
                 .model
@@ -102,19 +112,36 @@ impl ClaudeSession {
             );
         }
         let addition = append_system_prompt_text(options);
-        let bypass = self
+        let fresh = self
             .caches
             .prompt_snapshot
             .prepare(resume, addition.as_deref())
             && capabilities.prompt_snapshot;
-        let (args, base_mode) = build_args(
-            options,
-            resume,
-            capabilities.partial_messages,
-            addition,
-            bypass,
-        );
+        let (args, base_mode) = build_args(options, resume, capabilities, addition, fresh, bypass);
         Ok((executable, args, base_mode))
+    }
+    /// A new process reports task calls as changes to the list the earlier ones built.
+    async fn restore_task_list(&self, session_id: &str) {
+        if !self.state().task_v2_events.is_empty() {
+            return;
+        }
+        let discovered = crate::history::discover_indexed_session_files(
+            session_id,
+            &self.project_path,
+            self.session_file_path.as_deref(),
+            self.caches.history_index.as_deref(),
+        )
+        .await;
+        match crate::history::read_task_events(&discovered).await {
+            Ok((events, shown)) => {
+                let mut state = self.state();
+                state.task_v2_events = events;
+                state.task_v2_list_shown = shown;
+            }
+            Err(error) => {
+                tracing::warn!(session_id = %self.id, %error, "task list not restored");
+            }
+        }
     }
     pub(super) fn apply_spawn_tuning(&self, options: &SessionSpawnOptions) {
         *self.applied_effort.lock_recover() = None;
@@ -194,9 +221,10 @@ pub(super) fn persistent_target<'a>(
 pub(super) fn build_args(
     options: &SessionSpawnOptions,
     resume: Option<&ResumeTarget>,
-    include_partial_messages: bool,
+    capabilities: CliCapabilities,
     addition: Option<String>,
-    bypass: bool,
+    fresh: bool,
+    bypass: LaunchBypass,
 ) -> (Vec<String>, String) {
     let mut args: Vec<String> = [
         "--output-format",
@@ -211,14 +239,14 @@ pub(super) fn build_args(
     .iter()
     .map(|s| s.to_string())
     .collect();
-    if include_partial_messages {
+    if capabilities.partial_messages {
         args.push("--include-partial-messages".to_string());
     }
 
     if let Some(text) = addition {
         args.extend(["--append-system-prompt".into(), text]);
     }
-    append_resume_args(&mut args, resume, bypass);
+    append_resume_args(&mut args, resume, fresh);
     if let Some(m) = options.model.as_ref().filter(|m| m.as_str() != "default") {
         args.push("--model".to_string());
         args.push(m.clone());
@@ -228,17 +256,17 @@ pub(super) fn build_args(
         .map(execution_mode_cli)
         .unwrap_or("default")
         .to_string();
-    let cli_mode = if options.plan_mode == Some(true) {
+    let cli_mode = if options.plan_mode == Some(true) && !options.read_only {
         "plan".to_string()
     } else {
         base_mode.clone()
     };
     args.push("--permission-mode".to_string());
     args.push(cli_mode);
-    args.push("--allow-dangerously-skip-permissions".to_string());
-    args.extend(crate::orchestration_args::orchestration_args(
-        options.orchestration_mcp.as_ref(),
-    ));
+    if bypass != LaunchBypass::Missing {
+        args.push("--allow-dangerously-skip-permissions".to_string());
+    }
+    args.extend(crate::orchestration_args::tool_args(options));
     (args, base_mode)
 }
 
@@ -248,13 +276,13 @@ pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option
     if options.system_prompt.as_deref() == Some("enabled") {
         parts.push(MAINFRAME_SYSTEM_PROMPT_APPEND);
     }
-    if options.orchestration_mcp.is_some() {
-        parts.push(mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT);
+    if let Some(launch) = &options.orchestration_mcp {
+        parts.push(&launch.system_prompt);
     }
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
-fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, bypass: bool) {
+fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, fresh: bool) {
     match resume {
         None => args.push("--no-session-persistence".into()),
         Some(ResumeTarget::Fresh) => {}
@@ -263,7 +291,7 @@ fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, byp
             args.extend(["--resume".into(), path.clone(), "--fork-session".into()])
         }
     }
-    if bypass {
+    if fresh {
         args.extend(["--system-prompt-snapshot".into(), "off".into()]);
     }
 }

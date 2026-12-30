@@ -22,7 +22,8 @@ pub struct SessionCapabilitiesMeta {
 #[serde(rename_all = "camelCase")]
 pub struct NewSessionMeta {
     /// Picks one of several projects registered at `cwd`; `cwd` must still
-    /// be that project's root, or `worktree_path` when one is given.
+    /// be that project's root, one of its linked folders, or `worktree_path`
+    /// when one is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
     /// A non-project chat: `cwd` must be the advertised scratch root.
@@ -33,12 +34,26 @@ pub struct NewSessionMeta {
     pub worktree_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch_name: Option<String>,
+    /// The linked folder of `project_id` that `worktree_path` belongs to;
+    /// without a worktree, `cwd` names the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound_project_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission_mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temporary: Option<bool>,
+    /// Further linked folders of `project_id` the session reads alongside
+    /// `cwd`, or alongside `bound_project_path` when it has a worktree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_folders: Vec<String>,
+    /// The task the session is for (`crate::task_key`). The chat keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_key: Option<String>,
+    /// Names the request, so sending it again returns the session it made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 /// `_meta["_mainframe.dev"]` on a `session/new` response and on each

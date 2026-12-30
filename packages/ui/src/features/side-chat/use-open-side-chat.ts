@@ -9,36 +9,57 @@
  * guards (tab store, aui fetch) recognize the id before the next `chat.updated`
  * reload closes the gap (UI rule 1).
  */
+import { errorMessage } from '@/lib/error-message';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { openSideChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
+import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLayoutStore } from '@/store/layout';
+import { openFreshSideChat } from './discard-side-chat';
 import { registerSideChat } from './side-chat-ids';
+import { prepareSideChat } from './side-chat-context';
 import { claimFirstOpen } from './side-chat-tab-store';
-import { openSideChatTab } from './use-side-chat-tab';
+import { openAutomaticSideChatTab, openSideChatTab } from './use-side-chat-tab';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 /** `activateParent` false opens it in the session on screen, whoever the parent is. */
-export type OpenSideChatFn = (parentChatId: string, activateParent?: boolean) => Promise<void>;
+export type OpenSideChatFn = (
+  parentChatId: string,
+  activateParent?: boolean,
+  selection?: string,
+  source?: string,
+) => Promise<void>;
 
 export function useOpenSideChat(): OpenSideChatFn {
   const port = useDaemonPort();
   const aui = useAui();
 
   return useCallback(
-    async (parentChatId: string, activateParent = true) => {
+    async (parentChatId: string, activateParent = true, selection?: string, source?: string) => {
       const { mainThreadId } = aui.threads.getState();
-      if (activateParent && mainThreadId !== parentChatId) aui.threads.switchToThread(parentChatId);
+      const switching = activateParent && mainThreadId !== parentChatId;
+      if (switching) takeTurn();
+      const switched = switching ? aui.threads.switchToThread(parentChatId) : undefined;
+      const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
       try {
-        const sideChat = await openSideChat(port, parentChatId);
+        // A failed switch shows its own error, and the side chat still opens in its parent's workspace.
+        const arrived = Promise.resolve(switched).catch(() => undefined);
+        const request = prepareSideChat(parentChatId, selection, source).then(async (attach) => {
+          const opened = await openFreshSideChat(port, parentChatId);
+          attach(opened.id);
+          await arrived;
+          return opened;
+        });
+        const beside = activateParent ? parentChatId : mainThreadId;
+        const { chat: sideChat, takesFocus } = await openLateChat(aui.threads, beside, request);
         registerSideChat(sideChat.id, parentChatId);
-        const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
         // Opened by hand: never opened for the user again.
         if (sessionId != null) claimFirstOpen(sessionId, sideChat.id, parentChatId);
-        openSideChatTab(sideChat.id, sessionId);
+        if (sessionId == null || takesFocus) openSideChatTab(sideChat.id, sessionId);
+        else openAutomaticSideChatTab(sideChat.id, sessionId);
       } catch (err) {
-        mfToast.error(err instanceof Error ? err.message : 'Could not open side chat');
+        mfToast.error('Couldn’t open the side chat', { description: errorMessage(err) });
       }
     },
     [port, aui],

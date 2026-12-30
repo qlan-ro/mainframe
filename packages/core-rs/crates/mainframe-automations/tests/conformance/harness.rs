@@ -22,6 +22,7 @@ use mainframe_automations::triggers::{WebhookDecision, WebhookHeaders};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
 
 pub use crate::fake_actions::{ActionRecorder, FakeActions, build_actions};
+use mainframe_automations::testkit::AnyFile;
 pub use mainframe_automations::testkit::{
     CollectingSink, FakeAgentPort, FakeClock, FakeNotifier, FixedProjects,
 };
@@ -74,6 +75,7 @@ pub async fn build_engine(
             notifier,
             events: sink,
             projects: Arc::new(FixedProjects(root)),
+            files: Arc::new(AnyFile),
             clock: Arc::new(FakeClock::default()),
             event_source: None,
             registry: Some(actions.registry.clone()),

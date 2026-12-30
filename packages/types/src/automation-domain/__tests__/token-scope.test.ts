@@ -91,6 +91,43 @@ describe('scopeAt — the invisible rule made concrete', () => {
     expect(afterScope.some((t) => t.ref.stepId === 'inner')).toBe(false);
   });
 
+  it("a nested Repeat's steps see both items, each with its own ref and the fields of its own list", () => {
+    const listPrs: AutomationStep = { id: 'prs', kind: 'run_action', actionId: 'github.list_prs', params: {} };
+    const catalog: ActionCatalogEntry[] = [
+      {
+        id: 'github.list_prs',
+        title: 'List my open PRs',
+        group: 'connector',
+        auth: 'token',
+        paramsSchema: {},
+        outputs: [{ name: 'prs', type: 'list' }],
+      },
+    ];
+    const review = askAgent('review', { expects: [{ key: 'files', type: 'list' }] });
+    const inner: AutomationStep = {
+      id: 'each-file',
+      kind: 'repeat',
+      items: { stepId: 'review', output: 'files' },
+      steps: [askAgent('check')],
+    };
+    const outer: AutomationStep = {
+      id: 'each-pr',
+      kind: 'repeat',
+      items: { stepId: 'prs', output: 'prs' },
+      steps: [review, inner],
+    };
+    const items = scopeAt(def([listPrs, outer]), catalog, 'check').filter((t) => t.sourceKind === 'item');
+    expect(items.map(({ ref, label, source, fields }) => ({ ref, label, source, fields }))).toEqual([
+      {
+        ref: { stepId: 'current', output: 'outer_item' },
+        label: 'Outer item',
+        source: 'Outer repeat',
+        fields: ['url', 'title', 'number', 'author'],
+      },
+      { ref: { stepId: 'current', output: 'item' }, label: 'Current item', source: 'Repeat', fields: undefined },
+    ]);
+  });
+
   it('Parallel is isolated: a branch sees earlier steps in ITS OWN branch, not a sibling branch, and nothing leaks after', () => {
     const branchOneFirst = askAgent('branch-one-first');
     const branchOneSecond = askAgent('branch-one-second');

@@ -2,12 +2,12 @@ import { act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chatState, image, renderTranscriptPage } from './transcript-page.test-utils';
 
+vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 vi.mock('../../../lib/auth', () => ({
-  getActiveBaseUrl: async () => 'https://daemon.example',
-  getActiveToken: async () => 'fixture-token',
+  getActiveDaemonTarget: async () => ({ baseUrl: 'https://daemon.example', token: 'fixture-token' }),
 }));
 
 beforeEach(() => vi.useFakeTimers());
@@ -61,7 +61,7 @@ it('opens a recovered page with the choice made while it loaded, and writes noth
 
 it('gives a changed choice to the open page while a send still waits for its reply', async () => {
   const view = await page(false);
-  const send = view.request({ type: 'send', text: 'Look at this', images: [image] });
+  const send = view.request({ type: 'send', key: 'k1', text: 'Look at this', images: [image] });
   await act(async () => undefined);
   await view.choose(true);
   expect(view.types()).toEqual(['init', 'send', 'preferences']);

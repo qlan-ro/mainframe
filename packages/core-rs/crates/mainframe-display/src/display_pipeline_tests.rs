@@ -133,7 +133,7 @@ fn conversation_cases() -> Vec<(&'static str, Vec<Raw>, Value)> {
             ]),
         ),
         (
-            "user-typed slash skills render as a bubble, with args",
+            "user-typed slash skills render as a bubble, with args and files",
             vec![
                 (
                     "user",
@@ -146,7 +146,7 @@ fn conversation_cases() -> Vec<(&'static str, Vec<Raw>, Value)> {
                 (
                     "user",
                     vec![txt(
-                        "<command-message>w:s</command-message>\n<command-name>/w:s</command-name>\n<command-args>how are you</command-args>",
+                        "<command-message>w:s</command-message>\n<command-name>/w:s</command-name>\n<command-args>how are you <attached_file_path name=\"foo.ts\"/></command-args>",
                     )],
                     none(),
                 ),
@@ -157,7 +157,7 @@ fn conversation_cases() -> Vec<(&'static str, Vec<Raw>, Value)> {
                 } },
                 { "type": "assistant", "content": [txt("response")] },
                 { "type": "user", "content": [txt("/w:s how are you")], "metadata": {
-                    "cleanText": "how are you", "command": { "name": "w:s", "userText": "how are you" },
+                    "cleanText": "how are you", "command": { "name": "w:s", "userText": "how are you" }, "attachedFiles": [{ "name": "foo.ts" }],
                 } },
             ]),
         ),

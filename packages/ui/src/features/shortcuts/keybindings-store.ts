@@ -12,6 +12,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { migrateSplitBindings } from './migrate-split-bindings';
 import type { Chord } from './shortcut-types';
 
@@ -50,6 +51,7 @@ export const useKeybindingsStore = create<KeybindingsStore>()(
     }),
     {
       name: storageKey,
+      storage: guardedStorage(),
       migrate: (persisted, version) => {
         if (version === 1) return persisted as Pick<KeybindingsStore, 'overrides'>;
         throw new Error('Unsupported keybindings version');

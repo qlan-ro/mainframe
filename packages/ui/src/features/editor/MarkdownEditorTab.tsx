@@ -3,19 +3,18 @@
  * toggle. Source = the CM6 editor (markdown highlighting, editable); Preview =
  * rendered warm-chrome prose of the live buffer value.
  *
- * A single persistent ViewerShell provides the breadcrumb header and status
- * footer in both modes — the toggle sits in the header's `actions` slot so
- * there is no duplicate chrome bar.
+ * One ViewerShell stays through both, so its bar and its line of facts do too.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { useFileTabNotes } from './inline-comments/use-file-notes';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
-import { Segmented } from '@/features/viewers/Segmented';
-import { splitMarkdownStatus } from '@/features/viewers/viewer-status';
-
-type Mode = 'edit' | 'preview';
+import { FindField } from '@/features/workspace-tab/FindTool';
+import { ViewChoice } from '@/features/workspace-tab/TabButtons';
+import { useDocumentFind } from '@/features/workspace-tab/use-document-find';
+import { EDITOR_COMMENT, EditorFind, Unsaved } from './EditorFind';
+import { textFacts } from '@/features/viewers/viewer-status';
 
 interface MarkdownEditorTabProps {
   value: string;
@@ -23,45 +22,46 @@ interface MarkdownEditorTabProps {
   onChange: (value: string) => void;
   onSave?: (value: string) => void;
   readOnly?: boolean;
+  /** The buffer has edits that are not saved. */
+  dirty?: boolean;
 }
 
-/** Count words in markdown source (split on whitespace, filter empty). */
-function countWords(text: string): number {
-  return text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
-}
-
-/** Count non-empty lines. */
-function countLines(text: string): number {
-  return text.split('\n').length;
-}
-
-export function MarkdownEditorTab({ value, path, onChange, onSave, readOnly = false }: MarkdownEditorTabProps) {
+export function MarkdownEditorTab({
+  value,
+  path,
+  onChange,
+  onSave,
+  readOnly = false,
+  dirty = false,
+}: MarkdownEditorTabProps) {
   // Markdown opens rendered (Preview) by default — like the other special viewers
   // (svg/csv/image/pdf). Switch to Source to edit.
-  const [mode, setMode] = useState<Mode>('preview');
-  const { model, submitBar, openNote, openNoteId, handleSendOne } = useFileTabNotes({ filePath: path });
+  const [mode, setMode] = useState<'preview' | 'source'>('preview');
+  const [query, setQuery] = useState('');
+  const document = useRef<HTMLDivElement>(null);
+  const find = useDocumentFind(document, mode === 'preview' ? query : '', value);
+  const { model, openNote, openNoteId } = useFileTabNotes({ filePath: path, source: value });
 
-  const { left: status, right: statusRight } = splitMarkdownStatus(countWords(value), countLines(value));
-
-  // Toggle segment control — passed into ViewerShell's actions slot so it lives
-  // in the header row, not as a separate sub-bar.
-  const toggle = (
-    <Segmented
-      value={mode}
-      onChange={(id) => setMode(id as Mode)}
-      options={[
-        { id: 'preview', label: 'Preview', testId: 'markdown-mode-preview' },
-        { id: 'edit', label: 'Source', testId: 'markdown-mode-edit' },
-      ]}
-    />
-  );
-
+  const source = mode === 'source';
   return (
-    <ViewerShell path={path} status={status} statusRight={statusRight} actions={toggle}>
+    <ViewerShell
+      path={path}
+      tools={
+        <>
+          <ViewChoice value={mode} onChange={setMode} testId="markdown" />
+          {source ? (
+            <EditorFind />
+          ) : (
+            <FindField testId="markdown" placeholder="Find" value={query} onChange={setQuery} {...find} />
+          )}
+        </>
+      }
+      comment={source ? EDITOR_COMMENT : undefined}
+      facts={[...textFacts(value), dirty && <Unsaved key="unsaved" />]}
+    >
       <div className="flex min-h-0 flex-1 flex-col">
-        {submitBar}
-        <div className="min-h-0 flex-1">
-          {mode === 'edit' ? (
+        <div ref={document} className="min-h-0 flex-1">
+          {source ? (
             <CmEditorWithComments
               value={value}
               language="markdown"
@@ -73,7 +73,7 @@ export function MarkdownEditorTab({ value, path, onChange, onSave, readOnly = fa
               model={model}
             />
           ) : (
-            <MarkdownPreview value={value} notes={{ model, openNoteId, openNote, handleSendOne }} />
+            <MarkdownPreview value={value} path={path} notes={{ model, openNoteId, openNote }} />
           )}
         </div>
       </div>

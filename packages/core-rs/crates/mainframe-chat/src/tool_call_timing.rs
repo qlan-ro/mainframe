@@ -49,6 +49,11 @@ pub(crate) struct ToolTimingStore {
 
 impl ToolTimingStore {
     pub(crate) fn merge_history(&mut self, messages: &mut [ChatMessage]) {
+        self.observe_history(messages);
+        self.apply(messages);
+    }
+
+    pub(crate) fn observe_history(&mut self, messages: &[ChatMessage]) {
         for block in messages.iter().flat_map(|m| &m.content) {
             match block {
                 MessageContent::Node(MessageContentNode::ToolUse { id, timing, .. }) => {
@@ -65,7 +70,18 @@ impl ToolTimingStore {
                 _ => {}
             }
         }
-        self.apply(messages);
+    }
+
+    /// Lets a caller skip `apply`, which copies a history others still hold.
+    pub(crate) fn differs(&self, messages: &[ChatMessage]) -> bool {
+        messages.iter().flat_map(|m| &m.content).any(|block| {
+            matches!(block, MessageContent::Node(MessageContentNode::ToolUse { id, timing, .. })
+                if *timing != self.timing(id))
+        })
+    }
+
+    fn timing(&self, id: &str) -> Option<ToolCallTiming> {
+        self.calls.get(id).and_then(|call| call.timing)
     }
 
     pub(crate) fn observe(&mut self, session: &str, blocks: &[MessageContent], now: u64) {
@@ -114,7 +130,7 @@ impl ToolTimingStore {
         let mut changed = Vec::new();
         for block in messages.iter_mut().flat_map(|m| &mut m.content) {
             if let MessageContent::Node(MessageContentNode::ToolUse { id, timing, .. }) = block {
-                let new_timing = self.calls.get(id).and_then(|call| call.timing);
+                let new_timing = self.timing(id);
                 if *timing != new_timing {
                     changed.push((id.clone(), new_timing));
                     *timing = new_timing;

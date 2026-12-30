@@ -1,11 +1,12 @@
 import type { AdapterInfo, AdapterModel, Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import type { TuningDefaults } from '@/lib/model-tuning';
-import type { TuningChange } from '../tuning-warning';
+import type { TuningWarningHook } from '../use-tuning-warning';
 import type { ModelPickOptions } from '../use-tuning-setters';
 import type { ProviderSwitchRequest } from '../use-provider-switch';
 
 /** The permission mode as asked for and as reported, and how to change it. */
 export interface PermissionControl {
+  adapterId?: string;
   requested: ExecutionMode;
   requestedPlanning: boolean;
   /** What the session reports running as. */
@@ -14,6 +15,8 @@ export interface PermissionControl {
   autoAllowed: boolean;
   /** The Unattended question is open. */
   asking: boolean;
+  /** Picking the shown mode counts as a choice: a draft's next provider would otherwise bring its own. */
+  resendsSame: boolean;
   onSelect: (mode: ExecutionMode) => void;
 }
 
@@ -43,14 +46,19 @@ export interface ModelMenuProps {
   /** Hides the provider strip (side chats: the adapter is a copy of the parent's). */
   hideProviderSwitch?: boolean;
   /** A model, effort or option change waiting on the cache warning. */
-  tuningPending?: TuningChange | null;
+  warning?: TuningWarningHook;
+  contextTokens?: number | null;
   permissions: PermissionControl;
 }
 
-export interface ModelPickerProps extends ModelMenuProps {
+export interface ModelPickerProps extends Omit<ModelMenuProps, 'permissions'> {
+  /** Absent in Settings, where no chat has any. */
+  permissions?: PermissionControl;
   /** The narrow composer's chip: permissions sit in the menu, not behind the footer chip. */
   combined?: boolean;
   /** A turn is running: only the permissions can change. */
   modelLocked?: boolean;
+  /** Says what a pick does while no model is in use, or one of `provider` is browsed; the chat's words by default. */
+  note?: (provider?: string) => string;
   onClose: () => void;
 }

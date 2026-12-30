@@ -1,11 +1,9 @@
 //! The seams this crate reaches the rest of the daemon through. The server
-//! implements them over `ChatManager`, the DB, git, and the event broadcast
-//! (`mainframe-server/src/orchestration_deps/`); tests use in-memory fakes.
+//! implements them in `src/orchestration_deps/`; tests use in-memory fakes.
 
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
 use mainframe_types::settings::ExecutionMode;
@@ -15,9 +13,30 @@ use crate::errors::PortError;
 use crate::policy::Privileges;
 
 mod catalog;
+mod credentials;
+mod drafts;
+mod handoffs;
+mod launch;
+mod move_requests;
+mod previews;
 
 pub use catalog::{AdapterView, LaunchDefaults};
+pub(crate) use credentials::NoCredentials;
+pub use credentials::{
+    Approval, CredentialAnswer, CredentialAuth, CredentialCall, CredentialUse, Sent,
+    UsableCredential,
+};
+pub use drafts::{
+    CapturedDraft, DraftCapture, DraftCaptureRequest, DraftFileView, DraftRevisionRequest,
+    DraftView,
+};
+pub(crate) use handoffs::NoHandoffs;
+pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
+pub use launch::{ChatFolders, LaunchRequest, LaunchWorkspace};
 pub use mainframe_types::BoxFuture;
+pub(crate) use move_requests::NoMoveRequests;
+pub use move_requests::{BotKind, MoveRequests};
+pub use previews::{PreviewPublish, PreviewStore};
 
 /// A pending permission or question gate, as `chat_wait` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,16 +64,23 @@ pub struct ChatView {
     /// provider work (a live Codex terminal) the adapter still reports.
     pub background_work: bool,
     pub queued_only: bool,
+    /// A program's key the person has not given yet, or not told the agent of.
+    pub awaits_key: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.
     pub automation: bool,
+    /// An automation run's own chat, or a task delegated below it.
+    pub in_automation_run: bool,
     pub parent_chat_id: Option<String>,
     pub created_by_chat_id: Option<String>,
     /// The delegated task this chat runs, when it is a delegated child.
     pub task_id: Option<String>,
     pub worktree_path: Option<String>,
     pub branch_name: Option<String>,
+    pub scratch_path: Option<String>,
+    /// `None` until the chat is bound to a folder of its project.
+    pub folders: Option<ChatFolders>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -79,39 +105,6 @@ impl ChatView {
     pub fn is_agent_addressable(&self) -> bool {
         !self.temporary && !self.automation
     }
-}
-
-/// Where a new chat runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LaunchWorkspace {
-    ProjectRoot,
-    /// Share an existing directory (the caller's worktree, or its root).
-    Shared {
-        worktree_path: Option<String>,
-        branch_name: Option<String>,
-    },
-    NewWorktree {
-        base_branch: String,
-        branch_name: String,
-    },
-    ExistingWorktree {
-        worktree_path: String,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct LaunchRequest {
-    pub project_id: String,
-    pub adapter_id: String,
-    pub model: Option<String>,
-    pub effort: Option<EffortLevel>,
-    pub permission_mode: ExecutionMode,
-    pub plan_mode: bool,
-    pub title: Option<String>,
-    pub workspace: LaunchWorkspace,
-    pub created_by_chat_id: String,
-    /// `Some` for a delegated child: the parent it nests under.
-    pub parent_chat_id: Option<String>,
 }
 
 /// Persistence for `delegated_tasks`. Every failure is internal: the tools
@@ -181,29 +174,6 @@ pub enum SteerReceipt {
     Lost,
 }
 
-/// How storing an `html_render` preview ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PreviewPublish {
-    Stored(HtmlPreview),
-    /// The chat already holds this preview (a retried call).
-    Existing(HtmlPreview),
-    /// This tool call already published a different preview.
-    CallTaken,
-    /// Storing it would take the chat past `chat_budget` bytes.
-    OverBudget {
-        used: usize,
-    },
-}
-
-/// Persistence for `html_previews`. Failures are internal, like [`TaskStore`].
-pub trait PreviewStore: Send + Sync {
-    fn publish(
-        &self,
-        preview: HtmlPreview,
-        chat_budget: usize,
-    ) -> BoxFuture<'_, Result<PreviewPublish, PortError>>;
-}
-
 pub trait OrchestrationPort: Send + Sync {
     /// `None` only when the chat does not exist: a read that failed is an
     /// error, so a storage hiccup never reads as a deleted chat.
@@ -220,7 +190,7 @@ pub trait OrchestrationPort: Send + Sync {
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>>;
     fn launch_defaults<'a>(&'a self, adapter_id: &'a str) -> BoxFuture<'a, LaunchDefaults>;
     /// What the adapter's CLI runs at in `workspace`, which is validated first;
-    /// `None` when it cannot tell. A new worktree reads as its project's root.
+    /// `None` when it cannot tell. A new worktree reads as the folder it branches from.
     fn cli_defaults<'a>(
         &'a self,
         adapter_id: &'a str,
@@ -241,6 +211,8 @@ pub trait OrchestrationPort: Send + Sync {
     /// with: the caller never learns its id, so it must not stay behind, nor
     /// may a worktree made for it (`delete_worktree`).
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
+    /// Resolves once `chat_id`'s new worktree is set up; `None` when no send waits for that.
+    fn awaits_setup(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
     /// Queues a result for the next turn boundary, marking its owed tasks `queued`.
@@ -282,8 +254,12 @@ pub trait OrchestrationPort: Send + Sync {
         matches: &'a mut (dyn FnMut(&str) -> bool + Send),
     ) -> BoxFuture<'a, Result<bool, PortError>>;
 
-    fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
-    -> BoxFuture<'a, Result<(), PortError>>;
+    /// `true` when the message had to be queued.
+    fn steer<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BoxFuture<'a, Result<bool, PortError>>;
     fn interrupt<'a>(
         &'a self,
         chat_id: &'a str,
@@ -292,6 +268,7 @@ pub trait OrchestrationPort: Send + Sync {
     /// transition between the read and the subscription is lost.
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;
     fn emit(&self, event: DaemonEvent);
+    fn notice(&self, chat_id: &str, text: &str);
     /// `chat_id`'s derived orchestration state changed (its task, its
     /// children's tasks, or the messages held for it): refresh the chat and
     /// re-announce it with `chat.updated`.

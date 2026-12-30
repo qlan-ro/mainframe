@@ -12,6 +12,8 @@
 import type { ActionCatalogEntry, AutomationDefinition } from '../contract';
 import { definitionTextToRefs, normalizeDefinitionChipText } from '../domain/chip-text-convert';
 import { mintOutputNames } from '../domain/output-name';
+import { newStep } from './new-step';
+import { newTrigger } from './new-trigger';
 import { stampAgentProjectId } from './stamp-agent-project-id';
 
 export interface DraftState {
@@ -20,11 +22,12 @@ export interface DraftState {
   definition: AutomationDefinition;
 }
 
-export const EMPTY_DRAFT: DraftState = {
-  name: '',
-  description: '',
-  definition: { triggers: [], steps: [] },
-};
+/** What New automation opens with: every morning, ask an agent. */
+export function startingDraft(catalog: ActionCatalogEntry[]): DraftState {
+  const triggers = [newTrigger('schedule')];
+  const steps = [newStep({ kind: 'ask_agent' }, [], catalog)];
+  return draftFrom({ name: '', definition: { triggers, steps } }, catalog);
+}
 
 export function draftFrom(
   input: { name: string; description?: string; definition: AutomationDefinition },
@@ -40,8 +43,8 @@ export function draftFrom(
 /**
  * The draft's definition as it goes on the wire. `projectId` is `null` for a
  * global (unscoped) automation — `ask_agent` steps aren't stamped in that
- * case (there is no project to stamp them WITH); `AutomationEditor` blocks
- * saving a global draft that contains one instead (`stepsNeedProject`).
+ * case (there is no project to stamp them WITH); `draftIssues` blocks saving
+ * a global draft with a step that needs one instead (`stepsNeedProject`).
  */
 export function definitionToSave(
   definition: AutomationDefinition,

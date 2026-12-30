@@ -1,6 +1,5 @@
 //! Automations v2 CRUD + runs routes (contract §4): WS4 envelope, 202 on a
-//! started manual run, timeline projection with 32 KB output-preview
-//! truncation.
+//! started manual run.
 
 use std::sync::Arc;
 
@@ -11,19 +10,20 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
-use mainframe_automations::domain::AutomationCreateInput;
+use mainframe_automations::domain::{AutomationCreateInput, SchedulePattern};
 use mainframe_automations::ports::to_run_summary;
-use mainframe_automations::store::RunRecord;
 use mainframe_automations::{AutomationsEngine, EngineError};
-use mainframe_types::automation::AutomationTimelineEntry;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
-use crate::routes::body::parse_body;
+use crate::routes::body::{RequestJson, parse_body};
 
-const OUTPUT_PREVIEW_MAX_BYTES: usize = 32 * 1024;
+mod errors;
+mod news;
+mod timeline;
+pub(crate) use errors::engine_error;
 
 /// Every handler self-gates on the engine (503 when it is absent).
 pub(crate) fn engine(ctx: &AppCtx) -> Option<&Arc<AutomationsEngine>> {
@@ -35,35 +35,6 @@ pub(crate) fn unavailable() -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         "automation service not available",
     )
-}
-
-/// EngineError → WS4 envelope. Validation carries the structured
-/// `errors: [{stepId, message}]` array beside the standard envelope.
-pub(crate) fn engine_error(err: EngineError) -> Response {
-    use mainframe_automations::error::StoreError;
-    match err {
-        EngineError::ChatCleanup => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-        EngineError::NewRun => fail(StatusCode::CONFLICT, err.to_string()),
-        EngineError::Validation { errors } => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({
-                "success": false,
-                "error": errors.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join("; "),
-                "errors": errors,
-            })),
-        )
-            .into_response(),
-        EngineError::Store(StoreError::NotFound { kind, .. }) => {
-            let what = if kind == "automation run" {
-                "run"
-            } else {
-                kind
-            };
-            fail(StatusCode::NOT_FOUND, format!("{what} not found"))
-        }
-        EngineError::Store(err) => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-        EngineError::Credential(err) => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-    }
 }
 
 async fn list(
@@ -217,7 +188,7 @@ async fn get_run(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Resp
     match engine.get_run(&id).await {
         Ok(Some(run)) => ok(json!({
             "run": to_run_summary(&run),
-            "timeline": project_timeline(&run),
+            "timeline": timeline::project_timeline(&run),
         })),
         Ok(None) => fail(StatusCode::NOT_FOUND, "run not found"),
         Err(err) => engine_error(err),
@@ -234,45 +205,30 @@ async fn cancel_run(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> R
     }
 }
 
-/// Timeline projection (contract §4: 32 KB display truncation).
-fn project_timeline(run: &RunRecord) -> Vec<AutomationTimelineEntry> {
-    run.checkpoint
-        .steps
-        .iter()
-        // Retry attempts and concurrent-branch outcomes are engine state, not
-        // user steps: neither has a verb the editor could render, and
-        // surfacing one would put an unknown kind in front of the run view.
-        .filter(|(_, entry)| !entry.kind.is_engine_marker())
-        .map(|(step_ref, entry)| AutomationTimelineEntry {
-            step_ref: step_ref.clone(),
-            step_id: entry.step_id.clone(),
-            kind: entry.kind.as_str().to_string(),
-            status: entry.status,
-            output_preview: output_preview(entry.outputs.as_ref()),
-            error: entry.error.clone(),
-            chat_id: entry.chat_id.clone(),
-            interaction_id: entry.interaction_id.clone(),
-            started_at: entry.started_at,
-            finished_at: entry.finished_at,
-        })
-        .collect()
-}
-
-/// Whole-JSON preview or a loud truncation marker — never a partial JSON
-/// document.
-fn output_preview(outputs: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<String> {
-    let outputs = outputs?;
-    let rendered = serde_json::Value::Object(outputs.clone()).to_string();
-    if rendered.len() <= OUTPUT_PREVIEW_MAX_BYTES {
-        Some(rendered)
-    } else {
-        Some(format!("[truncated — {} bytes]", rendered.len()))
+/// The next two runs of a schedule nobody has saved yet.
+async fn preview(
+    State(ctx): State<Arc<AppCtx>>,
+    RequestJson(pattern): RequestJson<SchedulePattern>,
+) -> Response {
+    let Some(engine) = engine(&ctx) else {
+        return unavailable();
+    };
+    let pattern = match pattern {
+        Ok(pattern) => pattern,
+        Err(err) => return fail(StatusCode::BAD_REQUEST, err.to_string()),
+    };
+    match engine.preview_schedule(&pattern) {
+        Ok(runs) => ok(json!({ "nextRuns": runs })),
+        Err(err) => engine_error(err),
     }
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/automations", get(list).post(create))
+        .route("/api/automation-schedule/preview", post(preview))
+        .route("/api/automation-news", get(news::list))
+        .route("/api/automations/{id}/news-seen", post(news::mark_seen))
         .route(
             "/api/automations/{id}",
             get(get_one).put(update).delete(remove),
@@ -287,6 +243,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
             post(run_manually).get(list_runs),
         )
         .route("/api/automation-runs/{id}", get(get_run))
+        .route(
+            "/api/automation-runs/{id}/output",
+            get(timeline::step_output),
+        )
         .route("/api/automation-runs/{id}/cancel", post(cancel_run))
 }
 

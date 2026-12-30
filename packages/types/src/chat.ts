@@ -6,7 +6,11 @@ import type { DetectedPr, ControlRequest, EffortLevel } from './adapter.js';
 import type { ProviderSwitchMarker } from './segment.js';
 import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
+import type { ComputerQuestion } from './computer.js';
+import type { TaskKey } from './task.js';
+import type { UnattendedQuestions } from './unattended.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
+import type { DiffHunk, ToolResultImage } from './tool-result.js';
 
 export type VendorSessionId = string;
 
@@ -41,7 +45,22 @@ export interface ResolvedTuning {
   adaptiveThinking: boolean;
 }
 
-export interface Chat {
+/** Mirrors `MovedTo` in Rust. */
+export interface MovedTo {
+  /** `worker:`, `workspace:` or `member:` and the id of the one that has it. */
+  to: string;
+  /** The chat it became on the owner's own other worker, once it is there. It stands for this one in every list. */
+  chatId?: string;
+}
+
+/** Times are epoch ms. A chat at its limit goes on by itself at `resetsAt` unless it waits for the person. */
+export type StoppedBy =
+  | { by: 'limit'; resetsAt?: number; waitsForYou: boolean }
+  | { by: 'restart'; at: number }
+  /** The provider refused the login on the chat's computer. */
+  | { by: 'signedOut' };
+
+export interface Chat extends UnattendedQuestions {
   id: string;
   adapterId: string;
   projectId: string;
@@ -77,22 +96,48 @@ export interface Chat {
   baseBranch?: string;
   /**
    * A non-project chat's directory on the daemon's machine, which `session/resume`
-   * names as `cwd`. A side chat shares its parent's. Absent for a project chat.
+   * names as `cwd`. A side chat shares its parent's, and a chat an agent launched
+   * beside its own shares that chat's. Absent for a project chat.
    */
   scratchPath?: string;
+  /** A named project's folder when this chat first started. An explicit worktree takes precedence. */
+  boundProjectPath?: string;
+  /** Further linked folders on this worker the session reads beside `boundProjectPath`; fixed at creation. */
+  inputFolders?: string[];
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
+  waitingReason?: 'permission' | 'question' | 'plan';
+  /** The question, command or file asked about, up to 4,000 characters. It can hold a secret: never store it. */
+  waitingText?: string;
+  requiresFullReview?: boolean;
+  /** When the last run failed. Cleared as soon as a new run starts. */
+  failedAt?: string;
+  /** Why it failed, in one plain line without raw output or secrets. Absent for a temporary chat. */
+  failureReason?: string;
+  /** What cut the last run off, while the chat waits to go on. */
+  stoppedBy?: StoppedBy;
+  lastAnswer?: string;
+  /** What came out of the last run, in one sentence. Written when it ended while nobody looked. */
+  outcome?: string;
+  /** When the session was brought in from the terminal: what is older was said there. */
+  importedAt?: string;
+  /** When the person last wrote in it or in its side chat, on any device. */
+  lastWrittenAt?: string;
+  /** When the last run ended or failed, until the person sees it on any device. */
+  unreadAt?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;
   worktreeMissing?: boolean;
   /**
    * Derived per response over the chat's effective working directory
-   * (`worktreePath ?? project.path`); generalizes `worktreeMissing`, never persisted.
+   * (`worktreePath ?? boundProjectPath ?? project.path`); generalizes `worktreeMissing`, never persisted.
    */
   directoryMissing?: boolean;
   /** The absent directory. Set only when `directoryMissing` is true. */
   missingDirectoryPath?: string;
+  /** `inputFolders` absent on this worker, derived per response; a send is refused while any is missing. */
+  missingInputFolders?: string[];
   /** True when the CLI's transcript file for this session was deleted from disk (persisted flag). */
   transcriptMissing?: boolean;
   todos?: TodoItem[];
@@ -128,33 +173,60 @@ export interface Chat {
    * parent". Survives archive/unarchive; never cascades from the parent.
    */
   parentChatId?: string | null;
+  /** The task this session was started for. Several sessions may share one. */
+  taskKey?: TaskKey;
+  /** When its first message went in, which moved the open private task of `taskKey` to In progress. */
+  taskStartedAt?: string;
   /**
    * The id of this chat's side chat (todo #344), derived on every DB read by a
    * correlated subquery — never stored. Absent when the chat has none.
    */
   sideChatId?: string | null;
   /**
-   * True when this chat's side chat has a pending permission or question. Set
-   * only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
+   * True when this chat's side chat has a pending permission, question or
+   * credential request. Set only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
    * chat's own — this field alone carries the side chat's waiting state onto
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  /** True while this chat's side chat, an agent it delegated to or its background work runs. */
+  sideChatRunning?: boolean;
+  /** The side chat's own `updatedAt`. Absent without one, and from a daemon too old to say. */
+  sideChatUpdatedAt?: string;
+  /** The side chat's own `unreadAt`. */
+  sideChatUnreadAt?: string;
+  /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
+  moved?: MovedTo;
   /**
    * The chat whose agent created this one through the orchestration MCP
    * server (`chat_launch` or `delegate_task`). Stored; absent for a chat the
    * user started.
    */
   createdByChatId?: string;
+  /**
+   * Set on a chat a project bot answers a consult in: the chat that asked,
+   * while it is still there in the same project. Derived on every read.
+   */
+  askedByChatId?: string;
   /** Set on a delegated child: the task it runs. Derived on every read. */
   delegation?: ChatDelegation;
   /**
    * Set on a chat with unfinished delegated tasks: whether any of those
-   * children, or any unfinished task below them, waits on a permission or
-   * question gate. Same pattern as `sideChatWaiting` — this chat's own
+   * children, or any unfinished task below them, waits on a permission,
+   * question or credential request. Same pattern as `sideChatWaiting` — this chat's own
    * `displayStatus` is unaffected.
    */
   delegatedWaiting?: boolean;
+  /**
+   * The user has something to decide in this chat: a handoff its coordinator
+   * proposed, or a move its agent suggested. Absent when nothing waits.
+   */
+  decisionWaiting?: boolean;
+  /**
+   * What a Computer Use panel for this chat asks on the Mac's screen. No client can answer it.
+   * Absent when nothing waits.
+   */
+  computerWaiting?: ComputerQuestion;
   /** Messages Mainframe holds for this chat until it is idle, oldest first. Absent when none. */
   agentOutbox?: AgentOutboxEntry[];
 }
@@ -168,15 +240,27 @@ export interface ForkChatRequest {
   fromMessageId?: string | null;
 }
 
+/** `path`: one registered directory. `named`: linked folders plus a managed working directory. */
+export type ProjectKind = 'path' | 'named';
+
 export interface Project {
   id: string;
   name: string;
+  /** Where sessions run. A named project's first linked folder, else its managed directory. */
   path: string;
+  /** Always sent by the daemon. */
+  kind?: ProjectKind;
   createdAt: string;
   lastOpenedAt: string;
   parentProjectId?: string | null;
   /** Derived on read by stat-ing `path`; never persisted, absent on responses that do not derive it. */
   available?: boolean;
+  /** Whether `path` is the top level of a Git checkout. Derived like `available`. */
+  git?: boolean;
+  /** When the person pinned it. Absent on one that isn't pinned. */
+  pinnedAt?: string;
+  /** The person keeps it out of the project lists. */
+  hidden?: boolean;
 }
 
 export interface ChatMessage {
@@ -186,21 +270,6 @@ export interface ChatMessage {
   content: MessageContent[];
   timestamp: string;
   metadata?: Record<string, unknown>;
-}
-
-export interface DiffHunk {
-  oldStart: number;
-  oldLines: number;
-  newStart: number;
-  newLines: number;
-  lines: string[];
-}
-
-/** Original base64 pixels, or empty data with a daemon-relative URI for deferred loading. */
-export interface ToolResultImage {
-  mediaType: string;
-  data: string;
-  uri?: string;
 }
 
 /**
@@ -244,33 +313,5 @@ export type MessageContent =
 
 export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_result' }>;
 
-/**
- * Why `DELETE /api/chats/{id}/queue/{messageId}` could not take a queued message back. Only `sent` means it
- * reached the provider; `unknown` means the daemon cannot tell; `not_found` means no queued message has that id.
- */
-export type QueueCancelReason = 'sent' | 'unknown' | 'not_found';
-
-/** The body of `DELETE /api/chats/{id}/queue/{messageId}`. */
-export interface QueueCancelResponse {
-  cancelled: boolean;
-  /** Set when `cancelled` is false. A daemon from before this field sends none. */
-  reason?: QueueCancelReason;
-}
-
-/** Tracks a message that was sent to stdin while the CLI was busy. */
-export interface QueuedMessageRef {
-  pauseReason?: string;
-  /** The pause is the provider's work outlasting the queue's wait: the row offers Send now, not Resume. */
-  heldByWork?: boolean;
-  delivery?: string;
-  /** The display message ID (from MessageCache) */
-  messageId: string;
-  chatId: string;
-  /** UUID sent to the CLI for cancel/tracking */
-  uuid: string;
-  content: string;
-  attachmentIds?: string[];
-  timestamp: string;
-  /** Folded into the running turn instead of waiting for it to end. */
-  steered?: boolean;
-}
+export type { DiffHunk, ToolResultImage } from './tool-result.js';
+export type { QueueCancelReason, QueueCancelResponse, QueuedMessageRef, QueuedMessageStatus } from './chat-queue.js';

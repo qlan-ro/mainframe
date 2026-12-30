@@ -5,6 +5,10 @@ rust-version.workspace = true
 version.workspace = true
 publish.workspace = true
 
+[features]
+# See mainframe-computer. Never for a release.
+development-accepts-any-helper = ["mainframe-server/development-accepts-any-helper"]
+
 [lints]
 workspace = true
 
@@ -21,6 +25,7 @@ serde_json = { workspace = true }
 reqwest = { workspace = true }
 thiserror = { workspace = true }
 qrcode = { workspace = true }
+url = "2"
 mainframe-server = { workspace = true }
 mainframe-runtime = { workspace = true }
 mainframe-types = { workspace = true }

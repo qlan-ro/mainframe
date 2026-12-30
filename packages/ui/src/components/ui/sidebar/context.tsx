@@ -1,14 +1,15 @@
 import * as React from 'react';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-/** 260px — the redesign's sidebar; `store/ui-prefs` `SIDEBAR_DEFAULT_WIDTH` mirrors it in px. */
-export const SIDEBAR_WIDTH = '260px';
+/** `store/ui-prefs` `SIDEBAR_DEFAULT_WIDTH` mirrors it in px. */
+export const SIDEBAR_WIDTH = '316px';
+/** 320 for the content, and the panel's hairline. */
+const CONTENT_MIN_WIDTH = '321px';
 export const SIDEBAR_WIDTH_ICON = '3rem';
 
-/** Below the floor the rows' titles truncate to nothing; above the ceiling the panel stops being chrome. */
-export const SIDEBAR_MIN_WIDTH = 208;
-export const SIDEBAR_MAX_WIDTH = 480;
+/** Below the floor the title bar's controls run out of room beside the traffic lights; above the ceiling the panel stops being chrome. */
+export const SIDEBAR_MIN_WIDTH = 264;
+export const SIDEBAR_MAX_WIDTH = 536;
 
 export function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
@@ -107,22 +108,21 @@ export function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={value}>
-      <TooltipProvider delayDuration={0}>
-        <div
-          data-slot="sidebar-wrapper"
-          style={
-            {
-              '--sidebar-width': width == null ? SIDEBAR_WIDTH : `${width}px`,
-              '--sidebar-width-icon': SIDEBAR_WIDTH_ICON,
-              ...style,
-            } as React.CSSProperties
-          }
-          className={cn('group/sidebar-wrapper flex h-full w-full has-data-[variant=inset]:bg-sidebar', className)}
-          {...props}
-        >
-          {children}
-        </div>
-      </TooltipProvider>
+      <div
+        data-slot="sidebar-wrapper"
+        style={
+          {
+            // A narrow window takes from the panel before the content; the dragged width stays saved.
+            '--sidebar-width': `clamp(${SIDEBAR_MIN_WIDTH}px, 100vw - ${CONTENT_MIN_WIDTH}, ${width == null ? SIDEBAR_WIDTH : `${width}px`})`,
+            '--sidebar-width-icon': SIDEBAR_WIDTH_ICON,
+            ...style,
+          } as React.CSSProperties
+        }
+        className={cn('group/sidebar-wrapper flex h-full w-full has-data-[variant=inset]:bg-sidebar', className)}
+        {...props}
+      >
+        {children}
+      </div>
     </SidebarContext.Provider>
   );
 }

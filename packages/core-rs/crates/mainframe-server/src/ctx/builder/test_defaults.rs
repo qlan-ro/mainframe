@@ -1,4 +1,6 @@
 use super::*;
+use crate::orchestration_deps::OrchestrationParts;
+use crate::provider_setup::ProviderSetup;
 use crate::{RegistryLaunchStopper, RegistryScopeTunnelStopper, build_orchestration};
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
@@ -19,6 +21,7 @@ impl AppCtxBuilder {
     fn core_defaults(&mut self) -> CoreCtx {
         CoreCtx {
             db: self.db.clone(),
+            own_files: self.own_files.clone(),
             data_dir: self.data_dir.clone(),
             broadcast: self
                 .broadcast
@@ -44,6 +47,9 @@ impl AppCtxBuilder {
             version: self.version.take().unwrap_or_else(|| "0.0.0-test".into()),
             port: self.port.unwrap_or(0),
             auth_secret: self.auth_secret.take().flatten(),
+            strict_auth: self.strict_auth,
+            gateway_key: self.gateway_key.take(),
+            personal_worker: self.personal_worker.unwrap_or(true),
         }
     }
 
@@ -58,6 +64,9 @@ impl AppCtxBuilder {
                 })),
             }
         });
+        let credentials = self.credentials.take();
+        let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(core);
+        let voice = assemble::voice_over(self.voice.take(), credentials.as_ref());
         let tx = core.broadcast.clone();
         let manager = Arc::new(QuotaManager::new(QuotaManagerDeps {
             settings: Arc::new(core.db.clone()),
@@ -72,8 +81,11 @@ impl AppCtxBuilder {
                 push: services.push,
                 watcher: services.watcher,
                 quota: self.quota.take().unwrap_or_else(|| manager.clone()),
-                cli_updates: crate::cli_update::CliUpdateManager::for_daemon(core),
+                provider_setup: ProviderSetup::for_daemon(core, cli_updates.clone()),
+                cli_updates,
                 automations: self.automations.take().flatten(),
+                credentials,
+                voice,
             },
             manager,
         )
@@ -101,6 +113,7 @@ impl AppCtxBuilder {
                 mainframe_plugins::manager::PluginManagerDeps {
                     host_db: Arc::new(crate::wiring::plugin_host_db::DaemonPluginHostDb::new(
                         core.db.clone(),
+                        core.adapter_registry.clone(),
                     )),
                     emit: Arc::new(move |event| {
                         let _ = tx.send(event);
@@ -111,6 +124,8 @@ impl AppCtxBuilder {
         });
         InfraCtx {
             tunnel_boot: Default::default(),
+            tunnel_decided: Default::default(),
+            pairing_tunnel: Default::default(),
             tunnel_manager,
             port_tunnels,
             launch_registry,
@@ -123,10 +138,8 @@ impl AppCtxBuilder {
                 .ws_clients
                 .take()
                 .unwrap_or_else(|| Arc::new(dashmap::DashMap::new())),
-            tunnel_url: self
-                .tunnel_url
-                .take()
-                .unwrap_or_else(|| Arc::new(RwLock::new(None))),
+            removed_devices: broadcast::channel(16).0,
+            tunnel_url: self.tunnel_url.take().unwrap_or_default(),
         }
     }
 
@@ -159,6 +172,7 @@ impl AppCtxBuilder {
                     data_dir: core.data_dir.clone(),
                 },
                 Some(core.data_dir.join("codex-owner")),
+                None,
             )
         });
         let orchestration = self.orchestration.take().unwrap_or_else(|| {
@@ -167,8 +181,12 @@ impl AppCtxBuilder {
                 core.db.clone(),
                 core.adapter_registry.clone(),
                 core.broadcast.clone(),
-                &core.version,
-                core.port,
+                OrchestrationParts {
+                    version: &core.version,
+                    daemon_port: core.port,
+                    own_files: core.own_files.clone(),
+                    credentials: services.credentials.clone(),
+                },
             )
         });
         let heartbeat_interval_ms = self

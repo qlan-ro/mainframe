@@ -1,156 +1,128 @@
-/**
- * SchedulePicker — preset, custom and one-off schedules plus the missed-run
- * switch. Every-N-hours exists only as presets, so there is no free number to
- * validate.
- *
- * Mode is local state: a pattern doesn't say which editor wrote it.
- */
-import { useState } from 'react';
+import { useRef } from 'react';
+import { cn } from '@/lib/utils';
+import { frequencies, patternFor } from './schedule-patterns';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import type { SchedulePattern, ScheduleTrigger } from '../contract';
-import { SegmentedControl } from '../parts/SegmentedControl';
-import { CustomSchedule } from './CustomSchedule';
-import {
-  DEFAULT_PRESET,
-  SCHEDULE_PRESETS,
-  deriveMode,
-  labelFor,
-  nextFullHour,
-  patternId,
-  toCustom,
-  type ScheduleMode,
-} from './schedule-patterns';
 
-const MODES: Array<{ value: ScheduleMode; label: string }> = [
-  { value: 'preset', label: 'Preset' },
-  { value: 'custom', label: 'Custom' },
-  { value: 'once', label: 'One-off' },
-];
-
-interface ScheduleFieldProps {
-  pattern: SchedulePattern;
-  onChange: (next: SchedulePattern) => void;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function Days({
+  pattern,
+  onChange,
+  testId,
+}: {
+  pattern: Extract<SchedulePattern, { type: 'weekly' }>;
+  onChange: (p: SchedulePattern) => void;
   testId: string;
-}
+}) {
+  function toggleDay(day: number) {
+    if (pattern.type !== 'weekly') return;
+    const days = pattern.days.includes(day)
+      ? pattern.days.filter((d) => d !== day)
+      : [...pattern.days, day].sort((a, b) => a - b);
+    // A weekly schedule with no day would never fire.
+    if (days.length === 0) return;
+    onChange({ ...pattern, days });
+  }
 
-function PresetSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
-  const currentId = patternId(pattern);
-  const presetOptions = SCHEDULE_PRESETS.map((p) => ({ id: patternId(p), label: labelFor(p) }));
-  // A saved pattern the curated list doesn't offer still needs an option to select.
-  const options = presetOptions.some((o) => o.id === currentId)
-    ? presetOptions
-    : [{ id: currentId, label: labelFor(pattern) }, ...presetOptions];
   return (
-    <Select
-      value={currentId}
-      onValueChange={(id) => {
-        const picked = SCHEDULE_PRESETS.find((p) => patternId(p) === id);
-        if (picked) onChange(picked);
-      }}
-    >
-      <SelectTrigger aria-label="Schedule" data-testid={`${testId}-preset`} className="h-[28px] w-[230px] text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.id} value={option.id} data-testid={`${testId}-preset-option-${option.id}`}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex flex-wrap gap-1">
+      {WEEKDAYS.map((name, day) => {
+        const active = pattern.days.includes(day);
+        return (
+          <button
+            key={name}
+            type="button"
+            data-testid={`${testId}-day-${day}`}
+            aria-pressed={active}
+            onClick={() => toggleDay(day)}
+            className={cn(
+              'h-8 w-10 rounded-md border text-xs font-medium focus-visible:focus-line-inset',
+              active
+                ? 'border-primary/40 bg-primary/10 text-accent-ink'
+                : 'border-border text-muted-foreground hover:bg-accent',
+            )}
+          >
+            {name}
+          </button>
+        );
+      })}
+    </div>
   );
 }
-
-function OnceSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
-  const at = pattern.type === 'once' ? pattern.at : '';
-  return (
-    <>
-      <Input
-        type="datetime-local"
-        aria-label="Date and time"
-        aria-invalid={!at}
-        aria-describedby={at ? undefined : `${testId}-once-error`}
-        data-testid={`${testId}-once-at`}
-        value={at}
-        onChange={(e) => onChange({ type: 'once', at: e.target.value })}
-        className="h-[28px] w-[200px] px-2.5 py-0 text-xs"
-      />
-      {!at && (
-        <span
-          id={`${testId}-once-error`}
-          role="alert"
-          data-testid={`${testId}-once-error`}
-          className="text-xs text-fail"
-        >
-          Pick a date and time.
-        </span>
-      )}
-    </>
-  );
-}
-
 export interface SchedulePickerProps {
+  /** The element that says what is wrong with this trigger, when something is. */
+  errorId?: string;
   trigger: ScheduleTrigger;
   onChange: (next: ScheduleTrigger) => void;
   testId: string;
 }
 
-export function SchedulePicker({ trigger, onChange, testId }: SchedulePickerProps) {
+export function SchedulePicker({ trigger, onChange, errorId, testId }: SchedulePickerProps) {
   const pattern = trigger.schedule;
-  const [mode, setMode] = useState<ScheduleMode>(() => deriveMode(pattern));
-  // Looking at One-off must not cost the person the recurring schedule they had.
-  const [recurring, setRecurring] = useState<SchedulePattern | null>(null);
 
+  const recurring = useRef<SchedulePattern | null>(null);
+  const value = pattern.type === 'every_n_hours' ? String(pattern.n) : pattern.type;
   function emit(schedule: SchedulePattern) {
     onChange({ ...trigger, schedule });
   }
-
-  function handleMode(next: ScheduleMode) {
-    setMode(next);
-    if (next === 'once') {
-      setRecurring(pattern);
-      emit({ type: 'once', at: nextFullHour() });
-      return;
-    }
-    const base = pattern.type === 'once' ? recurring : pattern;
-    const target = next === 'preset' ? (base ?? DEFAULT_PRESET) : toCustom(base ?? pattern);
-    if (patternId(target) !== patternId(pattern)) emit(target);
+  function choose(id: string) {
+    if (id === 'once') recurring.current = pattern;
+    const saved = recurring.current;
+    emit(pattern.type === 'once' && saved?.type === id ? saved : patternFor(id, pattern));
   }
-
-  const field = { pattern, onChange: emit, testId };
-  const showsSummary = mode === 'custom' || (mode === 'once' && pattern.type === 'once' && pattern.at !== '');
-
+  const once = pattern.type === 'once';
   return (
-    <div className="flex flex-col gap-[9px]">
-      <SegmentedControl
-        options={MODES}
-        value={mode}
-        onChange={handleMode}
-        testIdPrefix={`${testId}-mode`}
-        label="Schedule mode"
-      />
-
-      {mode === 'preset' && <PresetSchedule {...field} />}
-      {mode === 'custom' && <CustomSchedule {...field} pattern={toCustom(pattern)} />}
-      {mode === 'once' && <OnceSchedule {...field} />}
-
-      {showsSummary && (
-        <span data-testid={`${testId}-summary`} className="text-xs text-muted-foreground">
-          {labelFor(pattern)}
-        </span>
-      )}
-
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Frequency value={value} choose={choose} testId={testId} />
+        {'at' in pattern && (
+          <>
+            <span className="text-control text-muted-foreground">at</span>
+            <Input
+              type={once ? 'datetime-local' : 'time'}
+              aria-label={once ? 'Date and time' : 'Time'}
+              aria-required
+              aria-invalid={!pattern.at || !!errorId}
+              aria-describedby={errorId}
+              data-testid={`${testId}-${once ? 'once-at' : 'at'}`}
+              className="h-8 w-auto max-w-full"
+              value={pattern.at}
+              onChange={(e) => {
+                if (once || e.target.value) emit({ ...pattern, at: e.target.value });
+              }}
+            />
+          </>
+        )}
+      </div>
+      {pattern.type === 'weekly' && <Days pattern={pattern} onChange={emit} testId={testId} />}
       <label className="flex items-center gap-2.5">
         <Switch
           data-testid={`${testId}-onmissed`}
           checked={trigger.onMissed === 'run_once'}
           onCheckedChange={(checked) => onChange({ ...trigger, onMissed: checked ? 'run_once' : 'skip' })}
         />
-        <span className="text-xs text-muted-foreground">If my Mac was off, run when it starts</span>
+        <span className="text-xs text-muted-foreground">If my Mac was off or asleep, run once when it’s back</span>
       </label>
-    </div>
+    </>
+  );
+}
+
+function Frequency({ value, choose, testId }: { value: string; choose: (id: string) => void; testId: string }) {
+  return (
+    <Select value={value} onValueChange={choose}>
+      <SelectTrigger size="sm" className="w-40 max-w-full" aria-label="Frequency" data-testid={`${testId}-frequency`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {!frequencies.some(([id]) => id === value) && <SelectItem value={value}>Every {value} hours</SelectItem>}
+        {frequencies.map(([id, label]) => (
+          <SelectItem key={id} value={id} data-testid={`${testId}-frequency-option-${id}`}>
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

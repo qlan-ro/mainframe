@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { setConsoleDrawerOpen } from '../run/console-drawer';
+import { useEffect, useRef, useState } from 'react';
 import { usePreviewLifecycle } from './use-preview-lifecycle';
 import { usePreviewGeometry } from './use-preview-geometry';
 import { usePreviewVisibility } from './use-preview-visibility';
@@ -6,14 +7,14 @@ import { usePreviewOcclusion } from './use-preview-occlusion';
 import { usePreviewCapture } from './use-preview-capture';
 import { useTunnelFallback } from './use-tunnel-fallback';
 import { readScoped, resolvePreviewUrl } from './resolve-preview-url';
-import { PreviewToolbar } from './PreviewToolbar';
+import { usePhoneWidth, type Device } from './use-phone-width';
+import { PageFrame } from './PageFrame';
 import { PreviewBodyState } from './PreviewBodyState';
-import { ConsolePane } from '@/features/run/ConsolePane';
-import { CaptureAnnotationPopover } from './CaptureAnnotationPopover';
-import { mfToast } from '@/lib/toast';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ConsoleDrawer } from '@/features/run/ConsoleDrawer';
+import type { LaunchRef } from '@/features/run/LaunchOutput';
+import { useLaunchProcess } from '@/features/run/use-launch-process';
 import { useSandboxStore } from '@/store/sandbox';
-import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
-import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -30,14 +31,8 @@ interface PreviewInstanceProps {
 export function PreviewInstance({ tabId, config, visible, scopeKey, port: portProp, projectId }: PreviewInstanceProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
-  // Launch calls must target the RESOLVED daemon port (not a hardcoded default)
-  // and carry the active chatId — the daemon resolves the worktree path from the
-  // chat, and the worktree's launch.json is where preview configs live. Omitting
-  // chatId resolves to the project root, which 404s ("config not found").
-  const daemonPort = useDaemonPort();
+  const [device, setDevice] = useState<Device>('desktop');
   const identity = useActiveIdentity();
-  const chatId = identity.chatId;
   // projectId arrives as a prop (WorkspaceSurface), but fall back to the live active
   // identity so a launch never silently no-ops on an undefined prop.
   const effectiveProjectId = projectId ?? identity.projectId;
@@ -70,58 +65,14 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   // it otherwise). Electron's <webview> stacks in the DOM so no hiding is needed
   // there; skip the MutationObserver entirely when compositesAboveDom is false.
   const occluded = usePreviewOcclusion(anchorRef, status === 'running' && (handle?.compositesAboveDom ?? false));
-  const [, setOverlayMounted] = usePreviewVisibility(handle, visible, occluded);
+  usePreviewVisibility(handle, visible, occluded);
+  const { pointing, note } = usePreviewCapture(handle, visible, anchorRef);
+  const { start, restart } = useLaunchProcess(config, effectiveProjectId);
+  const phoneWidth = usePhoneWidth(containerRef, device);
 
-  const {
-    pendingCaptures,
-    regionSelectActive,
-    annotationPopoverOpen,
-    annotationBackdrop,
-    inspectActive,
-    onCaptureClick,
-    onRegionClick,
-    onInspectClick,
-    onAnnotationChange,
-    onAnnotationSubmit,
-    onAnnotationCancel,
-  } = usePreviewCapture(handle, setOverlayMounted);
-
-  function handleStart() {
-    if (!config) return;
-    if (!effectiveProjectId) {
-      console.warn('[preview] start blocked — no active projectId', {
-        config,
-        chatId,
-        propProjectId: projectId,
-        hookProjectId: identity.projectId,
-      });
-      mfToast.error('Cannot start: no active project context');
-      return;
-    }
-    startLaunchConfig(daemonPort, effectiveProjectId, config, chatId).catch((e) => {
-      mfToast.error(`Failed to start "${config}": ${e instanceof Error ? e.message : String(e)}`);
-      console.warn('[preview] start failed', e);
-    });
-  }
-
-  function handleStop() {
-    if (!config || !effectiveProjectId) return;
-    stopLaunchConfig(daemonPort, effectiveProjectId, config, chatId).catch((e) => {
-      mfToast.error(`Failed to stop "${config}"`);
-      console.warn('[preview] stop', e);
-    });
-  }
-
-  async function handleRestart() {
-    if (!config || !effectiveProjectId) return;
-    try {
-      await stopLaunchConfig(daemonPort, effectiveProjectId, config, chatId);
-      await startLaunchConfig(daemonPort, effectiveProjectId, config, chatId);
-    } catch (e) {
-      mfToast.error(`Failed to restart "${config}"`);
-      console.warn('[preview] restart', e);
-    }
-  }
+  useEffect(() => {
+    if (config && status === 'failed') setConsoleDrawerOpen(scopeKey ?? '', config, true);
+  }, [config, scopeKey, status]);
 
   return (
     <div
@@ -129,58 +80,57 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
       className="absolute inset-0 flex flex-col"
       style={{ visibility: visible ? 'visible' : 'hidden' }}
     >
-      <PreviewToolbar
+      <PageFrame
+        testId="preview-toolbar"
         // The address the preview really loads: localhost on a local daemon,
         // the tunnel on a remote one. Open in browser reads it until the
         // webview reports its first navigation, so it must never be the remote
-        // machine's localhost (#438). Null while a remote tunnel is pending —
-        // the toolbar's actions wait for it.
-        seedUrl={resolvedUrl}
-        status={status}
+        // machine's localhost (#438). Null while a remote tunnel is pending:
+        // the actions wait for it.
+        address={{ seedUrl: resolvedUrl, enabled: status === 'running' }}
+        handle={handle}
         device={device}
         onDeviceChange={setDevice}
-        onRun={handleStart}
-        onStop={handleStop}
-        onRestart={handleRestart}
-        onCaptureClick={onCaptureClick}
-        onRegionClick={onRegionClick}
-        onInspectClick={onInspectClick}
-        inspectActive={inspectActive}
-        regionActive={regionSelectActive}
-        handle={handle}
-      />
-      <div ref={containerRef} className="relative min-h-0 flex-1">
-        <PreviewBodyState
-          status={status}
-          configName={config}
-          port={port}
-          device={device}
-          inspectActive={inspectActive}
-          anchorRef={anchorRef}
-          onStart={handleStart}
-          tunnelPending={pendingTunnel}
-          tunnelFailed={tunnelFailed}
-          tunnelError={tunnelError}
-        />
-        {annotationBackdrop && (
-          <img
-            data-testid="preview-annotation-backdrop"
-            src={annotationBackdrop}
-            alt=""
-            className="pointer-events-none absolute inset-0 z-40 h-full w-full object-contain"
+        pointing={pointing}
+        menu={config && <LaunchRows scopeKey={scopeKey ?? ''} processName={config} restart={restart} />}
+        facts={[]}
+        foot={config && <ConsoleDrawer scopeKey={scopeKey ?? ''} processName={config} end={phoneWidth} />}
+      >
+        {note}
+        <div ref={containerRef} className="relative min-h-0 flex-1">
+          <PreviewBodyState
+            status={status}
+            configName={config}
+            port={port}
+            device={device}
+            anchorRef={anchorRef}
+            onStart={() => void start()}
+            onRestart={restart}
+            tunnelPending={pendingTunnel}
+            tunnelFailed={tunnelFailed}
+            tunnelError={tunnelError}
           />
-        )}
-      </div>
-      {config && <ConsolePane scopeKey={scopeKey ?? ''} processName={config} variant="drawer" />}
-
-      {annotationPopoverOpen && (
-        <CaptureAnnotationPopover
-          captures={pendingCaptures}
-          onAnnotationChange={onAnnotationChange}
-          onSubmit={onAnnotationSubmit}
-          onCancel={onAnnotationCancel}
-        />
-      )}
+        </div>
+      </PageFrame>
     </div>
+  );
+}
+
+function LaunchRows({ scopeKey, processName, restart }: LaunchRef & { restart: () => Promise<void> }) {
+  const status = useSandboxStore((s) => s.processStatuses[scopeKey]?.[processName]);
+  const clear = useSandboxStore((s) => s.clearLogsForProcess);
+  return (
+    <>
+      <DropdownMenuItem
+        data-testid="run-console-restart"
+        disabledReason={status === 'running' ? undefined : 'Start the server first'}
+        onSelect={() => void restart()}
+      >
+        Restart
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid="run-console-clear" onSelect={() => clear(scopeKey, processName)}>
+        Clear output
+      </DropdownMenuItem>
+    </>
   );
 }

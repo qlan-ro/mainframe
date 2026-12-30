@@ -39,6 +39,11 @@ impl Adapter for StubAdapter {
         let location = self.transcript_location.clone();
         Box::pin(async move { Ok(location) })
     }
+    fn skills(&self) -> Option<Arc<dyn mainframe_adapter_api::SkillsProvider>> {
+        self.skills
+            .clone()
+            .map(|s| s as Arc<dyn mainframe_adapter_api::SkillsProvider>)
+    }
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
             plan_mode: false,
@@ -78,6 +83,13 @@ impl Adapter for StubAdapter {
         })
     }
     fn kill_all(&self) {}
+    fn write_short(
+        &self,
+        prompt: String,
+        _binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        self.writer.write(prompt)
+    }
     /// A live stub's `Task` launches sub-agents, as Claude's do.
     fn get_tool_categories(&self) -> Option<ToolCategories> {
         self.live.as_ref().map(|_| ToolCategories {

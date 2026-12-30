@@ -1,5 +1,7 @@
 //! `chat_send`: message an existing chat now, after its turn, or into it.
 
+use std::sync::Arc;
+
 use mainframe_types::chat::ChatStatus;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -21,8 +23,10 @@ pub(super) fn definition() -> ToolDef {
         title: "Send to a Mainframe chat",
         description: "Send a message to another chat. auto (default) starts a turn when the chat \
             is idle and otherwise holds the message until its current turn ends. queue always \
-            waits for the turn to end. steer folds the message into the running turn at the \
-            next tool boundary. The target's permission mode may not exceed the caller's.",
+            waits for the turn to end. steer hands the message over at once, past anything \
+            queued: into the running turn at the next tool boundary, or as a new turn when none \
+            runs. The target's permission mode may not exceed the caller's. \
+            A bot's conversation takes no messages from agents.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to send to."),
@@ -63,7 +67,7 @@ impl Validate for Input {
 }
 
 pub(super) async fn run(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     args: Value,
 ) -> Result<Value, ToolError> {
@@ -75,21 +79,12 @@ pub(super) async fn run(
     // mode since the caller last looked.
     check_ceiling(&caller.privileges(), &target.privileges())?;
     let state = svc.state_of(&target);
+    let awaits_setup = svc.port.awaits_setup(&target.id).is_some();
     let (delivery, entry_id) = match (state, input.mode) {
-        // Held messages alone make a chat read as working; there is no turn.
-        (_, Mode::Steer) if derive_state(&target, false) == ChatState::Idle => {
-            return Err(ToolError::new(
-                ErrorCode::NoActiveTurn,
-                "The chat has no active turn to steer.",
-            ));
-        }
-        (ChatState::Idle, _) => {
+        (_, Mode::Steer) if !awaits_setup => (steer(svc, &target, &body).await?, None),
+        (ChatState::Idle, _) if !awaits_setup => {
             svc.port.send(&target.id, &body).await?;
             ("started", None)
-        }
-        (_, Mode::Steer) => {
-            steer(svc, &target, &body).await?;
-            ("steered", None)
         }
         _ => {
             svc.release(&target.id);
@@ -100,6 +95,7 @@ pub(super) async fn run(
                 body,
                 &input.message,
             );
+            svc.flush_after_setup(&target.id);
             ("queued", Some(id))
         }
     };
@@ -116,7 +112,8 @@ pub(super) async fn run(
 /// own lineage — `OrchestrationService::in_scope`), be agent-addressable,
 /// and still be live. Side, temporary, and automation chats exist but are
 /// not sendable (`chat_not_sendable`, not `chat_not_found`: the spec's send
-/// table names these explicitly). An out-of-scope chat, like an unknown id,
+/// table names these explicitly), and neither is a bot's conversation, which
+/// only its people and approved handoffs may drive. An out-of-scope chat, like an unknown id,
 /// reads as not found, so a caller cannot learn it exists.
 async fn sendable_target(
     svc: &OrchestrationService,
@@ -137,12 +134,23 @@ async fn sendable_target(
     } else if matches!(target.status, ChatStatus::Ended | ChatStatus::Archived) {
         "The chat has ended or is archived."
     } else {
+        svc.refuse_bot_target(&target.id).await?;
         return Ok(target);
     };
     Err(ToolError::new(ErrorCode::ChatNotSendable, refusal))
 }
 
-async fn steer(svc: &OrchestrationService, target: &ChatView, body: &str) -> Result<(), ToolError> {
+/// The delivery to report: held messages alone make a chat read as working,
+/// so a chat without a turn is told by the chat itself.
+async fn steer(
+    svc: &OrchestrationService,
+    target: &ChatView,
+    body: &str,
+) -> Result<&'static str, ToolError> {
+    if derive_state(target, false) == ChatState::Idle {
+        let queued = svc.port.steer(&target.id, body).await?;
+        return Ok(if queued { "queued" } else { "started" });
+    }
     let steerable = svc
         .port
         .adapters()
@@ -158,7 +166,8 @@ async fn steer(svc: &OrchestrationService, target: &ChatView, body: &str) -> Res
             ),
         ));
     }
-    Ok(svc.port.steer(&target.id, body).await?)
+    let queued = svc.port.steer(&target.id, body).await?;
+    Ok(if queued { "queued" } else { "steered" })
 }
 
 #[cfg(test)]

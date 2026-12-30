@@ -124,5 +124,46 @@ async fn finds_reusable_worktrees_and_checks_out_at_the_standard_path() {
     }
 }
 
+/// Otherwise the old path of a project the user moved would look available again.
+#[tokio::test]
+async fn a_missing_project_folder_is_refused_and_not_recreated() {
+    let parent = tempfile::tempdir().unwrap();
+    let moved = parent.path().join("moved");
+    let project = moved.to_str().unwrap();
+
+    let created = create_worktree(project, ".worktrees", "main", "feat/x").await;
+    let checked_out = checkout_worktree(project, ".worktrees", "feat/x").await;
+
+    assert!(created.is_err() && checked_out.is_err());
+    assert!(!moved.exists());
+}
+
 #[path = "worktree_remove_tests.rs"]
 mod remove;
+
+/// Otherwise the worktree's pulls and pushes would go to `origin/main`.
+#[tokio::test]
+async fn a_worktree_branch_does_not_track_the_remote_branch_it_starts_from() {
+    let origin = repo_with_commit().await;
+    let parent = tempfile::tempdir().unwrap();
+    let origin_path = origin.path().to_str().unwrap();
+    run_git(
+        parent.path().to_str().unwrap(),
+        &["clone", "-q", origin_path, "clone"],
+    )
+    .await;
+    let clone = parent.path().join("clone");
+    let clone = clone.to_str().unwrap();
+
+    create_worktree(clone, ".worktrees", "origin/main", "feat/x")
+        .await
+        .unwrap();
+
+    let upstream = exec_git(
+        &["rev-parse", "--verify", "feat/x@{upstream}"],
+        clone,
+        GitTimeout::Default,
+    )
+    .await;
+    assert!(upstream.is_err(), "{upstream:?}");
+}

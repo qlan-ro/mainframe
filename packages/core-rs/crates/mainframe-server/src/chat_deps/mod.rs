@@ -4,7 +4,7 @@ use mainframe_chat::chat_manager::{
     AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort,
 };
 
-use mainframe_chat::segments::categories::{segment_adapters, union_categories};
+use mainframe_chat::segments::categories::union_categories;
 use std::sync::Arc;
 
 use mainframe_adapter_api::pr_detection::scan_history_for_prs;
@@ -28,8 +28,8 @@ use mainframe_claude_workflows::store::ClaudeWorkflowStore;
 use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::attachment::attachment_store::AttachmentKind;
 use mainframe_services::notifications::should_notify_permission;
-use mainframe_services::push::PushService;
 use mainframe_services::push::push_service::{PushMessage, PushPriority};
+use mainframe_services::push::{PushService, StillWaiting};
 use mainframe_services::quota::QuotaManager;
 use mainframe_types::adapter::{ExternalSessionPage, ProviderQuota, SessionOptions};
 use mainframe_types::background_task::BackgroundTask;
@@ -85,18 +85,22 @@ impl ChatManagerDeps for DaemonChatDeps {
 }
 
 mod adapters;
+mod asked_calls;
 mod bridges;
 mod build;
 mod codex_home;
 mod external_sessions;
+mod imported_history;
 mod scan;
 #[path = "../chat_deps_segments.rs"]
 mod segments;
+mod small_model;
 mod store;
 mod store_queue;
 mod tuning;
 mod workspace;
 use bridges::AttachmentListerHandle;
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use build::build_with_codex_owner;
 pub use build::{ChatManagerParams, build_chat_manager};
 #[cfg(test)]

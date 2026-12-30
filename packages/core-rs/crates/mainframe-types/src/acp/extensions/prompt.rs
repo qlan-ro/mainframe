@@ -24,8 +24,9 @@ pub enum PromptRemedy {
 }
 
 /// The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries:
-/// uploaded attachment ids and how the prompt meets running foreground work.
-/// A plain ACP peer sends none of it. A slash command is the prompt's text.
+/// uploaded attachment ids, how the prompt meets running foreground work and
+/// the sender's private context for this turn. A plain ACP peer sends none
+/// of it. A slash command is the prompt's text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PromptSendMeta {
@@ -33,6 +34,11 @@ pub struct PromptSendMeta {
     pub attachment_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<PromptDelivery>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_context: Option<crate::turn_context::TurnContext>,
+    /// The agent can read to answer, and change nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 /// How a prompt meets running foreground work. Absent means [`Self::Hold`].
@@ -43,8 +49,9 @@ pub enum PromptDelivery {
     /// Held in arrival order until foreground work ends.
     #[default]
     Hold,
-    /// Folded into running work; held instead when the agent certainly did
-    /// not take it.
+    /// Folded into the running turn, or a turn of its own at once, past the
+    /// queue and any background agents. Held only while the session takes no
+    /// input, or when the agent cannot be steered.
     Steer,
     /// Folded into running work, or refused. Never held.
     SteerOnly,
@@ -57,6 +64,10 @@ pub enum PromptDelivery {
 pub struct PromptCapabilitiesMeta {
     pub delivery: Vec<PromptDelivery>,
     pub attachment_ids: bool,
+    pub turn_context: bool,
+    /// A `turnContext` may carry one `fileReference`.
+    #[serde(default)]
+    pub file_reference: bool,
 }
 
 /// Why a `session/prompt` was answered with `-32800` before insertion: the

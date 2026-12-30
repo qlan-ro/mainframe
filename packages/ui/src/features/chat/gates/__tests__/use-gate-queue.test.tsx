@@ -60,7 +60,7 @@ it('is empty without a chat runtime, and while nothing waits', () => {
 
   mockMessages = [message(call('agent-1', {}, call('tu-r1')))];
   setOwn();
-  expect(queue().current).toEqual(empty);
+  expect(queue().current).toEqual({ ...empty, chatId: 'chat-1' });
 });
 
 it('fronts the session’s oldest request, with its adapter, mode and reply', () => {
@@ -128,6 +128,28 @@ it.each([
   expect(more).toBe(1);
 });
 
+it.each<[string, object, Partial<ChatPermissionEntry['request']>, string | undefined]>([
+  ['asks from a turn that is not loaded', { hasMore: true }, {}, 'Sub-agent'],
+  ['asks while the reader is in a window around a jump target', { hasMore: false, detached: {} }, {}, 'Sub-agent'],
+  ['cannot be a sub-agent of an unloaded turn', { hasMore: false }, {}, undefined],
+  ['is the plan of the session itself', { hasMore: true }, { toolName: 'ExitPlanMode' }, undefined],
+  ['names no call of its own', { hasMore: true }, { toolUseId: 'other' }, undefined],
+])('when whoever asks %s, the card says so', (_who, historyWindow, request, name) => {
+  mockMessages = [message(call('tu-own'))];
+  const other = entry('other', 10);
+  setOwn({ ...other, request: { ...other.request, ...request } }, entry('own', 20));
+  Object.assign((mockExtras as { state: object }).state, { historyWindow });
+
+  const { front, waitingCalls } = queue().current;
+
+  expect(front!.entry.requestId).toBe(name ? 'own' : 'other');
+  expect(front!.from).toBeNull();
+  expect(waitingCalls.size).toBe(0);
+  setOwn({ ...other, request: { ...other.request, ...request } });
+  Object.assign((mockExtras as { state: object }).state, { historyWindow });
+  expect(queue().current.front!.from?.name).toBe(name);
+});
+
 it('a request without a tool call comes from no sub-agent', () => {
   mockMessages = [message(call('agent-1', {}, call('')))];
   setOwn(entry('r1', 10, ''));
@@ -135,7 +157,7 @@ it('a request without a tool call comes from no sub-agent', () => {
   expect(queue().current.front!.from).toBeNull();
 });
 
-it('queues this chat’s delegated requests behind the turn’s own, and names their task', () => {
+it('queues this chat’s delegated requests behind the turn’s own, and names the sub-agent', () => {
   const taskReply = vi.fn();
   const task: DelegatedGate = {
     parentChatId: 'chat-1',
@@ -158,15 +180,21 @@ it('queues this chat’s delegated requests behind the turn’s own, and names t
   const result = queue();
 
   const { front, more } = result.current;
-  expect(front).toMatchObject({ key: 'task-chat:task-r', chatId: 'task-chat', adapterId: 'codex', mode: 'yolo' });
+  expect(front).toMatchObject({
+    key: 'task-chat:task-r',
+    chatId: 'task-chat',
+    adapterId: 'codex',
+    mode: 'yolo',
+    elsewhere: true,
+  });
   expect(front!.reply).toBe(taskReply);
   expect(more).toBe(0);
-  expect(front!.from).toMatchObject({ name: 'Delegated task', title: 'Fix the build' });
+  expect(front!.from).toMatchObject({ name: 'Sub-agent', title: 'Fix the build' });
   // Its row is the one of the task this chat started.
   const rows = ['t1', 't2'].map((taskId) => ({ delegated: { taskId } }) as never);
   expect(rows.map(front!.from!.matches)).toEqual([true, false]);
 
   const capabilities = { planMode: false };
   act(() => seedAdapters([{ id: 'codex', name: 'Codex', description: '', installed: true, models: [], capabilities }]));
-  expect(result.current.front!.from!.name).toBe('Codex task');
+  expect(result.current.front!.from!.name).toBe('Codex sub-agent');
 });

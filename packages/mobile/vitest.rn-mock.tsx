@@ -1,6 +1,7 @@
 import React from 'react';
+import { touchGate } from './vitest.touch-gate';
 
-type BaseProps = {
+export type BaseProps = {
   children?: React.ReactNode;
   testID?: string;
   style?: unknown;
@@ -12,7 +13,7 @@ type BaseProps = {
   [key: string]: unknown;
 };
 
-type TextInputProps = {
+type TextInputProps = Pick<React.InputHTMLAttributes<HTMLInputElement | HTMLTextAreaElement>, 'onFocus' | 'onBlur'> & {
   testID?: string;
   value?: string;
   onChangeText?: (text: string) => void;
@@ -76,7 +77,7 @@ export const View = ({
     data-accessibility-role={accessibilityRole as string | undefined}
     data-accessibility-busy={(accessibilityState as { busy?: boolean } | undefined)?.busy}
     data-important-for-accessibility={importantForAccessibility as string | undefined}
-    data-pointer-events={pointerEvents as string | undefined}
+    {...touchGate(pointerEvents)}
   >
     {children}
   </div>
@@ -88,11 +89,13 @@ export const Text = ({
   style,
   className,
   maxFontSizeMultiplier,
+  accessibilityRole,
   onPress,
   onLongPress,
 }: BaseProps) => (
   <span
     data-testid={testID}
+    role={accessibilityRole === 'header' ? 'heading' : (accessibilityRole as string | undefined)}
     data-max-font-scale={maxFontSizeMultiplier}
     style={flattenStyle(style)}
     className={className ?? ''}
@@ -114,9 +117,12 @@ export const Pressable = ({
   accessibilityLabel,
   accessibilityRole,
   accessibilityState,
+  accessible,
 }: BaseProps) => (
   <button
     data-testid={testID}
+    data-accessible={accessible as boolean | undefined}
+    aria-checked={(accessibilityState as { checked?: boolean } | undefined)?.checked}
     aria-label={accessibilityLabel as string | undefined}
     role={accessibilityRole as string | undefined}
     aria-expanded={(accessibilityState as { expanded?: boolean } | undefined)?.expanded}
@@ -188,6 +194,7 @@ type FlatListProps = BaseProps & {
   keyExtractor?: (item: unknown, index: number) => string;
   ListHeaderComponent?: React.ReactNode;
   ListFooterComponent?: React.ReactNode;
+  ListEmptyComponent?: React.ReactNode;
   ref?: React.Ref<unknown>;
 };
 
@@ -199,12 +206,14 @@ function FlatListImpl(props: FlatListProps) {
   FlatList.lastProps = props;
   React.useImperativeHandle(ref, () => ({
     scrollToIndex: (args: object) => FlatList.scrolls.push({ kind: 'index', ...args }),
+    scrollToEnd: (args: object) => FlatList.scrolls.push({ kind: 'end', ...args }),
     scrollToOffset: (args: object) => FlatList.scrolls.push({ kind: 'offset', ...args }),
     getNativeScrollRef: () => FlatList.scroller,
   }));
   return (
     <div data-testid={testID}>
       {ListHeaderComponent}
+      {data.length === 0 && props.ListEmptyComponent}
       {data.map((item, index) => (
         <div key={keyExtractor ? keyExtractor(item, index) : index}>{renderItem?.({ item, index })}</div>
       ))}
@@ -219,56 +228,44 @@ export const FlatList = Object.assign(FlatListImpl, {
   scroller: { name: 'scroller' } as object,
 });
 
+export { SectionList } from './vitest.rn-section-list-mock';
+
 // Multiline maps to <textarea> so tests can drive a real selection range: set
 // `selectionStart`/`selectionEnd` on the node, then fire `select`.
-export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement, TextInputProps>(
-  (
-    {
-      testID,
-      value,
-      onChangeText,
-      onSelectionChange,
-      style,
-      maxLength,
-      multiline,
-      editable,
-      placeholder,
-      maxFontSizeMultiplier,
-      accessibilityLabel,
-      onSubmitEditing,
+export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement, TextInputProps>((props, ref) => {
+  const { testID, value, onChangeText, onSelectionChange, style, maxLength, multiline, editable, placeholder } = props;
+  const { maxFontSizeMultiplier, accessibilityLabel, onSubmitEditing, onFocus, onBlur } = props;
+  const shared = {
+    onFocus,
+    onBlur,
+    'data-testid': testID,
+    'aria-label': accessibilityLabel,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter') onSubmitEditing?.();
     },
-    ref,
-  ) => {
-    const shared = {
-      'data-testid': testID,
-      'aria-label': accessibilityLabel,
-      onKeyDown: (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter') onSubmitEditing?.();
-      },
-      'data-max-font-scale': maxFontSizeMultiplier,
-      value: value ?? '',
-      placeholder,
-      readOnly: editable === false,
-      maxLength,
-      style: flattenStyle(style),
-      onChange: (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => onChangeText?.(e.target.value),
-      onSelect: (e: React.SyntheticEvent<HTMLTextAreaElement | HTMLInputElement>) =>
-        onSelectionChange?.({
-          nativeEvent: {
-            selection: {
-              start: e.currentTarget.selectionStart ?? 0,
-              end: e.currentTarget.selectionEnd ?? 0,
-            },
+    'data-max-font-scale': maxFontSizeMultiplier,
+    value: value ?? '',
+    placeholder,
+    readOnly: editable === false,
+    maxLength,
+    style: flattenStyle(style),
+    onChange: (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => onChangeText?.(e.target.value),
+    onSelect: (e: React.SyntheticEvent<HTMLTextAreaElement | HTMLInputElement>) =>
+      onSelectionChange?.({
+        nativeEvent: {
+          selection: {
+            start: e.currentTarget.selectionStart ?? 0,
+            end: e.currentTarget.selectionEnd ?? 0,
           },
-        }),
-    };
-    return multiline ? (
-      <textarea ref={ref as React.Ref<HTMLTextAreaElement>} {...shared} />
-    ) : (
-      <input ref={ref as React.Ref<HTMLInputElement>} {...shared} />
-    );
-  },
-);
+        },
+      }),
+  };
+  return multiline ? (
+    <textarea ref={ref as React.Ref<HTMLTextAreaElement>} {...shared} />
+  ) : (
+    <input ref={ref as React.Ref<HTMLInputElement>} {...shared} />
+  );
+});
 TextInput.displayName = 'TextInput';
 
 export { Keyboard, KeyboardAvoidingView, type KeyboardEvent } from './vitest.rn-keyboard-mock';
@@ -289,4 +286,6 @@ export const Alert = { alert: (_title: string, _message?: string) => {} };
 
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
-export const Linking = { openURL: async (_url: string) => undefined };
+export const Linking = { openURL: async (_url: string) => undefined, openSettings: async () => undefined };
+
+export const BackHandler = { addEventListener: () => ({ remove() {} }) };

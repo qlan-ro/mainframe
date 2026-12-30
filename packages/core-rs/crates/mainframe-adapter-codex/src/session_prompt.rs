@@ -45,7 +45,9 @@ impl CodexSession {
         if let Some(uuid) = &uuid {
             p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
         }
+        let plan = self.state.lock_recover().finished_plan.clone();
         self.start_turn(&client, p, uuid.as_deref()).await?;
+        self.withdraw_finished_plan(plan);
         self.accepted.lock_recover().effort = Some(cfg.tuning.and_then(|t| t.effort));
 
         self.touch_activity();
@@ -75,7 +77,7 @@ impl CodexSession {
                 Some(before_write),
             )
             .await;
-        let _: TurnStartResult = de(result.map_err(|failure| match failure {
+        let started: TurnStartResult = de(result.map_err(|failure| match failure {
             crate::jsonrpc::RpcFailure::Rejected(error) => {
                 let mut state = self.state.lock_recover();
                 state.turn_start_pending = false;
@@ -86,6 +88,11 @@ impl CodexSession {
             }
             crate::jsonrpc::RpcFailure::Unconfirmed(error) => AdapterError::Message(error.0),
         })?)?;
+        // A steer can come before `turn/started` does.
+        let mut state = self.state.lock_recover();
+        if state.turn_start_pending {
+            state.current_turn_id = Some(started.turn.id);
+        }
         Ok(())
     }
 
@@ -130,6 +137,9 @@ impl CodexSession {
         p.insert("input".into(), input);
         p.insert("approvalPolicy".into(), json!(approval_policy));
         p.insert("sandboxPolicy".into(), self.map_sandbox_policy(&sandbox));
+        if cfg.only_these_tools {
+            p.insert("environments".into(), json!([]));
+        }
         p.insert(
             "collaborationMode".into(),
             serde_json::to_value(&turn_cfg.collaboration_mode).map_err(AdapterError::from)?,
@@ -137,19 +147,17 @@ impl CodexSession {
         if let Some(m) = model {
             p.insert("model".into(), json!(m));
         }
-        if let Some(st) = &turn_cfg.service_tier {
-            p.insert("serviceTier".into(), json!(st));
-        }
+        p.insert("serviceTier".into(), json!(turn_cfg.service_tier));
         if let Some(pers) = &turn_cfg.personality {
             p.insert("personality".into(), json!(pers));
         }
         if let Some(sum) = &turn_cfg.summary {
             p.insert("summary".into(), json!(sum));
         }
-        if cfg.orchestration_enabled {
+        if let Some(system_prompt) = &cfg.orchestration_prompt {
             p.insert(
                 "additionalContext".into(),
-                crate::orchestration_args::additional_context(),
+                crate::orchestration_args::additional_context(system_prompt),
             );
         }
         Ok(p)

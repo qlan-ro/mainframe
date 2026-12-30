@@ -4,13 +4,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  cloud-release-guard:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cloud-release-guard.yml
+
   build:
+    needs: cloud-release-guard
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: packages/mobile
     permissions:
       contents: read
+    env:
+      EXPO_PUBLIC_MAINFRAME_CLOUD_URL: ${{ vars.EXPO_PUBLIC_MAINFRAME_CLOUD_URL }}
+      EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN: ${{ vars.EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN }}
 
     strategy:
       matrix:
@@ -31,6 +40,18 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+
+      # EAS builds on its own machines, which see only the environment in eas.json.
+      - name: Give the build the Cloud addresses
+        run: |
+          for name in EXPO_PUBLIC_MAINFRAME_CLOUD_URL EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN; do
+            if [ -z "${!name}" ]; then
+              echo "::warning::The repository variable $name is empty, so this build can't use that part of Mainframe Cloud."
+              continue
+            fi
+            jq --arg name "$name" --arg value "${!name}" '.build.production.env[$name] = $value' eas.json > eas.json.new
+            mv eas.json.new eas.json
+          done
 
       - name: Build and submit iOS
         if: matrix.platform == 'ios'

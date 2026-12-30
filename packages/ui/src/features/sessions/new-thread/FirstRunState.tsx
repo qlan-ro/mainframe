@@ -1,60 +1,85 @@
-/**
- * FirstRunState — the zero-projects hero. A primary "Add project…" CTA
- * (reusing the existing useDirectoryPicker → createProject seam) and a
- * secondary "Start with no project" CTA of equal height next to it (todo
- * #346): it scopes the draft to "No project" the same way the welcome
- * screen's picker does, which replaces this hero with the normal welcome
- * screen — set to "No project" — with a live composer.
- */
-import { FolderGit2, FolderPlus, SquareDashedBottom } from 'lucide-react';
-import { useProjects } from '../use-projects';
-import { useAddProject } from '../use-add-project';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { ProviderSetup } from './ProviderSetup';
+import { useRef, useEffect, useState } from 'react';
+import { FolderPlus, Users, type LucideIcon } from 'lucide-react';
+import { cloudConfigured } from '@/features/cloud/account';
+import { JoinProject } from '@/features/cloud/JoinProject';
+import { CreateProjectOnOpen } from '@/features/projects/CreateProjectOnOpen';
+import { usePreload } from '@/lib/load-on-open';
+import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
+import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from './use-select-draft-project';
+import { WELCOME_NOTE, WELCOME_ROW, WelcomeGroup, WelcomeHead, WelcomeMark } from './welcome-parts';
+
+interface WayInProps {
+  icon: LucideIcon;
+  label: string;
+  note: string;
+  testId: string;
+  onClick: () => void;
+}
+
+function WayIn({ icon: Icon, label, note, testId, onClick }: WayInProps) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-label={label}
+      aria-description={note}
+      onClick={onClick}
+      className={WELCOME_ROW}
+    >
+      <WelcomeMark>
+        <Icon />
+      </WelcomeMark>
+      <span className="flex-1 shrink-0">{label}</span>
+      <FadeLabel className={WELCOME_NOTE}>{note}</FadeLabel>
+    </button>
+  );
+}
 
 export function FirstRunState() {
-  const { reloadProjects } = useProjects();
-  const addProject = useAddProject(reloadProjects);
+  const [creating, setCreating] = useState(false);
+  const [joining, setJoining] = useState(false);
   const selectProject = useSelectDraftProject();
-
+  const draft = useDraftConfig(useSideAwareThreadId());
+  const started = useRef(false);
+  usePreload(CreateProjectOnOpen);
+  useEffect(() => {
+    if (draft || started.current) return;
+    started.current = true;
+    void selectProject(null);
+  }, [draft, selectProject]);
   return (
-    <div
-      data-testid="sessions-firstrun"
-      className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 py-12 text-center"
-    >
-      <span
-        aria-hidden
-        className="flex size-[44px] items-center justify-center rounded-[12px]"
-        style={{ color: 'var(--primary)', background: 'color-mix(in srgb, var(--primary) 7%, transparent)' }}
-      >
-        <FolderGit2 size={22} />
-      </span>
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-lg font-semibold text-foreground">Welcome to Mainframe</h1>
-        <p className="text-sm text-muted-foreground">
-          Add a project folder to start orchestrating agents on your codebase. We’ll show you around once it’s in.
-        </p>
+    <div data-testid="sessions-firstrun" className="flex min-h-full flex-col justify-end">
+      <div className="flex flex-col gap-[22px] -mx-4 pb-2">
+        <WelcomeHead>
+          {draft?.temporary
+            ? 'No project: a temporary session without a repository, deleted when closed'
+            : 'No project: the agent works without a repository'}
+        </WelcomeHead>
+        <ProviderSetup />
+        <WelcomeGroup label="Or work in a project" testId="sessions-firstrun-projects">
+          <WayIn
+            icon={FolderPlus}
+            label="Create project…"
+            note="For work on your code"
+            testId="sessions-firstrun-add-project"
+            onClick={() => setCreating(true)}
+          />
+          {cloudConfigured() && (
+            <WayIn
+              icon={Users}
+              label="Join with a link…"
+              note="Someone shared a project with you"
+              testId="sessions-firstrun-join"
+              onClick={() => setJoining(true)}
+            />
+          )}
+        </WelcomeGroup>
       </div>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          data-testid="sessions-firstrun-add-project"
-          onClick={() => void addProject()}
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-accent-fill px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:brightness-95"
-        >
-          <FolderPlus size={14} />
-          Add project…
-        </button>
-        <button
-          type="button"
-          data-testid="sessions-firstrun-no-project"
-          onClick={() => void selectProject(null)}
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] border border-border px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
-        >
-          <SquareDashedBottom size={14} />
-          Start with no project
-        </button>
-      </div>
-      <p className="text-xs text-muted-foreground">Your files stay on disk — Mainframe only tracks session metadata.</p>
+      {creating && <CreateProjectOnOpen close={() => setCreating(false)} />}
+      {joining && <JoinProject close={() => setJoining(false)} />}
     </div>
   );
 }

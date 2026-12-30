@@ -1,10 +1,14 @@
+import type { TerminalHandle, TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
-import { getOrCreate, disposeCachedTerminal } from './terminal-cache';
+import { getCachedTerminal, getOrCreate, disposeCachedTerminal } from './terminal-cache';
+import { PROCESS_EXITED } from './terminal-cache-lifecycle';
 
 export interface CreateTerminalSessionOpts {
   cwd: string;
   cols: number;
   rows: number;
+  /** Stands at the prompt when the shell is ready. */
+  typed?: string;
 }
 
 export interface TerminalSession {
@@ -18,6 +22,43 @@ export interface TerminalSession {
  * already-inserted cache entry so no orphan xterm remains, then re-throws.
  */
 export async function createTerminalSession(opts: CreateTerminalSessionOpts): Promise<TerminalSession> {
+  const id = await attachTerminal((id, handlers) =>
+    getHost().terminal.create({ id, cwd: opts.cwd, cols: opts.cols, rows: opts.rows }, handlers),
+  );
+  if (opts.typed) typeAtPrompt(id, opts.typed);
+  return { id, title: 'Terminal' };
+}
+
+const PROMPT_SETTLES_MS = 150;
+const PROMPT_LIMIT_MS = 3000;
+
+/** Waits until the shell has drawn its prompt: what is typed before that shows twice. */
+function typeAtPrompt(id: string, text: string): void {
+  const cached = getCachedTerminal(id);
+  if (!cached) return;
+  let settled: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(settled);
+    clearTimeout(limit);
+    output.dispose();
+  };
+  const type = () => {
+    stop();
+    cached.term.input(text);
+  };
+  const limit = setTimeout(type, PROMPT_LIMIT_MS);
+  const output = cached.term.onWriteParsed(() => {
+    clearTimeout(settled);
+    settled = setTimeout(type, PROMPT_SETTLES_MS);
+  });
+  cached.disposers.push(stop);
+}
+
+/** Wires a new cached xterm to a PTY that `open` starts, and returns its id. */
+export async function attachTerminal(
+  open: (id: string, handlers: TerminalHandlers) => Promise<TerminalHandle>,
+  onExit?: () => void,
+): Promise<string> {
   const id = `term-${crypto.randomUUID().slice(0, 8)}`;
   const cached = getOrCreate(id);
 
@@ -29,13 +70,13 @@ export async function createTerminalSession(opts: CreateTerminalSessionOpts): Pr
   const decoder = new TextDecoder();
 
   try {
-    const handle = await getHost().terminal.create(
-      { id, cwd: opts.cwd, cols: opts.cols, rows: opts.rows },
-      {
-        onData: (bytes) => cached.term.write(decoder.decode(bytes, { stream: true })),
-        onExit: () => cached.term.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n'),
+    const handle = await open(id, {
+      onData: (bytes) => cached.term.write(decoder.decode(bytes, { stream: true })),
+      onExit: () => {
+        cached.term.write(PROCESS_EXITED);
+        onExit?.();
       },
-    );
+    });
 
     // Wire the xterm → PTY direction now that the handle exists. These
     // disposables tear down when the tab/pane is closed.
@@ -56,7 +97,7 @@ export async function createTerminalSession(opts: CreateTerminalSessionOpts): Pr
       },
     );
 
-    return { id, title: 'Terminal' };
+    return id;
   } catch (err) {
     disposeCachedTerminal(id);
     throw err;

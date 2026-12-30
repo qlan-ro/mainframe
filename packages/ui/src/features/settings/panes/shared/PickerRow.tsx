@@ -1,11 +1,13 @@
 import { useId } from 'react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SettingRow } from './SettingRow';
 
 interface PickerRowProps<T extends string> {
   label: string;
   description?: string;
-  options: { id: T; label: string }[];
+  /** Shown in place of the chosen option's description. */
+  line?: string;
+  options: readonly { id: T; label: string; description?: string }[];
   current: T;
   prefix: string;
   disabled?: boolean;
@@ -13,39 +15,54 @@ interface PickerRowProps<T extends string> {
   onSelect: (id: T) => void;
 }
 
-export function PickerRow<T extends string>({
-  label,
-  description,
-  options,
-  current,
-  prefix,
-  disabled,
-  error,
-  onSelect,
-}: PickerRowProps<T>) {
-  const descriptionId = useId();
+export function PickerRow<T extends string>(props: PickerRowProps<T>) {
+  const { label, description, line, options, current, prefix, disabled, error, onSelect } = props;
+  const id = useId();
+  const selected = options.find((item) => item.id === current);
   return (
-    <SettingRow label={label} description={description} descriptionId={descriptionId} error={error}>
-      <ToggleGroup
-        type="single"
-        aria-label={label}
-        aria-describedby={description ? descriptionId : undefined}
-        data-testid={`${prefix}-group`}
-        variant="outline"
-        size="sm"
+    <SettingRow
+      label={label}
+      description={line ?? selected?.description ?? description}
+      descriptionId={id}
+      keywords={[description, ...options.flatMap((item) => [item.label, item.description])].join(' ')}
+      error={error}
+      kept={`still “${selected?.label ?? current}”`}
+    >
+      <Select
         value={current}
         disabled={disabled}
-        onValueChange={(v) => {
-          // Pressing the selected option again reports ''.
-          if (v) onSelect(v as T);
+        onValueChange={(value) => {
+          const option = options.find((item) => item.id === value);
+          if (option) onSelect(option.id);
         }}
       >
-        {options.map((opt) => (
-          <ToggleGroupItem key={opt.id} value={opt.id} data-testid={`${prefix}-${opt.id}`} className="flex-none px-3">
-            {opt.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        <SelectTrigger
+          size="sm"
+          aria-label={label}
+          aria-describedby={id}
+          data-testid={prefix + '-group'}
+          className="max-w-full min-w-48"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent
+          align="end"
+          className={
+            options.some((item) => item.description) ? 'w-80 max-w-(--radix-select-content-available-width)' : undefined
+          }
+        >
+          {options.map((item) => (
+            <SelectItem
+              key={item.id}
+              value={item.id}
+              description={item.description}
+              data-testid={prefix + '-' + item.id}
+            >
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </SettingRow>
   );
 }

@@ -3,7 +3,7 @@
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::orchestration::TaskStatus;
 
-use crate::errors::cap_chars;
+use crate::errors::{PortError, cap_chars};
 use crate::policy::{ERROR_MESSAGE_CAP, SUMMARY_CAP};
 use crate::state::last_assistant_text;
 
@@ -23,6 +23,16 @@ impl Outcome {
             error: Some(error.to_string()),
         }
     }
+}
+
+/// The end of a task whose child never got its prompt, with the reason if the
+/// model may read it.
+pub(crate) fn not_started(why: &PortError) -> Outcome {
+    let error = match why {
+        PortError::Public(err) => &err.message,
+        PortError::Internal(_) => "The task prompt could not be delivered.",
+    };
+    Outcome::without_summary(TaskStatus::Failed, error)
 }
 
 /// What a finished child reports: a failed last turn leads with its error.

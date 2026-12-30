@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
-import { escape, openTab, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { escape, openSession, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 type Page = CaptureContext['page'];
@@ -20,22 +20,22 @@ async function seed({ page }: CaptureContext) {
     execFileSync('git', ['branch', name], { cwd });
   }
   execFileSync('git', ['worktree', 'add', '-q', join(cwd, '.worktrees', 'limits'), 'feature/limits'], { cwd });
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
   await page.getByTestId('composer-branch').waitFor();
 }
 const states = [
   shot('row-hover', 'Current branch', (p) => p.getByTestId('composer-branch').hover()),
   shot('popover', 'Branches', popover),
   shot('search', 'Find a branch', (p) => p.getByTestId('git-branch-search').fill('fix')),
-  shot('sections', 'Branch groups', async (p) => {
+  shot('sections', 'All local branches', async (p) => {
     await p.getByTestId('git-branch-search').fill('');
     await parkPointer(p);
   }),
-  shot('submenu', 'Branch actions', (p) => click(p, 'git-branch-row-release')),
+  shot('submenu', 'Branch actions', (p) => click(p, 'git-branch-actions-release')),
   shot('submenu-worktree', 'Branch in another worktree', async (p) => {
     await p.keyboard.press('ArrowLeft');
     if (!(await p.getByTestId('git-branch-list').isVisible())) await popover(p);
-    await click(p, 'git-branch-row-feature/limits');
+    await click(p, 'git-branch-actions-feature/limits');
   }),
   shot('popover-worktree', 'Find the linked worktree', async (p) => {
     await p.keyboard.press('ArrowLeft');
@@ -46,8 +46,22 @@ const states = [
   shot('rename-dialog', 'Rename a branch', async (p) => {
     await escape(p);
     await popover(p);
-    await click(p, 'git-branch-row-release');
+    await click(p, 'git-branch-actions-release');
     await click(p, 'git-submenu-rename');
+  }),
+  shot('merge-preview', 'Check for conflicts before merging release', async (p) => {
+    await escape(p);
+    await popover(p);
+    await click(p, 'git-branch-actions-release');
+    await p.route('**/git/preview-merge', (route) =>
+      route.fulfill({
+        json: { success: true, data: [{ path: 'index.ts', status: 'UU' }] },
+        headers: { 'access-control-allow-origin': '*' },
+      }),
+    );
+    await click(p, 'git-submenu-merge');
+    await p.getByTestId('git-merge-preview').waitFor();
+    await parkPointer(p);
   }),
   shot('conflict', 'Resolve conflicts', async (p) => {
     await escape(p);

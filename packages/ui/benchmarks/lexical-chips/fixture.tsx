@@ -2,8 +2,7 @@
  * Chip composer harness (todos #482, #493): the composer field with the real
  * trigger engine, formatters, chip field and plugins, over a synthetic
  * external-store runtime. No daemon, no provider, no app. `?textarea` mounts the
- * textarea field instead, for a before/after comparison. Below the card, the
- * standalone chip editor that quote segments and queued-message edits use.
+ * textarea field instead, for a before/after comparison.
  * `window.__fixture` exposes state to `run.mjs`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -31,7 +30,6 @@ import { TriggerFieldAriaProvider } from '../../src/features/chat/composer/trigg
 import { SideChatScopeProvider } from '../../src/features/side-chat/side-chat-scope';
 import { useSessionReferences } from '../../src/features/chat/composer/sessions/session-reference-store';
 import { ComposerLexicalField } from '../../src/features/chat/composer/lexical/ComposerLexicalField';
-import { ChipTextEditor } from '../../src/features/chat/composer/lexical/ChipTextEditor';
 import {
   createLexicalComposerBridge,
   useMaskedText,
@@ -195,19 +193,6 @@ function Card({ running, onSent }: { running: boolean; onSent: (s: Sent) => void
   );
 }
 
-/** The standalone chip editor, as a quote segment or a queued-message edit uses it. */
-function SegmentEditor() {
-  const [value, setValue] = useState('see @src/app.ts and /review');
-  return (
-    <div className="m-6 w-[560px] rounded-[12px] bg-card p-3">
-      <ChipTextEditor testId="segment-editor" value={value} onChange={setValue} placeholder="Add a message…" />
-      <pre data-testid="segment-text" className="mt-2 text-xs whitespace-pre-wrap">
-        {JSON.stringify(value)}
-      </pre>
-    </div>
-  );
-}
-
 function Fixture() {
   const [running, setRunning] = useState(false);
   const [sent, setSent] = useState<Sent[]>([]);
@@ -238,7 +223,6 @@ function Fixture() {
           <p className="mx-6">transcript</p>
           <Card running={running} onSent={onSent} />
         </div>
-        {!textareaMode && <SegmentEditor />}
         <pre data-testid="sent" className="m-6 text-xs">
           {JSON.stringify(sent)}
         </pre>

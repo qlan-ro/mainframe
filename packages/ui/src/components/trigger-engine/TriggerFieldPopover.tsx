@@ -13,11 +13,14 @@
  * keyboard — the query lives in the caller's textarea, which cmdk cannot see.
  */
 
-import { forwardRef, type ComponentProps, type ReactNode } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Fragment, forwardRef, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
-import type { TriggerEntry, TriggerField } from './use-trigger-field';
+import type { TriggerEntry } from './types';
+import type { TriggerField } from './use-trigger-field';
 
 /**
  * The element `CommandList asChild` renders into. It has to be a forwardRef
@@ -26,6 +29,32 @@ import type { TriggerEntry, TriggerField } from './use-trigger-field';
  */
 const ListboxSlot = forwardRef<HTMLDivElement, ComponentProps<'div'>>((props, ref) => <div ref={ref} {...props} />);
 ListboxSlot.displayName = 'ListboxSlot';
+
+function TriggerLabel({ field, entry }: { field: TriggerField; entry: TriggerEntry }) {
+  const inline = field.trigger?.inlineDetails;
+  const isItem = 'type' in entry;
+  return (
+    <>
+      <span className="flex w-full min-w-0 items-center gap-1.5">
+        {isItem && field.trigger?.itemGlyph?.(entry)}
+        {inline ? (
+          <FadeLabel className="shrink-0 max-w-full text-control font-medium text-foreground">{entry.label}</FadeLabel>
+        ) : (
+          <FadeLabel className="text-control font-medium text-foreground">{entry.label}</FadeLabel>
+        )}
+        {inline && isItem && entry.argumentHint && (
+          <FadeLabel className="max-w-1/2 shrink-0 text-meta text-muted-foreground">{entry.argumentHint}</FadeLabel>
+        )}
+        {inline && isItem && entry.description && (
+          <FadeLabel className="text-meta text-muted-foreground">{entry.description}</FadeLabel>
+        )}
+      </span>
+      {!inline && isItem && entry.description != null && (
+        <FadeLabel className="max-w-full text-xs text-muted-foreground">{entry.description}</FadeLabel>
+      )}
+    </>
+  );
+}
 
 function TriggerFieldRow({
   entry,
@@ -40,10 +69,15 @@ function TriggerFieldRow({
 }) {
   const isItem = 'type' in entry;
   const highlighted = index === field.highlightedIndex;
+  const inView = highlighted && field.highlightedByArrow;
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (inView) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [inView, index]);
   const testId = isItem
     ? (field.trigger?.itemTestId?.(entry) ?? `${testIdPrefix}-${entry.id}`)
     : `${testIdPrefix}-category-${entry.id}`;
-  const glyph = isItem ? field.trigger?.itemGlyph?.(entry) : null;
+
   return (
     // The index is the row's cmdk value, so cmdk's `data-selected` and the
     // engine's own `data-highlighted` can never name different rows. The row's
@@ -51,23 +85,21 @@ function TriggerFieldRow({
     // recipe — Radix's Slot merge only concatenates the child's className.
     <CommandItem asChild value={String(index)} className="flex-col items-start gap-0.5">
       <button
+        ref={row}
         type="button"
-        id={field.optionId(entry.id)}
+        id={field.optionIds[index]}
         data-highlighted={highlighted ? '' : undefined}
         data-testid={testId}
         className="w-full min-w-0 text-left"
         // Keep the caret (and the field's own cursor tracking) alive through the click.
         onMouseDown={(e) => e.preventDefault()}
-        onMouseMove={() => field.highlightIndex(index)}
+        onMouseMove={({ nativeEvent: { movementX, movementY } }) => {
+          // WebKit reports a move of zero when the list scrolls under a resting pointer.
+          if (movementX !== 0 || movementY !== 0) field.highlightIndex(index);
+        }}
         onClick={() => field.selectEntry(entry)}
       >
-        <span className="flex w-full min-w-0 items-center gap-1.5">
-          {glyph}
-          <span className="min-w-0 truncate text-sm font-medium text-foreground">{entry.label}</span>
-        </span>
-        {isItem && entry.description != null && (
-          <span className="max-w-full truncate text-xs text-muted-foreground">{entry.description}</span>
-        )}
+        <TriggerLabel field={field} entry={entry} />
       </button>
     </CommandItem>
   );
@@ -126,11 +158,19 @@ export function TriggerFieldPopover({
             <ListboxSlot
               id={field.listboxId}
               aria-label={label}
-              aria-activedescendant={highlighted ? field.optionId(highlighted.id) : undefined}
+              aria-activedescendant={highlighted && field.optionIds[field.highlightedIndex]}
             >
-              {field.entries.map((entry, index) => (
-                <TriggerFieldRow key={entry.id} entry={entry} index={index} field={field} testIdPrefix={testIdPrefix} />
-              ))}
+              {field.entries.map((entry, index) => {
+                const previous = field.entries[index - 1];
+                const section = 'type' in entry ? entry.section : undefined;
+                const start = section && !(previous && 'type' in previous && previous.section === section);
+                return (
+                  <Fragment key={field.optionIds[index]}>
+                    {start && <SectionHeader>{section}</SectionHeader>}
+                    <TriggerFieldRow entry={entry} index={index} field={field} testIdPrefix={testIdPrefix} />
+                  </Fragment>
+                );
+              })}
             </ListboxSlot>
           </CommandList>
         </Command>

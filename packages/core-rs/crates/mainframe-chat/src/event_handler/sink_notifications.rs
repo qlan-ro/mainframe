@@ -123,6 +123,11 @@ impl SessionSinkImpl {
     }
 
     pub(super) fn handle_provider_quota(&self, adapter_id: &str, quota: ProviderQuota) {
+        let resets = &self.shared.limits.resets;
+        match quota.blocked_until(now_ms()) {
+            Some(at) => resets.insert(adapter_id.to_owned(), at),
+            None => resets.remove(adapter_id).map(|(_, at)| at),
+        };
         self.shared.deps.on_provider_quota(adapter_id, quota);
     }
 
@@ -190,6 +195,9 @@ impl SessionSinkImpl {
         api_message_id: &str,
         content: Vec<MessageContent>,
     ) {
+        if self.refuse_turn_when_read_only() {
+            return;
+        }
         self.promote_working();
         if self.shared.maintenance.active(&self.chat_id) {
             return;

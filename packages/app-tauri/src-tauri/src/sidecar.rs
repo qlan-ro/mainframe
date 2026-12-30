@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 // LSP shutdown can take 3s for its reply, 2s for exit, and two 2s signal waits.
 const DAEMON_STOP_GRACE: Duration = Duration::from_secs(10);
 const DAEMON_STOP_POLL: Duration = Duration::from_millis(50);
+const HEALTH_TIMEOUT: Duration = Duration::from_millis(1_500);
 
 /// A real sidecar binary (the Rust `mainframe-daemon`) is several MB; this
 /// floor rejects the zero-byte `binaries/mainframe-daemon-<triple>` scaffold
@@ -27,6 +28,10 @@ const MIN_SIDECAR_BIN_BYTES: u64 = 1024;
 /// workspace, so the literal is repeated here; both sides pin it in a test).
 const SHELL_ENV_RESOLVED_ARG: &str = "--shell-env-resolved";
 
+/// Mirrors `mainframe_runtime::logging::QUIET_STDOUT_ARG`. A `NODE_ENV` here would
+/// put every command the agents run into production mode.
+const QUIET_STDOUT_ARG: &str = "--quiet-stdout";
+
 #[derive(Debug, PartialEq, Eq)]
 enum EnvOverride {
     Set(&'static str, String),
@@ -35,6 +40,8 @@ enum EnvOverride {
 
 pub struct DaemonHandle {
     child: Arc<Mutex<OwnedChild>>,
+    /// What to start again when the daemon dies. An external daemon has none.
+    config: Option<Arc<SidecarConfig>>,
 }
 
 #[derive(Default)]
@@ -42,6 +49,7 @@ struct OwnedChild {
     process: Option<Child>,
     stopping: bool,
     kill_sent: bool,
+    failure: Option<String>,
 }
 
 impl DaemonHandle {
@@ -58,6 +66,7 @@ impl DaemonHandle {
                 process,
                 ..OwnedChild::default()
             })),
+            config: None,
         }
     }
 
@@ -75,47 +84,13 @@ impl DaemonHandle {
         }
     }
 
-    /// Watch for the child dying on its own (bind failure, crash). Polls
-    /// `try_wait` so it never contends with `stop()` for more than an instant;
-    /// the watcher stops once shutdown takes over or there is no owned child. On an unexpected exit the child is reaped, the
-    /// slot cleared (so `get_daemon_status` reports "exited", not a live pid),
-    /// and `on_exit` is invoked with the exit code.
-    pub fn watch_exit<F>(&self, on_exit: F)
-    where
-        F: FnOnce(Option<i32>) + Send + 'static,
-    {
-        let child = Arc::clone(&self.child);
-        std::thread::spawn(move || {
-            let mut on_exit = Some(on_exit);
-            loop {
-                {
-                    let mut guard = child.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.stopping {
-                        return;
-                    }
-                    match guard.process.as_mut() {
-                        None => return, /* expected — stopped on app exit or external daemon */
-                        Some(c) => match c.try_wait() {
-                            Ok(Some(status)) => {
-                                let code = status.code();
-                                guard.process = None;
-                                drop(guard);
-                                if let Some(f) = on_exit.take() {
-                                    f(code);
-                                }
-                                return;
-                            }
-                            Ok(None) => {}
-                            Err(e) => {
-                                tracing::warn!(err = %e, "daemon exit watch failed");
-                                return;
-                            }
-                        },
-                    }
-                }
-                std::thread::sleep(std::time::Duration::from_secs(2));
-            }
-        });
+    /// Why the daemon last went down. `None` once it runs steadily.
+    pub fn failure(&self) -> Option<String> {
+        self.child
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .failure
+            .clone()
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -126,6 +101,31 @@ impl DaemonHandle {
             .as_ref()
             .map(|c| c.id())
     }
+
+    /// Whether `pid` is this daemon. An external one can be any process.
+    pub fn owns(&self, pid: u32) -> bool {
+        self.config.is_none() || self.pid() == Some(pid)
+    }
+
+    /// Whether this daemon is the one that answers on `port`. A new one runs for a moment
+    /// before it finds the port taken, so a running process alone proves nothing.
+    pub fn answers_on(&self, port: u16) -> bool {
+        self.config.is_none() || self.pid().is_some_and(|own| pid_on(port) == Some(own))
+    }
+}
+
+/// The id of the process that answers `/health` on `port`.
+fn pid_on(port: u16) -> Option<u32> {
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_global(Some(HEALTH_TIMEOUT))
+        .proxy(None)
+        .build()
+        .new_agent();
+    let url = format!("http://127.0.0.1:{port}/health");
+    let body = agent.get(&url).call().ok()?.body_mut().read_to_vec().ok()?;
+    let health: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    health.get("pid")?.as_u64()?.try_into().ok()
 }
 
 /// The daemon program to spawn: the Rust `mainframe-daemon` binary, run directly.
@@ -154,10 +154,17 @@ pub struct SidecarConfig {
 }
 
 /// Spawn the daemon sidecar. Returns a handle used to stop it on app exit.
-///
+pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
+    let child = spawn_child(&config)?;
+    Ok(DaemonHandle {
+        config: Some(Arc::new(config)),
+        ..DaemonHandle::new(Some(child))
+    })
+}
+
 /// Environment precedence (matching Electron's `startDaemon`):
 ///   base process env  ←  shell_env overlay  ←  app-owned daemon overrides
-pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
+fn spawn_child(config: &SidecarConfig) -> Result<Child, String> {
     let mut cmd = Command::new(&config.program.daemon_bin);
 
     cmd.stdin(Stdio::null());
@@ -183,7 +190,7 @@ pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
 
     #[cfg(unix)]
     configure_parent_watch(&mut cmd);
-    configure_shell_env_handover(&mut cmd, config.shell_env_resolved);
+    configure_launch_args(&mut cmd, config.shell_env_resolved);
 
     tracing::info!(
         program = %config.program.daemon_bin.display(),
@@ -197,9 +204,9 @@ pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
         .spawn()
         .map_err(|e| format!("failed to spawn daemon: {e}"))?;
 
-    tracing::info!(pid = child.id(), "daemon sidecar started");
+    tracing::info!(daemon_pid = child.id(), "daemon sidecar started");
 
-    Ok(DaemonHandle::new(Some(child)))
+    Ok(child)
 }
 
 #[cfg(unix)]
@@ -208,20 +215,15 @@ fn configure_parent_watch(cmd: &mut Command) {
     cmd.arg(format!("--sidecar-parent-pid={}", std::process::id()));
 }
 
-fn configure_shell_env_handover(cmd: &mut Command, shell_env_resolved: bool) {
+fn configure_launch_args(cmd: &mut Command, shell_env_resolved: bool) {
+    cmd.arg(QUIET_STDOUT_ARG);
     if shell_env_resolved {
         cmd.arg(SHELL_ENV_RESOLVED_ARG);
     }
 }
 
 fn daemon_env_overrides(daemon_port: u16, data_dir: Option<&Path>) -> Vec<EnvOverride> {
-    let port = daemon_port.to_string();
-    let mut overrides = vec![
-        EnvOverride::Set("NODE_ENV", "production".to_string()),
-        EnvOverride::Set("DAEMON_PORT", port.clone()),
-        EnvOverride::Set("VITE_DAEMON_HTTP_PORT", port.clone()),
-        EnvOverride::Set("VITE_DAEMON_WS_PORT", port),
-    ];
+    let mut overrides = vec![EnvOverride::Set("DAEMON_PORT", daemon_port.to_string())];
 
     match data_dir {
         Some(data_dir) => overrides.push(EnvOverride::Set(
@@ -278,6 +280,7 @@ fn find_bundled_binary_in(dir: &Path, stem: &str) -> Option<PathBuf> {
 
 mod shutdown;
 use shutdown::stop_child;
+mod supervise;
 
 #[cfg(test)]
 mod tests;

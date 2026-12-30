@@ -1,5 +1,12 @@
 /** Which row, marker or card a tool call is drawn as (T1a, T1g). */
-import { HTML_RENDER_TOOL } from '@qlan-ro/mainframe-types';
+import {
+  ARTIFACT_CREATE_TOOL,
+  CHAT_MOVE_PROPOSE_TOOL,
+  COMPUTER_RUN_TOOL,
+  HTML_RENDER_TOOL,
+  IMPORTED_STEP_TOOL,
+} from '@qlan-ro/mainframe-types';
+import { COMPUTER_TOOLS } from './computer-row';
 
 export type ToolKind =
   | 'read'
@@ -16,6 +23,10 @@ export type ToolKind =
   | 'workflow'
   | 'artifact'
   | 'html-preview'
+  | 'artifact-draft'
+  | 'move-request'
+  | 'computer'
+  | 'imported'
   | 'mcp'
   | 'unknown';
 
@@ -32,10 +43,15 @@ const kinds = new Map<string, ToolKind>([
   ['Task', 'subagent'],
   ['CollabAgent', 'subagent'],
   ['mcp__mainframe__delegate_task', 'delegate'],
+  [COMPUTER_RUN_TOOL, 'delegate'],
   ['Workflow', 'workflow'],
   ['RunWorkflow', 'workflow'],
   ['Artifact', 'artifact'],
   [HTML_RENDER_TOOL, 'html-preview'],
+  [ARTIFACT_CREATE_TOOL, 'artifact-draft'],
+  [CHAT_MOVE_PROPOSE_TOOL, 'move-request'],
+  ...COMPUTER_TOOLS.map((name) => [name, 'computer'] as const),
+  [IMPORTED_STEP_TOOL, 'imported'],
 ]);
 
 /** Event tools: pills on the spine, outside the folded work. */
@@ -50,6 +66,8 @@ const markers: ReadonlySet<string> = new Set([
   'EnterWorktree',
   'ExitWorktree',
   'PushNotification',
+  // It asks the viewer something, so it can't fold away with the work.
+  CHAT_MOVE_PROPOSE_TOOL,
 ]);
 
 export function toolKind(name: string): ToolKind {

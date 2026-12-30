@@ -16,10 +16,12 @@
  */
 import type { ReactNode } from 'react';
 import type { ExtraProps } from 'react-markdown';
-import { MessageSquarePlus, Sparkles } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { getBlockRange, hasAnnotatedDescendantWithSameRange } from './markdown-block-range';
+import { placeOfBlock } from './markdown-block-place';
 import { useMarkdownNotesContext } from './markdown-notes-context';
 import { InlineCommentWidget } from './inline-comments/InlineCommentWidget';
+import { NoteRow } from './inline-comments/NoteRow';
 
 type HastElement = NonNullable<ExtraProps['node']>;
 
@@ -42,6 +44,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
     .filter((note) => note.startLine <= endLine && note.endLine >= startLine)
     .sort((a, b) => a.startLine - b.startLine);
   const hasNote = overlapping.length > 0;
+  const open = overlapping.some((note) => note.id === ctx.openNoteId);
   const rangeKey = `${startLine}-${endLine}`;
 
   function handleAdd() {
@@ -51,7 +54,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
   }
 
   return (
-    <div data-md-block className="relative">
+    <div data-md-block data-comment-target className="relative rounded-sm">
       <span
         aria-hidden
         className="md-note-reveal pointer-events-none absolute inset-y-0 -inset-x-2 rounded-sm bg-primary/5 opacity-0 transition-opacity"
@@ -59,8 +62,9 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
       {!hasNote && (
         <button
           type="button"
+          data-comment-button
           data-testid={`md-note-add-${rangeKey}`}
-          aria-label="Add note"
+          aria-label="Add comment"
           onClick={handleAdd}
           className="md-note-reveal absolute -right-8 top-0.5 flex size-5 items-center justify-center text-muted-foreground opacity-0 transition-opacity hover:text-accent-ink"
         >
@@ -70,31 +74,45 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
       {hasNote && (
         <button
           type="button"
+          data-comment-button
           data-testid={`md-note-marker-${rangeKey}`}
-          aria-label="Open note"
+          aria-label="Open comment"
           onClick={() => ctx.openNote(overlapping[0]!.id)}
           className="absolute -right-8 top-0.5 flex size-5 items-center justify-center text-accent-ink"
         >
-          <Sparkles className="size-3.5" />
+          <MessageSquare className="size-3.5" />
         </button>
       )}
       {children}
-      {overlapping.some((note) => note.id === ctx.openNoteId) &&
+      {!open &&
+        overlapping
+          .filter((note) => note.unsent)
+          .map((note) => (
+            <NoteRow
+              key={note.id}
+              note={note}
+              onOpen={() => ctx.openNote(note.id)}
+              onAdd={() => void ctx.model.addToMessage(note.id)}
+              onRemove={() => ctx.model.deleteNote(note.id)}
+            />
+          ))}
+      {open &&
         overlapping.map((note) => (
           <div key={note.id} className="my-2">
             <InlineCommentWidget
-              text={ctx.model.drafts[note.id] ?? note.text}
+              text={note.text}
               lineNumber={note.startLine}
               endLine={note.endLine}
               lineContent={note.lineContent}
-              onTextChange={(text) => ctx.model.setDraft(note.id, text)}
-              onSave={() => {
-                ctx.model.editNote(note.id, ctx.model.drafts[note.id] ?? note.text);
+              place={note.startLine === startLine && note.endLine === endLine ? placeOfBlock(node) : undefined}
+              onTextChange={(text) => ctx.model.setText(note.id, text)}
+              notice={note.notice}
+              onSave={() => void (ctx.model.addToMessage(note.id) && ctx.openNote(NO_OPEN_NOTE))}
+              onClose={() => {
+                ctx.model.closeNote(note.id);
                 ctx.openNote(NO_OPEN_NOTE);
               }}
-              onClose={() => ctx.openNote(NO_OPEN_NOTE)}
               onDelete={() => ctx.model.deleteNote(note.id)}
-              onSend={() => void ctx.handleSendOne(note.id)}
             />
           </div>
         ))}

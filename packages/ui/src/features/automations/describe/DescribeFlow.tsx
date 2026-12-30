@@ -11,8 +11,9 @@
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useState } from 'react';
-import { ChevronLeft, Lightbulb, Sparkles, Wand2 } from 'lucide-react';
+import { ChevronLeft, Lightbulb, MessageSquareText } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
+import { InViewHeader } from '@/lib/view-header';
 import type { AutomationCreateInput } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -30,7 +31,7 @@ export function DescribeFlow() {
 
   return (
     <div data-testid="automations-describe" className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-border px-3.5 py-3">
+      <InViewHeader>
         <Hint label="Back">
           <button
             type="button"
@@ -41,9 +42,9 @@ export function DescribeFlow() {
             <ChevronLeft size={15} aria-hidden />
           </button>
         </Hint>
-        <Wand2 size={16} className="text-accent-ink" aria-hidden />
-        <span className="text-base font-semibold tracking-tight text-foreground">Describe your automation</span>
-      </div>
+        <MessageSquareText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="text-sm font-semibold">Describe your automation</span>
+      </InViewHeader>
 
       <div className="flex shrink-0 gap-2.5 border-b border-border p-3.5">
         <Textarea
@@ -53,7 +54,6 @@ export function DescribeFlow() {
           className="min-h-[54px] flex-1 resize-none"
         />
         <Button data-testid="automations-describe-draft" onClick={() => setDraft(CANNED_DRAFT)} className="self-end">
-          <Wand2 aria-hidden />
           Draft it
         </Button>
       </div>
@@ -62,24 +62,14 @@ export function DescribeFlow() {
         {draft ? (
           <div className="flex flex-col gap-3.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Sparkles size={12} className="text-accent-ink" aria-hidden />
               Here's a draft. Open it to tweak anything.
             </div>
             <DraftPreview draft={draft} catalog={catalog} />
             <div className="flex gap-2">
-              <Button
-                size="sm"
-                data-testid="automations-describe-open-editor"
-                onClick={() => openEditor({ mode: 'new', draft })}
-              >
+              <Button data-testid="automations-describe-open-editor" onClick={() => openEditor({ mode: 'new', draft })}>
                 Open in editor
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="automations-describe-retry"
-                onClick={() => setDraft(null)}
-              >
+              <Button variant="outline" data-testid="automations-describe-retry" onClick={() => setDraft(null)}>
                 Try a different description
               </Button>
             </div>

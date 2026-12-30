@@ -10,6 +10,7 @@
 use crate::actions::{ActionOutputType, known_manifest};
 
 use super::scope::TokenType;
+use super::step_verbs::OutputAs;
 
 impl From<ActionOutputType> for TokenType {
     fn from(output_type: ActionOutputType) -> Self {
@@ -23,17 +24,28 @@ impl From<ActionOutputType> for TokenType {
 }
 
 /// Named outputs for an action id: an `mcp:*` tool yields `{result: text}`. Unknown ids produce
-/// nothing, so the ref checker reports their tokens as unavailable.
-pub(crate) fn action_outputs(action_id: &str) -> Vec<(String, TokenType)> {
+/// nothing, so the ref checker reports their tokens as unavailable. A step that asks for `lines`
+/// gets a list where the action's manifest says text.
+pub(crate) fn action_outputs(
+    action_id: &str,
+    output_as: Option<OutputAs>,
+) -> Vec<(String, TokenType)> {
     if action_id.starts_with("mcp:") {
         return vec![("result".to_string(), TokenType::Text)];
     }
     known_manifest(action_id)
         .map(|manifest| {
+            let as_lines = manifest.has_output_as && output_as == Some(OutputAs::Lines);
             manifest
                 .outputs
                 .iter()
-                .map(|output| (output.name.clone(), output.output_type.into()))
+                .map(|output| {
+                    let token_type = match output.output_type {
+                        ActionOutputType::Text if as_lines => TokenType::List,
+                        declared => declared.into(),
+                    };
+                    (output.name.clone(), token_type)
+                })
                 .collect()
         })
         .unwrap_or_default()

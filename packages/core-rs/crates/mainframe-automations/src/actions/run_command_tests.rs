@@ -119,7 +119,7 @@ async fn it_runs_in_the_project_the_worktree_or_a_folder_inside_the_project() {
             "custom",
             Some("../escape"),
             None,
-            Err("run_command custom cwd '../escape' is outside the project root"),
+            Err("run_command custom cwd '../escape' is outside the project folder"),
         ),
         (
             "custom",

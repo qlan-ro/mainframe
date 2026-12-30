@@ -310,12 +310,18 @@ importers:
       expo-asset:
         specifier: ~58.0.21
         version: 58.0.21(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
+      expo-audio:
+        specifier: ~58.0.12
+        version: 58.0.12(expo-asset@58.0.21(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-blur:
         specifier: ~58.0.6
         version: 58.0.6(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-build-properties:
         specifier: ~58.0.12
         version: 58.0.12(expo@58.1.3)
+      expo-camera:
+        specifier: ~58.0.15
+        version: 58.0.15(@types/emscripten@1.41.6)(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-clipboard:
         specifier: ~58.0.4
         version: 58.0.4(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -353,6 +359,9 @@ importers:
         specifier: ~58.0.35
         version: 58.0.35(64c518ef1d5eecdb3a1afd5e32aba72a)
       expo-secure-store:
+        specifier: ~58.0.4
+        version: 58.0.4(expo@58.1.3)
+      expo-speech:
         specifier: ~58.0.4
         version: 58.0.4(expo@58.1.3)
       expo-splash-screen:
@@ -394,6 +403,9 @@ importers:
       react-native-teleport:
         specifier: 1.3.0
         version: 1.3.0(react-dom@19.3.0(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      react-native-webrtc:
+        specifier: 155.0.2
+        version: 155.0.2(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(supports-color@8.1.1)
       react-native-webview:
         specifier: 14.0.1
         version: 14.0.1(patch_hash=7afdf0f7834a55cd72d10bb569718a63e97d8b2c06639cadb2ec9f39cde7ac9b)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -413,6 +425,9 @@ importers:
       '@babel/core':
         specifier: ^7.29.19
         version: 7.29.19(supports-color@8.1.1)
+      '@rolldown/plugin-babel':
+        specifier: ^0.3.2
+        version: 0.3.2(@babel/core@7.29.19(supports-color@8.1.1))(@babel/plugin-transform-runtime@7.29.17(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@babel/runtime@7.29.15)(rolldown@1.4.0)(vite@8.4.3(@types/node@26.6.12)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1))
       '@testing-library/jest-dom':
         specifier: '*'
         version: 8.0.0(@testing-library/dom@10.4.1)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.4.3(@types/node@26.6.12)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1)))
@@ -585,9 +600,6 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
-      '@tauri-apps/plugin-notification':
-        specifier: ^2.8.1
-        version: 2.8.1
       '@tauri-apps/plugin-opener':
         specifier: ^2.7.3
         version: 2.7.3
@@ -621,6 +633,9 @@ importers:
       lucide-react:
         specifier: ^1.91.0
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
+      qrcode.react:
+        specifier: 4.2.0
+        version: 4.2.0(react@19.3.1)
       radix-ui:
         specifier: ^1.8.4
         version: 1.8.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3606,9 +3621,6 @@ packages:
     engines: {node: '>= 10'}
     hasBin: true
 
-  '@tauri-apps/plugin-notification@2.8.1':
-    resolution: {integrity: sha512-B+OCJv17XCFQxAhe2+fn2bHqQ1fz/hGnYHeT++yv8+q0daOH5o1ghX7MmxWgoGFp7POaNn4UMONclHeZn65mJA==}
-
   '@tauri-apps/plugin-opener@2.7.3':
     resolution: {integrity: sha512-Nm+v7vLBCDzYZxrmCJhpMgtPsPsKt5myMs7SMU/aBjPOmAFI1RrHfhMz7t5KlxjMOzRcelyNq1/j0pmC9SmBVA==}
 
@@ -3682,6 +3694,9 @@ packages:
 
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
+
+  '@types/emscripten@1.41.6':
+    resolution: {integrity: sha512-uN+9i8bFT5CUcZfyIEYDrSueACEyKGbUs5kC/72DGlZZoinh84sJfVV0i8UOJD1asdzkvLPBRrKs41kZ8MdEXg==}
 
   '@types/estree-jsx@1.0.5':
     resolution: {integrity: sha512-52CcUVNFyfb1A2ALocQw/Dd1BQFNmSdkuC3BkZ6iqhdMfQz7JWOFRuJFloOzjk+6WijU56m9oKXFAXc7o3Towg==}
@@ -4210,6 +4225,9 @@ packages:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
 
+  barcode-detector@3.2.6:
+    resolution: {integrity: sha512-9/lH3DS7WqoNWZS7QTHMr5k2bzOPL2obDfP8aB1nBtrBTJ8O60iRkt1HUdJq3EuGR2HRf7W0wqwma3qPj4eDPQ==}
+
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
 
@@ -4476,6 +4494,15 @@ packages:
 
   debug@3.2.7:
     resolution: {integrity: sha512-CFjzYYAi4ThfiQvizrFQevTTXHtnCqWfe7x1AhgEscTz6ZbLbfoLRLPugTQyBth6f8ZERVUSyWHFD/7Wu4t1XQ==}
+    peerDependencies:
+      supports-color: '*'
+    peerDependenciesMeta:
+      supports-color:
+        optional: true
+
+  debug@4.3.4:
+    resolution: {integrity: sha512-PRWFHuSU3eDtQJPvnNY7Jcket1j0t5OuOsFzPPzsekD52Zl8qUfFIPEiswXqIvHWGVHOgX+7G/vCNNhehwxfkQ==}
+    engines: {node: '>=6.0'}
     peerDependencies:
       supports-color: '*'
     peerDependenciesMeta:
@@ -4762,6 +4789,14 @@ packages:
       react: '*'
       react-native: '*'
 
+  expo-audio@58.0.12:
+    resolution: {integrity: sha512-PNVqGyxZET+hSQ/JfX29VPzdj+W5qo7zRSQabN4T/0+EmnnMvyPf5u6FbaGWQuerXKMvKIy7RwSc13ldaye1RA==}
+    peerDependencies:
+      expo: '*'
+      expo-asset: '*'
+      react: '*'
+      react-native: '*'
+
   expo-blur@58.0.6:
     resolution: {integrity: sha512-gjcw+pBi/15Qy9L0vD6n+KbEbutz6owvrjbYr+74kSaNgj0DEf2qJ7cEU3EJ8/f8KcZss0/7sUWWO9FtBEg+Wg==}
     peerDependencies:
@@ -4773,6 +4808,17 @@ packages:
     resolution: {integrity: sha512-Wrs1X1iz0kigrBBDs3qILxvXmANccvbsjpR937KqX0Qq7ON6ISk2uJyfz7Tb7/GFhDuJ6MAfW0jR+oryYdOhcg==}
     peerDependencies:
       expo: '*'
+
+  expo-camera@58.0.15:
+    resolution: {integrity: sha512-ijacifX3f8TgCSuVaXkd6I/TdOHXwbicEK2Y8l7+Toe/B7WIgxCsQivpH6N6B8ylmRYraCvTdLaZ+roWxeOTOQ==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native-web:
+        optional: true
 
   expo-clipboard@58.0.4:
     resolution: {integrity: sha512-b2eEJMwdWXLTrmrkg/otsmL2OV6s9D90tytSNBsY87UswrWf6JwxcB2OaWegyUWD9XnvtBVNeVK7lej0zZh+5A==}
@@ -4968,6 +5014,11 @@ packages:
   expo-server@58.1.1:
     resolution: {integrity: sha512-8ide8YcjOorxVBgTDokQwtq0u3etk/a01pixnosN3SdNVNerDsx3EwoQM47WYUSEn7KEQFh8r85auyvYRkbyQQ==}
     engines: {node: ^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0}
+
+  expo-speech@58.0.4:
+    resolution: {integrity: sha512-AOwi6VkWfLh4OVUlK1bpvMqTgXHVMqcb+sqBu+mHfiCp4DZpsdDC7JGJEterXz7jdF9qPFwqwrtIarA2EaDHuQ==}
+    peerDependencies:
+      expo: '*'
 
   expo-splash-screen@58.0.15:
     resolution: {integrity: sha512-yPgRWGhmhdbvF7kVPOymQXtiB6l3yuDYaGM24wQY39QYPDXk004CZul2f0DWZxJwgKcmPKC65LbBrcosqnmmxQ==}
@@ -6192,6 +6243,9 @@ packages:
   ms@2.0.0:
     resolution: {integrity: sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A==}
 
+  ms@2.1.2:
+    resolution: {integrity: sha512-sGkPx+VjMtmA6MX27oA4FBFELFCZZ4S4XqeGOXCv68tT+jb3vk/RyaKWP0PTKyWtmLSM0b+adUTEvbs1PEaH2w==}
+
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
@@ -6511,6 +6565,11 @@ packages:
     resolution: {integrity: sha512-+Owyggi9IxT1ePKGafcI87ubSmxol6smwJ+RAHDQlx9+9cPwFWDiKFFCPuWhr9ignlGpZ9vDQLw67N4dcTVFEA==}
     engines: {node: '>=20'}
 
+  qrcode.react@4.2.0:
+    resolution: {integrity: sha512-QpgqWi8rD9DsS9EP3z7BT+5lY5SFhsqGjpgW5DY/i3mK4M9DTBNz3ErMi8BWYEfI3L0d8GIbGmcdFAS1uIRGjA==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
 
@@ -6631,6 +6690,11 @@ packages:
     peerDependenciesMeta:
       react-dom:
         optional: true
+
+  react-native-webrtc@155.0.2:
+    resolution: {integrity: sha512-r7Y7vbW2axizKxHGd7jVlUoaNRIgVp6JJtM/xeuOKrV2iZX/7T7ixDOZrGfhaThb0VgrfFPs7TxdMdX0j1z3dA==}
+    peerDependencies:
+      react-native: '>=0.60.0'
 
   react-native-webview@14.0.1:
     resolution: {integrity: sha512-lBUuvFk459Mo+5vUNqwzGvn+I8rDJE6zvOulG2hWWudeEOJfWTsQwOfuYnRu+27djUIXrESFfC+EQE3PGu+FWA==}
@@ -7662,6 +7726,11 @@ packages:
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
+
+  zxing-wasm@3.1.9:
+    resolution: {integrity: sha512-JcAPYEebzxAg739eg3d3x9CQEFFDL/kjeFExjAT976w2ULqdOz5spxSZhi+QC/Ge8vF6Q8jGHhNsjGtoNSeu/Q==}
+    peerDependencies:
+      '@types/emscripten': '>=1.39.11'
 
 snapshots:
 
@@ -11147,7 +11216,6 @@ snapshots:
       '@babel/plugin-transform-runtime': 7.29.17(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1)
       '@babel/runtime': 7.29.15
       vite: 8.4.3(@types/node@26.6.12)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1)
-    optional: true
 
   '@rolldown/plugin-babel@0.3.2(@babel/core@8.1.9)(@babel/runtime@7.29.15)(rolldown@1.4.0)(vite@8.4.3(@types/node@26.6.12)(jiti@2.7.0)(terser@5.49.0)(yaml@2.9.1))':
     dependencies:
@@ -11420,10 +11488,6 @@ snapshots:
       '@tauri-apps/cli-win32-ia32-msvc': 2.13.1
       '@tauri-apps/cli-win32-x64-msvc': 2.13.1
 
-  '@tauri-apps/plugin-notification@2.8.1':
-    dependencies:
-      '@tauri-apps/api': 2.13.0
-
   '@tauri-apps/plugin-opener@2.7.3':
     dependencies:
       '@tauri-apps/api': 2.13.0
@@ -11525,6 +11589,8 @@ snapshots:
       '@types/ms': 2.1.0
 
   '@types/deep-eql@4.0.2': {}
+
+  '@types/emscripten@1.41.6': {}
 
   '@types/estree-jsx@1.0.5':
     dependencies:
@@ -12062,6 +12128,12 @@ snapshots:
 
   balanced-match@4.0.4: {}
 
+  barcode-detector@3.2.6(@types/emscripten@1.41.6):
+    dependencies:
+      zxing-wasm: 3.1.9(@types/emscripten@1.41.6)
+    transitivePeerDependencies:
+      - '@types/emscripten'
+
   base64-js@1.5.1: {}
 
   baseline-browser-mapping@2.11.39: {}
@@ -12331,6 +12403,12 @@ snapshots:
     optionalDependencies:
       supports-color: 8.1.1
 
+  debug@4.3.4(supports-color@8.1.1):
+    dependencies:
+      ms: 2.1.2
+    optionalDependencies:
+      supports-color: 8.1.1
+
   debug@4.4.3(supports-color@8.1.1):
     dependencies:
       ms: 2.1.3
@@ -12593,6 +12671,13 @@ snapshots:
       - supports-color
       - typescript
 
+  expo-audio@58.0.12(expo-asset@58.0.21(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3))(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      expo: 58.1.3(d7932db8d8bf596ce827d52a649dcd03)
+      expo-asset: 58.0.21(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
+      react: 19.3.0
+      react-native: 0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
+
   expo-blur@58.0.6(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
       expo: 58.1.3(d7932db8d8bf596ce827d52a649dcd03)
@@ -12605,6 +12690,15 @@ snapshots:
       expo: 58.1.3(d7932db8d8bf596ce827d52a649dcd03)
       resolve-from: 5.0.0
       semver: 7.8.5
+
+  expo-camera@58.0.15(@types/emscripten@1.41.6)(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      barcode-detector: 3.2.6(@types/emscripten@1.41.6)
+      expo: 58.1.3(d7932db8d8bf596ce827d52a649dcd03)
+      react: 19.3.0
+      react-native: 0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
+    transitivePeerDependencies:
+      - '@types/emscripten'
 
   expo-clipboard@58.0.4(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
@@ -12810,6 +12904,10 @@ snapshots:
       expo: 58.1.3(d7932db8d8bf596ce827d52a649dcd03)
 
   expo-server@58.1.1: {}
+
+  expo-speech@58.0.4(expo@58.1.3):
+    dependencies:
+      expo: 58.1.3(d7932db8d8bf596ce827d52a649dcd03)
 
   expo-splash-screen@58.0.15(expo@58.1.3)(supports-color@8.1.1)(typescript@6.0.3):
     dependencies:
@@ -14395,6 +14493,8 @@ snapshots:
 
   ms@2.0.0: {}
 
+  ms@2.1.2: {}
+
   ms@2.1.3: {}
 
   multitars@1.0.3: {}
@@ -14716,6 +14816,10 @@ snapshots:
     dependencies:
       hookified: 2.2.0
 
+  qrcode.react@4.2.0(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+
   queue-microtask@1.2.3: {}
 
   quick-format-unescaped@4.0.4: {}
@@ -14892,6 +14996,14 @@ snapshots:
       use-sync-external-store: 1.7.0(react@19.3.0)
     optionalDependencies:
       react-dom: 19.3.0(react@19.3.0)
+
+  react-native-webrtc@155.0.2(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(supports-color@8.1.1):
+    dependencies:
+      base64-js: 1.5.1
+      debug: 4.3.4(supports-color@8.1.1)
+      react-native: 0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
+    transitivePeerDependencies:
+      - supports-color
 
   react-native-webview@14.0.1(patch_hash=7afdf0f7834a55cd72d10bb569718a63e97d8b2c06639cadb2ec9f39cde7ac9b)(react-native@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
@@ -15955,3 +16067,7 @@ snapshots:
       use-sync-external-store: 1.7.0(react@19.3.1)
 
   zwitch@2.0.4: {}
+
+  zxing-wasm@3.1.9(@types/emscripten@1.41.6):
+    dependencies:
+      '@types/emscripten': 1.41.6

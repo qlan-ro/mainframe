@@ -27,7 +27,7 @@
       "y": 1820
     },
     "Chat-ThreadAgentPrompts.dc.html": {
-      "h": 666,
+      "h": 665,
       "page": "transcript",
       "title": "Prompts from other sessions",
       "w": 900,
@@ -43,7 +43,7 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 480,
+      "h": 552,
       "page": "transcript",
       "title": "Transcript dividers",
       "w": 900,
@@ -92,7 +92,7 @@
       "y": 0
     },
     "Automations-Extras.dc.html": {
-      "h": 3032,
+      "h": 2060,
       "page": "automations",
       "title": "Automations · Extras",
       "w": 3024,
@@ -125,7 +125,7 @@
       "y": 6196
     },
     "Automations-Run.dc.html": {
-      "h": 4876,
+      "h": 4197,
       "page": "automations",
       "title": "Automations · Run",
       "w": 3024,
@@ -141,7 +141,7 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 3115,
+      "h": 5429,
       "page": "composer",
       "title": "Chat — composer",
       "w": 2772,
@@ -157,23 +157,23 @@
       "y": 2600
     },
     "Chat-ComposerFlow.dc.html": {
-      "h": 793,
+      "h": 3684,
       "page": "composer",
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
       "x": 0,
-      "y": 3460
+      "y": 5739
     },
     "Chat-ComposerMenus.dc.html": {
-      "h": 3284,
+      "h": 3536,
       "page": "composer",
       "title": "Chat — composer menus",
       "w": 2772,
       "x": 0,
-      "y": 4291
+      "y": 9583
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
-      "h": 2800,
+      "h": 2180,
       "page": "session-panel",
       "title": "Session panel — Activity",
       "w": 1320,
@@ -191,29 +191,29 @@
     "Chat-SessionPanel-Modes.dc.html": {
       "h": 1088,
       "page": "session-panel",
-      "title": "Session panel — docked, floating, hidden",
-      "w": 4252,
+      "title": "Session panel — beside the chat, closed, over the chat",
+      "w": 4072,
       "x": 0,
       "y": 6922
     },
     "Chat-SessionPanel-States.dc.html": {
-      "h": 1958,
+      "h": 1572,
       "page": "session-panel",
       "title": "Session panel — sections",
-      "w": 1668,
+      "w": 1620,
       "x": 0,
       "y": 260
     },
     "Chat-SideChat.dc.html": {
-      "h": 2060,
+      "h": 1340,
       "page": "workspace",
       "title": "Workspace — side chat",
-      "w": 2707,
+      "w": 2390,
       "x": 4560,
       "y": 0
     },
     "Chat-States.dc.html": {
-      "h": 3164,
+      "h": 4688,
       "page": "transcript",
       "title": "Chat — transcript states",
       "w": 1792,
@@ -226,7 +226,7 @@
       "title": "iPhone transcript",
       "w": 2748,
       "x": 8000,
-      "y": 500
+      "y": 720
     },
     "Chat-Thread.dc.html": {
       "h": 4706,
@@ -271,7 +271,7 @@
     "Settings-DialogsMore.dc.html": {
       "h": 3032,
       "page": "settings",
-      "title": "Settings — search, shortcuts and workers",
+      "title": "Settings — shortcuts and workers",
       "w": 4512,
       "x": 4608,
       "y": 9308
@@ -327,28 +327,28 @@
       "y": 0
     },
     "Shell-SidebarMenus.dc.html": {
-      "h": 4096,
+      "h": 5268,
       "page": "sidebar",
       "title": "Shell — sidebar menus and hover cards",
-      "w": 2181,
+      "w": 2352,
       "x": 0,
-      "y": 3120
+      "y": 4820
     },
     "Shell-SidebarRows.dc.html": {
-      "h": 536,
+      "h": 704,
       "page": "sidebar",
-      "title": "Shell — session rows and group headers",
-      "w": 1584,
+      "title": "Shell — session rows and project names",
+      "w": 1504,
       "x": 0,
-      "y": 1200
+      "y": 2140
     },
     "Shell-SidebarStates.dc.html": {
-      "h": 1075,
+      "h": 1660,
       "page": "sidebar",
       "title": "Shell — session list states",
-      "w": 1890,
+      "w": 2232,
       "x": 0,
-      "y": 1900
+      "y": 3000
     },
     "Shell-SidebarMobile.dc.html": {
       "h": 760,
@@ -359,10 +359,10 @@
       "y": 0
     },
     "Shell-SidebarViews.dc.html": {
-      "h": 1057,
+      "h": 1982,
       "page": "sidebar",
       "title": "Shell — sidebar views",
-      "w": 2197,
+      "w": 2232,
       "x": 0,
       "y": 0
     },
@@ -375,10 +375,10 @@
       "y": 1383
     },
     "Shell-TitleBar.dc.html": {
-      "h": 1863,
+      "h": 2300,
       "page": "shell",
       "title": "Shell — title bar and navigation",
-      "w": 3024,
+      "w": 3072,
       "x": 0,
       "y": 5695
     },
@@ -399,7 +399,7 @@
       "y": 0
     },
     "Tasks-Cards.dc.html": {
-      "h": 1088,
+      "h": 2060,
       "page": "tasks",
       "title": "Tasks · Cards",
       "w": 3024,
@@ -407,7 +407,7 @@
       "y": 7608
     },
     "Tasks-Details.dc.html": {
-      "h": 5948,
+      "h": 7892,
       "page": "tasks",
       "title": "Tasks · Details",
       "w": 3024,
@@ -415,15 +415,15 @@
       "y": 10716
     },
     "Tasks-Types.dc.html": {
-      "h": 245,
+      "h": 229,
       "page": "tasks",
       "title": "Tasks · Types",
-      "w": 2192,
+      "w": 1523,
       "x": 3088,
       "y": 7608
     },
     "Workspace-Branch.dc.html": {
-      "h": 4976,
+      "h": 5948,
       "page": "workspace",
       "title": "Workspace · Git branches",
       "w": 3024,
@@ -473,17 +473,17 @@
       "y": 2140
     },
     "Workspace-Run.dc.html": {
-      "h": 1280,
+      "h": 1460,
       "page": "workspace",
       "title": "Workspace — empty, process and URL entry",
       "w": 3024,
       "x": 0,
-      "y": 7336
+      "y": 8256
     },
     "Workspace-SessionPanel.dc.html": {
       "h": 2060,
       "page": "session-panel",
-      "title": "Workspace — floating session panel",
+      "title": "Workspace — session panel beside open files",
       "w": 1536,
       "x": 0,
       "y": 8170
@@ -509,16 +509,16 @@
       "page": "sidebar",
       "title": "Shell — sidebar: editing and errors",
       "w": 1464,
-      "x": 2320,
-      "y": 3120
+      "x": 2480,
+      "y": 4820
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1841,
+      "h": 1825,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
       "x": 0,
-      "y": 7631
+      "y": 13287
     },
     "Chat-States-Failures.dc.html": {
       "h": 1040,
@@ -542,13 +542,13 @@
       "title": "Workspace — review could not load",
       "w": 1536,
       "x": 0,
-      "y": 9503
+      "y": 9876
     },
     "Settings-Errors.dc.html": {
-      "h": 748,
+      "h": 2060,
       "page": "settings",
       "title": "Settings — field focus and errors",
-      "w": 2390,
+      "w": 1536,
       "x": 0,
       "y": 16536
     },
@@ -566,7 +566,7 @@
       "title": "Tasks — field focus and errors",
       "w": 3024,
       "x": 0,
-      "y": 16824
+      "y": 17796
     },
     "Foundations-Tokens.dc.html": {
       "h": 2309,
@@ -577,31 +577,31 @@
       "y": 0
     },
     "Workspace-Tabs.dc.html": {
-      "h": 1610,
+      "h": 2042,
       "page": "workspace",
       "title": "Workspace — tabs in the title bar",
       "w": 2172,
       "x": 0,
-      "y": 10751
+      "y": 11124
     },
     "Settings-Chat.dc.html": {
-      "h": 1784,
+      "h": 3032,
       "page": "settings",
       "title": "Settings — Chat",
       "w": 1536,
       "x": 0,
-      "y": 17444
+      "y": 18756
     },
     "Settings-General-Links.dc.html": {
-      "h": 748,
+      "h": 2060,
       "page": "settings",
       "title": "Settings — links and finished work",
-      "w": 2390,
+      "w": 1536,
       "x": 0,
-      "y": 19388
+      "y": 21948
     },
     "Workspace-Chats.dc.html": {
-      "h": 4022,
+      "h": 4004,
       "page": "workspace",
       "title": "Workspace — chats beside the conversation",
       "w": 3024,
@@ -609,20 +609,20 @@
       "y": 12813
     },
     "Workspace-Agent.dc.html": {
-      "h": 1088,
+      "h": 1800,
       "page": "workspace",
       "title": "Workspace — agent tab",
-      "w": 2164,
+      "w": 3024,
       "x": 0,
       "y": 17905
     },
     "Chat-ComposerSteer.dc.html": {
-      "h": 2060,
+      "h": 3032,
       "page": "composer",
       "title": "Chat — steering with attachments",
       "w": 1536,
       "x": 0,
-      "y": 10211
+      "y": 15307
     },
     "Chat-States-Live.dc.html": {
       "h": 2888,
@@ -637,7 +637,7 @@
       "page": "shell",
       "title": "Pending requests",
       "w": 900,
-      "x": 3050,
+      "x": 3232,
       "y": 7950
     },
     "Chat-RequestToastsGrouped.dc.html": {
@@ -645,7 +645,7 @@
       "page": "shell",
       "title": "Requests from one session",
       "w": 1064,
-      "x": 4060,
+      "x": 4340,
       "y": 7950
     },
     "Settings-RequestToasts.dc.html": {
@@ -657,12 +657,12 @@
       "y": 0
     },
     "Chat-Composer-Questions.dc.html": {
-      "h": 901,
+      "h": 911,
       "page": "composer",
       "title": "Chat · questions from the agent",
-      "w": 2508,
+      "w": 2607,
       "x": 0,
-      "y": 12351
+      "y": 18499
     },
     "Chat-Thread-Questions.dc.html": {
       "h": 2060,
@@ -689,20 +689,84 @@
       "y": 15210
     },
     "Settings-History.dc.html": {
-      "h": 1088,
+      "h": 2060,
       "page": "settings",
       "title": "Clean up history",
       "w": 3024,
       "x": 0,
-      "y": 20296
+      "y": 24168
     },
     "Shell-SidebarHistory.dc.html": {
       "h": 900,
       "page": "sidebar",
-      "title": "Load older sessions in a project",
+      "title": "A project with a long history",
       "w": 1440,
       "x": 0,
-      "y": 7376
+      "y": 10248
+    },
+    "Projects-Home.dc.html": {
+      "h": 1088,
+      "page": "projects",
+      "title": "Home",
+      "w": 3024,
+      "x": 0,
+      "y": 0
+    },
+    "Projects-Page.dc.html": {
+      "h": 3824,
+      "page": "projects",
+      "title": "A project’s page",
+      "w": 3024,
+      "x": 0,
+      "y": 2220
+    },
+    "Projects-Bots.dc.html": {
+      "h": 2060,
+      "page": "projects",
+      "title": "Bots",
+      "w": 3024,
+      "x": 0,
+      "y": 6384
+    },
+    "Projects-Shared.dc.html": {
+      "h": 3032,
+      "page": "projects",
+      "title": "A shared project",
+      "w": 3024,
+      "x": 0,
+      "y": 8604
+    },
+    "Projects-HandOff.dc.html": {
+      "h": 2060,
+      "page": "projects",
+      "title": "Hand off a session",
+      "w": 6000,
+      "x": 0,
+      "y": 11796
+    },
+    "Settings-Workers.dc.html": {
+      "h": 3032,
+      "page": "settings",
+      "title": "Settings — account and workers",
+      "w": 3024,
+      "x": 0,
+      "y": 26388
+    },
+    "Settings-Credentials.dc.html": {
+      "h": 1088,
+      "page": "settings",
+      "title": "Settings — credentials",
+      "w": 3024,
+      "x": 0,
+      "y": 29580
+    },
+    "Settings-Voice.dc.html": {
+      "h": 1088,
+      "page": "settings",
+      "title": "Settings — voice",
+      "w": 3024,
+      "x": 0,
+      "y": 30828
     }
   },
   "createdOnFiles": {
@@ -839,7 +903,15 @@
     "Shell-Graphite.dc.html",
     "Settings-RequestToasts.dc.html",
     "Settings-History.dc.html",
-    "Proposal-ModelPicker-MobileSheet.dc.html"
+    "Settings-Workers.dc.html",
+    "Settings-Credentials.dc.html",
+    "Settings-Voice.dc.html",
+    "Proposal-ModelPicker-MobileSheet.dc.html",
+    "Projects-Home.dc.html",
+    "Projects-Page.dc.html",
+    "Projects-Bots.dc.html",
+    "Projects-Shared.dc.html",
+    "Projects-HandOff.dc.html"
   ],
   "pages": [
     {
@@ -857,6 +929,10 @@
     {
       "id": "sidebar",
       "name": "Sidebar"
+    },
+    {
+      "id": "projects",
+      "name": "Projects & Home"
     },
     {
       "id": "composer",

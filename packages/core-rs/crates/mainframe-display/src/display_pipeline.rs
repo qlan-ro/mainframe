@@ -4,6 +4,7 @@ use mainframe_types::chat::{ChatMessage, ChatMessageType};
 use mainframe_types::display::{
     DisplayMessage, DisplayMessageType, ToolCategories, has_attachment_evidence,
 };
+use mainframe_types::transcript_presentation::DisplayPresentationSource;
 
 use super::display_helpers::{apply_tool_grouping, convert_user_content, is_internal_user_message};
 use super::message_grouping::{GroupedMessage, group_messages};
@@ -51,8 +52,8 @@ pub fn prepare_messages_with_decoders(
     let mut result: Vec<DisplayMessage> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
 
-    for g_msg in &grouped {
-        let Some(display) = convert_grouped_to_display(g_msg, categories, decoders) else {
+    for g_msg in grouped {
+        let Some(display) = convert_grouped_to_display(&g_msg, categories, decoders) else {
             continue;
         };
         if seen_ids.insert(display.id.clone()) {
@@ -79,7 +80,10 @@ pub(crate) fn convert_grouped_to_display(
 
     match msg.base.r#type {
         ChatMessageType::Assistant | ChatMessageType::ToolUse => {
-            convert_assistant_message(msg, categories, decoders)
+            let sources = super::presentation_grouping::sources(msg.base.metadata.as_ref())
+                .map(|read| read.sources)
+                .unwrap_or_default();
+            convert_assistant_message(msg, sources, categories, decoders)
         }
 
         ChatMessageType::User => {
@@ -126,19 +130,44 @@ pub(crate) fn convert_grouped_to_display(
     }
 }
 
-fn convert_assistant_message(
+/// [`convert_grouped_to_display`] for a merged assistant run whose sources
+/// were never written to its metadata.
+pub(crate) fn convert_run_to_display(
     msg: &GroupedMessage,
+    sources: Vec<DisplayPresentationSource>,
     categories: Option<&ToolCategories>,
     decoders: &dyn crate::ToolResultDecoders,
 ) -> Option<DisplayMessage> {
-    let (mut content, mut sources) =
-        super::display_assistant::convert_assistant_with_sources(msg, categories, decoders);
+    let selected = decoders.for_message(&msg.base);
+    convert_assistant_message(
+        msg,
+        sources,
+        categories,
+        selected.as_deref().unwrap_or(decoders),
+    )
+}
+
+fn convert_assistant_message(
+    msg: &GroupedMessage,
+    raw_sources: Vec<DisplayPresentationSource>,
+    categories: Option<&ToolCategories>,
+    decoders: &dyn crate::ToolResultDecoders,
+) -> Option<DisplayMessage> {
+    let (mut content, mut sources) = super::display_assistant::convert_assistant_with_sources(
+        msg,
+        &raw_sources,
+        categories,
+        decoders,
+    );
     if let Some(cats) = categories {
         let grouped = apply_tool_grouping(&content, cats);
         sources = super::presentation_display::regroup(&content, &grouped, sources);
         content = grouped;
     }
     let mut metadata = msg.base.metadata.clone();
+    if sources.is_empty() {
+        sources = raw_sources;
+    }
     if !sources.is_empty() {
         super::presentation_grouping::store(metadata.get_or_insert_default(), sources);
     }

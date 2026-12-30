@@ -28,6 +28,8 @@ mod fork_title;
 mod history_eviction;
 #[path = "chat_manager_tests_history_snapshot.rs"]
 mod history_snapshot;
+#[path = "chat_manager_tests_limit_switch.rs"]
+mod limit_switch;
 #[path = "chat_manager_tests_offload.rs"]
 mod offload;
 #[path = "chat_manager_tests_orchestration.rs"]
@@ -38,6 +40,8 @@ mod permission_answers;
 mod plan_mode;
 #[path = "chat_manager_tests_provider_switch.rs"]
 mod provider_switch;
+#[path = "chat_manager_tests_request_notices.rs"]
+mod request_notices;
 #[path = "chat_manager_tests_resume_overlay.rs"]
 mod resume_overlay;
 #[path = "chat_manager_tests_resume_snapshot.rs"]
@@ -48,6 +52,8 @@ mod segment_fake;
 mod side_chat;
 #[path = "chat_manager_tests_steer_waits.rs"]
 mod steer_waits;
+#[path = "chat_manager_tests_subagent_sessions.rs"]
+mod subagent_sessions;
 #[path = "chat_manager_tests_teardown.rs"]
 mod teardown;
 #[path = "chat_manager_tests_unarchive.rs"]

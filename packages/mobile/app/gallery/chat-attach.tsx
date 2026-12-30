@@ -6,6 +6,7 @@ import { AttachmentSheet } from '../../components/chat/AttachmentSheet';
 import { AttachmentThumbs } from '../../components/chat/composer/AttachmentThumbs';
 import { useChatsStore } from '../../store/chats';
 import { MV_CHAT, MV_ATTACH_IMAGES } from '../../gallery/fixtures';
+import { composerDraftKey } from '../../store/composer-drafts';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 /**
@@ -28,9 +29,20 @@ export default function GalleryChatAttach() {
       <ChatHeader chat={MV_CHAT} isWorking={false} />
       <View className="flex-1" />
       <View style={{ marginBottom: -12 }}>
-        <AttachmentThumbs images={MV_ATTACH_IMAGES} onPreview={() => {}} onRemove={() => {}} />
+        <AttachmentThumbs
+          draftKey={composerDraftKey(null, 'gallery')}
+          images={MV_ATTACH_IMAGES}
+          onPreview={() => {}}
+          onRemove={() => {}}
+        />
       </View>
-      <Composer onSend={() => {}} chatId={MV_CHAT.id} projectId={MV_CHAT.projectId} adapterId={MV_CHAT.adapterId} />
+      <Composer
+        onSend={() => {}}
+        draftKey={composerDraftKey(null, 'gallery')}
+        chatId={MV_CHAT.id}
+        projectId={MV_CHAT.projectId}
+        adapterId={MV_CHAT.adapterId}
+      />
       <AttachmentSheet visible onClose={() => {}} onPickPhoto={() => {}} onOpenCamera={() => {}} />
     </View>
   );

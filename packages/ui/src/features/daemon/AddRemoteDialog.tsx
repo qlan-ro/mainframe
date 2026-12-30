@@ -3,10 +3,8 @@
  *
  * `AddRemoteBody` stays pure/controlled and the state machine keeps the v1
  * behaviour verbatim: verify → continue → confirm, storage failures surfaced
- * as their own phase, onDone fired immediately on success with the close
- * deferred ~800ms so the "Paired" notice is visible. The auto-switch is
- * deferred with it — switching remounts `<AppShell key={target.id}>`, which
- * would tear this dialog down mid-notice.
+ * as their own phase, the close deferred ~800ms so the "Paired" notice is
+ * visible. Mount it while it is open: every opening starts over.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
@@ -25,6 +23,7 @@ import {
   verifyDaemon,
   type PairingErrorKind,
 } from '@/features/daemon/pair-daemon';
+import { useThisComputer } from '@/lib/host/computer-name';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { applyPairing } from '@/features/daemon/apply-pairing';
 import { StepRail, type DialogMode, type UrlPhase } from './pairing-shared';
@@ -46,6 +45,7 @@ export interface AddRemoteBodyProps {
   step1Phase: Step1Phase;
   url: string;
   code: string;
+  name: string;
   device: string;
   pairedLabel?: string;
   onClose: () => void;
@@ -54,6 +54,7 @@ export interface AddRemoteBodyProps {
   onContinue: () => void;
   onBack: () => void;
   onCodeChange: (v: string) => void;
+  onNameChange: (v: string) => void;
   onDeviceChange: (v: string) => void;
   onConfirm: () => void;
 }
@@ -67,6 +68,7 @@ export function AddRemoteBody({
   step1Phase,
   url,
   code,
+  name,
   device,
   pairedLabel,
   onClose,
@@ -75,34 +77,34 @@ export function AddRemoteBody({
   onContinue,
   onBack,
   onCodeChange,
+  onNameChange,
   onDeviceChange,
   onConfirm,
 }: AddRemoteBodyProps) {
-  const title = mode === 'repair' && target != null ? `Re-pair ${target.label}` : 'Add remote daemon';
+  const title = mode === 'repair' && target != null ? `Re-pair ${target.label}` : 'Add personal worker';
   const codeReady = code.length === 6;
   const lockedUrl = mode === 'repair' && target != null ? daemonOrigin(target) : url;
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>Agents and code run on the server; this Mac stays a control surface.</DialogDescription>
+        <DialogTitle fade>{title}</DialogTitle>
+        <DialogDescription>Your sessions run on the server. You follow and steer them from this Mac.</DialogDescription>
       </DialogHeader>
 
-      <div className="flex items-center justify-center rounded-md bg-muted py-2.5">
-        <StepRail current={step} />
-      </div>
+      <StepRail current={step} url={step === 1 ? lockedUrl : undefined} />
 
       {step === 0 ? (
         <Step0Body url={url} phase={urlPhase} version={urlVersion} onUrlChange={onUrlChange} onVerify={onVerify} />
       ) : (
         <Step1Body
-          lockedUrl={lockedUrl}
           code={code}
+          name={mode === 'add' ? name : undefined}
           device={device}
           phase={step1Phase}
           pairedLabel={pairedLabel}
           onCodeChange={onCodeChange}
+          onNameChange={onNameChange}
           onDeviceChange={onDeviceChange}
         />
       )}
@@ -132,14 +134,12 @@ const STEP1_PHASE_BY_ERROR: Record<PairingErrorKind, Step1Phase> = {
 };
 
 export interface AddRemoteDialogProps {
-  open: boolean;
   mode?: DialogMode;
   target?: DaemonMeta;
   onClose: () => void;
-  onDone: () => void;
 }
 
-export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }: AddRemoteDialogProps) {
+export function AddRemoteDialog({ mode = 'add', target, onClose }: AddRemoteDialogProps) {
   const registry = useDaemonRegistry();
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -152,7 +152,10 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
   const [step1Phase, setStep1Phase] = useState<Step1Phase>('idle');
   const [url, setUrl] = useState(initialUrl);
   const [code, setCode] = useState('');
-  const [device, setDevice] = useState('This Mac');
+  const [name, setName] = useState('');
+  const computer = useThisComputer();
+  const [typedDevice, setDevice] = useState<string>();
+  const device = typedDevice ?? computer;
   const [pairedLabel, setPairedLabel] = useState<string | undefined>(undefined);
 
   // Clear the deferred close timer on unmount to avoid setting state after unmount.
@@ -161,25 +164,6 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
       if (closeTimerRef.current != null) clearTimeout(closeTimerRef.current);
     };
   }, []);
-
-  // DaemonSwitcher mounts one instance for the dialog's whole lifetime and
-  // only toggles `open`/`mode`/`target` as props — the useState initializers
-  // above only run once, so a re-open must reseed from the current props or
-  // it shows whatever step/url the PREVIOUS open left behind.
-  const wasOpenRef = useRef(open);
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      setStep(mode === 'repair' ? 1 : 0);
-      setUrl(mode === 'repair' && target != null ? daemonOrigin(target) : '');
-      setUrlPhase('idle');
-      setUrlVersion(undefined);
-      setStep1Phase('idle');
-      setCode('');
-      setDevice('This Mac');
-      setPairedLabel(undefined);
-    }
-    wasOpenRef.current = open;
-  }, [open, mode, target]);
 
   const handleUrlChange = useCallback((v: string) => {
     setUrl(v);
@@ -217,12 +201,11 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
     setStep1Phase('confirming');
 
     try {
-      const deviceLabel = device.trim() || 'This Mac';
+      const deviceLabel = device.trim() || computer;
       const { token } = await confirmPairing(targetUrl, trimmedCode, deviceLabel);
 
-      let addedId: string | undefined;
       try {
-        ({ addedId } = await applyPairing({ mode, target, targetUrl, device: deviceLabel, token, registry }));
+        await applyPairing({ mode, target, targetUrl, name: name.trim(), device: deviceLabel, token, registry });
       } catch (storageErr) {
         console.warn('[daemon/AddRemoteDialog] token storage failed', storageErr);
         setStep1Phase('storage');
@@ -232,24 +215,20 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
       setStep1Phase('done');
       setPairedLabel(mode === 'repair' && target != null ? target.label : undefined);
 
-      onDone();
-      closeTimerRef.current = setTimeout(() => {
-        onClose();
-        if (addedId != null) void registry.switchTo(addedId);
-      }, 800);
+      closeTimerRef.current = setTimeout(onClose, 800);
     } catch (err) {
       setStep1Phase(err instanceof PairingError ? STEP1_PHASE_BY_ERROR[err.kind] : 'unreachable');
     }
-  }, [code, mode, target, url, device, registry, onDone, onClose]);
+  }, [code, mode, target, url, name, device, computer, registry, onClose]);
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <AddRemoteBody
           mode={mode}
           target={target}
@@ -259,6 +238,7 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
           step1Phase={step1Phase}
           url={url}
           code={code}
+          name={name}
           device={device}
           pairedLabel={pairedLabel}
           onClose={onClose}
@@ -269,6 +249,7 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
           onContinue={handleContinue}
           onBack={handleBack}
           onCodeChange={setCode}
+          onNameChange={setName}
           onDeviceChange={setDevice}
           onConfirm={() => {
             void handleConfirm();

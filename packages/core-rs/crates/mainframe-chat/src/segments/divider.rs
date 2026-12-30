@@ -3,6 +3,7 @@
 //! its handoff is built or delivered) and cold (rebuilt during composition).
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
+use mainframe_types::private_fork::IMPORTED_HISTORY_ADAPTER_ID;
 use mainframe_types::segment::{
     HandoffRecord, ProviderSwitchMarker, SegmentLayout, SegmentRecord, SegmentTotals,
 };
@@ -50,7 +51,11 @@ pub(crate) fn build_marker(
     let resumed = layout.segments[..index]
         .iter()
         .any(|s| s.native_session_ref == segment.native_session_ref);
+    let moved = layout.moved.as_ref();
     Some(ProviderSwitchMarker {
+        moved: moved
+            .filter(|_| from == IMPORTED_HISTORY_ADAPTER_ID)
+            .map(|moved| Box::new(moved.clone())),
         segment_id: segment.id.clone(),
         kind: segment.kind,
         from_adapter_name: name_of(&from),

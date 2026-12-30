@@ -16,6 +16,7 @@ fn skill(name: &str) -> Skill {
         file_path: String::new(),
         content: String::new(),
         invocation_name: None,
+        argument_hint: None,
     }
 }
 

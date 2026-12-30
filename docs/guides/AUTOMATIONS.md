@@ -22,7 +22,7 @@ Steps come from seven verbs, plus five block types for structure:
 |---|---|
 | `if` | Structured `⟨token⟩ · comparator · value` conditions, `then`/`otherwise` branches. |
 | `repeat` | Iterate a list-typed token; steps inside see `⟨current⟩`. `concurrency` (`2`–`32`) runs that many iterations at once instead of one at a time; absent or `1` is sequential. |
-| `loop` | Repeat `while`/`until` a condition, tested before the first pass and after every pass. Requires `maxIterations` (≤ 500); a loop that still wants another pass after the last one **fails**. |
+| `loop` | Repeat `while`/`until` a condition, re-tested each pass. Requires `maxIterations` (≤ 500); exhausting it **fails** the block. |
 | `retry` | Re-run the body from the top on failure, up to `maxAttempts`. Every attempt re-runs side effects — there is no idempotence guard. |
 | `parallel` | Run 2–32 authored branches (each its own step list) at once, wait-for-all. A failed branch does not stop its siblings; the reported error is the lowest-indexed branch's. `break` cannot cross into or out of a branch. |
 
@@ -36,25 +36,36 @@ Data flows through **tokens** (`TokenRef {stepId, output, field?}`), not
 expressions. Text fields hold `ChipText` — a mix of literal text and token
 references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
-`current` (the Repeat item).
+`current` (the Repeat item). In a Repeat inside another Repeat, `current` /
+`item` is the inner item and `current` / `outer_item` the outer one, with one
+more `outer_` for each further level. In text, `$item` is the outermost item and
+`$item_2` the next one in.
 
-A step inside a block sees what earlier steps of the same pass produced, however
-deeply the block is nested. Nothing a `repeat`, `loop`, `retry` or `parallel`
-body produces is visible after the block. A `loop`'s conditions are read after
-each pass, so they can also use the values its own body produces directly. `<`
-and `>` compare two numbers, or else two dates. A date without a time zone is
-read in the daemon's local zone. A run that resumes after a wait keeps the
-decisions it already made, even if a condition about `now` would give another
-answer.
+An event trigger's `result` depends on the event: how a finished chat ended
+(`completed`, `error` or `interrupted`, not the agent's reply), what a finished
+automation's last step returned, or the error a failed automation stopped with.
+Only a finished chat also gives `chatId`.
 
-## Event triggers
+## What has to be filled in
 
-- "A chat session finishes" ignores chats a run started, including the delegates
-  those chats started. Their own step already acts on the ending.
-- "An automation finishes" and "an automation fails" can chain. An automation
-  runs at most once per chain, so two automations that trigger each other each run
-  once and stop. One event starts an automation once, even if several of its
-  triggers match. Use a `retry` or `loop` block to run something again.
+`POST` and `PUT /api/automations` refuse a definition with an empty part, such
+as an agent without a prompt, an `if` without a condition, a condition without a
+value, an action without a required field, a block without steps, or a schedule
+without a time. The editor checks the same rules before it offers Create.
+
+On `PUT`, a step that was already stored with the same part empty, and that the
+edit leaves alone, is allowed. Output names, the project and `$name` text turned
+into tokens do not count as a change to a step. So an automation from before
+these rules keeps running and can still be renamed or rescheduled. Adding an
+empty step, or changing an unfinished one without finishing it, is refused.
+
+A refusal is a 400 with `errors: [{ level, stepId, message }]`. A problem with a
+trigger has `stepId: null` and a `triggerId`.
+
+The rules live in `mainframe-automations/src/domain/missing_parts.rs` and
+`packages/types/src/automation-domain/missing-parts.ts`. Change both, and the
+cases in `packages/types/fixtures/automations/missing-parts.json`, which the
+tests of each side run.
 
 ## Storage
 
@@ -62,14 +73,14 @@ answer.
   Deleting an automation cancels its runs and removes their chats and delegates.
   Provider transcripts, files and worktrees stay on disk.
 - Action credentials and webhook signing secrets (reserved label
-  `webhook:<hookId>`) live in the OS keychain when one is available — the
-  daemon logs which backend won at boot. `<dataDir>/automation-credentials.json`
-  (mode 0600) is the fallback for a machine with no usable keychain (headless
-  Linux, no secret service running); an existing plaintext file migrates into
-  the keychain automatically the first time a usable one is found. Each
-  credential leaves the file as it moves, and the empty file is deleted.
-  A stored credential the keychain refuses to hand over fails the step that
-  needs it, and so does a malformed one. Neither is treated as missing.
+  `webhook:<hookId>`) live in the OS keychain. On a machine with no usable
+  keychain (headless Linux, no secret service running), a new value is refused
+  with `plaintext_not_accepted` until the user accepts
+  `<dataDir>/automation-credentials.json` (mode 0600). A Mac never writes new
+  values there and answers `keychain_unavailable`. Values already in that
+  file keep working. They move into the keychain at the first start that finds
+  a usable one. A locked keychain is an error of its own, never a missing
+  credential. See [credentials](../projects/CREDENTIALS.md#storage).
 - A run's `wakeAt` is resolved by a 30-second sweep, which is why it is also a
   `wait` step's resolution — a wait resumes on the first sweep at or after its
   deadline, so short waits round up. The same sweep enforces `ask_agent`'s
@@ -81,17 +92,25 @@ answer.
   One exception: an agent session ends with the daemon. On the next start a
   run that was waiting on an `ask_agent` step re-attaches its watch, and if
   the chat has no turn running and nothing queued, the step fails with
-  "agent chat stopped while the daemon was not watching it". The daemon does
+  "the agent’s session stopped while Mainframe wasn’t watching it". The daemon does
   not resume the agent or resend the prompt. A `retry` block around the step
   still starts a new attempt, as it does for any failure. The same check runs
   when the watch falls behind on the event bus and its terminal frame was
   dropped.
+- An `if` that reads `today` or `now` keeps its first answer while the run waits,
+  also past midnight. A `loop` keeps the answer for the pass it is in and tests
+  again before the next one.
 - A schedule fires only for a slot that came due at or after the
   automation's last save (create, edit, enable or disable). A slot that
   passed before the save never fires, even within the 5-minute fresh window
   or the `run_once` catch-up range. After the save, a slot within 5 minutes
   of the sweep fires, and `onMissed: run_once` makes up the latest slot
   missed while the daemon was off.
+- When an automation's project is removed from Mainframe, its triggers stop
+  firing. They fire again once the same folder is added back. Slots missed in
+  between are not made up.
+- "A chat session finishes" ignores the chats of `ask_agent` steps and the tasks
+  an agent delegates, so an automation cannot start itself through them.
 
 ## REST API
 
@@ -105,12 +124,14 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `PUT` | `/api/automations/:id` | Update an automation |
 | `DELETE` | `/api/automations/:id` | Delete an automation |
 | `PATCH` | `/api/automations/:id/enabled` | Arm/disarm triggers (`{ enabled }`); manual runs stay allowed either way |
+| `POST` | `/api/automations/:id/webhooks/:triggerId/register` | Connect a webhook trigger: stores its signing secret the first time and answers with the address and the secret. Calling it again answers with the same secret |
 | `POST` | `/api/automations/:id/runs` | Start a manual run (202 Accepted) |
 | `GET` | `/api/automations/:id/runs` | List runs for an automation |
 | `GET` | `/api/automation-runs/:id` | Run detail — status + step timeline |
+| `GET` | `/api/automation-runs/:id/output?step=<ref>` | Whole result of one step, up to 1 MB |
 | `POST` | `/api/automation-runs/:id/cancel` | Cancel a running or waiting run |
 | `GET` | `/api/automation-interactions` | List pending `ask_me` interactions |
-| `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`). Answers once they are stored; the run continues on its own |
+| `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`) |
 | `GET` | `/api/automation-actions` | Action catalog (built-ins, connectors, MCP tools) |
 | `GET` | `/api/automation-credentials` | List credential labels (never values) |
 | `GET` | `/api/automation-credentials/:label` | Get a credential's kind (never its value) |
@@ -118,7 +139,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `DELETE` | `/api/automation-credentials/:label` | Delete a credential |
 | `GET` | `/api/automation-credentials/github/device/status` | `{configured}` — whether a GitHub App client ID is registered; the editor uses this to decide whether to offer sign-in-with-GitHub alongside the always-available token field |
 | `POST` | `/api/automation-credentials/github/device/start` | Start a GitHub App device-flow session |
-| `POST` | `/api/automation-credentials/github/device/poll` | One poll attempt against the pending device-flow session (`{deviceCode}`); a `connected` result stores the token (plus, for a GitHub App, its refresh token and expiry) under the `github` label |
+| `POST` | `/api/automation-credentials/github/device/poll` | One poll attempt against the pending device-flow session (`{deviceCode}`); a `connected` result stores the token (plus, for a GitHub App, its refresh token and expiry) under the `github` label. A token that cannot be saved is refused with a storage code and kept in memory for 15 minutes; polling the same `deviceCode` again saves it |
 | `POST` | `/api/automation-webhooks/:hookId` | Webhook ingress (see below) |
 | `POST` | `/api/notifications` | Raise a standalone, run-less notification (`{title, body, links?}`) — see below |
 
@@ -135,13 +156,14 @@ It is deliberately NOT the path for a Claude session. The Claude adapter
 already intercepts that session's `PushNotification` tool call
 (`assistant_event.rs` `scan_attention_requests`) and turns it into a desktop
 notification plus a high-priority mobile push stamped with the `chat_id`, so
-it deep-links back to the chat. A bare POST carries no identity and cannot,
-which makes the existing path strictly better wherever it applies.
+it deep-links back to the chat. A POST does that only for the first chat its
+caller names in `links.chat_ids`, which makes the existing path strictly better
+wherever it applies.
 
 Like the webhook route, a loopback caller reaches this with no token
-(`middleware/auth.rs` — loopback is never rejected); unlike the webhook
-route, it needs no path exemption because it isn't auth-exempt for anyone
-else. `title` is required and rejected if empty; `body` and `links` are
+(`middleware/auth.rs`); unlike the webhook route, it needs no path exemption
+because it isn't auth-exempt for anyone else. The request must send
+`Content-Type: application/json`. `title` is required and rejected if empty; `body` and `links` are
 optional.
 
 ## Webhooks
@@ -157,6 +179,14 @@ sha256=<lowercase-hex of HMAC-SHA256(secret, rawBody)>
 Send it in `X-Signature` or GitHub's `X-Hub-Signature-256` header; the
 comparison uses `crypto.timingSafeEqual`. The per-hook secret is stored
 under the reserved credential label `webhook:<hookId>`.
+
+A webhook answers only once it is connected. The app does that right after
+Create, or after Save for a webhook added later: it opens the automation's page,
+calls the register route and shows the address and secret with Copy. If that
+fails, the automation stays, and its page says the webhook isn't connected yet
+and offers Try again. Only the register answer carries the secret. `GET
+/api/automations/:id` adds `registration` (address and last delivery) to a
+connected trigger.
 
 GitHub "PR opened"/"PR merged" triggers ship as webhook presets: the route
 matches the preset's predicate (event + action, e.g. `pull_request` +
@@ -198,10 +228,10 @@ the wire; a no-output action has an empty outputs list.
 
 | id | outputs |
 |---|---|
-| `run_command` | `output: text`, `exitCode: number` |
+| `run_command` | `output: text` (`list` when the step sets `outputAs: lines`), `exitCode: number` |
 | `files.append` | *(none)* |
 | `files.write` | *(none)* |
-| `files.read` | `content: text` |
+| `files.read` | `content: text` (`list` when the step sets `outputAs: lines`) |
 | `http.request` | `status: number`, `body: text` |
 | `github.create_pr` | `prUrl: text`, `prNumber: number` |
 | `github.list_prs` | `prs: list` (items: `{url, title, number, author}`) |
@@ -210,12 +240,8 @@ the wire; a no-output action has an empty outputs list.
 | `mcp:<server>:<tool>` | `result: text` (+ structured content when present) |
 | `ask_agent` (verb, not an action id) | `result: text`, `chatId: text`, plus any keys declared in `expects` |
 
-`http.request` takes its `headers` param as a JSON object and `timeoutMs` as a
-number; a saved step carries both as text. A body that is a JSON object or array
-is sent as `application/json` unless `headers` sets a `Content-Type`. Its errors
-name only the server, because the rest of a URL can hold a key.
-`github.list_prs` returns at most 500 pull requests, the longest list a `repeat`
-accepts.
+The `files.*` actions refuse Mainframe's own data and configuration folders,
+also through a link.
 
 The two `github.*` actions call the GitHub REST API directly (`POST
 /repos/:repo/pulls`, `GET /search/issues`) with a bearer token stored under
@@ -276,9 +302,7 @@ own message rather than surfacing as a generic 404.
 shell). Chips inside the script are never spliced into shell source: each
 becomes an `MF_<n>` environment variable and the script gets a quoted
 `"$MF_<n>"` where the chip sat, so untrusted token content (webhook
-payloads, PR titles) can't inject shell commands. Cancelling the run kills
-everything the script started. A background job started by a script that ends by
-itself keeps running.
+payloads, PR titles) can't inject shell commands.
 
 ## Env flags
 

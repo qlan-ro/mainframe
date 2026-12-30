@@ -12,7 +12,7 @@ workspace = true
 tokio = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 tracing = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
@@ -26,7 +26,6 @@ mainframe-adapter-api = { workspace = true }
 mainframe-display = { workspace = true }
 mainframe-background-tasks = { workspace = true }
 mainframe-claude-workflows = { workspace = true }
-mainframe-orchestration = { workspace = true }
 
 [dev-dependencies]
 mainframe-adapter-api = { workspace = true, features = ["test-support"] }

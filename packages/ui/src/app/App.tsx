@@ -16,7 +16,12 @@ import { installAdapterModelsSubscriber } from '@/store/adapters';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
 import { installArtifactPublishSubscriber } from '@/features/artifacts/artifact-publish-subscriber';
+import { watchSessions } from '@/features/banners/session-banners';
+import { watchOffline } from '@/features/banners/watch-offline';
+import { installPluginNotificationSubscriber } from '@/features/plugins/plugin-notifications';
+import { installTaskStartSubscriber } from '@/features/tasks/task-start-subscriber';
 import { seedQuota } from '@/store/quota-seed';
+import { installAppUpdateSubscriber } from '@/store/app-update';
 import { installProviderCliStatusSubscriber } from '@/store/cli-update';
 import { seedProviderCliStatusesFor } from '@/store/cli-update-seed';
 import { installPortTunnelSubscriber } from '@/store/port-tunnels';
@@ -24,7 +29,9 @@ import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { initLspPort } from '../lib/lsp';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { DaemonPortProvider } from '../features/sessions/runtime/daemon-port-context';
+import { installPresenceFollower } from '../features/daemon/follow-presence';
 import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active-daemon-context';
+import { MoveRunner } from '../features/session-moves/MoveRunner';
 import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
 import { ConnectionStatusProvider, useConnectionStatus } from './ConnectionStatusContext';
@@ -50,20 +57,29 @@ const ToastDetailsHost = lazy(() =>
  *
  * Post-boot disconnect overlay lives here (not in App) so useActiveDaemon() is
  * in scope. It is suppressed when the active daemon is REMOTE — the remote case
- * is owned by the v2 DaemonSwitcher's DaemonUnreachableBody overlay.
+ * is shown by OfflineWorker, over the open session alone.
  */
 function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
-  const { target } = useActiveDaemon();
   const { state } = useConnectionStatus();
+  const { target } = useActiveDaemon();
+
   const parsedUrl = new URL(target.baseUrl);
   const urlPort = parsedUrl.port ? Number(parsedUrl.port) : 0;
   // Fall back to the health-resolved port when the active target URL has port 0
   // (singleton not yet seeded by useConnectionState's first health success).
   const activePort = urlPort > 0 ? urlPort : fallbackPort;
 
-  // Only show the generic reconnect overlay for LOCAL daemon disconnects.
-  // REMOTE disconnects are handled by DaemonSwitcher → DaemonUnreachableBody.
-  const showReconnectOverlay = target.kind === 'local' && state !== 'connected';
+  useEffect(() => {
+    if (activePort <= 0 || state !== 'connected') return;
+    const run = () => {
+      if (!localStorage.getItem('history-limits:' + target.id)) return;
+      void import('@/features/settings/panes/general/history-limits').then(({ runDaily }) =>
+        runDaily(activePort, target.id),
+      );
+    };
+    const timer = window.setInterval(run, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activePort, state, target.id]);
 
   // Daemon switch / first port: reset baseline + reseed.
   useEffect(() => {
@@ -73,6 +89,8 @@ function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
     seedProviderCliStatusesFor(activePort);
     seedPortTunnels(activePort);
   }, [activePort]);
+
+  useEffect(() => installTaskStartSubscriber(activePort), [activePort]);
 
   // Transparent reconnect (same-port daemon restart): reseed off the WS reconnect signal —
   // the exact analogue of desktop's loadData-on-subscribeConnection. The [activePort] effect
@@ -94,7 +112,6 @@ function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   return (
     <DaemonPortProvider port={activePort}>
       <AppShell key={target.id} port={activePort} />
-      <ConnectionOverlay open={showReconnectOverlay} />
     </DaemonPortProvider>
   );
 }
@@ -105,7 +122,7 @@ export const STARTUP_CARD_DELAY_MS = 200;
 export const STARTUP_CARD_MIN_VISIBLE_MS = 300;
 
 export function App() {
-  const { state, daemonStatus, port, ready } = useConnectionState();
+  const { state, daemonStatus, failure, port, ready } = useConnectionState();
   const showStartupCard = useDelayedVisible(!(ready && port != null), {
     delay: STARTUP_CARD_DELAY_MS,
     minVisible: STARTUP_CARD_MIN_VISIBLE_MS,
@@ -133,10 +150,16 @@ export function App() {
   // chatId-less — mounted once so a push is never missed by a late-mounting card.
   useEffect(() => installProviderQuotaSubscriber(), []);
   useEffect(() => installArtifactPublishSubscriber(), []);
+  useEffect(() => installPluginNotificationSubscriber(), []);
+  useEffect(() => watchSessions(), []);
+  useEffect(() => watchOffline(), []);
 
   // Always-on provider-CLI-update subscriber (provider.cli.updated). Mounted once so an
   // update's progress lines are never missed by a late-mounting Settings pane.
   useEffect(() => installProviderCliStatusSubscriber(), []);
+
+  useEffect(() => installAppUpdateSubscriber(), []);
+  useEffect(() => installPresenceFollower(), []);
 
   // Always-on port-tunnel subscriber (tunnel:status, `port:*` labels). Chips
   // mount and unmount with the messages that hold them, so the store — not a
@@ -155,6 +178,7 @@ export function App() {
               loads. `ready` latches, so a later blip won't unmount the shell. */}
           {ready && port != null ? (
             <ActiveDaemonProvider>
+              <MoveRunner />
               <DaemonGatedShell fallbackPort={port} />
             </ActiveDaemonProvider>
           ) : (
@@ -168,7 +192,7 @@ export function App() {
           open={showStartupCard}
           testId="app-waiting-daemon"
           title="Starting up…"
-          subtitle="Connecting to the daemon. This only takes a moment."
+          subtitle={failure ?? 'Connecting to the worker. This only takes a moment.'}
         />
         {painted && (
           <Suspense fallback={null}>

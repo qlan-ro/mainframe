@@ -25,6 +25,7 @@ export function PermissionReadDialog({
         data-gate-permission-reader
         aria-describedby={undefined}
         className="max-h-[calc(100dvh-1rem)] grid-rows-[auto_minmax(64px,1fr)_auto] gap-2 p-3 sm:max-w-2xl"
+        closeButtonClassName="top-1.5"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onRestoreFocus();
@@ -106,7 +107,7 @@ function ReadBody({ part, onRead, onClose }: { part: AllowedPart; onRead: () => 
             {"I've read it"}
           </Button>
         ) : (
-          <Button size="xs" disabled={!reachedEnd} onClick={onClose}>
+          <Button size="xs" disabledReason={reachedEnd ? undefined : 'Scroll to the end first'} onClick={onClose}>
             Done
           </Button>
         )}

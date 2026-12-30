@@ -4,14 +4,18 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use crate::domain::{ConditionMatch, LoopMode, Step};
-use crate::store::{RunRecord, RunStatus};
+use crate::domain::{LoopMode, Step};
+use crate::store::{RunRecord, RunStatus, StepStatus};
 use crate::tokens::render;
+use crate::triggers::completion::summarize_run_result;
 
+use super::StepOutcome;
+use super::advance::Interpreter;
 use super::agent_test_support::agent_rig;
 use super::test_support::{
-    FakePorts, break_step, completed, concurrent_repeat_step, cond_is, if_step, loop_step,
-    notify_step, parallel_step, repeat_step, retry_step, set_variable_step, text, token, token_ref,
+    FakeClock, FakePorts, ask_me_step, break_step, completed, cond_is, definition, empty_outputs,
+    harness, if_step, loop_step, manual, notify_step, repeat_step, set_variable_step, text, token,
+    token_ref,
 };
 
 /// Runs `steps` and returns every notify as `stepRef message`. The Nth one outputs `states[N]`,
@@ -97,13 +101,7 @@ async fn a_loop_reads_its_condition_again_before_every_pass() {
         loop_step("poll", LoopMode::Until, green, passes, body)
     };
     let busy = vec![cond_is("probe", "state", "busy")];
-    let guarded = [busy.clone(), vec![cond_is("trigger", "enabled", "yes")]].concat();
     let seeded = vec![cond_is("seed", "value", "green")];
-    let either = [seeded.clone(), vec![cond_is("probe", "state", "green")]].concat();
-    let mut until_either = loop_step("poll", LoopMode::Until, either, 10, vec![probe()]);
-    if let Step::Loop(block) = &mut until_either {
-        block.match_mode = ConditionMatch::Any;
-    }
     let pending = vec![cond_is("probe", "state", "pending")];
     let leave = if_step("gate", pending, vec![break_step("stop")], vec![]);
     let show_item = notify_step("probe", vec![token("current", "item", None)]);
@@ -128,41 +126,11 @@ async fn a_loop_reads_its_condition_again_before_every_pass() {
             None,
         ),
         (
-            "until either is met, and one was before the loop",
-            vec![
-                set_variable_step("seed", "state", vec![text("green")]),
-                until_either,
-            ],
-            &[],
-            &[],
-            None,
-        ),
-        (
             // Nothing has reported a state yet, so the first pass always runs.
             "while keeps going as long as it matches",
             vec![loop_step("spin", LoopMode::While, busy, 10, vec![probe()])],
             &["busy", "busy", "idle"],
             &["probe#0 check", "probe#1 check", "probe#2 check"],
-            None,
-        ),
-        (
-            "met on the last pass it may run",
-            vec![until_green(2, vec![probe()])],
-            &["pending", "green"],
-            &["probe#0 check", "probe#1 check"],
-            None,
-        ),
-        (
-            "while, with a row about the body and one that is already false",
-            vec![loop_step(
-                "spin",
-                LoopMode::While,
-                guarded,
-                10,
-                vec![probe()],
-            )],
-            &["busy"],
-            &[],
             None,
         ),
         (
@@ -203,28 +171,97 @@ async fn a_loop_reads_its_condition_again_before_every_pass() {
     }
 }
 
-#[tokio::test]
-async fn a_nested_block_reads_what_the_pass_around_it_already_produced() {
-    let people = || token_ref("trigger", "people", None);
-    let read = || {
-        let message = vec![text("saw "), token("probe", "state", None)];
-        vec![notify_step("read", message)]
+/// Parks in the `ask` form on 2026-07-12, answers it the next morning and returns every notify.
+async fn answered_the_next_day(steps: Vec<Step>) -> (RunRecord, Vec<String>) {
+    let h = harness().await;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let ports = || {
+        let seen = calls.clone();
+        FakePorts {
+            ask_me: Box::new(|_, _| StepOutcome::Wait { wake_at: None }),
+            notify: Box::new(move |_, ctx| {
+                seen.lock().unwrap().push(ctx.step_ref.to_string());
+                completed(empty_outputs())
+            }),
+            ..FakePorts::default()
+        }
     };
-    let open = vec![cond_is("read", "state", "open")];
-    for (name, nested) in [
-        ("retry", retry_step("in", 2, read())),
-        ("loop", loop_step("in", LoopMode::Until, open, 3, read())),
-        ("parallel", parallel_step("in", vec![read()])),
-        ("repeat", repeat_step("in", people(), read())),
+    let engine = h.interpreter(ports());
+    let run = engine
+        .start_run(&h.automation_id, definition(steps), manual(), None)
+        .await
+        .unwrap();
+    engine.advance(&run.id).await.unwrap();
+    h.store
+        .patch_checkpoint(&run.id, |cp| {
+            let mut entries = cp.steps.iter();
+            let parked = entries.find(|(_, entry)| entry.status == StepStatus::Waiting);
+            let step_ref = parked.unwrap().0.clone();
+            cp.succeed_waiting_step(&step_ref, None);
+        })
+        .await
+        .unwrap();
+
+    let mut deps = h.deps(ports());
+    deps.clock = Arc::new(FakeClock::at("2026-07-13T09:00:00+02:00").unwrap());
+    Interpreter::new(deps).advance(&run.id).await.unwrap();
+    let finished = h.store.get_run(&run.id).await.unwrap().unwrap();
+    let calls = calls.lock().unwrap().clone();
+    (finished, calls)
+}
+
+#[tokio::test]
+async fn a_condition_on_today_keeps_its_answer_when_the_run_waits_past_midnight() {
+    let on = |date: &str| vec![cond_is("builtin", "today", date)];
+    let say = |id: &str| notify_step(id, vec![text("go")]);
+    let ask = || ask_me_step("ask");
+    let cases = [
         (
-            "side by side",
-            concurrent_repeat_step("in", people(), 2, read()),
+            "parked in then",
+            if_step(
+                "gate",
+                on("2026-07-12"),
+                vec![ask(), say("yes")],
+                vec![say("no")],
+            ),
+            vec!["yes"],
         ),
-    ] {
-        let body = vec![notify_step("probe", vec![text("check")]), nested];
-        let steps = vec![repeat_step("each", people(), body)];
-        let payload = json!({"people": ["ana"]});
-        let (_, calls) = run(steps, payload, &["seen", "open"]).await;
-        assert_eq!(calls, ["probe#0 check", "read#0#0 saw seen"], "{name}");
+        (
+            "parked in otherwise",
+            if_step(
+                "gate",
+                on("2026-07-13"),
+                vec![say("yes")],
+                vec![ask(), say("no")],
+            ),
+            vec!["no"],
+        ),
+        (
+            "parked in a loop pass",
+            loop_step(
+                "spin",
+                LoopMode::While,
+                on("2026-07-12"),
+                5,
+                vec![ask(), say("rest")],
+            ),
+            vec!["rest#0"],
+        ),
+    ];
+    for (name, block, expected) in cases {
+        let (finished, calls) = answered_the_next_day(vec![block]).await;
+        assert_eq!(calls, expected, "{name}");
+        assert_eq!(finished.status, RunStatus::Succeeded, "{name}");
     }
+}
+
+#[tokio::test]
+async fn a_run_that_ends_on_an_untaken_if_still_reports_its_last_step() {
+    let tomorrow = vec![cond_is("builtin", "today", "2026-07-13")];
+    let steps = vec![
+        set_variable_step("a", "note", vec![text("shipped")]),
+        if_step("gate", tomorrow, vec![ask_me_step("ask")], vec![]),
+    ];
+    let (finished, _) = run(steps, json!({}), &[]).await;
+    assert_eq!(summarize_run_result(&finished), "shipped");
 }

@@ -86,7 +86,10 @@ async fn resolve_one(ctx: &Arc<AppCtx>, chat_id: String) -> TranscriptResolution
         Ok(Some(project)) => project.path,
         Ok(None) | Err(_) => return TranscriptResolution::Unknown { chat_id },
     };
-    let cwd = chat.worktree_path.clone().unwrap_or(project_path);
+    let cwd = chat
+        .directory_override()
+        .map(str::to_owned)
+        .unwrap_or(project_path);
 
     match locate_chat_transcript(ctx, &chat, session_id, cwd).await {
         Ok(None) | Err(_) => TranscriptResolution::Unknown { chat_id },

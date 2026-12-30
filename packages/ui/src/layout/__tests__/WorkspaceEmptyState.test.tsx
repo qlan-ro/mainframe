@@ -1,27 +1,48 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
+import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
 const project = vi.hoisted(() => ({
   configs: [] as LaunchConfiguration[],
   recent: [] as { path: string; status: string }[],
-  handleLaunch: vi.fn(),
+  configsState: 'ready',
+  scopeStatuses: {} as Record<string, LaunchProcessStatus>,
+  handleActivate: vi.fn(),
+  handleStop: vi.fn(),
+  configsFailure: undefined as string | undefined,
+  refetch: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => project }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => project.recent }));
 
+const setUp = vi.hoisted(() => vi.fn());
+vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
+  ...(await original<object>()),
+  useSetUpLaunchConfigs: () => setUp,
+}));
+
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceEmptyState } from '../WorkspaceEmptyState';
 
 const receive = vi.fn();
 let unsubscribe: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(project, { configs: [], recent: [] });
+  Object.assign(project, {
+    configs: [],
+    configsState: 'ready',
+    configsFailure: undefined,
+    scopeStatuses: {},
+    recent: [],
+  });
   unsubscribe = onSurfaceIntent(receive);
 });
 afterEach(() => unsubscribe());
@@ -35,8 +56,10 @@ it('opens what each row names', () => {
   ];
   project.configs = [{ name: 'dev', preview: true }, { name: 'worker' }] as LaunchConfiguration[];
   render(<WorkspaceEmptyState />);
-  expect(screen.getByText('Recent')).toBeInTheDocument();
+  expect(screen.queryByText(/^From /)).toBeNull();
+  expect(screen.getByText('2 changed files')).toBeInTheDocument();
   for (const [name, intent] of [
+    ['open-url', { type: 'open-url-tab' }],
     ['search-files', { type: 'open-file-picker' }],
     ['view-changes', { type: 'open-review' }],
     ['new-terminal', { type: 'new-terminal' }],
@@ -48,38 +71,49 @@ it('opens what each row names', () => {
   }
   for (const name of ['dev', 'worker']) {
     fireEvent.click(row(`launch-${name}`));
-    expect(project.handleLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ name }));
+    expect(project.handleActivate).toHaveBeenLastCalledWith(expect.objectContaining({ name }));
   }
 });
 
-it('drops the Recent section and says so when there are no changed files or launch configs', () => {
+it('names the files the launches were found in', () => {
+  project.configs = [
+    { name: 'dev', source: { file: 'package.json', title: 'dev', start: true } },
+    { name: 'postgres', source: { file: 'compose.yaml', title: 'postgres', start: true } },
+  ] as LaunchConfiguration[];
   render(<WorkspaceEmptyState />);
-  expect(screen.queryByText('Recent')).toBeNull();
-  expect(screen.getByText('No launch configs found.')).toBeInTheDocument();
+  expect(screen.getByText('From package.json and compose.yaml')).toBeInTheDocument();
 });
 
-it('Open URL… takes a web address only, marks anything else until it is edited, and Escape leaves', () => {
-  render(<WorkspaceEmptyState />);
-  const openEntry = () => {
-    fireEvent.click(row('open-url'));
-    expect(screen.queryByTestId('workspace-picker-open-url')).toBeNull();
-    return screen.getByTestId('workspace-url-entry-input');
-  };
-  const entry = openEntry();
-  for (const draft of ['', '   ', 'not a url', 'file:///etc/passwd', 'javascript:alert(1)']) {
-    fireEvent.change(entry, { target: { value: draft } });
-    expect(entry, draft).toHaveAttribute('aria-invalid', 'false');
-    fireEvent.keyDown(entry, { key: 'Enter' });
-    expect(entry, draft).toHaveAttribute('aria-invalid', 'true');
-  }
-  fireEvent.change(entry, { target: { value: 'localhost:5173' } });
-  fireEvent.keyDown(entry, { key: 'Escape' });
-  expect(row('open-url')).toBeInTheDocument();
-  expect(receive).not.toHaveBeenCalled();
+it('marks a live launch config and stops it from its own button', () => {
+  project.configs = [{ name: 'dev', preview: true }, { name: 'worker' }] as LaunchConfiguration[];
+  project.scopeStatuses = { dev: 'failed', worker: 'running' };
+  render(<WorkspaceEmptyState />, { wrapper: TooltipProvider });
+  expect(row('launch-dev')).toHaveTextContent('devFailed');
+  expect(within(row('launch-worker')).getByLabelText('Working')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Stop / }));
+  expect(project.handleStop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'worker' }));
+  expect(project.handleActivate).not.toHaveBeenCalled();
+});
 
-  const again = openEntry();
-  fireEvent.change(again, { target: { value: 'localhost:5173' } });
-  fireEvent.keyDown(again, { key: 'Enter' });
-  expect(receive.mock.calls).toEqual([[{ type: 'open-url-tab', url: 'http://localhost:5173/', paneId: undefined }]]);
-  expect(row('open-url')).toBeInTheDocument();
+it('drops the changed files section with no changed files, and offers to set up launch configs once it knows there are none', () => {
+  project.configsState = 'loading';
+  const app = render(<WorkspaceEmptyState />);
+  expect(screen.queryByText(/changed files/)).toBeNull();
+  expect(screen.queryByText('Set up launch configurations')).toBeNull();
+  project.configsState = 'ready';
+  app.unmount();
+  render(<WorkspaceEmptyState />);
+  fireEvent.click(screen.getByRole('button', { name: 'Set up launch configurations' }));
+  expect(setUp).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['alone', []],
+  ['under one that still runs', [{ name: 'dev' }] as LaunchConfiguration[]],
+])('says why the launch configs could not be loaded, %s, and tries again', (_name, configs) => {
+  Object.assign(project, { configs, configsState: 'failed', configsFailure: 'launch.json is not valid JSON' });
+  render(<WorkspaceEmptyState />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load · launch.json is not valid JSON');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(project.refetch).toHaveBeenCalledOnce();
 });

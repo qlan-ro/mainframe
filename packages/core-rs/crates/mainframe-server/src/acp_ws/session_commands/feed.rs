@@ -145,6 +145,26 @@ pub(super) fn scan(ctx: &Arc<AppCtx>, key: SkillKey, claim: ScanClaim) {
     });
 }
 
+/// The skills at `key`, once its first scan has finished or run out of time.
+pub(super) async fn scanned_skills(ctx: &Arc<AppCtx>, key: &SkillKey) -> Arc<[Skill]> {
+    let cache = &ctx.chat.commands.skills;
+    let first_scan = async {
+        loop {
+            let finished = cache.next_finish();
+            if let Some(skills) = cache.peek(key) {
+                break skills;
+            }
+            if let (_, Some(claim)) = cache.read(key) {
+                scan(ctx, key.clone(), claim);
+            }
+            finished.await;
+        }
+    };
+    tokio::time::timeout(SCAN_LIMIT, first_scan)
+        .await
+        .unwrap_or_default()
+}
+
 async fn list_skills(ctx: &AppCtx, key: &SkillKey) -> Option<Vec<Skill>> {
     let Some(provider) = ctx
         .core

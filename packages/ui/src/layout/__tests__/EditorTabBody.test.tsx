@@ -26,7 +26,7 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
     return { ...bases, projectId: 'p', chatId: bases.worktreePath === '/a' ? 'chat-a' : 'chat-b' };
   },
 }));
-vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
+vi.mock('@assistant-ui/react', async (orig) => ({ ...(await orig<object>()), useAuiState: () => undefined }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 
 let diskChange: () => void;
@@ -78,7 +78,7 @@ function renderParentLinks() {
 }
 
 function edit(text: string) {
-  fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
+  fireEvent.click(screen.getByTestId('markdown-source-toggle'));
   const view = EditorView.findFromDOM(screen.getByRole('textbox'))!;
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }));
   return view.contentDOM;
@@ -101,6 +101,7 @@ it('keeps unsaved edits in their own worktree across opens, disk changes and sav
     .mockResolvedValueOnce({ content: 'First', external: false })
     .mockResolvedValueOnce({ content: 'Second', external: false })
     .mockResolvedValueOnce({ content: 'Saved', external: false });
+  vi.mocked(getProjectFile).mockResolvedValue('First');
   const open = renderLink('docs/a.md');
   open();
   await screen.findByText('First');
@@ -141,6 +142,7 @@ it.each([
   'shares a dirty file opened from $first then $second without resolving ..',
   async ({ first, second, path }) => {
     vi.mocked(getFileForView).mockResolvedValue({ content: 'Original', external: false });
+    vi.mocked(getProjectFile).mockResolvedValue('Original');
     const links = renderParentLinks();
     links[first]();
     await screen.findByText('Original');
@@ -163,13 +165,13 @@ it('retries a failed parent path using only the access allowed by the clicked li
     .mockRejectedValueOnce(new Error('Denied'));
   const { main, split } = renderParentLinks();
   main();
-  await screen.findByText('Denied');
+  await screen.findByText('· Denied');
   const tab = activeFileTab(useLayoutStore.getState().run)!;
   split();
   expect(await screen.findByText('External')).toBeVisible();
   expect(activeFileTab(useLayoutStore.getState().run)?.id).toBe(tab.id);
   main();
-  expect(await screen.findByText('Denied')).toBeVisible();
+  expect(await screen.findByText('· Denied')).toBeVisible();
   expect(activeFileTab(useLayoutStore.getState().run)?.id).toBe(tab.id);
   expect(vi.mocked(getFileForView).mock.calls.map((call) => call[2])).toEqual([
     'src/../docs/a.md',
@@ -186,6 +188,7 @@ it('preserves edits made after starting a save when the file is reopened', async
     }),
   );
   vi.mocked(getFileForView).mockResolvedValue({ content: 'Original', external: false });
+  vi.mocked(getProjectFile).mockResolvedValue('Original');
   const open = renderLink('docs/a.md');
   open();
   await screen.findByText('Original');
@@ -195,10 +198,13 @@ it('preserves edits made after starting a save when the file is reopened', async
   switchTo('/a');
   await screen.findByText('Saving');
   edit('Newer draft');
+  vi.mocked(getProjectFile).mockResolvedValue('Saving');
   await act(async () => finishSave());
   switchTo('/b');
   switchTo('/a');
   expect(await screen.findByText('Newer draft')).toBeVisible();
+  await act(async () => {});
+  expect(screen.queryByTestId('editor-tab-disk-conflict')).toBeNull();
 });
 
 it.each([
@@ -211,7 +217,7 @@ it.each([
   render(<Toaster />);
   const open = renderLink(path);
   open();
-  expect(await screen.findByText('Unavailable')).toBeVisible();
+  expect(await screen.findByText('· Unavailable')).toBeVisible();
   const toast = await screen.findByText('Unavailable ' + path);
   expect(toast).toBeVisible();
   const tab = activeFileTab(useLayoutStore.getState().run)!;

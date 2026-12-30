@@ -38,6 +38,7 @@ pub mod chat_viewers;
 pub mod config_manager;
 pub mod config_transcripts;
 pub mod context_tracker;
+pub mod credential_waits;
 pub mod degraded_recovery;
 pub mod event_handler;
 pub mod external_session_service;
@@ -50,9 +51,11 @@ pub mod orchestration_hooks;
 pub mod permission_handler;
 pub mod resolve_tuning;
 pub mod resolve_tuning_for_chat;
+pub mod scheduled_work;
 pub mod segments;
 pub mod types;
 pub mod worktree_offer;
+pub mod worktree_setup;
 
 mod attention_request;
 mod chat_store;
@@ -68,18 +71,20 @@ mod idle_compaction_history;
 mod idle_offload;
 mod idle_release;
 mod idle_scanner;
-mod message_markers;
 mod permission_manager;
 mod plan_mode_actions;
 mod plan_mode_handler;
 mod title_generator;
 mod tool_call_timing;
 mod transcript_presence;
+mod typed_history;
 mod window_marker;
 mod worktree_offer_scan;
 mod worktree_sharing;
 
 pub use history_validation::HistoryValidation;
+pub use permission_manager::is_restored;
+pub use typed_history::typed_history;
 pub use worktree_sharing::WorktreeUser;
 
 #[cfg(any(test, feature = "test-support"))]

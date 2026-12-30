@@ -1,22 +1,23 @@
 //! History, context, and degraded-recovery delegations off the `ChatManager` facade.
 use super::*;
+use crate::message_cache::SharedHistory;
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::sync::LockExt as _;
 
 pub use mainframe_types::resume::ResumeSnapshot;
 
 impl ChatManager {
-    pub async fn get_messages(&self, chat_id: &str) -> Vec<ChatMessage> {
+    pub async fn get_messages(&self, chat_id: &str) -> SharedHistory {
         self.try_get_messages(chat_id, false)
             .await
             .unwrap_or_default()
     }
 
-    pub(super) async fn try_get_messages(
+    pub async fn try_get_messages(
         &self,
         chat_id: &str,
         explicit_retry: bool,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    ) -> Result<SharedHistory, AdapterError> {
         self.lifecycle.await_restoring(chat_id).await;
         // Wait out an in-flight offload before reading the cache/registry: an
         // offload that just cleared the cache must not race a reader that would
@@ -62,14 +63,31 @@ impl ChatManager {
         result
     }
 
+    /// The history with the reply being written at its end, as the chat shows it.
+    pub async fn try_get_live_messages(
+        &self,
+        chat_id: &str,
+    ) -> Result<SharedHistory, AdapterError> {
+        let settled = self.try_get_messages(chat_id, false).await?;
+        let cache = self.shared.messages.lock_recover();
+        let cached = cache.shared(chat_id).filter(|c| !c.is_empty());
+        let settled = cached.unwrap_or(settled);
+        let Some(partial) = self.event_handler.current_overlay_message(chat_id) else {
+            return Ok(settled);
+        };
+        let mut live = settled.to_vec();
+        live.push(partial);
+        Ok(Arc::new(live))
+    }
+
     fn recent_history_failure(&self, chat_id: &str) -> Option<String> {
         let mut failures = self.shared.history_failures.lock_recover();
         failures.retain(|_, (time, _)| time.elapsed() < std::time::Duration::from_millis(250));
         failures.get(chat_id).map(|(_, error)| error.clone())
     }
 
-    fn cached_messages(&self, chat_id: &str) -> Option<Vec<ChatMessage>> {
-        let cached = self.shared.messages.lock_recover().get(chat_id).cloned();
+    fn cached_messages(&self, chat_id: &str) -> Option<SharedHistory> {
+        let cached = self.shared.messages.lock_recover().shared(chat_id);
         cached.filter(|c| !c.is_empty())
     }
 
@@ -78,64 +96,49 @@ impl ChatManager {
     /// parse entirely), else load + remap as before and write a snapshot for
     /// next time; either way, cache in memory + restore any pending
     /// permission found in the transcript (when non-empty).
-    async fn load_history_into_cache(
+    async fn load_history_into_cache(&self, chat_id: &str) -> Result<SharedHistory, AdapterError> {
+        let (history, active_from) = self.read_history(chat_id).await?;
+        Ok(self.finish_history_load(chat_id, history, active_from))
+    }
+
+    /// The chat's history from its transcripts, and where the active segment's
+    /// part of it starts.
+    pub(super) async fn read_history(
         &self,
         chat_id: &str,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    ) -> Result<(SharedHistory, usize), AdapterError> {
         // Multi-segment chats compose from several transcripts; the snapshot
         // cache keys on one session's sources, so they bypass it.
         if let Some(composed) = self.shared.compose_and_pin(chat_id).await {
-            return Ok(self.finish_composed_load(chat_id, composed?));
+            let composed = composed?;
+            return Ok((Arc::new(composed.messages), composed.active_from));
         }
         let Some(session) = self.history_session(chat_id) else {
-            return Ok(Vec::new());
+            return Ok(Default::default());
         };
-        let history = self
-            .shared
-            .load_cached_history(chat_id, session.as_ref())
-            .await?;
-        Ok(self.finish_history_load(chat_id, history))
+        let load = self.shared.load_cached_history(chat_id, session.as_ref());
+        Ok((load.await?, 0))
     }
 
-    /// Shared tail of a cache hit and a cache miss: settle `remapped` into
-    /// the in-memory cache and restore any pending permission it carries.
-    /// Skipped for an empty history — same early-out the pre-cache code had,
-    /// so an adapter session with nothing to load never pins an empty entry.
-    fn finish_history_load(&self, chat_id: &str, remapped: Vec<ChatMessage>) -> Vec<ChatMessage> {
-        if remapped.is_empty() {
-            return remapped;
-        }
-        let remapped = {
-            let mut messages = self.shared.messages.lock_recover();
-            messages.set_and_snapshot(chat_id, remapped)
-        };
-        self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, &remapped);
-        self.shared.mark_history_restored(chat_id);
-        remapped
-    }
-
-    /// A pending permission is restored only from the active segment's slice:
-    /// a dangling request in an earlier segment's transcript is never revived.
-    fn finish_composed_load(
+    /// Settles a read history into the in-memory cache and restores the pending
+    /// permission it carries, only from the active segment's slice: a dangling
+    /// request in an earlier segment's transcript is never revived. An empty
+    /// history is never pinned.
+    pub(super) fn finish_history_load(
         &self,
         chat_id: &str,
-        composed: crate::segments::compose::Composed,
-    ) -> Vec<ChatMessage> {
-        if composed.messages.is_empty() {
-            return composed.messages;
+        history: SharedHistory,
+        active_from: usize,
+    ) -> SharedHistory {
+        if history.is_empty() {
+            return history;
         }
         let stored = {
             let mut messages = self.shared.messages.lock_recover();
-            messages.set_and_snapshot(chat_id, composed.messages)
+            messages.set_and_snapshot(chat_id, history)
         };
-        let active_slice = &stored[composed.active_from.min(stored.len())..];
         self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, active_slice);
+            .restore_request(chat_id, &stored[active_from.min(stored.len())..]);
         self.shared.mark_history_restored(chat_id);
         stored
     }
@@ -152,9 +155,9 @@ impl ChatManager {
         match session.load_history().await {
             Ok(history) => match self
                 .shared
-                .merge_idle_history(chat_id, remap_history(history, chat_id))
+                .merge_idle_history(chat_id, Arc::new(remap_history(history, chat_id)))
             {
-                Ok(history) => history,
+                Ok(history) => Arc::unwrap_or_clone(history),
                 Err(_) => {
                     tracing::warn!(chat_id, "idle history provenance unavailable");
                     Vec::new()
@@ -208,7 +211,11 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<(), DegradedRecoveryError> {
-        crate::degraded_recovery::continue_in_project_root(&self.shared, chat_id).await
+        let claimed = self.config.claim_side_chat(chat_id).await;
+        let _side_chat = claimed.map_err(|_busy| DegradedRecoveryError::SideChatBusy)?;
+        crate::degraded_recovery::continue_in_project_root(&self.shared, chat_id).await?;
+        self.config.move_side_chat(chat_id).await;
+        Ok(())
     }
 
     /// Re-add the deleted worktree at its stored path from the stored branch (409 when branch gone).
@@ -221,10 +228,7 @@ impl ChatManager {
         chat_id: &str,
         agent_id: String,
     ) -> Result<Vec<mainframe_types::display::DisplayMessage>, AdapterError> {
-        let session = self
-            .history_session(chat_id)
-            .ok_or(AdapterError::Unavailable("Chat history is unavailable"))?;
-        let raw = session.load_subagent_history(agent_id).await?;
+        let raw = self.subagent_rows(chat_id, agent_id).await?;
         Ok(self.prepare_child_history(chat_id, &raw))
     }
 
@@ -236,15 +240,17 @@ impl ChatManager {
         raw: &[ChatMessage],
     ) -> Vec<mainframe_types::display::DisplayMessage> {
         let categories = self.shared.deps.get_tool_categories(chat_id);
-        self.shared
-            .deps
-            .prepare_messages_for_client(chat_id, raw, categories.as_ref())
+        self.shared.deps.prepare_messages_for_client(
+            chat_id,
+            &crate::typed_history::typed_view(raw),
+            categories.as_ref(),
+        )
     }
 
     /// Build a stateless history-load session using the chat's worktree,
     /// scratch directory, or project path.
     pub(super) fn history_session(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
-        let chat = self.get_chat(chat_id)?;
+        let chat = self.shared.chat_or_db(chat_id)?;
         build_history_session(&self.shared.deps, &chat, chat_id)
     }
 

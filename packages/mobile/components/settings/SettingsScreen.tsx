@@ -1,122 +1,104 @@
-import { useState } from 'react';
-import { View, Pressable, ScrollView, Alert } from 'react-native';
+import { activate, useWorkerStatus, WorkerAction, workerFix } from './WorkerPage';
+import { PhonePermission } from './PushGroup';
+import { useRef, useState, type ComponentRef } from 'react';
+import { View, Pressable, ScrollView } from 'react-native';
 import { Text } from '../ui/text';
-import { useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
 import { ChevronRight } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { NavBar } from '../ui/nav-bar';
 import { Group, GroupRow, Divider } from '../ui/group';
 import { SegmentedControl } from '../ui/segmented';
-import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
+import { ServerChip, ConnDot } from '../ui/chips';
 import { STATUS_COPY, statusTone } from '../daemon/status';
-import { DaemonSheet } from '../daemon/DaemonSheet';
 import { AddServerSheet } from '../daemon/AddServerSheet';
-import { RenameSheet } from '../daemon/RenameSheet';
-import { RepairSheet } from '../daemon/RepairSheet';
-import { confirmRemoveServer } from '../daemon/RemoveConfirm';
-import { ProviderCliGroup } from './ProviderCliGroup';
-import { UsageGroup } from './UsageGroup';
+import { useTabPage } from '../../store/tab-scroll';
 import { useSettingsStore } from '../../store/settings';
-import { useServersStore, type Server } from '../../store/servers';
-import { clearAuth } from '../../lib/auth';
-import { daemonClient } from '../../lib/daemon-client';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
+import { useWorkerProjects, type Worker } from '../../hooks/useWorkers';
+import { cloudOrigin, useCloudAccount } from '../../lib/cloud/account';
+import { useCloudSignIn } from '../../lib/cloud/sign-in';
+import { openScreen } from '../../lib/open-screen';
+import { useFreshProviderInfo } from '../../hooks/useFreshProviderInfo';
 
-function ServersGroup() {
-  const { theme: colorScheme } = useUniwind();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const servers = useServersStore((s) => s.servers);
-  const activeId = useServersStore((s) => s.activeId);
-  const status = useServersStore((s) => s.status);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [addServerOpen, setAddServerOpen] = useState(false);
-  const [renameTarget, setRenameTarget] = useState<Server | null>(null);
-  const [repairTarget, setRepairTarget] = useState<Server | null>(null);
+function CloudGroup() {
+  const { account, ended } = useCloudAccount();
+  const waiting = useCloudSignIn((s) => s.status === 'waiting');
+  if (!cloudOrigin()) return null;
+  const value = account?.profile.name ?? (waiting ? 'Signing in…' : ended ? 'Signed out' : 'Sign in');
+  return (
+    <Group>
+      <GroupRow
+        label="Mainframe Cloud"
+        value={value}
+        chevron
+        last
+        testID="settings-open-cloud"
+        onPress={() => openScreen('/cloud')}
+      />
+    </Group>
+  );
+}
 
-  const active = servers.find((s) => s.id === activeId) ?? null;
-  const activeStatus: ConnStatus = active ? (status[active.id] ?? 'connecting') : 'unreachable';
-  const findServer = (id: string) => servers.find((s) => s.id === id) ?? null;
+function WorkerRow({ worker, onOpen, retry }: { worker: Worker; onOpen: () => void; retry: () => void }) {
+  const { server } = worker;
+  const { id, label } = server;
+  const { active, status } = useWorkerStatus(worker);
+  const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <>
+      <View className="flex-row items-center gap-2 px-3.5">
+        <Pressable
+          testID={`settings-worker-${id}`}
+          accessibilityRole="button"
+          onPress={() => {
+            if (!active && status === 'connected') activate(id);
+            onOpen();
+          }}
+          className="min-w-0 flex-1 flex-row items-center gap-3 py-2.5"
+        >
+          <ServerChip d={server} size={34} />
+          <View className="min-w-0 flex-1">
+            <Text numberOfLines={1} className="text-mv-16 font-semibold text-mv-text">
+              {label}
+            </Text>
+            <View className="flex-row items-center gap-1.5">
+              <ConnDot status={status} size={7} />
+              <Text className="text-mv-13" style={{ color: statusTone(t, status) }}>
+                {STATUS_COPY[status]}
+              </Text>
+            </View>
+          </View>
+          {!workerFix(status) && <ChevronRight size={14} color={t.text4} />}
+        </Pressable>
+        <WorkerAction server={server} status={status} retry={active ? undefined : retry} />
+      </View>
+      <Divider />
+    </>
+  );
+}
 
+function ServersGroup({ open }: { open: (id: string) => void }) {
+  const { workers, refresh } = useWorkerProjects();
+  const [adding, setAdding] = useState(false);
   return (
     <>
       <Group
         testID="settings-servers-group"
-        header="Servers"
-        footer="Agents and code run on the server you pick — one connected at a time. This phone runs nothing locally."
+        header="Workers"
+        footer="Open a worker to see its sessions in the Sessions tab."
       >
-        {active ? (
-          <Pressable
-            testID="settings-servers-active-row"
-            onPress={() => setSwitcherOpen(true)}
-            className="flex-row items-center gap-3 px-3.5 py-2.5"
-          >
-            <ServerChip d={active} size={34} testID="settings-servers-active-chip" />
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-mv-16 font-semibold text-mv-text">
-                {active.label}
-              </Text>
-              <View className="mt-0.5 flex-row items-center gap-1.5">
-                <ConnDot status={activeStatus} size={7} testID="settings-servers-active-dot" />
-                <Text style={{ color: statusTone(t, activeStatus) }} className="text-mv-13 font-semibold">
-                  {STATUS_COPY[activeStatus]}
-                </Text>
-              </View>
-            </View>
-            <ChevronRight size={14} color={t.text4} />
-          </Pressable>
-        ) : (
-          <GroupRow
-            testID="settings-servers-active-row"
-            label="No servers paired"
-            onPress={() => setAddServerOpen(true)}
-            chevron
-          />
-        )}
-        <Divider inset={60} />
-        <GroupRow
-          testID="settings-servers-manage-row"
-          label="Manage Servers"
-          value={String(servers.length)}
-          chevron
-          onPress={() => setSwitcherOpen(true)}
-          last
-        />
+        {workers.map((worker) => (
+          <WorkerRow key={worker.server.id} worker={worker} retry={refresh} onOpen={() => open(worker.server.id)} />
+        ))}
+        <GroupRow label="Add worker" last chevron onPress={() => setAdding(true)} />
       </Group>
-
-      <DaemonSheet
-        testID="settings-servers-sheet"
-        visible={switcherOpen}
-        onClose={() => setSwitcherOpen(false)}
-        onAddServer={() => {
-          setSwitcherOpen(false);
-          setAddServerOpen(true);
-        }}
-        onRename={(id) => setRenameTarget(findServer(id))}
-        onRepair={(id) => setRepairTarget(findServer(id))}
-        onRemove={(id) => {
-          const target = findServer(id);
-          if (target) confirmRemoveServer(target);
-        }}
-      />
-      <AddServerSheet visible={addServerOpen} onClose={() => setAddServerOpen(false)} />
-      <RenameSheet visible={renameTarget !== null} server={renameTarget} onClose={() => setRenameTarget(null)} />
-      <RepairSheet visible={repairTarget !== null} server={repairTarget} onClose={() => setRepairTarget(null)} />
+      <AddServerSheet visible={adding} onClose={() => setAdding(false)} />
     </>
   );
 }
 
 type Appearance = 'system' | 'dark' | 'light';
-
-const NOTIFICATION_KEYS = [
-  { key: 'permissions', label: 'Permissions' },
-  { key: 'questions', label: 'Questions' },
-  { key: 'plans', label: 'Plans' },
-  { key: 'errors', label: 'Errors' },
-  { key: 'taskComplete', label: 'Task Complete' },
-  { key: 'sessionStarted', label: 'Session Started' },
-] as const;
 
 const APPEARANCE_OPTIONS: readonly [string, Appearance][] = [
   ['System', 'system'],
@@ -134,11 +116,7 @@ function TranscriptGroup() {
   const showMentionedFiles = useSettingsStore((s) => s.showMentionedFiles);
   const setShowMentionedFiles = useSettingsStore((s) => s.setShowMentionedFiles);
   return (
-    <Group
-      testID="settings-transcript-group"
-      header="Transcript"
-      footer="When off, the commands and tool calls of a running turn fold into one row. Tap the row to see each step. Files are the HTML pages and images a reply mentions. When off, tap a file's path to open it."
-    >
+    <>
       <GroupRow
         testID="settings-show-running-steps"
         label="Show steps while a turn runs"
@@ -152,111 +130,58 @@ function TranscriptGroup() {
         toggle
         toggleValue={showMentionedFiles}
         onToggleChange={setShowMentionedFiles}
-        last
       />
-    </Group>
+    </>
   );
 }
 
-function NotificationsGroup() {
-  const notifications = useSettingsStore((s) => s.notifications);
-  const setNotification = useSettingsStore((s) => s.setNotification);
-  return (
-    <Group
-      testID="settings-notifications-group"
-      header="Notifications"
-      footer="Delivered as push notifications while the agent runs in the background."
-    >
-      {NOTIFICATION_KEYS.map(({ key, label }, i) => (
-        <GroupRow
-          key={key}
-          testID={`settings-notification-${key}`}
-          label={label}
-          toggle
-          toggleValue={notifications[key]}
-          onToggleChange={(value) => setNotification(key, value)}
-          last={i === NOTIFICATION_KEYS.length - 1}
-        />
-      ))}
-    </Group>
-  );
-}
-
-function DisplayGroups() {
-  const { liveActivity, appearance, setLiveActivity, setAppearance } = useSettingsStore();
+function AppearanceGroup() {
+  const { appearance, setAppearance } = useSettingsStore();
   const handleAppearanceChange = (label: string) => {
     const option = APPEARANCE_OPTIONS.find(([optionLabel]) => optionLabel === label);
     if (option) setAppearance(option[1]);
   };
   return (
-    <>
-      <Group testID="settings-live-activity-group" header="Live Activity">
-        <GroupRow
-          testID="settings-live-activity-toggle"
-          label="Show Live Activity"
-          toggle
-          toggleValue={liveActivity}
-          onToggleChange={setLiveActivity}
-          last
+    <View className="min-h-11 flex-row items-center justify-between gap-3 px-4 py-2">
+      <Text className="text-mv-16 text-mv-text">Appearance</Text>
+      <View className="max-w-[230px] flex-1">
+        <SegmentedControl
+          testID="settings-appearance-segmented"
+          options={APPEARANCE_OPTIONS.map(([label]) => label)}
+          value={appearanceLabel(appearance)}
+          onChange={handleAppearanceChange}
         />
-      </Group>
-
-      <Group testID="settings-appearance-group" header="Appearance">
-        <View className="p-2">
-          <SegmentedControl
-            testID="settings-appearance-segmented"
-            options={APPEARANCE_OPTIONS.map(([label]) => label)}
-            value={appearanceLabel(appearance)}
-            onChange={handleAppearanceChange}
-          />
-        </View>
-      </Group>
-    </>
-  );
-}
-
-function AccountGroups() {
-  const router = useRouter();
-  const handleDisconnect = () => {
-    Alert.alert('Disconnect', 'Are you sure you want to disconnect from the daemon?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Disconnect',
-        style: 'destructive',
-        onPress: async () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          daemonClient.disconnect();
-          await clearAuth();
-          router.replace('/welcome');
-        },
-      },
-    ]);
-  };
-  return (
-    <>
-      <Group testID="settings-about-group" header="About">
-        <GroupRow testID="settings-app-version" label="App Version" value={Constants.expoConfig?.version ?? '—'} last />
-      </Group>
-
-      <Group testID="settings-disconnect-group">
-        <GroupRow testID="settings-disconnect-row" label="Disconnect" danger last onPress={handleDisconnect} />
-      </Group>
-    </>
+      </View>
+    </View>
   );
 }
 
 export function SettingsScreen() {
+  useFreshProviderInfo();
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { compact, scroll } = useTabPage('settings', () => list.current?.scrollTo({ y: 0 }));
   return (
     <View className="flex-1 bg-mv-window-bg">
-      <NavBar large title="Settings" testID="settings-nav-bar" />
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
-        <NotificationsGroup />
-        <DisplayGroups />
-        <TranscriptGroup />
-        <ServersGroup />
-        <ProviderCliGroup />
-        <UsageGroup />
-        <AccountGroups />
+      <NavBar large compact={compact} title="Settings" testID="settings-nav-bar" />
+      <ScrollView
+        ref={list}
+        {...scroll}
+        contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
+      >
+        <ServersGroup open={(id) => openScreen({ pathname: '/(tabs)/settings/worker/[id]', params: { id } })} />
+        <CloudGroup />
+        <Group header="This phone">
+          <PhonePermission />
+          <AppearanceGroup />
+          <Divider />
+          <TranscriptGroup />
+          <GroupRow
+            testID="settings-app-version"
+            label="App version"
+            value={Constants.expoConfig?.version ?? '—'}
+            last
+          />
+        </Group>
       </ScrollView>
     </View>
   );

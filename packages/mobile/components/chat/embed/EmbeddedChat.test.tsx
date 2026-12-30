@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { EmbeddedChat } from './EmbeddedChat';
+import { Keyboard } from 'react-native';
+import { setComposerQuote } from '../../../store/composer-quote';
 import { MV_LIGHT } from '../../../theme/tokens';
 import { embedFindCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
@@ -14,6 +16,8 @@ const { activate, focus, focused, release, retry, host } = vi.hoisted(() => ({
   retry: vi.fn(),
 }));
 
+vi.mock('./PushedRequestCard', () => ({ PushedRequestCard: () => null }));
+vi.mock('../NotifyCard', () => ({ NotifyCard: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children, style }: { children: React.ReactNode; style: React.CSSProperties }) => (
     <div style={style}>{children}</div>
@@ -23,17 +27,18 @@ vi.mock('react-native-safe-area-context', () => ({
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
-vi.mock('expo-router', () => ({
-  useFocusEffect: focus,
-  useIsFocused: focused,
-}));
+vi.mock('expo-router', () => ({ useFocusEffect: focus, useIsFocused: focused, usePreventRemove: () => undefined }));
 vi.mock('react-native-teleport', () => ({
   PortalHost: ({ name }: { name: string }) => <div data-testid="transcript-slot" data-host={name} />,
 }));
 vi.mock('../../../store/chats', () => ({
-  useChatsStore: () => undefined,
+  useChatsStore: (select: (state: object) => unknown) => select({ chats: [] }),
 }));
 vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => <p>Open tasks</p> }));
+vi.mock('../../../hooks/useFollowMove', () => ({ useFollowMove: () => undefined }));
+vi.mock('../../../hooks/useChatStanding', () => ({ useChatStanding: () => ({}) }));
+vi.mock('../../../hooks/useChatComputer', () => ({ useChatComputer: () => ({ notice: null }) }));
+vi.mock('./ReadOnlyChat', () => ({ ReadOnlyChat: () => null }));
 vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () => undefined }));
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => <p>Held messages</p> }));
 vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));
@@ -46,11 +51,16 @@ vi.mock('../ChatHeader', () => ({
     ) : null,
 }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
-vi.mock('../ReadOnlyFooter', () => ({ ReadOnlyFooter: () => null }));
+vi.mock('../AgentFooter', () => ({ TaskFooter: () => null }));
 vi.mock('./EmbeddedComposer', () => ({
-  EmbeddedComposer: () => {
+  EmbeddedComposer: ({ activity }: { activity: React.ReactNode }) => {
     const [draft, setDraft] = useState('');
-    return <textarea aria-label="Reply" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+    return (
+      <>
+        {activity}
+        <textarea aria-label="Reply" value={draft} onChange={(event) => setDraft(event.target.value)} />
+      </>
+    );
   },
 }));
 vi.mock('./TranscriptHost', () => ({
@@ -60,6 +70,7 @@ vi.mock('./TranscriptHost', () => ({
     failure: host.failure,
     retry,
     find: { state: host.find, command: host.command },
+    pages: { state: null },
   }),
 }));
 
@@ -103,7 +114,7 @@ it('keeps the transcript in the departing screen until unmount', () => {
   const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
   const slot = view.getByTestId('transcript-slot');
   const onBlur = focus.mock.lastCall?.[0]();
-  expect(activate).toHaveBeenCalledWith('fictional-garden', slot.dataset.host);
+  expect(activate).toHaveBeenCalledWith('fictional-garden', slot.dataset.host, undefined);
   onBlur?.();
   expect(release).not.toHaveBeenCalled();
 
@@ -159,6 +170,35 @@ it('puts the find bar in the composer place while searching and gives the draft 
   expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
 });
 
+it('makes room for the message box when something is quoted, and opens with the same word again', () => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'lantern' } });
+
+  act(() => setComposerQuote('A lantern by the gate'));
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
+  expect(screen.getByLabelText('Reply').closest('[style*="display: none"]')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'query', 'lantern');
+  expect(screen.getByLabelText('Find in chat', { selector: 'input' })).toHaveValue('lantern');
+});
+
+it('puts the keyboard away once a match is chosen in the list, and keeps Find open', () => {
+  const dismiss = vi.spyOn(Keyboard, 'dismiss');
+  host.failure = null;
+  host.find = { ...findState('fictional-garden'), open: true, listing: true };
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(dismiss).not.toHaveBeenCalled();
+  host.find = { ...findState('fictional-garden'), open: true, listing: false };
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(dismiss).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+});
+
 it('gives a restarted or reopened page the open search back once this screen is focused', () => {
   host.failure = null;
   host.find = findState('fictional-garden');
@@ -211,9 +251,8 @@ it('caps the find query at the length the page accepts', () => {
   fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'fern '.repeat(240) } });
   const typed = 'fern '.repeat(240);
   const sent = host.command.mock.lastCall?.[2] as string;
-  const accepts = (query: string) =>
-    embedFindCommand.safeParse({ version: 1, type: 'find', chatId: 'fictional-garden', action: 'query', query })
-      .success;
+  const command = { version: 1, type: 'find', chatId: 'fictional-garden', action: 'query' };
+  const accepts = (query: string) => embedFindCommand.safeParse({ ...command, query }).success;
   expect(sent).toBe(typed.slice(0, sent.length));
   expect([accepts(sent), accepts(typed.slice(0, sent.length + 1))]).toEqual([true, false]);
   expect(screen.getByLabelText('Find in chat')).toHaveValue(sent);

@@ -64,6 +64,22 @@ async fn a_grouped_model_uses_its_wire_value_and_confirms_each_thinking_level() 
 }
 
 #[tokio::test]
+async fn a_chat_without_a_model_starts_at_a_level_the_session_model_offers() {
+    use mainframe_types::adapter::EffortLevel::{High, Low};
+    for (chosen, applied) in [("low", Low), ("max", High)] {
+        let fixture = Fixture::new();
+        let session = fixture.session(false);
+        let options = serde_json::from_value(json!({
+            "tuning":{"effort":chosen,"fast":false,"adaptiveThinking":false,"ultracode":false}
+        }))
+        .unwrap();
+        session.spawn(Some(options), None).await.unwrap();
+        assert_eq!(session.effort().applied, Some(Some(applied)), "{chosen}");
+        session.kill().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn the_detected_executable_outside_path_serves_models_chat_and_history() {
     let fixture = Fixture::new();
     let helper = fixture.root.path().join("Gemini.app/Contents/Helpers/agy");

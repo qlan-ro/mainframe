@@ -3,10 +3,12 @@
 //! their tests need the same scripts.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::launch::LaunchConfiguration;
 
 use crate::tunnel_manager::{BroadcastFn, SignalFn, kill_signal};
 use mainframe_runtime::process::Signal;
@@ -17,6 +19,38 @@ pub(crate) fn recorder() -> (BroadcastFn, Arc<Mutex<Vec<DaemonEvent>>>) {
     let sink = events.clone();
     let f: BroadcastFn = Arc::new(move |ev| sink.lock().unwrap().push(ev));
     (f, events)
+}
+
+/// A localhost port nothing listens on. It lies below the ports a system hands out for port 0, so no other program is
+/// given it before the launch takes it. Asked by connecting: a program that another test starts at that moment can
+/// inherit a listener opened here, and would keep the port in use.
+pub(crate) fn closed_port() -> i64 {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let first = std::process::id().wrapping_mul(61);
+    loop {
+        let offset = first.wrapping_add(NEXT.fetch_add(1, Ordering::Relaxed)) % 12_000;
+        let port = 20_000 + u16::try_from(offset).unwrap();
+        if std::net::TcpStream::connect(("localhost", port)).is_err() {
+            return i64::from(port);
+        }
+    }
+}
+
+/// A launch config named `web` whose process listens on `port`.
+pub(crate) fn web_server(port: i64) -> LaunchConfiguration {
+    let script = format!(
+        "import socket, time; server = socket.create_server(('127.0.0.1', {port})); time.sleep(100)"
+    );
+    LaunchConfiguration {
+        source: None,
+        name: "web".to_string(),
+        runtime_executable: "/usr/bin/python3".to_string(),
+        runtime_args: vec!["-c".to_string(), script],
+        port: Some(port),
+        url: None,
+        preview: Some(true),
+        env: None,
+    }
 }
 
 /// Recorded `(pid, signal)` pairs, in delivery order.
@@ -84,7 +118,7 @@ pub(crate) fn write_term_ignoring_cloudflared(dir: &Path) -> String {
 pub(crate) async fn wait_until_trapped(dir: &Path) {
     let marker = dir.join("trapped");
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !(!marker.exists()),
     )

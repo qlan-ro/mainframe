@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { CliDefaults } from '@qlan-ro/mainframe-types';
 import { getCliDefaults } from './api/adapters';
 
 interface Place {
   projectId?: string;
   chatId?: string;
+  draftFolder: string | undefined;
   worktreePath?: string;
 }
 
@@ -22,11 +24,11 @@ interface Answer {
 export function useCliDefaults(
   port: number | null,
   reads: boolean,
-  { projectId, chatId, worktreePath }: Place,
+  { projectId, chatId, worktreePath, draftFolder }: Place,
   choice: string | null,
   refresh: string,
 ): CliDefaults | null {
-  const place = JSON.stringify([port, projectId, chatId, worktreePath]);
+  const place = JSON.stringify([port, projectId, chatId, worktreePath, draftFolder]);
   const [answer, setAnswer] = useState<Answer>();
   const [seen, setSeen] = useState({ choice, change: 0 });
   const change = seen.choice === choice ? seen.change : seen.change + 1;
@@ -35,7 +37,7 @@ export function useCliDefaults(
   useEffect(() => {
     if (port == null || !reads) return;
     let active = true;
-    getCliDefaults(port, 'codex', projectId, chatId)
+    getCliDefaults(port, 'codex', projectId, folderScope(chatId, draftFolder))
       .then((cli) => active && setAnswer({ place, change, cli }))
       .catch((error: unknown) => {
         console.warn('[model/useCliDefaults] read failed', error);
@@ -44,7 +46,7 @@ export function useCliDefaults(
     return () => {
       active = false;
     };
-  }, [place, change, refresh, port, reads, projectId, chatId]);
+  }, [place, change, refresh, port, reads, projectId, chatId, draftFolder]);
   if (answer?.place !== place || !answer.cli) return null;
   return answer.change === change ? answer.cli : { model: null, effort: answer.cli.effort };
 }

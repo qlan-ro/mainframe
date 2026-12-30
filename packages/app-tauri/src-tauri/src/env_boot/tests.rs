@@ -246,7 +246,7 @@ fn daemon_gets_the_live_ssh_agent_socket_not_the_cached_one() {
     std::fs::write(
         &cache_file,
         format!(
-            r#"{{"version":2,"shell":"{}","captured_at_ms":{now_ms},"env":{{"PATH":"/cached/bin:/usr/bin:/bin","MF_SOURCE":"cached","SSH_AUTH_SOCK":"/old"}}}}"#,
+            r#"{{"version":3,"shell":"{}","captured_at_ms":{now_ms},"env":{{"PATH":"/cached/bin:/usr/bin:/bin","MF_SOURCE":"cached","SSH_AUTH_SOCK":"/old"}}}}"#,
             shell.display()
         ),
     )

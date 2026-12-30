@@ -24,7 +24,7 @@ fn assert_storage_events(events: &[DaemonEvent], expected: &[&str]) {
     assert_eq!(tags, expected);
     assert!(
         matches!(&events[0], DaemonEvent::Error { chat_id: Some(id), error }
-            if id == "c1" && error == "Chat storage operation failed")
+            if id == "c1" && error == "Mainframe couldn’t save or read this session")
     );
 }
 
@@ -86,7 +86,7 @@ fn failed_metadata_writes_preserve_live_updates_and_rate_limit_errors() {
         percentage: 42.0,
         total_tokens: 420,
         max_tokens: 1000,
-        breakdown: None,
+        ..Default::default()
     });
     let chat = cell.lock().unwrap().chat.clone();
     assert_eq!(chat.vendor_session_id.as_deref(), Some("native-session"));

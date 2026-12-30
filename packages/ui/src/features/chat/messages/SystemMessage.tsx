@@ -1,11 +1,12 @@
 'use client';
 
-import { AlertTriangleIcon, Minimize2Icon, ZapIcon } from 'lucide-react';
+import { AlertTriangleIcon, FolderGit2, ZapIcon } from 'lucide-react';
 import { MessagePrimitive } from '@assistant-ui/react';
-import { Button } from '@/components/ui/button';
+import { StateRow } from '@/features/shared/StateRow';
 import { useChatExtras } from '../runtime/chat-extras';
 import { cn } from '@/lib/utils';
-import { Checkpoint } from './Checkpoint';
+
+import { CompactionLine } from './CompactionLine';
 import { useMainframeMeta, useMessageId } from '../view-model/message-data';
 import { MarkerBodyView } from '../tools/markers/MarkerBodyView';
 import { MarkerPill } from '../tools/markers/MarkerPill';
@@ -15,32 +16,48 @@ import { ProviderSwitchMarker } from './ProviderSwitchMarker';
 
 export function CompactionPill() {
   return (
-    <Checkpoint
-      data-testid="chat-compaction-pill"
-      className="mf-tr-divider select-none"
-      iconClassName="size-3"
-      icon={<Minimize2Icon className="size-3" strokeWidth={1.5} />}
-    >
-      Context compacted
-    </Checkpoint>
+    <CompactionLine data-testid="chat-compaction-pill">
+      Context compacted · the agent continues from a summary
+    </CompactionLine>
   );
 }
 
 const CLI_ERROR_RE = /^Unknown (?:command|skill):/i;
 
+/** What went wrong with a new worktree: a sentence, then its reason. */
+const WORKTREE_FAILURE = /^(Couldn’t (?:copy .+?|run .+? in the new worktree)\.) (.+)$/;
+
 function SystemTextMarker({ text }: { text: string }) {
+  const messageId = useMessageId();
+  const [, what, why] = WORKTREE_FAILURE.exec(text) ?? [];
+  if (what)
+    return (
+      <MarkerPill
+        rowKey={`worktree:${messageId}`}
+        testId="chat-worktree-failure"
+        icon={FolderGit2}
+        state="failed"
+        label={what}
+        reason={why}
+      />
+    );
   const isError = CLI_ERROR_RE.test(text);
-  const Icon = isError ? AlertTriangleIcon : ZapIcon;
   return (
-    <Checkpoint className={cn('my-1.5 select-none', isError && 'text-fail')} icon={<Icon />}>
+    <div
+      data-testid={isError ? 'chat-unknown-command' : 'chat-notice'}
+      className={cn(
+        'my-1.5 flex items-center gap-2 text-meta',
+        isError ? 'justify-end text-fail' : 'text-muted-foreground',
+      )}
+    >
+      {!isError && <AlertTriangleIcon aria-hidden className="size-4 shrink-0" />}
       {text}
-    </Checkpoint>
+    </div>
   );
 }
 
 /** A skill the user invoked: no call of the agent's stands for it. */
 function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: string }) {
-  const lines = skill.content ? skill.content.replace(/\n$/, '').split('\n').length : 0;
   return (
     <MarkerPill
       rowKey={`skill:${messageId}`}
@@ -49,7 +66,6 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
       label="Used skill"
       target={`/${skill.skillName.replace(/^\//, '')}`}
       mono
-      receipt={lines ? `${lines} ${lines === 1 ? 'line' : 'lines'}` : undefined}
       hint={skill.path || undefined}
     >
       {skill.content && (
@@ -59,27 +75,34 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
   );
 }
 
+/** The reason in a few words, or nothing when it takes the raw text to tell. */
+function shortReason(text: string): string | undefined {
+  if (/timed? ?out/i.test(text)) return 'The request timed out';
+  const line = text.trim().replace(/\.$/, '');
+  return line && line.length <= 80 && !/[\n{}<>/\\]|::/.test(line)
+    ? `${line.charAt(0).toUpperCase()}${line.slice(1)}`
+    : undefined;
+}
+
 function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string }) {
   const extras = useChatExtras();
+  const reason = shortReason(text);
   return (
-    <Checkpoint
-      className="my-1.5 text-fail"
-      icon={<AlertTriangleIcon />}
-      action={
-        extras && (
-          <Button
-            className="shrink-0"
-            variant="outline"
-            size="sm"
-            onClick={() => void extras.retrySegmentHistory(segmentId)}
-          >
-            Retry
-          </Button>
-        )
-      }
-    >
-      Couldn’t load segment history. {text}
-    </Checkpoint>
+    <div className="my-1.5 text-meta">
+      <StateRow
+        state="failed"
+        message="Couldn’t load the earlier messages"
+        reason={reason ?? 'The worker didn’t send them'}
+        onRetry={async () => extras?.retrySegmentHistory(segmentId)}
+        testId="chat-segment-retry"
+      />
+      {!reason && text.trim() && (
+        <details className="text-muted-foreground">
+          <summary data-testid="chat-history-details">Details</summary>
+          {text}
+        </details>
+      )}
+    </div>
   );
 }
 

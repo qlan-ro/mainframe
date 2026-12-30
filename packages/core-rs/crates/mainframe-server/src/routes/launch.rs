@@ -1,5 +1,8 @@
 //! Launch controls retain the stored scope path so deleted worktrees remain stoppable.
 
+mod configs;
+mod terminal;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -8,26 +11,46 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use mainframe_launch::{parse_launch_config, preview_tunnel_label};
+use mainframe_launch::{LaunchError, preview_tunnel_label};
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
-use crate::respond::{fail, ok, ok_empty};
+use crate::respond::{ApiError, fail, ok, ok_empty};
+use crate::routes::git_scope::resolve_folder_scope;
 
-/// `?chatId=` — the worktree-scoping selector shared by every launch route.
+/// A launch route names its chat, or the folder picked for a session not sent
+/// yet. A start also says that such a session asks for it.
 #[derive(Debug, Deserialize)]
-struct ChatQuery {
-    #[serde(rename = "chatId")]
+#[serde(rename_all = "camelCase")]
+struct LaunchQuery {
     chat_id: Option<String>,
+    folder: Option<String>,
+    #[serde(default)]
+    unsent_session: bool,
 }
 
 async fn resolve_launch_path(
     ctx: &Arc<AppCtx>,
     project_id: &str,
-    chat_id: Option<&str>,
+    query: &LaunchQuery,
     allow_missing: bool,
-) -> Result<String, crate::respond::ApiError> {
+) -> Result<String, ApiError> {
+    let chat_id = query.chat_id.as_deref();
+    if let Some(folder) = query.folder.as_deref() {
+        let launches = &ctx.infra.launch_registry;
+        return match resolve_folder_scope(ctx, project_id, chat_id, folder).await {
+            Ok(scope) => Ok(scope.path),
+            Err(ApiError::BadRequest(_))
+                if allow_missing
+                    && chat_id.is_none()
+                    && launches.get(project_id, folder).is_some() =>
+            {
+                Ok(folder.to_owned())
+            }
+            Err(error) => Err(error),
+        };
+    }
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Ok(scope.path),
         Err(mainframe_services::workspace::ScopeError::WorktreeMissing(scope)) if allow_missing => {
@@ -79,9 +102,9 @@ async fn load_project_env(project_path: &str) -> HashMap<String, String> {
 async fn get_status(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), true).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, true).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
@@ -116,6 +139,7 @@ async fn get_status(
     ok(json!({
         "statuses": statuses,
         "tunnelUrls": tunnel_urls,
+        "pages": manager.pages(),
         "effectivePath": path,
         "outputBuffer": output_buffer,
     }))
@@ -124,74 +148,44 @@ async fn get_status(
 async fn get_configs(
     State(ctx): State<Arc<AppCtx>>,
     Path(project_id): Path<String>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), false).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, false).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
-    let launch_json_path = std::path::Path::new(&path)
-        .join(".mainframe")
-        .join("launch.json");
-    let raw = match tokio::fs::read_to_string(&launch_json_path).await {
-        Ok(raw) => raw,
-        // launch.json may not exist → empty list, not an error.
-        Err(_) => return ok(json!([])),
-    };
-    let parsed: serde_json::Value = match serde_json::from_str(&raw) {
-        Ok(value) => value,
-        Err(err) => {
-            tracing::warn!(error = %err, "invalid launch.json");
-            return ok(json!([]));
-        }
-    };
-    let env = load_project_env(&path).await;
-    match parse_launch_config(&parsed, &env) {
-        Ok(config) => ok(json!(config.configurations)),
-        Err(error) => fail(StatusCode::BAD_REQUEST, error.to_string()),
+    match configs::read(&path).await {
+        Ok(configs) => ok(json!(configs)),
+        Err(configs::Unusable::Invalid) => ok(json!([])),
+        Err(unusable) => unusable.response(),
     }
 }
 
 async fn start(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, name)): Path<(String, String)>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), false).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, false).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
 
-    // Read + validate the launch config from disk — never trust the client body.
-    let launch_json_path = std::path::Path::new(&path)
-        .join(".mainframe")
-        .join("launch.json");
-    let raw = match tokio::fs::read_to_string(&launch_json_path).await {
-        Ok(raw) => raw,
-        Err(_) => return fail(StatusCode::NOT_FOUND, "No launch.json found for project"),
+    // From disk: never trust the client body.
+    let configs = match configs::read(&path).await {
+        Ok(configs) => configs,
+        Err(unusable) => return unusable.response(),
     };
-    let parsed_json: serde_json::Value = match serde_json::from_str(&raw) {
-        Ok(value) => value,
-        Err(err) => {
-            tracing::warn!(error = %err, "invalid launch.json");
-            return fail(StatusCode::BAD_REQUEST, "Invalid launch.json");
-        }
-    };
-    let env = load_project_env(&path).await;
-    let parsed = match parse_launch_config(&parsed_json, &env) {
-        Ok(config) => config,
-        Err(error) => return fail(StatusCode::BAD_REQUEST, error.to_string()),
-    };
-    let Some(config) = parsed.configurations.into_iter().find(|c| c.name == name) else {
+    let Some(config) = configs.into_iter().find(|c| c.name == name) else {
         return fail(
             StatusCode::NOT_FOUND,
-            format!("Configuration \"{name}\" not found in launch.json"),
+            format!("\"{name}\" is not among the launches of this folder"),
         );
     };
-    let registry = &ctx.infra.launch_registry;
-    let manager = registry.get_or_create(&project_id, &path);
-    match manager.start(&config).await {
+    let manager = ctx.infra.launch_registry.get_or_create(&project_id, &path);
+    match manager.start_for(&config, q.unsent_session).await {
         Ok(()) => ok_empty(),
+        Err(err @ LaunchError::PortInUse { .. }) => fail(StatusCode::CONFLICT, err.to_string()),
         Err(err) => crate::respond::fail_internal(
             format!(
                 "failed to start launch process project_id={} name={}",
@@ -206,9 +200,9 @@ async fn start(
 async fn stop(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, name)): Path<(String, String)>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<LaunchQuery>,
 ) -> Response {
-    let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), true).await {
+    let path = match resolve_launch_path(&ctx, &project_id, &q, true).await {
         Ok(path) => path,
         Err(error) => return error.into_response(),
     };
@@ -221,6 +215,10 @@ async fn stop(
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route(
+            "/api/projects/{id}/launch/{name}/terminal",
+            get(terminal::attach).post(terminal::write),
+        )
         .route("/api/projects/{id}/launch/status", get(get_status))
         .route("/api/projects/{id}/launch/configs", get(get_configs))
         .route("/api/projects/{id}/launch/{name}/start", post(start))

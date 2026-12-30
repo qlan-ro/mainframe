@@ -19,6 +19,7 @@
  */
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { variableNamesInScope } from '@qlan-ro/mainframe-types';
+import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
 import type { SetVariableStep } from '../contract';
 import { textToChipText } from '../domain/chip-text-convert';
@@ -37,8 +38,8 @@ export interface SetValueConfigProps {
 function NameStatus({ error, name, testId }: { error: string | null; name: string; testId: string }) {
   if (error) {
     return (
-      <span data-testid={`${testId}-name-error`} className="text-xs font-medium text-fail">
-        {error}
+      <span data-testid={`${testId}-name-error`}>
+        <FieldMessage id={`${testId}-name-message`} error={error} />
       </span>
     );
   }
@@ -91,12 +92,16 @@ function NameField({ name, onCommit, tokens, testId }: NameFieldProps) {
     <>
       <Input
         data-testid={`${testId}-name`}
+        aria-label="Name"
+        aria-required
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${testId}-name-message` : undefined}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={onKeyDown}
         placeholder="release_notes"
-        className="h-[26px] px-2 py-0 font-mono text-xs"
+        className="h-7 px-2 font-mono text-xs"
       />
       <NameStatus error={error} name={name} testId={testId} />
     </>
@@ -115,6 +120,7 @@ export function SetValueConfig({ step, onChange, tokens, testId }: SetValueConfi
         scope={tokens}
         placeholder="What should this name stand for?"
         minHeight={48}
+        required
         testId={`${testId}-value`}
       />
     </div>

@@ -2,7 +2,8 @@
 //! Parallel's branch list: both are "how many chats can this one
 //! block open at once", and a block nested inside another concurrent block
 //! multiplies rather than adds — one shared cap and one shared nested-product
-//! check, so there is one model to learn instead of two.
+//! check, so there is one model to learn instead of two. Split out of
+//! validate.rs (300-line cap).
 
 use super::validate::Ctx;
 
@@ -91,7 +92,7 @@ fn check_product(
         step_id,
         format!(
             "This {noun} is nested inside another concurrent repeat or parallel block — \
-             together they could open {product} chats at once. Keep the product at or under \
+             together they could open {product} sessions at once. Keep the product at or under \
              {MAX_CONCURRENT_FANOUT}."
         ),
     );

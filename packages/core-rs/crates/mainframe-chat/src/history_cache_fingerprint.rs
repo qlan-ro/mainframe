@@ -15,7 +15,10 @@ use serde::{Deserialize, Serialize};
 // keeps a notification that came while a turn ran out of that turn's group.
 // Version 8 omits Claude rejection aborts from history.
 // Version 9 excludes the inherited dispatch from Claude fork previews.
-const FORMAT_VERSION: u32 = 9;
+// Version 10 changes how Codex tool results and file edits are kept.
+// Version 11 ends the work of a notification a running turn took in, and of
+// each notification that one reply answers.
+const FORMAT_VERSION: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct SourceFingerprint {
@@ -40,6 +43,11 @@ pub(crate) struct HistoryFingerprint {
 }
 
 impl HistoryFingerprint {
+    /// For a cache that keeps its own format number and outlives an app update.
+    pub(crate) fn ignore_app_version(&mut self) {
+        self.daemon_version = env!("CARGO_PKG_VERSION").to_string();
+    }
+
     /// `None` when `sources` is empty (the adapter opted out — see the
     /// trait's own doc) or when any source can't be stat'd (deleted,
     /// permission error, or a pre-1970 mtime `SystemTime` can't subtract):

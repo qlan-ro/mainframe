@@ -1,27 +1,30 @@
+use super::outcome::{RunEnd, session_name, tell_end};
 use super::*;
 
 impl SessionSinkImpl {
     pub(super) fn record_result_error(&self, data: &SessionResult) {
-        let detail = data
-            .result
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        let detail = super::failure_text::error_text(data);
         warn!(
             chat_id = self.chat_id,
             subtype = ?data.subtype,
             "session ended unexpectedly"
         );
-        let duplicate = detail.is_some_and(|detail| {
+        let duplicate = {
             let messages = self.messages.lock_recover();
             messages.get(&self.chat_id).is_some_and(|messages| {
                 mainframe_types::chat_text::last_assistant_text(messages).trim() == detail
             })
-        });
-        self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"), duplicate);
+        };
+        self.record_turn_error(detail, duplicate);
     }
 
-    pub(super) fn notify_result_error(&self) {
+    /// The phone hears how the automation ended, not how one of its agents did. Ask before the turn's
+    /// end is told: that ends the step.
+    pub(super) fn in_automation_step(&self) -> bool {
+        self.shared.automation_steps.contains_key(&self.chat_id)
+    }
+
+    pub(super) fn notify_turn_error(&self, in_automation: bool) {
         self.emit_display();
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();
@@ -35,13 +38,20 @@ impl SessionSinkImpl {
                     level: ChatNotificationLevel::Error,
                     kind: Some(ChatNotificationKind::SessionError),
                 });
-                shared.deps.send_push(PushOut {
-                    chat_id: chat_id.clone(),
-                    title: "Session Error".to_string(),
-                    body: "A session ended unexpectedly".to_string(),
+                if in_automation {
+                    return;
+                }
+                let chat = shared.chat_or_db(&chat_id);
+                let reason = chat.as_ref().and_then(|c| c.failure_reason.clone());
+                let unread_at = chat.as_ref().and_then(|c| c.unread_at.clone());
+                let push = PushOut {
+                    title: session_name(chat.as_ref()),
+                    body: reason.map_or_else(|| "Failed".into(), |why| format!("Failed: {why}")),
+                    chat_id,
                     push_type: "error".to_string(),
                     priority: "high".to_string(),
-                });
+                };
+                shared.push_ended(push, unread_at);
             },
         );
     }
@@ -64,33 +74,46 @@ impl SessionSinkImpl {
         }
     }
 
-    pub(super) fn notify_result_complete(&self, text: Option<String>, cost: Option<f64>) {
+    /// The unread mark, unless an earlier end set it.
+    fn mark_of_this_end(&self) -> Option<String> {
+        let chat = self.shared.chat_or_db(&self.chat_id)?;
+        chat.unread_at.filter(|at| *at == chat.updated_at)
+    }
+
+    pub(super) fn notify_result_complete(
+        &self,
+        text: Option<String>,
+        cost: Option<f64>,
+        (in_automation, self_started): (bool, bool),
+    ) {
+        let answered = text.is_some();
         let body = text.unwrap_or_else(|| {
             cost.map_or_else(
                 || "Session finished".to_owned(),
                 |cost| format!("Session finished (cost: ${cost:.4})"),
             )
         });
+        let end = RunEnd {
+            in_automation,
+            self_started,
+            unread_at: self.mark_of_this_end(),
+            body: body.clone(),
+            answered,
+        };
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();
         self.shared.when_notification_enabled(
             crate::chat_manager::notifications::NotificationGate::Complete,
             move || {
                 shared.emit(DaemonEvent::ChatNotification {
-                    chat_id: chat_id.clone(),
-                    title: "Task Complete".to_string(),
-                    body: body.clone(),
+                    chat_id,
+                    title: "Session finished".to_string(),
+                    body,
                     level: ChatNotificationLevel::Success,
                     kind: Some(ChatNotificationKind::TaskComplete),
                 });
-                shared.deps.send_push(PushOut {
-                    chat_id: chat_id.clone(),
-                    title: "Task Complete".to_string(),
-                    body,
-                    push_type: "task_complete".to_string(),
-                    priority: "default".to_string(),
-                });
             },
         );
+        tell_end(&self.shared, &self.chat_id, end);
     }
 }

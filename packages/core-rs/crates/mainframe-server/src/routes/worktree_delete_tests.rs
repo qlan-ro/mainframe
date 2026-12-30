@@ -8,7 +8,13 @@ pub(super) async fn delete(
     request: serde_json::Value,
 ) -> (StatusCode, serde_json::Value) {
     let body = axum::body::Bytes::from(request.to_string());
-    let response = delete_worktree(State(ctx.clone()), Path(project_id.to_owned()), body).await;
+    let response = delete_worktree(
+        State(ctx.clone()),
+        Path(project_id.to_owned()),
+        Query(GitScopeQuery::default()),
+        body,
+    )
+    .await;
     read(response).await.unwrap()
 }
 

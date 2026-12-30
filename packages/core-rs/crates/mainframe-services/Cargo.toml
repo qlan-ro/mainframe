@@ -8,6 +8,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 mainframe-db = { workspace = true }
 mainframe-runtime = { workspace = true }
@@ -24,9 +27,12 @@ rand = { workspace = true }
 mainframe-types = { workspace = true }
 mainframe-git = { workspace = true }
 sha2 = { workspace = true }
+percent-encoding = { workspace = true }
+rustix = { workspace = true, features = ["fs"] }
+tempfile = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 # test-util enables tokio's paused-clock helpers (advance / start_paused) used by
 # the push-service staleness-timer tests. It's a feature toggle on the
 # already-allowlisted tokio, not a new dependency.

@@ -21,7 +21,7 @@ export function draftEnvironment(draft: DraftCfg): DraftEnvironment {
   return draft.temporary ? { kind: 'temporary' } : { kind: 'local' };
 }
 
-/** The draft fields that say where a session runs: worktree and temporary exclude each other. */
+/** The draft fields that say where a session runs: a worktree excludes temporary. */
 export function environmentPatch(next: DraftEnvironment): Partial<DraftCfg> {
   const none = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined, temporary: false };
   switch (next.kind) {

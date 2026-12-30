@@ -26,7 +26,7 @@ export function useProviderCliStatus(adapterId: string): ProviderCliStatus | und
 }
 
 /** Providers with something to act on — an available update or a run in progress —
- *  sorted by id. Drives the rail update button's menu. */
+ *  sorted by id. Drives the title bar's update menu. */
 export function useProviderCliUpdates(): ProviderCliStatus[] {
   return useCliUpdateStore(
     useShallow((s) =>

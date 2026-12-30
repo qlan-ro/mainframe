@@ -2,6 +2,14 @@
 //! overrides `Adapter::generate_title`, so the accepted shape can't drift
 //! between the CLIs.
 
+/// What a title model is asked for a chat that starts with `content`.
+pub fn title_prompt(content: &str) -> String {
+    let message: String = content.chars().take(500).collect();
+    format!(
+        "Generate a short title (2-5 words) for a coding chat that starts with this message.\nRules: Title case. No quotes. No punctuation. Be specific about the task.\nExamples: Auth Refactor, Fix Login Bug, Add Dark Mode Toggle, Optimize DB Queries\n\nMessage: {message}\n\nTitle:"
+    )
+}
+
 /// The title in a title model's `stdout`: trimmed, with one leading and one
 /// trailing quote removed. Returns `None`, so the caller keeps the
 /// deterministic title, unless the result is 2 to 80 characters long.

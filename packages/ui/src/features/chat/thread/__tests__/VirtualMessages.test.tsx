@@ -30,7 +30,8 @@ const f = await vi.hoisted(async () => {
 });
 vi.mock('@/lib/after-first-paint', () => ({ markFirstTranscriptShown: f.shown }));
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (select: (state: unknown) => unknown) => f.use((messages) => select({ thread: { messages } })),
+  useAuiState: (select: (state: unknown) => unknown) =>
+    f.use((messages) => select({ thread: { messages }, threads: { threadItems: [] } })),
   ThreadPrimitive: {
     MessageByIndex: ({ index }: { index: number }) => {
       if (index >= f.messages.length) throw new Error('message index out of bounds');

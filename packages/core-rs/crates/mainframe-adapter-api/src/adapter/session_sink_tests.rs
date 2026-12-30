@@ -43,7 +43,7 @@ fn contextual_defaults_delegate_to_old_adapter_callbacks() {
         timing: None,
     };
     sink.on_message_with_presentation(Vec::new(), None, presentation.clone());
-    sink.on_message_partial_with_presentation("id", Vec::new(), presentation.clone());
+    sink.on_message_partial_with_presentation("id", Vec::new(), None, presentation.clone());
     sink.on_presentation_update(PresentationUpdate {
         presentation,
         source_message_ids: None,

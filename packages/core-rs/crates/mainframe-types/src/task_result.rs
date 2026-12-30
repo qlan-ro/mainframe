@@ -1,3 +1,5 @@
+use crate::project_bots::strip_instructions;
+
 /// The tasks whose results a message is made of: every block a
 /// `<mainframe-task-result task="…" chat="…" status="…" effort="…">…</…>`
 /// (no effort when unknown), or none.
@@ -110,9 +112,10 @@ fn is_js_whitespace(c: char) -> bool {
     )
 }
 
-/// The container's text blocks form one or more task results.
+/// The container's text blocks form one or more task results, behind any
+/// private text the turn carried.
 pub fn is_task_result<'a>(blocks: impl IntoIterator<Item = Option<&'a str>>) -> bool {
-    let mut blocks = blocks.into_iter().flatten();
+    let mut blocks = blocks.into_iter().flatten().map(strip_instructions);
     let Some(first) = blocks.next() else {
         return false;
     };

@@ -6,12 +6,12 @@ vi.mock('../auth', () => ({
   getToken: vi.fn(),
   getActiveDaemonTarget: vi
     .fn()
-    .mockResolvedValue({ serverId: 'server-a', baseUrl: 'https://s.example.com', token: 'tok' }),
+    .mockResolvedValue({ serverId: 'server-a', label: 'north', baseUrl: 'https://s.example.com', token: 'tok' }),
 }));
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
-import { getProjects, getAuthStatus, registerPushToken, getToolImage } from '../api';
+import { getProjects, getAuthStatus, getToolImage } from '../api';
 import { getActiveDaemonTarget, getToken } from '../auth';
 import { daemonClient } from '../daemon-client';
 
@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.mocked(daemonClient.markAuthRejected).mockClear();
   vi.mocked(getActiveDaemonTarget).mockResolvedValue({
     serverId: 'server-a',
+    label: 'north',
     baseUrl: 'https://s.example.com',
     token: 'tok',
   });
@@ -85,6 +86,7 @@ describe('api base + auth resolution', () => {
   it('does not mark needs-repair on a 401 when there was no bearer token', async () => {
     vi.mocked(getActiveDaemonTarget).mockResolvedValue({
       serverId: 'server-a',
+      label: 'north',
       baseUrl: 'https://s.example.com',
       token: null,
     });
@@ -140,19 +142,4 @@ describe('getToolImage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) } as Response));
     await expect(getToolImage(uri)).rejects.toThrow('HTTP 404');
   });
-});
-
-it('registers the native push token with the paired daemon', async () => {
-  const fetchMock = vi.fn().mockResolvedValue(okJson(undefined));
-  vi.stubGlobal('fetch', fetchMock);
-
-  await expect(registerPushToken('device-1', 'push-token')).resolves.toBeUndefined();
-  expect(fetchMock).toHaveBeenCalledWith(
-    'https://s.example.com/api/auth/register-push',
-    expect.objectContaining({
-      method: 'POST',
-      headers: expect.objectContaining({ Authorization: 'Bearer tok' }),
-      body: JSON.stringify({ deviceId: 'device-1', pushToken: 'push-token' }),
-    }),
-  );
 });

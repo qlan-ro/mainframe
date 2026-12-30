@@ -1,20 +1,12 @@
 /**
- * ui-prefs — the single persisted store for global UI chrome.
- *
- * Owns sidebar visibility, the committed sidebar width, which list the
- * sidebar shows (`sidebarView`, chosen on the nav rail), the session panel's
- * open bit and per-section open state, and committed sizes for opt-in
- * resizable dialogs. Persisted to localStorage under
- * `mf:ui-prefs` via zustand's persist middleware (mirrors store/tutorial.ts).
- * Per-session surface layout is NOT here — it stays in-memory in
- * store/layout.ts (live PTY/preview refs make it unsafe to persist). The
- * workspace Files sidebar's open state is scoped per project/worktree, so it
- * lives in its own store — store/workspace-files-panel — not here.
+ * ui-prefs: the persisted store for global UI chrome (`mf:ui-prefs`): the sidebar, the session panel
+ * and the sizes of resizable dialogs. What belongs to one session or folder is elsewhere, in
+ * store/layout.ts and store/right-column.ts.
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import { clampSidebarWidth } from '@/components/ui/sidebar';
-
 import {
   clampHistoryTurns,
   clampTranscriptWidth,
@@ -38,21 +30,20 @@ export {
 } from './ui-prefs-migrations';
 
 /**
- * Which list the sidebar hosts; the nav rail selects, the sidebar renders.
- * 'settings' is reachable (⌘, the rail's Settings button, every
- * `useSettingsStore`-adjacent open path) but never restored on boot — see
+ * Which list the sidebar hosts. 'settings' is never restored on boot — see
  * `sanitizeBootSidebarView`.
  */
 export type SidebarView = 'chats' | 'tasks' | 'automations' | 'advisor' | 'settings';
 
 /** The session card's collapsible sections (Summary is never collapsible). */
-export type SessionPanelSectionId = 'summary' | 'plan' | 'context';
+export type SessionPanelSectionId = 'summary' | 'plan' | 'context' | 'activity';
 
 export type SessionPanelOpenSectionId = Exclude<SessionPanelSectionId, 'summary'>;
 
 /** Context is the reference material you scan, so it starts open. */
 const SESSION_PANEL_SECTION_DEFAULTS: Record<SessionPanelOpenSectionId, boolean> = {
   plan: false,
+  activity: true,
   context: true,
 };
 
@@ -94,14 +85,14 @@ export function dialogSizeFor(sizes: DialogSizes, key: string, fallback: DialogS
 }
 
 /** Whether a turn's work row folds once the turn has ended, or stays open. */
-export type FinishedWork = 'fold' | 'open';
+type FinishedWork = 'fold' | 'open';
 /** Where a URL in a reply opens: the workspace browser, or the system's own. */
 export type LinkTarget = 'workspace' | 'browser';
 
 /** What Enter does while a turn runs; ⌥↵ does the other (C9). */
 export type EnterWhileRunning = 'queue' | 'steer';
 
-export type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
+type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
 export const usesMountedTranscript = (prefs: { transcriptScroller: TranscriptScroller }) =>
   prefs.transcriptScroller !== 'virtualized';
 
@@ -138,10 +129,6 @@ interface UiPrefsState {
   sidebarView: SidebarView;
   /** Once true, the mid-session model/effort/feature change warning is suppressed for good. */
   dontWarnOnTuningChange: boolean;
-  /** Whether the session panel is open. ONE bit for the whole panel — it is a
-   *  single docked column of sections, not a stack of cards. This store is the
-   *  sole owner so the choice survives a remount and a session switch. */
-  sessionPanelOpen: boolean;
   /** Per-section open state inside the session card. Absent keys read as the
    *  section's default; see isSessionPanelSectionOpen. */
   sessionPanelSections: SessionPanelSections;
@@ -155,8 +142,6 @@ interface UiPrefsState {
   setSidebarWidth: (width: number) => void;
   setSidebarView: (view: SidebarView) => void;
   dismissTuningChangeWarning: () => void;
-  toggleSessionPanel: () => void;
-  setSessionPanelOpen: (open: boolean) => void;
   toggleSessionPanelSection: (id: SessionPanelOpenSectionId) => void;
   setSessionPanelSectionShown: (key: SessionPanelSectionKey, shown: boolean) => void;
   /** Overwrites the committed size for one dialog key. Callers clamp before
@@ -181,7 +166,6 @@ function partializeUiPrefs(s: UiPrefsState) {
     sidebarWidth: s.sidebarWidth,
     sidebarView: s.sidebarView,
     dontWarnOnTuningChange: s.dontWarnOnTuningChange,
-    sessionPanelOpen: s.sessionPanelOpen,
     sessionPanelSections: s.sessionPanelSections,
     sessionPanelHiddenSections: s.sessionPanelHiddenSections,
     dialogSizes: s.dialogSizes,
@@ -225,7 +209,7 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
   const { transcriptMode: _retired, plainTranscript: _oldSwitch, ...state } = stored;
   return {
     ...state,
-    showRunningSteps: sanitizeShowRunningSteps(state.showRunningSteps),
+    showRunningSteps: sanitizeFinishedWork(stored) === 'open' || sanitizeShowRunningSteps(state.showRunningSteps),
     showMentionedFiles: state.showMentionedFiles === true,
     finishedWork: sanitizeFinishedWork(stored),
     openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',
@@ -270,7 +254,6 @@ export const useUiPrefs = create<UiPrefsState>()(
       sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
       sidebarView: 'chats',
       dontWarnOnTuningChange: false,
-      sessionPanelOpen: true,
       sessionPanelSections: {},
       sessionPanelHiddenSections: [],
       dialogSizes: {},
@@ -279,8 +262,6 @@ export const useUiPrefs = create<UiPrefsState>()(
       setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
       setSidebarView: (sidebarView) => set({ sidebarView }),
       dismissTuningChangeWarning: () => set({ dontWarnOnTuningChange: true }),
-      toggleSessionPanel: () => set((s) => ({ sessionPanelOpen: !s.sessionPanelOpen })),
-      setSessionPanelOpen: (sessionPanelOpen) => set({ sessionPanelOpen }),
       toggleSessionPanelSection: (id) =>
         set((s) => ({
           sessionPanelSections: {
@@ -297,6 +278,7 @@ export const useUiPrefs = create<UiPrefsState>()(
     }),
     {
       name: 'mf:ui-prefs',
+      storage: guardedStorage(),
       version: UI_PREFS_VERSION,
       partialize: partializeUiPrefs,
       merge: (persisted, current) => ({ ...current, ...sanitizeTranscriptPreference(persisted) }),

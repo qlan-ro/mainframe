@@ -35,6 +35,8 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) attachments: Mutex<Option<ProcessedAttachments>>,
     /// What `extract_mentions_from_text` returns.
     pub(crate) mentions_found: Mutex<bool>,
+    /// The chats whose attachments were deleted, in order.
+    pub(crate) attachments_deleted: Mutex<Vec<String>>,
     /// Every `remove_scratch_dir` path, in order.
     pub(crate) remove_scratch_dir_calls: Mutex<Vec<String>>,
     /// When `Some`, `remove_scratch_dir` fails with this message instead of
@@ -60,6 +62,8 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) list_calls: AtomicUsize,
     /// A chat that `kill_tasks_for_chat` opens, as if it attached during teardown.
     pub(crate) opened_during_kill: Mutex<Option<mainframe_types::chat::Chat>>,
+    /// A file a task in the worktree writes before the sweep of that worktree stops it.
+    pub(crate) written_until_sweep: Mutex<Option<(std::path::PathBuf, String)>>,
     /// The chats whose task kill was handed a session that could still stop them.
     pub(crate) tasks_stopped_by_session: Mutex<Vec<String>>,
 }
@@ -152,8 +156,11 @@ impl WorkspacePort for FakeDeps {
             Ok(())
         })
     }
-    fn attachment_delete_chat<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn attachment_delete_chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let mut deleted = self.workspace.attachments_deleted.lock_recover();
+            deleted.push(chat_id.to_string());
+        })
     }
     fn process_attachments<'a>(
         &'a self,
@@ -185,6 +192,12 @@ impl WorkspacePort for FakeDeps {
         if let Some(chat) = self.workspace.opened_during_kill.lock_recover().take() {
             self.store.insert(chat);
         }
+        if worktree_path.is_some()
+            && let Some((file, text)) = self.workspace.written_until_sweep.lock_recover().take()
+        {
+            let written = std::fs::write(file, text);
+            assert!(written.is_ok(), "{written:?}");
+        }
         Box::pin(async {})
     }
     fn remove_worktree<'a>(
@@ -192,6 +205,7 @@ impl WorkspacePort for FakeDeps {
         project_path: &'a str,
         worktree_path: &'a str,
         branch_name: Option<&'a str>,
+        _agreed: &'a mainframe_services::workspace::AgreedLoss,
     ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         self.workspace.removed_worktrees.lock_recover().push((
             project_path.to_string(),
@@ -213,6 +227,9 @@ impl WorkspacePort for FakeDeps {
             .lock_recover()
             .push((project_id.to_string(), effective_path.to_string()));
         Some(Box::pin(async {}))
+    }
+    fn unsent_session_launched(&self, _: &str, _: &str, _: &str) -> bool {
+        false
     }
     fn stop_scope_tunnels<'a>(
         &'a self,

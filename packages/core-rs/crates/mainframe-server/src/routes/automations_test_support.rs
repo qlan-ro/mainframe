@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use mainframe_automations::credentials::FileCredentialStore;
-use mainframe_automations::ports::SystemClock;
-use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier, FixedProjects};
+use mainframe_automations::credentials::{CredentialStore, FileCredentialStore};
+use mainframe_automations::ports::{Notifier, SystemClock};
+use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::automations_deps::DaemonEventSink;
+use crate::automations_deps::{DaemonEventSink, DbProjectRegistry};
 use crate::ctx::AppCtx;
 use crate::routes::route_test_support::RouteClient;
 
@@ -25,9 +25,25 @@ pub(crate) struct AutomationsHarness {
 /// Events flow into `ctx.core.broadcast` via the production `DaemonEventSink`.
 pub(crate) async fn automations_ctx() -> AutomationsHarness {
     let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("automation-credentials.json");
+    automations_over(Arc::new(FileCredentialStore::load(file).await), dir).await
+}
+
+/// The same harness over a credential store the test controls.
+pub(crate) async fn automations_over(
+    credentials: Arc<dyn CredentialStore>,
+    dir: TempDir,
+) -> AutomationsHarness {
+    automations_telling(Arc::new(FakeNotifier::default()), credentials, dir).await
+}
+
+/// The same harness over a notifier the test listens to.
+pub(crate) async fn automations_telling(
+    notifier: Arc<dyn Notifier>,
+    credentials: Arc<dyn CredentialStore>,
+    dir: TempDir,
+) -> AutomationsHarness {
     let base = AppCtx::test_ctx();
-    let credentials =
-        Arc::new(FileCredentialStore::load(dir.path().join("automation-credentials.json")).await);
     let engine = AutomationsEngine::new(
         AutomationsConfig {
             db_path: dir.path().join("automations.db"),
@@ -35,9 +51,10 @@ pub(crate) async fn automations_ctx() -> AutomationsHarness {
         },
         AutomationsPorts {
             agent: Arc::new(FakeAgentPort::failing_start("no agent in route tests")),
-            notifier: Arc::new(FakeNotifier::default()),
+            notifier,
             events: Arc::new(DaemonEventSink::new(base.core.broadcast.clone())),
-            projects: Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+            projects: Arc::new(DbProjectRegistry::new(base.core.db.clone())),
+            files: Arc::new(base.core.own_files.clone()),
             clock: Arc::new(SystemClock),
             event_source: None,
             registry: None,

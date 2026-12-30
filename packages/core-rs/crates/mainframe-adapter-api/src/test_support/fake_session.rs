@@ -1,4 +1,5 @@
 use mainframe_types::sync::LockExt as _;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,6 +31,8 @@ pub struct FakeSession {
     /// When set, each `kill` waits for a permit first.
     pub kill_gate: Option<Arc<tokio::sync::Semaphore>>,
     pub apply_tuning_calls: AtomicUsize,
+    /// `apply_tuning_calls` as it stood at each `refresh_context_usage`.
+    pub context_usage_refreshes: Mutex<Vec<usize>>,
     pub set_model_calls: Mutex<Vec<String>>,
     pub set_permission_mode_calls: Mutex<Vec<ExecutionMode>>,
     pub set_plan_mode_calls: Mutex<Vec<bool>>,
@@ -40,9 +43,12 @@ pub struct FakeSession {
     pub model_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
     pub set_permission_mode_ok: bool,
     pub set_plan_mode_ok: bool,
+    pub refused_mode: Option<(ExecutionMode, &'static str)>,
     /// Configurable history returned by `load_history` (empty by default).
     pub history: Vec<ChatMessage>,
     pub history_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
+    /// Each sub-agent's own messages, by agent id; any other id is refused.
+    pub subagents: HashMap<String, Arc<Vec<ChatMessage>>>,
     /// What `load_history_page` serves; empty pages mean "cannot page".
     pub pager: super::fake_pages::FakePages,
     pub history_fails: Option<Arc<AtomicBool>>,
@@ -78,6 +84,10 @@ impl AdapterSession for FakeSession {
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.apply_tuning_calls.fetch_add(1, Ordering::SeqCst);
         ok()
+    }
+    fn refresh_context_usage(&self) {
+        let tunings = self.apply_tuning_calls.load(Ordering::SeqCst);
+        self.context_usage_refreshes.lock_recover().push(tunings);
     }
     fn id(&self) -> &str {
         self.session_id.as_deref().unwrap_or("sess")
@@ -192,6 +202,10 @@ impl AdapterSession for FakeSession {
             err("set_permission_mode failed")
         }
     }
+    fn permission_mode_refusal(&self, mode: ExecutionMode) -> Option<AdapterError> {
+        let (refused, reason) = self.refused_mode?;
+        (mode == refused).then_some(AdapterError::Unavailable(reason))
+    }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.set_plan_mode_calls.lock_recover().push(on);
         if self.set_plan_mode_ok {
@@ -232,6 +246,13 @@ impl AdapterSession for FakeSession {
             loads.fetch_add(1, Ordering::SeqCst);
         }
         self.load_history()
+    }
+    fn load_subagent_history(
+        &self,
+        agent_id: String,
+    ) -> BoxFuture<'_, Result<Arc<Vec<ChatMessage>>, AdapterError>> {
+        let rows = self.subagents.get(&agent_id).cloned();
+        Box::pin(async move { rows.ok_or(AdapterError::Unavailable("no such sub-agent")) })
     }
     fn load_history_window<'a>(
         &'a self,

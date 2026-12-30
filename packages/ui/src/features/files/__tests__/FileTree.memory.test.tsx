@@ -17,11 +17,11 @@ const file = (path: string): FileTreeEntry => ({ name: path.split('/').pop()!, p
 const row = (path: string) => screen.findByTestId(`file-tree-row-${path}`);
 const viewport = () => screen.getByTestId('sidebar-scroll');
 const scrollTo = (scrollTop: number) => fireEvent.scroll(viewport(), { target: { scrollTop } });
-const tree = (chatId: string) => <FileTree port={1} projectId="p1" chatId={chatId} />;
+const tree = (chatId: string) => <FileTree port={1} projectId="p1" chatId={chatId} draftFolder={undefined} />;
 let contentHeight: number;
 
 function activate(worktreePath: string, chatId: string) {
-  const scope = { daemonId: 'local', projectId: 'p1', chatId, port: 1 };
+  const scope = { daemonId: 'local', projectId: 'p1', chatId, draftFolder: undefined, port: 1 };
   act(() => useActiveBasesStore.getState().setActiveBases({ worktreePath }, chatId, scope));
 }
 
@@ -52,7 +52,7 @@ it('keeps expansion and scroll per session root until Collapse all or a listing 
   await row('src/c.ts');
   expect(viewport().scrollTop).toBe(80);
 
-  fireEvent.contextMenu(screen.getByText('a'));
+  fireEvent.contextMenu(screen.getByTestId('file-tree-root'));
   fireEvent.click(await screen.findByTestId('file-tree-collapse-all'));
   expect(await row('src')).toHaveAttribute('aria-expanded', 'false');
   expect(viewport().scrollTop).toBe(0);
@@ -61,6 +61,7 @@ it('keeps expansion and scroll per session root until Collapse all or a listing 
   fireEvent.click(await row('src'));
   await row('src/c.ts');
   getFileTree.mockResolvedValueOnce([file('README.md')]);
+  fireEvent.contextMenu(screen.getByTestId('file-tree-root'));
   fireEvent.click(screen.getByTestId('file-tree-refresh'));
   await row('README.md');
   expect(useFileTreeMemory.getState().roots[0]?.[1].expanded).toEqual([]);

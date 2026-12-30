@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 interface TreeMemory {
   expanded: string[];
@@ -8,7 +9,12 @@ interface TreeMemory {
 
 const emptyTreeMemory: TreeMemory = { expanded: [], scrollTop: 0 };
 
+export type FileListChoice = 'all' | 'changes';
+
 interface FileTreeMemory {
+  /** Changed or All files, for each place. Until the app closes. */
+  choices: Record<string, FileListChoice>;
+  choose: (place: string, choice: FileListChoice) => void;
   roots: [string, TreeMemory][];
   update: (root: string, change: (previous: TreeMemory) => TreeMemory) => void;
   clear: (root: string) => void;
@@ -66,6 +72,8 @@ function savedPaths(paths: string[]) {
 export const useFileTreeMemory = create<FileTreeMemory>()(
   persist(
     (set, get) => ({
+      choices: {},
+      choose: (place, choice) => set(({ choices }) => ({ choices: { ...choices, [place]: choice } })),
       roots: [],
       update: (root, change) => {
         const { roots } = get();
@@ -79,6 +87,7 @@ export const useFileTreeMemory = create<FileTreeMemory>()(
     }),
     {
       name: 'mf:file-tree-memory',
+      storage: guardedStorage(),
       partialize: ({ roots }): Pick<FileTreeMemory, 'roots'> => ({
         roots: roots.map(([root, tree]) => [root, { ...tree, expanded: savedPaths(tree.expanded) }]),
       }),

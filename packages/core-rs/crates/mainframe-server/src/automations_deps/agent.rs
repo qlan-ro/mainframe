@@ -6,18 +6,19 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use mainframe_automations::ports::{
-    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest,
+    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, AgentStartError,
 };
+use mainframe_chat::chat_manager::SendError;
 use mainframe_types::BoxFuture;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
-use tokio::sync::broadcast;
+use tokio::sync::{Notify, broadcast};
 
 use crate::ctx::GitFactory;
 use crate::db::Db;
 
 use super::chat_port::AgentChatPort;
 
-const STOPPED_UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
+const STOPPED_UNWATCHED: &str = "the agent’s session stopped while Mainframe wasn’t watching it, such as during a restart; its result is unknown";
 
 pub struct DaemonAgentPort {
     chats: Arc<dyn AgentChatPort>,
@@ -27,6 +28,8 @@ pub struct DaemonAgentPort {
     /// Receivers subscribed BEFORE the prompt send, so a session that
     /// finishes instantly cannot slip between send and the watch call.
     pending: StdMutex<HashMap<String, broadcast::Receiver<DaemonEvent>>>,
+    /// Corrections waiting for a restart to be called off, each with what ends its wait.
+    waiting: StdMutex<HashMap<String, Arc<Notify>>>,
 }
 
 impl DaemonAgentPort {
@@ -41,8 +44,18 @@ impl DaemonAgentPort {
             broadcast,
             db,
             git,
-            pending: StdMutex::new(HashMap::new()),
+            pending: StdMutex::default(),
+            waiting: StdMutex::default(),
         }
+    }
+
+    /// Subscribes BEFORE the send, so the terminal event cannot race the upcoming `watch()` call.
+    fn expect_turn(&self, chat_id: &str) {
+        let events = self.broadcast.subscribe();
+        self.pending
+            .lock_recover()
+            .insert(chat_id.to_owned(), events);
+        self.chats.set_step(chat_id, true);
     }
 
     async fn resolve_project_id(&self, requested: Option<&str>) -> Result<String, AgentPortError> {
@@ -105,7 +118,7 @@ impl DaemonAgentPort {
                     }
                 }
                 Err(broadcast::error::RecvError::Closed) => {
-                    return Err(AgentPortError("daemon event stream closed".to_string()));
+                    return Err(AgentPortError("Mainframe is shutting down".to_string()));
                 }
             }
         }
@@ -133,6 +146,21 @@ impl DaemonAgentPort {
         }
     }
 
+    /// Returns once no restart is pending, or fails when the run is cancelled meanwhile.
+    async fn wait_out_restart(&self, chat_id: &str) -> Result<(), AgentPortError> {
+        let cancelled = Arc::new(Notify::new());
+        self.waiting
+            .lock_recover()
+            .insert(chat_id.to_owned(), cancelled.clone());
+        let waited = tokio::select! {
+            biased;
+            () = cancelled.notified() => Err(AgentPortError("the agent’s session was stopped".to_string())),
+            () = self.chats.restart_over() => Ok(()),
+        };
+        self.waiting.lock_recover().remove(chat_id);
+        waited
+    }
+
     async fn outcome(&self, chat_id: &str, reason: ChatUpdatedReason) -> AgentOutcome {
         match reason {
             ChatUpdatedReason::Completed => AgentOutcome::Completed {
@@ -152,21 +180,14 @@ fn terminal_reason(event: &DaemonEvent, chat_id: &str) -> Option<ChatUpdatedReas
 }
 
 impl AgentPort for DaemonAgentPort {
-    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         Box::pin(async move {
             let project_id = self
                 .resolve_project_id(request.project_id.as_deref())
                 .await?;
             if request.auto_approve.as_ref().is_some_and(|a| !a.is_empty()) {
-                // No ChatManager parameter carries this yet — warn loudly, never
-                // drop it silently.
                 tracing::warn!(
                     "ask_agent auto-approve scope is not supported by the chat manager yet (R6); option ignored"
-                );
-            }
-            if !request.attachments.is_empty() {
-                tracing::warn!(
-                    "ask_agent attachments have no storage path yet (A9 authoring-only); ignored"
                 );
             }
 
@@ -194,15 +215,16 @@ impl AgentPort for DaemonAgentPort {
                     .map_err(step_error)?;
             }
 
-            // Subscribe BEFORE the send so the terminal event cannot race the
-            // upcoming watch() call.
-            self.pending
-                .lock_recover()
-                .insert(chat_id.clone(), self.broadcast.subscribe());
-
+            self.expect_turn(&chat_id);
             if let Err(err) = self.chats.send_message(&chat_id, &request.prompt).await {
+                self.chats.set_step(&chat_id, false);
                 self.pending.lock_recover().remove(&chat_id);
-                return Err(step_error(err));
+                if matches!(err, SendError::Restarting) {
+                    // The step runs again and opens a chat of its own.
+                    self.chats.discard_unsent(&chat_id).await;
+                    return Err(AgentStartError::Held);
+                }
+                return Err(step_error(err).into());
             }
             Ok(AgentHandle { chat_id })
         })
@@ -219,13 +241,18 @@ impl AgentPort for DaemonAgentPort {
                 // A re-attach: subscribe before reading the chat, so a turn that ends in between stays buffered.
                 None => {
                     let mut rx = self.broadcast.subscribe();
+                    self.chats.set_step(chat_id, true);
                     if !self.chats.is_busy(chat_id) {
-                        return self.settle_from_buffer(chat_id, &mut rx).await;
+                        let settled = self.settle_from_buffer(chat_id, &mut rx).await;
+                        self.chats.set_step(chat_id, false);
+                        return settled;
                     }
                     rx
                 }
             };
-            self.wait_terminal(chat_id, rx).await
+            let ended = self.wait_terminal(chat_id, rx).await;
+            self.chats.set_step(chat_id, false);
+            ended
         })
     }
 
@@ -235,19 +262,28 @@ impl AgentPort for DaemonAgentPort {
         correction: &'a str,
     ) -> BoxFuture<'a, Result<AgentOutcome, AgentPortError>> {
         Box::pin(async move {
-            let rx = self.broadcast.subscribe();
-            self.chats
-                .send_message(chat_id, correction)
-                .await
-                .map_err(step_error)?;
-            self.wait_terminal(chat_id, rx).await
+            loop {
+                self.wait_out_restart(chat_id).await?;
+                let rx = self.broadcast.subscribe();
+                self.chats.set_step(chat_id, true);
+                let ended = match self.chats.send_message(chat_id, correction).await {
+                    Err(SendError::Restarting) => continue,
+                    Err(err) => Err(step_error(err)),
+                    Ok(()) => self.wait_terminal(chat_id, rx).await,
+                };
+                self.chats.set_step(chat_id, false);
+                return ended;
+            }
         })
     }
 
     fn cancel<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<(), AgentPortError>> {
         Box::pin(async move {
-            self.pending.lock_recover().remove(chat_id);
+            if let Some(waiting) = self.waiting.lock_recover().remove(chat_id) {
+                waiting.notify_one();
+            }
             self.chats.interrupt(chat_id).await;
+            self.chats.set_step(chat_id, false);
             Ok(())
         })
     }

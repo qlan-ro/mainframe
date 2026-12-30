@@ -69,6 +69,8 @@ pub enum AttachmentError {
 
 pub struct AttachmentStore {
     base_dir: PathBuf,
+    /// Held while a file is marked as sent or removed.
+    pub(super) leaving: tokio::sync::Mutex<()>,
 }
 
 impl HttpStatus for AttachmentError {
@@ -84,12 +86,13 @@ impl AttachmentStore {
     pub fn new(base_dir: impl Into<PathBuf>) -> Self {
         Self {
             base_dir: base_dir.into(),
+            leaving: Default::default(),
         }
     }
 
     /// Resolve a chat's attachment dir, rejecting any chatId that is not a single
     /// safe path segment, closing the path-traversal seam.
-    fn chat_dir(&self, chat_id: &str) -> Result<PathBuf, AttachmentError> {
+    pub(super) fn chat_dir(&self, chat_id: &str) -> Result<PathBuf, AttachmentError> {
         if !mainframe_types::ids::is_safe_identifier(chat_id) {
             return Err(AttachmentError::InvalidChatId(chat_id.to_string()));
         }

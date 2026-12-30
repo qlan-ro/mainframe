@@ -15,6 +15,18 @@ fn queued(fields: Value) -> Value {
     json!({"type": "attachment", "uuid": "e1", "timestamp": "2026-07-04T00:00:01Z", "attachment": attachment})
 }
 
+/// Its `timestamp` is when it was read, which find would show as when it was said.
+#[test]
+fn only_a_record_without_a_time_says_so() {
+    let ask = json!({"type": "user", "uuid": "u", "message": {"role": "user", "content": "Hi"}});
+    let mut dated = ask.clone();
+    dated["timestamp"] = json!("2026-07-04T00:00:00Z");
+    for (entry, unknown) in [(ask, true), (dated, false)] {
+        let metadata = convert(&entry).unwrap().metadata.unwrap_or_default();
+        assert_eq!(metadata.contains_key("timeUnknown"), unknown, "{entry}");
+    }
+}
+
 #[test]
 fn a_queued_command_is_a_steered_user_message() {
     let recorded = include_str!("__fixtures__/queued-command-attachment.jsonl");
@@ -151,4 +163,27 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
         synthesize_command_error(&notice("/radio comes from Extras, which failed."), "c1")
             .is_none()
     );
+}
+
+#[test]
+fn what_cut_a_stored_turn_off_loads_as_its_error() {
+    let entry = |text: &str, api_error: bool| {
+        json!({"type": "assistant", "uuid": "a", "timestamp": "2026-12-04T00:00:00Z",
+            "isApiErrorMessage": api_error, "message": {"id": "m", "role": "assistant",
+            "content": [{"type": "text", "text": text}]}})
+    };
+    let limit = "You've hit your limit · resets 3pm (Europe/Paris)";
+    for (text, error) in [
+        (limit, "Claude’s limit is reached. It resets at 3pm."),
+        ("Not logged in · Please run /login", "Claude is signed out."),
+    ] {
+        let message = convert(&entry(text, true)).unwrap();
+        assert_eq!(message.r#type, ChatMessageType::Error);
+        let shown = json!(message.content).to_string();
+        assert!(shown.contains(error), "{shown}");
+    }
+    for (text, api_error) in [(limit, false), ("API Error: 500", true)] {
+        let message = convert(&entry(text, api_error)).unwrap();
+        assert_eq!(message.r#type, ChatMessageType::Assistant, "{text}");
+    }
 }

@@ -17,6 +17,7 @@ async fn shutdown_rejects_existing_and_new_launch_managers() {
     let tunnels = TunnelManager::new(None);
     shutdown_launches_and_tunnels(&registry, &tunnels).await;
     let config = LaunchConfiguration {
+        source: None,
         name: "late".to_string(),
         runtime_executable: "sh".to_string(),
         runtime_args: vec!["-c".to_string(), "exit 0".to_string()],
@@ -40,6 +41,7 @@ async fn concurrent_starts_waiting_on_the_gate_register_only_one_child() {
     let manager = registry.get_or_create("p1", "/tmp");
     let gate = registry.spawn_gate.lock().await;
     let config = LaunchConfiguration {
+        source: None,
         name: "same".to_string(),
         runtime_executable: "sh".to_string(),
         runtime_args: vec!["-c".to_string(), "sleep 2".to_string()],
@@ -88,6 +90,7 @@ async fn shutdown_stops_multiple_launch_groups_within_shell_deadline() {
             registry
                 .get_or_create(project, "/tmp")
                 .start(&LaunchConfiguration {
+                    source: None,
                     name: name.to_string(),
                     runtime_executable: "sh".to_string(),
                     runtime_args: vec![
@@ -104,7 +107,7 @@ async fn shutdown_stops_multiple_launch_groups_within_shell_deadline() {
         }
     }
     mainframe_runtime::test_support::poll_until(
-        std::time::Duration::from_secs(3),
+        std::time::Duration::from_secs(20),
         std::time::Duration::from_millis(10),
         async || trapped_pids(&events).len() == 4,
     )

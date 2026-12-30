@@ -3,7 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mainframe_types::chat::{MessageContent, MessageContentNode};
+use mainframe_types::chat::{MessageContent, MessageContentNode, TodoItem, TodoStatus};
+use mainframe_types::private_fork::IMPORTED_STEP_TOOL;
 use serde_json::Value;
 
 use super::items::{ItemKind, SpanInput};
@@ -15,6 +16,7 @@ pub const COMMAND_TAIL_BYTES: usize = 2_000;
 pub(super) struct ToolOutcome<'a> {
     pub(super) content: &'a str,
     pub(super) is_error: bool,
+    pub(super) denied: bool,
     pub(super) created: bool,
 }
 
@@ -44,22 +46,28 @@ pub(super) fn tool_item(
         )),
         "Edit" | "MultiEdit" => Some((
             ItemKind::FileChange,
-            format!("Edited {}", str_input(input, "file_path")),
+            change_text("Edited", "edit", str_input(input, "file_path"), outcome),
         )),
         "NotebookEdit" => Some((
             ItemKind::FileChange,
-            format!("Edited {}", str_input(input, "notebook_path")),
+            change_text("Edited", "edit", str_input(input, "notebook_path"), outcome),
         )),
         "Write" => {
-            let verb = if outcome.is_some_and(|o| !o.created) {
+            let done = if outcome.is_some_and(|o| !o.created) {
                 "Edited"
             } else {
                 "Created"
             };
             Some((
                 ItemKind::FileChange,
-                format!("{verb} {}", str_input(input, "file_path")),
+                change_text(done, "write", str_input(input, "file_path"), outcome),
             ))
+        }
+        // A step that came with a moved or forked chat has only its tool's name and output.
+        IMPORTED_STEP_TOOL => {
+            let mut text = str_input(input, "tool").to_string();
+            append_output(&mut text, outcome);
+            Some((ItemKind::Command, text))
         }
         "ExitPlanMode" => Some((ItemKind::Plan, str_input(input, "plan").to_string())),
         "TodoWrite" if ctx.latest_todos == Some(id) => Some((ItemKind::Todos, todos_text(input))),
@@ -74,19 +82,34 @@ pub(super) fn tool_item(
     }
 }
 
+fn change_text(
+    done: &str,
+    attempted: &str,
+    path: &str,
+    outcome: Option<&ToolOutcome<'_>>,
+) -> String {
+    match outcome {
+        Some(o) if o.denied => format!("Not applied (refused): {attempted} {path}"),
+        Some(o) if o.is_error => format!("Not applied (failed): {attempted} {path}"),
+        _ => format!("{done} {path}"),
+    }
+}
+
 fn command_text(command: &str, outcome: Option<&ToolOutcome<'_>>) -> String {
     let mut text = format!("$ {command}");
-    let Some(outcome) = outcome else {
-        return text;
-    };
-    if outcome.is_error {
+    if outcome.is_some_and(|outcome| outcome.is_error) {
         text.push_str("\nexit: failed");
     }
-    if !outcome.content.is_empty() {
-        text.push('\n');
-        text.push_str(&output_tail(outcome.content, COMMAND_TAIL_BYTES));
-    }
+    append_output(&mut text, outcome);
     text
+}
+
+fn append_output(text: &mut String, outcome: Option<&ToolOutcome<'_>>) {
+    let Some(outcome) = outcome.filter(|outcome| !outcome.content.is_empty()) else {
+        return;
+    };
+    text.push('\n');
+    text.push_str(&output_tail(outcome.content, COMMAND_TAIL_BYTES));
 }
 
 /// The last `max` bytes (on a char boundary), prefixed with how much was cut.
@@ -105,18 +128,30 @@ fn todos_text(input: &HashMap<String, Value>) -> String {
     let Some(todos) = input.get("todos").and_then(Value::as_array) else {
         return String::new();
     };
+    todo_lines(todos.iter().map(|t| {
+        let status = match t.get("status").and_then(Value::as_str) {
+            Some("completed") => TodoStatus::Completed,
+            Some("in_progress") => TodoStatus::InProgress,
+            _ => TodoStatus::Pending,
+        };
+        let content = t.get("content").and_then(Value::as_str).unwrap_or("");
+        (status, content)
+    }))
+}
+
+pub(super) fn saved_todos_text(todos: &[TodoItem]) -> String {
+    todo_lines(todos.iter().map(|t| (t.status, t.content.as_str())))
+}
+
+fn todo_lines<'a>(todos: impl Iterator<Item = (TodoStatus, &'a str)>) -> String {
     todos
-        .iter()
-        .map(|t| {
-            let mark = match t.get("status").and_then(Value::as_str) {
-                Some("completed") => "x",
-                Some("in_progress") => "~",
-                _ => " ",
+        .map(|(status, content)| {
+            let mark = match status {
+                TodoStatus::Completed => "x",
+                TodoStatus::InProgress => "~",
+                TodoStatus::Pending => " ",
             };
-            format!(
-                "- [{mark}] {}",
-                t.get("content").and_then(Value::as_str).unwrap_or("")
-            )
+            format!("- [{mark}] {content}")
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -130,6 +165,7 @@ pub(super) fn tool_outcomes<'a>(spans: &'a [SpanInput<'a>]) -> HashMap<&'a str, 
                 tool_use_id,
                 content,
                 is_error,
+                denied,
                 original_file,
                 ..
             }) = block
@@ -140,6 +176,7 @@ pub(super) fn tool_outcomes<'a>(spans: &'a [SpanInput<'a>]) -> HashMap<&'a str, 
                     ToolOutcome {
                         content,
                         is_error: *is_error,
+                        denied: *denied,
                         created,
                     },
                 );

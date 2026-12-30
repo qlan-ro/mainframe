@@ -1,3 +1,4 @@
+import { answerBackgroundTasks, backgroundTask, expandActivity } from '../helpers/tauri/activity.js';
 /**
  * §session-panel — where a click on an Activity row takes you in a long session.
  *
@@ -15,38 +16,21 @@
 import { test, expect, type Page } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { WINDOWED_RECORDING_KEY, WINDOWED_PAGE_CONTAINERS } from '../fixtures/windowed-history.js';
+import { WINDOWED_RECORDING_KEY, windowedCount } from '../fixtures/windowed-history.js';
 import { HistoryWire, seedWindowedHistory } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
 const DOCKED = { width: 2100, height: 900 };
 
-/** A task started by this tool call; the fixture's calls are `window-tool-<turn>-<n>`. */
-function task(id: string, kind: 'agent' | 'other', toolUseId: string) {
-  return {
-    id,
-    kind,
-    toolName: kind === 'other' ? 'Monitor' : 'Bash',
-    toolUseId,
-    command: id,
-    description: id,
-    outputPath: null,
-    startedAt: Date.now() - 60_000,
-    endedAt: null,
-    status: 'running',
-    lastOutputLine: null,
-    summary: null,
-    usage: null,
-  };
-}
-
+/** The fixture's tool calls are `window-tool-<turn>-<n>`. */
 const TASKS = [
-  task('earlier-monitor', 'other', 'window-tool-239-1'),
-  task('earlier-agent', 'agent', 'window-tool-239-2'),
-  task('missing-monitor', 'other', 'window-tool-missing'),
-  task('recent-monitor', 'other', 'window-tool-244-1'),
+  backgroundTask('earlier-monitor', 'other', 'window-tool-239-1'),
+  backgroundTask('earlier-agent', 'agent', 'window-tool-239-2'),
+  backgroundTask('missing-monitor', 'other', 'window-tool-missing'),
+  backgroundTask('recent-monitor', 'other', 'window-tool-244-1'),
 ];
 
 test.describe('§session-panel — jumps in a windowed session', () => {
@@ -62,12 +46,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
       recordingsDir: seed.recordingsDir,
       beforeNavigate: async (page) => {
         await wire.install(page);
-        await page.route(/\/api\/chats\/[^/]+\/background-tasks$/, (route) =>
-          route.fulfill({
-            json: { success: true, data: { tasks: TASKS } },
-            headers: { 'access-control-allow-origin': '*' },
-          }),
-        );
+        await answerBackgroundTasks(page, TASKS);
       },
     });
     await app.page.setViewportSize(DOCKED);
@@ -85,12 +64,11 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     wire.release();
     await page.reload();
     await waitConnected(page);
+    await unfoldProject(page, seed.project.projectId);
     await sessionsSidebar(page).row(seed.chatId).click();
-    await expect(page.getByTestId('chat-message-list')).toHaveAttribute(
-      'data-loaded-count',
-      String(WINDOWED_PAGE_CONTAINERS),
-    );
+    await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount()));
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
+    await expandActivity(page);
   });
 
   const row = (page: Page, id: string) => page.getByTestId(`session-panel-activity-task:${id}`);
@@ -132,10 +110,8 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     // It has a status once its call is loaded; until then it says that it is loading, or is not there.
     await expect(body.getByTestId('workspace-agent-status-window-tool-239-2')).toBeVisible({ timeout: 10_000 });
     await expect(body.getByText('Not in this transcript')).toHaveCount(0);
-    await expect(page.getByTestId('chat-message-list')).not.toHaveAttribute(
-      'data-loaded-count',
-      String(WINDOWED_PAGE_CONTAINERS),
-    );
+    // The tab fetches its call for itself: the transcript stays where it was.
+    await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount()));
 
     // Open tabs outlive a reload, and an open workspace parks the panel the other tests click in.
     await page.getByTestId('workspace-tab-agent-window-tool-239-2').hover();
@@ -164,7 +140,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     wire.release();
     await expect(page.getByTestId('chat-message-list')).not.toHaveAttribute(
       'data-loaded-count',
-      String(WINDOWED_PAGE_CONTAINERS),
+      String(windowedCount()),
     );
     await expect(landed).not.toHaveAttribute('data-activity-flash', '', { timeout: 5_000 });
     await expect(landed).toBeInViewport();
@@ -183,7 +159,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
     // Nothing is expected to appear; long enough for it to have.
     await page.waitForTimeout(1_500);
     await expect(page.getByText('started before the history shown here')).toHaveCount(0);
-    await expect(page.getByText('Could not load the message')).toHaveCount(0);
+    await expect(page.getByText('Couldn’t load the message')).toHaveCount(0);
   });
 
   test('a row taller than the viewport lands on its top, with focus on it', async () => {

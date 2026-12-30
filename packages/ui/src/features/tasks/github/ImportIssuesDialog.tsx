@@ -4,6 +4,7 @@
  * An issue that is already paired stays in the list, disabled: showing it and
  * refusing it is what makes a silent duplicate impossible.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import React from 'react';
 import {
   Dialog,
@@ -15,10 +16,13 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { RemoteIssue } from '@/lib/api/todos-github';
 import { runOrToast } from './run-or-toast';
 import { useGitHubSyncStore } from './use-github-sync-store';
+
+const issueCount = (count: number): string => `${count} ${count === 1 ? 'issue' : 'issues'}`;
 
 interface RowProps {
   issue: RemoteIssue;
@@ -44,9 +48,9 @@ function IssueRow({ issue, selected, onToggle }: RowProps): React.ReactElement {
         className="shrink-0"
       />
       <span className="shrink-0 font-mono text-xs font-medium text-accent-ink">#{issue.number}</span>
-      <span className={cn('min-w-0 flex-1 truncate text-sm', paired ? 'text-muted-foreground' : 'text-foreground')}>
+      <FadeLabel className={cn('flex-1 text-sm', paired ? 'text-muted-foreground' : 'text-foreground')}>
         {issue.title}
-      </span>
+      </FadeLabel>
       {paired ? (
         <span className="shrink-0 text-xs text-muted-foreground">
           Already paired with task #{issue.pairedTodoNumber}
@@ -90,8 +94,12 @@ export function ImportIssuesDialog(): React.ReactElement | null {
 
   const runImport = (): Promise<void> =>
     runOrToast('Import failed', async () => {
-      await importIssues(chosen);
+      const { imported, skipped } = await importIssues(chosen);
       closeDialog();
+      if (skipped.length === 0) return;
+      mfToast.error(`Imported ${imported.length} of ${issueCount(chosen.length)}`, {
+        description: skipped.map(({ issueNumber, reason }) => `#${issueNumber}: ${reason}`).join('\n'),
+      });
     });
 
   return (
@@ -101,7 +109,11 @@ export function ImportIssuesDialog(): React.ReactElement | null {
         if (!open) closeDialog();
       }}
     >
-      <DialogContent data-testid="tasks-github-import-dialog" className="flex max-h-[85vh] flex-col">
+      <DialogContent
+        showCloseButton={false}
+        data-testid="tasks-github-import-dialog"
+        className="flex max-h-[85vh] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>Import issues</DialogTitle>
           <DialogDescription>
@@ -154,15 +166,15 @@ export function ImportIssuesDialog(): React.ReactElement | null {
         </div>
 
         <DialogFooter className="shrink-0 gap-2">
-          <Button data-testid="tasks-github-import-cancel" variant="ghost" onClick={closeDialog}>
+          <Button data-testid="tasks-github-import-cancel" variant="outline" onClick={closeDialog}>
             Cancel
           </Button>
           <Button
             data-testid="tasks-github-import-confirm"
-            disabled={chosen.length === 0}
+            disabledReason={chosen.length === 0 ? 'Choose an issue first' : undefined}
             onClick={() => void runImport()}
           >
-            {`Import ${chosen.length} ${chosen.length === 1 ? 'issue' : 'issues'}`}
+            {`Import ${issueCount(chosen.length)}`}
           </Button>
         </DialogFooter>
       </DialogContent>

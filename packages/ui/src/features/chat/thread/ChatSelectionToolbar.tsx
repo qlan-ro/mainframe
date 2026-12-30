@@ -1,47 +1,40 @@
-/**
- * ChatSelectionToolbar — the floating actions offered on a text selection
- * inside a message: Quote (append to the active composition) and New session
- * (open a draft on the source chat's project, prefilled with the raw
- * selection). Neither action auto-sends (design direction, #280).
- *
- * `SelectionToolbarPrimitive.Quote` isn't used here — it writes straight into
- * the native single-quote composer state (`composer().setQuote(...)`), the
- * mechanism the multi-quote segment model replaces. Both actions instead read
- * `window.getSelection()` directly at click time; `Root`'s own `onMouseDown`
- * (and each `Action`'s) already prevents the browser from clearing the
- * selection before the click handler runs.
- *
- * Every chat on screen (the conversation, workspace chat tabs) mounts one of
- * these, and all portal to the same
- * fixed position for any selection anywhere (SelectionToolbarPrimitive.Root's
- * own behavior). `scopeRef` — the chat's own `ThreadPrimitive.Root` element —
- * lets only the toolbar whose chat holds the selection act on it; the others
- * stay mounted (so their own primitive still tracks selection info) but hidden
- * via `display: none` rather than unmounted (#359).
- */
-import type { RefObject } from 'react';
-import { QuoteIcon, MessageSquarePlusIcon } from 'lucide-react';
-import { useAui } from '@assistant-ui/react';
+import { useContext, type RefObject } from 'react';
+import { MessagesSquare, QuoteIcon, MessageSquarePlusIcon } from 'lucide-react';
+import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { SelectionToolbar } from '@/components/ui/assistant-ui/quote';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { ConversationVisibility } from '../runtime/conversation-visibility';
 import { useChatExtras } from '../runtime/chat-extras';
-import { useAppendQuoteSegment } from '../composer/segments/use-append-quote-segment';
-import { quoteSource, selectedMessageId } from './quote-source';
+import { useAddQuote } from '../composer/draft-content/use-add-to-draft';
+import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
+import { SelectionTask } from './SelectionTask';
+import { useLinkRightClick } from './use-link-right-click';
+import { useRememberCopiedSelection } from './use-remember-copy';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
   const aui = useAui();
-  const appendQuoteSegment = useAppendQuoteSegment();
+  const addQuote = useAddQuote();
   const openNewThreadDraft = useOpenNewThreadDraft();
-  const projectId = useChatExtras()?.state.chatConfig?.projectId;
+  const config = useChatExtras()?.state.chatConfig;
+  const projectId = config?.projectId;
+  const side = useSideChatScope();
+  const port = useKnownDaemonPort();
   const inScope = useSelectionInScope(scopeRef);
+  // Switching tabs keeps the selection of the tab that is now hidden.
+  const visible = useContext(ConversationVisibility);
+  useLinkRightClick();
+  useRememberCopiedSelection();
 
   const handleQuote = () => {
     const text = window.getSelection()?.toString().trim();
     if (!text) return;
     const messageId = selectedMessageId(window.getSelection());
     const message = messageId && aui.thread.getState().messages.find((m) => m.id === messageId);
-    appendQuoteSegment(text, message ? quoteSource(message) : undefined);
+    addQuote(text, message ? quoteSource(message) : undefined);
     window.getSelection()?.removeAllRanges();
   };
 
@@ -56,19 +49,47 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
   };
 
   return (
-    <SelectionToolbar.Root style={inScope ? undefined : { display: 'none' }}>
+    <SelectionToolbar.Root style={inScope && visible ? undefined : { display: 'none' }}>
       <SelectionToolbar.Action
         icon={QuoteIcon}
         label="Quote"
         data-testid="chat-selection-quote"
         onClick={handleQuote}
       />
+      {!side && config?.id && <SideSelection chatId={config.id} />}
       <SelectionToolbar.Action
         icon={MessageSquarePlusIcon}
         label="New session"
         data-testid="chat-selection-new-session"
         onClick={handleNewSession}
       />
+      {port !== null && projectId && !config?.noProject && (
+        <SelectionTask port={port} projectId={projectId} chatId={config?.id} shown={inScope && visible} />
+      )}
     </SelectionToolbar.Root>
+  );
+}
+
+function SideSelection({ chatId }: { chatId: string }) {
+  const main = useAuiState(
+    (s) => s.threadListItem?.status === 'regular' && s.threadListItem.id === s.threads.mainThreadId,
+  );
+  const openSide = useOpenSideChat();
+  const aui = useAui();
+  if (!main) return null;
+  return (
+    <SelectionToolbar.Action
+      icon={MessagesSquare}
+      label="Side chat"
+      data-testid="chat-selection-side-chat"
+      onClick={() => {
+        const text = window.getSelection()?.toString().trim();
+        if (!text) return;
+        const id = selectedMessageId(window.getSelection());
+        const at = aui.thread.getState().messages.find((m) => m.id === id)?.createdAt;
+        window.getSelection()?.removeAllRanges();
+        void openSide(chatId, false, text, sourceAt('From the main chat', at));
+      }}
+    />
   );
 }

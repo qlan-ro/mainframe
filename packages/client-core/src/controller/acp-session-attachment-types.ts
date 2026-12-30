@@ -42,6 +42,8 @@ import type { ChatStateEvent } from './chat-thread-state';
 /** The `AcpFacadeClient` surface the plane needs — narrowed so a test double doesn't reimplement the whole client. */
 export interface AcpSessionClientPort {
   readonly connected?: boolean;
+  /** Connects at once, past any pending wait; rejects with `NotSentError` when it cannot. */
+  connectNow(): Promise<void>;
   historyTrim?: AcpFacadeClient['historyTrim'];
   historyAround?: AcpFacadeClient['historyAround'];
   subagentHistoryPage?: AcpFacadeClient['subagentHistoryPage'];

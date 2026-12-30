@@ -39,14 +39,7 @@ it('indents a fork one step per level under a parent in its group', async () => 
     </SessionRowProviders>,
   );
   await screen.findByText('gamma');
-  const steps = (id: string) => {
-    let count = 0;
-    for (let el = row(id)!.parentElement; el; el = el.parentElement) {
-      if (el.dataset.testid?.startsWith('sessions-row-fork-nest')) count += 1;
-    }
-    return count;
-  };
-  expect(ids.map(steps)).toEqual([0, 1, 2]);
+  expect(ids.map((id) => row(id)!.dataset.depth)).toEqual([undefined, '1', '2']);
   expect(getChat).not.toHaveBeenCalled();
 });
 
@@ -109,8 +102,8 @@ function pointTo(trigger: HTMLElement) {
 }
 
 it.each([
-  ['listed in another group', { listed: true }, '"alpha"'],
-  ['hidden by a filter', { listed: false }, '"alpha"'],
+  ['listed in another group', { listed: true }, 'alpha'],
+  ['hidden by a filter', { listed: false }, 'alpha'],
 ])('names and opens a parent %s', async (_where, where, name) => {
   const { user, line, link } = await openCard(where);
   expect(line).toHaveTextContent(name);
@@ -120,8 +113,8 @@ it.each([
 });
 
 it.each([
-  ['archived', () => getChat.mockResolvedValue({ status: 'archived', title: 'Old one' }), '"Old one" (archived)'],
-  ['deleted', () => getChat.mockRejectedValue(new ApiRequestError('not found', [], 404)), 'a deleted chat'],
+  ['archived', () => getChat.mockResolvedValue({ status: 'archived', title: 'Old one' }), 'Old one (archived)'],
+  ['deleted', () => getChat.mockRejectedValue(new ApiRequestError('not found', [], 404)), 'a deleted session'],
 ])('names an %s parent without a link, asking the daemon once for all its forks', async (_state, answer, name) => {
   answer();
   const { line, link } = await openCard({ known: false, listed: false });
@@ -175,17 +168,17 @@ it('opens again on hover after a mouse click closed it', async () => {
   expect(await screen.findByTestId('sessions-meta-card')).toBeTruthy();
 });
 
-it('leaves Tab to the rename input', async () => {
+it('stays closed while the name is being edited, and leaves Tab to the input', async () => {
   const { user, trigger } = await openCard();
   fireEvent.contextMenu(trigger);
   await user.click(await screen.findByTestId('sessions-ctx-rename'));
   const input = await screen.findByTestId('sessions-rename-input');
   pointTo(trigger);
   await user.hover(trigger);
-  const link = await screen.findByTestId('sessions-meta-card-open-parent');
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(card()).toBeNull();
   expect(input).toHaveFocus();
 
   await user.tab();
-  expect(link).not.toHaveFocus();
   expect(screen.queryByTestId('sessions-rename-input')).toBeNull();
 });

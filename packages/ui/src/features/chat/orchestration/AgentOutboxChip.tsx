@@ -1,3 +1,4 @@
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState } from 'react';
 import { Bot, X } from 'lucide-react';
 import { useAuiState } from '@assistant-ui/react';
@@ -41,7 +42,7 @@ export function AgentOutboxChip() {
   const messages = custom?.agentOutbox?.filter((entry) => !entry.systemOriginated) ?? [];
   if (chatId == null || messages.length === 0) return null;
 
-  const titleOf = (id: string) => `"${findSession(items, id)?.title ?? 'another chat'}"`;
+  const titleOf = (id: string) => `"${findSession(items, id)?.title ?? 'another session'}"`;
   return (
     <div
       data-testid="chat-composer-agent-outbox-chip"
@@ -49,22 +50,22 @@ export function AgentOutboxChip() {
     >
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Bot aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 truncate">{outboxHeadline(messages, titleOf)}</span>
+        <FadeLabel>{outboxHeadline(messages, titleOf)}</FadeLabel>
       </span>
       {messages.map((entry) => (
         <div key={entry.entryId} className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{entry.preview}</span>
+          <FadeLabel className="flex-1 text-xs text-muted-foreground">{entry.preview}</FadeLabel>
           <Hint label="Don't send this message">
             <Button
               data-testid={`chat-composer-agent-outbox-cancel-${entry.entryId}`}
               aria-label="Don't send this message"
               variant="ghost"
               size="icon-xs"
-              disabled={pending.has(entry.entryId)}
+              busy={pending.has(entry.entryId)}
               onClick={() => void cancel(entry.entryId)}
               className="text-muted-foreground"
             >
-              <X />
+              {!pending.has(entry.entryId) && <X />}
             </Button>
           </Hint>
         </div>

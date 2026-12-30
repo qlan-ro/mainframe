@@ -5,9 +5,16 @@ vi.mock('@/lib/api/todos', () => ({
   createTodo: vi.fn(),
   updateTodo: vi.fn(),
   moveTodo: vi.fn(),
-  deleteTodo: vi.fn(),
 }));
 
+const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: { onEvent: (listener: (event: object) => void) => ((ws.emit = listener), () => {}) },
+}));
+
+import { installTaskStartSubscriber } from '../task-start-subscriber';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { storeDeletes } from '../../undo-delete/pending';
 import { useTodosStore, selectProjectTodos } from '../use-todos-store';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
@@ -60,7 +67,7 @@ describe('useTodosStore.load', () => {
     await store().load(PORT, A);
     void store().load(PORT, B);
 
-    expect(entry(A)).toEqual({ todos: [TODO_A], loading: false, error: null });
+    expect(entry(A)).toEqual({ todos: [TODO_A], loading: false, error: null, loaded: true });
     expect(entry(B).loading).toBe(true);
   });
 
@@ -93,14 +100,14 @@ describe('useTodosStore.load', () => {
 
   it.each([
     ['an Error', new Error('db unavailable'), 'db unavailable'],
-    ['a non-Error value', 'string error', 'Failed to load tasks'],
+    ['a non-Error value', 'string error', 'Couldn’t load tasks'],
   ])('records %s as the failed project error only', async (_name, thrown, message) => {
     vi.mocked(todosApi.listTodos).mockResolvedValueOnce([TODO_B]).mockRejectedValueOnce(thrown);
     await store().load(PORT, B);
     await store().load(PORT, A);
 
     expect(entry(A)).toEqual({ todos: [], loading: false, error: message });
-    expect(entry(B)).toEqual({ todos: [TODO_B], loading: false, error: null });
+    expect(entry(B)).toEqual({ todos: [TODO_B], loading: false, error: null, loaded: true });
   });
 });
 
@@ -109,7 +116,6 @@ describe('useTodosStore mutations', () => {
     vi.mocked(todosApi.createTodo).mockResolvedValue(TODO_B);
     vi.mocked(todosApi.updateTodo).mockResolvedValue(TODO_B);
     vi.mocked(todosApi.moveTodo).mockResolvedValue(TODO_B);
-    vi.mocked(todosApi.deleteTodo).mockResolvedValue(undefined);
   });
 
   it.each([
@@ -126,7 +132,6 @@ describe('useTodosStore mutations', () => {
       [PORT, 'todo-b', { title: 'x' }],
     ],
     ['move', () => store().move(PORT, 'todo-b', 'done', B), todosApi.moveTodo, [PORT, 'todo-b', 'done']],
-    ['remove', () => store().remove(PORT, 'todo-b', B), todosApi.deleteTodo, [PORT, 'todo-b']],
   ] as const)('%s calls the API then refetches its own project only', async (_name, run, api, args) => {
     vi.mocked(todosApi.listTodos).mockResolvedValueOnce([TODO_A]).mockResolvedValue([TODO_B]);
     await store().load(PORT, A);
@@ -137,6 +142,60 @@ describe('useTodosStore mutations', () => {
     expect(todosApi.listTodos).toHaveBeenLastCalledWith(PORT, B);
     expect(entry(B).todos).toEqual([TODO_B]);
     expect(entry(A).todos).toEqual([TODO_A]);
+  });
+});
+
+it('leaves a deleted task out, through a reload, until Undo', async () => {
+  vi.mocked(todosApi.listTodos).mockResolvedValue([TODO_A]);
+  await store().load(PORT, A);
+  const worker = getActiveDaemon().id;
+  storeDeletes([
+    { id: 'd', kind: 'task', worker, scope: A, key: TODO_A.id, title: TODO_A.title, verb: 'Deleted', due: 0 },
+  ]);
+  expect(entry(A).todos).toEqual([]);
+  await store().load(PORT, A);
+  expect(entry(A).todos).toEqual([]);
+  storeDeletes([]);
+  expect(entry(A).todos).toEqual([TODO_A]);
+});
+
+describe('a task started by a chat’s first message', () => {
+  const update = (chat: object) => ws.emit({ type: 'chat.updated', chat: { id: 'c', projectId: A, ...chat } });
+  const linked = { taskKey: 'todo:todo-a' };
+  const started = { ...linked, taskStartedAt: '2026-06-01T00:00:00.000Z' };
+
+  it('shows as moved, and stays where the user puts it afterwards', async () => {
+    installTaskStartSubscriber(PORT);
+    vi.mocked(todosApi.listTodos)
+      .mockResolvedValueOnce([TODO_A])
+      .mockResolvedValueOnce([{ ...TODO_A, status: 'in_progress' }])
+      .mockResolvedValue([TODO_A]);
+    await store().load(PORT, A);
+    update(linked);
+    expect(todosApi.listTodos).toHaveBeenCalledTimes(1);
+
+    update(started);
+    await vi.waitFor(() => expect(entry(A).todos[0]!.status).toBe('in_progress'));
+
+    await store().move(PORT, 'todo-a', 'open', A);
+    update(started);
+    expect(todosApi.listTodos).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks again when the tasks were being read as it moved, and reads no project nobody opened', async () => {
+    installTaskStartSubscriber(PORT);
+    const early = deferred();
+    vi.mocked(todosApi.listTodos)
+      .mockImplementationOnce(() => early.promise)
+      .mockResolvedValueOnce([{ ...TODO_A, status: 'in_progress' }]);
+    const first = store().load(PORT, A);
+    update(started);
+    early.resolve([TODO_A]);
+    await first;
+    await vi.waitFor(() => expect(entry(A).todos[0]!.status).toBe('in_progress'));
+
+    update({ ...started, id: 'other', projectId: B });
+    expect(todosApi.listTodos).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -30,6 +30,9 @@ pub struct Skill {
     pub content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invocation_name: Option<String>,
+    /// What to type after the name: the file's `argument-hint`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argument_hint: Option<String>,
 }
 
 /// A skill a prompt runs by name, for a runtime that loads it from a

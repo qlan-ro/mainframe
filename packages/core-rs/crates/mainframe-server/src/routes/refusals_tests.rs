@@ -35,29 +35,29 @@ const MALFORMED: &str = r#"
 "#;
 
 const MISSING: &str = r#"
-    GET /api/chats/nope | | Chat not found
+    GET /api/chats/nope | | Session not found
     # `ultra` is a valid level: the request gets past validation.
-    PATCH /api/chats/nope/effort | {"effort":"ultra"} | Chat not found
-    GET /api/chats/nope/tool-result/abc | | Chat not found
-    GET /api/chats/nope/session-file?path=a.txt | | Chat not found
-    GET /api/chats/nope/segments | | Chat nope not found
-    POST /api/chats/nope/interrupt | | Chat not found
-    POST /api/chats/nope/resume | | Chat not found
-    POST /api/chats/nope/resume?waitFor=transcript | | Chat not found
-    POST /api/chats/nope/discard | | Chat not found
-    POST /api/chats/nope/native-session/unarchive | | Chat not found
-    POST /api/chats/nope/recreate-worktree | | Chat not found
-    POST /api/chats/nope/continue-here | | Chat not found
-    POST /api/chats/nope/continue-in-project-root | | Chat not found
-    POST /api/chats/nope/side-chat | | Chat nope not found
-    POST /api/chats/nope/switch-provider | {"adapterId":"codex"} | Chat nope not found
-    POST /api/chats/nope/agent-outbox/ob1 | | No such pending task result
+    PATCH /api/chats/nope/effort | {"effort":"ultra"} | Session not found
+    GET /api/chats/nope/tool-result/abc | | Session not found
+    GET /api/chats/nope/session-file?path=a.txt | | Session not found
+    GET /api/chats/nope/segments | | Session nope not found
+    POST /api/chats/nope/interrupt | | Session not found
+    POST /api/chats/nope/resume | | Session not found
+    POST /api/chats/nope/resume?waitFor=transcript | | Session not found
+    POST /api/chats/nope/discard | | Session not found
+    POST /api/chats/nope/native-session/unarchive | | Session not found
+    POST /api/chats/nope/recreate-worktree | | Session not found
+    POST /api/chats/nope/continue-here | | Session not found
+    POST /api/chats/nope/continue-in-project-root | | Session not found
+    POST /api/chats/nope/side-chat | | Session nope not found
+    POST /api/chats/nope/switch-provider | {"adapterId":"codex"} | Session nope not found
+    POST /api/chats/nope/agent-outbox/ob1 | | This sub-agent’s result is no longer waiting
     DELETE /api/chats/nope/agent-outbox/ob1 | | No such pending message
-    POST /api/chats/nope/delegated-tasks/task/cancel | | Task not found for this chat
+    POST /api/chats/nope/delegated-tasks/task/cancel | | This session has no such sub-agent
     GET /api/chats/nope/background-tasks/t/output | | task not found
     POST /api/chats/nope/background-tasks/t/kill | | task not found
-    POST /api/providers/mock-cli/cli/check | | Mainframe can't check or update this provider's CLI
-    POST /api/providers/codex/cli/update | | The provider CLI was not found
+    POST /api/providers/mock-cli/cli/check | | Mainframe can't check or update this provider's program
+    POST /api/providers/codex/cli/update | | The provider's program was not found
     GET /api/adapters/ghost/skills?projectPath=/tmp | | Adapter not found or does not support skills
     GET /api/adapters/ghost/agents?projectPath=/tmp | | Adapter not found or does not support agents
 "#;

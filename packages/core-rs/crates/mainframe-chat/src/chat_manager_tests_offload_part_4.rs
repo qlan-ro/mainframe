@@ -227,3 +227,24 @@ async fn codex_offload_respects_orchestration_and_turn_guards() {
         "past the idle threshold with no live work"
     );
 }
+
+#[tokio::test]
+async fn codex_offload_stops_a_chat_reopened_after_its_agent_crashed() {
+    let manager = ChatManager::new(FakeDeps::arc());
+    let mut chat = working_chat("c1", None, true);
+    chat.adapter_id = "codex".into();
+    let crashed = FakeSession::with_activity(true, Some(long_idle()));
+    seed_active(&manager, "c1", chat, crashed);
+    let cell = manager.shared.active("c1").unwrap();
+    cell.lock().unwrap().turn_started_at = Some(1);
+
+    manager
+        .event_handler
+        .build_sink("c1", None)
+        .on_exit(Some(1));
+    let reopened = FakeSession::with_activity(true, Some(long_idle()));
+    cell.lock().unwrap().session = Some(reopened.clone());
+    manager.scan_idle_sessions().await;
+
+    assert_eq!(reopened.kills(), 1);
+}

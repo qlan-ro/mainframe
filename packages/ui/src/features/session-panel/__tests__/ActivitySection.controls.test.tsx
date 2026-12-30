@@ -1,5 +1,5 @@
 /** What an Activity row offers beside its click: Stop, a command's output, a workflow's phases, and where focus goes. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
@@ -64,7 +64,7 @@ describe('ActivitySection — Stop', () => {
     state.adapterId = 'claude';
     // The finished task's chat was resumed: its run can't be cancelled any more.
     const resumed = { ...child, delegated: { ...delegated, resumedState: 'running' as const } };
-    show(agent, resumed, { ...ended('over'), task });
+    show(agent, resumed, { ...ended('over'), task, source: { ...source, messageId: 'earlier' } });
     fireEvent.click(earlier());
     expect(stops()).toEqual(['Stop agent']);
     expect(await menuOf('child')).toEqual(['Show in transcript']);
@@ -77,7 +77,7 @@ describe('ActivitySection — Stop', () => {
     expect(stopping).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(stopping);
     expect(stops.cancels()).toHaveLength(1);
-    expect(rowOf('agent')).toHaveAccessibleName('Agent: agent, stopping');
+    expect(rowOf('agent')).toHaveAccessibleName('Sub-agent: agent, stopping');
     expect(rowOf('agent')).toHaveTextContent('stopping');
     await menuOf('agent');
     expect(screen.getByRole('menuitem', { name: 'Stop' })).toHaveAttribute('aria-disabled', 'true');
@@ -85,7 +85,7 @@ describe('ActivitySection — Stop', () => {
 
     stops.answer('task is gone');
     fireEvent.click(await screen.findByRole('button', { name: 'Stop agent' }));
-    expect(state.toast.error).toHaveBeenCalledWith('Could not stop “agent”', { description: 'task is gone' });
+    expect(state.toast.error).toHaveBeenCalledWith('Couldn’t stop “agent”', { description: 'task is gone' });
     expect(stops.cancels()).toHaveLength(2);
     // Accepted is not stopped: still stopping until the task ends, and not a third request.
     stops.answer();
@@ -138,9 +138,41 @@ describe('ActivitySection — a background command’s output', () => {
     const notice = await (await opened()).findByTestId('session-panel-output-truncated');
     expect(notice).toHaveTextContent('The start is left out. This is the last 1 MB.');
     await userEvent.keyboard('{Escape}');
-    expect(await (await open()).findByText('No output')).toBeInTheDocument();
+    expect(await (await open()).findByText('No output yet')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(await (await open()).findByRole('alert')).toHaveTextContent('Output request failed (500)');
+  });
+
+  it('is read again while the command runs, from its end unless the reader scrolled up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+    onTestFinished(() => {
+      height.mockRestore();
+      vi.useRealTimers();
+    });
+    const lines = ['one', 'one two', 'one two three', 'all'];
+    for (const text of lines) state.output.mockResolvedValueOnce({ text, truncated: false });
+    const show = renderSection(command);
+    const dialog = await open();
+    const box = await dialog.findByText('one');
+    expect(box.scrollTop).toBe(500);
+    expect(dialog.getByText('Still running')).toBeInTheDocument();
+
+    height.mockReturnValue(900);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(box).toHaveTextContent('one two');
+    expect(box.scrollTop).toBe(900);
+
+    fireEvent.scroll(box, { target: { scrollTop: 100 } });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(box).toHaveTextContent('one two three');
+    expect(box.scrollTop).toBe(100);
+
+    show({ ...command, state: 'completed', endedAt: 1 });
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(box).toHaveTextContent('all');
+    expect(dialog.queryByText('Still running')).toBeNull();
+    expect(state.output).toHaveBeenCalledTimes(4);
   });
 
   it('stays open when its command ends, reads the rest, and gives focus to where the row went', async () => {
@@ -162,7 +194,12 @@ describe('ActivitySection — a background command’s output', () => {
 
   it('is a Tab away from the row, before Stop', async () => {
     renderSection(command);
-    for (const control of [rowOf('Build'), button('Full output of Build'), button('Stop Build')]) {
+    for (const control of [
+      screen.getByTestId('session-panel-activity-toggle'),
+      rowOf('Build'),
+      button('Full output of Build'),
+      button('Stop Build'),
+    ]) {
       await userEvent.tab();
       expect(control).toHaveFocus();
     }
@@ -182,23 +219,29 @@ describe('ActivitySection — focus', () => {
     show({ ...child, delegated: { ...delegated, resumedState: 'running' } });
     expect(rowOf('child')).toHaveFocus();
 
-    show(agent, ended('old'));
+    const command = row('build', { kind: 'command', task, source });
+    const old = row('old', { kind: 'command', state: 'stopped', endedAt: 1, source });
+    show(command, old);
     fireEvent.click(earlier());
-    focusStop('agent');
-    show(ended('agent'), ended('old'));
-    expect(rowOf('agent')).toHaveFocus();
+    focusStop('build');
+    show({ ...command, state: 'stopped', endedAt: 1 }, old);
+    expect(rowOf('build')).toHaveFocus();
   });
 
-  it('goes to the nearest row when the row is gone, then to the section', () => {
+  it('goes to the nearest row when the row or the group is gone, then to the column’s button', () => {
     const rows = (...ids: string[]) => ids.map((id) => row(id, { task, source }));
     const show = renderSection(...rows('a', 'b', 'c'));
     focusStop('b');
     show(...rows('a', 'c'));
     expect(rowOf('c')).toHaveFocus();
+    act(() => screen.getByRole('button', { name: /2 agents/ }).focus());
     show(...rows('a'));
     expect(rowOf('a')).toHaveFocus();
+    const toggle = document.body.appendChild(document.createElement('button'));
+    toggle.dataset.rightColumnToggle = '';
     show();
-    expect(screen.getByTestId('session-panel-card-activity')).toHaveFocus();
+    expect(toggle).toHaveFocus();
+    toggle.remove();
   });
 
   it('is not taken from elsewhere, nor for another session’s rows', () => {

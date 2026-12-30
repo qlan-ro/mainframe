@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use mainframe_types::private_fork::IMPORTED_HISTORY_ADAPTER_ID;
 use mainframe_types::segment::{
     ChatSegment, HandoffRecord, SegmentLayout, SegmentRecord, SwitchCommit,
 };
@@ -10,6 +11,7 @@ use rusqlite::Connection;
 
 use crate::chat_native_sessions::{self as natives, NativePatch};
 use crate::chat_segments::{RecordOutcome, ensure_seeded, list, record_native_id};
+use crate::chats::moved_from;
 use crate::{DbError, chat_handoffs};
 
 pub use mainframe_types::segment::SegmentResultDelta;
@@ -35,11 +37,34 @@ impl SegmentsRepository {
             ensure_seeded(&self.db, chat_id)?;
             segments = list(&self.db, chat_id)?;
         }
+        let natives = natives::list_for_chat(&self.db, chat_id)?;
+        let import = natives
+            .iter()
+            .find(|native| native.adapter_id == IMPORTED_HISTORY_ADAPTER_ID)
+            .and_then(|native| native.native_session_id.as_deref());
         Ok(SegmentLayout {
             segments,
-            natives: natives::list_for_chat(&self.db, chat_id)?,
+            moved: import
+                .map(|id| moved_from(&self.db, id))
+                .transpose()?
+                .flatten(),
+            natives,
             handoffs: chat_handoffs::live_for_chat(&self.db, chat_id)?,
         })
+    }
+
+    /// Every adapter the chat runs on or has run on; empty when it is unknown
+    /// or deleted.
+    pub fn adapters_used(&self, chat_id: &str) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT adapter_id FROM chats WHERE id = ?1 AND deleted_at IS NULL
+             UNION
+             SELECT n.adapter_id FROM chat_native_sessions n
+             JOIN chats c ON c.id = n.chat_id
+             WHERE n.chat_id = ?1 AND c.deleted_at IS NULL",
+        )?;
+        let rows = stmt.query_map([chat_id], |row| row.get(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
     /// `GET /api/chats/{id}/segments`.

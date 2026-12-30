@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::credentials::{Credentials, RefreshingCredentialStore};
+use crate::credentials::{CredentialStore, Credentials};
 use crate::domain::{Trigger, WebhookTrigger};
 use crate::engine::Interpreter;
 use crate::error::StoreError;
@@ -18,7 +18,7 @@ use crate::store::{
 
 use super::webhook::{
     delivery_id, delivery_timestamp_ms, is_stale_delivery, match_preset, parse_payload,
-    preset_predicate, secret_label, verify_signature,
+    preset_predicate, verify_signature,
 };
 
 /// The header values the route extracts — this module never sees an HTTP
@@ -68,9 +68,29 @@ impl WebhookDecision {
     }
 }
 
+/// The `Err` reason is for the server log only: a hook nobody armed, an
+/// unsigned delivery and a wrong secret are one 401 on the wire but three
+/// different fixes for whoever is wiring the sender up.
+fn verify(
+    secret: Option<Credentials>,
+    headers: &WebhookHeaders,
+    raw_body: &[u8],
+) -> Result<(), &'static str> {
+    let Some(secret) = secret else {
+        return Err("hook is not armed — no signing secret is provisioned");
+    };
+    if headers.signature.is_none() {
+        return Err("delivery carried no signature header");
+    }
+    if !verify_signature(&secret.token, raw_body, headers.signature.as_deref()) {
+        return Err("signature does not match the hook's secret");
+    }
+    Ok(())
+}
+
 pub struct WebhookProcessor {
     automations: AutomationStore,
-    credentials: Arc<RefreshingCredentialStore>,
+    credentials: Arc<dyn CredentialStore>,
     interpreter: Arc<Interpreter>,
     state: WebhookStateStore,
 }
@@ -78,7 +98,7 @@ pub struct WebhookProcessor {
 impl WebhookProcessor {
     pub fn new(
         automations: AutomationStore,
-        credentials: Arc<RefreshingCredentialStore>,
+        credentials: Arc<dyn CredentialStore>,
         interpreter: Arc<Interpreter>,
         state: WebhookStateStore,
     ) -> Self {
@@ -110,15 +130,17 @@ impl WebhookProcessor {
             }
         };
 
-        let secret = match self.credentials.stored(&secret_label(hook_id)).await {
+        let secret = match self.credentials.get(&format!("webhook:{hook_id}")).await {
             Ok(secret) => secret,
+            // The sender retries a 500; a 401 would tell it the secret is wrong.
             Err(err) => {
+                tracing::error!(hook_id, error = %err, "webhook secret unreadable");
                 return WebhookDecision::StartFailed {
                     error: err.to_string(),
                 };
             }
         };
-        if let Err(reason) = verify(secret.as_ref(), headers, raw_body) {
+        if let Err(reason) = verify(secret, headers, raw_body) {
             return WebhookDecision::InvalidSignature.rejected(hook_id, reason);
         }
         let Some(payload) = parse_payload(raw_body, headers.github_event.as_deref()) else {
@@ -132,13 +154,28 @@ impl WebhookProcessor {
             Err(decision) => return decision,
         };
 
-        // Disabled stays a silent accept (TriggerFirer's enabled check made
-        // loud here would leak the automation's existence via the status).
-        if !automation.enabled {
-            return WebhookDecision::Accepted { run_id: None };
-        }
-        self.start_run(automation, &trigger.id, payload, &delivery)
+        self.start_if_armed(&automation.id, &trigger.id, payload, &delivery)
             .await
+    }
+
+    /// Disarmed is a silent accept: any other status would leak that the automation exists.
+    async fn start_if_armed(
+        &self,
+        automation_id: &str,
+        trigger_id: &str,
+        payload: Value,
+        delivery: &str,
+    ) -> WebhookDecision {
+        match self.automations.armed(automation_id).await {
+            Ok(Some(automation)) => {
+                self.start_run(automation, trigger_id, payload, delivery)
+                    .await
+            }
+            Ok(None) => WebhookDecision::Accepted { run_id: None },
+            Err(err) => WebhookDecision::StartFailed {
+                error: err.to_string(),
+            },
+        }
     }
 
     /// Bypasses TriggerFirer so a duplicate (200 no-op) and a start failure
@@ -151,8 +188,11 @@ impl WebhookProcessor {
         delivery: &str,
     ) -> WebhookDecision {
         let context = RunTriggerContext {
+            late: None,
+            kind: RunTriggerKind::Webhook,
+            trigger_id: Some(trigger_id.to_string()),
+            scheduled_for: None,
             payload: Some(payload),
-            ..RunTriggerContext::fired_by(RunTriggerKind::Webhook, trigger_id)
         };
         match self
             .interpreter
@@ -165,7 +205,13 @@ impl WebhookProcessor {
             .await
         {
             Ok(run) => {
-                self.interpreter.spawn_advance(&run.id);
+                let interpreter = self.interpreter.clone();
+                let run_id = run.id.clone();
+                tokio::spawn(async move {
+                    if let Err(err) = interpreter.advance(&run_id).await {
+                        tracing::error!(run_id, error = %err, "advance failed");
+                    }
+                });
                 WebhookDecision::Accepted {
                     run_id: Some(run.id),
                 }
@@ -216,26 +262,6 @@ impl WebhookProcessor {
         }
         Ok(None)
     }
-}
-
-/// The `Err` reason is for the server log only: a hook nobody armed, an
-/// unsigned delivery and a wrong secret are one 401 on the wire but three
-/// different fixes for whoever is wiring the sender up.
-fn verify(
-    secret: Option<&Credentials>,
-    headers: &WebhookHeaders,
-    raw_body: &[u8],
-) -> Result<(), &'static str> {
-    let Some(secret) = secret else {
-        return Err("hook is not armed — no signing secret is provisioned");
-    };
-    if headers.signature.is_none() {
-        return Err("delivery carried no signature header");
-    }
-    if !verify_signature(&secret.token, raw_body, headers.signature.as_deref()) {
-        return Err("signature does not match the hook's secret");
-    }
-    Ok(())
 }
 
 /// The screens a verified delivery still has to clear before it may run: the

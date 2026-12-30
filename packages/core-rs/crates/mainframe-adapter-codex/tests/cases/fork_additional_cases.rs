@@ -9,7 +9,7 @@ fn capabilities_fork_is_gated_on_the_observed_cli_version() {
     assert_eq!(
         adapter.fork_unavailable_reason(),
         Some(
-            "Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.142.9)".to_string()
+            "Forking Codex sessions needs Codex 0.143.0 or newer (installed: 0.142.9)".to_string()
         )
     );
 

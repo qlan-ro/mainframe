@@ -24,7 +24,7 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { sendMessage, waitForIdle, waitConnected } from '../helpers/tauri/wait.js';
 import { chatThread, composer } from '../helpers/tauri/page-objects.js';
 import { installWsControl, type WsControl } from '../helpers/tauri/ws-control.js';
-import { openRow, openWork, toolRow } from '../helpers/tauri/transcript.js';
+import { openRow, openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
 
 async function waitForFacadeReconnect(page: Page, ws: WsControl, prevFacadeCount: number): Promise<void> {
   // 30s, not 15: AcpFacadeClient backs off 1s→15s, and a hold-down window burns the
@@ -64,6 +64,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     test.setTimeout(240_000);
     const { page } = app;
     const thread = chatThread(page);
+    const viewport = page.getByTestId('chat-thread-viewport');
 
     // ── Phase 1: long-chat base + live-echo dedup (checklist 8, 15 baseline) ──
     for (const [i, reply] of [
@@ -72,7 +73,7 @@ test.describe('§ADR stress matrix — combined run', () => {
       ['3', 'Reply three'],
     ] as const) {
       await sendMessage(page, `Stress turn ${i}`);
-      await expect(page.getByText(reply, { exact: false })).toBeVisible({ timeout: 30_000 });
+      await expect(viewport.getByText(reply, { exact: false })).toBeVisible({ timeout: 30_000 });
       await waitForIdle(page);
       // Optimistic pending reconciled against the transcript echo: exactly one user bubble per send.
       await expect(thread.userMessages().filter({ hasText: `Stress turn ${i}` })).toHaveCount(1);
@@ -94,13 +95,15 @@ test.describe('§ADR stress matrix — combined run', () => {
 
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
     await expect(gate).toBeHidden({ timeout: 10_000 });
-    await expect(page.getByText('SUBAGENT-DONE', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(viewport.getByText('SUBAGENT-DONE', { exact: false })).toBeVisible({ timeout: 30_000 });
     await waitForIdle(page);
 
     // The sub-agent's steps render inside its row.
     await openWork(page);
     const taskCard = toolRow(page, 'Task').first();
     await openRow(taskCard);
+    // Its steps fold like a turn's own, once it has ended.
+    await workRows(taskCard).click();
     await expect(toolRow(taskCard, 'Bash').first()).toBeVisible({ timeout: 10_000 });
     // Exactly one gate was mounted for the whole turn (no duplicate permission part).
     await expect(page.locator('[data-testid="chat-permission-gate"]')).toHaveCount(0);
@@ -110,10 +113,9 @@ test.describe('§ADR stress matrix — combined run', () => {
     // and submits, which clears the input) — the mid-stream draft must survive the replay.
     await sendMessage(page, 'Stream a long twelve-part answer');
     await composer(page).type('draft that must survive the re-seed');
-    await expect(page.getByText('Stream chunk 3 of 12', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(viewport.getByText('Stream chunk 3 of 12', { exact: false })).toBeVisible({ timeout: 30_000 });
 
     // Scroll up so we are NOT at-bottom, then sever mid-stream.
-    const viewport = page.locator('[data-testid="chat-thread-viewport"]');
     await viewport.hover();
     await page.mouse.wheel(0, -100_000);
     await expect
@@ -126,7 +128,7 @@ test.describe('§ADR stress matrix — combined run', () => {
     // Convergence: the facade's gap listener resumes from the last settled item; the
     // replay upserts the streaming item at its CURRENT content (full frame, same stable
     // id — resume.rs), so every chunk lands exactly once and nothing duplicates.
-    await expect(page.getByText('STREAM-COMPLETE', { exact: false })).toBeVisible({ timeout: 45_000 });
+    await expect(viewport.getByText('STREAM-COMPLETE', { exact: false })).toBeVisible({ timeout: 45_000 });
     await waitForIdle(page);
     // The twelve lines render as ONE markdown paragraph (soft line breaks), so
     // no element's exact text is a single line — count substring occurrences
@@ -139,7 +141,7 @@ test.describe('§ADR stress matrix — combined run', () => {
       expect(occurrences, `"${chunk}" must appear exactly once after the mid-stream resume`).toBe(1);
     }
     // No duplicated earlier content either (accumulator upserts keyed by stable item id).
-    await expect(page.getByText('SUBAGENT-DONE', { exact: false })).toHaveCount(1);
+    await expect(viewport.getByText('SUBAGENT-DONE', { exact: false })).toHaveCount(1);
     await expect(thread.userMessages().filter({ hasText: 'Stream a long twelve-part answer' })).toHaveCount(1);
 
     // Wholesale-replacement tolerance (the ADR's flagged must-validate risk — the projection
@@ -152,22 +154,24 @@ test.describe('§ADR stress matrix — combined run', () => {
 
     // ── Phase 4: send while the facade is DOWN (checklist 8, 9, 10, reworked) ──
     // `session/prompt` is a request against the live connection — with the socket held
-    // down it fails fast (no legacy client-side buffering), the optimistic bubble flips
-    // to a visible "failed" state, and retry after reconnect delivers it exactly once
+    // down it fails fast (no legacy client-side buffering), the message waits in a
+    // red row above the message box, and sending it again after reconnect delivers it exactly once
     // (the failed send never reached the daemon, so the recording's next interaction is
     // still the retry's to consume).
     await composer(page).input().fill(''); // clear the surviving draft
     ws.holdDown();
     await sendMessage(page, 'Dedup probe message');
     const probe = thread.userMessages().filter({ hasText: 'Dedup probe message' });
-    await expect(probe).toHaveCount(1);
-    await expect(page.getByTestId('chat-user-message-send-failed')).toBeVisible({ timeout: 15_000 });
+    const unsent = page.getByTestId('composer-unsent').filter({ hasText: 'Dedup probe message' });
+    await expect(unsent).toBeVisible({ timeout: 15_000 });
+    await expect(probe).toHaveCount(0);
 
     const preRelease = ws.facadeConnectionCount();
     ws.release();
     await waitForFacadeReconnect(page, ws, preRelease);
-    await page.getByTestId('chat-user-message-retry').click();
-    await expect(page.getByText('DEDUP-ACK', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await unsent.getByTestId('composer-unsent-retry').click();
+    await expect(unsent).toHaveCount(0);
+    await expect(viewport.getByText('DEDUP-ACK', { exact: false })).toBeVisible({ timeout: 30_000 });
     await waitForIdle(page);
     await expect(probe).toHaveCount(1);
 
@@ -179,9 +183,9 @@ test.describe('§ADR stress matrix — combined run', () => {
     await page.keyboard.press('ControlOrMeta+f');
     for (const text of ['Reply one', 'Reply two', 'Reply three', 'SUBAGENT-DONE', 'STREAM-COMPLETE', 'DEDUP-ACK']) {
       await page.getByTestId('thread-find-input').fill(text);
-      await expect(page.getByTestId('find-bar')).toContainText('1/1');
+      await expect(page.getByTestId('find-bar')).toContainText('1 of 1');
       await page.getByTestId('thread-find-next').click();
-      await expect(page.getByText(text, { exact: false })).toHaveCount(1);
+      await expect(viewport.getByText(text, { exact: false })).toHaveCount(1);
     }
     // The four legacy re-seed paths collapsed into resume replay: history never rides
     // GET /api/chats/:id/messages on the facade path, drops or not.

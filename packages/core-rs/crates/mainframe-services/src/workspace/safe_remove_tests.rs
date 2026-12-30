@@ -50,7 +50,14 @@ fn repo_with_worktree() -> (TempDir, PathBuf, PathBuf) {
 }
 
 async fn remove(repo: &Path, wt: &Path, branch: Option<&str>) -> WorktreeRemoval {
-    remove_worktree_keeping_work(repo.to_str().unwrap(), wt.to_str().unwrap(), branch).await
+    remove_worktree_keeping_work(
+        repo.to_str().unwrap(),
+        wt.to_str().unwrap(),
+        branch,
+        BranchRule::Saved,
+        &AgreedLoss::default(),
+    )
+    .await
 }
 
 async fn has_branch(repo: &Path, branch: &str) -> bool {
@@ -117,33 +124,25 @@ async fn removes_the_worktree_but_keeps_a_branch_whose_commits_exist_nowhere_els
 }
 
 #[tokio::test]
+async fn keeps_both_branches_when_the_worktree_switched_to_another_one() {
+    let (_dir, repo, wt) = repo_with_worktree();
+    git(&wt, &["checkout", "-q", "-b", "feat/next"]);
+
+    assert_eq!(
+        remove(&repo, &wt, Some("feat/x")).await,
+        WorktreeRemoval::BranchKept
+    );
+    assert!(!wt.exists());
+    for branch in ["feat/x", "feat/next"] {
+        assert!(has_branch(&repo, branch).await, "{branch}");
+    }
+}
+
+#[tokio::test]
 async fn deletes_a_branch_whose_commits_another_branch_holds() {
     let (_dir, repo, wt) = repo_with_worktree();
     commit(&wt, "work.txt");
     git(&repo, &["merge", "-q", "--ff-only", "feat/x"]);
-
-    assert_eq!(
-        remove(&repo, &wt, Some("feat/x")).await,
-        WorktreeRemoval::Removed
-    );
-
-    assert!(!has_branch(&repo, "feat/x").await);
-}
-
-#[tokio::test]
-async fn deletes_a_branch_whose_commits_were_pushed() {
-    let (dir, repo, wt) = repo_with_worktree();
-    let remote = dir.path().join("remote.git");
-    git(
-        dir.path(),
-        &["init", "-q", "--bare", remote.to_str().unwrap()],
-    );
-    git(
-        &repo,
-        &["remote", "add", "origin", remote.to_str().unwrap()],
-    );
-    commit(&wt, "work.txt");
-    git(&wt, &["push", "-q", "origin", "feat/x"]);
 
     assert_eq!(
         remove(&repo, &wt, Some("feat/x")).await,

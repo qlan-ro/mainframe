@@ -42,7 +42,10 @@ async fn run_daemon(args: &[String]) {
             .find(|arg| arg.starts_with(SIDECAR_PARENT_ARG)),
     );
     let (config, paths) = load_config();
-    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
+    let quiet_stdout = args
+        .iter()
+        .any(|arg| arg == mainframe_runtime::logging::QUIET_STDOUT_ARG);
+    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir, quiet_stdout);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     log_fd_limit(fd_limit);
 
@@ -58,13 +61,17 @@ async fn run_daemon(args: &[String]) {
     // than set as `AUTH_TOKEN_SECRET` for the same edition-2024 reason.
     let auth_secret = mainframe_runtime::config::ensure_auth_secret()
         .unwrap_or_else(|err| fatal("failed to resolve auth secret", &err));
+    let gateway = mainframe_server::worker_role::gateway_from_env()
+        .unwrap_or_else(|err| fatal("a project workspace needs its gateway key and socket", &err));
     let boot = mainframe_server::bootstrap::Bootstrap::new(
         config,
         paths,
         resolved_path,
         Some(auth_secret),
         DAEMON_VERSION.into(),
-    );
+    )
+    .strict_auth(mainframe_runtime::config::strict_auth_requested())
+    .gateway(gateway);
     let bound = boot
         .bind()
         .await

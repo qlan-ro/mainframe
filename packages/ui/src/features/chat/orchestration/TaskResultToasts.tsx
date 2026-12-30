@@ -3,11 +3,14 @@ import { useAuiState } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { retryAgentOutboxEntry } from '@/lib/api/chats';
+import { useIsWriting } from '@/features/chat/composer/writing';
+import { holdFailure } from '@/features/request-toasts/held-failures';
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
 import { sessionListEpoch, useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { delegatedStopKey, wasStoppedHere } from '@/features/session-panel/use-stop';
 import { useSessionItems } from './use-session-items';
 
 interface SeenTasks {
@@ -46,8 +49,8 @@ function StalledActions({ retry, dismiss }: { retry: () => Promise<void>; dismis
     } catch (error) {
       mfToast.warning(
         error instanceof ApiRequestError && error.status === 409
-          ? 'Task result is still queued'
-          : 'Could not retry task result delivery',
+          ? 'The sub-agent’s result is still queued'
+          : 'Couldn’t deliver the sub-agent’s result',
       );
     } finally {
       setPending(false);
@@ -157,10 +160,18 @@ export function TaskResultToasts({ port }: { port: number }) {
       if (notify && (!child.custom.parentChatId || !visible.has(child.custom.parentChatId))) continue;
       seen.finished.add(task.taskId);
       if (!notify) continue;
+      if (task.status === 'completed') continue;
+      if (task.status === 'cancelled' && wasStoppedHere(delegatedStopKey(child.custom.parentChatId, task.taskId)))
+        continue;
+      if (useIsWriting.getState()) {
+        // Its mark in the sidebar is enough for one that is done.
+        if (task.status === 'failed') holdFailure({ chatId, session: child.title ?? 'Sub-agent' });
+        continue;
+      }
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
-        type: task.status === 'completed' ? 'success' : 'warning',
-        title: child.title ?? 'Delegated task',
+        type: 'warning',
+        title: child.title ?? 'Sub-agent',
         description: outcome(task.status),
         chatId,
       });

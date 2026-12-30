@@ -6,34 +6,39 @@
  */
 import { ReviewFileToolbar } from './ReviewFileToolbar';
 import { ReviewDiffView, type DiffSource } from './ReviewDiffView';
+import type { WorkingChangeFile } from './use-working-changes';
 
 interface ReviewDiffPaneProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder: string | undefined;
   file: string | null;
   source: DiffSource;
+  /** The changed files, a new list on every reload: the diff is read again then. */
+  files: readonly WorkingChangeFile[];
   /** Absent for scopes with no per-file stat. */
   additions?: number;
   deletions?: number;
   viewed: boolean;
-  onToggleViewed: () => void;
+  /** Absent for a file nobody has to read. */
+  onToggleViewed?: () => void;
   onOpenInWorkspace: () => void;
-  onAppend: (text: string) => void;
 }
 
 export function ReviewDiffPane({
   port,
   projectId,
   chatId,
+  draftFolder,
   file,
   source,
+  files,
   additions,
   deletions,
   viewed,
   onToggleViewed,
   onOpenInWorkspace,
-  onAppend,
 }: ReviewDiffPaneProps) {
   if (!file) {
     return (
@@ -55,12 +60,14 @@ export function ReviewDiffPane({
       />
       <div className="min-h-0 flex-1">
         <ReviewDiffView
+          key={JSON.stringify([projectId, chatId, draftFolder, file, source])}
           port={port}
           projectId={projectId}
           chatId={chatId}
+          draftFolder={draftFolder}
           file={file}
           source={source}
-          onAppend={onAppend}
+          files={files}
         />
       </div>
     </div>

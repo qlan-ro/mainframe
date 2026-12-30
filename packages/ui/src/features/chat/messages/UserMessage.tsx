@@ -24,13 +24,14 @@
  * but the text itself starts with `/command`, the formatter will emit a command
  * chip — so both paths produce a chip, just at different levels.
  */
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Wrench, Zap } from 'lucide-react';
 import { Message, MessageContent } from '@/components/ui/message';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { withParseCache } from '../parts/markdown-parse-cache';
@@ -48,8 +49,12 @@ import { ReviewCommentCard } from './ReviewCommentCard';
 import { PlanApprovedMarker } from './PlanApprovedMarker';
 import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
+import { PhoneUploadLine } from './PhoneUploadLine';
 import { SendFailureNotice } from './SendFailureNotice';
+import { UnreadLine } from './UnreadLine';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
+import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
+import { useWorkBelow } from './turn/use-work-below';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Remark plugin set (stable reference — never define inline)
@@ -82,9 +87,33 @@ function SlashPill({ kind, name }: SlashPillProps) {
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
 
+export function UserText({ text, lead }: { text: string; lead?: ReactNode }) {
+  const markdown = (
+    <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
+      {text}
+    </Markdown>
+  );
+  const body = lead ? (
+    <div className="[&>[data-slot=badge]+p]:inline">
+      {lead}
+      {markdown}
+    </div>
+  ) : (
+    markdown
+  );
+  return /^> /m.test(text) ? (
+    <div data-text-part className="aui-md min-w-0">
+      {body}
+    </div>
+  ) : (
+    <ReadMoreBubble>{body}</ReadMoreBubble>
+  );
+}
+
 function UserMessageImpl() {
   const meta = useMainframeMeta();
   const nested = useIsNestedTranscript();
+  const workBelow = useWorkBelow();
 
   const messageId = useMessageId();
 
@@ -137,21 +166,10 @@ function UserMessageImpl() {
 
   const body =
     planBody || agentText ? null : slashProps ? (
-      <ReadMoreBubble>
-        <SlashPill kind={slashProps.kind} name={slashProps.name} />
-        {slashProps.userText}
-      </ReadMoreBubble>
+      <UserText text={slashProps.userText} lead={<SlashPill kind={slashProps.kind} name={slashProps.name} />} />
     ) : cleanText ? (
-      <ReadMoreBubble>
-        <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
-          {cleanText}
-        </Markdown>
-      </ReadMoreBubble>
+      <UserText text={cleanText} />
     ) : null;
-
-  // H5: surface send failures. `error` is set by projectPendingMessage when
-  // status === 'failed'; SendFailureNotice offers Retry (and the remedy).
-  const sendError = meta.error;
 
   // Capture context + attachments + image thumbs, stacked below the bubble.
   const extras = (
@@ -166,9 +184,10 @@ function UserMessageImpl() {
       data-message-id={messageId}
       // A prompt waiting its turn: no turn of its own yet (`newestTurnWork` in the e2e helpers skips it).
       data-queued={meta.queued ? '' : undefined}
-      data-search-item-id={messageId}
+      data-search-item-id={userMessageWireId(messageId)}
       data-tr-message
-      className="pt-1 pb-1"
+      data-tr-user={workBelow ? 'work-below' : ''}
+      className={cn('pt-1 pb-1', !planBody && agentText?.type !== 'task-results' && '-mr-(--mf-tr-outset)')}
     >
       <Message align="end">
         <MessageContent>
@@ -189,12 +208,14 @@ function UserMessageImpl() {
             </>
           )}
 
-          {sendError != null && (
+          {meta.clientId && <PhoneUploadLine clientId={meta.clientId} />}
+          {meta.queued && meta.steered && !agentText && <UnreadLine messageId={messageId} />}
+
+          {meta.error != null && (
             <SendFailureNotice
-              error={sendError}
+              error={meta.error}
               clientId={meta.clientId}
               remedy={meta.remedy}
-              attachmentsRestored={meta.attachmentsRestored}
               deliveryUnknown={meta.deliveryUnknown}
             />
           )}

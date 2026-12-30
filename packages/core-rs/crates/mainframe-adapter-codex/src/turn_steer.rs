@@ -4,12 +4,13 @@
 //! app-server reject a steer that raced the turn's end instead of starting a
 //! new turn with it.
 
-use mainframe_adapter_api::ImageInput;
+use mainframe_adapter_api::{ImageInput, SessionSink};
 use mainframe_types::sync::LockExt as _;
 use serde_json::{Value, json};
 
 use super::{AdapterError, CodexSession};
 use crate::jsonrpc::RpcFailure;
+use crate::session_state::CodexSessionState;
 
 /// The `turn/steer` params for a message and its images.
 pub(crate) fn steer_params(
@@ -42,6 +43,23 @@ fn steer_error(failure: RpcFailure) -> AdapterError {
     }
 }
 
+impl CodexSessionState {
+    /// Codex streams a steer as a user item once the model has it.
+    pub(crate) fn steer_read(&mut self, uuid: &str, sink: &dyn SessionSink) {
+        if let Some(at) = self.unread_steers.iter().position(|held| held == uuid) {
+            self.unread_steers.remove(at);
+            sink.on_queued_processed(uuid);
+        }
+    }
+
+    /// Nothing reads a steer once its turn has ended, so none may go on waiting.
+    pub(crate) fn settle_steers(&mut self, sink: &dyn SessionSink) {
+        for uuid in std::mem::take(&mut self.unread_steers) {
+            sink.on_queued_processed(&uuid);
+        }
+    }
+}
+
 impl CodexSession {
     /// [`Self::steer_inner`] in the session's span, as the adapter trait returns it.
     pub(super) fn steer_future(
@@ -64,22 +82,31 @@ impl CodexSession {
         uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
-        let (thread_id, turn_id) = {
-            let st = self.state.lock_recover();
-            (st.thread_id.clone(), st.current_turn_id.clone())
+        // Noted before it is written, and only while its turn runs: its echo or the
+        // turn's end can come before the answer.
+        let (client, params) = {
+            let mut st = self.state.lock_recover();
+            let (Some(client), Some(thread_id), Some(turn_id)) = (
+                client,
+                st.thread_id.as_deref(),
+                st.current_turn_id.as_deref(),
+            ) else {
+                return Err(AdapterError::NoActiveTurn(self.id.clone()));
+            };
+            let mut params = steer_params(thread_id, turn_id, &message, &images)?;
+            if let Some(uuid) = &uuid {
+                // Echoed as the steered prompt's `clientId`, which history keeps as its id.
+                params["clientUserMessageId"] = Value::String(uuid.clone());
+                st.unread_steers.push(uuid.clone());
+            }
+            (client, params)
         };
-        let (Some(client), Some(thread_id), Some(turn_id)) = (client, thread_id, turn_id) else {
-            return Err(AdapterError::NoActiveTurn(self.id.clone()));
-        };
-        let mut params = steer_params(&thread_id, &turn_id, &message, &images)?;
-        if let Some(uuid) = uuid {
-            // Echoed as the steered prompt's `clientId`, which history keeps as its id.
-            params["clientUserMessageId"] = Value::String(uuid);
+        let sent = client.request_with_disposition("turn/steer", Some(params));
+        if let Err(failure) = sent.await {
+            let mut st = self.state.lock_recover();
+            st.unread_steers.retain(|held| Some(held) != uuid.as_ref());
+            return Err(steer_error(failure));
         }
-        client
-            .request_with_disposition("turn/steer", Some(params))
-            .await
-            .map_err(steer_error)?;
         self.touch_activity();
         Ok(())
     }

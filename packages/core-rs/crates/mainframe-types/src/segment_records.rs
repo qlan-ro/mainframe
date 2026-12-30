@@ -93,6 +93,8 @@ pub struct SegmentLayout {
     pub natives: Vec<NativeSessionRecord>,
     /// Non-superseded handoffs (at most one per segment).
     pub handoffs: Vec<HandoffRecord>,
+    /// Set for a chat whose first segment came from another worker or person.
+    pub moved: Option<crate::session_move::MovedFrom>,
 }
 
 impl SegmentLayout {
@@ -102,6 +104,14 @@ impl SegmentLayout {
 
     pub fn active(&self) -> Option<&SegmentRecord> {
         self.segments.iter().find(|s| s.is_active())
+    }
+
+    /// Every native session the chat used: the active one, then the newest first.
+    pub fn natives_newest_first(&self) -> Vec<&NativeSessionRecord> {
+        let active = self.active().map(|s| s.native_session_ref.as_str());
+        let mut natives: Vec<_> = self.natives.iter().rev().collect();
+        natives.sort_by_key(|native| Some(native.id.as_str()) != active);
+        natives
     }
 
     pub fn handoff_for(&self, segment_id: &str) -> Option<&HandoffRecord> {

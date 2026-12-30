@@ -7,6 +7,13 @@ pub(super) fn idle_queue_chat_ids(db: &Db) -> Result<std::collections::HashSet<S
         .map_err(SeamError::new)
 }
 
+pub(super) fn chats_awaiting_decision(
+    db: &Db,
+) -> Result<std::collections::HashSet<String>, SeamError> {
+    db.call_blocking(|d| mainframe_db::orchestration::chats_awaiting_decision(d.connection()))
+        .map_err(SeamError::new)
+}
+
 pub(super) fn set_pause(db: &Db, chat_id: &str, reason: Option<&str>) -> Result<(), SeamError> {
     let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
     db.call_blocking(move |d| {

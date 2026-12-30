@@ -53,6 +53,8 @@ mod fork;
 mod fork_from_message;
 #[path = "history.rs"]
 mod history;
+#[path = "history_computer.rs"]
+mod history_computer;
 #[path = "history_html_render.rs"]
 mod history_html_render;
 #[path = "history_paging.rs"]
@@ -73,6 +75,10 @@ mod live_vs_history_id_parity;
 mod load_scan_records;
 #[path = "model_probe_cleanup.rs"]
 mod model_probe_cleanup;
+#[path = "only_these_tools.rs"]
+mod only_these_tools;
+#[path = "only_these_tools_real.rs"]
+mod only_these_tools_real;
 #[path = "orchestration_prompt.rs"]
 mod orchestration_prompt;
 #[path = "question_history.rs"]
@@ -93,6 +99,8 @@ mod send_message_input;
 mod skill_input;
 #[path = "spawn_handshake.rs"]
 mod spawn_handshake;
+#[path = "tool_results.rs"]
+mod tool_results;
 #[path = "turn_error.rs"]
 mod turn_error;
 #[path = "turn_plan.rs"]

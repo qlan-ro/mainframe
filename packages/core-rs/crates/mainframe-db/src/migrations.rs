@@ -1,10 +1,13 @@
 use crate::DbError;
+use crate::migrate::run_versioned;
 pub use crate::migrate::{Migration, add_column_if_missing};
-use crate::migrate::{column, run_versioned};
+use list::MIGRATIONS;
 use rusqlite::Connection;
 mod base;
+mod list;
 mod orchestration;
 mod special;
+mod v111_unread;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
@@ -15,153 +18,40 @@ mod v42_fork_segments;
 mod v43_chat_children;
 mod v49_stores;
 mod v50_cleanup;
+mod v52_artifact_drafts;
+mod v53_project_folders;
+mod v54_project_bots;
+mod v55_chat_project_path;
+mod v56_artifact_draft_bases;
+mod v57_home_consults;
+mod v58_chat_imports;
+mod v59_handoff_proposals;
+mod v60_shared_bots;
+mod v61_assistant_handoffs;
+mod v62_session_moves;
+mod v63_continuations;
+mod v64_branch_sources;
+mod v65_chat_input_folders;
+mod v66_branch_source_endings;
+mod v67_artifact_draft_origins;
+mod v68_cancelled_moves;
+mod v69_personal_bots;
+mod v71_bot_lifecycle;
+mod v72_consult_messages;
+mod v73_move_requests;
+mod v74_continuation_branch;
+mod v76_artifact_routes;
+mod v78_person_handoffs;
+mod v80_handoffs_outlive_chats;
+mod v82_credentials;
+mod v83_remote_handoff_proposals;
+mod v88_removed_projects;
+mod v91_credential_sessions;
+mod v93_todo_resolution;
+mod v95_chat_requests;
+mod v96_archive_time;
+pub(crate) mod v98_task_started;
 
-// Guard each column because legacy databases can have every column at version zero.
-const MIGRATIONS: &[Migration] = &[
-    Migration {
-        version: 1,
-        up: special::v1,
-    },
-    column!(2, "chats", "title", "TEXT"),
-    column!(3, "chats", "mentions", "TEXT DEFAULT '[]'"),
-    column!(4, "chats", "modified_files", "TEXT DEFAULT '[]'"),
-    column!(5, "chats", "plan_files", "TEXT DEFAULT '[]'"),
-    column!(6, "chats", "skill_files", "TEXT DEFAULT '[]'"),
-    column!(7, "chats", "permission_mode", "TEXT"),
-    column!(8, "chats", "worktree_path", "TEXT"),
-    column!(9, "chats", "branch_name", "TEXT"),
-    column!(10, "chats", "process_state", "TEXT"),
-    column!(
-        11,
-        "chats",
-        "last_context_tokens_input",
-        "INTEGER DEFAULT 0"
-    ),
-    column!(12, "chats", "todos", "TEXT"),
-    column!(13, "chats", "pinned", "INTEGER DEFAULT 0"),
-    column!(14, "chats", "effort", "TEXT"),
-    column!(15, "chats", "fast", "INTEGER"),
-    column!(16, "chats", "ultracode", "INTEGER"),
-    column!(17, "chats", "adaptive_thinking", "INTEGER"),
-    column!(18, "chats", "detected_prs", "TEXT DEFAULT '[]'"),
-    Migration {
-        version: 19,
-        up: special::v19,
-    },
-    column!(20, "chats", "session_file_path", "TEXT"),
-    Migration {
-        version: 21,
-        up: special::v21,
-    },
-    column!(
-        22,
-        "projects",
-        "parent_project_id",
-        "TEXT REFERENCES projects(id)"
-    ),
-    column!(23, "devices", "auth_epoch", "INTEGER NOT NULL DEFAULT 0"),
-    Migration {
-        version: 24,
-        up: special::v24,
-    },
-    Migration {
-        version: 25,
-        up: special::v25,
-    },
-    // Marks a chat as automation-created (ask_agent step) so the sessions
-    // sidebar can hide it from the default list.
-    column!(26, "chats", "automation_run_id", "TEXT"),
-    // Worktree switch offers a chat has turned down. Dismissal is permanent,
-    // so it has to outlive the in-memory offer registry and daemon restarts.
-    column!(27, "chats", "dismissed_worktrees", "TEXT"),
-    Migration {
-        version: 28,
-        up: special::v28,
-    },
-    Migration {
-        version: 29,
-        up: special::v29,
-    },
-    Migration {
-        version: 30,
-        up: special::v30,
-    },
-    // Provider segments: one chat, many provider-native sessions.
-    Migration {
-        version: 31,
-        up: v31_segments::up,
-    },
-    // Agent orchestration (MCP server): agent provenance on chats and the
-    // delegated-task table.
-    Migration {
-        version: orchestration::VERSION,
-        up: orchestration::up,
-    },
-    Migration {
-        version: 33,
-        up: v33_idle_compaction::up,
-    },
-    Migration {
-        version: 34,
-        up: v34_external_mcp::up,
-    },
-    column!(
-        35,
-        "external_mcp_clients",
-        "answer_prompts",
-        "INTEGER NOT NULL DEFAULT 0"
-    ),
-    column!(36, "chats", "base_branch", "TEXT"),
-    column!(37, "chats", "queue_pause_reason", "TEXT"),
-    // The provider input an owed task result was steered as, until the
-    // provider's receipt settles it (orchestration `steer_delivery.rs`).
-    column!(38, "delegated_tasks", "steer_input_id", "TEXT"),
-    Migration {
-        version: 39,
-        up: v39_html_previews::up,
-    },
-    Migration {
-        version: 40,
-        up: v40_turn_bookmarks::up,
-    },
-    Migration {
-        version: 41,
-        up: v41_automation_delegates::up,
-    },
-    Migration {
-        version: 42,
-        up: v42_fork_segments::up,
-    },
-    Migration {
-        version: 43,
-        up: v43_chat_children::up,
-    },
-    // What a delegated child ran at, kept after its session is gone.
-    column!(44, "delegated_tasks", "effort", "TEXT"),
-    // Set when the user sends a turn past the pause: task results pass it.
-    column!(
-        45,
-        "chats",
-        "queue_pause_admits_results",
-        "INTEGER NOT NULL DEFAULT 0"
-    ),
-    column!(46, "chats", "vendor_store", "TEXT NOT NULL DEFAULT 'owner'"),
-    Migration {
-        version: 47,
-        up: special::v47,
-    },
-    column!(48, "chats", "deleted_at", "TEXT"),
-    Migration {
-        version: 49,
-        up: v49_stores::up,
-    },
-    Migration {
-        version: 50,
-        up: v50_cleanup::up,
-    },
-    // The Expo token a paired phone registered, so pushes survive a daemon restart.
-    column!(51, "devices", "push_token", "TEXT"),
-];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
 }

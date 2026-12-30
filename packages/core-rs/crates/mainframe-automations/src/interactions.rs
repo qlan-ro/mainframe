@@ -9,16 +9,16 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::domain::AskMeStep;
-use crate::engine::{Interpreter, StepOutcome, VerbContext};
+use crate::engine::{RunAdvancer, StepOutcome, VerbContext};
 use crate::error::StoreError;
 use crate::ports::{
     AutomationEvent, EventSink, Notification, NotificationLinks, Notifier, to_interaction_summary,
+    to_run_summary,
 };
 use crate::store::{
     AutomationStore, InteractionRecord, InteractionStatus, InteractionStore, RunStore, StepKind,
-    StepStatus, StepTransition,
+    StepStatus,
 };
-
 mod form;
 
 pub(crate) use form::validate_form;
@@ -102,7 +102,9 @@ impl AskMeVerb {
 
     /// Parks the entry `waiting` + stamps the interactionId BEFORE the
     /// created event goes out, so a respond can never hit a checkpoint that
-    /// has no entry to answer.
+    /// has no entry to answer. The run reports `waiting` right here: the walk
+    /// itself says so only once the push is sent and every sibling branch has
+    /// stopped.
     async fn park(
         &self,
         step: &AskMeStep,
@@ -118,7 +120,7 @@ impl AskMeVerb {
                     &step_ref,
                     &step_id,
                     StepKind::AskMe,
-                    StepTransition {
+                    crate::store::StepTransition {
                         status: StepStatus::Waiting,
                         outputs: None,
                         error: None,
@@ -135,7 +137,12 @@ impl AskMeVerb {
             })
             .await;
         match parked {
-            Ok(_) => Ok(()),
+            Ok(run) => {
+                self.events.emit(AutomationEvent::RunUpdated {
+                    run: to_run_summary(&run),
+                });
+                Ok(())
+            }
             Err(StoreError::TerminalRun { .. }) => {
                 // Cancel raced the pause: finalize already swept pendings,
                 // so sweep the row created after it. The walk's own commit
@@ -182,19 +189,19 @@ impl AskMeVerb {
 
 pub(crate) struct InteractionService {
     interactions: InteractionStore,
-    interpreter: Arc<Interpreter>,
+    advancer: Arc<dyn RunAdvancer>,
     events: Arc<dyn EventSink>,
 }
 
 impl InteractionService {
     pub(crate) fn new(
         interactions: InteractionStore,
-        interpreter: Arc<Interpreter>,
+        advancer: Arc<dyn RunAdvancer>,
         events: Arc<dyn EventSink>,
     ) -> Self {
         Self {
             interactions,
-            interpreter,
+            advancer,
             events,
         }
     }
@@ -234,7 +241,7 @@ impl InteractionService {
             interaction_id: interaction.id.clone(),
             run_id: interaction.run_id.clone(),
         });
-        self.interpreter.spawn_advance(&interaction.run_id);
+        self.advancer.advance_run(&interaction.run_id).await?;
         Ok(())
     }
 }

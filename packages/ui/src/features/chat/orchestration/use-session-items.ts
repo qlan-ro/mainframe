@@ -6,9 +6,10 @@
  */
 import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import { useMemo } from 'react';
-import { useAuiState } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { threadItemsToSessionItems, type SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 export function useSessionItems(): SessionItem[] {
   const threadItems = useThreadItems();
@@ -38,4 +39,17 @@ export function useChatTitle(chatId: string): string | undefined {
     const title = findByChatId(s.threads.threadItems, chatId)?.title?.trim();
     return title || undefined;
   });
+}
+
+export function useOpenSender(chatId: string) {
+  const aui = useAui();
+  const id = useAuiState((s) => {
+    const item = findByChatId(s.threads.threadItems, chatId);
+    return item?.status === 'regular' ? item.id : undefined;
+  });
+  if (!id) return undefined;
+  return () => {
+    takeTurn();
+    aui.threads.switchToThread(id);
+  };
 }

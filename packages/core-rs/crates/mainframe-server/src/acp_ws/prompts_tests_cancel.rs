@@ -1,6 +1,10 @@
 //! Withdrawing prompts: `session/cancel`, `$/cancel_request`, queue edits
 //! from another device and Stop.
 
+use std::time::Duration;
+
+use mainframe_adapter_claude::session::INTERRUPT_FALLBACK;
+use mainframe_runtime::test_support::poll_until;
 use serde_json::{Value, json};
 
 use super::tests::{Session, answered_with, prompt};
@@ -156,6 +160,35 @@ async fn a_prompt_waiting_behind_a_cancel_can_still_be_withdrawn() {
     assert_eq!(withdrawn(&client.reply(3).await), cancelled);
     assert!(session.inserted("later").await.is_empty());
     assert_eq!(session.agent_got(), ["work"]);
+}
+
+/// An unresponsive Claude turn ends only on the SIGINT that follows its
+/// Stop, so a prompt sent meanwhile is not queued behind that turn.
+#[tokio::test]
+async fn a_prompt_sent_after_a_cancel_waits_out_the_agent_s_interrupt_fallback() {
+    let session = Session::new().await;
+    let mut client = session.client();
+    session.busy().await;
+    session.send(&client, cancel(&session.chat)).await;
+    session
+        .send(&client, prompt(2, &session.chat, "later"))
+        .await;
+    let manager = &session.ctx.chat.chat_manager;
+    let queued = async || !manager.get_queued_for_chat(&session.chat).is_empty();
+    let (settle, step) = (Duration::from_millis(100), Duration::from_millis(5));
+    assert!(poll_until(settle, step, queued).await.is_err());
+    tokio::time::pause();
+    tokio::time::advance(INTERRUPT_FALLBACK + Duration::from_secs(1)).await;
+    tokio::time::resume();
+    assert!(poll_until(settle, step, queued).await.is_err());
+
+    session.live.end_turn(&session.chat, "interrupted");
+    let later = client.reply(2).await;
+    assert_eq!(
+        later["result"],
+        answered_with(&session.inserted("later").await[0])
+    );
+    assert_eq!(session.agent_got(), ["work", "later"]);
 }
 
 /// Input queued without an ACP prompt, such as the app's own queued send,

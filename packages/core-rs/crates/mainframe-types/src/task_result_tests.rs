@@ -162,3 +162,11 @@ fn joins_split_text_blocks() {
     assert!(!is_task_result([Some(A), Some("\nmore")]));
     assert!(!is_task_result([None]));
 }
+
+#[test]
+fn a_result_behind_the_turns_private_text_is_still_one() {
+    let folders = crate::session_folders::render("/w/site", &["/w/briefs".into()]).unwrap();
+    let sent = |text: &str| crate::project_bots::prepend_instructions(&folders, text);
+    assert!(is_task_result([Some(sent(A).as_str())]));
+    assert!(!is_task_result([Some(sent("all good").as_str())]));
+}

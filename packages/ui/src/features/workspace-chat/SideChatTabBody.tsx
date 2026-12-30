@@ -7,68 +7,49 @@
  * controller is also kept live by `useSideChatTab` while the parent is on
  * screen, so the header toggle knows its state with the tab closed.
  *
- * Closing the tab keeps the side chat. Discard, here, deletes it, and asks
- * first: it cannot be undone.
+ * Closing the tab keeps the side chat. Discard, here, deletes it, with Undo.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useMemo } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
-import { MessagesSquare, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
-import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
+import { Trash2 } from 'lucide-react';
+import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { findSession, useChatTitle, useSessionItems } from '@/features/chat/orchestration/use-session-items';
+import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { SideChatEmpty } from '@/features/side-chat/SideChatEmpty';
+import { useKnowsMainChat, useSentMainChat } from '@/features/side-chat/use-main-chat-known';
 import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
-import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
-import { discardChat } from '@/lib/api/chats';
-import { requestConfirm } from '@/lib/confirm-bridge';
-import { mfToast } from '@/lib/toast';
+import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
+import { discardSideChat } from '@/features/side-chat/discard-side-chat';
 import { useLayoutStore } from '@/store/layout';
-import { ConversationHeader } from './ConversationHeader';
-import { closeChatTab } from './conversation-tabs';
+import { ConversationMenu } from './ConversationMenu';
+import { ConversationFooter } from './ConversationFooter';
+import { useChatBranch } from './use-chat-branch';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { useConversationThread } from './use-conversation-thread';
 
-function DiscardButton({ chatId }: { chatId: string }) {
-  const port = useDaemonPort();
-  const [busy, setBusy] = useState(false);
-  const discard = useCallback(async () => {
-    const ok = await requestConfirm({
-      title: 'Discard this side chat?',
-      body: 'Its messages are deleted. Closing the tab instead keeps them.',
-      confirmLabel: 'Discard',
-      destructive: true,
-      testid: 'side-chat-discard-dialog',
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      await discardChat(port, chatId);
-      unregisterSideChat(chatId);
-      closeChatTab(chatId);
-    } catch (err) {
-      setBusy(false);
-      mfToast.error(err instanceof Error ? err.message : 'Could not discard the side chat');
-    }
-  }, [port, chatId]);
+/** Which chat it stands beside, how much of it it knows, and the branch both work on. */
+function SideChatFacts({ chatId, parentChatId }: { chatId: string; parentChatId: string }) {
+  const parentTitle = useChatTitle(parentChatId);
+  const sent = useSentMainChat();
+  const knows = useKnowsMainChat(chatId);
+  const parent = findSession(useSessionItems(), parentChatId)?.custom as SessionCustom | undefined;
+  const branch = useChatBranch(parent);
+  const known = sent?.until ? `knows it up to ${sent.until}` : knows ? 'knows it' : 'doesn’t see it';
   return (
-    <Hint label="Discard side chat">
-      <Button
-        data-testid={`side-chat-discard-${chatId}`}
-        aria-label="Discard side chat"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy}
-        className="text-muted-foreground"
-        onClick={() => void discard()}
-      >
-        <Trash2 className="size-4" />
-      </Button>
-    </Hint>
+    <ConversationFooter
+      testId={`side-chat-footer-${chatId}`}
+      title="Side chat"
+      facts={[parentTitle ? `Beside “${parentTitle}”` : 'Beside the main chat', known]}
+    >
+      {branch && <FadeLabel className="max-w-1/3">{branch}</FadeLabel>}
+    </ConversationFooter>
   );
 }
 
@@ -81,23 +62,31 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
   const sessionId = useLayoutStore((s) => s.activeSessionId);
   const parentChatId = parentOfSideChat(chatId) ?? sessionId ?? '';
   const parentTitle = useChatTitle(parentChatId);
+
   const scope = useMemo(() => ({ parentChatId, sideChatId: chatId }), [parentChatId, chatId]);
   return (
     <AuiProvider extends={aui} config={config}>
       <SideChatScopeProvider value={scope}>
         <DraftKeeper chatId={chatId} />
-        <ConversationHeader
-          testId={`side-chat-header-${chatId}`}
-          glyph={<MessagesSquare aria-hidden />}
-          title="Side chat"
-          kind={parentTitle == null ? 'Temporary' : `Beside “${parentTitle}”`}
-        >
-          <DiscardButton chatId={chatId} />
-        </ConversationHeader>
+        <ConversationMenu tabId={`chat-${chatId}`}>
+          {parentTitle && (
+            <DropdownMenuLabel className="max-w-60">
+              <FadeLabel>{`Beside “${parentTitle}”`}</FadeLabel>
+            </DropdownMenuLabel>
+          )}
+          <DropdownMenuItem
+            data-testid={`side-chat-discard-${chatId}`}
+            onSelect={() => discardSideChat(chatId, parentChatId, parentTitle ?? undefined)}
+          >
+            <Trash2 />
+            Discard side chat
+          </DropdownMenuItem>
+        </ConversationMenu>
+        <SideChatFacts chatId={chatId} parentChatId={parentChatId} />
         <SideChatNotice parentChatId={parentChatId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <OwnFiles chatId={parentChatId}>
-            <ChatThread variant="side" />
+            <ChatThread variant="side" emptyState={<SideChatEmpty chatId={chatId} />} />
           </OwnFiles>
         </div>
       </SideChatScopeProvider>

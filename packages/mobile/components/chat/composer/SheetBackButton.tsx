@@ -9,6 +9,8 @@ export function SheetBackButton({ onPress, testID }: { onPress: () => void; test
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
       onPress={onPress}
       hitSlop={8}
       className="h-7 w-7 items-center justify-center rounded-full bg-mv-chip-bg"

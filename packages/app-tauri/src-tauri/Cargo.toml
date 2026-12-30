@@ -20,11 +20,20 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2.13", features = ["macos-private-api", "unstable"] }
 tauri-plugin-opener = "2"
-tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+# The local tokens must match `mainframe-runtime`, so the versions follow its own.
+hmac = "0.13"
+hex = "0.4"
+# Signs credential approvals (docs/projects/CREDENTIALS.md).
+base64 = "0.22"
+ed25519-dalek = { version = "3", features = ["zeroize"] }
+getrandom = "0.4"
+zeroize = { version = "1", features = ["serde"] }
+thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "chrono"] }
@@ -61,15 +70,20 @@ mcp-bridge-qa = ["mcp-bridge"]
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# macOS has its own banners (`banner/macos.rs`): only they say which one was pressed.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-notification = "2"
+
 # macOS-only deps for the preview child-webview native snapshot (Task 5).
 # Pin to the same major versions as Tauri 2.13 itself to avoid duplicate
 # crate copies and type-incompatibility when casting the WKWebView pointer.
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-user-notifications = "0.3"
 raw-window-handle = "0.6"
 window-vibrancy = "0.8"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["std", "NSError", "NSString", "NSUserDefaults"] }
-objc2-app-kit = { version = "0.3", features = ["std", "NSImage", "NSBitmapImageRep", "NSGraphicsContext"] }
+objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSError", "NSString", "NSURL", "NSUserDefaults"] }
+objc2-app-kit = { version = "0.3", features = ["std", "block2", "NSImage", "NSBitmapImageRep", "NSGraphicsContext", "NSPasteboard", "NSRunningApplication", "NSWorkspace"] }
 objc2-web-kit = { version = "0.3", features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", features = ["block2"] }
@@ -77,6 +91,7 @@ objc2-core-graphics = { version = "0.3", features = ["std", "CGGeometry", "CGEve
 png = "0.18"
 
 [dev-dependencies]
+tauri = { version = "2.13", features = ["test"] }
 filetime = "0.2"
 
 [profile.dev]

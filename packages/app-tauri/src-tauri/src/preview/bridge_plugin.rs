@@ -23,7 +23,9 @@ use super::{is_allowed_external_scheme, InspectResult, NavigateResult, RegionSel
 async fn open_external<R: Runtime>(url: String, app: tauri::AppHandle<R>) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     if !is_allowed_external_scheme(&url) {
-        tracing::warn!(url = %url, "preview open_external: rejected disallowed scheme");
+        // The scheme only: a page's deep link can carry a sign-in token.
+        let scheme = url.split_once(':').map_or("none", |(scheme, _)| scheme);
+        tracing::warn!(scheme, "preview open_external: rejected disallowed scheme");
         return Err(format!("disallowed URL scheme: {url}"));
     }
     app.opener()
@@ -154,10 +156,10 @@ mod tests {
     /// restrict to (spec D1).
     #[test]
     fn preview_capability_patterns_match_every_http_origin() {
-        use tauri::utils::acl::RemoteUrlPattern;
+        use tauri::utils::url::UrlPattern;
         use tauri::Url;
 
-        let patterns: Vec<RemoteUrlPattern> = ["http://*:*", "https://*:*"]
+        let patterns: Vec<UrlPattern> = ["http://*:*", "https://*:*"]
             .iter()
             .map(|p| p.parse().expect("pattern must parse"))
             .collect();

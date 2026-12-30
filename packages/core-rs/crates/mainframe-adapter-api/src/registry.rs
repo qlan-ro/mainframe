@@ -4,13 +4,15 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use dashmap::{DashMap, DashSet};
 use mainframe_runtime::sync::SingleFlight;
 use mainframe_types::adapter::{AdapterInfo, CatalogSource};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::sync::LockExt;
+use tokio::task::JoinSet;
 
 use crate::resolve_executable::{ResolvedExecutable, Runner};
 use crate::{Adapter, BoxFuture};
@@ -37,6 +39,8 @@ pub trait RefreshDeps: Runner {
 pub struct AdapterRegistry {
     adapters: DashMap<String, Arc<dyn Adapter>>,
     snapshots: DashMap<String, AdapterInfo>,
+    /// Adapter ids as registered. The first installed one is the default provider.
+    order: Mutex<Vec<String>>,
     deps: OnceLock<Arc<dyn RefreshDeps>>,
     refresh_allowed: AtomicBool,
     /// When set, only these adapters are refreshed; the rest keep their
@@ -56,7 +60,9 @@ impl AdapterRegistry {
 
     pub fn register(&self, adapter: Arc<dyn Adapter>) {
         let id = adapter.id().to_string();
-        self.adapters.insert(id, adapter);
+        if self.adapters.insert(id.clone(), adapter).is_none() {
+            self.order.lock_recover().push(id);
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<dyn Adapter>> {
@@ -70,6 +76,23 @@ impl AdapterRegistry {
     pub fn kill_all(&self) {
         for a in self.adapters.iter() {
             a.value().kill_all();
+        }
+    }
+
+    /// Stops every session at once, each with its own grace period, and waits for all of them.
+    pub async fn stop_sessions(&self) {
+        let mut stops = JoinSet::new();
+        for session in self.get_all().iter().flat_map(|a| a.live_sessions()) {
+            stops.spawn(async move {
+                if let Err(error) = session.kill().await {
+                    tracing::warn!(session_id = session.id(), %error, "session did not stop");
+                }
+            });
+        }
+        while let Some(result) = stops.join_next().await {
+            if let Err(error) = result {
+                tracing::warn!(%error, "session stop task failed");
+            }
         }
     }
 
@@ -118,7 +141,15 @@ impl AdapterRegistry {
     }
 
     pub fn get_snapshots(&self) -> Vec<AdapterInfo> {
-        self.snapshots.iter().map(|e| e.value().clone()).collect()
+        let order = self.order.lock_recover().clone();
+        let snapshot = |id: &String| self.snapshots.get(id).map(|e| e.value().clone());
+        order.iter().filter_map(snapshot).collect()
+    }
+
+    /// The provider a chat gets when neither it nor the settings name one.
+    pub fn first_installed(&self) -> Option<String> {
+        let mut snapshots = self.get_snapshots().into_iter();
+        snapshots.find(|info| info.installed).map(|info| info.id)
     }
 
     /// The snapshots, after giving a pending refresh up to
@@ -136,15 +167,16 @@ impl AdapterRegistry {
         self.get_snapshots()
     }
 
-    /// Refresh every adapter in turn. Idempotent: an adapter whose live
+    /// Refresh every adapter, all at once. Idempotent: an adapter whose live
     /// catalog already loaded is skipped.
     pub async fn refresh_all(&self) {
         let ids: Vec<String> = self.adapters.iter().map(|e| e.key().clone()).collect();
-        for id in ids {
-            if let Err(err) = self.refresh_adapter(&id).await {
+        futures_util::future::join_all(ids.iter().map(async |id| {
+            if let Err(err) = self.refresh_adapter(id).await {
                 tracing::warn!(adapter_id = id, error = %err, "adapter refresh failed");
             }
-        }
+        }))
+        .await;
     }
 
     /// Re-probe one adapter past the once-per-lifetime gate, after its CLI

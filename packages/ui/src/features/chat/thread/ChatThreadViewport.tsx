@@ -88,7 +88,9 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
           <ChatThreadLoadingSpinner />
           <div
             ref={contentRef}
-            className="relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 py-4"
+            // assistant-ui's message box takes the focus from its own thread root when a turn starts. Here it stays.
+            data-aui-thread-root=""
+            className="relative mx-auto w-[calc(100%-1.75rem)] max-w-(--mf-transcript-width) flex-1 px-5 py-4"
           >
             <TranscriptWidthHandle side="left" rootRef={rootRef} />
             <TranscriptWidthHandle side="right" rootRef={rootRef} />

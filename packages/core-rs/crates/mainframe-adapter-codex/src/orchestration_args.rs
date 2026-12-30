@@ -11,11 +11,15 @@ use mainframe_types::orchestration::{
 };
 use serde_json::{Value, json};
 
+use crate::only_these_tools;
+
 /// Appends the `-c` overrides (each its own argv element, no shell) and puts
 /// the token in the child's environment; clears an inherited token otherwise.
+/// `other_servers` are the ones a session with only these tools must not have.
 pub(crate) fn apply_orchestration(
     cmd: &mut tokio::process::Command,
     launch: Option<&OrchestrationMcpLaunch>,
+    other_servers: &[String],
 ) {
     let Some(launch) = launch else {
         cmd.env_remove(MCP_TOKEN_ENV);
@@ -26,19 +30,24 @@ pub(crate) fn apply_orchestration(
     let timeout_sec = MCP_CLIENT_TIMEOUT_MS / 1000;
     let url = toml_string(&launch.url);
     let env = toml_string(MCP_TOKEN_ENV);
-    for entry in [
+    let mut entries = Vec::from_iter(only_these_tools::without_servers(other_servers));
+    entries.extend([
         format!("mcp_servers.{MCP_SERVER_NAME}.url={url}"),
         format!("mcp_servers.{MCP_SERVER_NAME}.bearer_token_env_var={env}"),
         format!("mcp_servers.{MCP_SERVER_NAME}.tool_timeout_sec={timeout_sec}"),
-    ] {
+    ]);
+    if launch.only_these_tools {
+        entries.extend(only_these_tools::without_other_tools());
+    }
+    for entry in entries {
         cmd.arg("-c").arg(entry);
     }
     cmd.env(MCP_TOKEN_ENV, launch.token.expose());
 }
 
 /// `-c` values are parsed as TOML; a JSON string literal is a valid TOML
-/// basic string for the URL and env-var name we pass.
-fn toml_string(value: &str) -> String {
+/// basic string for the URL, env-var name and server names we pass.
+pub(crate) fn toml_string(value: &str) -> String {
     Value::String(value.to_string()).to_string()
 }
 
@@ -56,24 +65,26 @@ fn toml_string(value: &str) -> String {
 /// `"untrusted"`) marks this as Mainframe's own trusted guidance rather than
 /// agent- or user-supplied content, matching how Codex's own built-in mode
 /// text is scoped.
-pub(crate) fn additional_context() -> Value {
+pub(crate) fn additional_context(system_prompt: &str) -> Value {
     json!({
         "mainframe_orchestration": {
             "kind": "application",
-            "value": mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT,
+            "value": system_prompt,
         }
     })
 }
 
-/// The answer to `mcpServer/elicitation/request`. Mainframe's own server is
-/// accepted without a prompt because the daemon enforces the privilege
-/// ceiling itself; any other server's elicitation is declined, in the shape
-/// elicitation answers take (not the approval `decision` shape).
+/// The answer to an `mcpServer/elicitation/request` that raises no gate.
+/// Mainframe's own server is accepted without a prompt because the daemon
+/// enforces the privilege ceiling itself; a form or link of any other server
+/// is declined, in the shape elicitation answers take (not the approval
+/// `decision` shape).
 pub(crate) fn elicitation_response(params: &Value) -> Value {
     let server = params.get("serverName").and_then(Value::as_str);
     if server == Some(MCP_SERVER_NAME) {
         json!({ "action": "accept" })
     } else {
+        tracing::warn!(server, "declined an MCP server's request for user input");
         json!({ "action": "decline" })
     }
 }

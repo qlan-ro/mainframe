@@ -1,3 +1,4 @@
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { ControlResponse } from '@qlan-ro/mainframe-types';
 
 /**
@@ -18,6 +19,10 @@ export interface GateContext {
   title?: string;
   /** How many more requests wait. */
   more: number;
+  /** Asked by another chat than the one on show, which may work in another folder. */
+  elsewhere?: boolean;
+  /** When an unanswered question goes on by itself (epoch ms). */
+  goesOnAt?: number;
 }
 
 /**
@@ -41,3 +46,5 @@ export function askerParts(context: GateContext | undefined, withTitle: boolean)
     (part): part is string => Boolean(part),
   );
 }
+
+export type AnswerListener = (entry: ChatPermissionEntry, response: ControlResponse, optionId?: string) => void;

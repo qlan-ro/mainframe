@@ -18,6 +18,12 @@ mod version_tests;
 #[path = "html_previews_tests.rs"]
 mod html_previews_tests;
 
+#[path = "artifact_drafts/mcp_capture_tests.rs"]
+mod artifact_capture_tests;
+
+#[path = "artifact_drafts/mcp_revision_tests.rs"]
+mod artifact_revision_tests;
+
 struct Server {
     base: String,
     ctx: Arc<AppCtx>,
@@ -67,7 +73,7 @@ impl Server {
             .await
             .unwrap();
         let service = self.ctx.chat.orchestration.clone();
-        let token = service.issue_launch(&chat.id, "sess-1").token;
+        let token = service.issue_launch(&chat.id, "sess-1").await.token;
         (chat.id, token.expose().to_string())
     }
 

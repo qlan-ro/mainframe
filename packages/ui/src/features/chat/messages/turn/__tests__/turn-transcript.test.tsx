@@ -135,7 +135,7 @@ it.each([
   'opens %s that failed last by itself, and keeps it mounted as it was while the record folds',
   async (_what, step, body, says) => {
     show([user('Hi'), assistant([step, text('Hm')])], { scroll: plainList() });
-    fireEvent.click(header());
+    expect(isOpen()).toBe(true);
     const output = await screen.findByTestId(body);
     expect(output).toHaveTextContent(says);
     fireEvent.click(header());

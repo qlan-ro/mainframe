@@ -1,111 +1,92 @@
 """Rust literal and comment masking used by the forbidden-pattern gate."""
+import re
+from functools import lru_cache
+
+# The only places a comment or a literal can open; the lexer jumps from one to the next.
+_OPENER = re.compile(r"[\"'/]|b?r(?=[\"#])|b(?=[\"'])")
+_BLOCK_EDGE = re.compile(r"/\*|\*/")
+_NOT_NEWLINE = re.compile(r"[^\n]")
+
 
 def _is_ident_char(ch: str) -> bool:
     return ch.isalnum() or ch == "_"
 
 
+@lru_cache(maxsize=None)
 def mask_code(text: str) -> str:
     """Returns a copy of `text` with string literals, char literals, and
     comments replaced by spaces (newlines preserved), leaving only real code
     tokens. String/char/comment forbidden-word matches and stray braces vanish;
     line count and column positions are unchanged."""
-    chars = list(text)
-    n = len(chars)
-
-    def blank(a: int, b: int) -> None:
-        for k in range(a, min(b, n)):
-            if chars[k] != "\n":
-                chars[k] = " "
-
-    i = 0
-    while i < n:
-        c = text[i]
-        nxt = text[i + 1] if i + 1 < n else ""
-
-        # Line comment: `//` … EOL.
-        if c == "/" and nxt == "/":
-            j = i
-            while j < n and text[j] != "\n":
-                j += 1
-            blank(i, j)
-            i = j
+    parts, copied, i = [], 0, 0
+    while opener := _OPENER.search(text, i):
+        start = opener.start()
+        end = _literal_end(text, start)
+        if end is None:
+            i = start + 1
             continue
+        parts.append(text[copied:start])
+        parts.append(_NOT_NEWLINE.sub(" ", text[start:end]))
+        copied = i = end
+    parts.append(text[copied:])
+    return "".join(parts)
 
-        # Block comment: `/* … */`, nestable in Rust.
-        if c == "/" and nxt == "*":
-            depth = 1
-            j = i + 2
-            while j < n and depth > 0:
-                if text[j] == "/" and j + 1 < n and text[j + 1] == "*":
-                    depth += 1
-                    j += 2
-                    continue
-                if text[j] == "*" and j + 1 < n and text[j + 1] == "/":
-                    depth -= 1
-                    j += 2
-                    continue
-                j += 1
-            blank(i, j)
-            i = j
-            continue
 
-        prev_is_ident = i > 0 and _is_ident_char(text[i - 1])
+def _literal_end(text: str, i: int) -> int | None:
+    """Returns the index just past the comment or literal that opens at `i`,
+    or None when nothing opens there."""
+    n = len(text)
+    c = text[i]
+    nxt = text[i + 1] if i + 1 < n else ""
 
-        # Raw string: (b)r "…"  |  (b)r#…"…"#…  — only at a token boundary.
-        if not prev_is_ident and (c == "r" or (c == "b" and nxt == "r")):
-            p = i + 1 if c == "r" else i + 2
-            h = 0
-            while p + h < n and text[p + h] == "#":
-                h += 1
-            if p + h < n and text[p + h] == '"':
-                terminator = '"' + "#" * h
-                end = text.find(terminator, p + h + 1)
-                end = n if end == -1 else end + len(terminator)
-                blank(i, end)
-                i = end
-                continue
+    if c == "/":
+        if nxt == "/":
+            end = text.find("\n", i)
+            return n if end == -1 else end
+        return _block_comment_end(text, i) if nxt == "*" else None
+    if c == '"':
+        return _scan_quoted(text, i, '"', n)
+    if c == "'":
+        return _char_literal_end(text, i, nxt)
 
-        # Byte string / byte char: b"…" | b'…' — only at a token boundary.
-        if not prev_is_ident and c == "b" and nxt in ('"', "'"):
-            end = _scan_quoted(text, i + 1, nxt, n)
-            blank(i, end)
-            i = end
-            continue
+    # Prefixed literals open only at a token boundary.
+    if i > 0 and _is_ident_char(text[i - 1]):
+        return None
+    if c == "b" and nxt in ('"', "'"):
+        return _scan_quoted(text, i + 1, nxt, n)
+    return _raw_string_end(text, i + 1 if c == "r" else i + 2)
 
-        # Normal string literal.
-        if c == '"':
-            end = _scan_quoted(text, i, '"', n)
-            blank(i, end)
-            i = end
-            continue
 
-        # Char literal vs lifetime/label.
-        if c == "'":
-            if nxt == "\\":
-                # Escaped char literal: skip the escaped char, then to closing `'`.
-                j = i + 2
-                if j < n:
-                    j += 1
-                while j < n and text[j] != "'":
-                    j += 1
-                if j < n:
-                    j += 1
-                blank(i, j)
-                i = j
-                continue
-            if i + 2 < n and text[i + 2] == "'":
-                # Single-char literal `'x'`.
-                blank(i, i + 3)
-                i = i + 3
-                continue
-            # Otherwise a lifetime (`'a`, `'static`) or a loop label — not a
-            # literal; consume just the quote so following code is scanned.
-            i += 1
-            continue
+def _block_comment_end(text: str, i: int) -> int:
+    """`/* … */`, nestable in Rust."""
+    depth, pos = 1, i + 2
+    while depth:
+        edge = _BLOCK_EDGE.search(text, pos)
+        if edge is None:
+            return len(text)
+        depth += 1 if edge[0] == "/*" else -1
+        pos = edge.end()
+    return pos
 
-        i += 1
 
-    return "".join(chars)
+def _raw_string_end(text: str, hashes: int) -> int | None:
+    """`(b)r"…"` or `(b)r#…"…"#…`, whose hashes would start at `hashes`."""
+    quote = hashes
+    while text[quote:quote + 1] == "#":
+        quote += 1
+    if text[quote:quote + 1] != '"':
+        return None
+    terminator = '"' + "#" * (quote - hashes)
+    end = text.find(terminator, quote + 1)
+    return len(text) if end == -1 else end + len(terminator)
+
+
+def _char_literal_end(text: str, i: int, nxt: str) -> int | None:
+    """A char literal, or None for a lifetime (`'a`) or a loop label."""
+    if nxt == "\\":
+        end = text.find("'", i + 3)
+        return len(text) if end == -1 else end + 1
+    return i + 3 if text[i + 2:i + 3] == "'" else None
 
 
 def _scan_quoted(text: str, quote_pos: int, quote: str, n: int) -> int:

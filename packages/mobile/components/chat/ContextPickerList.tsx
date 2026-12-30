@@ -70,12 +70,14 @@ function PickerRow({ item, first, onSelect }: { item: PickerItem; first: boolean
   return (
     <Pressable
       testID={`context-picker-row-${item.type}-${item.name}`}
+      accessibilityRole="button"
       onPress={onSelect}
       className="flex-row items-center"
       style={{
         gap: 10,
         paddingHorizontal: 13,
         paddingVertical: 9,
+        minHeight: 44,
         borderTopWidth: first ? 0 : 0.5,
         borderTopColor: t.hairline,
         backgroundColor: first ? t.selBg : 'transparent',
@@ -84,12 +86,17 @@ function PickerRow({ item, first, onSelect }: { item: PickerItem; first: boolean
       <Icon color={color} size={15} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View className="flex-row items-center" style={{ gap: 6 }}>
-          <Text numberOfLines={1} style={{ color: t.text, fontSize: 13, fontWeight: '600', fontFamily: MV_MONO }}>
+          <Text
+            numberOfLines={1}
+            // The end of a path tells two files apart.
+            ellipsizeMode={item.type === 'file' ? 'head' : 'tail'}
+            style={{ flexShrink: 1, color: t.text, fontSize: 13, fontWeight: '600', fontFamily: MV_MONO }}
+          >
             {labelFor(item)}
           </Text>
           {badge ? (
             <View style={{ backgroundColor: t.chipBg, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
-              <Text style={{ color: t.text3, fontSize: 10, fontWeight: '600' }}>{badge}</Text>
+              <Text style={{ color: t.text3, fontSize: 12, fontWeight: '600' }}>{badge}</Text>
             </View>
           ) : null}
         </View>

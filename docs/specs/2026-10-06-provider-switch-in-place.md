@@ -85,12 +85,13 @@ copy in a `Hint` wrapper, `data-testid="composer-adapter-switch-blocked-<adapter
 | 5 | Temporary chat | 409 | Temporary chats can't switch providers |
 | 6 | Turn running, or waiting on a permission/question | 409 | Wait for the current turn to finish or interrupt it |
 | 7 | Queued messages | 409 | Send or cancel queued messages before switching providers |
-| 8 | Live background work (`backgroundActivity.total > 0`) | 409 | {From} is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch. |
+| 8 | Live background work (a `backgroundActivity` task that is not `recovered`) | 409 | {From} is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch. |
 
 Row 6 reuses the fork copy (`ForkChatError::TurnInFlight`). While a turn runs, the whole picker is
 already inert under `RunningHint` ("Unavailable while the assistant is working"). Row 8 is the
 t3code lesson (`ClaudeBackgroundWorkBlocksQueryReplacementError`): killing the CLI ends its
-background shells and agents. Switching to the adapter already active returns `200` with the chat
+background shells and agents. A command recovered after a daemon restart belongs to no CLI, so it
+blocks nothing. Switching to the adapter already active returns `200` with the chat
 unchanged, so a double click is harmless.
 
 ### What carries over
@@ -378,9 +379,9 @@ canonical ones both adapters emit (Codex maps to `Bash`/`Edit`/`Write`, see
 | `Assistant` text leaf | `assistant` | Text verbatim |
 | `Thinking` leaf | — | skipped (hidden reasoning) |
 | `ToolUse Bash` + its `ToolResult` | `command` | `$ {input.command}` then `exit: failed` if `is_error`, then the last 2,000 bytes of output prefixed `…[{n} bytes omitted]` when cut |
-| `ToolUse Edit/MultiEdit/Write/NotebookEdit` | `file_change` | `Edited {file_path}` or `Created {file_path}` (Write with no `original_file`) |
+| `ToolUse Edit/MultiEdit/Write/NotebookEdit` | `file_change` | `Edited {file_path}` or `Created {file_path}` (Write with no `original_file`). A refused or failed change reads `Not applied (refused): edit {file_path}` or `Not applied (failed): …`, with `write` for a Write |
 | `ToolUse ExitPlanMode` | `plan` | `input.plan` verbatim |
-| `ToolUse TodoWrite` (latest in range only) | `todos` | `- [x] / [ ] / [~] {content}` lines |
+| The chat's saved task list, as the last item. A chat without one uses the latest `ToolUse TodoWrite` in range | `todos` | `- [x] / [ ] / [~] {content}` lines |
 | `ToolUse` in the `subagent` category + result | `subagent_result` | `Subagent "{description}": {result text}` |
 | `Error` node | `error` | message |
 | Other tools, `System`, `Permission`, `Compaction`, `SkillLoaded`, dividers | — | skipped |
@@ -577,7 +578,7 @@ switch_provider(chat_id, req):
 
 The same normalization and background-work refusal apply to the existing same-adapter respawn
 path (`respawn_with_config`, used for endpoint-crossing model changes). There it is checked only
-when the session is spawned and live background tasks exist.
+when the session is spawned and has live background tasks of its own.
 
 ## Interactions with sibling features
 

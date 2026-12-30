@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { HostProvider } from '@/lib/host';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
@@ -7,13 +7,14 @@ import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ToolBody, hasToolBody } from '../ToolBody';
 
-vi.mock('../../chat-tool-context', () => ({ useChatId: () => 'chat', useOpenFile: () => ({}) }));
+vi.mock('../../chat-tool-context', () => ({ useChatId: () => 'chat', useOpenFile: () => ({ openFile }) }));
 vi.mock('../../../messages/turn/use-background-start', () => ({ useBackgroundStart: () => background.startedAt }));
 vi.mock('../BackgroundOutput', () => ({
   BackgroundOutput: ({ launch }: { launch: string }) => <div data-testid="background">{launch}</div>,
 }));
 vi.mock('@/lib/api/chats', () => ({ getToolResultContent: full }));
 const background = vi.hoisted(() => ({ startedAt: undefined as number | undefined }));
+const openFile = vi.hoisted(() => vi.fn());
 const full = vi.hoisted(() => vi.fn());
 beforeEach(() => {
   background.startedAt = undefined;
@@ -168,13 +169,30 @@ it('prints a command and what it wrote without escape sequences, whole or cut sh
   ].join('\n');
   const args = { command: 'ls', description: 'List files' };
   const { rerender } = render(body(part('Bash', args, printed)));
-  expect(screen.getByTestId('chat-bash-description')).toHaveTextContent('List files');
+  // The row above is named by it already.
+  expect(screen.queryByText('List files')).toBeNull();
   expect(screen.getByRole('region', { name: 'Command output' })).toHaveAttribute('tabindex', '0');
   expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ lsokdocsplain\nlast');
 
   rerender(body(part('Bash', args, { content: printed, truncated: true, fullBytes: 9000 })));
   expect(screen.getByTestId('tool-result-expand-toggle')).toHaveTextContent('Show full output · 9 KB');
   expect(screen.getByTestId('chat-bash-output').textContent).toBe('okdocsplain\nlast');
+});
+
+const PRINTED = ' M a.ts\n<error>kept</error>';
+const ABORTED = 'Command was aborted before completion';
+it.each<[string, ToolPart, ToolStatus, string]>([
+  ['a command’s output', part('Bash', { command: 'git status -s' }, `${PRINTED}\n`), 'success', PRINTED],
+  ['a file without line numbers', read(`${PRINTED}\n`), 'success', PRINTED],
+  ['a stopped command', part('Bash', {}, ` M a\n<error>${ABORTED}</error>`), 'stopped', ` M a\n${ABORTED}`],
+])('shows and copies %s as it was printed', async (_case, value, status, text) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  const { container } = render(body(value, status));
+  const rows = [...container.querySelectorAll('[data-slot=code-block-line]')].map((row) => row.textContent);
+  expect(rows.slice(-2).join('\n')).toBe(text);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Copy' })));
+  expect(writeText).toHaveBeenCalledWith(text);
 });
 
 const COMMAND = 'cd "C:\\\\tmp" && printf "a\\\\nb \\"q\\"" |\n  tail -2';
@@ -243,16 +261,11 @@ it.each<[string, string, number | undefined, ToolStatus]>([
   expect(screen.getByTestId('background')).toHaveTextContent(launch);
 });
 
-const LOCATED = 'src/a.ts:12:  const foo = 1;\r\nplain:metadata\n./b.ts:9:  x:y';
+const LOCATED = 'src/a.ts:12:  const foo = 1;\r\nplain:<error>metadata</error>\n./b.ts:9:  x:y';
 const PADDED = '  src/a.ts:12: x\r\n  ';
 it.each([
   ['marks locations and matches', LOCATED, LOCATED, ['src/a.ts:12:', './b.ts:9:', 'x']],
-  [
-    'drops the error wrapper',
-    `<tool_use_error><error>${PADDED}</error></tool_use_error>`,
-    PADDED,
-    ['  src/a.ts:12:', 'x'],
-  ],
+  ['drops the error wrapper', `<tool_use_error>${PADDED}</tool_use_error>`, PADDED, ['  src/a.ts:12:', 'x']],
   ['leaves over 200 lines plain', 'a.ts:1: x\r\n'.repeat(201), undefined, []],
   ['leaves a line over 2,000 characters plain', 'a.ts:1: x' + 'a'.repeat(2_000) + '\n', undefined, []],
   ['leaves over 500 matches plain', 'a.ts:1: ' + 'x'.repeat(501) + '\n  ', undefined, []],
@@ -275,4 +288,12 @@ it('shows a call’s arguments and its result, or its error', () => {
   expect(within(screen.getByTestId('chat-call-body')).getByText('Result')).toBeVisible();
   rerender(body(part('mcp__a__b', { q: 1 }, '404'), 'failed'));
   expect(within(screen.getByTestId('chat-call-body')).getByText('Error')).toHaveClass('text-fail');
+});
+
+it('opens a terminal location at its line and column and leaves bare paths alone', () => {
+  render(body(part('Bash', { command: 'test' }, 'FAIL src/a.ts\n at (src/a.ts:31:25)'), 'failed'));
+  const output = within(screen.getByTestId('chat-bash-output'));
+  expect(output.getAllByRole('link')).toHaveLength(1);
+  fireEvent.click(output.getByRole('link', { name: 'src/a.ts:31:25' }));
+  expect(openFile).toHaveBeenCalledWith('src/a.ts', { line: 30, character: 24 });
 });

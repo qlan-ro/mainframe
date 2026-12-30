@@ -3,6 +3,7 @@
 
 use mainframe_types::content::LeafContent;
 use mainframe_types::skill::SkillInvocation;
+use mainframe_types::turn_context::TurnContext;
 
 use super::send_entry::LiveSession;
 use super::{ChatManager, Invocation, SendError};
@@ -14,12 +15,35 @@ use super::{ChatManager, Invocation, SendError};
 pub(super) struct NewMessage<'a> {
     pub(super) id: Option<&'a str>,
     pub(super) blocks: Option<&'a [LeafContent]>,
+    /// The sender's private context, read by the provider and never stored.
+    pub(super) context: Option<&'a TurnContext>,
+    /// Refused where it would have to wait in the queue.
+    pub(super) unheld: bool,
+    pub(super) read_only: bool,
+    /// Goes to the agent ahead of the queue, whatever its background agents do.
+    pub(super) steered: bool,
 }
 
 impl<'a> NewMessage<'a> {
     pub(super) fn with_id(id: Option<&'a str>) -> Self {
-        Self { id, blocks: None }
+        Self {
+            id,
+            ..Self::default()
+        }
     }
+
+    pub(super) fn references_file(&self) -> bool {
+        self.context.is_some_and(|c| c.file_reference.is_some())
+    }
+}
+
+/// Who a turn's text comes from.
+#[derive(Clone, Copy)]
+pub(super) enum TurnSource<'a> {
+    /// A person's client, with the private context it sent along.
+    Client(Option<&'a TurnContext>),
+    /// The daemon itself, for a delegated task that ended.
+    TaskResult,
 }
 
 /// How a plain-text send reaches the adapter.
@@ -63,6 +87,15 @@ impl Delivery<'_> {
             Self::InputSteer(_) => None,
         }
     }
+
+    pub(super) fn source(&self) -> TurnSource<'_> {
+        match self {
+            Self::Turn { message, .. } | Self::Steer(message) => {
+                TurnSource::Client(message.context)
+            }
+            Self::InputSteer(_) => TurnSource::TaskResult,
+        }
+    }
 }
 
 /// A prompt as the user typed it, and the user message it is stored as.
@@ -74,6 +107,20 @@ pub(super) struct Typed<'a> {
 }
 
 impl ChatManager {
+    /// [`Self::send_message`] that also runs `skill`, selected for the runtime.
+    pub async fn send_skill_message(
+        &self,
+        chat_id: &str,
+        content: &str,
+        skill: SkillInvocation,
+    ) -> Result<(), SendError> {
+        let invocation = Some(Invocation::Skill(skill));
+        let message = NewMessage::default();
+        self.send_turn(chat_id, content, None, invocation, false, message)
+            .await
+            .map(|_| ())
+    }
+
     /// Runs a built-in, or sends the typed text with any skill it selects.
     pub(super) async fn send_live(
         &self,

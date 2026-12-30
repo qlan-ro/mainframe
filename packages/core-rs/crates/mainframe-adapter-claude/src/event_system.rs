@@ -1,7 +1,9 @@
 use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    crate::transcript_presentation::observe_system(session, event);
     let subtype = event.get("subtype").and_then(Value::as_str);
     if matches!(subtype, Some("init" | "status")) {
+        session.note_reported_bypass(event);
         session.record_permission_mode(
             reported_permission_mode(&event["permissionMode"]),
             subtype == Some("init"),
@@ -94,7 +96,7 @@ fn handle_init(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     session.state.lock_recover().chat_id = session_id.clone();
     session.set_status(mainframe_types::adapter::AdapterProcessStatus::Ready);
     sink.on_init(&session_id);
-    if let Some(commands) = crate::slash_catalog::slash_commands(event) {
+    if let Some(commands) = crate::slash_catalog::slash_commands(event, &session.caches.commands) {
         sink.on_available_commands(commands);
     }
 }

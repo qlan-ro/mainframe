@@ -1,15 +1,34 @@
 import { create } from 'zustand';
-import type { ProviderConfig, GeneralConfig, GeneralConfigPatch, NotificationConfig } from '@qlan-ro/mainframe-types';
+import type {
+  ComputerUseConfig,
+  ProviderConfig,
+  GeneralConfig,
+  GeneralConfigPatch,
+  NotificationConfig,
+} from '@qlan-ro/mainframe-types';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 
 export type SettingsTab =
-  'general' | 'chat' | 'providers' | 'keybindings' | 'notifications' | 'remote-access' | 'external-clients' | 'about';
+  | 'general'
+  | 'account'
+  | 'chat'
+  | 'voice'
+  | 'providers'
+  | 'keybindings'
+  | 'notifications'
+  | 'remote-access'
+  | 'history'
+  | 'computer-use'
+  | 'credentials';
 
 interface SettingsState {
+  search: string;
   activeTab: SettingsTab;
   selectedProvider: string | null;
   providers: Record<string, ProviderConfig>;
   general: GeneralConfig;
+  /** `general` is the active worker's own, not the defaults that stand in until it answers. */
+  generalLoaded: boolean;
   loading: boolean;
   setActiveTab: (tab: SettingsTab) => void;
   setSelectedProvider: (id: string | null) => void;
@@ -21,10 +40,16 @@ interface SettingsState {
   setNotifications: (notifications: NotificationConfig) => void;
 }
 
+function mergeComputerUse(current: ComputerUseConfig, patch: GeneralConfigPatch['computerUse']): ComputerUseConfig {
+  const { enabled = current.enabled, model = current.model } = patch ?? {};
+  return { enabled, ...(model && { model }) };
+}
+
 function mergeGeneral(current: GeneralConfig, patch: GeneralConfigPatch): GeneralConfig {
   return {
     ...current,
     ...patch,
+    computerUse: mergeComputerUse(current.computerUse, patch.computerUse),
     idleCompaction: { ...current.idleCompaction, ...patch.idleCompaction },
     historyRelease: { ...current.historyRelease, ...patch.historyRelease },
     notifications: {
@@ -36,16 +61,18 @@ function mergeGeneral(current: GeneralConfig, patch: GeneralConfigPatch): Genera
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
+  search: '',
   activeTab: 'general',
   selectedProvider: null,
   providers: {},
   general: structuredClone(GENERAL_DEFAULTS),
+  generalLoaded: false,
   loading: false,
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  setActiveTab: (tab) => set({ activeTab: tab, search: '' }),
   setSelectedProvider: (id) => set({ selectedProvider: id }),
   setProviderConfig: (adapterId, config) => set((s) => ({ providers: { ...s.providers, [adapterId]: config } })),
   loadProviders: (providers) => set({ providers }),
-  loadGeneral: (general) => set({ general: mergeGeneral(GENERAL_DEFAULTS, general) }),
+  loadGeneral: (general) => set({ general: mergeGeneral(GENERAL_DEFAULTS, general), generalLoaded: true }),
   patchGeneral: (patch) => set((s) => ({ general: mergeGeneral(s.general, patch) })),
   setLoading: (loading) => set({ loading }),
   setNotifications: (notifications) => set((s) => ({ general: { ...s.general, notifications } })),

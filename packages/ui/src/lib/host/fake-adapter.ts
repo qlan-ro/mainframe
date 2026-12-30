@@ -13,6 +13,7 @@ import type {
   LogLevel,
   DaemonStatus,
   DaemonMeta,
+  DaemonTarget,
   TerminalHandle,
   Unsubscribe,
   UpdateStatus,
@@ -25,11 +26,11 @@ export interface FakeHostOverrides {
   app?: {
     getInfo?: AppInfo;
     getHomedir?: string;
-    getAuthToken?: string | null;
+    getLocalVoiceToken?: string | null;
+    getLocalProviderSetupToken?: string | null;
     platform?: Platform;
   };
   fs?: {
-    readFile?: string | null;
     readFileBase64?: string | null;
   };
   daemon?: {
@@ -52,20 +53,64 @@ export class FakeHostBridge implements HostBridge {
 
   private readonly _daemonsMeta = new Map<string, DaemonMeta>();
   private readonly _daemonsTokens = new Map<string, string>();
+  private readonly _cloudSessions = new Map<string, string>();
+
+  cloudSession: HostBridge['cloudSession'] = {
+    get: (origin) => Promise.resolve(this._cloudSessions.get(origin) ?? null),
+    set: (origin, session) => {
+      this._cloudSessions.set(origin, session);
+      return Promise.resolve();
+    },
+    delete: (origin) => {
+      this._cloudSessions.delete(origin);
+      return Promise.resolve();
+    },
+    lock: async () => {
+      const before = this._cloudLock;
+      let release = () => {};
+      this._cloudLock = new Promise((done) => (release = done));
+      await before;
+      return async () => release();
+    },
+  };
+  private _cloudLock: Promise<void> = Promise.resolve();
+
+  links: HostBridge['links'] = {
+    take: () => Promise.resolve(null),
+    onOpened: () => Promise.resolve(() => {}),
+  };
+
+  computerHelper: HostBridge['computerHelper'] = {
+    status: () => Promise.resolve('unsupported'),
+    onStatus: () => Promise.resolve(() => {}),
+    tryAgain: () => notSupported('computerHelper.tryAgain'),
+    openSetup: () => notSupported('computerHelper.openSetup'),
+    openPermission: () => notSupported('computerHelper.openPermission'),
+  };
 
   app = {
     getInfo: (): Promise<AppInfo> => Promise.resolve(this.overrides.app?.getInfo ?? DEFAULT_APP_INFO),
     getHomedir: (): Promise<string> => Promise.resolve(this.overrides.app?.getHomedir ?? ''),
-    getAuthToken: (): Promise<string | null> => Promise.resolve(this.overrides.app?.getAuthToken ?? null),
+    getLocalVoiceToken: (): Promise<string | null> => Promise.resolve(this.overrides.app?.getLocalVoiceToken ?? null),
+    getLocalProviderSetupToken: (): Promise<string | null> =>
+      Promise.resolve(this.overrides.app?.getLocalProviderSetupToken ?? null),
     platform: (): Promise<Platform> => Promise.resolve(this.overrides.app?.platform ?? 'browser'),
   };
 
   fs = {
-    readFile: (_path: string): Promise<string | null> => Promise.resolve(this.overrides.fs?.readFile ?? null),
     readFileBase64: (_path: string): Promise<string | null> =>
       Promise.resolve(this.overrides.fs?.readFileBase64 ?? null),
     showItemInFolder: (_path: string): Promise<void> => Promise.resolve(),
     openPath: (_path: string): Promise<void> => Promise.resolve(),
+    copyFile: (_name: string, _content: string): Promise<void> => Promise.resolve(),
+    saveDownload: async (name: string, content: string): Promise<void> => {
+      const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 40_000);
+    },
   };
 
   shell = {
@@ -75,9 +120,16 @@ export class FakeHostBridge implements HostBridge {
     },
   };
 
-  notify(_title: string, _body?: string): Promise<void> {
-    return Promise.resolve();
+  notify(..._banner: Parameters<HostBridge['notify']>): Promise<boolean> {
+    return Promise.resolve(false);
   }
+
+  quit: HostBridge['quit'] = { now: () => Promise.resolve(), closeWindow: () => Promise.resolve() };
+
+  arrivals: HostBridge['arrivals'] = {
+    take: () => Promise.resolve(null),
+    onArrived: () => Promise.resolve(() => {}),
+  };
 
   setZoom(_factor: number): void {
     /* no-op in browser/dev — page zoom is a native-shell capability */
@@ -99,7 +151,6 @@ export class FakeHostBridge implements HostBridge {
       capture: () => Promise.reject(new Error('preview.capture is not available in browser/dev mode')),
       startInspect: () => Promise.resolve(),
       onInspect: () => () => {},
-      startRegionSelect: () => Promise.resolve(),
       onRegionSelect: () => () => {},
       onNavigate: () => () => {},
       refit: () => {},
@@ -118,6 +169,8 @@ export class FakeHostBridge implements HostBridge {
       return Promise.resolve(port);
     },
     status: (): Promise<DaemonStatus> => Promise.resolve(this.overrides.daemon?.status ?? 'ready'),
+    failure: (): Promise<string | null> => Promise.resolve(null),
+    owns: (_pid: number): Promise<boolean> => Promise.resolve(true),
     onStatus: (cb: (status: DaemonStatus) => void): Promise<Unsubscribe> => {
       cb(this.overrides.daemon?.status ?? 'ready');
       return Promise.resolve(() => {});
@@ -127,7 +180,8 @@ export class FakeHostBridge implements HostBridge {
   updates = {
     check: (): Promise<UpdateStatus> => Promise.resolve(this.overrides.updates?.status ?? { state: 'not-available' }),
     download: (): Promise<void> => Promise.resolve(),
-    install: (): void => {},
+    liveWork: async () => 0,
+    install: async (_expected: number) => {},
     onStatus: (cb: (s: UpdateStatus) => void): Promise<Unsubscribe> => {
       cb(this.overrides.updates?.status ?? { state: 'not-available' });
       return Promise.resolve(() => {});
@@ -136,6 +190,7 @@ export class FakeHostBridge implements HostBridge {
 
   presence = {
     reportActivity: (_state: PresenceState): Promise<void> => Promise.resolve(),
+    follow: (_daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> => Promise.resolve(),
   };
 
   daemons = {

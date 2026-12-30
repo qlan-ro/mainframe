@@ -33,8 +33,8 @@ describe('closing kills, hiding does not', () => {
     });
   });
 
-  it('closePane kills every terminal in the pane and closeRunTab the closed one, collapsing when empty', () => {
-    store().closePane('p2');
+  it('closeRunTab kills the closed terminal, drops its emptied pane, and collapses with the last one', () => {
+    store().closeRunTab('p2', 't2');
     expect(killSpy).toHaveBeenLastCalledWith(['t2']);
     expect(store().run).toMatchObject({ flex: [1, 1], panes: [{ id: 'p1' }] });
     expect(lit()).toBe(true);
@@ -83,6 +83,20 @@ describe('releaseRunScope', () => {
     expect(store().run).toMatchObject({ flex: [1, 1], panes: [{ id: 'pane-1', active: 't3', tabs: [{ id: 't3' }] }] });
     expect(store().run!.panes).toHaveLength(1);
     expect(lit()).toBe(false);
+  });
+
+  it('leaves an unsent session the terminals and tabs of its folder only', () => {
+    useLayoutStore.setState({ activeSessionId: '__LOCALID_1' });
+    const { run } = store();
+    store().releaseRunScope('p:/a');
+    expect(killSpy).not.toHaveBeenCalled();
+    expect(store().run).toBe(run);
+    expect(lit()).toBe(true);
+
+    useActiveBasesStore.setState({ scopeKey: 'p:/b' });
+    store().releaseRunScope('p:/a');
+    expect(killSpy).toHaveBeenCalledWith(['t2', 't4']);
+    expect(store().run!.panes.flatMap((pane) => pane.tabs.map((tab) => tab.id))).toEqual(['t3']);
   });
 
   it('keeps the workspace for a chat tab left after the release, which every scope shows', () => {

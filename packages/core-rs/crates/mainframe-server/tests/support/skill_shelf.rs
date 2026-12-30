@@ -11,6 +11,10 @@ pub struct SkillShelf {
     skills: Mutex<Vec<Skill>>,
     listed_at: Mutex<Vec<String>>,
     structured: AtomicBool,
+    /// Makes every scan fail.
+    pub broken: AtomicBool,
+    /// Held by a test, keeps every scan from finishing.
+    pub scans: tokio::sync::Mutex<()>,
 }
 
 impl SkillShelf {
@@ -41,6 +45,7 @@ fn skill(name: &str) -> Skill {
         file_path: format!("/skills/{name}/SKILL.md"),
         content: String::new(),
         invocation_name: None,
+        argument_hint: None,
     }
 }
 
@@ -56,7 +61,13 @@ impl SkillsProvider for SkillShelf {
     fn list_skills(&self, project: String) -> BoxFuture<'_, Result<Vec<Skill>, AdapterError>> {
         self.listed_at.lock().unwrap().push(project);
         let skills = self.skills.lock().unwrap().clone();
-        Box::pin(async move { Ok(skills) })
+        Box::pin(async move {
+            let _free = self.scans.lock().await;
+            if self.broken.load(Ordering::Relaxed) {
+                return Err(AdapterError::Message("no skill list".into()));
+            }
+            Ok(skills)
+        })
     }
 
     fn create_skill(

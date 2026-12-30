@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { ConnectionState } from './useConnectionState';
 
 export interface ConnectionStatus {
@@ -8,7 +9,16 @@ export interface ConnectionStatus {
 
 const ConnectionStatusContext = createContext<ConnectionStatus | null>(null);
 
-export const ConnectionStatusProvider = ConnectionStatusContext.Provider;
+const ReconnectPhase = createContext<'online' | 'retrying' | 'offline'>('online');
+
+export function ConnectionStatusProvider({ value, children }: { value: ConnectionStatus; children: ReactNode }) {
+  const phase = useOutage(value.state === 'disconnected');
+  return (
+    <ConnectionStatusContext.Provider value={value}>
+      <ReconnectPhase.Provider value={phase}>{children}</ReconnectPhase.Provider>
+    </ConnectionStatusContext.Provider>
+  );
+}
 
 export function useConnectionStatus(): ConnectionStatus {
   const ctx = useContext(ConnectionStatusContext);
@@ -20,4 +30,20 @@ export function useConnectionStatus(): ConnectionStatus {
 export function useIsConnected(): boolean {
   const ctx = useContext(ConnectionStatusContext);
   return ctx == null || ctx.state === 'connected';
+}
+
+export function useReconnectPhase() {
+  return useContext(ReconnectPhase);
+}
+
+function useOutage(lost: boolean) {
+  const worker = useSyncExternalStore(subscribeActiveDaemon, () => getActiveDaemon().id);
+  const [offline, setOffline] = useState<string | null>(null);
+  if (!lost && offline) setOffline(null);
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => setOffline(worker), 10000);
+    return () => clearTimeout(timer);
+  }, [lost, worker]);
+  return !lost ? 'online' : offline === worker ? 'offline' : 'retrying';
 }

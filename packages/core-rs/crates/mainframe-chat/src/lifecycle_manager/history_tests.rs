@@ -3,6 +3,7 @@ use crate::message_cache::MessageCache;
 use mainframe_display::incremental::IncrementalProjector;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::content::LeafContent;
+use std::sync::Arc;
 
 fn message(id: &str, role: ChatMessageType) -> ChatMessage {
     ChatMessage {
@@ -25,7 +26,7 @@ fn a_reload_replaces_the_projection_only_when_the_history_changed() {
         let incoming = vec![message(id, ChatMessageType::User)];
         assert_eq!(
             restore_history(&mut cache, "c", incoming.clone()),
-            (incoming, true)
+            (Arc::new(incoming), true)
         );
         let projected =
             cache.project_display("c", None, None, || Box::new(IncrementalProjector::new()));
@@ -36,7 +37,10 @@ fn a_reload_replaces_the_projection_only_when_the_history_changed() {
     let raw = cache.get("c").unwrap().clone();
     let overlay = message("live", ChatMessageType::Assistant);
     cache.display_snapshot("c", &raw, Some(&overlay), None, || unreachable!());
-    assert_eq!(restore_history(&mut cache, "c", raw.clone()), (raw, false));
+    assert_eq!(
+        restore_history(&mut cache, "c", raw.clone()),
+        (Arc::new(raw), false)
+    );
 
     let delta = cache.project_display("c", Some(&overlay), None, || {
         panic!("an identical reload discarded the projection")

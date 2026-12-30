@@ -10,11 +10,14 @@
  * (todo #375) — so `useSessionListRouter`'s automatic selections yield to
  * this switch instead of racing it and cancelling it out from under us.
  */
+import { watchOwner } from '@/features/chat/outbox/scope';
+import { draftGeneration } from './draft-generation';
 import { isCreatePending } from '../runtime/new-thread-coordinator';
-import { beginNewThreadSwitch, isNewThreadSwitchPending } from './new-thread-switch-pending';
+import { markDraftDiscarded } from './discarded-drafts';
+import { beginNewThreadSwitch, isNewThreadSwitchPending, UNPICKED_PROJECT } from './new-thread-switch-pending';
 export interface OpenNewThreadDraftDeps {
-  filterProjectIds: ReadonlySet<string>;
-  clearProjectFilter: () => void;
+  /** Brings a project back to the sidebar, so the session started in it is listed. */
+  showProject: (projectId: string) => void;
   /**
    * Widened to accept the aui `threads` scope as-is: it declares `newThreadId`
    * as `string | null`, `mainThreadId` as `string`, and `switchToNewThread()`
@@ -32,7 +35,8 @@ export interface OpenNewThreadDraftDeps {
 }
 
 export interface OpenNewThreadDraftArgs {
-  projectId: string | null;
+  /** undefined = unpicked (Choose a project), null = No project, string = scoped project. */
+  projectId?: string | null;
   adapterId?: string;
   prefill?: string;
 }
@@ -83,14 +87,14 @@ function prepareDraftSwitch({ runtimeThreads, setReturnTarget, resetNewThreadDra
 
 export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: OpenNewThreadDraftDeps): Promise<void> {
   const { projectId, adapterId, prefill } = args;
-  const { filterProjectIds, clearProjectFilter, runtimeThreads, initializeDraft, setText, mfToastError } = deps;
+  const { showProject, runtimeThreads, initializeDraft, setText, mfToastError } = deps;
 
-  if (projectId != null && filterProjectIds.size > 0 && !filterProjectIds.has(projectId)) {
-    clearProjectFilter();
-  }
+  if (projectId != null) showProject(projectId);
 
   prepareDraftSwitch(deps);
-  const { isCurrent, release } = beginNewThreadSwitch(projectId);
+  const owner = watchOwner();
+  const { isCurrent: latest, release } = beginNewThreadSwitch(projectId === undefined ? UNPICKED_PROJECT : projectId);
+  const isCurrent = () => owner() && latest();
   let newThreadId: string | null;
   try {
     await runtimeThreads.switchToNewThread();
@@ -106,6 +110,13 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
     return;
   }
 
+  if (projectId === undefined) {
+    // Prevent useActiveIdentity from bridging a prior draft's project on the reused local id.
+    markDraftDiscarded(newThreadId);
+    return;
+  }
+
+  const generation = draftGeneration(newThreadId);
   try {
     await initializeDraft({ localId: newThreadId, projectId, adapterId });
   } catch (error) {
@@ -117,12 +128,6 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
   }
 
   const active = runtimeThreads.getState();
-  if (
-    prefill !== undefined &&
-    isCurrent() &&
-    active.mainThreadId === newThreadId &&
-    active.newThreadId === newThreadId
-  ) {
-    setText(prefill);
-  }
+  const sameSlot = active.mainThreadId === newThreadId && active.newThreadId === newThreadId;
+  if (prefill !== undefined && sameSlot && isCurrent() && generation === draftGeneration(newThreadId)) setText(prefill);
 }

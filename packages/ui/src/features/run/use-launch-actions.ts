@@ -10,32 +10,58 @@
  * rail's quick action targets whatever you last ran.
  */
 import { useCallback } from 'react';
+import { failureDetails } from '@/lib/toast-failure';
+import { failureNotice } from '@/lib/failure-notice';
 import { mfToast } from '@/lib/toast';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { buildLaunchScope } from '@/lib/launch-scope';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLayoutStore } from '@/store/layout';
-import { useLaunchConfigs } from './use-launch-configs';
+import { setConsoleDrawerOpen } from './console-drawer';
+import { isLaunchStatusLive } from './derive-launch-control';
+import { useLaunchConfigs, type LaunchConfigsState } from './use-launch-configs';
+import { useLaunchPages, withPage } from '@/store/launch-pages';
 import { runTabForConfig } from './run-tab-for-config';
 
 export interface UseLaunchActionsResult {
   configs: LaunchConfiguration[];
+  configsState: LaunchConfigsState;
+  configsFailure?: string;
   /** Status by config name for the active project/worktree scope. */
   scopeStatuses: Record<string, LaunchProcessStatus>;
   selectedConfigName: string | null;
   handleLaunch: (config: LaunchConfiguration) => void;
+  /** What a click on a config's row does: opens the console of a live one, starts any other. */
+  handleActivate: (config: LaunchConfiguration, inspect?: boolean) => void;
   handleStop: (config: LaunchConfiguration) => void;
   refetch: () => void;
+}
+
+/** Adds each live server whose configuration was removed, or deleted with its worktree: it is still there to stop. */
+function withUnlisted(
+  configs: LaunchConfiguration[],
+  statuses: Record<string, LaunchProcessStatus>,
+): LaunchConfiguration[] {
+  const unlisted = Object.keys(statuses).filter(
+    (name) => isLaunchStatusLive(statuses[name]) && !configs.some((config) => config.name === name),
+  );
+  if (unlisted.length === 0) return configs;
+  const bare = { runtimeExecutable: '', runtimeArgs: [], port: null, url: null };
+  return [...configs, ...unlisted.map((name) => ({ ...bare, name }))];
 }
 
 export function useLaunchActions(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
+  draftFolder: string | undefined,
 ): UseLaunchActionsResult {
-  const { configs, statusData, refetch } = useLaunchConfigs(port, projectId, chatId);
+  const read = useLaunchConfigs(port, projectId, chatId, draftFolder);
+  const { configsState, configsFailure, isLastChats, statusData, refetch } = read;
   const processStatuses = useSandboxStore((s) => s.processStatuses);
+  const pages = useLaunchPages((s) => s.pages);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
   const addRunTab = useLayoutStore((s) => s.addRunTab);
@@ -43,6 +69,11 @@ export function useLaunchActions(
   const scopeKey =
     projectId && statusData?.effectivePath ? buildLaunchScope(projectId, statusData.effectivePath) : null;
   const scopeStatuses: Record<string, LaunchProcessStatus> = scopeKey ? (processStatuses[scopeKey] ?? {}) : {};
+
+  const configs = read.configs.map((config) => {
+    const live = isLaunchStatusLive(scopeStatuses[config.name]);
+    return withPage(config, live && scopeKey ? pages[scopeKey]?.[config.name] : undefined);
+  });
 
   // Effective selection: the active scope's stored config IF it still exists in
   // the current project's configs, else the first config. This guarantees the
@@ -55,7 +86,7 @@ export function useLaunchActions(
 
   const handleLaunch = useCallback(
     async (config: LaunchConfiguration) => {
-      if (!projectId) return;
+      if (!projectId || isLastChats) return;
       if (scopeKey) setSelectedConfig(scopeKey, config.name);
       // Every launch config opens (or focuses, via addRunTab's dedup) its own Run
       // tab: a `preview` config gets a webview tab, a process config gets a
@@ -63,10 +94,15 @@ export function useLaunchActions(
       // carries the launch scope so its console/status survive a later switch to
       // a chat that doesn't resolve to this scope.
       addRunTab(runTabForConfig(config, scopeKey));
+      const scope = folderScope(chatId, draftFolder);
+      const failed = failureNotice('launch', projectId, scope, config.name);
       try {
-        await startLaunchConfig(port, projectId, config.name, chatId ?? undefined);
+        await startLaunchConfig(port, projectId, config.name, scope);
+        failed.clear();
       } catch (err) {
-        mfToast.error(`Failed to start "${config.name}"`);
+        mfToast.error(`Failed to start "${config.name}": ${err instanceof Error ? err.message : String(err)}`, {
+          id: failed.id,
+        });
         console.warn('[launch] start failed', err);
       } finally {
         // Re-sync from the daemon's REST status right after starting. This is
@@ -80,16 +116,19 @@ export function useLaunchActions(
         refetch();
       }
     },
-    [port, projectId, chatId, scopeKey, addRunTab, setSelectedConfig, refetch],
+    [port, projectId, chatId, draftFolder, isLastChats, scopeKey, addRunTab, setSelectedConfig, refetch],
   );
 
   const handleStop = useCallback(
     async (config: LaunchConfiguration) => {
-      if (!projectId) return;
+      if (!projectId || isLastChats) return;
       try {
-        await stopLaunchConfig(port, projectId, config.name, chatId ?? undefined);
+        await stopLaunchConfig(port, projectId, config.name, folderScope(chatId, draftFolder));
       } catch (err) {
-        mfToast.error(`Failed to stop "${config.name}"`);
+        mfToast.error(
+          `Couldn’t stop ${config.name}`,
+          failureDetails(err, 'The worker couldn’t confirm that the process stopped.'),
+        );
         console.warn('[launch] stop failed', err);
       } finally {
         // The daemon's stop route fully awaits the process's actual exit (or
@@ -101,8 +140,26 @@ export function useLaunchActions(
         refetch();
       }
     },
-    [port, projectId, chatId, refetch],
+    [port, projectId, chatId, draftFolder, isLastChats, refetch],
   );
 
-  return { configs, scopeStatuses, selectedConfigName, handleLaunch, handleStop, refetch };
+  const handleActivate = (config: LaunchConfiguration, inspect = false) => {
+    if (isLastChats) return;
+    if (!inspect && !isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
+    addRunTab(runTabForConfig(config, scopeKey));
+    // A preview's console is the drawer under the page.
+    if (config.preview && scopeKey) setConsoleDrawerOpen(scopeKey, config.name, true);
+  };
+
+  return {
+    configs: withUnlisted(configs, scopeStatuses),
+    configsState,
+    configsFailure,
+    scopeStatuses,
+    selectedConfigName,
+    handleLaunch,
+    handleActivate,
+    handleStop,
+    refetch,
+  };
 }

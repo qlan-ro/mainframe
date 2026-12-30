@@ -2,17 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { emptyChatsState, useChatsStore } from '../../store/chats';
 import { routeEvent } from '../event-router';
-import { archiveSessionWithConfirm } from '../archive-session';
 import { createSessionListReload } from '../session-list-reload';
 
-const api = vi.hoisted(() => ({
-  archiveChat: vi.fn(async () => ({ worktree: null })),
-  discardChat: vi.fn(async () => {}),
-  getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
-}));
+const api = vi.hoisted(() => ({ getChats: vi.fn<() => Promise<Chat[]>>(async () => []) }));
 vi.mock('../api', () => api);
-const alert = vi.hoisted(() => vi.fn());
-vi.mock('react-native', async (original) => ({ ...(await original<object>()), Alert: { alert } }));
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: 'orchard' }) } }));
 
 const parent = { id: 'orchard', status: 'active' } as Chat;
@@ -24,42 +17,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('keeps the archived parent loaded during the request and its end event', () => {
+it('keeps the archived parent loaded after its end event', () => {
   useChatsStore.getState().setChats([parent]);
-  archiveSessionWithConfirm(parent, vi.fn());
   routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
-  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, false);
   expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
 });
 
-it('restores a session whose archive was refused and shows the daemon reason', async () => {
-  const reason = 'The session of chat orchard did not stop, so nothing was archived. Try again.';
-  api.archiveChat.mockRejectedValueOnce(new Error(reason));
-  useChatsStore.getState().setChats([parent]);
-  archiveSessionWithConfirm(parent, vi.fn());
-  expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
-  await vi.waitFor(() => expect(alert).toHaveBeenCalledWith('Could not archive session', reason));
-  expect(useChatsStore.getState().chats).toEqual([parent]);
-});
-
-it('discards temporary sessions', async () => {
-  useChatsStore.getState().setChats([temporary]);
-  archiveSessionWithConfirm(temporary, vi.fn());
-  await Promise.resolve();
-  expect(api.discardChat).toHaveBeenCalledWith(temporary.id);
-  expect(api.archiveChat).not.toHaveBeenCalled();
-  expect(useChatsStore.getState().chats).toEqual([]);
-});
-
-it('clears unread on focus and skips focused and side chats', () => {
-  useChatsStore.getState().setChats([parent, { ...temporary, parentChatId: parent.id }]);
-  const { focusChat, markUnread } = useChatsStore.getState();
-  markUnread(parent.id);
-  expect(useChatsStore.getState().unread.has(parent.id)).toBe(true);
-  focusChat(parent.id);
-  markUnread(parent.id);
-  markUnread(temporary.id);
-  expect(useChatsStore.getState().unread.size).toBe(0);
+it('keeps a chat in its place when another device read it', () => {
+  const at = (id: string, updatedAt: string, unreadAt?: string) => ({ ...parent, id, updatedAt, unreadAt }) as Chat;
+  useChatsStore
+    .getState()
+    .setChats([at('new', '2026-12-30T12:00:00Z'), at('old', '2026-12-30T11:00:00Z', '2026-12-30T11:00:00Z')]);
+  routeEvent({ type: 'chat.updated', chat: at('old', '2026-12-30T11:00:00Z') });
+  expect(useChatsStore.getState().chats.map(({ id, unreadAt }) => [id, unreadAt])).toEqual([
+    ['new', undefined],
+    ['old', undefined],
+  ]);
 });
 
 it('reloads automation membership and coalesces events during the 200 ms window', async () => {
@@ -75,12 +48,6 @@ it('reloads automation membership and coalesces events during the 200 ms window'
   expect(api.getChats).toHaveBeenCalledTimes(2);
   expect(useChatsStore.getState().listedAutomationIds.has(automation.id)).toBe(true);
   reload.dispose();
-});
-
-it('skips notifications for a side chat identified by its parent snapshot', () => {
-  useChatsStore.getState().setChats([{ ...parent, sideChatId: temporary.id }]);
-  routeEvent({ type: 'chat.notification', chatId: temporary.id, title: 'Done', body: 'Done', level: 'success' });
-  expect(useChatsStore.getState().unread.size).toBe(0);
 });
 
 it('applies status snapshots without a list request', () => {

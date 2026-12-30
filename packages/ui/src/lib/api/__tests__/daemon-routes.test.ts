@@ -6,7 +6,14 @@ import * as launch from '../launch';
 import * as remote from '../remote-access';
 import * as settings from '../settings';
 import * as skillsCli from '../skills-cli';
-import { createProject, getProjects, removeProject } from '../projects';
+import {
+  createNamedProject,
+  createProject,
+  getProjectFolders,
+  getProjects,
+  removeProject,
+  setProjectFolders,
+} from '../projects';
 import { DELETE, GET, PORT, POST, reply, send, itSendsRoutes, withLocalDaemon } from './route-harness';
 
 withLocalDaemon();
@@ -63,9 +70,9 @@ describe('daemon service routes', () => {
       data: [{ name: 'dev' }],
     },
     {
-      name: 'startLaunchConfig encodes the config name',
+      name: 'startLaunchConfig encodes the config name and says no saved chat asks',
       call: () => launch.startLaunchConfig(PORT, 'proj-1', 'dev server'),
-      url: `${L}/dev%20server/start`,
+      url: `${L}/dev%20server/start?unsentSession=true`,
       init: POST,
     },
     {
@@ -85,7 +92,7 @@ describe('daemon service routes', () => {
       call: () => remote.getTunnelStatus(PORT),
       url: '/api/tunnel/status',
       init: GET,
-      data: { running: true, url: 'https://x', verified: true },
+      data: { running: true, url: 'https://x', verified: true, pairing: true },
     },
     {
       name: 'startTunnel takes a missing save outcome as saved',
@@ -202,6 +209,34 @@ describe('daemon service routes', () => {
       result: { project: PROJECT, alreadyExists: false },
     },
     {
+      name: 'createNamedProject with only a name',
+      call: () => createNamedProject(PORT, 'Northwind'),
+      url: '/api/projects/named',
+      init: send('POST', { name: 'Northwind' }),
+      data: PROJECT,
+    },
+    {
+      name: 'createNamedProject with folders',
+      call: () => createNamedProject(PORT, 'Northwind', ['/a', '/b']),
+      url: '/api/projects/named',
+      init: send('POST', { name: 'Northwind', folders: ['/a', '/b'] }),
+      data: PROJECT,
+    },
+    {
+      name: 'getProjectFolders',
+      call: () => getProjectFolders(PORT, 'proj/one'),
+      url: '/api/projects/proj%2Fone/folders',
+      init: GET,
+      data: ['/a'],
+    },
+    {
+      name: 'setProjectFolders',
+      call: () => setProjectFolders(PORT, 'proj-1', ['/b', '/a']),
+      url: '/api/projects/proj-1/folders',
+      init: send('PUT', { folders: ['/b', '/a'] }),
+      data: ['/b', '/a'],
+    },
+    {
       name: 'getSkillsCliManifest for an adapter accepts null source fields',
       call: () => skillsCli.getSkillsCliManifest('proj/one two', 'claude'),
       url: `${S}/manifest?adapterId=claude`,
@@ -273,6 +308,6 @@ describe('createProject outcomes', () => {
     reply({ success: false, error: 'path must be absolute' }, 400);
     await expect(createProject(PORT, 'relative/path')).rejects.toThrow('path must be absolute');
     reply(undefined, 500).mockResolvedValue({ ok: false, status: 500, json: () => Promise.reject(new Error('x')) });
-    await expect(createProject(PORT, '/p')).rejects.toThrow('The daemon failed to handle this request (HTTP 500).');
+    await expect(createProject(PORT, '/p')).rejects.toThrow('The worker failed to handle this request (HTTP 500).');
   });
 });

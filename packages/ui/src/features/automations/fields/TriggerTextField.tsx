@@ -49,19 +49,22 @@ export interface TriggerTextFieldProps {
   bare?: boolean;
   /** Monospace value, for fields whose content is code or an identifier. */
   mono?: boolean;
+  /** The step cannot be saved while this is empty. */
+  required?: boolean;
 }
 
 export function TriggerTextField({
   value,
   onChange,
   placeholder,
-  minHeight = 36,
+  minHeight = 32,
   testId,
   scope,
   triggers = 'all',
   adapterId,
   bare = false,
   mono = false,
+  required,
 }: TriggerTextFieldProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const showAll = triggers === 'all';
@@ -81,6 +84,12 @@ export function TriggerTextField({
 
   const field = useTriggerField({ value, onChange, triggers: triggerConfigs, textareaRef });
 
+  const reportedCaret = useRef(0);
+  function reportCaret(position: number) {
+    reportedCaret.current = position;
+    field.setCursorPosition(position);
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Never consumes a bare Enter itself — no-popover Enter falls through to
     // the textarea's own default newline insertion (automations fields never
@@ -96,7 +105,7 @@ export function TriggerTextField({
         data-testid={`${testId}-container`}
         className={cn(
           'relative',
-          !bare && 'rounded-md border-[0.5px] border-input bg-card has-[textarea:focus-visible]:focus-line-inset',
+          !bare && 'rounded-md border border-input bg-card has-[textarea:focus-visible]:focus-line-inset',
         )}
         style={{ minHeight }}
       >
@@ -105,23 +114,28 @@ export function TriggerTextField({
           data-testid={testId}
           value={value}
           placeholder={placeholder}
+          aria-required={required}
           minRows={1}
           onChange={(e) => {
             onChange(e.target.value);
-            field.setCursorPosition(e.target.selectionStart ?? e.target.value.length);
+            reportCaret(e.target.selectionStart ?? e.target.value.length);
           }}
           onKeyDown={handleKeyDown}
-          onClick={(e) => field.setCursorPosition(e.currentTarget.selectionStart ?? 0)}
-          onKeyUp={(e) => field.setCursorPosition(e.currentTarget.selectionStart ?? 0)}
+          onClick={(e) => reportCaret(e.currentTarget.selectionStart ?? 0)}
+          onKeyUp={(e) => {
+            // Reporting an unmoved caret would reopen the list Escape just closed.
+            const caret = e.currentTarget.selectionStart ?? 0;
+            if (caret !== reportedCaret.current) reportCaret(caret);
+          }}
           className={cn(
-            'w-full resize-none bg-transparent px-[14px] pr-9 text-sm leading-relaxed',
-            bare ? 'pt-[10px] pb-[4px]' : 'py-[10px]',
+            'w-full resize-none bg-transparent pr-9 text-sm leading-relaxed',
+            bare ? 'pt-2 pb-1 pl-2' : 'py-1.5 pl-2.5',
             mono ? 'font-mono' : 'font-sans',
             'text-foreground outline-none placeholder:text-muted-foreground',
           )}
           {...field.ariaProps}
         />
-        <div className="absolute right-1.5 top-1.5">
+        <div className="absolute top-1 right-1.5">
           <VariablePickerButton
             scope={scope}
             testId={testId}

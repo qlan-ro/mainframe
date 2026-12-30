@@ -40,6 +40,7 @@ const OPUS_1M: AdapterModel = {
 };
 const OPUS: AdapterModel = { ...OPUS_1M, id: 'opus', resolvedModel: 'claude-opus-5-5' };
 const OPUS_250K: AdapterModel = { ...OPUS, contextWindow: 250_000 };
+const DEV_SERVER = { id: 'b-1', kind: 'bash', description: 'dev server', startedAt: 1000 } as const;
 
 it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string; rows: string[] }]>([
   [
@@ -152,8 +153,8 @@ it.each([
     'checked',
   );
   const option = screen.getByTestId('composer-model-tunable-feature-fast');
-  expect(option).toHaveTextContent('Fast');
-  expect(option).toHaveAttribute('aria-pressed', fast);
+  expect(option).toHaveAccessibleName('Fast mode');
+  expect(option).toHaveAttribute('aria-checked', fast);
 
   fireEvent.click(option);
   expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'fast', toggled);
@@ -203,7 +204,6 @@ describe('the provider strip', () => {
     expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { adapterId: 'gemini', model: 'flash' });
 
     broadcast({ adapterId: 'gemini', model: 'flash' });
-    expect(modelRow('flash')).toHaveAttribute('title', 'Gemini Flash — Fast model');
     expect(modelRow('flash')).toHaveAccessibleName('Gemini Flash, selected');
   });
 
@@ -245,13 +245,13 @@ describe('the provider strip', () => {
   // In the daemon's refusal order.
   it.each<[string, Partial<Chat>, number, string]>([
     ['a side chat', { temporary: true, parentChatId: 'p1' }, 0, "Side chats keep their parent's provider"],
-    ['a temporary chat', { temporary: true }, 0, "Temporary chats can't switch providers"],
+    ['a temporary chat', { temporary: true }, 0, "Temporary sessions can't switch providers"],
     ['a waiting chat', { displayStatus: 'waiting' }, 2, 'Wait for the current turn to finish or interrupt it'],
     ['a working chat', { processState: 'working' }, 0, 'Wait for the current turn to finish or interrupt it'],
     ['queued messages', {}, 1, 'Send or cancel queued messages before switching providers'],
     [
       'background work',
-      { backgroundActivity: { total: 1, byKind: {}, tasks: [] } },
+      { backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [DEV_SERVER] } },
       0,
       'Claude is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch.',
     ],
@@ -267,5 +267,16 @@ describe('the provider strip', () => {
     expect(screen.getByTestId('composer-adapter-switch-blocked-codex')).toContainElement(providerTab('codex'));
     expect(providerTab('claude')).toBeEnabled();
     expect(screen.queryByTestId('composer-adapter-switch-blocked-claude')).toBeNull();
+  });
+
+  it('stay open beside a command from before a daemon restart', async () => {
+    seedCatalog(CLAUDE, CODEX);
+    thread.messages = [{ id: 'm1' }];
+    const tasks = [{ ...DEV_SERVER, recovered: true as const }];
+    renderToolbar({ backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks } });
+    await openModelMenu();
+
+    expect(screen.queryByTestId('composer-provider-blocked')).toBeNull();
+    expect(providerTab('codex')).toBeEnabled();
   });
 });

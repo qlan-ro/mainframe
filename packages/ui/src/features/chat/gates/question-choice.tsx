@@ -6,21 +6,31 @@ import { visibleLine, visibleText } from './visible-text';
 /** The suffix a model marks its preferred option with; it shows as a tag (G4). */
 const RECOMMENDED = /\s*\(Recommended\)$/i;
 
+export const isRecommended = (label: string): boolean => RECOMMENDED.test(label);
+
 export function QuestionChoiceText({
   label,
   description,
   testId,
   frozen = false,
+  chosen = false,
 }: {
   label: string;
   description?: string;
   testId: string;
   frozen?: boolean;
+  /** A frozen answer the viewer gave. */
+  chosen?: boolean;
 }) {
-  const recommended = RECOMMENDED.test(label);
+  const recommended = isRecommended(label);
   return (
     <>
-      <span className={cn('text-row/[20.55px] font-medium', frozen ? 'text-muted-foreground' : 'text-foreground')}>
+      <span
+        className={cn(
+          'text-row/[20.55px] font-medium',
+          frozen && !chosen ? 'text-muted-foreground' : 'text-foreground',
+        )}
+      >
         {visibleLine(label.replace(RECOMMENDED, ''))}
         {recommended && (
           <span

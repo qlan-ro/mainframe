@@ -18,7 +18,7 @@ describe('resolveCommentRange', () => {
       name: 'a selection starting mid-document',
       doc: 'alpha\nbeta\ngamma',
       sel: [6, 16],
-      clicked: 1,
+      clicked: 3,
       expected: { startLine: 2, endLine: 3, lineContent: 'beta\ngamma' },
     },
     {
@@ -27,6 +27,13 @@ describe('resolveCommentRange', () => {
       sel: undefined,
       clicked: 2,
       expected: { startLine: 2, endLine: 2, lineContent: 'b' },
+    },
+    {
+      name: 'the clicked line when the selection is elsewhere',
+      doc: 'a\nb\nc\nd',
+      sel: [0, 3],
+      clicked: 4,
+      expected: { startLine: 4, endLine: 4, lineContent: 'd' },
     },
     // Triple-click puts the selection end at the next line's start; that line is not selected.
     {
@@ -42,6 +49,13 @@ describe('resolveCommentRange', () => {
       sel: [0, 4],
       clicked: 1,
       expected: { startLine: 1, endLine: 2, lineContent: 'a\nb' },
+    },
+    {
+      name: 'the clicked line right after a triple-click',
+      doc: 'a\nb\nc',
+      sel: [2, 4],
+      clicked: 3,
+      expected: { startLine: 3, endLine: 3, lineContent: 'c' },
     },
     {
       name: 'the full content at exactly the 50-line cap',

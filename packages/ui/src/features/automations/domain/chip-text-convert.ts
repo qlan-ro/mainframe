@@ -5,6 +5,7 @@
 export {
   chipTextToText,
   definitionTextToRefs,
+  keepRefTargets,
   normalizeDefinitionChipText,
   textToChipText,
 } from '@qlan-ro/mainframe-types';

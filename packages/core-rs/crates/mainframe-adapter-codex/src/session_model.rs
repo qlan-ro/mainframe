@@ -14,7 +14,7 @@ pub(super) fn explicit_model(model: Option<&str>) -> Option<String> {
 
 impl CodexSession {
     pub(super) async fn configured_cli_model(&self) -> Result<String, AdapterError> {
-        let executable = self.history_executable.lock_recover().clone();
+        let executable = self.executable().await;
         crate::effective_model::probe(&executable, self.resolved_path.as_str(), &self.project_path)
             .await
             .ok_or(AdapterError::Unavailable(

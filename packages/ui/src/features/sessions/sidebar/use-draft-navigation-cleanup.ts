@@ -1,11 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { hasUnsent } from '@/features/chat/composer/unsent/unsent-store';
+import { useAui } from '@assistant-ui/react';
 import { getDraftConfig, useDraftConfigStore } from '../runtime/draft-config';
 import { isCreatePending, subscribeCreateLifecycle } from '../runtime/new-thread-coordinator';
+import { draftHasContent } from '../new-thread/draft-has-content';
 import { resetNewThreadDraft } from '../new-thread/reset-new-thread-draft';
 import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
 
 export function useDraftNavigationCleanup(newThreadId: string | null, mainThreadId: string): void {
+  const { threads } = useAui();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedCfg = useDraftConfigStore((s) => (selectedId ? s.drafts.get(selectedId) : undefined));
   const currentCfg = useDraftConfigStore((s) => (newThreadId ? s.drafts.get(newThreadId) : undefined));
@@ -30,8 +32,9 @@ export function useDraftNavigationCleanup(newThreadId: string | null, mainThread
       }
       if (!mainThreadId || mainThreadId === selectedId || pending) return;
       // Configuration and native thread identity publish independently.
-      // A draft with a message that did not go out stays, to come back to.
-      if (getDraftConfig(selectedId) === selectedCfg && !isCreatePending(selectedId) && !hasUnsent(selectedId)) {
+      // A draft with something in it stays, to come back to.
+      const abandoned = getDraftConfig(selectedId) === selectedCfg && !isCreatePending(selectedId);
+      if (abandoned && !draftHasContent(threads, selectedId)) {
         resetNewThreadDraft(selectedId);
         useDraftReturnTarget.getState().clear();
       }
@@ -41,5 +44,5 @@ export function useDraftNavigationCleanup(newThreadId: string | null, mainThread
     if (newThreadId && mainThreadId === newThreadId && currentCfg && getDraftConfig(newThreadId) === currentCfg) {
       setSelectedId(newThreadId);
     }
-  }, [selectedId, selectedCfg, newThreadId, mainThreadId, currentCfg, pending]);
+  }, [selectedId, selectedCfg, newThreadId, mainThreadId, currentCfg, pending, threads]);
 }

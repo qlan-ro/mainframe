@@ -13,6 +13,7 @@ import type { Extension } from '@codemirror/state';
 import type { CmDiffEditorProps } from '../CmDiffEditor';
 import { CmDiffEditor } from '../CmDiffEditor';
 import { useCommentGutter } from './use-comment-gutter';
+import type { UseFileNotesResult } from './use-file-notes';
 
 type CmDiffEditorWithCommentsProps = Omit<CmDiffEditorProps, 'extraExtensions' | 'onViewReady'> & {
   enableComments?: boolean;
@@ -20,10 +21,10 @@ type CmDiffEditorWithCommentsProps = Omit<CmDiffEditorProps, 'extraExtensions' |
   extraExtensions?: Extension[];
   /** Called with the modified pane's live EditorView once mounted. */
   onViewReady?: (view: EditorView) => void;
-  /**
-   * File path for the review send; if absent, submit is a no-op with a warning.
-   */
+
   filePath?: string;
+
+  model?: UseFileNotesResult;
 };
 
 export function CmDiffEditorWithComments({
@@ -31,18 +32,21 @@ export function CmDiffEditorWithComments({
   extraExtensions,
   onViewReady,
   filePath,
+  model,
+
   ...diffProps
 }: CmDiffEditorWithCommentsProps) {
-  const { commentExtensions, handleViewReady, submitBar, portals } = useCommentGutter({
+  const { commentExtensions, handleViewReady, portals } = useCommentGutter({
+    source: diffProps.modified,
     enableComments,
     extraExtensions,
     onViewReady,
     filePath,
+    model,
   });
 
   return (
     <>
-      {submitBar}
       <CmDiffEditor {...diffProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
     </>

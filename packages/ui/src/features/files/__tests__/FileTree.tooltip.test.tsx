@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { FileTreeNode } from '../FileTreeNode';
+import { useFolderListings } from '../use-folder-listings';
 
 vi.mock('@/lib/api/files', () => ({ getFileTree: vi.fn() }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: vi.fn() }));
@@ -32,8 +34,13 @@ beforeEach(() => {
   document.head.append(style);
   vi.mocked(getFileTree).mockResolvedValue([{ name: 'child.ts', path: 'src/child.ts', type: 'file' }]);
   vi.mocked(emitSurfaceIntent).mockClear();
-  const common = { depth: 0, port: 1, projectId: 'p', base: '/workspace', revealPath: null, activeFilePath: null };
-  render(entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...common} />));
+  const Rows = () => {
+    const folders = useFolderListings({ port: 1, projectId: 'p', draftFolder: undefined });
+    const shared = { folders, base: '/workspace', depth: 0, reveal: null, visible: true, activeFilePath: null };
+    const menu = { statuses: new Map(), onFindInFolder: () => {}, onRefresh: () => {} };
+    return entries.map((entry) => <FileTreeNode key={entry.path} entry={entry} {...shared} {...menu} />);
+  };
+  render(<Rows />, { wrapper: TooltipProvider });
 });
 
 afterEach(() => {
@@ -44,37 +51,35 @@ afterEach(() => {
 it.each([
   ['src', 'index.ts'],
   ['index.ts', 'src'],
-])('shows the full path of %s after 500ms on that row alone, without catching the pointer', async (name, other) => {
-  hover(other);
-  await advance(300);
-  leave(other);
-  hover(name);
-  await advance(499);
-  expect(hint()).toBeNull();
-  await advance(1);
-  expect(hint()).toHaveTextContent(`/workspace/${name}`);
-  expect(screen.getByText(name)).toHaveAttribute('aria-describedby', hint()!.id);
-  expect(pointerEvents()).toEqual(['none', 'none']);
-  expect(hint()!.querySelector('svg')).toHaveClass('pointer-events-none');
+])(
+  'waits once for the full path of %s, then follows the pointer along the rows without catching it',
+  async (name, other) => {
+    hover(other);
+    await advance(300);
+    leave(other);
+    hover(name);
+    await advance(499);
+    expect(hint()).toBeNull();
+    await advance(1);
+    expect(hint()).toHaveTextContent(`/workspace/${name}`);
+    expect(screen.getByText(name)).toHaveAttribute('aria-describedby', hint()!.id);
+    expect(pointerEvents()).toEqual(['none', 'none']);
+    expect(hint()!.querySelector('svg')).toHaveClass('pointer-events-none');
 
-  leave(name);
-  expect(hint()).toBeNull();
-  hover(other);
-  await advance(100);
-  leave(other);
-  hover(name);
-  await advance(499);
-  expect(hint()).toBeNull();
-  await advance(1);
-  expect(hint()).toBeInTheDocument();
-  fireEvent.keyDown(document, { key: 'Escape' });
-  expect(hint()).toBeNull();
-});
+    leave(name);
+    expect(hint()).toBeNull();
+    hover(other);
+    await advance(0);
+    expect(hint()).toHaveTextContent(`/workspace/${other}`);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(hint()).toBeNull();
+  },
+);
 
 it('leaves other tooltips interactive', async () => {
   render(<TruncatedWithTooltip text="label" tooltip="More information" />);
   hover('label');
-  await advance(0);
+  await advance(500);
   expect(pointerEvents()).toEqual(['auto', 'auto']);
 });
 

@@ -24,7 +24,7 @@ it.each([
 });
 
 it('opens the cheat sheet', () => {
-  expect(command('keyboard-shortcuts')).toMatchObject({ label: 'Keyboard Shortcuts', hint: '⌘/' });
+  expect(command('keyboard-shortcuts')).toMatchObject({ label: 'Keyboard shortcuts', hint: '⌘/' });
   useCheatSheetStore.getState().setOpen(false);
   command('keyboard-shortcuts').run();
   expect(useCheatSheetStore.getState().open).toBe(true);
@@ -41,9 +41,36 @@ it('toggles scroll diagnostics', () => {
 
 it('filters labels case-blind, and lists a diagnostic only for a search that names it', () => {
   const ids = (term: string) => filterCommands(getPaletteCommands(), term).map(({ id }) => id);
-  expect(ids('')).toEqual(['review', 'settings', 'sidebar', 'files', 'workspace', 'keyboard-shortcuts']);
+  expect(ids('')).toEqual([
+    'new-session',
+    'new-terminal',
+    'new-browser-tab',
+    'home',
+    'tasks',
+    'review',
+    'settings',
+    'sidebar',
+    'files',
+    'workspace',
+    'keyboard-shortcuts',
+  ]);
   expect(ids('SETT')).toEqual(['settings']);
   expect(ids('scr')).toEqual([]);
   expect(ids('scroll diag')).toEqual(['scroll-diagnostics']);
   expect(ids('scroll')).toEqual(['scroll-diagnostics', 'save-scroll-trace']);
+});
+
+it('copies the open session ID and omits the command in a draft', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  try {
+    expect(command('copy-session-id')).toBeUndefined();
+    const copy = getPaletteCommands(undefined, 'open-session').find((c) => c.id === 'copy-session-id');
+    await copy?.run();
+    expect(writeText).toHaveBeenCalledWith('open-session');
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
 });

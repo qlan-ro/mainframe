@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { CatalogModel, CatalogProvider } from '../config-data';
-import { resolveModel } from '../config-data';
+import { newSessionSettings, resolveModel } from '../config-data';
 
 function makeModel(id: string, overrides: Partial<CatalogModel> = {}): CatalogModel {
   return { id, label: id, supportedEfforts: [], ...overrides };
@@ -60,5 +60,22 @@ describe('resolveModel', () => {
     const result = resolveModel(providers, undefined, undefined, undefined);
 
     expect(result).toEqual({ provider: providers[0], model: providers[0]!.models[0] });
+  });
+});
+
+describe('the model a new session starts with', () => {
+  const models = [makeModel('small'), makeModel('big', { isDefault: true })];
+  const providers = [makeProvider('claude', models), makeProvider('codex', models)];
+
+  it.each([
+    ['the one chosen', { adapterId: 'claude', model: 'small' }, undefined, 'small'],
+    ['the saved default', { adapterId: 'claude' }, 'small', 'small'],
+    ['the provider’s own default', { adapterId: 'claude' }, undefined, 'big'],
+    ['the one shown for a choice the provider dropped', { adapterId: 'claude', model: 'gone' }, undefined, 'big'],
+    ['the one its CLI is configured for', { adapterId: 'codex' }, undefined, 'default'],
+    ['the saved default over its CLI’s', { adapterId: 'codex' }, 'small', 'small'],
+    ['left to the worker while its models are unknown', { adapterId: 'gemini' }, 'small', undefined],
+  ])('is %s', (_name, draft, defaultModel, model) => {
+    expect(newSessionSettings(draft, providers, { defaultModel }).model).toBe(model);
   });
 });

@@ -163,7 +163,29 @@ it.each([
     expect(screen.getByTestId('chat-step-group-c-toggle')).toHaveAccessibleName(last);
     expect(screen.getByTestId('chat-step-group-c-receipt').textContent).toBe(receipt);
     view.update(messages, { isRunning: false });
-    fireEvent.click(screen.getByRole('button', { name: /Worked/ }));
+    const record = screen.getByRole('button', { name: /Worked/ });
+    if (record.getAttribute('aria-expanded') === 'false') fireEvent.click(record);
     expect(screen.getByTestId('chat-step-group-c-toggle')).toHaveAccessibleName(`Done: ${summary}`);
   },
 );
+
+it('starts the wait clock after thirty seconds of Thinking', async () => {
+  show([asked, work(group)], plain);
+  await advance(5000);
+  await advance(29999);
+  expect(screen.queryByText('30s')).toBeNull();
+  await advance(1);
+  expect(screen.getByText('30s')).toBeVisible();
+});
+
+it('goes on with the same wait when the chat comes back on screen', async () => {
+  const chat = () => show([asked, work(group, 'left')], plain);
+  const view = chat();
+  await advance(5000);
+  await advance(40_000);
+  view.unmount();
+  await advance(60_000);
+  chat();
+  await advance(5000);
+  expect(screen.getByText('1m 45s')).toBeVisible();
+});

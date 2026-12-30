@@ -1,11 +1,20 @@
+mod asked_calls;
 mod branch_base;
 mod deletion;
 mod fork_input;
 mod fork_insert;
 mod json_columns;
+mod moved_state;
+mod private_fork;
+pub(crate) use private_fork::moved_from;
 mod query;
+mod recent;
+mod release_forks;
+mod requests;
 mod result;
 pub(crate) mod row;
+mod stopped;
+mod task_links;
 mod vendor_store;
 
 pub use branch_base::ClearedWorktreeBase;
@@ -105,8 +114,8 @@ impl ChatsRepository {
             .ok_or_else(|| DbError::Invariant(format!("chat {id} insert did not round-trip")))
     }
 
-    /// `new_chat.scratch_root` is required and used only when `project_id ==
-    /// NO_PROJECT_ID`: the row's `scratch_path` becomes `<scratch_root>/<id>`.
+    /// Only when `project_id == NO_PROJECT_ID`, the row's `scratch_path` is
+    /// `new_chat.scratch_path`, else `<scratch_root>/<id>`.
     /// Nothing is created on disk here — the directory is created lazily on
     /// first spawn (rule 6).
     pub fn create(&self, new_chat: &NewChat) -> Result<Chat, DbError> {
@@ -118,50 +127,61 @@ impl ChatsRepository {
     }
 
     fn create_with_store(&self, new_chat: &NewChat, store: VendorStore) -> Result<Chat, DbError> {
+        let tx = self.db.unchecked_transaction()?;
+        let id = self.insert_row(&tx, new_chat, store)?;
+        chat_segments::ensure_seeded(&tx, &id)?;
+        let chat = self.get_inserted(&id)?;
+        tx.commit()?;
+        Ok(chat)
+    }
+
+    /// Inserts the `chats` row alone; the caller seeds its segments.
+    fn insert_row(
+        &self,
+        tx: &rusqlite::Connection,
+        new_chat: &NewChat,
+        store: VendorStore,
+    ) -> Result<String, DbError> {
         let id = nanoid::nanoid!();
         let now = now_iso8601();
         // `model || null` / `permissionMode || null` — empty string binds NULL.
-        let model_bind = new_chat.model.as_deref().filter(|s| !s.is_empty());
-        let permission_bind = new_chat
-            .permission_mode
-            .as_deref()
-            .filter(|s| !s.is_empty());
-        let automation_run_id_bind = new_chat
-            .automation_run_id
-            .as_deref()
-            .filter(|s| !s.is_empty());
+        let filled = |text: &Option<String>| text.clone().filter(|s| !s.is_empty());
         let scratch_path = if new_chat.project_id == NO_PROJECT_ID {
-            new_chat
-                .scratch_root
-                .as_deref()
-                .map(|root| format!("{root}/{id}"))
+            let root = new_chat.scratch_root.as_deref();
+            let own = root.map(|root| format!("{root}/{id}"));
+            new_chat.scratch_path.clone().or(own)
         } else {
             None
         };
-
-        let tx = self.db.unchecked_transaction()?;
+        let (bound_project_path, input_folders) = crate::project_folders::bound_folders(new_chat)?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, vendor_store) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key, request_id, worktree_path, branch_name, imported_at) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
                 new_chat.project_id,
-                model_bind,
-                permission_bind,
+                filled(&new_chat.model),
+                filled(&new_chat.permission_mode),
                 now,
                 now,
-                automation_run_id_bind,
+                filled(&new_chat.automation_run_id),
                 i64::from(new_chat.temporary),
                 scratch_path,
+                bound_project_path,
+                input_folders,
                 store.as_str(),
+                new_chat.task_key,
+                new_chat.request_id,
+                new_chat.worktree_path,
+                new_chat.branch_name,
+                (store == VendorStore::Owner).then_some(&now),
             ],
         )?;
-        chat_segments::ensure_seeded(&tx, &id)?;
-
-        let chat = self.get_inserted(&id)?;
-        tx.commit()?;
-        Ok(chat)
+        if store == VendorStore::Owner {
+            self.bind_project_path(&id)?;
+        }
+        Ok(id)
     }
 
     /// A single INSERT that seeds a new chat from its parent's resolved config:
@@ -185,6 +205,7 @@ impl ChatsRepository {
             )?,
             None => chat_segments::ensure_seeded(&tx, &id)?,
         }
+        crate::idle_compaction::inherit(&tx, insert.parent_chat_id, &id)?;
         let chat = self.get_inserted(&id)?;
         tx.commit()?;
         Ok(chat)
@@ -250,16 +271,6 @@ impl ChatsRepository {
             rusqlite::params![id],
         )?;
         Ok(())
-    }
-
-    /// Bulk-reset every chat whose process_state is 'working' to 'idle'.
-    /// Returns the number of rows affected.
-    pub fn reset_working_to_idle(&self) -> Result<i64, DbError> {
-        let changes = self.db.execute(
-            "UPDATE chats SET process_state = 'idle' WHERE process_state = 'working'",
-            [],
-        )?;
-        Ok(changes as i64)
     }
 }
 

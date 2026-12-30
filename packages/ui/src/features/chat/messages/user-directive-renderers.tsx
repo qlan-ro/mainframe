@@ -1,17 +1,23 @@
+import { FadeLabel } from '@/components/ui/fade-label';
+import { FileRefLink } from '../parts/FileRefLink';
+import { SentQuote } from './SentQuote';
+import { FromAnotherWorker } from '../links/another-worker';
 /**
  * user-directive-renderers — inline renderers for directives inside user text.
  *
- * Three tokens reach here from `mainframeUserFormatter`:
+ * Four tokens reach here from `mainframeUserFormatter`:
  *   /command      → boxed chip (design 7.1)
- *   @mention      → plain accent text, no box
- *   @session[…]   → SessionChip, the only token with its own chrome
+ *   @mention      → file link
+ *   @session[…]   → SessionChip
+ *   @key:…        → KeyChip, the name of a saved credential
  *
  * Only the first string child of a paragraph can open a slash-command, so the
  * inline formatter (no command recognition) renders every later child.
  */
-import { Children, type ReactNode } from 'react';
-import { MessageSquare, Wrench } from 'lucide-react';
+import { Children, useContext, type ReactNode } from 'react';
+import { KeyRound, MessageSquare, Wrench } from 'lucide-react';
 import { createDirectiveText } from '@/components/ui/assistant-ui/directive-text';
+import { cn } from '@/lib/utils';
 import { markdownComponents } from '../parts/markdown-text';
 import { labelSlug } from '../session-references/reference-label';
 import { mainframeUserFormatter, mainframeUserInlineFormatter } from './user-directives';
@@ -37,21 +43,42 @@ function SessionChip({ id }: { id: string }) {
       className={SESSION_CHIP}
     >
       <MessageSquare size={12} className="shrink-0" />
-      <span className="truncate">{id}</span>
+      <FadeLabel>{id}</FadeLabel>
     </span>
   );
 }
 
-const CHIP_RENDERERS = { session: ({ id }: { id: string }) => <SessionChip id={id} /> };
+function KeyChip({ id }: { id: string }) {
+  return (
+    <span data-directive-type="credential" className={cn(SESSION_CHIP, 'text-accent-ink')}>
+      <KeyRound size={12} className="shrink-0" aria-label="Credential" />
+      <FadeLabel>{id}</FadeLabel>
+    </span>
+  );
+}
+
+function Mention({ id, label }: { id: string; label: string }) {
+  const elsewhere = useContext(FromAnotherWorker);
+  if (elsewhere || /^[a-z][a-z0-9+.-]*:/i.test(id)) return <>{label}</>;
+  return (
+    <FileRefLink data-directive-type="mention" href={id} fileTarget={{ path: id }}>
+      {label}
+    </FileRefLink>
+  );
+}
+
+const CHIP_RENDERERS = {
+  mention: Mention,
+  credential: ({ id }: { id: string }) => <KeyChip id={id} />,
+  session: ({ id }: { id: string }) => <SessionChip id={id} />,
+};
 
 const UserDirectiveText = createDirectiveText(mainframeUserFormatter, {
   iconMap: { command: Wrench },
-  plainTypes: ['mention'],
   renderers: CHIP_RENDERERS,
 });
 
 const UserInlineDirectiveText = createDirectiveText(mainframeUserInlineFormatter, {
-  plainTypes: ['mention'],
   renderers: CHIP_RENDERERS,
 });
 
@@ -76,4 +103,4 @@ function DirectiveParagraph({ children, ...props }: React.HTMLAttributes<HTMLPar
   );
 }
 
-export const userMarkdownComponents = { ...markdownComponents, p: DirectiveParagraph };
+export const userMarkdownComponents = { ...markdownComponents, p: DirectiveParagraph, blockquote: SentQuote };

@@ -22,7 +22,7 @@ impl ClaudeSession {
         }
         Ok(())
     }
-    fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
+    pub(super) fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
         match tx.try_write(bytes) {
             Ok(()) => Ok(()),
             Err(StdinWriteError::Closed) => Err(AdapterError::NotSpawned(self.id.clone())),
@@ -99,22 +99,17 @@ impl ClaudeSession {
             );
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
+        let granted = granted_modes(&response);
+        if granted.iter().any(|mode| *mode != PermissionMode::Plan) {
+            self.set_plan_guard(true)?;
+        }
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"
         } else {
             "deny"
         };
         let inner = permission_inner(&response, behavior_str);
-        let payload = json!({
-            "type": "control_response",
-            "response": {
-                "subtype": "success",
-                "request_id": response.request_id,
-                "response": inner,
-            },
-        });
-        let json_str = payload.to_string();
-
+        let bytes = permission_line(&response.request_id, inner);
         tracing::info!(
             session_id = %self.id,
             request_id = %response.request_id,
@@ -122,22 +117,33 @@ impl ClaudeSession {
             behavior = %behavior_str,
             "writing permission response to stdin"
         );
-        let mut bytes = json_str.into_bytes();
-        bytes.push(b'\n');
         let Some(answers) = crate::question_answers::take(&mut response) else {
-            return self.queue_stdin(&tx, bytes);
+            return self.queue_answer(&tx, bytes, &granted);
         };
         // Claude can emit the result while the sidecar is still being written.
         let _pending = crate::question_answers::PendingAnswer::new(
             response.tool_use_id.clone(),
             answers.clone(),
         );
-        self.queue_stdin(&tx, bytes)?;
+        self.queue_answer(&tx, bytes, &granted)?;
         if crate::question_answers::save(response.tool_use_id, answers)
             .await
             .is_err()
         {
             tracing::warn!("could not save structured question answers");
+        }
+        Ok(())
+    }
+    fn queue_answer(
+        &self,
+        tx: &StdinTx,
+        bytes: Vec<u8>,
+        granted: &[PermissionMode],
+    ) -> Result<(), AdapterError> {
+        let _base = self.base_permission_mode.lock_recover();
+        self.queue_stdin(tx, bytes)?;
+        if !granted.is_empty() {
+            self.permission_report.lock_recover().bypass.sent(false);
         }
         Ok(())
     }
@@ -182,6 +188,7 @@ impl ClaudeSession {
             tracing::warn!(session_id = %self.id, task_id = %task_id, "stdin unavailable");
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
+        self.expect_quiet_stop(&task_id);
         let raw = self
             .control
             .send_awaiting(
@@ -200,9 +207,40 @@ impl ClaudeSession {
             .and_then(Value::as_str)
         {
             Some("success") => Ok(()),
-            _ => Err(super::controls::control_failure(raw.as_ref(), "stop_task")),
+            _ => {
+                self.stop_refused(&task_id);
+                Err(super::controls::control_failure(raw.as_ref(), "stop_task"))
+            }
         }
     }
+}
+
+/// The modes the answer moves the CLI into. None of them is `auto` or `bypassPermissions`.
+fn granted_modes(response: &ControlResponse) -> Vec<PermissionMode> {
+    use mainframe_types::adapter::ControlUpdate::SetMode;
+    if response.behavior != ControlBehavior::Allow {
+        return Vec::new();
+    }
+    let updates = response.updated_permissions.iter().flatten();
+    let grantable = updates.filter(|update| update.grantable());
+    grantable
+        .filter_map(|update| match update {
+            SetMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(super) fn permission_line(request_id: &str, inner: Value) -> Vec<u8> {
+    let payload = json!({
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": request_id,
+            "response": inner,
+        },
+    });
+    format!("{payload}\n").into_bytes()
 }
 
 fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {

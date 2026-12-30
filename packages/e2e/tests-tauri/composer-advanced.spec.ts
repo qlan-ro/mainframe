@@ -11,13 +11,10 @@
  *   composer-prompt-highlight       — color-only overlay behind the transparent textarea
  *   chat-selection-toolbar          — floating toolbar shown on a text selection in a message
  *   chat-selection-quote/-new-session — its two actions (append a quote segment / open a draft)
- *   composer-segments/composer-segment — the composer's stack of quote+prose segments
- *   composer-quote-preview/-dismiss — one segment's quote pill and its ✕, both carrying that
- *                                     segment's `data-segment-id` (address by id, not ordinal)
+ *   composer-quote-card — a quote in the draft, with its note
  *   composer-worktree-trigger/-popover/-active-info/-mid-session-warning
- *   composer-worktree-tab-new/-existing, -base-branch(-list/-option-*), -branch-name
- *   composer-worktree-enable/-cancel/-attach-{path}
- *   chat-composer-edit(-input/-cancel/-save) — queued-message edit mode (swaps the composer)
+ *   composer-worktree-branch-name
+ *   composer-worktree-enable/-attach-{path}
  *   chat-queued-message/-edit/-cancel        — queued user turn + its hover actions
  *
  * `/` skills: the native mock-cli adapter scans only the temporary project's `.claude/skills`.
@@ -303,44 +300,32 @@ test.describe('§composer quote + worktree mid-session warning', () => {
     await expect(page.getByTestId('chat-selection-new-session')).toBeVisible();
   });
 
-  test('clicking Quote adds a quote preview pill above the composer', async () => {
+  test('clicking Quote adds a card and opens its note', async () => {
     // Depends on the previous test leaving `chat-selection-quote` on screen.
     const { page } = app;
     await page.getByTestId('chat-selection-quote').click();
-    // The first Quote opens the live segment: exactly one pill, and no committed prose box
-    // yet (the live segment's prose stays in the native composer input).
-    const preview = page.getByTestId('composer-quote-preview');
-    await expect(preview).toBeVisible({ timeout: 5_000 });
-    await expect(preview).toHaveCount(1);
-    await expect(preview).toContainText('project');
-
-    // Pill and dismiss address the same segment — quoting is now a list, so a bare
-    // `composer-quote-dismiss` would be ambiguous once a second quote is appended.
-    const segmentId = await preview.getAttribute('data-segment-id');
-    expect(segmentId).toBeTruthy();
-    await expect(page.locator(`[data-testid="composer-quote-dismiss"][data-segment-id="${segmentId}"]`)).toHaveCount(1);
+    const card = page.getByTestId('composer-quote-card');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('project');
+    await expect(page.getByTestId('composer-note-input')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('composer-note-input')).toHaveCount(0);
   });
 
-  test('dismissing the quote preview clears it', async () => {
-    // Depends on the "clicking Quote" test above having opened a quote preview.
+  test('removing the quote card clears it', async () => {
+    // Depends on the "clicking Quote" test above having added a card.
     const { page } = app;
-    const segmentId = await page.getByTestId('composer-quote-preview').getAttribute('data-segment-id');
-    expect(segmentId).toBeTruthy();
-    await page.locator(`[data-testid="composer-quote-dismiss"][data-segment-id="${segmentId}"]`).click();
-
-    // That segment carries no prose, so dismissing its quote drops the segment itself and
-    // the whole segments block unmounts — the composer is back to its plain shape.
-    await expect(page.getByTestId('composer-quote-preview')).toHaveCount(0);
-    await expect(page.getByTestId('composer-segments')).toHaveCount(0);
+    await page.getByTestId('composer-quote-card').getByTestId('composer-draft-item-remove').click();
+    await expect(page.getByTestId('composer-quote-card')).toHaveCount(0);
   });
 
   test('worktree popover shows a mid-session warning once the chat has messages', async () => {
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
     // Loaded state (branches/worktrees fetched, not the loading spinner).
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('composer-worktree-mid-session-warning')).toBeVisible();
-    await page.getByTestId('composer-worktree-cancel').click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0);
   });
 });
@@ -371,7 +356,7 @@ test.describe('§composer worktree setup', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    // A real, pre-existing worktree so the "Existing" tab has a row to list.
+    // A real, pre-existing worktree to list next to the suggested one.
     existingWorktreePath = `${project.projectPath}-wt`;
     execFileSync('git', ['worktree', 'add', '-b', 'preexisting-wt', existingWorktreePath, 'main'], {
       cwd: project.projectPath,
@@ -386,39 +371,37 @@ test.describe('§composer worktree setup', () => {
     await closeTauriApp(app);
   });
 
-  test('New tab shows the current base branch; invalid branch names disable Enable', async () => {
+  test('Worktree search shows the current base branch and rejects invalid names', async () => {
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    const baseBranch = page.getByTestId('composer-worktree-base-branch');
-    await expect(baseBranch).toBeVisible({ timeout: 10_000 });
-    await expect(baseBranch).toContainText('main (current)');
-    await expect(page.getByTestId('composer-worktree-enable')).toBeDisabled();
+    const create = page.getByTestId('composer-worktree-enable');
+    await expect(create).toContainText(/session-\d+, from main/);
+    await expect(create).toHaveAttribute('aria-disabled', 'false');
 
     const popover = page.getByTestId('composer-worktree-popover');
     const branchName = page.getByTestId('composer-worktree-branch-name');
     await branchName.fill('bad branch!');
     await expect(popover.getByText('Invalid characters')).toBeVisible();
-    await expect(page.getByTestId('composer-worktree-enable')).toBeDisabled();
+    await expect(create).toHaveCount(0);
 
     await branchName.fill('feat/e2e-worktree');
-    await expect(page.getByTestId('composer-worktree-enable')).toBeEnabled();
+    await expect(create).toContainText('feat/e2e-worktree');
 
-    await page.getByTestId('composer-worktree-cancel').click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0);
   });
 
-  test('Existing tab lists the pre-existing project worktree', async () => {
+  test('Worktree search lists the pre-existing project worktree', async () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the describe');
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByTestId('composer-worktree-tab-existing').click();
     const row = page.getByTestId(`composer-worktree-attach-${existingWorktreePath}`);
     await expect(row).toBeVisible();
     await expect(row).toContainText('preexisting-wt');
 
-    await page.getByTestId('composer-worktree-cancel').click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-worktree-popover')).toHaveCount(0);
   });
 
@@ -426,7 +409,7 @@ test.describe('§composer worktree setup', () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the describe');
     const { page } = app;
     await page.getByTestId('composer-worktree-trigger').click();
-    await expect(page.getByTestId('composer-worktree-tab-new')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('composer-worktree-branch-name')).toBeVisible({ timeout: 10_000 });
 
     await page.getByTestId('composer-worktree-branch-name').fill('feat/e2e-enable-test');
     await page.getByTestId('composer-worktree-enable').click();
@@ -474,47 +457,25 @@ test.describe('§composer queue', () => {
 
     const queued = page.getByTestId('chat-queued-message').filter({ hasText: 'First queued note' });
     await expect(queued).toBeVisible({ timeout: 10_000 });
-    await expect(queued).toContainText('Queued · Claude will pick this up shortly');
+    await expect(queued).toContainText('Queued');
   });
 
-  test('hover Edit swaps the composer into edit mode; Esc cancels without changes', async () => {
+  test('Edit takes a queued message back into the field, and Enter queues it again', async () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the §composer worktree setup describe');
     const { page } = app;
     const queued = page.getByTestId('chat-queued-message').filter({ hasText: 'First queued note' });
     await queued.hover();
     await queued.getByTestId('chat-queued-edit').click();
 
-    const editShell = page.getByTestId('chat-composer-edit');
-    await expect(editShell).toBeVisible({ timeout: 5_000 });
-    await expect(editShell).toContainText('Editing queued message');
-    await expect(page.getByTestId('chat-composer-edit-input')).toHaveValue('First queued note');
-
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('chat-composer-edit')).toHaveCount(0);
-    await expect(page.getByTestId('chat-composer')).toBeVisible();
-    // Unaffected by the cancelled edit.
-    await expect(queued).toContainText('First queued note');
-  });
-
-  test('editing a queued message and saving (Ctrl/⌘+Enter) updates its content', async () => {
-    test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the §composer worktree setup describe');
-    const { page } = app;
-    const queued = page.getByTestId('chat-queued-message').filter({ hasText: 'First queued note' });
-    await queued.hover();
-    await queued.getByTestId('chat-queued-edit').click();
-
-    const editInput = page.getByTestId('chat-composer-edit-input');
-    await expect(editInput).toBeVisible({ timeout: 5_000 });
-    await editInput.fill('Edited queued note');
-    // ComposerEditMode's handler accepts either metaKey or ctrlKey — Control+Enter is portable
-    // across the macOS/Linux CI runners this suite targets.
-    await editInput.press('Control+Enter');
-
-    await expect(page.getByTestId('chat-composer-edit')).toHaveCount(0, { timeout: 5_000 });
+    const input = page.getByTestId('chat-composer-input');
+    await expect(input).toHaveValue('First queued note');
+    await expect(page.getByTestId('chat-queued-message')).toHaveCount(0);
+    await input.fill('Edited queued note');
+    await input.press('Enter');
     await expect(page.getByTestId('chat-queued-message').filter({ hasText: 'Edited queued note' })).toBeVisible();
   });
 
-  test('a second queued message gets FIFO position 2; Cancel removes it', async () => {
+  test('queued messages are numbered; Cancel removes the second', async () => {
     test.skip(true, 'TODO(bug/infra): browser-crash cluster — see comment above the §composer worktree setup describe');
     const { page } = app;
     const input = page.getByTestId('chat-composer-input');
@@ -524,14 +485,13 @@ test.describe('§composer queue', () => {
     const first = page.getByTestId('chat-queued-message').filter({ hasText: 'Edited queued note' });
     const second = page.getByTestId('chat-queued-message').filter({ hasText: 'Second queued note' });
     await expect(second).toBeVisible({ timeout: 10_000 });
-    await expect(first).toContainText('Queued · Claude will pick this up shortly');
-    await expect(second).toContainText('2nd in line');
+    await expect(first).toHaveText(/^1/);
+    await expect(second).toHaveText(/^2/);
 
     await second.hover();
     await second.getByTestId('chat-queued-cancel').click();
     await expect(second).toHaveCount(0, { timeout: 5_000 });
-    // Back to a single queued item — singular FIFO label.
-    await expect(first).toContainText('Queued · Claude will pick this up shortly');
+    await expect(first).toContainText('Queued');
   });
 
   test('the queued message is consumed by the CLI once the run ends', async () => {

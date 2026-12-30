@@ -119,6 +119,22 @@ describe('$ variables', () => {
     await user.keyboard('a{Enter}$nomatch{Enter}b');
     expect(field.value).toBe('a\n$nomatch\nb');
   });
+
+  it('Escape closes the list for good, so Enter inserts a newline, until the caret moves', async () => {
+    const user = userEvent.setup();
+    const field = renderField();
+    await user.click(field);
+    await user.keyboard('$rel');
+    expect(screen.getByTestId('msg-trigger-popover')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}{Shift}');
+    expect(screen.queryByTestId('msg-trigger-popover')).not.toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(field.value).toBe('$rel\n');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByTestId('msg-trigger-popover')).toBeInTheDocument();
+  });
 });
 
 describe('⟨⟩ picker', () => {
@@ -126,6 +142,7 @@ describe('⟨⟩ picker', () => {
     ['$name at the caret', 'before  after', 7, 'before $trigger_result after'],
     // A bare `$` only opens a reference at a word boundary, so mid-word needs the braces.
     ['${name} mid-word', 'todo/', 5, 'todo/${trigger_result}'],
+    ['${name} before text that would join the name', '.log', 0, '${trigger_result}.log'],
   ])('inserts %s and gives the field its focus back', async (_name, initial, caret, expected) => {
     const user = userEvent.setup();
     const field = renderField({ initial });

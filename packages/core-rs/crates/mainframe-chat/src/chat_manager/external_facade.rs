@@ -1,5 +1,6 @@
 //! `ExternalSessionFacade` — object-safe erasure of `ExternalSessionService<D>`.
 use super::*;
+use crate::external_session_service::ImportRequest;
 use mainframe_types::seam_error::SeamError;
 
 /// Object-safe access to the external-session service built over shared chat state.
@@ -16,11 +17,7 @@ pub trait ExternalSessionFacade: Send + Sync {
     fn import_session<'a>(
         &'a self,
         project_id: &'a str,
-        session_id: &'a str,
-        adapter_id: &'a str,
-        title: Option<&'a str>,
-        created_at: Option<&'a str>,
-        modified_at: Option<&'a str>,
+        from: ImportRequest<'a>,
     ) -> BoxFuture<'a, Result<Chat, SeamError>>;
 }
 
@@ -45,22 +42,8 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionFacade for ExternalSession
     fn import_session<'a>(
         &'a self,
         project_id: &'a str,
-        session_id: &'a str,
-        adapter_id: &'a str,
-        title: Option<&'a str>,
-        created_at: Option<&'a str>,
-        modified_at: Option<&'a str>,
+        from: ImportRequest<'a>,
     ) -> BoxFuture<'a, Result<Chat, SeamError>> {
-        Box::pin(async move {
-            self.import_session(
-                project_id,
-                session_id,
-                adapter_id,
-                title,
-                created_at,
-                modified_at,
-            )
-            .await
-        })
+        Box::pin(self.import_session(project_id, from))
     }
 }

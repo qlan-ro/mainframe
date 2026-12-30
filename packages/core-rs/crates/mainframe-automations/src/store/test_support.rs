@@ -4,11 +4,9 @@ use tempfile::TempDir;
 
 use crate::domain::{AutomationCreateInput, AutomationDefinition, AutomationScope};
 
-use crate::error::StoreError;
-
 use super::{
     AutomationCheckpoint, AutomationDb, AutomationRecord, AutomationStore, CheckpointStep,
-    InteractionStore, RunRecord, RunStore, StepStatus,
+    InteractionStore, RunStore, StepStatus,
 };
 
 pub(crate) struct StoreHarness {
@@ -51,15 +49,6 @@ pub(crate) async fn seed_automation(h: &StoreHarness, name: &str) -> AutomationR
     h.automations.create(create_input(name)).await.unwrap()
 }
 
-pub(crate) async fn save_checkpoint(
-    runs: &RunStore,
-    run_id: &str,
-    checkpoint: AutomationCheckpoint,
-) -> Result<RunRecord, StoreError> {
-    runs.patch_checkpoint(run_id, move |current| *current = checkpoint)
-        .await
-}
-
 pub(crate) fn step_entry(step_id: &str, status: StepStatus) -> CheckpointStep {
     CheckpointStep {
         step_id: step_id.to_string(),
@@ -72,6 +61,8 @@ pub(crate) fn step_entry(step_id: &str, status: StepStatus) -> CheckpointStep {
         chat_id: None,
         interaction_id: None,
         wake_at: None,
+        sent: Vec::new(),
+        masked_outputs: None,
     }
 }
 

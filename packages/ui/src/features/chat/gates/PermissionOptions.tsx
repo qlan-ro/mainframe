@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { VariantProps } from 'class-variance-authority';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { PermissionOption, PermissionOptionKind } from '@qlan-ro/mainframe-types';
-import { GateActions, GATE_BUTTON, GATE_DANGER, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import { GateActions, GATE_BUTTON, GATE_OUTLINE, GATE_PINNED, GATE_PRIMARY } from './shared/GateShell';
 import type { GrantLine } from './permission-grants';
 import { PermissionReadDialog } from './PermissionReadDialog';
 import type { AllowedPart, ShownToEnd } from './use-shown-to-end';
@@ -22,33 +23,29 @@ type ButtonVariant = VariantProps<typeof buttonVariants>['variant'];
 const KIND_VARIANT: Partial<Record<PermissionOptionKind, ButtonVariant>> = {
   allow_once: 'default',
   allow_always: 'outline',
-  reject_once: 'destructive',
-  reject_always: 'destructive',
+  reject_once: 'outline',
+  reject_always: 'outline',
 };
 
 const KIND_CLASS: Partial<Record<PermissionOptionKind, string>> = {
   allow_once: GATE_PRIMARY,
   allow_always: GATE_OUTLINE,
-  reject_once: GATE_DANGER,
-  reject_always: GATE_DANGER,
+  reject_once: GATE_OUTLINE,
+  reject_always: GATE_OUTLINE,
 };
 
 /** What an "always" answer saves, on its own button: the rule, or how many changes. */
 function SavedBadge({ grants }: { grants: readonly GrantLine[] }) {
-  const badge = 'truncate rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
+  const badge = 'rounded-[4px] bg-code-surface px-[5px] py-px text-meta/[normal] text-ink-secondary';
   const [only] = grants;
   if (!only) return null;
-  return grants.length === 1 ? (
-    <code
-      data-testid="chat-permission-rule"
-      dir="ltr"
-      className={cn(badge, 'stored-order max-w-60 font-mono whitespace-pre')}
-    >
-      {only.subject}
+  return grants.length === 1 && !only.whole ? (
+    <code data-testid="chat-permission-rule" dir="ltr" className={cn(badge, 'stored-order max-w-60 min-w-0 font-mono')}>
+      <FadeLabel className="whitespace-pre">{only.subject}</FadeLabel>
     </code>
   ) : (
     <span data-testid="chat-permission-grant-count" className={cn(badge, 'tabular-nums')}>
-      {grants.length} changes
+      {grants.length === 1 ? '1 change' : `${grants.length} changes`}
     </span>
   );
 }
@@ -89,9 +86,9 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
     <div className="basis-full">
       <Button
         variant="outline"
-        size="sm"
         data-testid="chat-permission-show-rest"
         data-gate-show-rest
+        className="h-auto min-h-8 max-w-full whitespace-normal"
         onClick={(event) => {
           if (event.detail <= 1) onShow();
         }}
@@ -103,41 +100,44 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
   );
 }
 
+const LABELS: Record<string, string> = {
+  'accept:Accept': 'Allow once',
+  'acceptForSession:Accept for session': 'Allow for this session',
+  'decline:Decline': 'Deny',
+};
+
+/** Providers and older workers name the refusal “Reject”. */
+const answerLabel = ({ optionId, name, kind }: PermissionOption) =>
+  kind === 'reject_once' && name === 'Reject' ? 'Deny' : (LABELS[`${optionId}:${name}`] ?? name);
+
 function PermissionAnswer({
   option,
   grants,
-  lockedId,
+  locked,
   onSelect,
 }: Pick<FooterProps, 'grants' | 'onSelect'> & {
   option: PermissionOption;
-  lockedId: string | undefined;
+  /** What to read to its end first. */
+  locked: string | undefined;
 }) {
-  const blocked = lockedId !== undefined && !REFUSING.includes(option.kind);
+  const reason = REFUSING.includes(option.kind) ? undefined : locked;
   return (
     <Button
       variant={KIND_VARIANT[option.kind as PermissionOptionKind] ?? 'secondary'}
-      size="sm"
-      className={cn(
-        GATE_BUTTON,
-        'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100',
-        KIND_CLASS[option.kind as PermissionOptionKind],
-      )}
+      className={cn(GATE_BUTTON, KIND_CLASS[option.kind as PermissionOptionKind])}
       data-permission-kind={option.kind}
       data-testid={`chat-permission-option-${option.optionId}`}
-      aria-disabled={blocked || undefined}
-      aria-describedby={blocked ? lockedId : undefined}
-      onClick={() => {
-        if (!blocked) onSelect(option);
-      }}
+      disabledReasonSide="bottom"
+      disabledReason={reason}
+      onClick={() => onSelect(option)}
     >
-      {option.name}
+      {answerLabel(option)}
       {option.kind === 'allow_always' && <SavedBadge grants={grants} />}
     </Button>
   );
 }
 
 export function OptionsFooter({ options, grants, parts, shown, onSelect }: FooterProps) {
-  const lockedId = useId();
   const { rest, locked } = shown;
   const footer = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLElement | null>(null);
@@ -151,14 +151,7 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
         ]
       : options;
   return (
-    // Stays in view while a long list scrolls behind it, unless the window is too short to spare
-    // the room. `-bottom-1` reaches past the slot's own padding, so nothing shows under it.
-    <GateActions
-      ref={footer}
-      data-testid="chat-permission-options"
-      data-gate-answers
-      className="[@container_(min-height:26rem)]:sticky [@container_(min-height:26rem)]:-bottom-1"
-    >
+    <GateActions ref={footer} data-testid="chat-permission-options" data-gate-answers className={GATE_PINNED}>
       {rest && (
         <ShowRest
           part={rest}
@@ -178,17 +171,12 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
           onRead={() => shown.confirmRest(reading)}
         />
       )}
-      {locked && (
-        <span id={lockedId} className="sr-only">
-          Not available until you have seen the end of {rest?.name ?? 'the request'}.
-        </span>
-      )}
       {orderedOptions.map((option) => (
         <PermissionAnswer
           key={option.optionId}
           option={option}
           grants={grants}
-          lockedId={locked ? lockedId : undefined}
+          locked={locked ? `Read ${rest?.name ?? 'the request'} to the end first` : undefined}
           onSelect={onSelect}
         />
       ))}

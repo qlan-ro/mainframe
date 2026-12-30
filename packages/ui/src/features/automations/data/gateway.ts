@@ -11,9 +11,11 @@ import type {
   ActionCatalogEntry,
   AutomationCreateInput,
   AutomationInteractionSummary,
+  AutomationNewsAnswer,
   AutomationRunSummary,
   AutomationSummary,
   AutomationTimelineEntry,
+  SchedulePattern,
   DaemonEvent,
   WebhookRegistration,
 } from '../contract';
@@ -21,6 +23,8 @@ import type {
 export interface AutomationsGateway {
   /** Omitted/null returns every automation the caller can see; a projectId scopes the list to that project (contract: automations are project-scoped, todo #234 bullet 1). */
   listAutomations(projectId?: string | null): Promise<AutomationSummary[]>;
+  /** The next two runs, none once a one-off has passed. A schedule the daemon cannot read is refused. */
+  previewSchedule(pattern: SchedulePattern): Promise<{ nextRuns: number[] }>;
   createAutomation(input: AutomationCreateInput): Promise<AutomationSummary>;
   getAutomation(id: string): Promise<AutomationSummary>;
   updateAutomation(id: string, input: AutomationCreateInput): Promise<AutomationSummary>;
@@ -47,6 +51,12 @@ export interface AutomationsGateway {
    * paying for full step detail.
    */
   getRunTimeline(runId: string): Promise<AutomationTimelineEntry[]>;
+  /** One step's whole result, for an `outputPreview` that only says how long it is. */
+  getStepOutput(runId: string, stepRef: string): Promise<string>;
+
+  /** What ran, or should have, since yesterday, and the runs whose agent may be asking something. */
+  getNews(): Promise<AutomationNewsAnswer>;
+  markNewsSeen(automationId: string): Promise<void>;
 
   listInteractions(): Promise<AutomationInteractionSummary[]>;
   respondInteraction(id: string, response: Record<string, unknown>): Promise<void>;

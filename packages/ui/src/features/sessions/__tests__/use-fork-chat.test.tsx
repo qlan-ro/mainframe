@@ -1,5 +1,5 @@
 /** Where a fork opens, and what its failure says. */
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -65,6 +65,44 @@ it('opens in the chat column when only an unsent draft is in view', async () => 
   expect(aui.switchToThread).toHaveBeenCalledExactlyOnceWith('chat-fork');
 });
 
+it.each([
+  ['a session, whose workspace gets the tab', 'chat-parent', ['chat-fork']],
+  ['a draft, and nothing moves', '__LOCALID_1', []],
+])('stays with where it was asked for after the user leaves %s', async (_what, askedIn, opened) => {
+  viewing(askedIn);
+  let answer!: (fork: { id: string; title: string }) => void;
+  forkChat.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { result } = renderHook(() => useForkChat());
+  const forking = result.current('chat-parent');
+  aui.state = { mainThreadId: 'chat-other', threadItems: [] };
+  useLayoutStore.getState().setActiveSession('chat-other');
+  await act(async () => {
+    answer({ id: 'chat-fork', title: 'Another way' });
+    await forking;
+  });
+  expect(tabs()).toEqual([]);
+  expect(aui.switchToThread).not.toHaveBeenCalled();
+  useLayoutStore.getState().setActiveSession(askedIn);
+  expect(tabs().map((tab) => tab.chatId)).toEqual(opened);
+  expect(tabs().every((tab) => tab.suppressComposerAutofocus)).toBe(true);
+});
+
+it('leaves the keyboard to someone who types on in the parent while it forks', async () => {
+  const box = document.body.appendChild(document.createElement('textarea'));
+  box.focus();
+  let answer!: (fork: { id: string }) => void;
+  forkChat.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { result } = renderHook(() => useForkChat());
+  const forking = result.current('chat-parent');
+  fireEvent.keyDown(box, { key: 'a' });
+  await act(async () => {
+    answer({ id: 'chat-fork' });
+    await forking;
+  });
+  box.remove();
+  expect(tabs()).toEqual([expect.objectContaining({ chatId: 'chat-fork', suppressComposerAutofocus: true })]);
+});
+
 it('opens through native navigation, without a tab', async () => {
   await fork(undefined, inNativeApp);
   expect(openNative).toHaveBeenCalledExactlyOnceWith('chat-fork', 'fork');
@@ -74,11 +112,11 @@ it('opens through native navigation, without a tab', async () => {
 
 it.each([
   ['the daemon’s own message', new Error('Nothing to fork yet'), 'Nothing to fork yet'],
-  ['a generic one without it', 'boom', 'Fork failed'],
+  ['an unknown error without it', {}, 'Unknown error'],
 ])('says %s when it fails, and opens nothing', async (_what, error, message) => {
   forkChat.mockRejectedValue(error);
   await fork();
-  expect(toastError).toHaveBeenCalledExactlyOnceWith(message);
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t fork the session', { description: message });
   expect(tabs()).toEqual([]);
   expect(aui.switchToThread).not.toHaveBeenCalled();
   expect(aui.reload).not.toHaveBeenCalled();

@@ -1,19 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { TerminalActions } from './TerminalActions';
 import { getCachedTerminal, getOrCreate } from './terminal-cache';
 import { claimTerminalFocus, onTerminalFocusRequest } from './terminal-focus';
 
 interface Props {
   terminalId: string;
   visible: boolean;
+  source?: string;
 }
 
 const RESIZE_DEBOUNCE_MS = 150;
 
-export function TerminalInstance({ terminalId, visible }: Props): React.ReactElement {
+export function TerminalInstance({ terminalId, visible, source }: Props): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<{ fit: () => void } | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
@@ -79,8 +81,10 @@ export function TerminalInstance({ terminalId, visible }: Props): React.ReactEle
     <div
       ref={containerRef}
       data-testid={`run-terminal-${terminalId}`}
-      className="absolute inset-0 bg-background px-[14px] py-[10px]"
-      style={{ visibility: visible ? 'visible' : 'hidden' }}
-    />
+      className="absolute inset-0 bg-background px-4 py-2.5"
+      style={{ visibility: visible ? (source ? 'inherit' : 'visible') : 'hidden' }}
+    >
+      <TerminalActions terminalId={terminalId} source={source ?? 'Terminal'} visible={visible} />
+    </div>
   );
 }

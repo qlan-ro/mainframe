@@ -1,80 +1,97 @@
-/**
- * One palette result, as a stock CommandItem.
- *
- * cmdk owns selection/keyboard state, so the v1 isActive/rowRef plumbing is
- * gone. The v1 per-symbol-kind code tints are gone too — they were editor
- * syntax colors borrowed for chrome; the resting ink does that job here.
- */
-import {
-  BracesIcon,
-  ChevronRightIcon,
-  FileDiffIcon,
-  FileIcon,
-  FolderOpenIcon,
-  GitCompareIcon,
-  MessageSquareIcon,
-  PanelLeftIcon,
-  PlayIcon,
-  SettingsIcon,
-} from 'lucide-react';
-import type { ComponentType } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useNow } from '@/lib/use-now';
+import { cn } from '@/lib/utils';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useUnreadStore } from '@/store/unread-store';
+import { isNew, unseenFailure, useReadMarks } from '../sessions/read-marks';
 import { CommandItem, CommandShortcut } from '@/components/ui/command';
-import { fileIconFor } from '@/lib/editor/file-types';
-import type { RowType, SpotlightRow } from '@/features/palette/use-spotlight-results';
+import { formatCompactTime } from '../sessions/compact-time';
+import { SessionRowTrailing } from '../sessions/SessionRowStatus';
+import { sessionStatus } from '../sessions/view-model/session-status';
+import type { SpotlightRow } from './use-spotlight-results';
 
-const ICONS: Record<RowType, ComponentType<{ className?: string; fill?: string }>> = {
-  session: MessageSquareIcon,
-  file: FileIcon,
-  symbol: BracesIcon,
-  change: FileDiffIcon,
-  command: ChevronRightIcon,
-};
-
-/** Per-command glyph, keyed by the stable palette-commands.ts id. */
-const COMMAND_ICONS: Record<string, ComponentType<{ className?: string; fill?: string }>> = {
-  'open-file': FolderOpenIcon,
-  review: GitCompareIcon,
-  settings: SettingsIcon,
-  sidebar: PanelLeftIcon,
-  workspace: PlayIcon,
-};
-
-/** Command ids whose glyph renders SOLID (design spec: play.fill for the workspace). */
-const SOLID_COMMAND_ICONS = new Set(['workspace']);
-
-function rowIcon(row: SpotlightRow): ComponentType<{ className?: string; fill?: string }> {
-  if (row.type === 'command') return COMMAND_ICONS[row.id] ?? ICONS.command;
-  if (row.type === 'file') return fileIconFor(row.title);
-  return ICONS[row.type];
+function Snippet({ text, term }: { text: string; term: string }) {
+  const offset = text.toLowerCase().lastIndexOf(term.toLowerCase());
+  if (offset < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, offset)}
+      <mark className="rounded-sm bg-warning/20 text-inherit">{text.slice(offset, offset + term.length)}</mark>
+      {text.slice(offset + term.length)}
+    </>
+  );
 }
 
-function rowIconFill(row: SpotlightRow): string | undefined {
-  return row.type === 'command' && SOLID_COMMAND_ICONS.has(row.id) ? 'currentColor' : undefined;
+function Age({ at }: { at: number }) {
+  const now = useNow();
+  return (
+    <span className="min-w-7 shrink-0 text-right text-meta text-muted-foreground tabular-nums">
+      {formatCompactTime(at, now)}
+    </span>
+  );
+}
+
+/** The sidebar's own rule: a failure nobody saw, or an unread session or side chat. */
+function useUnread({ id, custom, sessionRef }: SpotlightRow, failed: boolean): boolean {
+  const chatId = sessionRef?.id ?? id;
+  const worker = sessionRef && sessionRef.workerId !== getActiveDaemon().id ? sessionRef.workerId : undefined;
+  const here = useUnreadStore((s) => s.unread.has(chatId) || (!!custom?.sideChatId && s.unread.has(custom.sideChatId)));
+  const there = useReadMarks((marks) => !!worker && isNew(marks, worker, chatId, custom?.unreadAt));
+  return failed || (worker ? there : here);
 }
 
 export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelect: (row: SpotlightRow) => void }) {
-  const Icon = rowIcon(row);
-  const mono = row.type !== 'command';
-
+  const failed = useReadMarks(
+    (marks) =>
+      !!row.custom &&
+      unseenFailure(marks, { id: row.sessionRef?.id ?? row.id, custom: row.custom }, row.sessionRef?.workerId),
+  );
+  const unread = useUnread(row, failed);
+  const mono = ['file', 'symbol', 'change'].includes(row.type);
   return (
-    <CommandItem value={row.id} data-testid={row.testid} onSelect={() => onSelect(row)}>
-      <Icon className="size-3.5 text-muted-foreground" fill={rowIconFill(row)} />
-      <span className="flex min-w-0 flex-1 flex-col justify-center">
-        <span className={`truncate ${mono ? 'font-mono' : ''}`}>{row.title}</span>
-        {row.sub && <span className="truncate text-xs text-muted-foreground">{row.sub}</span>}
-      </span>
-      {row.status && (
-        <Badge variant="secondary" className="shrink-0 px-1 py-0 font-mono text-xs">
-          {row.status}
-        </Badge>
-      )}
-      {row.tag && (
-        <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-xs">
-          {row.tag}
-        </Badge>
-      )}
-      {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}
+    <CommandItem
+      asChild
+      value={row.id}
+      data-testid={row.testid}
+      onSelect={() => onSelect(row)}
+      className="flex-col items-stretch gap-0"
+    >
+      <div>
+        <span className="flex min-w-0 items-center gap-2">
+          <FadeLabel className={`flex-1 ${mono ? 'font-mono' : ''}`}>
+            {row.match ? <Snippet text={row.title} term={row.match} /> : row.title}
+          </FadeLabel>
+          {row.sub && <FadeLabel className="max-w-[40%] text-meta text-muted-foreground">{row.sub}</FadeLabel>}
+          {(row.status || row.tag) && (
+            <span
+              className={cn(
+                'shrink-0 text-meta text-muted-foreground',
+                row.status && 'flex size-5 items-center justify-center rounded-sm bg-muted font-mono',
+              )}
+            >
+              {row.status ?? row.tag}
+            </span>
+          )}
+          {!!row.at && <Age at={row.at} />}
+          {row.custom && !row.tag && (
+            <SessionRowTrailing
+              rowKey={row.id}
+              offline={false}
+              updatedAt={row.custom.updatedAt}
+              waitingReason={row.custom.waitingReason}
+              stoppedBy={row.custom.stoppedBy}
+              failed={failed}
+              state={unread && sessionStatus(row.custom) === 'idle' ? 'unread' : sessionStatus(row.custom)}
+            />
+          )}
+          {row.hint && <CommandShortcut>{row.hint}</CommandShortcut>}
+        </span>
+        {row.preview && (
+          <FadeLabel className="text-meta text-muted-foreground">
+            {row.preview.speaker}: <Snippet {...row.preview} />
+          </FadeLabel>
+        )}
+      </div>
     </CommandItem>
   );
 }

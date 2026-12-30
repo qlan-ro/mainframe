@@ -12,7 +12,7 @@ use crate::db::Db;
 /// Where a chat runs, as far as its CLI configuration is concerned.
 pub(crate) struct Place<'a> {
     pub project_id: Option<&'a str>,
-    /// Overrides the project: the chat's worktree or scratch directory.
+    /// A chat can have its own directory.
     pub directory: Option<&'a str>,
 }
 
@@ -20,10 +20,7 @@ impl<'a> Place<'a> {
     pub(crate) fn of(chat: &'a Chat) -> Self {
         Self {
             project_id: Some(&chat.project_id),
-            directory: chat
-                .worktree_path
-                .as_deref()
-                .or(chat.scratch_path.as_deref()),
+            directory: chat.directory_override(),
         }
     }
 

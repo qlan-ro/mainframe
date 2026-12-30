@@ -81,6 +81,32 @@ it('copies the whole answer of a finished turn, without its steps, and the viewe
   expect(writeText.mock.calls).toEqual([['First 🛠️ half.\n\nSecond half é.'], ['Hi there']]);
 });
 
+it('reads the whole answer aloud, stops, and offers it on the agent’s reply only', async () => {
+  const spoken: string[] = [];
+  const cancel = vi.fn();
+  vi.stubGlobal('SpeechSynthesisUtterance', function (this: { text: string }, words: string) {
+    this.text = words;
+  });
+  vi.stubGlobal('speechSynthesis', {
+    speak: (one: { text: string }) => spoken.push(one.text),
+    cancel,
+    getVoices: () => [],
+  });
+  show([
+    prompt('Go', 'u1'),
+    assistant([bash('a', 'ls'), text('All **done**.')], 'a1', { stamps: stamps('u1', ['work', 'answer']) }),
+  ]);
+  expect(screen.queryByTestId('chat-message-read')).toBeNull();
+  fireEvent.keyDown(footerOf('a1').getByTestId('chat-message-more'), { key: 'Enter' });
+  await screen.findByTestId('chat-message-read');
+  await act(async () => screen.getByTestId('chat-message-read').click());
+  expect(spoken).toEqual(['All done.']);
+  await act(async () => screen.getByTestId('chat-message-read-stop').click());
+  expect(cancel).toHaveBeenCalled();
+  expect(screen.queryByTestId('chat-message-read')).toBeNull();
+  vi.unstubAllGlobals();
+});
+
 it('forks at the end of a turn, though it ends with a tool message, or before the message after all of it', () => {
   const view = show(ended);
   const forkTurn = () => footerOf('a1').getByTestId('chat-assistant-message-fork').click();
@@ -108,4 +134,15 @@ it('says what the turn took and cost, on focus, wherever in the turn it was reco
   act(() => time.focus());
   expect(await screen.findByTestId('chat-message-time-detail')).toHaveTextContent(/Took 2m 14s.*Cost \$0\.250/);
   expect(time).toHaveFocus();
+});
+
+it('announces a clipboard failure instead of leaving a stale success', async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error());
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  show(ended);
+  const copy = footerOf('a1').getByTestId('chat-message-copy');
+  fireEvent.click(copy);
+  await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copied'));
+  fireEvent.click(copy);
+  await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copy failed'));
 });

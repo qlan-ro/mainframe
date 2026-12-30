@@ -20,6 +20,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 chrono = { workspace = true }
+croner = { workspace = true }
 nanoid = { workspace = true }
 dirs = { workspace = true }
 mainframe-types = { workspace = true }

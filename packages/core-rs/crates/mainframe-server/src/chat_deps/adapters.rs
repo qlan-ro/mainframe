@@ -1,16 +1,19 @@
 use super::*;
+use mainframe_types::private_fork::{IMPORTED_HISTORY_ADAPTER_ID, IMPORTED_HISTORY_NAME};
 
 impl AdapterPort for DaemonChatDeps {
     fn get_tool_categories(&self, chat_id: &str) -> Option<ToolCategories> {
-        let chat = match self.chats_get(chat_id) {
-            Ok(chat) => chat?,
+        let id = chat_id.to_string();
+        let adapters = match self
+            .db
+            .call_blocking(move |db| db.segments.adapters_used(&id))
+        {
+            Ok(adapters) => adapters,
             Err(error) => {
-                self.emit_storage_error(chat_id, error);
+                self.emit_storage_error(chat_id, SeamError::new(error));
                 return None;
             }
         };
-        let layout = mainframe_chat::segments::SegmentStore::layout(self, chat_id);
-        let adapters = segment_adapters(&chat.adapter_id, layout.as_ref());
         union_categories(adapters.iter().filter_map(|adapter_id| {
             self.adapters
                 .get(adapter_id)
@@ -72,6 +75,14 @@ impl AdapterPort for DaemonChatDeps {
         adapter_id: &str,
         mut options: SessionOptions,
     ) -> Option<Arc<dyn AdapterSession>> {
+        if adapter_id == IMPORTED_HISTORY_ADAPTER_ID {
+            return Some(Arc::new(super::imported_history::ImportedHistorySession {
+                db: self.db.clone(),
+                import_id: options.chat_id?,
+                chat_id: options.mainframe_chat_id,
+                project_path: options.project_path,
+            }));
+        }
         let adapter = self.adapters.get(adapter_id)?;
         if adapter_id == "codex" {
             options.codex_home = self.session_codex_home(&options.mainframe_chat_id).ok()?;
@@ -115,29 +126,23 @@ impl AdapterPort for DaemonChatDeps {
         content: &'a str,
         binary: &'a str,
     ) -> BoxFuture<'a, Option<String>> {
-        // Route to the owning adapter's `generate_title`; an unregistered
-        // adapter id and an adapter error are logged separately so an operator
-        // can tell the two apart.
-        let Some(adapter) = self.adapters.get(adapter_id) else {
-            tracing::warn!(
-                adapter_id,
-                reason = "unknown_adapter",
-                "title generation skipped"
-            );
-            return Box::pin(async { None });
-        };
-        let content = content.to_string();
-        let binary = binary.to_string();
-        let adapter_id = adapter_id.to_string();
-        Box::pin(async move {
-            match adapter.generate_title(content, binary).await {
-                Ok(title) => title,
-                Err(err) => {
-                    tracing::warn!(error = %err, adapter_id, reason = "adapter_error", "title generation failed");
-                    None
-                }
-            }
-        })
+        Box::pin(super::small_model::title(
+            self.adapters.get(adapter_id),
+            adapter_id,
+            (content, binary),
+        ))
+    }
+    fn write_short<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        prompt: &'a str,
+        binary: &'a str,
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(super::small_model::text(
+            self.adapters.get(adapter_id),
+            adapter_id,
+            (prompt, binary),
+        ))
     }
     fn locate_transcript<'a>(
         &'a self,
@@ -185,6 +190,11 @@ impl AdapterPort for DaemonChatDeps {
                 fork: adapter.capabilities().fork,
                 unavailable_reason: adapter.fork_unavailable_reason(),
             },
+            None if adapter_id == IMPORTED_HISTORY_ADAPTER_ID => AdapterForkInfo {
+                name: IMPORTED_HISTORY_NAME.to_string(),
+                fork: false,
+                unavailable_reason: None,
+            },
             None => AdapterForkInfo {
                 name: adapter_id.to_string(),
                 fork: false,
@@ -230,6 +240,12 @@ impl AdapterPort for DaemonChatDeps {
                 .unarchive_native_session(session_id.to_string(), cwd.to_string(), codex_home)
                 .await
         })
+    }
+    fn adapter_capabilities(&self, id: &str) -> mainframe_types::adapter::AdapterCapabilities {
+        let adapter = self.adapters.get(id);
+        adapter
+            .map(|adapter| adapter.capabilities())
+            .unwrap_or_default()
     }
     fn adapter_info(&self, adapter_id: &str) -> Option<mainframe_types::adapter::AdapterInfo> {
         self.adapters

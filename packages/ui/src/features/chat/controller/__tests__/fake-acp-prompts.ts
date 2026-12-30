@@ -19,6 +19,8 @@ export interface FakePromptCall {
 export const MAINFRAME_PROMPTS: PromptExtensions = {
   delivery: ['hold', 'steer', 'steer_only'],
   attachmentIds: true,
+  turnContext: true,
+  fileReference: true,
 };
 
 export interface FakePrompts {

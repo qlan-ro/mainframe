@@ -52,13 +52,25 @@ pub const TEXT_MAX: usize = 100_000;
 pub const TITLE_MAX: usize = 200;
 pub const REASON_MAX: usize = 500;
 
-/// Keep any remainder large enough to pass back as the next timeout.
+/// How long one `credential_request` waits for an approval. The request that
+/// follows it has to fit under the same 60 s floor.
+pub const MAX_APPROVAL_WAIT_MS: u64 = 20_000;
+/// The deadline of a request with a stored credential, answer included.
+pub const CREDENTIAL_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
 #[must_use]
 pub fn wait_slice(requested_ms: u64) -> (Duration, u64) {
-    if requested_ms <= MAX_SINGLE_WAIT_MS {
+    slice_of(requested_ms, MAX_SINGLE_WAIT_MS)
+}
+
+/// The part of `requested_ms` one call waits, and the rest. Keeps any
+/// remainder large enough to pass back as the next timeout.
+#[must_use]
+pub(crate) fn slice_of(requested_ms: u64, longest_ms: u64) -> (Duration, u64) {
+    if requested_ms <= longest_ms {
         return (Duration::from_millis(requested_ms), 0);
     }
-    let remaining_ms = (requested_ms - MAX_SINGLE_WAIT_MS).max(MIN_WAIT_MS);
+    let remaining_ms = (requested_ms - longest_ms).max(MIN_WAIT_MS);
     (
         Duration::from_millis(requested_ms - remaining_ms),
         remaining_ms,

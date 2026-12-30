@@ -21,7 +21,7 @@ pub(crate) fn refuse_if_temporary(chat: &Chat, action: &str) -> Option<Response>
     chat.temporary.then(|| {
         fail(
             StatusCode::CONFLICT,
-            format!("cannot {action} a temporary chat"),
+            format!("cannot {action} a temporary session"),
         )
     })
 }
@@ -33,7 +33,7 @@ async fn discard(
     let chat = ctx.require_chat(&id).await?;
     if !chat.temporary {
         return Err(crate::respond::ApiError::Conflict(
-            "chat is not temporary".into(),
+            "the session is not temporary".into(),
         ));
     }
     ctx.chat.chat_manager.discard_chat(&id).await?;

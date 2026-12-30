@@ -1,9 +1,8 @@
 /**
- * ActivityRow — one piece of the session's work: its kind icon leads, live or
- * finished, and its status is the value at the end. A click runs the row's main
+ * ActivityRow — one piece of the session's work, with its status at the end. A click runs the row's main
  * action; only a workflow unfolds, because its phases show nowhere else.
  */
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { Activity, Binoculars, Bot, Clock3, LocateFixed, Square, SquareTerminal, TextAlignStart } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { RouteIcon } from '@/components/ui/glyphs';
@@ -15,8 +14,9 @@ import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import { BotFilled } from '@/lib/icons/bot-filled';
 import type { ActivityEntry, ActivityKind } from './activity-model';
-import { ACTIVITY_KIND_LABEL, activityStatus, type ActivityStatus } from './activity-status';
-import { ActivitySpinner } from './ActivitySpinner';
+import { ACTIVITY_KIND_LABEL, activityStatus, batchedStatus, type ActivityStatus } from './activity-status';
+import { StatusValue } from './StatusValue';
+import { InBatch } from './ActivityGroups';
 import { PanelRow } from './PanelSection';
 import { useFocusLoss, useFocusReturn } from './use-row-focus';
 import { WorkflowPhases } from './WorkflowPhases';
@@ -29,13 +29,6 @@ export const ACTIVITY_ICON: Record<ActivityKind, LucideIcon> = {
   scheduled: Clock3,
   command: SquareTerminal,
   background: Activity,
-};
-
-const TONE: Record<ActivityStatus['tone'], string | undefined> = {
-  running: undefined,
-  'needs-you': 'font-medium text-warning',
-  failed: 'text-fail',
-  plain: undefined,
 };
 
 /** The row's value makes way for its actions; both hide and show on the same hover or focus. */
@@ -51,15 +44,6 @@ function valueClass(actions: number, loading: boolean): string {
     actions > 0 && (loading ? VALUE_AWAY_FOCUSED : VALUE_AWAY),
     // Room for both, so they never cover the title.
     actions > 1 && 'min-w-12 justify-end',
-  );
-}
-
-function StatusValue({ status, className }: { status: ActivityStatus; className?: string }) {
-  return (
-    <span className={cn('flex items-center gap-1', className)}>
-      {status.tone === 'running' && <ActivitySpinner />}
-      <span className={TONE[status.tone]}>{status.text}</span>
-    </span>
   );
 }
 
@@ -115,7 +99,7 @@ function RowActions({ row, stopping, loading, onOutput, onStop, onFocusLost }: R
   return (
     <span
       data-row-actions
-      className={cn('absolute top-0.5 right-2.5 flex', ACTIONS_AWAY, loading ? ACTIONS_FOCUSED : ACTIONS_SHOWN)}
+      className={cn('absolute top-0.5 right-2 flex', ACTIONS_AWAY, loading ? ACTIONS_FOCUSED : ACTIONS_SHOWN)}
     >
       {onOutput && (
         <RowAction
@@ -237,9 +221,10 @@ export function ActivityRow({
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLButtonElement>(null);
   useFocusLoss(rootRef, onFocusLost && (() => onFocusLost(row.id)));
-  const Icon = ACTIVITY_ICON[row.kind];
+  const batched = useContext(InBatch);
   const kind = ACTIVITY_KIND_LABEL[row.kind];
-  const status = stopping ? STOPPING : loading ? LOADING : activityStatus(row, now, run);
+  const settled = batched ? batchedStatus(row, now) : activityStatus(row, now, run);
+  const status = stopping ? STOPPING : loading ? LOADING : settled;
   const unfolds = row.kind === 'workflow' && run !== undefined;
   const actions = [onOutput, onStop].filter(Boolean).length;
   const onControlLost = useFocusReturn(rowRef);
@@ -247,20 +232,26 @@ export function ActivityRow({
     <div ref={rootRef}>
       <RowMenu row={row} onJump={onJump} onOutput={onOutput} onStop={onStop} stopping={stopping}>
         <div className="group/activity relative">
-          <Hint label={[row.title, kind, row.detail !== row.title && row.detail].filter(Boolean).join(' · ')}>
-            <PanelRow
-              ref={rowRef}
-              data-testid={`session-panel-activity-${row.id}`}
-              data-activity-row={row.id}
-              data-activity-state={row.state}
-              aria-label={`${kind}: ${row.title}, ${spokenStatus(status)}`}
-              aria-expanded={unfolds ? open : undefined}
-              onClick={unfolds ? () => setOpen(!open) : onActivate}
-              icon={<Icon />}
-              label={row.title}
-              value={<StatusValue status={status} className={valueClass(actions, loading)} />}
-            />
-          </Hint>
+          <PanelRow
+            ref={rowRef}
+            data-testid={`session-panel-activity-${row.id}`}
+            data-activity-row={row.id}
+            data-activity-state={row.state}
+            aria-label={`${kind}: ${row.title}, ${spokenStatus(status)}`}
+            aria-expanded={unfolds ? open : undefined}
+            onClick={unfolds ? () => setOpen(!open) : onActivate}
+            unfolds={unfolds}
+            label={row.title}
+            labelClassName={batched ? 'text-foreground' : undefined}
+            tooltip={row.detail && row.detail !== row.title ? `${row.title} · ${row.detail}` : undefined}
+            value={
+              <StatusValue
+                status={status}
+                done={batched && row.state === 'completed'}
+                className={valueClass(actions, loading)}
+              />
+            }
+          />
           {actions > 0 && (
             <RowActions
               row={row}

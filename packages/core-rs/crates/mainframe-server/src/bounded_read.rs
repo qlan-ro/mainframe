@@ -51,3 +51,30 @@ pub(crate) fn read_open(file: File, limit: u64) -> Result<Vec<u8>, ReadError> {
     }
     Ok(bytes)
 }
+
+#[cfg(unix)]
+pub(crate) fn open_canonical(path: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, open, openat};
+    use std::path::Component;
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+    let mut directory = open("/", flags | OFlags::DIRECTORY, Mode::empty())?;
+    let mut parts = path.components().peekable();
+    if parts.next() != Some(Component::RootDir) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    while let Some(part) = parts.next() {
+        let Component::Normal(name) = part else {
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        if parts.peek().is_none() {
+            return Ok(openat(directory, name, flags | OFlags::NONBLOCK, Mode::empty())?.into());
+        }
+        directory = openat(directory, name, flags | OFlags::DIRECTORY, Mode::empty())?;
+    }
+    Err(io::ErrorKind::InvalidInput.into())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn open_canonical(_: &Path) -> io::Result<File> {
+    Err(io::ErrorKind::Unsupported.into())
+}

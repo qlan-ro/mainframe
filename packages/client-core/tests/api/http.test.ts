@@ -51,12 +51,12 @@ it.each(['request', 'requestEmpty'] as const)('%s throws the error of an unsucce
 
 it.each([
   [422, { message: 'validation failed' }, 'validation failed'],
-  [401, undefined, 'The daemon rejected this request as unauthorized (HTTP 401).'],
-  [403, undefined, 'The daemon rejected this request as unauthorized (HTTP 403).'],
-  [413, undefined, 'The daemon rejected this request as too large (HTTP 413).'],
-  [418, undefined, 'The daemon rejected this request (HTTP 418).'],
-  [500, undefined, 'The daemon failed to handle this request (HTTP 500).'],
-  [503, undefined, 'The daemon failed to handle this request (HTTP 503).'],
+  [401, undefined, 'The worker rejected this request as unauthorized (HTTP 401).'],
+  [403, undefined, 'The worker rejected this request as unauthorized (HTTP 403).'],
+  [413, undefined, 'The worker rejected this request as too large (HTTP 413).'],
+  [418, undefined, 'The worker rejected this request (HTTP 418).'],
+  [500, undefined, 'The worker failed to handle this request (HTTP 500).'],
+  [503, undefined, 'The worker failed to handle this request (HTTP 503).'],
 ])('a %i answered with %j reads "%s"', async (status, body, message) => {
   await expect(answering(status, body).request('GET', URL)).rejects.toMatchObject({ message, details: [] });
 });

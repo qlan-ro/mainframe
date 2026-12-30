@@ -79,9 +79,13 @@ function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** What a list is ordered by, higher first. */
+export type PlaceOf = (item: SessionItem) => number;
+const updatedAt: PlaceOf = (item) => item.custom.updatedAt;
+
 /** Newest first; id breaks ties because incoming array order is only "when this client first saw it". */
-function byRecency(a: SessionItem, b: SessionItem): number {
-  return b.custom.updatedAt - a.custom.updatedAt || compareStrings(a.id, b.id);
+function byRecency(a: SessionItem, b: SessionItem, placeOf = updatedAt): number {
+  return placeOf(b) - placeOf(a) || compareStrings(a.id, b.id);
 }
 
 interface Lineage {
@@ -93,16 +97,16 @@ interface Lineage {
   byRecency(a: SessionItem, b: SessionItem): number;
 }
 
-function buildLineage(items: readonly SessionItem[]): Lineage {
+function buildLineage(items: readonly SessionItem[], placeOf: PlaceOf): Lineage {
   const anchors = lineageAnchors(items);
   const anchorOf = (it: SessionItem) => anchors.get(it.id) ?? it;
   const latest = new Map<string, number>();
   for (const it of items) {
     const id = anchorOf(it).id;
-    latest.set(id, Math.max(latest.get(id) ?? -Infinity, it.custom.updatedAt));
+    latest.set(id, Math.max(latest.get(id) ?? -Infinity, placeOf(it)));
   }
-  const latestOf = (it: SessionItem) => latest.get(anchorOf(it).id) ?? it.custom.updatedAt;
-  return { anchorOf, latestOf, byRecency: (a, b) => latestOf(b) - latestOf(a) || byRecency(a, b) };
+  const latestOf = (it: SessionItem) => latest.get(anchorOf(it).id) ?? placeOf(it);
+  return { anchorOf, latestOf, byRecency: (a, b) => latestOf(b) - latestOf(a) || byRecency(a, b, placeOf) };
 }
 
 /**
@@ -144,7 +148,7 @@ function arrangeRecent(
   const earlier: SessionItem[] = [];
   for (const it of dated) {
     const k = dayKey(lineage.latestOf(it));
-    if (k === todayKey) today.push(it);
+    if (k >= todayKey) today.push(it);
     else if (k === yesterdayKey) yesterday.push(it);
     else earlier.push(it);
   }
@@ -224,8 +228,9 @@ export function arrangeSessions(
   mode: SortMode,
   now: number = Date.now(),
   projects: ProjectRef[] = [],
+  placeOf: PlaceOf = updatedAt,
 ): SessionGroupResult[] {
-  const lineage = buildLineage(items);
+  const lineage = buildLineage(items, placeOf);
   const pinned = items.filter((i) => lineage.anchorOf(i).custom.pinned);
   const rest = items.filter((i) => !lineage.anchorOf(i).custom.pinned);
 

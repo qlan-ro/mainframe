@@ -56,14 +56,16 @@ pub trait EventSink: Send + Sync {
 pub enum CuratedEvent {
     /// The CLI process behind a chat reached a terminal reason (the
     /// server-side port impl maps terminal `chat.updated` frames onto this).
-    SessionFinished { chat_id: String, reason: String },
+    SessionFinished {
+        project_id: String,
+        chat_id: String,
+        reason: String,
+    },
     AutomationCompleted {
         automation_id: String,
         run_id: String,
         status: CompletedStatus,
         result: String,
-        /// The automations whose completions led to this run, oldest first.
-        chain: Vec<String>,
     },
 }
 
@@ -98,5 +100,6 @@ pub fn to_run_summary(run: &RunRecord) -> RunSummary {
         started_at: run.started_at,
         finished_at: run.finished_at,
         error: run.checkpoint.error.clone(),
+        late: run.checkpoint.trigger.late.clone(),
     }
 }

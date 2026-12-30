@@ -25,7 +25,10 @@ it('fills the defaults of a bare chat and reads its times as milliseconds', () =
       updatedAt: 1780315200000,
       isRunning: false,
       sideChatWaiting: false,
+      sideChatRunning: false,
       delegatedWaiting: false,
+      decisionWaiting: false,
+      computerWaiting: undefined,
       agentOutbox: [],
     },
   });
@@ -33,6 +36,11 @@ it('fills the defaults of a bare chat and reads its times as milliseconds', () =
 
 it('forwards what the chat says', () => {
   const forwarded: Partial<Chat> = {
+    taskKey: 'today:notes',
+    waitingReason: 'permission',
+    waitingText: 'Read the project brief',
+    failedAt: '2026-01-01T10:00:00Z',
+    failureReason: 'The usage limit was reached.',
     tags: ['bug', 'urgent'],
     pinned: true,
     detectedPrs: [{ url: 'https://github.com/o/r/pull/1', owner: 'o', repo: 'r', number: 1, source: 'created' }],
@@ -47,6 +55,8 @@ it('forwards what the chat says', () => {
     parentChatId: 'chat-parent',
     sideChatId: 'chat-side-1',
     sideChatWaiting: true,
+    sideChatUpdatedAt: '2026-01-01T09:00:00Z',
+    decisionWaiting: true,
     createdByChatId: 'boss',
     delegation: { taskId: 'task_1', role: 'review', status: 'running' },
     agentOutbox: [{ entryId: 'ob1', fromChatId: 'boss', preview: 'hi' }],

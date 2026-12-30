@@ -1,4 +1,5 @@
 import { LIVE_TASKS } from './session-panel-fixtures.mts';
+import { expandActivity } from '../../../../../packages/e2e/helpers/tauri/activity.js';
 import { fail, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
 import { stubSession, seedSession, PLAN_TURN, SCHEDULE_TURN } from './session-panel-seed.mts';
 import type { CaptureArea } from '../../types.mts';
@@ -10,13 +11,13 @@ export const groups: CaptureArea['groups'] = [
     before: (page) => stubSession(page, { tasks: LIVE_TASKS }),
     seed: (ctx) => seedSession(ctx, PLAN_TURN),
     states: [
-      { id: 'docked', caption: '**Docked.** The chat column has room for both.' },
+      { id: 'docked', caption: '**Beside the chat.** The window has room for both.' },
       {
         id: 'hidden',
-        caption: '**Closed.** The toggle in the session header opens it again.',
+        caption: '**Closed.** The button at the top right opens it again, or ⌘I.',
         setup: async ({ page }) => {
-          await page.getByTestId('session-panel-toggle').click();
-          await page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
+          await page.getByTestId('right-column-toggle').click();
+          await page.getByTestId('right-column').waitFor({ state: 'detached' });
           await parkPointer(page);
         },
       },
@@ -24,23 +25,23 @@ export const groups: CaptureArea['groups'] = [
   },
   {
     board: 'Chat-SessionPanel-Modes',
-    viewport: { width: 1180, height: 900 },
+    viewport: { width: 1000, height: 900 },
     launch: { recordingKey: 'todo-write' },
     before: (page) => stubSession(page, { tasks: LIVE_TASKS }),
     seed: async (ctx) => {
       await ctx.page.setViewportSize({ width: 1440, height: 900 });
       await seedSession(ctx, PLAN_TURN);
-      await ctx.page.setViewportSize({ width: 1180, height: 900 });
-      await ctx.page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
+      await ctx.page.setViewportSize({ width: 1000, height: 900 });
+      await ctx.page.getByTestId('right-column').waitFor({ state: 'detached' });
     },
     states: [
       {
         id: 'floating',
         caption:
-          '**Floating on a narrow column.** It ends 8 px above the composer, which stays usable. Esc, or a press outside, parks it again.',
+          '**No room beside the chat.** The button slides it over the chat. Esc, or a press outside, takes it away again.',
         setup: async ({ page }) => {
-          await page.getByTestId('session-panel-toggle').click();
-          await page.getByTestId('session-panel-overlay').waitFor();
+          await page.getByTestId('right-column-toggle').click();
+          await page.getByTestId('right-column').waitFor();
           await parkPointer(page);
         },
       },
@@ -57,6 +58,7 @@ export const groups: CaptureArea['groups'] = [
         caption:
           '**A schedule row was clicked.** Its marker is scrolled into view and highlighted for about two seconds.',
         setup: async ({ page }) => {
+          await expandActivity(page);
           await page.getByTestId('session-panel-activity-schedule:toolu_sched_1').click();
           await page.locator('[data-activity-flash]').waitFor();
         },
@@ -72,20 +74,21 @@ export const groups: CaptureArea['groups'] = [
     states: [
       {
         id: 'parked',
-        caption: '**Workspace open.** The narrower chat column parks the panel (W6).',
+        caption:
+          '**Workspace open.** The panel leaves its room to the open files (W6). Running work shows above the message box instead.',
         setup: async ({ page }) => {
           await page.keyboard.press('Meta+Shift+W');
           await page.getByTestId('workspace-surface').waitFor();
-          await page.getByTestId('session-panel-root').waitFor({ state: 'detached' });
+          await page.getByTestId('right-column').waitFor({ state: 'detached' });
           await parkPointer(page);
         },
       },
       {
         id: 'floating',
-        caption: '**The toggle floats it over the chat column.**',
+        caption: '**The button slides it over the workspace.** Session and Files are its two sides.',
         setup: async ({ page }) => {
-          await page.getByTestId('session-panel-toggle').click();
-          await page.getByTestId('session-panel-overlay').waitFor();
+          await page.getByTestId('right-column-toggle').click();
+          await page.getByTestId('right-column').waitFor();
           await parkPointer(page);
         },
       },
@@ -99,13 +102,13 @@ export const groups: CaptureArea['groups'] = [
     },
     seed: async ({ page }) => {
       await seedWorkbench(page);
-      await page.getByText('Could not load earlier tasks').waitFor();
+      await page.getByText('Couldn’t load all activity').waitFor();
     },
     states: [
       {
         id: 'activity-load-error',
         caption: '**Earlier tasks did not load.** The section says why and keeps its other rows.',
-        crop: [1124, 48, 316, 560],
+        crop: [1140, 0, 300, 560],
       },
     ],
   },

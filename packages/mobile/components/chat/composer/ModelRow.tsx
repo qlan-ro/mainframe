@@ -2,24 +2,20 @@ import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
 import { Check } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
-import type { EffortLevel } from '@qlan-ro/mainframe-types';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
-import { EffortSegmented } from './EffortSegmented';
 import type { CatalogModel } from './config-data';
-import type { ModelEffort } from './useComposerConfig';
 
 interface ModelRowProps {
   model: CatalogModel;
+  /** A few words on what it is good for. */
+  purpose?: string;
   first: boolean;
   selected: boolean;
-  effort: ModelEffort | null;
   onSelect: () => void;
-  onSetEffort: (effort: EffortLevel) => void;
   testID?: string;
 }
 
-/** A model row; the selected row reveals its effort picker underneath. */
-export function ModelRow({ model, first, selected, effort, onSelect, onSetEffort, testID }: ModelRowProps) {
+export function ModelRow({ model, purpose, first, selected, onSelect, testID }: ModelRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
@@ -28,28 +24,25 @@ export function ModelRow({ model, first, selected, effort, onSelect, onSetEffort
       {!first ? <View className="h-hairline bg-mv-hairline" style={{ marginLeft: 16 }} /> : null}
       <Pressable
         testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={purpose ? `${model.label}, ${purpose}` : model.label}
+        accessibilityState={{ selected }}
         onPress={onSelect}
-        className="flex-row items-center"
-        style={{ gap: 12, paddingVertical: 9, paddingHorizontal: 16, minHeight: 30 }}
+        className="min-h-12 flex-row items-center gap-3 px-4 py-2"
       >
         <Text
-          numberOfLines={1}
-          className="text-mv-text"
-          style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: selected ? '600' : '500', letterSpacing: -0.2 }}
+          numberOfLines={2}
+          className={`text-mv-16 font-medium text-mv-text ${purpose ? 'min-w-24 max-w-[45%] shrink-0' : 'min-w-0 flex-1'}`}
         >
           {model.label}
         </Text>
-        {selected ? <Check size={19} color={t.accent} /> : null}
+        {purpose ? (
+          <Text numberOfLines={2} className="min-w-0 flex-1 text-mv-14 text-mv-text-3">
+            {purpose}
+          </Text>
+        ) : null}
+        <View className="w-5">{selected ? <Check size={19} color={t.accent} /> : null}</View>
       </Pressable>
-      {selected && effort ? (
-        <EffortSegmented
-          efforts={model.supportedEfforts}
-          value={effort.value}
-          locked={effort.locked}
-          onSelect={onSetEffort}
-          testID={`${testID}-effort`}
-        />
-      ) : null}
     </>
   );
 }

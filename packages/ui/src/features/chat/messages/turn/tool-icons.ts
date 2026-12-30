@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  ArrowRightLeft,
   Bot,
   CircleHelp,
   CircleStop,
@@ -9,6 +10,8 @@ import {
   FileText,
   Globe,
   Layers,
+  Lock,
+  MousePointerClick,
   Plug,
   Search,
   ShieldAlert,
@@ -64,6 +67,10 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   workflow: Workflow,
   artifact: Layers,
   'html-preview': AppWindow,
+  'artifact-draft': Lock,
+  'move-request': ArrowRightLeft,
+  computer: MousePointerClick,
+  imported: Wrench,
   mcp: Plug,
   unknown: Wrench,
 };
@@ -71,12 +78,14 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
 /** How a step stands, when that outranks what it was. `queued` and `interrupted` are a delegated task's own. */
 export type RowStatus = ToolStatus | 'queued' | 'interrupted' | 'needs-you';
 
-export const STATUS_ICONS: Record<Exclude<RowStatus, 'success' | 'running' | 'denied'>, LucideIcon> = {
+export const STATUS_ICONS: Record<
+  Exclude<RowStatus, 'awaiting-approval' | 'success' | 'running' | 'denied'>,
+  LucideIcon
+> = {
   failed: CircleX,
   stopped: CircleStop,
   interrupted: CircleStop,
   queued: Clock,
-  'awaiting-approval': ShieldAlert,
   'needs-you': ShieldAlert,
   unknown: CircleHelp,
 };
@@ -89,8 +98,7 @@ export const STATUS_WORDS: Record<RowStatus, string> = {
   interrupted: 'Interrupted',
   denied: 'Denied',
   queued: 'Queued',
-  // A plain running line (T1k): "Waiting on you" is the turn's, and the question the gate's.
-  'awaiting-approval': 'Running',
+  'awaiting-approval': '',
   'needs-you': 'Waiting on you',
   unknown: 'No result recorded',
 };

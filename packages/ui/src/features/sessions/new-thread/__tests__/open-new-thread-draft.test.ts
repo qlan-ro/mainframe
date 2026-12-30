@@ -15,15 +15,11 @@ let slot: Slot;
 let steps: string[];
 const step = (name: string) => void steps.push(`${name}${isNewThreadSwitchPending() ? '…' : ''}`);
 
-function open(
-  args: Partial<OpenNewThreadDraftArgs> = {},
-  { scope = [], ...deps }: { scope?: string[] } & Partial<OpenNewThreadDraftDeps> = {},
-) {
+function open(args: Partial<OpenNewThreadDraftArgs> = {}, deps: Partial<OpenNewThreadDraftDeps> = {}) {
   return openNewThreadDraft(
     { projectId: 'proj-a', ...args },
     {
-      filterProjectIds: new Set(scope),
-      clearProjectFilter: () => step('clear filter'),
+      showProject: (id) => step(`show ${id}`),
       runtimeThreads: {
         getState: () => slot,
         switchToNewThread: async () => {
@@ -55,6 +51,7 @@ afterEach(() => {
 it('switches from a chat under a claim, then initializes the new draft and prefills it', async () => {
   await open({ adapterId: 'codex', prefill: '> not a marker' });
   expect(steps).toEqual([
+    'show proj-a',
     'return to chat-1',
     'reset null',
     'switch…',
@@ -66,16 +63,7 @@ it('switches from a chat under a claim, then initializes the new draft and prefi
 it('resets an abandoned draft, and keeps the return target it was opened with', async () => {
   slot = draft('old');
   await open();
-  expect(steps).toEqual(['reset old', 'switch…', 'initialize new proj-a ']);
-});
-
-it.each([
-  ['clears a scope without the project', ['proj-old'], true],
-  ['keeps a scope with the project', ['proj-a'], false],
-  ['has nothing to clear without a scope', [], false],
-])('%s', async (_what, scope, clears) => {
-  await open({}, { scope });
-  expect(steps.includes('clear filter')).toBe(clears);
+  expect(steps).toEqual(['show proj-a', 'reset old', 'switch…', 'initialize new proj-a ']);
 });
 
 it('waits for a draft that shows up a moment after the switch', async () => {
@@ -86,7 +74,7 @@ it('waits for a draft that shows up a moment after the switch', async () => {
   const opened = open({ prefill: 'hello' }, { runtimeThreads: { getState: () => slot, switchToNewThread } });
   await vi.advanceTimersByTimeAsync(32);
   await opened;
-  expect(steps.slice(2)).toEqual(['initialize new proj-a ', 'text hello']);
+  expect(steps.slice(3)).toEqual(['initialize new proj-a ', 'text hello']);
 });
 
 it('says so when the draft never shows up', async () => {
@@ -94,7 +82,7 @@ it('says so when the draft never shows up', async () => {
   expect(isNewThreadSwitchPending()).toBe(true);
   await vi.advanceTimersByTimeAsync(1100);
   await opened;
-  expect(steps.slice(2)).toEqual([
+  expect(steps.slice(3)).toEqual([
     'error Couldn’t open a new session: The new session never became active. Try again.',
   ]);
 });
@@ -104,7 +92,12 @@ it('releases the claim when the switch itself fails', async () => {
   await expect(open({}, { runtimeThreads: { getState: () => slot, switchToNewThread } })).rejects.toThrow('blew up');
 });
 
+it('opens an unpicked draft without showing a project or initializing', async () => {
+  await open({ projectId: undefined, prefill: 'ignored' });
+  expect(steps).toEqual(['return to chat-1', 'reset null', 'switch…']);
+});
+
 it('says why the draft could not be initialized, and does not prefill it', async () => {
   await open({ prefill: 'hello' }, { initializeDraft: () => Promise.reject(new Error('boom')) });
-  expect(steps.slice(3)).toEqual(['error Couldn’t initialize session: boom']);
+  expect(steps.slice(4)).toEqual(['error Couldn’t initialize session: boom']);
 });

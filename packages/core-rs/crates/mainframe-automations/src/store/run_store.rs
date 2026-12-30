@@ -1,4 +1,4 @@
-//! Run persistence: checkpoint patches with status derivation,
+//! Run persistence: whole-checkpoint saves with status derivation,
 //! terminal immutability, the dedup insert race, and boot's resumable scan.
 
 use nanoid::nanoid;
@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 use crate::domain::AutomationDefinition;
 use crate::error::StoreError;
 
-use mainframe_db::sql_types::query_all;
+use mainframe_db::sql_types::{query_all, query_opt};
 
 use super::run_rows::{
     assert_not_terminal, assert_step_outputs_within_cap, finalize_corrupt_run, get_by_id,
@@ -24,6 +24,17 @@ pub struct RunStore {
 }
 
 impl RunStore {
+    pub(crate) async fn running_ids(&self) -> Result<Vec<String>, StoreError> {
+        self.db
+            .call(|conn| {
+                let mut stmt =
+                    conn.prepare("SELECT id FROM automation_runs WHERE status = 'running'")?;
+                let ids = stmt.query_map([], |row| row.get(0))?;
+                Ok(ids.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+
     pub fn new(db: AutomationDb) -> Self {
         Self { db }
     }
@@ -92,6 +103,24 @@ impl RunStore {
             .await
     }
 
+    /// The latest run that ended well or badly. One the person stopped tells them nothing.
+    pub(crate) async fn latest_finished(
+        &self,
+        automation_id: &str,
+    ) -> Result<Option<RunRecord>, StoreError> {
+        let automation_id = automation_id.to_string();
+        self.db
+            .call(move |conn| {
+                query_opt(
+                    conn,
+                    "SELECT * FROM automation_runs WHERE automation_id = ?1 AND status IN ('succeeded','failed')
+                     ORDER BY finished_at DESC, rowid DESC LIMIT 1",
+                    [automation_id],
+                )
+            })
+            .await
+    }
+
     /// Boot reconcile's entry point — every `running|waiting` run. One row
     /// with a corrupt checkpoint must not abort the scan for the rest: it is
     /// finalized `failed` in place and excluded.
@@ -125,10 +154,36 @@ impl RunStore {
             .await
     }
 
-    /// The walk's commit funnel: refuses a terminal run, enforces the per-step
-    /// output cap and derives the run status. The read and the write share one
-    /// transaction, so a stale in-memory copy can never clobber a concurrent
-    /// interaction resolve.
+    /// Whole-checkpoint write (the engine single-flights per run). Refuses a
+    /// terminal run, enforces the 4 MB per-step outputs cap, and derives
+    /// the run-level status from the new checkpoint.
+    #[cfg(test)]
+    pub(crate) async fn save_checkpoint(
+        &self,
+        run_id: &str,
+        checkpoint: AutomationCheckpoint,
+    ) -> Result<RunRecord, StoreError> {
+        let run_id = run_id.to_string();
+        self.db
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                assert_not_terminal(&tx, &run_id)?;
+                assert_step_outputs_within_cap(&checkpoint)?;
+                let status = derive_run_status(&checkpoint);
+                tx.execute(
+                    "UPDATE automation_runs SET checkpoint = ?2, status = ?3 WHERE id = ?1",
+                    params![run_id, serde_json::to_string(&checkpoint)?, status.as_str()],
+                )?;
+                tx.commit()?;
+                require(conn, &run_id)
+            })
+            .await
+    }
+
+    /// One-transaction read-modify-write (Node `patchCheckpoint`): the walk's commit funnel. Same
+    /// terminal-run guard, output cap, and status derivation as `save_checkpoint`, but the read and
+    /// the write share a transaction so a concurrent interaction resolve can never be clobbered by
+    /// a stale in-memory copy.
     pub(crate) async fn patch_checkpoint(
         &self,
         run_id: &str,
@@ -182,6 +237,7 @@ impl RunStore {
                 let tx = conn.transaction()?;
                 let mut checkpoint = assert_not_terminal(&tx, &run_id)?.checkpoint;
                 checkpoint.wake_at = None;
+                checkpoint.drop_secrets();
                 if error.is_some() {
                     checkpoint.error = error;
                 }

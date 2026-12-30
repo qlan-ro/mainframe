@@ -21,6 +21,7 @@
  */
 
 import { useEffect, useMemo, type ReactNode, type RefObject } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { ComposerPrimitive, INTERNAL, useAui, useAuiState } from '@assistant-ui/react';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
@@ -28,10 +29,15 @@ import { useChatSkills, useChatAgents } from '@/features/skills/use-chat-skills'
 import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { resolveDraftChatContext } from './resolve-draft-chat-context';
 import { useSessionMentionSource } from '../sessions/use-session-mention-source';
-import { createSessionInsertion, sessionItemGlyph, sessionItemTestId } from '../sessions/session-trigger-wiring';
-import { searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
+import { createSessionInsertion } from '../sessions/session-trigger-wiring';
+import { useOpenFiles } from './use-open-files';
+import { getSessionFiles, searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { recentSlash } from './recent-slash';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
-import { commandItemGlyph, commandItemTestId } from './command-trigger-wiring';
+import { appCommands, isAppCommand, runAppCommand } from './app-commands';
+import { commandItemTestId } from './command-trigger-wiring';
+import { mentionItemTestId, useMentionItems } from './bot-mention-wiring';
 import { createMentionCache } from './mention-adapter';
 import { useMentionTriggerAdapter } from './use-mention-trigger-adapter';
 import {
@@ -41,48 +47,75 @@ import {
 } from './directive-formatter';
 import { useTriggerField, type TriggerField } from '@/components/trigger-engine/use-trigger-field';
 import { TriggerFieldPopover } from '@/components/trigger-engine/TriggerFieldPopover';
-import type { TriggerConfig } from '@/components/trigger-engine/types';
+import type { TriggerConfig, TriggerItem } from '@/components/trigger-engine/types';
 import { TriggerFieldAriaProvider } from './trigger-field-aria-context';
+import { useComposerCard } from '../composer-card-context';
+import { readLiveComposerState } from '../read-live-composer-state';
 import { useMaskedText, type LexicalComposerBridge } from '../lexical/lexical-bridge';
+
+const SLASH_COMMAND = literalDirectiveFormatter('/');
+/** One of the app's own leaves nothing in the message. */
+const SLASH_FORMATTER = {
+  serialize: (item: TriggerItem) => (isAppCommand(item) ? '' : SLASH_COMMAND.serialize(item)),
+};
 
 /**
  * Builds the `/` skills and `@` mention trigger configs for the active chat,
  * plus the callback that re-asks the daemon which sessions are referenceable.
  */
-function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessions: () => void } {
+function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
+  triggers: TriggerConfig[];
+  refreshSessions: () => void;
+} {
   const extras = useChatExtras();
   const port = extras?.port ?? null;
   const activeChatId = extras?.state.chatId ?? null;
   const chatConfig = extras?.state.chatConfig ?? null;
   // Draft-aware: before the first send a __LOCALID_* thread has no daemon chat, so
-  // fall back to the draft's project (fileChatId stays null — a draft has no
-  // worktree) so `@` file search works on a fresh thread. See resolveDraftChatContext.
+  // fall back to the draft's project and folder so `@` file search works on a
+  // fresh thread. See resolveDraftChatContext.
   const draft = useDraftConfig(activeChatId != null && chatConfig == null ? activeChatId : null);
-  const { projectId, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
+  const { projectId, folder, adapterId, fileChatId: chatId } = resolveDraftChatContext(activeChatId, chatConfig, draft);
 
   const { slash } = useChatSkills();
   const agents = useChatAgents();
-  const slashAdapter = useMemo(() => buildSlashTriggerAdapter(slash.skills, slash.commands), [slash]);
+  const scope = JSON.stringify([getActiveDaemon().id, projectId, adapterId]);
+  const recent = useMemo(() => recentSlash(scope), [scope]);
+  const card = useComposerCard();
+  const aui = useAui();
+  const slashAdapter = useMemo(() => {
+    // Only where the agent would read a command: at the start of the message.
+    const own = (typed: string) =>
+      readLiveComposerState(aui.composer).text.startsWith('/') ? appCommands(card, typed) : [];
+    return buildSlashTriggerAdapter(slash.skills, slash.commands, recent.group, own);
+  }, [slash, recent, card, aui]);
 
   const mentionCache = useMemo(
     () =>
       createMentionCache({
+        sessionFiles:
+          port && chatId && projectId
+            ? async () => (await getSessionFiles(port, chatId)).filter((f) => f.status !== 'deleted').map((f) => f.path)
+            : undefined,
         searchFiles: (q) =>
           port != null && projectId != null
-            ? searchFiles(port, projectId, q, chatId ?? undefined)
+            ? searchFiles(port, projectId, q, folderScope(chatId, folder))
             : Promise.resolve([]),
         getFileTree: (dir) =>
           port != null && projectId != null
-            ? getFileTree(port, projectId, dir, chatId ?? undefined)
+            ? getFileTree(port, projectId, dir, folderScope(chatId, folder))
             : Promise.resolve([]),
         browseFilesystem: (dir) =>
           port != null ? browseFilesystem(port, dir, { includeFiles: true, includeHidden: true }) : Promise.resolve([]),
       }),
-    [port, projectId, chatId],
+    [port, projectId, chatId, folder],
   );
 
+  useEffect(() => mentionCache.request(''), [mentionCache]);
   const sessions = useSessionMentionSource({ port, projectId, activeChatId });
-  const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, sessions.items);
+  const mentionItems = useMentionItems(sessions.items, lexical);
+  const openFiles = useOpenFiles(projectId, chatId, folder);
+  const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, mentionItems, openFiles);
 
   // The reference store and `useSubmitComposition` must key on the SAME id —
   // the aui thread item id, not the daemon chat id — or every reference line is
@@ -98,23 +131,29 @@ function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessio
       {
         char: '/',
         adapter: slashAdapter,
-        formatter: literalDirectiveFormatter('/'),
+        formatter: SLASH_FORMATTER,
         itemTestIdPrefix: 'composer-skill-item',
         itemTestId: commandItemTestId,
-        itemGlyph: commandItemGlyph,
+        inlineDetails: true,
+        closeOnInsert: (item: TriggerItem) => !isAppCommand(item),
+        onInserted: (item: TriggerItem) => {
+          // Later: the field takes the focus back first, which would close a menu.
+          if (isAppCommand(item)) setTimeout(() => runAppCommand(card, item));
+          else recent.remember(item);
+        },
       },
       {
         char: '@',
         adapter: mentionAdapter,
         formatter: mentionDirectiveFormatter(insertion.resolveSessionLabel),
         itemTestIdPrefix: 'composer-file-item',
-        itemTestId: sessionItemTestId,
-        itemGlyph: sessionItemGlyph,
+        itemTestId: mentionItemTestId,
+        inlineDetails: true,
         onInserted: insertion.onInserted,
         closeOnInsert: shouldCloseTriggerOnInsert,
       },
     ],
-    [slashAdapter, mentionAdapter, insertion],
+    [slashAdapter, mentionAdapter, insertion, recent, card],
   );
 
   return { triggers, refreshSessions: sessions.refresh };
@@ -166,7 +205,7 @@ export function ComposerTriggers({
   /** The chip field's bridge, when it is on: picks become chips, and detection ignores chips. */
   lexical?: LexicalComposerBridge | null;
 }) {
-  const { triggers, refreshSessions } = useComposerTriggerConfigs();
+  const { triggers, refreshSessions } = useComposerTriggerConfigs(lexical);
   const aui = useAui();
   const text = useAuiState((s) => (hasTrigger(s.composer.text) ? s.composer.text : ''));
   const masked = useMaskedText(lexical);

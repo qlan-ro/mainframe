@@ -33,10 +33,12 @@ const colors = {
   termCyan: 'mf-term-cyan',
   termAmber: 'mf-term-amber',
   red: 'crit',
+  fail: 'fail',
   amber: 'warning',
   green: 'success',
   codeBg: 'mf-code-bg',
   scrim: 'mf-scrim',
+  findTint: 'mf-find-tint',
 };
 
 function declarations(css, selector) {

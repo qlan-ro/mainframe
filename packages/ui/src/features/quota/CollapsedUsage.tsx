@@ -1,99 +1,108 @@
-import { useEffect, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Progress } from '@/components/ui/progress';
+import { ProviderLogo } from '@/features/shared/ProviderLogo';
 import { cn } from '@/lib/utils';
 import {
-  formatRelativeReset,
   formatUsedPercent,
-  USAGE_CRITICAL_PERCENT,
+  formatResetPhrase,
+  usageNote,
+  usagePace,
   USAGE_WARNING_PERCENT,
   type UsageWindow,
 } from './quota-format';
 
-function useRotation(rotationKey: string, count: number, paused: boolean) {
-  const [state, setState] = useState({ key: rotationKey, step: 0 });
-  useEffect(() => {
-    if (paused || count < 2) return;
-    const timer = setInterval(
-      () => setState((current) => ({ key: rotationKey, step: current.key === rotationKey ? current.step + 1 : 1 })),
-      5_000,
-    );
-    return () => clearInterval(timer);
-  }, [rotationKey, count, paused]);
-  return state.key === rotationKey ? state.step : 0;
-}
-
-function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
-  const { usedPercent, providerLabel } = item;
-  const tone =
-    usedPercent >= USAGE_CRITICAL_PERCENT
-      ? 'text-destructive'
-      : usedPercent >= USAGE_WARNING_PERCENT
-        ? 'text-warning'
-        : 'text-foreground';
+export function CollapsedUsage({ items, now, picker }: { items: UsageWindow[]; now: number; picker: boolean }) {
+  const note = usageNote(items, now);
+  const label = items
+    .map((item) =>
+      [
+        item.providerLabel,
+        formatUsedPercent(item.usedPercent) + '%',
+        item.label,
+        formatResetPhrase(item.resetsAt, now),
+        item.stale && 'Stale',
+        usagePace(item, now).forecast,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    .join(', ');
+  if (picker) return <PickerUsage items={items} label={label} />;
   return (
-    <span className="flex h-5 min-w-0 items-center gap-1.5 whitespace-nowrap text-meta tabular-nums @max-[15rem]/usage:gap-1 @max-[15rem]/usage:text-xs">
-      <span className="shrink-0">{providerLabel}</span>
-      <span className="size-0.75 shrink-0 rounded-full bg-muted-foreground" />
-      <span className="min-w-0 truncate text-muted-foreground">
-        <span className="@max-[15rem]/usage:hidden">{item.pool ? item.compactLabel : item.label}</span>
-        <span className="hidden @max-[15rem]/usage:inline">{item.compactLabel}</span>
-      </span>
-      <Progress
-        value={usedPercent}
-        className={cn(
-          'h-1 min-w-6 flex-1 bg-foreground/15 *:data-[slot=progress-indicator]:bg-current',
-          usedPercent >= USAGE_WARNING_PERCENT ? tone : 'text-muted-foreground',
-        )}
-      />
-      <span className={cn('shrink-0 font-semibold', tone)}>{formatUsedPercent(usedPercent)}%</span>
-      <span className="shrink-0 text-muted-foreground">{formatRelativeReset(item.resetsAt, now) ?? '—'}</span>
+    <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs tabular-nums @max-[10rem]/usage:gap-0.5">
+      <span className="sr-only">{label}</span>
+      {items.map((item) => (
+        <span key={item.key} aria-hidden className="flex min-w-0 shrink-0 items-center gap-0.5">
+          <ProviderLogo adapterId={item.providerId} muted className="size-3.5 shrink-0 @max-[10rem]/usage:size-3" />
+          <span
+            className={cn(
+              (item.usedPercent >= USAGE_WARNING_PERCENT || usagePace(item, now).forecast) &&
+                'font-semibold text-warning',
+            )}
+          >
+            {formatUsedPercent(item.usedPercent)}%
+          </span>
+          {note?.key === item.key && (
+            <span
+              className={cn(
+                'ml-1 overflow-hidden whitespace-nowrap text-muted-foreground @max-[13rem]/usage:hidden',
+                note.warning && 'text-warning',
+              )}
+            >
+              {note.text}
+            </span>
+          )}
+        </span>
+      ))}
     </span>
   );
 }
 
-export function CollapsedUsage({ items, now }: { items: UsageWindow[]; now: number }) {
-  const [paused, setPaused] = useState(false);
-  const rotationKey = items.map((window) => window.key).join('|');
-  const step = useRotation(rotationKey, items.length, paused);
-  const index = step % items.length;
-  const item = items[index]!;
-  const previous = step > 0 && items.length > 1 ? items[(step - 1) % items.length] : undefined;
-  const reset = formatRelativeReset(item.resetsAt, now);
-  const value = `${item.providerLabel} ${item.label} ${formatUsedPercent(item.usedPercent)}%`;
-  const description = `${value}${reset ? `, resets in ${reset}` : ''}${item.stale ? ', stale' : ''}`;
+/** Which limit each figure in the footer is, in words. */
+export function UsageHint({ items, now }: { items: UsageWindow[]; now: number }) {
+  if (!items.length) return 'Usage';
+  const note = usageNote(items, now);
   return (
-    <span
-      className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-      title={description}
-    >
-      <span className="sr-only">Usage, {description}</span>
-      <span
-        aria-hidden
-        key={item.key}
-        className={cn(
-          'relative min-w-0 flex-1',
-          previous && 'motion-safe:animate-in motion-safe:slide-in-from-bottom-full duration-300 ease-out',
-        )}
-      >
-        {previous && (
-          <span className="absolute inset-x-0 bottom-full">
-            <UsageLine item={previous} now={now} />
+    <span className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 whitespace-nowrap tabular-nums">
+      {items.map((item) => (
+        <span key={item.key} className="col-span-full grid grid-cols-subgrid">
+          <span>
+            {item.providerLabel} · {item.label}
+            {item.stale && ' · Stale'}
           </span>
-        )}
-        <UsageLine item={item} now={now} />
-      </span>
-      {items.length > 1 && (
-        <span aria-hidden className="flex h-5 shrink-0 flex-col justify-center gap-px">
-          {items.map((window, i) => (
-            <span
-              key={window.key}
-              className={cn('size-0.75 rounded-full', i === index ? 'bg-foreground' : 'bg-muted-foreground/50')}
-            />
-          ))}
+          <span className="text-right">{formatUsedPercent(item.usedPercent)}%</span>
+          {note?.key === item.key && (
+            <span className="col-span-full opacity-70">
+              {note.warning ? `${note.text} at this pace` : formatResetPhrase(item.resetsAt, now)}
+            </span>
+          )}
         </span>
-      )}
+      ))}
+    </span>
+  );
+}
+
+function PickerUsage({ items, label }: { items: UsageWindow[]; label: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-3 text-xs @max-[17rem]/usage:gap-1 tabular-nums">
+      <span className="sr-only">{label}</span>
+      {items.map((item) => (
+        <span key={item.key} aria-hidden className="flex min-w-0 flex-1 items-center gap-1">
+          <FadeLabel>{item.label}</FadeLabel>
+          <Progress
+            value={item.usedPercent}
+            className={cn(
+              'h-1 min-w-5 flex-1 @max-[17rem]/usage:hidden bg-foreground/15',
+              item.usedPercent >= USAGE_WARNING_PERCENT
+                ? '*:data-[slot=progress-indicator]:bg-warning'
+                : '*:data-[slot=progress-indicator]:bg-foreground',
+            )}
+          />
+          <span>
+            {formatUsedPercent(item.usedPercent)}%<span className="@max-[17rem]/usage:hidden"> used</span>
+          </span>
+        </span>
+      ))}
     </span>
   );
 }

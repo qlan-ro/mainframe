@@ -1,13 +1,17 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, RunEvent};
 
+use crate::personal_worker::PersonalWorkers;
 use crate::{daemon_port, presence, PreviewManager, TerminalManager, DAEMON};
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod question;
 #[cfg(target_os = "macos")]
 pub use macos::install_native_quit;
 
@@ -53,6 +57,11 @@ impl Shutdown {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn begun(&self) -> bool {
+        self.0.load(Ordering::Acquire) != Phase::Running as u8
+    }
+
     fn finish(&self) {
         self.0.store(Phase::Ready as u8, Ordering::Release);
     }
@@ -89,8 +98,21 @@ pub fn on_run_event(app: &AppHandle, event: RunEvent) {
             if let Some(manager) = app.try_state::<PreviewManager>() {
                 manager.kill_all();
             }
+            close_personal_worker_forwards(app);
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => crate::main_window::bring_forward(app),
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => crate::app_links::opened(app, &urls),
         _ => {}
+    }
+}
+
+/// The answer to "Quit now", and a quit that stops nothing.
+#[tauri::command]
+pub fn quit_now(app: AppHandle) {
+    if matches!(SHUTDOWN.request(false), Request::Start) {
+        start(&app, Exit::Quit(0));
     }
 }
 
@@ -113,10 +135,14 @@ fn start(app: &AppHandle, exit: Exit) {
         .spawn(move || {
             let worker_app = supervisor_app.clone();
             let result = supervise(Duration::from_secs(13), move || {
+                if let Some(followed) = worker_app.try_state::<Arc<presence::remote::Followed>>() {
+                    followed.leave();
+                }
                 stop_daemon();
                 if let Some(manager) = worker_app.try_state::<TerminalManager>() {
                     manager.kill_all();
                 }
+                close_personal_worker_forwards(&worker_app);
             });
             if !matches!(result, Ok(Ok(()))) {
                 tracing::warn!(?result, "quit cleanup did not complete");
@@ -159,6 +185,13 @@ fn finish(app: &AppHandle, exit: Exit) {
         Exit::Restart => app.request_restart(),
         #[cfg(target_os = "macos")]
         Exit::Native => macos::complete_quit(app),
+    }
+}
+
+/// Leaves workers running on their servers; only this Mac's forwards close.
+fn close_personal_worker_forwards(app: &AppHandle) {
+    if let Some(workers) = app.try_state::<PersonalWorkers>() {
+        workers.sessions().kill_all_now();
     }
 }
 

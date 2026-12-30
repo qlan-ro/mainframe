@@ -2,14 +2,18 @@ export const state = {
   mockChat: null as Partial<Chat> | null,
   mockListed: undefined as object | undefined,
   mockBranch: undefined as string | undefined,
-  mockChanges: { files: [], loading: false, error: false } as Changes & { loading: boolean; error: boolean },
+  mockChanges: { files: [], pending: false, error: false } as Changes & { pending: boolean; error: boolean },
 };
 
+import type { ComposerHandoff } from '../../use-composer-handoff';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { render } from '@testing-library/react';
 import { beforeEach, vi } from 'vitest';
+
+const composer = { text: '', setText: vi.fn(), getState: () => ({ text: composer.text }) };
+vi.mock('../../thread-composer', () => ({ useThreadComposer: () => () => composer }));
 
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) =>
@@ -36,11 +40,15 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectPath: '/Users/me/repo' }),
 }));
 vi.mock('@/features/git/BranchPopover', () => ({
-  BranchPopover: ({ children }: { children: React.ReactElement }) => children,
+  BranchPopover: ({ children, agentComposer }: { children: React.ReactElement; agentComposer?: ComposerHandoff }) => {
+    branchMenu.agentComposer = agentComposer;
+    return children;
+  },
 }));
 vi.mock('../../config-toolbar/WorktreePopover', () => ({
   WorktreePopover: ({ children }: { children: React.ReactElement }) => children,
 }));
+export const branchMenu: { agentComposer?: ComposerHandoff } = {};
 type Changes = { files: { path: string; additions?: number }[]; totalAdditions?: number; totalDeletions?: number };
 const changesOptions = vi.fn();
 
@@ -65,7 +73,7 @@ const renderStrip = ({ fixed, inColumn = true }: { fixed?: boolean; inColumn?: b
   render(<BottomStrip fixed={fixed} />, {
     wrapper: ({ children }) => (
       <TooltipProvider>
-        <PanelColumnContext.Provider value={inColumn ? 'main' : null}>{children}</PanelColumnContext.Provider>
+        <MainColumnContext.Provider value={inColumn}>{children}</MainColumnContext.Provider>
       </TooltipProvider>
     ),
   });
@@ -75,7 +83,7 @@ beforeEach(() => {
   state.mockChat = CHAT;
   state.mockListed = undefined;
   state.mockBranch = 'feat/quota';
-  state.mockChanges = { files: [], loading: false, error: false };
+  state.mockChanges = { files: [], pending: false, error: false };
 });
 
-export { BottomStrip, changesOptions, CHAT, emit, renderStrip };
+export { BottomStrip, composer, changesOptions, CHAT, emit, renderStrip };

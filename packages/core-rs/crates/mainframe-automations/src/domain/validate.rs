@@ -2,53 +2,32 @@
 //! the offending stepId (`None` only for automation-level issues) with a
 //! message a non-programmer can act on.
 
-use std::collections::HashMap;
-
-use serde::Serialize;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::tokens::variables::build_variable_namespace;
 
 use super::automation::AutomationDefinition;
-use super::scope::{TokenInfo, builtin_tokens, step_produces, trigger_tokens};
+use super::comparators::{comparator_wire_name, comparators_for};
+use super::condition::ConditionRow;
+use super::form::FormFieldType;
+use super::issue::{ValidationError, ValidationLevel};
+use super::missing_parts::missing_parts;
+use super::scope::{
+    TokenInfo, TokenType, builtin_tokens, step_produces, step_refs, trigger_tokens,
+};
 use super::scoped_walk::walk_scoped;
-use super::step::Step;
-use super::step_reads::{scope_of, step_refs};
+use super::step::{MAX_REPEAT_ITEMS, Step};
 use super::token::{TOKEN_STEP_BUILTIN, TOKEN_STEP_CURRENT, TokenRef};
-use super::validate_variables::unresolved_variable_names;
+/// A parked run costs nothing, so the cap is not a resource bound — it is a
+/// typo guard. Anything longer than a week is a seconds/milliseconds mix-up
+/// far more often than an intent; a genuinely long delay belongs on a
+/// schedule trigger, not inside a run.
+const MAX_WAIT_SECONDS: u32 = 7 * 24 * 60 * 60;
 
-mod ids;
-mod steps;
-
-use ids::validate_step_ids;
-use steps::check_step;
-
-/// How much an issue costs the user. Only `Error` blocks a save; a `Warning` is
-/// reported and saved anyway.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ValidationLevel {
-    Error,
-    Warning,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ValidationError {
-    /// `None` for automation-level issues (serialized as `null`).
-    pub step_id: Option<String>,
-    pub level: ValidationLevel,
-    pub message: String,
-}
-
-impl ValidationError {
-    fn on_step(step_id: &str, message: String) -> Self {
-        Self {
-            step_id: Some(step_id.to_string()),
-            level: ValidationLevel::Error,
-            message,
-        }
-    }
-}
+use super::validate_concurrency::{parallel_branch_factor, repeat_concurrency_factor};
+use super::validate_variables::{
+    set_variable_name_issue, unresolved_variable_names, variable_names_clashing_with,
+};
 
 pub(super) struct Ctx<'a> {
     /// Name clashes reach outside the walk's scope (a later sibling, the other
@@ -64,29 +43,36 @@ pub(super) struct Ctx<'a> {
 
 impl Ctx<'_> {
     pub(super) fn push(&mut self, step_id: &str, message: String) {
-        self.errors.push(ValidationError::on_step(step_id, message));
+        self.push_at(ValidationLevel::Error, step_id, message);
     }
 
-    fn warn(&mut self, step_id: &str, message: String) {
-        self.errors.push(ValidationError {
-            level: ValidationLevel::Warning,
-            ..ValidationError::on_step(step_id, message)
-        });
+    fn push_at(&mut self, level: ValidationLevel, step_id: &str, message: String) {
+        self.errors
+            .push(ValidationError::step(step_id, level, message));
     }
 }
 
-fn automation_error(message: &str) -> ValidationError {
-    ValidationError {
-        step_id: None,
-        level: ValidationLevel::Error,
-        message: message.to_string(),
-    }
+/// CLAUDE.md's identifier charset (`^[a-zA-Z0-9_-]+$`) — enforced here
+/// because the engine's marker scheme reserves `@` and `#` for itself.
+fn is_valid_step_id(id: &str) -> bool {
+    id.is_empty() || mainframe_types::ids::is_safe_identifier(id)
+}
+
+/// Everything a save reports: broken references and limits, then empty parts.
+/// `saved` is the stored definition an edit replaces.
+pub fn validate_save(
+    definition: &AutomationDefinition,
+    saved: Option<&AutomationDefinition>,
+) -> Vec<ValidationError> {
+    let mut issues = validate(definition);
+    issues.extend(missing_parts(definition, saved));
+    issues
 }
 
 pub fn validate(definition: &AutomationDefinition) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     if definition.steps.is_empty() {
-        errors.push(automation_error("Add at least one step."));
+        errors.push(ValidationError::automation("Add at least one step."));
     }
 
     validate_step_ids(definition, &mut errors);
@@ -124,7 +110,7 @@ pub fn validate(definition: &AutomationDefinition) -> Vec<ValidationError> {
     ctx.errors
 }
 
-fn for_each_step<'a>(steps: &'a [Step], visit: &mut dyn FnMut(&'a Step)) {
+pub(crate) fn for_each_step<'a>(steps: &'a [Step], visit: &mut dyn FnMut(&'a Step)) {
     for step in steps {
         visit(step);
         for body in step.child_bodies() {
@@ -140,6 +126,32 @@ fn lookup<'a>(scope: &'a [TokenInfo], token_ref: &TokenRef) -> Option<&'a TokenI
         .find(|t| t.step_id == token_ref.step_id && t.output == token_ref.output)
 }
 
+/// `If` and `Loop` share one condition shape (`ConditionRow`) and therefore
+/// one comparator-compatibility check — a value's type decides which
+/// comparators make sense on it regardless of which block is asking.
+fn check_condition_comparators(
+    step_id: &str,
+    conditions: &[ConditionRow],
+    scope: &[TokenInfo],
+    ctx: &mut Ctx,
+) {
+    for condition in conditions {
+        let Some(found) = lookup(scope, &condition.token) else {
+            continue; // the missing ref already got its own error
+        };
+        if !comparators_for(found.token_type).contains(&condition.comparator) {
+            ctx.push(
+                step_id,
+                format!(
+                    "\"{}\" doesn't work on a {} value — pick a different comparator.",
+                    comparator_wire_name(condition.comparator),
+                    found.token_type.describe()
+                ),
+            );
+        }
+    }
+}
+
 /// Checks one step against the scope it sees and returns the concurrency
 /// factor its bodies inherit. `enclosing_concurrency` is the product of every
 /// enclosing concurrent Repeat's own factor — the nested-fan-out cap needs it,
@@ -151,7 +163,6 @@ fn check_scoped_step(
     ctx: &mut Ctx<'_>,
     enclosing_concurrency: u32,
 ) -> u32 {
-    let scope = &*scope_of(step, scope);
     let names = build_variable_namespace(scope);
     for token_ref in step_refs(step) {
         check_ref(step, token_ref, scope, ctx);
@@ -161,12 +172,131 @@ fn check_scoped_step(
     // build` runs exactly as written. Blocking the save on it made a
     // legitimate shell command unsaveable.
     for name in unresolved_variable_names(step, &names) {
-        ctx.warn(
+        ctx.push_at(
+            ValidationLevel::Warning,
             step.id(),
             format!("This step uses ${name}, but no earlier step defines it."),
         );
     }
     check_step(step, scope, ctx, enclosing_concurrency)
+}
+
+/// The step's own checks, independent of its body. Returns the concurrency
+/// its nested bodies run under.
+#[expect(
+    clippy::too_many_lines,
+    reason = "exhaustive validation ladder for automation step variants"
+)]
+fn check_step(step: &Step, scope: &[TokenInfo], ctx: &mut Ctx, enclosing_concurrency: u32) -> u32 {
+    match step {
+        Step::AskMe(s) => check_form_fields(step.id(), s, ctx),
+        Step::RunAction(s) => {
+            if s.action_id.is_empty() {
+                ctx.push(step.id(), "Choose an action for this step.".to_string());
+            }
+        }
+        Step::Wait(s) => {
+            if s.seconds == 0 {
+                ctx.push(step.id(), "Set how long this step should wait.".to_string());
+            } else if s.seconds > MAX_WAIT_SECONDS {
+                ctx.push(
+                    step.id(),
+                    "A wait can be at most 7 days — check the unit.".to_string(),
+                );
+            }
+        }
+        Step::SetVariable(s) => {
+            let claimed = variable_names_clashing_with(ctx.definition, step.id());
+            if let Some(message) = set_variable_name_issue(&s.name, &claimed) {
+                ctx.push(step.id(), message);
+            }
+        }
+        Step::If(s) => check_condition_comparators(step.id(), &s.conditions, scope, ctx),
+        Step::Repeat(s) => {
+            if let Some(found) = lookup(scope, &s.items)
+                && found.token_type != TokenType::List
+            {
+                ctx.push(
+                    step.id(),
+                    format!(
+                        "\"{}\" isn't a list — pick a value that produces a list to repeat over.",
+                        found.label
+                    ),
+                );
+            }
+            let factor =
+                repeat_concurrency_factor(step.id(), s.concurrency, enclosing_concurrency, ctx);
+            return enclosing_concurrency.saturating_mul(factor);
+        }
+        Step::Retry(s) => {
+            if s.max_attempts == 0 {
+                ctx.push(
+                    step.id(),
+                    "Set how many times this should be tried.".to_string(),
+                );
+            } else if s.max_attempts as usize > MAX_REPEAT_ITEMS {
+                ctx.push(
+                    step.id(),
+                    format!("A retry can run at most {MAX_REPEAT_ITEMS} attempts."),
+                );
+            }
+        }
+        Step::Loop(s) => {
+            if s.conditions.is_empty() {
+                ctx.push(
+                    step.id(),
+                    "Add a condition — a loop with none would never stop.".to_string(),
+                );
+            }
+            if s.max_iterations == 0 {
+                ctx.push(
+                    step.id(),
+                    "Set how many passes this loop may run.".to_string(),
+                );
+            } else if s.max_iterations as usize > MAX_REPEAT_ITEMS {
+                ctx.push(
+                    step.id(),
+                    format!("A loop can run at most {MAX_REPEAT_ITEMS} passes."),
+                );
+            }
+            check_condition_comparators(step.id(), &s.conditions, scope, ctx);
+        }
+        Step::Parallel(s) => {
+            let factor = parallel_branch_factor(
+                step.id(),
+                s.branches.len() as u32,
+                enclosing_concurrency,
+                ctx,
+            );
+            return enclosing_concurrency.saturating_mul(factor);
+        }
+        Step::AskAgent(_) | Step::Notify(_) | Step::Break(_) => {}
+    }
+    enclosing_concurrency
+}
+
+fn check_form_fields(step_id: &str, step: &super::step_verbs::AskMeStep, ctx: &mut Ctx) {
+    for field in &step.fields {
+        let label = field.label.clone().unwrap_or_default();
+        if label.is_empty() && field.key.is_empty() {
+            ctx.push(step_id, "A form field needs a label.".to_string());
+        }
+        let is_choice = matches!(
+            field.field_type,
+            FormFieldType::Choice | FormFieldType::Multi
+        );
+        if is_choice && field.options.as_deref().is_none_or(|o| o.is_empty()) {
+            let display = if label.is_empty() {
+                field.key.clone()
+            } else {
+                label
+            };
+            ctx.push(
+                step_id,
+                format!("\"{display}\" is a choice with no options."),
+            );
+        }
+    }
 }
 
 fn check_ref(step: &Step, token_ref: &TokenRef, scope: &[TokenInfo], ctx: &mut Ctx) {
@@ -200,3 +330,6 @@ fn check_ref(step: &Step, token_ref: &TokenRef, scope: &[TokenInfo], ctx: &mut C
     };
     ctx.push(step.id(), message);
 }
+
+mod ids;
+use ids::validate_step_ids;

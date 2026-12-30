@@ -13,6 +13,8 @@ const SYMBOL_KEYS: Record<string, string> = {
   Comma: ',',
   Period: '.',
   Semicolon: ';',
+  Equal: '+',
+  Minus: '−',
 };
 
 function keyLabel(code: string, isMac: boolean): string {
@@ -50,4 +52,13 @@ export function renderEntryChord(entry: ShortcutDescriptor, isMac: boolean): str
   const first = chords[0] as PlatformChord;
   const last = chords[chords.length - 1] as PlatformChord;
   return `${renderChord(first, isMac)}…${renderChord(last, isMac)}`;
+}
+
+/** The label in two parts: the keys held down, then the last key pressed. */
+export function splitEntryChord(entry: ShortcutDescriptor, isMac: boolean): [held: string, key: string] {
+  const label = renderEntryChord(entry, isMac);
+  const chords = chordList(entry);
+  const last = chords[chords.length - 1] as PlatformChord;
+  const key = keyLabel(pickChord(last, isMac).code, isMac);
+  return [label.slice(0, -key.length), key];
 }

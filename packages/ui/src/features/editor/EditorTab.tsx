@@ -1,7 +1,12 @@
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { KeptFile } from '@/features/viewers/kept-file';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
+import { openSearchPanel } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { saveProjectFile } from '@/lib/api/files';
+import { announceTreeChange } from '@/features/review/use-tree-signals';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { isHtmlFile } from '@/lib/files/file-ref';
@@ -9,36 +14,29 @@ import { inferLanguage } from '@/lib/editor/file-types';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { ViewerRouter } from '@/features/viewers/viewer-router';
-import { lspClientManager, getLspLanguage } from '@/lib/lsp';
+import { getLspLanguage } from '@/lib/lsp';
 import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
-import { DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
+import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
-import { SourceTabNotes, useFileNotes } from './inline-comments/use-file-notes';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
 import { useEditorSource } from './use-editor-source';
-import { SaveStatusChip } from './SaveStatusChip';
+import { EDITOR_COMMENT, EditorFind, Unsaved } from './EditorFind';
 import { useFileWatchReload } from './use-file-watch-reload';
 import { useLspDocument } from './use-lsp-document';
 
 interface EditorTabProps {
   active?: boolean;
-  htmlIdentity?: string;
   tabId: string;
   path: string;
   openRequest?: number;
   /** When true, the editor is opened in read-only mode and a visual indicator is shown. */
   readOnly?: boolean;
-}
-
-function HtmlSourceNotes({ identity, children }: { identity?: string; children: ReactNode }) {
-  const notes = useFileNotes();
-  const [target, setTarget] = useState(identity);
-  if (target !== identity) {
-    setTarget(identity);
-    if (target) notes.clearAll();
-  }
-  return <SourceTabNotes value={notes}>{children}</SourceTabNotes>;
+  /** For a file that also has a preview: the choice between the two. */
+  view?: ReactNode;
+  /** Opens with its search, or with Comment on. */
+  start?: 'find' | 'comment';
+  onStarted?: () => void;
 }
 
 export function EditorTab(props: EditorTabProps) {
@@ -47,17 +45,16 @@ export function EditorTab(props: EditorTabProps) {
   const html = isHtmlFile(props.path);
   const historyRef = useRef<EditorHistory | null>(null);
   const key = JSON.stringify([bufferKey, identity.chatId, html ? props.path : null]);
-  const editor =
-    props.active === false ? null : (
-      <EditorFile
-        key={key}
-        {...props}
-        bufferKey={bufferKey}
-        identity={identity}
-        historyRef={html ? historyRef : undefined}
-      />
-    );
-  return html ? <HtmlSourceNotes identity={props.htmlIdentity}>{editor}</HtmlSourceNotes> : editor;
+  if (props.active === false) return null;
+  return (
+    <EditorFile
+      key={key}
+      {...props}
+      bufferKey={bufferKey}
+      identity={identity}
+      historyRef={html ? historyRef : undefined}
+    />
+  );
 }
 
 type EditorFileProps = EditorTabProps & {
@@ -66,12 +63,12 @@ type EditorFileProps = EditorTabProps & {
   identity: ReturnType<typeof useActiveIdentity>;
 };
 
-function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean) {
+function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean, onSaved: () => void) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const setBuffer = useEditorStore((s) => s.setBuffer);
-  const promoteTab = useLayoutStore((s) => s.promoteFileTab);
+  const promoteTab = useLayoutStore((s) => s.keepTab);
   const port = useDaemonPort();
-  const { projectId, chatId } = identity;
+  const { projectId, chatId, draftFolder } = identity;
   const onChange = useCallback(
     (value: string) => {
       if (readOnly) return;
@@ -87,26 +84,31 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       const store = useEditorStore.getState();
       const saving = store.getBuffer(bufferKey);
       try {
-        await saveProjectFile(port, projectId, path, value, chatId);
-        if (!saving || store.getBuffer(bufferKey) !== saving) return;
+        await saveProjectFile(port, projectId, path, value, folderScope(chatId, draftFolder));
+        onSaved();
+        announceTreeChange();
+        if (!saving || store.getBuffer(bufferKey) !== saving) {
+          store.rebaseBuffer(bufferKey, value);
+          return;
+        }
         setBuffer(bufferKey, value, false);
         setSaveError(null);
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : String(error));
       }
     },
-    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly],
+    [bufferKey, port, projectId, path, chatId, draftFolder, setBuffer, readOnly, onSaved],
   );
   return { saveError, onChange, onSave, readOnly };
 }
 
 function useFileEditor(props: EditorFileProps) {
   const { path, openRequest, identity, tabId } = props;
-  const { projectId, chatId, projectPath } = identity;
+  const { projectId, chatId, draftFolder, projectPath } = identity;
   const port = useDaemonPort();
   const base = identity.worktreePath ?? projectPath;
-  const { state, reload, bufferKey, writePath } = useEditorSource(
-    { path, projectId, chatId, port, tabId, base },
+  const { state, reload, retryLoad, bufferKey, writePath } = useEditorSource(
+    { path, projectId, chatId, draftFolder, port, tabId, base },
     props.bufferKey,
     openRequest,
   );
@@ -121,74 +123,121 @@ function useFileEditor(props: EditorFileProps) {
     port,
     projectId,
     chatId,
+    draftFolder,
     viewRef,
     onSilentReload: reload,
   });
-  const { lspReady, extraExtensions } = useLspDocument({
+  const lsp = useLspDocument({
     path: writePath,
     projectId: scoped,
     projectPath,
     chatId,
+    draftFolder,
     loadedValue: state.status === 'ready' ? state.value : null,
   });
   const language = scoped ? getLspLanguage(path) : null;
-  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
-  const { saveError, ...edits } = useFileEdits({ ...props, path: writePath, bufferKey }, !!props.readOnly || external);
+  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady: lsp.lspReady } : undefined;
+  const { saveError, ...edits } = useFileEdits(
+    { ...props, path: writePath, bufferKey },
+    !!props.readOnly || external,
+    watch.onSaved,
+  );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
-  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
+  return { state, retryLoad, buffer, historyRef, documentKey, viewRef, watch, lspConfig, lsp, edits, saveError };
 }
 
 function EditorFile(props: EditorFileProps) {
-  const { path } = props;
+  const { path, view, start, onStarted } = props;
   const editor = useFileEditor(props);
-  const { state, watch, saveError } = editor;
+  const { state, watch, saveError, retryLoad } = editor;
   if (state.status !== 'ready') {
-    const ink = state.status === 'error' ? 'text-fail' : 'text-muted-foreground';
     return (
-      <div data-testid="editor-tab" className={`flex h-full items-center justify-center text-sm ${ink}`}>
-        {state.status === 'error' ? state.message : 'Loading…'}
+      <div data-testid="editor-tab" className="h-full">
+        {state.status === 'error' ? (
+          <CenteredState
+            state="failed"
+            message="Couldn’t open this file"
+            reason={state.message}
+            onRetry={retryLoad}
+            testId="editor-retry"
+          />
+        ) : (
+          <CenteredState state="loading" message="Loading the file…" onRetry={retryLoad} testId="editor-retry" />
+        )}
       </div>
     );
   }
+  const outsideProject = state.external && !state.keptAt && props.identity.projectId !== undefined;
   return (
-    <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
-      {saveError !== null && <SaveErrorBanner message={saveError} />}
-      {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
-      <ViewerRouter
-        path={path}
-        renderCode={() => <SourceEditor path={path} value={state.value} external={state.external} editor={editor} />}
-      />
-    </div>
+    <KeptFile value={state.keptAt}>
+      <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
+        {saveError !== null && <SaveErrorBanner message={saveError} />}
+        {watch.deletedOnDisk && <DeletedOnDiskBanner />}
+        {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
+        <ViewerRouter
+          path={path}
+          renderCode={() => (
+            <SourceEditor
+              path={path}
+              value={state.value}
+              outsideProject={outsideProject}
+              editor={editor}
+              view={view}
+              start={start}
+              onStarted={onStarted}
+            />
+          )}
+        />
+      </div>
+    </KeptFile>
   );
 }
 
-interface SourceProps {
+interface SourceProps extends Pick<EditorTabProps, 'view' | 'start' | 'onStarted'> {
   path: string;
   value: string;
-  external: boolean;
+  outsideProject: boolean;
   editor: ReturnType<typeof useFileEditor>;
 }
 
-function SourceEditor({ path, value, external, editor }: SourceProps) {
-  const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
+function SourceEditor({ path, value, outsideProject, editor, view, start, onStarted }: SourceProps) {
+  const { buffer, edits, viewRef, lspConfig, lsp } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
+  const dirty = !edits.readOnly && (buffer?.dirty ?? false);
+  const readOnlyBanner = edits.readOnly && <ReadOnlyBanner outsideProject={outsideProject} />;
   if (language === 'markdown') {
-    return <MarkdownEditorTab value={buffer?.value ?? value} path={path} {...edits} />;
+    return (
+      <>
+        {readOnlyBanner}
+        <MarkdownEditorTab value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />
+      </>
+    );
   }
-  const status = edits.readOnly ? null : <SaveStatusChip dirty={buffer?.dirty ?? false} />;
   return (
-    <ViewerShell path={path} status={`Ln ${cursor.line}, Col ${cursor.col}`} actions={status}>
-      {edits.readOnly && <ReadOnlyBanner external={external} />}
+    <ViewerShell
+      path={path}
+      tools={
+        <>
+          {view}
+          <EditorFind />
+        </>
+      }
+      comment={EDITOR_COMMENT}
+      startsOn={start === 'comment' ? 'comment' : undefined}
+      facts={[`Ln ${cursor.line}, Col ${cursor.col}`, dirty && <Unsaved key="unsaved" />]}
+    >
+      {readOnlyBanner}
       <EditorContextMenu
         filePath={path}
         viewRef={viewRef}
-        providers={lspConfig ? lspClientManager : undefined}
+        providers={lspConfig ? lsp.providers : undefined}
         lspConfig={lspConfig}
       >
         <CmEditorWithComments
           value={value}
+          liveText={buffer?.value ?? value}
           historyRef={editor.historyRef}
           documentKey={editor.documentKey}
           language={language}
@@ -196,9 +245,11 @@ function SourceEditor({ path, value, external, editor }: SourceProps) {
           onCursorChange={(line, col) => setCursor({ line, col })}
           path={path}
           filePath={path}
-          extraExtensions={extraExtensions}
+          extraExtensions={lsp.extraExtensions}
           onViewReady={(v) => {
             viewRef.current = v;
+            if (start === 'find') openSearchPanel(v);
+            if (start) onStarted?.();
           }}
         />
       </EditorContextMenu>

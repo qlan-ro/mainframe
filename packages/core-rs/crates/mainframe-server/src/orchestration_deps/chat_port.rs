@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use mainframe_adapter_api::AdapterRegistry;
-use mainframe_chat::chat_manager::ChatManager;
-use mainframe_orchestration::errors::PortError;
+use mainframe_adapter_api::{AdapterError, AdapterRegistry};
+use mainframe_chat::chat_manager::{ChatManager, SendError};
+use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
     OrchestrationPort, PendingPermissionView, SteerOutcome, SteerReceipt,
@@ -29,6 +29,16 @@ pub struct DaemonOrchestrationPort {
     pub(super) db: Db,
     pub(super) adapters: Arc<AdapterRegistry>,
     broadcast: broadcast::Sender<DaemonEvent>,
+}
+
+/// `Unavailable` carries a text of ours that says what to do, and nothing else.
+pub(super) fn not_sent(error: SendError) -> PortError {
+    match error {
+        SendError::Adapter(AdapterError::Unavailable(why)) => {
+            PortError::Public(ToolError::new(ErrorCode::OrchestrationError, why))
+        }
+        other => PortError::Internal(other.to_string()),
+    }
 }
 
 impl DaemonOrchestrationPort {
@@ -62,6 +72,7 @@ impl DaemonOrchestrationPort {
             session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
         });
         let mut view = chat_view(chat, pending, queued);
+        view.awaits_key = self.chats.awaits_env_key(&view.id);
         view.background_work |= provider_busy;
         view.effort = session.and_then(|session| session.effort().applied);
         view
@@ -94,7 +105,8 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             let mut views = Vec::with_capacity(chats.len());
             for chat in chats {
-                if !chat.temporary && (include_archived || chat.status != ChatStatus::Archived) {
+                let wanted = include_archived || chat.status != ChatStatus::Archived;
+                if !chat.temporary && !chat.is_replaced() && wanted {
                     let view = self.view(chat).await;
                     if view.is_agent_addressable() {
                         views.push(view);
@@ -122,7 +134,7 @@ impl OrchestrationPort for DaemonOrchestrationPort {
     }
 
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {
-        Box::pin(async move { self.chats.get_messages(chat_id).await })
+        Box::pin(async move { Arc::unwrap_or_clone(self.chats.get_messages(chat_id).await) })
     }
 
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>> {
@@ -179,12 +191,16 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
+    fn awaits_setup(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>> {
+        self.chats.worktree_setups().held(chat_id)
+    }
+
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats
-                .send_message(chat_id, text, None, None)
+                .send_agent_message(chat_id, text)
                 .await
-                .map_err(|err| PortError::Internal(err.to_string()))
+                .map_err(not_sent)
         })
     }
 
@@ -233,12 +249,12 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         &'a self,
         chat_id: &'a str,
         text: &'a str,
-    ) -> BoxFuture<'a, Result<(), PortError>> {
+    ) -> BoxFuture<'a, Result<bool, PortError>> {
         Box::pin(async move {
             self.chats
                 .steer_message(chat_id, text)
                 .await
-                .map_err(|err| PortError::Internal(err.to_string()))
+                .map_err(not_sent)
         })
     }
 
@@ -262,6 +278,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
 
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent> {
         self.broadcast.subscribe()
+    }
+
+    fn notice(&self, chat_id: &str, text: &str) {
+        self.chats.notice(chat_id, text);
     }
 
     fn emit(&self, event: DaemonEvent) {

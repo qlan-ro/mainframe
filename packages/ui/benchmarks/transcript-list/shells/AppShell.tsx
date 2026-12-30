@@ -22,10 +22,11 @@ const trimWindow = () => void store.trimToNewestPage();
 export function AppShell() {
   // A switch away and back (`scenarios/switch-back.ts`) changes the thread, as the app's chat column does.
   const thread = useSyncExternalStore(store.subscribe, () => store.get().thread);
+  const running = useSyncExternalStore(store.subscribe, () => store.get().running);
   const owner = useScrollOwner(thread, CHAT_ID);
   const { viewport } = owner.controller;
   // The app's own hook; the rig's store cuts the window as `AcpHistory.trim` does.
-  useTrimAtTail(owner, trimWindow, false);
+  useTrimAtTail(owner, trimWindow, false, running);
   useEffect(() => {
     controls.viewport = viewport ?? null;
     controls.jump = owner.pinToBottom;

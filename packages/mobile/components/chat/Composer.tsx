@@ -1,9 +1,10 @@
+import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
-import { ApiRequestError } from '../../lib/api';
-import { UnconfirmedSend } from '../../lib/unconfirmed-send';
-import { memo, useState, useRef, useCallback, useEffect } from 'react';
-import { Alert, View, Keyboard } from 'react-native';
-import { TextInput, type TextInputHandle } from '../ui/text';
+import { useComposerSend } from './composer/useComposerSend';
+import { ChatBot, useBotSheet } from './chat-bot';
+import { memo, useContext, useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
+import { View } from 'react-native';
+import type { TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
@@ -12,19 +13,21 @@ import { KeyboardDock } from './KeyboardDock';
 import { ImageLightbox } from './ImageLightbox';
 import { ContextPickerList } from './ContextPickerList';
 import type { QueuedDraft } from './composer/queued-draft';
-import { AttachmentThumbs } from './composer/AttachmentThumbs';
-import { EditingBanner } from './composer/EditingBanner';
-import { QuotePill } from './composer/QuotePill';
+import { AttachButton } from './composer/AttachButton';
+import { BoxHead } from './composer/BoxHead';
+import { useUnsentCard } from './composer/UnsentCard';
+import { BOX_INSET } from './composer/BoxLine';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
-import { useQueuedEditDraft } from './composer/useQueuedEditDraft';
+import { useComposerDraft } from './composer/useComposerDraft';
 import { useComposerConfig } from './composer/useComposerConfig';
-import { PasteInputWrapper } from './composer/PasteInputWrapper';
+import { MessageField } from './composer/MessageField';
+import { useKeyboardReturn } from './composer/useKeyboardReturn';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
+import { useDraftSending } from '../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../store/composer-quote';
-import { formatQuotedMessage } from '../../lib/message-text';
 
 export interface SelectedImage {
   uri: string;
@@ -36,15 +39,20 @@ export interface SelectedImage {
 const cardShadowOpacity = { light: 0.05, dark: 0.25 };
 
 interface ComposerProps {
+  onFocusChange?: (focused: boolean) => void;
   /** A slash command goes as typed: the server runs one named at the start of the text. */
   onSend: (text: string, images: SelectedImage[], steer?: boolean) => void | Promise<void>;
   shared?: boolean;
+  /** This is the chat on screen: what is quoted there is written about here. */
+  takesQuotes?: boolean;
   canSteer?: boolean;
   contextPercent?: number;
   hasMessages?: boolean;
   queuedCount?: number;
   sendDisabled?: boolean;
   chatId: string;
+  /** Where the unsent text and images are kept: `composerDraftKey`. */
+  draftKey: string;
   projectId?: string;
   projectPath?: string;
   adapterId?: string;
@@ -60,19 +68,21 @@ interface ComposerProps {
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
-  /** An ordinary send, not a queued edit save, is out and unanswered. */
-  onSendPendingChange?: (pending: boolean) => void;
+  /** Offers voice in this conversation. */
+  voice?: { panel: ReactNode; button: ReactNode };
 }
 
 export const Composer = memo(function Composer({
   onSend,
   shared,
+  takesQuotes,
   canSteer,
   contextPercent,
   hasMessages,
   queuedCount,
   sendDisabled,
   chatId,
+  draftKey,
   projectId,
   projectPath,
   adapterId,
@@ -85,20 +95,21 @@ export const Composer = memo(function Composer({
   isWorking,
   isStopping,
   onStop,
-  onSendPendingChange,
+  voice,
+  onFocusChange,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const shadow = MV_SHADOWS[t.name];
 
   const [focused, setFocused] = useState(false);
-  const [text, setText] = useState('');
-  const { images, setImages, handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages();
+  const replyPlaceholder = useReplyPlaceholder();
+  const bot = useContext(ChatBot);
+  const asked = useBotSheet((s) => s.view);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
-  const sendingRef = useRef(false);
-  const [sending, setSending] = useState(false);
+  const sending = useDraftSending(draftKey);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
   // The keyboard dock pads by the full keyboard height, which already covers the
@@ -107,85 +118,60 @@ export const Composer = memo(function Composer({
 
   const config = useComposerConfig(chatId, { queuedCount: queuedCount ?? 0, running: Boolean(isWorking), hasMessages });
 
+  const keyboard = useKeyboardReturn(inputRef, Boolean(takesQuotes));
   const focusInput = useCallback(() => inputRef.current?.focus(), []);
-  const edit = useQueuedEditDraft({
+  const edit = useComposerDraft(draftKey, {
     isEditing: Boolean(isEditing),
     prefillText,
     onPrefillConsumed,
     copiedDraft,
     onCopiedDraftConsumed,
-    text,
-    images,
-    setText,
-    setImages,
     focus: focusInput,
   });
+  const { text, images, setText, setImages } = edit;
+  const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(draftKey, images, setImages);
 
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
 
-  // A pending quote belongs to the transcript it was picked from.
-  useEffect(() => () => clearQuote(), [chatId, clearQuote]);
-
-  const hasContent = text.trim().length > 0 || images.length > 0 || quote !== null;
+  const { unsent, open: openUnsent, write } = useUnsentCard(draftKey, Boolean(isEditing), setText);
+  const hasContent = !unsent && (text.trim().length > 0 || images.length > 0 || quote !== null);
+  const headed = Boolean(isEditing) || (!unsent && images.length > 0) || quote !== null;
+  const compact = !focused && !isEditing && !hasContent && (unsent !== undefined || text.length === 0);
+  const row = compact || bot !== null;
+  const attach = () => {
+    keyboard.leave(focused);
+    setSheetVisible(true);
+  };
 
   const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
 
-  const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker]);
+  const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker, setText]);
 
-  const pickFiles = useCallback(() => {
-    // No document-picker dependency wired up yet — placeholder to match the attach sheet's 3-tile layout.
-    console.warn('[Composer] file attachment is not implemented yet');
-  }, []);
-
-  const handleSend = async (steer?: boolean) => {
-    if (!hasContent || sendDisabled || sendingRef.current) return;
-    sendingRef.current = true;
-    setSending(true);
-    const ordinary = !isEditing;
-    if (ordinary) onSendPendingChange?.(true);
-    const trimmed = text.trim();
-    const mark = edit.mark();
-
-    try {
-      const content = picker.expandSessionReferences(formatQuotedMessage(quote, trimmed));
-      if (steer) await onSend(content, images, true);
-      else await onSend(content, images);
-      if (isEditing && !edit.isUntouched(mark)) return;
-      if (isEditing) onEndEdit?.();
-      else {
-        setText((current) => (current === text ? '' : current));
-        setImages((current) => current.filter((image) => !images.includes(image)));
-      }
-      if (useComposerQuoteStore.getState().quote === quote) clearQuote();
-    } catch (error) {
-      if (
-        isEditing &&
-        error instanceof ApiRequestError &&
-        error.status === 409 &&
-        error.code === 'queued_message_gone'
-      ) {
-        if (!edit.isOpen(mark)) return void Alert.alert('This message was already sent.');
-        edit.keepEdit();
-        onEndEdit?.();
-        Alert.alert('This message was already sent. Your edit is still in the composer.');
-        return;
-      }
-      Alert.alert(
-        error instanceof UnconfirmedSend ? 'Not confirmed' : isEditing ? 'Queued edit failed' : 'Send failed',
-        error instanceof Error ? error.message : 'Try again.',
-      );
-    } finally {
-      sendingRef.current = false;
-      setSending(false);
-      if (ordinary) onSendPendingChange?.(false);
-    }
+  const { send, saving } = useComposerSend({
+    chatId,
+    draftKey,
+    edit,
+    isEditing: Boolean(isEditing),
+    onEndEdit,
+    expand: picker.expandSessionReferences,
+    markReferences: picker.markReferences,
+    onSend,
+  });
+  const handleSend = (steer?: boolean) => {
+    if ((hasContent || unsent) && !sendDisabled) void send(steer);
   };
 
-  const openConfigSheet = useCallback((view: ComposerSheetView) => {
-    Keyboard.dismiss();
+  const openConfigSheet = (view: ComposerSheetView) => {
+    keyboard.leave(focused);
     setActiveSheet(view);
-  }, []);
+  };
+
+  useEffect(() => {
+    if (!bot || !asked) return;
+    useBotSheet.setState({ view: null });
+    setActiveSheet(asked);
+  }, [bot, asked]);
 
   return (
     <>
@@ -201,86 +187,106 @@ export const Composer = memo(function Composer({
         >
           <View
             style={{
-              borderRadius: shared ? 16 : 18,
+              borderRadius: bot ? 23 : shared ? 16 : 18,
               backgroundColor: t.card,
               borderWidth: shared ? 1 : 0.5,
-              borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
+              borderColor: shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
               shadowColor: shadow.shadowColor,
               shadowOffset: { width: 0, height: shared ? 3 : 8 },
               shadowOpacity: shared ? cardShadowOpacity[t.name] : shadow.shadowOpacity * 0.5,
               shadowRadius: shared ? 5 : 22,
             }}
           >
-            {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
-
-            {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
-
-            {images.length > 0 ? (
-              <AttachmentThumbs images={images} onPreview={setPreviewIndex} onRemove={removeImage} />
-            ) : null}
-
-            <View style={{ paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 0 : 7 }}>
-              <PasteInputWrapper onPaste={handlePaste}>
-                <TextInput
-                  ref={inputRef}
-                  testID="composer-input"
-                  keyboardAppearance={t.name}
-                  style={{
-                    fontSize: shared ? 17 : 16,
-                    lineHeight: 22,
-                    minHeight: 22,
-                    maxHeight: shared ? 132 : 110,
-                    paddingTop: shared ? 0 : 3,
-                    paddingBottom: shared ? 0 : 5,
-                    color: t.text,
-                    textAlignVertical: 'top',
-                  }}
-                  placeholder={quote ? 'Add a message…' : 'Reply to Mainframe…'}
-                  placeholderTextColor={t.text4}
-                  value={text}
-                  onChangeText={setText}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  editable
-                  multiline
-                />
-              </PasteInputWrapper>
-            </View>
-
-            {!shared && <View className="h-hairline bg-mv-hairline" style={{ marginHorizontal: 2 }} />}
-
-            <ComposerToolbar
-              config={config}
-              touch={shared}
-              hasContent={hasContent}
-              isEditing={!!isEditing}
-              onAttach={() => {
-                Keyboard.dismiss();
-                setSheetVisible(true);
+            <BoxHead
+              {...{ draftKey, quote, clearQuote, images, unsent, sendDisabled, onEndEdit }}
+              voicePanel={voice?.panel}
+              isEditing={Boolean(isEditing)}
+              onPreview={setPreviewIndex}
+              onRemove={removeImage}
+              onSendUnsent={() => handleSend()}
+              onEditUnsent={() => {
+                openUnsent();
+                focusInput();
               }}
-              onOpenSheet={openConfigSheet}
-              onSend={() => void handleSend()}
-              onSteer={canSteer ? () => void handleSend(true) : undefined}
-              sendDisabled={sendDisabled}
-              contextPercent={contextPercent}
-              isWorking={isWorking}
-              isStopping={isStopping}
-              onStop={onStop}
-              isSending={sending}
             />
+
+            <View style={row ? { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 4 } : undefined}>
+              {row && !isEditing && <AttachButton touch onAttach={attach} />}
+              <View
+                style={
+                  row
+                    ? { flex: 1, minWidth: 0 }
+                    : {
+                        paddingHorizontal: BOX_INSET,
+                        paddingTop: headed ? 2 : shared ? 10 : 11,
+                        paddingBottom: shared ? 0 : 7,
+                      }
+                }
+              >
+                <MessageField
+                  ref={inputRef}
+                  {...{ shared, compact }}
+                  text={unsent ? '' : text}
+                  setText={write}
+                  line={bot !== null}
+                  placeholder={quote ? 'Add a message…' : bot ? `Message ${bot}` : replyPlaceholder}
+                  onPaste={isEditing ? undefined : handlePaste}
+                  onFocusChange={(on) => {
+                    setFocused(on);
+                    if (on) openUnsent();
+                    onFocusChange?.(on);
+                  }}
+                />
+              </View>
+
+              {!compact && !shared && !isEditing && (
+                <View className="h-hairline bg-mv-hairline" style={{ marginHorizontal: 2 }} />
+              )}
+
+              <ComposerToolbar
+                config={config}
+                touch={shared}
+                hasContent={hasContent}
+                isEditing={!!isEditing}
+                compact={compact}
+                line={bot !== null}
+                onAttach={attach}
+                onOpenSheet={openConfigSheet}
+                onSend={() => handleSend()}
+                onSteer={canSteer ? () => handleSend(true) : undefined}
+                sendDisabled={sendDisabled}
+                contextPercent={contextPercent}
+                isWorking={isWorking}
+                isStopping={isStopping}
+                onStop={onStop}
+                isSending={sending || saving}
+                voiceButton={voice?.button}
+              />
+            </View>
           </View>
         </View>
       </KeyboardDock>
 
-      <ComposerSheets config={config} active={activeSheet} onClose={() => setActiveSheet(null)} />
-
-      <AttachmentSheet
-        visible={sheetVisible}
-        onClose={() => setSheetVisible(false)}
-        onPickPhoto={pickFromLibrary}
-        onOpenCamera={openCamera}
-        onPickFiles={pickFiles}
+      <ComposerSheets
+        config={config}
+        active={activeSheet}
+        onClose={() => {
+          setActiveSheet(null);
+          keyboard.back();
+        }}
       />
+
+      {!isEditing && (
+        <AttachmentSheet
+          visible={sheetVisible}
+          onClose={() => {
+            setSheetVisible(false);
+            keyboard.back();
+          }}
+          onPickPhoto={keyboard.during(pickFromLibrary)}
+          onOpenCamera={keyboard.during(openCamera)}
+        />
+      )}
 
       <ImageLightbox
         images={images.map((img) => ({ mediaType: img.mediaType, data: img.base64 }))}

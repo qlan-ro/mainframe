@@ -1,6 +1,6 @@
 use super::*;
 use crate::chat_manager::ArchiveError;
-use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_services::workspace::{AgreedLoss, WorktreeRemoval};
 
 /// The chat as the archive read it before stopping it, for the steps after.
 pub(crate) struct ArchiveStop {
@@ -42,70 +42,74 @@ impl ChatLifecycleManager {
             .await;
     }
 
+    /// Stops what could still write in the chat's folder, so a copy of a file there is its last
+    /// version. True when `worktree_goes` but another chat uses the worktree too.
+    pub(crate) async fn release_for_archive(
+        &self,
+        chat_id: &str,
+        worktree_goes: bool,
+        stop: &ArchiveStop,
+    ) -> bool {
+        let chat = &stop.chat;
+        self.shared.orchestration.revoke(chat_id);
+        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
+        let mut shared = false;
+        if let Some(path) = worktree_path.clone().filter(|_| worktree_goes) {
+            shared = self
+                .shared
+                .worktree_used_by_another_chat(chat_id, &path)
+                .await;
+            if !shared {
+                // Tracked tasks stopped with the session; this sweeps what else writes in the worktree.
+                self.shared
+                    .deps
+                    .kill_tasks_for_chat(chat_id, Some(path), None)
+                    .await;
+            }
+        }
+        let project_path = chat
+            .as_ref()
+            .and_then(|c| self.shared.deps.chat_project_path(c));
+        let effective_path = worktree_path.or_else(|| project_path.clone());
+        self.release_launch_scope(chat_id, chat, &project_path, &effective_path)
+            .await;
+        shared
+    }
+
     /// Marks the stopped chat archived. The in-memory per-chat state is dropped
     /// afterwards by the facade's `ChatTeardown`. Returns what became of the
-    /// worktree when `delete_worktree` asked for its removal.
+    /// worktree when `delete_worktree` asked for its removal, with what may go along.
     pub(crate) async fn finish_archive_chat(
         &self,
         chat_id: &str,
-        delete_worktree: bool,
+        delete_worktree: Option<AgreedLoss>,
         stop: ArchiveStop,
     ) -> Option<WorktreeRemoval> {
-        let ArchiveStop { chat } = stop;
-        self.shared.orchestration.revoke(chat_id);
-        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
-        let shared = match &worktree_path {
-            Some(path) if delete_worktree => {
-                self.shared
-                    .worktree_used_by_another_chat(chat_id, path)
-                    .await
-            }
-            _ => true,
-        };
-        if let Some(path) = worktree_path.clone().filter(|_| !shared) {
-            // Tracked tasks stopped with the session; this sweeps what else writes in the worktree.
-            self.shared
-                .deps
-                .kill_tasks_for_chat(chat_id, Some(path), None)
-                .await;
-        }
-
-        let project_path = chat
-            .as_ref()
-            .and_then(|c| self.shared.deps.projects_get_path(&c.project_id));
-        let effective_path = worktree_path.or_else(|| project_path.clone());
-
-        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
-            .await;
-
         let mut removal = None;
-        if delete_worktree
-            && let (Some(chat), Some(project_path)) = (&chat, &project_path)
+        if let (Some(agreed), Some(chat)) = (&delete_worktree, &stop.chat)
+            && let Some(project_path) = self.shared.deps.chat_project_path(chat)
             && let Some(wt) = &chat.worktree_path
         {
             let branch = chat.branch_name.as_deref();
-            // Asked again: another chat can attach to the worktree while this one tears down.
-            removal = Some(if shared {
-                WorktreeRemoval::InUse
-            } else {
+            // Checks again who uses it: another chat can attach while this one tears down.
+            removal = Some(
                 self.shared
-                    .remove_unshared_worktree(chat_id, project_path, wt, branch)
-                    .await
-            });
+                    .remove_unshared_worktree(chat_id, &project_path, wt, branch, agreed)
+                    .await,
+            );
         }
-
-        self.finish_archive(chat_id).await;
+        self.finish_archive(chat_id);
         removal
     }
 
     /// `session/delete`'s last step, on a stopped chat already marked deleted:
-    /// frees what an archive frees, but removes no worktree or attachment.
+    /// frees what an archive frees, but removes no worktree.
     pub(crate) async fn finish_delete_chat(&self, chat_id: &str, chat: &Chat) {
         self.shared.orchestration.revoke(chat_id);
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
+        let project_path = self.shared.deps.chat_project_path(chat);
         let effective_path = chat.worktree_path.clone().or_else(|| project_path.clone());
         let chat = Some(chat.clone());
-        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
+        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
             .await;
         info!(chat_id, "chat deleted");
         self.shared.emit(DaemonEvent::ChatEnded {
@@ -141,6 +145,27 @@ impl ChatLifecycleManager {
         self.shared.orchestration.revoke(chat_id);
         cell.lock_recover().session = None;
         Ok(())
+    }
+
+    /// Stops the chat's session and holds off other starts until the claim drops.
+    pub(crate) async fn stop_and_hold_start(
+        &self,
+        chat_id: &str,
+    ) -> Result<FlightClaim, LifecycleError> {
+        let claim = self.hold_start(chat_id).await?;
+        self.try_stop_chat(chat_id).await?;
+        Ok(claim)
+    }
+
+    /// Waits out a start in flight and holds off others until the claim drops.
+    pub(crate) async fn hold_start(&self, chat_id: &str) -> Result<FlightClaim, LifecycleError> {
+        loop {
+            match self.claim_start(chat_id).await {
+                StartSlot::Claimed(claim) => return Ok(claim),
+                StartSlot::Joined => {}
+                StartSlot::Closing => return Err(LifecycleError::Closing(chat_id.to_owned())),
+            }
+        }
     }
 
     /// Stops the chat's session and marks it ended. The in-memory per-chat
@@ -179,7 +204,40 @@ impl ChatLifecycleManager {
         });
     }
 
-    async fn release_archived_scope(
+    /// Stops the launch processes and tunnels in the directory of a chat that moved away.
+    pub(crate) async fn release_moved_scope(&self, chat_id: &str) {
+        let chat = self.chat_or_db(chat_id);
+        let project_path = chat
+            .as_ref()
+            .and_then(|c| self.shared.deps.chat_project_path(c));
+        let effective_path = chat
+            .as_ref()
+            .and_then(|c| c.worktree_path.clone())
+            .or_else(|| project_path.clone());
+        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
+            .await;
+    }
+
+    /// Whether a session not sent yet runs a server there. Once a newer chat
+    /// exists in the folder, the session was sent and is that chat.
+    fn unsent_session_uses(
+        &self,
+        chat: &Chat,
+        chats: &[Chat],
+        project_path: &str,
+        effective_path: &str,
+    ) -> bool {
+        let newest_chat = chats
+            .iter()
+            .filter(|c| c.directory_override().unwrap_or(project_path) == effective_path)
+            .map(|c| c.created_at.as_str())
+            .fold(chat.created_at.as_str(), std::cmp::max);
+        self.shared
+            .deps
+            .unsent_session_launched(&chat.project_id, effective_path, newest_chat)
+    }
+
+    async fn release_launch_scope(
         &self,
         chat_id: &str,
         chat: &Option<Chat>,
@@ -194,7 +252,8 @@ impl ChatLifecycleManager {
                 self.shared.deps.chats_list(&chat.project_id)
             );
             let last_user =
-                is_last_active_chat_for_scope(&chats, project_path, effective_path, chat_id);
+                is_last_active_chat_for_scope(&chats, project_path, effective_path, chat_id)
+                    && !self.unsent_session_uses(chat, &chats, project_path, effective_path);
             if last_user {
                 if let Some(fut) = self
                     .shared

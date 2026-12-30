@@ -26,10 +26,11 @@
 import { File } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Hint } from '@/components/ui/hint';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { ViewerShell } from './ViewerShell';
 import { useNativeFileAction } from './viewer-file-path';
+
+const NOTHING = 'This file has no preview';
 
 interface UnsupportedViewerProps {
   path: string;
@@ -37,8 +38,6 @@ interface UnsupportedViewerProps {
 
 export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
   const basename = path.split('/').pop() ?? path;
-  const ext = basename.includes('.') ? (basename.split('.').pop() ?? '') : '';
-  const status = ext ? `${ext.toUpperCase()} · No preview` : 'No preview';
 
   const openFile = useNativeFileAction(path, 'open');
 
@@ -47,7 +46,7 @@ export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
   }
 
   return (
-    <ViewerShell path={path} status={status}>
+    <ViewerShell path={path} comment={{ off: NOTHING }} capture={{ off: NOTHING }} facts={[]}>
       <div
         data-testid="viewer-unsupported"
         className="flex h-full flex-col items-center justify-center gap-4 bg-muted/40"
@@ -68,18 +67,14 @@ export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
           </div>
 
           <div className="flex gap-2">
-            <Hint label={openFile.disabledReason ?? undefined}>
-              <Button
-                data-testid="viewer-unsupported-open"
-                size="sm"
-                onClick={() => void openFile.run()}
-                disabled={openFile.disabledReason !== null}
-                aria-disabled={openFile.disabledReason !== null}
-              >
-                Open externally
-              </Button>
-            </Hint>
-            <Button data-testid="viewer-unsupported-reveal" variant="outline" size="sm" onClick={handleReveal}>
+            <Button
+              data-testid="viewer-unsupported-open"
+              onClick={() => void openFile.run()}
+              disabledReason={openFile.disabledReason ?? undefined}
+            >
+              Open externally
+            </Button>
+            <Button data-testid="viewer-unsupported-reveal" variant="outline" onClick={handleReveal}>
               Reveal in tree
             </Button>
           </div>

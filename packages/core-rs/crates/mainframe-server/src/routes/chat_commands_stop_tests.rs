@@ -26,7 +26,7 @@ async fn a_stop_the_agent_refuses_fails_and_a_retry_stops_the_turn() {
     live.refuse_interrupt.store(true, Ordering::SeqCst);
 
     let stop = format!("POST /api/chats/{chat}/interrupt");
-    let refused = json!({ "success": false, "error": "Could not stop the chat." });
+    let refused = json!({ "success": false, "error": "Could not stop the session." });
     assert_eq!(
         client.send(&stop, "").await,
         (StatusCode::INTERNAL_SERVER_ERROR, refused)

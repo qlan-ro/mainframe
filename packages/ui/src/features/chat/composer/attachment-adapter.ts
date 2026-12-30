@@ -6,12 +6,19 @@
  * Ported from the desktop adapter. The native composer swallows a rejected
  * `add()` (the dropzone only `console.error`s it; the button path doesn't catch
  * at all), so we surface the >5 MB rejection ourselves via `toast.error` before
- * re-throwing — otherwise an oversized drop fails with no user signal. Desktop
- * showed an inline error band; we reuse the app-wide toaster (M1) instead.
+ * re-throwing — otherwise an oversized drop fails with no user signal. A picture
+ * that large is made smaller instead (`shrink-picture.ts`).
  */
-import type { AttachmentAdapter, PendingAttachment, CompleteAttachment, AppendMessage } from '@assistant-ui/react';
+import type {
+  Attachment,
+  AttachmentAdapter,
+  PendingAttachment,
+  CompleteAttachment,
+  AppendMessage,
+} from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
+import { openPicture, originalOf, shrinkPicture, withOriginal } from './shrink-picture';
 
 export const FILE_SIZE_LIMIT_MB = 5;
 export const MAX_ATTACHMENT_SIZE = FILE_SIZE_LIMIT_MB * 1024 * 1024;
@@ -24,9 +31,15 @@ function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error(reader.error?.message ?? 'Could not read the file'));
+    reader.onerror = () => reject(new Error(reader.error?.message ?? 'Couldn’t read the file'));
     reader.readAsDataURL(file);
   });
+}
+
+function dataUrlOf(content: PendingAttachment['content']): RegExpExecArray | null {
+  const part = content?.[0];
+  const dataUrl = part?.type === 'image' ? part.image : part?.type === 'text' ? part.text : undefined;
+  return dataUrl ? /^data:([^;]+);base64,(.*)$/.exec(dataUrl) : null;
 }
 
 /**
@@ -40,9 +53,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export function toUploadItems(attachments: AppendMessage['attachments']): UploadAttachmentItem[] {
   const items: UploadAttachmentItem[] = [];
   for (const att of attachments ?? []) {
-    const part = att.content?.[0];
-    const dataUrl = part?.type === 'image' ? part.image : part?.type === 'text' ? part.text : undefined;
-    const m = dataUrl ? /^data:([^;]+);base64,(.*)$/.exec(dataUrl) : null;
+    const m = dataUrlOf(att.content);
     if (!m) continue;
     items.push({
       name: att.name,
@@ -53,27 +64,63 @@ export function toUploadItems(attachments: AppendMessage['attachments']): Upload
   return items;
 }
 
+const ids = new WeakMap<File, string>();
+const carried = new Set<string>();
+/** The id its card keeps when it is added again, by which its note finds it. */
+export const idOf = (file: File): string | undefined => ids.get(file);
+export function withId(file: File, id?: string): File {
+  if (id) {
+    ids.set(file, id);
+    carried.add(id);
+  }
+  return file;
+}
+/** Added by the person just now, not brought back with a message. */
+export const isNewFile = (id: string): boolean => !carried.has(id);
+
+const read = new WeakMap<File, string>();
+/** What a file from `fileOf` holds, in base64. Undefined while only the disk has it. */
+export const dataOf = (file: File): string | undefined => read.get(file);
+
+/** An attachment as a file to add again, from what was already read: the one on disk may have changed or gone since. */
+export function fileOf({ id, name, contentType, content, file }: Attachment): File | undefined {
+  const m = dataUrlOf(content);
+  if (!m) return file && withId(file, id);
+  const bytes = Uint8Array.from(atob(m[2]!), (byte) => byte.charCodeAt(0));
+  const again = new File([bytes], name, { type: contentType ?? m[1]! });
+  read.set(again, m[2]!);
+  withOriginal(again, originalOf(file));
+  return withId(again, id);
+}
+
+function refuse(file: File): never {
+  const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
+  mfToast.error(message);
+  throw new Error(message);
+}
+
 export function createAttachmentAdapter() {
   return {
     accept: ACCEPT_ALL,
     async *add({ file }) {
-      if (file.size > MAX_ATTACHMENT_SIZE) {
-        const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
-        mfToast.error(message);
-        throw new Error(message);
-      }
       const isImage = file.type.startsWith('image/');
+      const large = file.size > MAX_ATTACHMENT_SIZE;
+      const picture = large && isImage ? await openPicture(file).catch(() => undefined) : undefined;
+      if (large && !picture) refuse(file);
       const pending = {
-        id: crypto.randomUUID(),
+        id: idOf(file) ?? crypto.randomUUID(),
         type: isImage ? 'image' : 'document',
         name: file.name,
         contentType: file.type || 'application/octet-stream',
         file,
       };
       yield { ...pending, status: { type: 'running', reason: 'uploading', progress: 0 } } satisfies PendingAttachment;
-      const dataUrl = await readFileAsDataUrl(file);
+      const sent = picture ? await shrinkPicture(picture, file, MAX_ATTACHMENT_SIZE) : file;
+      if (!sent) return refuse(file);
+      const dataUrl = await readFileAsDataUrl(sent);
       yield {
         ...pending,
+        ...(picture && { name: sent.name, contentType: sent.type, file: sent }),
         content: isImage ? [{ type: 'image', image: dataUrl }] : [{ type: 'text', text: dataUrl }],
         status: { type: 'requires-action', reason: 'composer-send' },
       } satisfies PendingAttachment;

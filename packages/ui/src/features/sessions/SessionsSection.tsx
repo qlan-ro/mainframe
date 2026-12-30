@@ -1,86 +1,176 @@
-/**
- * The sessions list, mounted straight into the sidebar.
- *
- * There is no "Sessions" section wrapping it: the group-by groups (Pinned /
- * Today / … , or one per project) ARE the sections, so the panel is one level
- * shallower. The first group's header is parked at the top of the scroll region
- * rather than drawn in the list — it carries filter / sort / more, and those have
- * to stay reachable from the bottom of a long list, the same way Tasks and Tags
- * stay reachable from the top.
- */
-import type { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { SidebarMenu } from '@/components/ui/sidebar';
-import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
-import { SidebarJumpSection } from '../shared/SidebarJumpSection';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+/** The sidebar's projects under their own title line, or one project's bots in their place. */
+import { filterNames } from './filter/sidebar-filters';
+import { useAppliedFilters, useSessionsFiltered } from './filter/use-applied-filters';
+import { useState } from 'react';
+import { useAuiState } from '@assistant-ui/react';
+import { FolderPlus, Plus, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
-import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
+import { usePreload } from '@/lib/load-on-open';
+import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
-import { DraftSessionRow } from './DraftSessionRow';
-import { SessionList } from './SessionList';
-import { SessionSortMenu } from './SessionSortMenu';
-import { SessionsMoreMenu } from './SessionsMoreMenu';
-import { SessionsFilterMenu } from './SessionsFilterMenu';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { BotList } from '../projects/BotList';
+import { CreateProjectOnOpen } from '../projects/CreateProjectOnOpen';
+import { NewBotOnOpen } from '../projects/NewBotOnOpen';
+import { ProjectTree } from '../projects/ProjectTree';
+import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
+import { useLinkedChats } from './sidebar/linked-chats';
+import { LoadFailure } from './filter/SidebarEmpty';
+import { useSessionListLoadState } from './runtime/list-load-state';
+import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
+import { SharedProjectRows } from './SharedProjectRows';
+import type { TagChoices } from './view-menu/SessionOptions';
+import { ViewMenu } from './view-menu/ViewMenu';
+
+/** The height of a parked project name, which a focused row must scroll clear of. */
+const HEAD = 34;
 
 interface SessionsSectionProps {
+  projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
-  /** Project id → name, for the row letters, hover cards and the draft row. */
-  projectNames: Record<string, string>;
-  draft: DraftRowState;
-  /** True when any filter narrows the list — changes the empty copy. */
-  hasFilters: boolean;
-  /** Tag names in use / synthetic kinds present — what the filter menu offers. */
-  tagNames: string[];
-  syntheticTags: (typeof SYNTHETIC_TAGS)[number][];
-  registry: TagRegistry;
+  tags: TagChoices;
+  hasSessions?: boolean;
+}
+
+function ProjectsLine({
+  projects,
+  tags,
+  create,
+  hasSessions,
+}: Pick<SessionsSectionProps, 'projects' | 'tags' | 'hasSessions'> & { create: () => void }) {
+  const filters = useSessionFilters();
+  const archived = useAuiState((s) => !!s.threads.archivedThreadIds?.length);
+  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
+  const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-1 pt-4 pr-3 pl-4 text-meta font-medium text-muted-foreground">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        {filters.groupBy === 'project' ? 'Projects' : 'By ' + filters.groupBy}
+        {shown < projects.length && (
+          <span data-testid="sidebar-projects-tally" className="shrink-0 font-normal tabular-nums">
+            {shown} of {projects.length}
+          </span>
+        )}
+        <FilterSummary />
+      </span>
+      {(projects.length > 0 || archived || hasSessions || elsewhere) && <ViewMenu projects={projects} tags={tags} />}
+      {projects.length > 0 && (
+        <Hint label="Create project">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            aria-label="Create project"
+            data-testid="project-add"
+            data-tut="add-project"
+            onClick={create}
+          >
+            <Plus className="size-4" />
+          </Button>
+        </Hint>
+      )}
+    </div>
+  );
 }
 
 export function SessionsSection({
+  projects,
   groups,
-  projectNames,
-  draft,
-  hasFilters,
-  tagNames,
-  syntheticTags,
-  registry,
+  tags,
+  hasSessions = groups.some((g) => g.items.length > 0),
 }: SessionsSectionProps) {
-  const sortMode = useSessionFilters((s) => s.sortMode);
-  const setSortMode = useSessionFilters((s) => s.setSortMode);
-
-  // The first group header's controls; hidden until hover or keyboard focus.
-  const actions = (
+  const listed = useProjectsStore((s) => s.listed);
+  const filtered = useSessionsFiltered();
+  const [creating, setCreating] = useState(false);
+  const [bots, setBots] = useState<{ id: string; anchor: HTMLButtonElement }>();
+  const create = () => setCreating(true);
+  usePreload(CreateProjectOnOpen);
+  usePreload(NewBotOnOpen);
+  const failedProjects = useProjectsStore((s) => !s.listed && !s.loading);
+  const failedSessions = useSessionListLoadState((s) => s.failed && !s.loaded);
+  return (
     <>
-      <SessionsFilterMenu inUse={tagNames} synthetic={syntheticTags} registry={registry} />
-      <SessionSortMenu mode={sortMode} onChange={setSortMode} />
-      <SessionsMoreMenu />
+      {bots && projects.some((p) => p.id === bots.id && isHere(p)) && (
+        <Popover
+          open
+          onOpenChange={(open) => {
+            if (!open) setBots(undefined);
+          }}
+        >
+          <PopoverAnchor virtualRef={{ current: bots.anchor }} />
+          <PopoverContent
+            side="right"
+            align="start"
+            aria-label="Project bots"
+            className="p-1"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              bots.anchor.focus();
+            }}
+          >
+            <BotList id={bots.id} close={() => setBots(undefined)} />
+          </PopoverContent>
+        </Popover>
+      )}
+      <ProjectsLine projects={projects} tags={tags} create={create} hasSessions={hasSessions} />
+      {creating && <CreateProjectOnOpen close={() => setCreating(false)} />}
+      <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
+        {listed && projects.length === 0 && <FirstProjectRow create={create} />}
+        {(failedProjects || failedSessions) && <LoadFailure projects={failedProjects} />}
+        {(listed || projects.length > 0) && (!failedSessions || groups.length > 0 || projects.length > 0) && (
+          <ProjectTree
+            projects={projects}
+            groups={groups}
+            filtered={filtered}
+            colorOf={tags.registry.colorOf}
+            showBots={(id, anchor) => setBots({ id, anchor })}
+          />
+        )}
+        {listed && !filtered && <SharedProjectRows projects={projects} />}
+      </SidebarScrollRegion>
     </>
   );
+}
 
+function FirstProjectRow({ create }: { create: () => void }) {
   return (
-    <SidebarJumpSection
-      label={groups[0]?.label ?? 'Sessions'}
-      testId="sessions-section"
-      sticky="top-0"
-      actions={actions}
-    >
-      <>
-        {draft.visible && draft.model != null && (
-          <SidebarMenu>
-            <DraftSessionRow
-              projectId={draft.model.projectId}
-              projectName={
-                draft.model.projectId != null
-                  ? (projectNames[draft.model.projectId] ?? draft.model.projectId)
-                  : 'No project'
-              }
-              selected={draft.selected}
-              onSelect={draft.onSelect}
-              onDiscard={draft.onDiscard}
-            />
-          </SidebarMenu>
-        )}
+    <SidebarMenu className="px-2">
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          size="sm"
+          className="gap-2.25 pr-2 pl-2.25 text-body"
+          data-testid="project-create-first"
+          onClick={create}
+        >
+          <FolderPlus className="text-ink-secondary" />
+          <FadeLabel className="flex-1">Create your first project</FadeLabel>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
 
-        <SessionList groups={groups} projectNames={projectNames} colorOf={registry.colorOf} hasFilters={hasFilters} />
-      </>
-    </SidebarJumpSection>
+function FilterSummary() {
+  const filters = useAppliedFilters();
+  const names = filterNames(filters).join(', ');
+  return (
+    names && (
+      <Button
+        variant="link"
+        size="xs"
+        className="min-w-0 shrink gap-1 px-0 font-normal text-accent-ink"
+        aria-label={'Clear filters: ' + names}
+        data-testid="sidebar-filter-clear"
+        onClick={filters.clearSessionFilters}
+      >
+        <FadeLabel tooltip={'Clear filters: ' + names}>{names}</FadeLabel>
+        <X className="size-3" />
+      </Button>
+    )
   );
 }

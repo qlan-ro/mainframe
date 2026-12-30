@@ -19,6 +19,8 @@ export interface PickerListProps {
   props: ModelPickerProps;
   view: PickerView;
   pending: string | null;
+  /** The running model's row, while a change to another waits for its answer. */
+  inUse: string | null;
   pick: (row: Row, level?: Parameters<ModelPickerProps['setEffort']>[0]) => void;
   /** Lights a stop and gives it the focus when the list holds it. */
   light: (key: string | null, focus?: boolean) => void;
@@ -61,12 +63,21 @@ function emptyNote(view: PickerView) {
   return 'No models.';
 }
 
-function ListSections({ props, view, pending, pick, light, toggleFavourite }: Omit<PickerListProps, 'listLabel'>) {
+function ListSections({
+  props,
+  view,
+  pending,
+  inUse,
+  pick,
+  light,
+  toggleFavourite,
+}: Omit<PickerListProps, 'listLabel'>) {
   const blocked = props.locked ? (props.switchBlockedReason ?? null) : null;
   const hover = (key: string) => {
     if (pending || key === view.hi) return;
     light(key, document.activeElement?.closest('[role=listbox]') != null);
   };
+  const icons = view.query.trim() !== '' || view.shownId === 'favourites';
   return view.sections.map((section) => (
     <div key={section.id} role="group" aria-label={section.label}>
       {section.label && (
@@ -79,8 +90,9 @@ function ListSections({ props, view, pending, pick, light, toggleFavourite }: Om
             <div key={row.key} onPointerMove={() => hover(row.key)}>
               <PickerRow
                 row={row}
-                group={sourceOf(view.sources, row)?.group}
+                mark={icons ? { adapterId: row.adapterId, group: sourceOf(view.sources, row)?.group } : undefined}
                 selected={row.key === view.selectedKey}
+                inUse={row.key === inUse}
                 lit={view.hi === row.key}
                 tabbable={view.anchor === row.key}
                 pending={pending === row.key}

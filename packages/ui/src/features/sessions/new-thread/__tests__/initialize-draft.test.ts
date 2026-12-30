@@ -2,16 +2,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdapterInfo, AdapterModel, ProviderConfig } from '@qlan-ro/mainframe-types';
 
-const { getEffectiveModel, getProviderSettings } = vi.hoisted(() => ({
+const { getAdapters, getEffectiveModel, getProviderSettings } = vi.hoisted(() => ({
+  getAdapters: vi.fn(),
   getEffectiveModel: vi.fn(),
   getProviderSettings: vi.fn(),
 }));
-vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel }));
+vi.mock('@/lib/api/adapters', () => ({ getAdapters, getEffectiveModel }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings }));
 
 import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { initializeDraft, reinitializeDraftAdapter, type DraftChoice } from '../initialize-draft';
+import { chooseUnplaced } from '../unplaced-draft';
 import { startingEffort } from '@/features/chat/composer/config-toolbar/model-picker/picker-effort';
 
 const ID = '__LOCALID_1';
@@ -24,7 +26,7 @@ const adapter = (id: string, installed: boolean, models: AdapterModel[]): Adapte
   capabilities: { planMode: true },
 });
 const CLAUDE_MODELS: AdapterModel[] = [
-  { id: 'default', label: 'Use CLI setting', isDefault: true },
+  { id: 'default', label: 'Use Codex’s setting', isDefault: true },
   { id: 'fable', label: 'Fable 5.1', resolvedModel: 'claude-fable-5-1' },
   { id: 'claude-opus-5', label: 'Opus 5' },
 ];
@@ -76,6 +78,20 @@ describe('initializeDraft', () => {
     claude.defaultEffort = 'medium';
     expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
     expect(getDraftConfig(ID)).toStrictEqual(SNAPSHOT);
+  });
+
+  it('starts with what was picked before the project, once', async () => {
+    chooseUnplaced(ID, { permissionMode: 'yolo', model: 'fable' });
+    chooseUnplaced(ID, { adapterId: 'codex' });
+    await initializeDraft(args);
+    expect(getDraftConfig(ID)).toMatchObject({
+      projectId: 'p1',
+      adapterId: 'codex',
+      model: 'default',
+      permissionMode: 'yolo',
+    });
+    await initializeDraft(args);
+    expect(getDraftConfig(ID)).toMatchObject({ adapterId: 'claude', model: 'default', permissionMode: 'default' });
   });
 
   it('keeps "No project" and temporary as they were passed', async () => {
@@ -153,7 +169,7 @@ describe('initializeDraft', () => {
     getEffectiveModel.mockResolvedValue(cliModel);
     const { model, cliModel: inherited } = await initializeDraft({ ...args, defaultAdapterId: adapterId });
     expect({ model, cliModel: inherited }).toEqual(expected);
-    expect(getEffectiveModel.mock.calls).toEqual(defaultModel ? [] : [[31415, adapterId, 'p1']]);
+    expect(getEffectiveModel.mock.calls).toEqual(defaultModel ? [] : [[31415, adapterId, 'p1', undefined]]);
   });
 
   it('keeps the prior snapshot on an error, and can be retried', async () => {
@@ -224,16 +240,20 @@ describe('reinitializeDraftAdapter', () => {
     expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
   });
 
-  it('takes the new adapter’s settings, and keeps the worktree and temporary', async () => {
+  it('takes the new adapter’s settings, and keeps the worktree, the task and temporary', async () => {
     const chosen = {
       worktreePath: '/repo/.worktrees/feature',
       branchName: 'feature',
       pendingWorktree: { baseBranch: 'main', branchName: 'feature-next' },
       temporary: true,
+      taskKey: 'todo:t1' as const,
+      task: { title: 'Fix the total', prompt: 'Work on this task: Fix the total' },
     };
     open({ ...SNAPSHOT, ...chosen });
     getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
     await reinitializeDraftAdapter({ ...args, adapterId: 'codex' });
+    const place = { folder: chosen.worktreePath };
+    expect(getEffectiveModel).toHaveBeenCalledExactlyOnceWith(31415, 'codex', 'p1', place);
     expect(state()).toEqual({
       status: 'ready',
       ready: true,
@@ -283,4 +303,10 @@ describe('reinitializeDraftAdapter', () => {
     const target = choice.model === OPUS_46.id ? OPUS_46 : OPUS_55;
     expect(startingEffort('claude', target, claude).level).toBe(draft.effort);
   });
+});
+
+it('initializes on the destination worker before its adapter list reaches the store', async () => {
+  getAdapters.mockResolvedValueOnce([adapter('codex', true, CODEX_MODELS)]);
+  await initializeDraft({ ...args, adapters: [] });
+  expect(getDraftConfig(ID)).toMatchObject({ adapterId: 'codex', projectId: 'p1' });
 });

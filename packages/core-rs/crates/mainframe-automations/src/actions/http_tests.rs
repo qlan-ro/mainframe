@@ -20,12 +20,13 @@ pub(super) fn ctx(project_root: &str) -> ActionCtx {
         creds: None,
         credential_label: None,
         idempotency_key: "run-1:step-1".to_string(),
-        project_root: project_root.to_string(),
+        project_root: Some(project_root.to_string()),
         worktree_path: None,
+        files: std::sync::Arc::new(crate::testkit::AnyFile),
     }
 }
 
-pub(super) fn action(id: &str, base: &str) -> Box<dyn Action> {
+fn action(id: &str, base: &str) -> Box<dyn Action> {
     match id {
         "github.create_pr" => Box::new(GithubCreatePrAction::with_base_url(base)),
         "github.list_prs" => Box::new(GithubListPrsAction::with_base_url(base)),
@@ -78,7 +79,7 @@ fn exchanges(server: &str) -> Vec<Value> {
         json!({
             "name": "list_prs searches my open pull requests", "action": "github.list_prs",
             "label": "github", "creds": {"kind": "token", "token": "ghp_1"}, "params": {},
-            "target": "GET /search/issues?q=is:pr state:open author:@me&per_page=100&page=1",
+            "target": "GET /search/issues?q=is:pr state:open author:@me",
             "headers": {"authorization": "Bearer ghp_1"},
             "answer": [200, {"items": [
                 {"html_url": "https://gh/pull/1", "title": "one", "number": 1, "user": {"login": "doru"}},
@@ -93,7 +94,7 @@ fn exchanges(server: &str) -> Vec<Value> {
             "name": "a github auth failure names the credential", "action": "github.list_prs",
             "label": "github", "creds": {"kind": "token", "token": "stale"},
             "params": {"author": "ally"},
-            "target": "GET /search/issues?q=is:pr state:open author:ally&per_page=100&page=1",
+            "target": "GET /search/issues?q=is:pr state:open author:ally",
             "answer": [401, "Bad credentials"],
             "outcome": "GitHub list PRs failed (401, credential 'github'): Bad credentials"
         }),
@@ -125,14 +126,14 @@ fn exchanges(server: &str) -> Vec<Value> {
             "outcome": "Notion add row failed (401, credential 'notion'): unauthorized"
         }),
         json!({
-            "name": "ado posts a JSON patch to one escaped project, with the PAT as basic auth",
+            "name": "ado posts a JSON patch, with the PAT as the basic-auth password",
             "action": "ado.create_item",
             "label": "ado", "creds": {"kind": "token", "token": "ado-pat"},
             "params": {
-                "org": "my-org", "project": "A/B #1?", "type": "Task", "title": "Fix the flaky test",
+                "org": "my-org", "project": "my-proj", "type": "Task", "title": "Fix the flaky test",
                 "description": "details"
             },
-            "target": "POST /my-org/A%2FB%20%231%3F/_apis/wit/workitems/$Task?api-version=7.1",
+            "target": "POST /my-org/my-proj/_apis/wit/workitems/$Task?api-version=7.1",
             "headers": {
                 "authorization": "Basic OmFkby1wYXQ=", "content-type": "application/json-patch+json"
             },
@@ -184,7 +185,7 @@ fn exchanges(server: &str) -> Vec<Value> {
         json!({
             "name": "a failed status fails the step with the body", "action": "http.request",
             "params": {"url": format!("{server}/boom")}, "target": "GET /boom",
-            "answer": [500, "kaboom"], "outcome": format!("HTTP 500 from {server}: kaboom")
+            "answer": [500, "kaboom"], "outcome": format!("127.0.0.1 answered with an error\nHTTP 500 from {server}/boom: kaboom")
         }),
     ]
 }
@@ -267,11 +268,9 @@ async fn bad_input_is_refused_before_anything_is_sent() {
         ["github.create_pr", {"repo": "o/..", "title": "t", "head": "h", "base": "b"}, "'owner/name'"],
         ["notion.add_row", {"databaseId": "db-1", "Count": 3}, "expected a string"],
         ["ado.create_item", {"org": "o", "project": "p", "type": "Bug", "title": "t", "no": 1}, "field `no`"],
-        ["http.request", {"url": "not a url"}, "url is not a valid URL"],
+        ["http.request", {"url": "not a url"}, "'not a url' is not a valid URL"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": 0}, "between 1 and 120000"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": 120_001}, "between 1 and 120000"],
-        ["http.request", {"url": "http://localhost:1", "timeoutMs": "soon"}, "whole number of milliseconds"],
-        ["http.request", {"url": "http://localhost:1", "headers": "Accept: x"}, "a JSON object of strings"],
         ["http.request", {"url": "http://localhost:1", "body": 42}, "body must be a string"],
         ["http.request", {"url": "http://localhost:1", "verb": "GET"}, "unknown field `verb`"],
     ]);

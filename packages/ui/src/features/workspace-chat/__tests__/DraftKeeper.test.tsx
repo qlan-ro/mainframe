@@ -18,11 +18,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { handoffDraft, takeStash } from '@/features/chat/runtime/draft-stash';
 import { CHAT_ATTACHMENT_ADAPTER } from '@/features/chat/runtime/use-chat-thread-runtime';
+import { leaveWorker } from '@/features/sessions/new-thread/draft-carry';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLayoutStore } from '@/store/layout';
 import { openChatTab } from '../conversation-tabs';
 import { DraftKeeper } from '../DraftKeeper';
+import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
+import { prepareSideChat } from '@/features/side-chat/side-chat-context';
 
-vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/RightColumn', () => ({ PANE_BESIDE_COLUMN: 480, RightColumn: () => null }));
+vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
 vi.mock('@/layout/TitleBarActions', () => ({ TitleBarActions: () => null }));
 vi.mock('@/features/chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));
@@ -104,6 +109,19 @@ it('brings back each chat’s own message when its tab is opened again, and noth
   expect(takeStash('chat-1')).toBeUndefined();
 });
 
+it('keeps a reply typed in a closed side chat when another quote is added to it', async () => {
+  (await prepareSideChat('parent', 'Quote A'))('fork');
+  const { rerender } = render(app('fork'));
+  type('reply to A');
+  await act(() => addFile(new File(['x'], 'plan.txt', { type: 'text/plain' })));
+  rerender(app());
+  (await prepareSideChat('parent', 'Quote B'))('fork');
+  rerender(app('fork'));
+  await waitFor(() => expect(takeStash('fork')).toBeUndefined());
+  await reads('reply to A');
+  expect(draftItemsOf('fork').map((item) => item.kind === 'quote' && item.quote)).toEqual(['Quote A', 'Quote B']);
+});
+
 it('leaves the message for the chat column, with its files', async () => {
   const { rerender } = render(app('chat-1'));
   type('see the log');
@@ -112,6 +130,21 @@ it('leaves the message for the chat column, with its files', async () => {
   const draft = takeStash('chat-1');
   expect(draft?.text).toBe('see the log');
   expect(draft?.attachments.map((file) => file.name)).toEqual(['build.log']);
+});
+
+it('keeps a tab’s message for its own worker when another becomes active', async () => {
+  const here = getActiveDaemon();
+  const { rerender } = render(app('chat-1'));
+  type('for this worker');
+  act(() => {
+    leaveWorker('den');
+    setActiveDaemon({ ...here, id: 'den' });
+  });
+  rerender(app());
+  expect(takeStash('chat-1')).toBeUndefined();
+  setActiveDaemon(here);
+  rerender(app('chat-1'));
+  await reads('for this worker');
 });
 
 it('takes every draft the chat column hands over, however late, under what was typed meanwhile', async () => {

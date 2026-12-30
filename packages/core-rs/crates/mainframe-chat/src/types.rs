@@ -3,9 +3,16 @@ use std::sync::{Arc, Mutex};
 use mainframe_types::sync::LockExt as _;
 
 use mainframe_adapter_api::AdapterSession;
-use mainframe_types::adapter::ContextBreakdown;
-use mainframe_types::chat::Chat;
+use mainframe_types::adapter::{ContextBreakdown, SessionSpawnOptions};
+use mainframe_types::chat::{Chat, ResolvedTuning};
 use mainframe_types::command::ProviderCommand;
+
+/// The chat's session while its process runs. A session reports to its chat while it holds its
+/// own lock, so never ask it anything under the chat's lock: each would wait for the other.
+pub(crate) fn running_session(cell: &Mutex<ActiveChat>) -> Option<Arc<dyn AdapterSession>> {
+    let session = cell.lock_recover().session.clone();
+    session.filter(|session| session.is_spawned())
+}
 
 /// In-memory record for a chat the manager is tracking: the per-chat value of
 /// the shared `Registry` map, each behind its own lock.
@@ -45,6 +52,10 @@ pub struct ActiveChat {
     pub provider_commands: Option<ProviderCatalog>,
     /// The provider's named default the live session started on in place of a stored model.
     pub(crate) inherited_model: Option<String>,
+    /// What the session was started with or last switched to; see `ChatManager::running_tuning`.
+    pub(crate) tuning: Option<ResolvedTuning>,
+    /// The live session, or the next one, can read and nothing else.
+    pub(crate) read_only: bool,
 }
 
 /// A runtime's slash commands and the session that reported them.
@@ -72,7 +83,26 @@ impl ActiveChat {
             last_viewed_at: None,
             provider_commands: None,
             inherited_model: None,
+            tuning: None,
+            read_only: false,
         }
+    }
+
+    /// Records what a starting session is given; `inherits` when the chat names no model.
+    pub(crate) fn starting_on(&mut self, options: &SessionSpawnOptions, inherits: bool) {
+        self.inherited_model = options.model.clone().filter(|_| inherits);
+        self.tuning.clone_from(&options.tuning);
+    }
+
+    /// The live cell's half of `chats_clear_session`.
+    pub(crate) fn clear_session(&mut self) {
+        self.chat.vendor_session_id = None;
+        self.chat.session_file_path = None;
+        self.chat.transcript_missing = Some(false);
+        self.chat.last_context_tokens_input = 0;
+        self.chat.last_context_total_tokens = None;
+        self.chat.last_context_max_tokens = None;
+        self.context_breakdown = None;
     }
 }
 

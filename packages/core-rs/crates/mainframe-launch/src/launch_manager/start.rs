@@ -1,3 +1,4 @@
+use super::address::AddressWatch;
 use super::*;
 use mainframe_runtime::process::identity::{self, Inspection};
 
@@ -14,11 +15,21 @@ struct Spawned {
 
 impl LaunchManager {
     pub async fn start(&self, config: &LaunchConfiguration) -> Result<(), LaunchError> {
+        self.start_for(config, false).await
+    }
+
+    /// `unsent_session` says a session not sent yet asks for the start.
+    pub async fn start_for(
+        &self,
+        config: &LaunchConfiguration,
+        unsent_session: bool,
+    ) -> Result<(), LaunchError> {
         let inner = &self.inner;
         let name = &config.name;
         if !self.wait_previous(name).await {
             return Ok(());
         }
+        self.port_free(config).await?;
         let gate = self.spawn_gate.lock().await;
         if *gate {
             return Err(LaunchError::ShuttingDown);
@@ -29,15 +40,18 @@ impl LaunchManager {
         }
         let generation = inner.state.begin_run(name);
         inner.emit_status(name, LaunchProcessStatus::Starting);
-        let (executable, mut command) = self.command(config);
-        let child = match command.spawn() {
+        let (executable, command) = self.command(config);
+        let child = match pty::Terminal::spawn(command) {
             Ok(child) => child,
             Err(error) => {
                 drop(gate);
+                let reason = inner.spawn_error(config, &error);
+                inner.explain(name, generation, format!("{reason}\n"));
                 return Err(self.spawn_failed(name, error).await);
             }
         };
         let spawned = self.register(child, config, generation, executable);
+        self.note_start(name, unsent_session);
         drop(gate);
         // A task, so a caller that stops waiting (a dropped HTTP request)
         // cannot leave the child unrecorded, `starting` forever, or without
@@ -105,19 +119,18 @@ impl LaunchManager {
         if let Some(port) = config.port {
             env.insert("PORT".to_string(), port.to_string());
         }
+        env.insert("TERM".into(), "xterm-256color".into());
         if let Some(config_env) = &config.env {
             env.extend(config_env.clone());
         }
-        let mut command = Command::new(&executable);
-        command
+        let project = std::path::Path::new(&inner.project_path);
+        let below = config.source.as_ref().and_then(|s| s.folder.as_deref());
+        let folder = below.map_or_else(|| project.to_path_buf(), |below| project.join(below));
+        let command = Command::new(&executable)
             .args(&config.runtime_args)
-            .current_dir(&inner.project_path)
+            .current_dir(folder)
             .env_clear()
-            .envs(&env)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .process_group(0);
+            .envs(&env);
         (executable, command)
     }
 
@@ -138,7 +151,11 @@ impl LaunchManager {
     /// its exit watcher. Call under the spawn gate.
     fn register(
         &self,
-        mut child: tokio::process::Child,
+        (child, terminal, output): (
+            tokio::process::Child,
+            pty::Terminal,
+            pty_process::OwnedReadPty,
+        ),
         config: &LaunchConfiguration,
         generation: u64,
         executable: String,
@@ -146,20 +163,26 @@ impl LaunchManager {
         let inner = &self.inner;
         let name = &config.name;
         let pid = child.id();
-        tracing::info!(name, ?pid, cmd = %format!("{} {}", config.runtime_executable, config.runtime_args.join(" ")), port = ?config.port, "launch process spawned");
+        tracing::info!(name, ?pid, port = ?config.port, "launch process spawned");
         let status = Arc::new(Mutex::new(LaunchProcessStatus::Starting));
         let identity = pid.map(|pid| (pid, identity::inspect(pid)));
         let (exit_tx, exit_rx) = watch::channel(false);
         inner.processes.insert(
             name.clone(),
             ManagedProcess {
+                terminal: terminal.clone(),
                 status: status.clone(),
                 pid,
                 exit_rx,
             },
         );
-        let tail = Arc::new(Mutex::new(TailBuffer::new(MAX_STDERR_LINES)));
-        let pumps = self.pumps(&mut child, name, generation, &tail);
+        let pump = pump_output(
+            output,
+            inner.clone(),
+            name.clone(),
+            generation,
+            config.source.is_some().then(AddressWatch::default),
+        );
         let (recorded_tx, recorded) = oneshot::channel();
         tokio::spawn(wait_for_exit_task(
             child,
@@ -169,12 +192,12 @@ impl LaunchManager {
                 name: name.clone(),
                 generation,
                 pid,
+                terminal,
                 status: status.clone(),
-                stderr_tail: tail,
                 exit_tx,
                 recorded,
             },
-            pumps,
+            pump,
         ));
         Spawned {
             inner: inner.clone(),
@@ -183,33 +206,6 @@ impl LaunchManager {
             executable,
             recorded_tx,
         }
-    }
-
-    fn pumps(
-        &self,
-        child: &mut tokio::process::Child,
-        name: &str,
-        generation: u64,
-        tail: &Arc<Mutex<TailBuffer>>,
-    ) -> Vec<tokio::task::JoinHandle<()>> {
-        let run = |stream, stderr_tail| OutputRun {
-            inner: self.inner.clone(),
-            name: name.to_string(),
-            generation,
-            stream,
-            stderr_tail,
-        };
-        let mut pumps = Vec::new();
-        if let Some(stdout) = child.stdout.take() {
-            pumps.push(pump_output(stdout, run(LaunchStream::Stdout, None)));
-        }
-        if let Some(stderr) = child.stderr.take() {
-            pumps.push(pump_output(
-                stderr,
-                run(LaunchStream::Stderr, Some(tail.clone())),
-            ));
-        }
-        pumps
     }
 }
 
@@ -233,6 +229,6 @@ async fn settle(spawned: Spawned, config: LaunchConfiguration) {
         && config.preview == Some(true)
         && let Some(port) = port
     {
-        inner.start_preview(&config.name, port);
+        inner.start_preview(&config.name, port, status);
     }
 }

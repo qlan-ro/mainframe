@@ -1,18 +1,25 @@
 {
   "name": "@qlan-ro/mainframe-client-core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./embed/bridge": "./src/embed/bridge.ts",
+    "./format-bytes": "./src/format-bytes.ts",
+    "./format-clock": "./src/format-clock.ts",
+    "./automations/*": "./src/automations/*.ts",
+    "./embed/*": "./src/embed/*.ts",
+    "./computer/*": "./src/computer/*.ts",
     "./controller/*": "./src/controller/*.ts",
     "./transcript/*": "./src/transcript/*.ts",
     "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
+    "./test/voice-fakes": "./tests/voice/fakes.ts",
     "./test/synthetic-history": "./tests/synthetic-history.ts",
     "./sessions/*": "./src/sessions/*.ts",
+    "./projects/*": "./src/projects/*.ts",
     "./api/*": "./src/api/*.ts",
-    "./side-band/*": "./src/side-band/*.ts"
+    "./side-band/*": "./src/side-band/*.ts",
+    "./voice/*": "./src/voice/*.ts"
   },
   "scripts": {
     "lint": "eslint src",

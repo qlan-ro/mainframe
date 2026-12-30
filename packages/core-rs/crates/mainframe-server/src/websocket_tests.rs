@@ -1,4 +1,5 @@
 use super::*;
+use axum::http::StatusCode;
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterInfo, CatalogSource, ProviderQuota, ProviderQuotaStatus,
     QuotaWindow, QuotaWindowKind,

@@ -61,6 +61,31 @@ async fn refresh_ingests_the_pull_or_keeps_last_known() {
     );
 }
 
+/// A pull for an account without a plan clears the previous account's quota,
+/// and reports nothing where no quota was known.
+#[tokio::test]
+async fn refresh_for_an_account_without_a_plan_clears_only_a_known_quota() {
+    let ctx = Ctx::new(MemorySettings::default());
+    ctx.manager.register_puller(
+        "codex",
+        IngestMode::Pull,
+        puller(Ok(quota(None, None, Some("apiKey")))),
+    );
+    assert!(ctx.manager.refresh("codex").await.is_none());
+    assert!(ctx.events.lock().unwrap().is_empty());
+
+    ctx.manager.ingest(
+        "codex",
+        quota(None, Some(95.0), Some("a@b.com")),
+        IngestMode::Pull,
+    );
+    ctx.manager.refresh("codex").await;
+
+    assert_eq!(ctx.windows("codex"), (None, None));
+    let cleared = ctx.manager.get("codex").unwrap();
+    assert_eq!(cleared.status, ProviderQuotaStatus::Unknown);
+}
+
 async fn persist(settings: &MemorySettings, identity: &str, observed_at: i64, used: f64) {
     let blob = ProviderQuota {
         observed_at,

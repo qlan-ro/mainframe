@@ -27,6 +27,11 @@ export function getAcpFacadeClient(profile: string): AcpFacadeClient {
   return client;
 }
 
+/** The daemon can be reached again: no client waits out its reconnect delay. */
+export function reconnectAcpClients(): void {
+  for (const client of clients.values()) client.connectNow().catch(() => undefined);
+}
+
 /** Drops every cached client (disconnecting each) — called on every daemon switch, and by tests. */
 export function resetAcpFacadeClients(): void {
   for (const client of clients.values()) client.disconnect();

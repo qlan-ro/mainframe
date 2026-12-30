@@ -22,7 +22,7 @@ async fn remote_deletion_keeps_the_base_for_the_same_local_name() {
     let response = delete_branch(
         State(ctx.clone()),
         Path(project),
-        Query(ChatIdQuery { chat_id: None }),
+        Query(ChatIdQuery::default()),
         Bytes::from_static(br#"{"name":"origin/topic","remote":true}"#),
     )
     .await;

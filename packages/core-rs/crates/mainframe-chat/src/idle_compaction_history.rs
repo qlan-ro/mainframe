@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use crate::chat_manager::ChatShared;
+use crate::message_cache::SharedHistory;
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::{
     chat::{ChatMessage, MessageContent, MessageContentNode},
@@ -9,12 +12,22 @@ impl ChatShared {
     pub(crate) fn merge_idle_history(
         &self,
         chat_id: &str,
-        history: Vec<ChatMessage>,
-    ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+        history: impl Into<SharedHistory>,
+    ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
         let mut history = self.merge_idle_provenance(chat_id, history)?;
-        self.restore_queue_pause(chat_id)?;
-        self.reconcile_idle_queue(chat_id, &mut history)?;
+        self.restore_held_queue(chat_id, &mut history)?;
         Ok(history)
+    }
+
+    /// Restores the queue's pause and rows, and appends the prompts it still
+    /// holds to a history read in full.
+    pub(crate) fn restore_held_queue(
+        &self,
+        chat_id: &str,
+        history: &mut SharedHistory,
+    ) -> Result<(), mainframe_adapter_api::AdapterError> {
+        self.restore_queue_pause(chat_id)?;
+        self.reconcile_idle_queue(chat_id, history)
     }
 
     /// The idle-compaction records and markers folded into `history`, with no
@@ -22,9 +35,9 @@ impl ChatShared {
     pub(crate) fn merge_idle_provenance(
         &self,
         chat_id: &str,
-        history: Vec<ChatMessage>,
-    ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
-        self.merge_idle_provenance_in(chat_id, history, false)
+        history: impl Into<SharedHistory>,
+    ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
+        self.merge_idle_provenance_in(chat_id, history.into(), false)
     }
 
     /// As [`Self::merge_idle_provenance`] for the newest part of a history
@@ -35,18 +48,18 @@ impl ChatShared {
     pub(crate) fn merge_idle_window(
         &self,
         chat_id: &str,
-        history: Vec<ChatMessage>,
+        history: SharedHistory,
         older: bool,
-    ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
         self.merge_idle_provenance_in(chat_id, history, older)
     }
 
     fn merge_idle_provenance_in(
         &self,
         chat_id: &str,
-        mut history: Vec<ChatMessage>,
+        mut history: SharedHistory,
         older: bool,
-    ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
         let commands = self.deps.idle_commands(chat_id).map_err(|_| {
             mainframe_adapter_api::AdapterError::Message(
                 "Idle history provenance unavailable".into(),
@@ -57,7 +70,9 @@ impl ChatShared {
                 "Idle history provenance unavailable".into(),
             )
         })?;
-        merge(&mut history, &commands, &metadata);
+        if !commands.is_empty() || !metadata.is_empty() {
+            merge(Arc::make_mut(&mut history), &commands, &metadata);
+        }
         let first = history.first().map(|m| m.timestamp.clone());
         for marker in self.deps.idle_markers(chat_id).map_err(|_| {
             mainframe_adapter_api::AdapterError::Message("Idle markers unavailable".into())
@@ -79,7 +94,7 @@ impl ChatShared {
                 .iter()
                 .position(|m| m.timestamp > marker.timestamp)
                 .unwrap_or(history.len());
-            history.insert(index, marker);
+            Arc::make_mut(&mut history).insert(index, marker);
         }
         Ok(history)
     }
@@ -90,9 +105,19 @@ impl ChatShared {
     pub(crate) fn preview_idle_history(
         &self,
         chat_id: &str,
-        history: Vec<ChatMessage>,
-    ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+        history: impl Into<SharedHistory>,
+    ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
         let mut history = self.merge_idle_provenance(chat_id, history)?;
+        self.preview_held_queue(chat_id, &mut history)?;
+        Ok(history)
+    }
+
+    /// The prompts [`Self::restore_held_queue`] would append, and nothing else.
+    pub(crate) fn preview_held_queue(
+        &self,
+        chat_id: &str,
+        history: &mut SharedHistory,
+    ) -> Result<(), mainframe_adapter_api::AdapterError> {
         for input in self.deps.idle_queue_list(chat_id).map_err(|_| {
             mainframe_adapter_api::AdapterError::Message("Queued history unavailable".into())
         })? {
@@ -100,18 +125,19 @@ impl ChatShared {
                 .iter()
                 .any(|m| m.id == input.message.id || input.matches_provider_message(m))
             {
-                history.push(input.message);
+                Arc::make_mut(history).push(input.message);
             }
         }
-        Ok(history)
+        Ok(())
     }
 
     fn reconcile_idle_queue(
         &self,
         chat_id: &str,
-        history: &mut Vec<ChatMessage>,
+        history: &mut SharedHistory,
     ) -> Result<(), mainframe_adapter_api::AdapterError> {
-        let mut restored_head = self.queued_for_chat(chat_id).is_empty();
+        let restoring = self.queued_for_chat(chat_id).is_empty();
+        let mut first = true;
         for input in self.deps.idle_queue_list(chat_id).map_err(|_| {
             mainframe_adapter_api::AdapterError::Message("Queued history unavailable".into())
         })? {
@@ -126,27 +152,29 @@ impl ChatShared {
                             "Queue acknowledgement persistence failed".into(),
                         )
                     })?;
+                self.queued_contexts.forget(chat_id, &input.uuid);
                 self.handle_queued_processed(chat_id, &input.uuid);
                 continue;
             }
             if input.task_result_title().is_some() {
-                history.push(input.message);
+                Arc::make_mut(history).push(input.message);
                 continue;
             }
             if !input.parked {
-                if restored_head
+                if restoring
+                    && (first || input.steered)
                     && input.delivery == mainframe_db::idle_compaction_queue::DeliveryState::Pending
                 {
                     self.pause_maintenance_queue(chat_id, "Session ended");
                 }
-                restored_head = false;
+                first = false;
             }
             let restored = self.restored_ref(chat_id, &input);
             let mut refs = self.queued_refs.lock_recover();
             if !refs.iter().any(|r| r.uuid == input.uuid) {
                 refs.push(restored);
             }
-            history.push(input.message);
+            Arc::make_mut(history).push(input.message);
         }
         Ok(())
     }

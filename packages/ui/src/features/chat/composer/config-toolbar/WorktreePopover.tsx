@@ -1,47 +1,23 @@
 'use client';
 
-/**
- * WorktreePopover — isolates the active session into a new or existing git
- * worktree in place (enable-worktree / attach-worktree), or moves it to
- * another one. Opened from the bottom strip (K8); a draft picks its worktree in
- * the branch picker instead (K7).
- *
- * Three states:
- *  1. Active-info — chat.worktreePath is set (already isolated), plus the other
- *     worktrees this session can move to
- *  2. Loading — fetching branches/worktrees on first open
- *  3. Setup — New tab (create) / Existing tab (attach)
- *
- * A Popover, not a DropdownMenu: the body is a FORM (base-branch select, branch
- * name, validation), and forms never live inside a Radix menu.
- */
-
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
-import { FolderOpen, Loader2 } from 'lucide-react';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { StateRow } from '@/features/shared/StateRow';
+import { useEffect, useState, type ReactElement } from 'react';
+import { FolderOpen } from 'lucide-react';
+import type { Chat, BranchInfo } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Separator } from '@/components/ui/separator';
+import { MenuStrip } from '@/components/ui/menu-search';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
-import { enableWorktree, attachWorktree, getGitBranches, getProjectWorktrees } from '@/lib/api/git';
+import { getGitBranches, getProjectWorktrees } from '@/lib/api/git';
 import type { WorktreeEntry } from '@/lib/api/git';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useHost } from '@/lib/host';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { mfToast } from '@/lib/toast';
-import { WorktreeNotice } from './WorktreeNotice';
-import { WorktreeNewForm } from './WorktreeNewForm';
-import { WorktreeTabBar, WorktreeExistingTab, WorktreeSectionLabel } from './WorktreeExistingTab';
-import type { WorktreeTab } from './WorktreeExistingTab';
-
-/** Centered spinner for the first-open fetch. */
-function WorktreeLoading() {
-  return (
-    <div className="flex items-center justify-center py-5">
-      <Loader2 size={14} className="animate-spin text-muted-foreground" />
-    </div>
-  );
-}
+import { WorktreeMenu } from './WorktreeMenu';
+import { ComposerHint } from '../composer-card-context';
+import { useWorktreeMove } from './use-worktree-move';
 
 // ---------------------------------------------------------------------------
 // Active-info panel (chat already isolated into a worktree)
@@ -49,17 +25,16 @@ function WorktreeLoading() {
 
 function ActiveInfo({ chat, branch, baseBranch }: { chat: Chat; branch?: string; baseBranch?: string }) {
   return (
-    <div data-testid="composer-worktree-active-info" className="flex flex-col gap-1.5 px-2 py-1.5">
-      <div className="flex items-center gap-1.5">
+    <div data-testid="composer-worktree-active-info">
+      <MenuStrip>
         <span className="inline-block size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
-        <span className="text-meta/[1.45] font-semibold text-foreground">Isolated in worktree</span>
-      </div>
-      <Separator />
-      <div className="grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-0.5 text-meta/[1.45]">
+        Isolated in worktree
+      </MenuStrip>
+      <div className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 px-3.5 pt-3 text-meta/[1.45]">
         <span className="text-muted-foreground">Branch</span>
         <TruncatedWithTooltip
           text={branch ?? chat.branchName ?? '—'}
-          className="font-mono text-[11.04px] text-foreground"
+          className="font-mono text-xs text-foreground"
           contentClassName="break-all"
         />
         {baseBranch && (
@@ -67,7 +42,7 @@ function ActiveInfo({ chat, branch, baseBranch }: { chat: Chat; branch?: string;
             <span className="text-muted-foreground">From</span>
             <TruncatedWithTooltip
               text={baseBranch}
-              className="font-mono text-[11.04px] text-foreground"
+              className="font-mono text-xs text-foreground"
               contentClassName="break-all"
             />
           </>
@@ -75,7 +50,7 @@ function ActiveInfo({ chat, branch, baseBranch }: { chat: Chat; branch?: string;
         <span className="text-muted-foreground">Path</span>
         <TruncatedWithTooltip
           text={chat.worktreePath ?? ''}
-          className="font-mono text-[11.04px] text-foreground"
+          className="font-mono text-xs text-foreground"
           contentClassName="break-all"
         />
       </div>
@@ -89,6 +64,14 @@ function ActiveInfo({ chat, branch, baseBranch }: { chat: Chat; branch?: string;
 
 const BUSY_NOTE = 'Available once the current response finishes — rebinding now would cut it off.';
 
+function Note({ testId, children }: { testId: string; children: string }) {
+  return (
+    <p role="note" data-testid={testId} className="px-3.5 pt-1 text-meta text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
 export interface WorktreePopoverProps {
   chat: Chat;
   branch?: string;
@@ -98,6 +81,8 @@ export interface WorktreePopoverProps {
   busy: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The whole path, over the trigger. */
+  hint: string;
   /** The bare trigger element. */
   children: ReactElement;
 }
@@ -109,13 +94,12 @@ function OpenFolder({ path, onDone }: { path: string; onDone: () => void }) {
   return (
     <Button
       variant="ghost"
-      size="sm"
       data-testid="composer-worktree-open-folder"
-      className="justify-start"
+      className="mx-1.5 justify-start px-2"
       onClick={() => {
         onDone();
         host.fs.openPath(path).catch((error: unknown) =>
-          mfToast.error('Could not open the folder', {
+          mfToast.error('Couldn’t open the folder', {
             description: error instanceof Error ? error.message : String(error),
           }),
         );
@@ -127,6 +111,79 @@ function OpenFolder({ path, onDone }: { path: string; onDone: () => void }) {
   );
 }
 
+interface DestinationsProps {
+  port: number;
+  chat: Chat;
+  disabled: boolean;
+  move: ReturnType<typeof useWorktreeMove>;
+}
+
+function useWorktrees(port: number, { projectId, id: chatId, worktreePath }: Chat) {
+  const [data, setData] = useState<{ branches: BranchInfo[]; current: string; worktrees: WorktreeEntry[] }>();
+  const [error, setError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setError(undefined);
+    setAttempt((n) => n + 1);
+  };
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      worktreePath ? null : getGitBranches(port, projectId, { chatId }),
+      getProjectWorktrees(port, projectId, { chatId }),
+    ])
+      .then(([branches, trees]) => {
+        if (cancelled) return;
+        setData({
+          branches: branches?.local ?? [],
+          current: branches?.current ?? '',
+          worktrees: trees.filter((tree) => tree.path !== worktreePath),
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'The worker didn’t answer');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [port, projectId, chatId, worktreePath, attempt]);
+  return { data, error, retry };
+}
+
+function Destinations({ port, chat, disabled, move }: DestinationsProps) {
+  const { data, error, retry } = useWorktrees(port, chat);
+  if (error)
+    return (
+      <div className="px-2">
+        <StateRow
+          state="failed"
+          wrap
+          message="Couldn’t load the worktrees"
+          reason={error}
+          onRetry={retry}
+          testId="composer-worktree-retry"
+        />
+      </div>
+    );
+  if (!data)
+    return (
+      <div className="px-2">
+        <StateRow state="loading" message="Loading the worktrees…" onRetry={retry} testId="composer-worktree-retry" />
+      </div>
+    );
+  return (
+    <WorktreeMenu {...data} disabled={disabled || move.submitting} onEnable={move.enable} onAttach={move.attach} />
+  );
+}
+
+/** A cut-off path would take the focus on open, and its tooltip would cover the panel. */
+function focusFirstButton(event: Event) {
+  const button = event.currentTarget instanceof Element && event.currentTarget.querySelector('button');
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
+}
+
 export function WorktreePopover({
   chat,
   branch,
@@ -135,158 +192,72 @@ export function WorktreePopover({
   busy,
   open,
   onOpenChange: setOpen,
+  hint,
   children,
 }: WorktreePopoverProps) {
   const port = useDaemonPort();
-
-  const [branches, setBranches] = useState<string[]>([]);
-  const [currentBranch, setCurrentBranch] = useState('');
-  const [worktrees, setWorktrees] = useState<WorktreeEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<WorktreeTab>('new');
-  const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-
-  // Fetch on popover open (not mount). An isolated chat only lists worktrees to
-  // move between, so it skips the branch fetch the New form would need.
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-
-    setLoading(true);
-    setApiError(null);
-
-    Promise.all([
-      chat.worktreePath ? Promise.resolve(null) : getGitBranches(port, chat.projectId),
-      getProjectWorktrees(port, chat.projectId),
-    ])
-      .then(([branchRes, wtRes]) => {
-        if (cancelled) return;
-        if (branchRes !== null) {
-          setBranches(branchRes.local.map((b) => b.name));
-          setCurrentBranch(branchRes.current);
-        }
-        setWorktrees(wtRes);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setApiError(err instanceof Error ? err.message : 'Failed to load branch data');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, chat.worktreePath, chat.projectId, port]);
-
-  const handleEnable = useCallback(
-    async (baseBranch: string, branchName: string) => {
-      setSubmitting(true);
-      setApiError(null);
-      try {
-        await enableWorktree(port, chat.id, baseBranch, branchName);
-        setOpen(false);
-      } catch (err: unknown) {
-        setApiError(err instanceof Error ? err.message : 'Failed to enable worktree');
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [port, chat.id, setOpen],
-  );
-
-  const handleAttach = useCallback(
-    async (wt: WorktreeEntry) => {
-      if (!wt.branch) return;
-      const branch = wt.branch.replace('refs/heads/', '');
-      setSubmitting(true);
-      setApiError(null);
-      try {
-        await attachWorktree(port, chat.id, wt.path, branch);
-        setOpen(false);
-      } catch (err: unknown) {
-        setApiError(err instanceof Error ? err.message : 'Failed to attach worktree');
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [port, chat.id, setOpen],
-  );
-
   const isIsolated = Boolean(chat.worktreePath);
-  // The chat's own worktree is already the destination — never offer it as one.
-  const otherWorktrees = useMemo(
-    () => worktrees.filter((wt) => wt.path !== chat.worktreePath),
-    [worktrees, chat.worktreePath],
-  );
+  const move = useWorktreeMove({
+    chat,
+    setError: setApiError,
+    onMoved: () => setOpen(false),
+  });
+  // The question takes the focus, which would close the form under it and drop what was typed.
+  const changeOpen = (next: boolean) => {
+    if (move.asking.current) return;
+    if (next) setApiError(null);
+    setOpen(next);
+  };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+    <Popover open={open} onOpenChange={changeOpen}>
+      <ComposerHint label={hint}>
+        <PopoverTrigger asChild>{children}</PopoverTrigger>
+      </ComposerHint>
 
       <PopoverContent
         data-testid="composer-worktree-popover"
         align="start"
         side="top"
         sideOffset={6}
-        // w-72 is the primitive's own width; only the compact gap/padding differ.
-        className="gap-2 p-2"
+        className="w-78 gap-2 p-0"
+        onOpenAutoFocus={isIsolated ? focusFirstButton : undefined}
       >
-        {isIsolated ? (
+        {chat.worktreePath && (
           <>
             <ActiveInfo chat={chat} branch={branch} baseBranch={baseBranch} />
-            {chat.worktreePath && <OpenFolder path={chat.worktreePath} onDone={() => setOpen(false)} />}
-            <div className="flex flex-col gap-1.5">
-              <div className="px-2.5 py-1.5 text-control font-medium text-foreground">Move to another worktree</div>
-              {busy && <WorktreeNotice testId="composer-worktree-busy">{BUSY_NOTE}</WorktreeNotice>}
-              {loading ? (
-                <WorktreeLoading />
-              ) : (
-                <WorktreeExistingTab
-                  worktrees={otherWorktrees}
-                  disabled={submitting || busy}
-                  onAttach={handleAttach}
-                  error={apiError}
-                />
-              )}
-            </div>
+            <OpenFolder path={chat.worktreePath} onDone={() => setOpen(false)} />
           </>
-        ) : loading ? (
-          <WorktreeLoading />
+        )}
+        {isIsolated ? (
+          <div className="mt-2 px-3.5 text-body font-semibold text-foreground">Move to another worktree</div>
         ) : (
-          <>
-            {busy ? (
-              <WorktreeNotice testId="composer-worktree-busy">{BUSY_NOTE}</WorktreeNotice>
-            ) : (
-              hasMessages && (
-                <WorktreeNotice testId="composer-worktree-mid-session-warning">
-                  Session will pause and resume in the worktree.
-                </WorktreeNotice>
-              )
-            )}
-            <WorktreeSectionLabel>Isolate session</WorktreeSectionLabel>
-            <WorktreeTabBar active={tab} onChange={setTab} />
-            {tab === 'new' ? (
-              <WorktreeNewForm
-                branches={branches}
-                currentBranch={currentBranch}
-                submitting={submitting}
-                disabled={busy}
-                apiError={apiError}
-                onEnable={handleEnable}
-                onCancel={() => setOpen(false)}
-              />
-            ) : (
-              <WorktreeExistingTab
-                worktrees={worktrees}
-                disabled={submitting || busy}
-                onAttach={handleAttach}
-                error={apiError}
-              />
-            )}
-          </>
+          <MenuStrip>Move to a worktree</MenuStrip>
+        )}
+        {busy ? (
+          <Note testId="composer-worktree-busy">{BUSY_NOTE}</Note>
+        ) : (
+          hasMessages &&
+          !isIsolated && (
+            <Note testId="composer-worktree-mid-session-warning">Session will pause and resume in the worktree.</Note>
+          )
+        )}
+        {apiError && (
+          <div className="px-3.5">
+            <FieldMessage error={apiError} />
+          </div>
+        )}
+        {open && (
+          <div className="flex min-h-0 flex-col px-1.5 pb-1.5">
+            <Destinations
+              key={JSON.stringify([port, chat.projectId, chat.id, chat.worktreePath])}
+              port={port}
+              chat={chat}
+              disabled={busy}
+              move={move}
+            />
+          </div>
         )}
       </PopoverContent>
     </Popover>

@@ -35,7 +35,7 @@ impl ChatLifecycleManager {
         let title = normalize_title(raw).ok_or(RenameError::Blank)?;
         let mut revisions = self.titles.0.lock_recover();
         if !self.store_title(chat_id, &title, Write::Strict)? {
-            return Err(NotFound::new("Chat", chat_id).into());
+            return Err(NotFound::new("Session", chat_id).into());
         }
         *revisions.entry(chat_id.to_string()).or_insert(0) += 1;
         Ok(title)

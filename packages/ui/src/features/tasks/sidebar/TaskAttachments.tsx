@@ -2,6 +2,7 @@
  * The attachment grid and its upload button. All of the network and pending-file
  * bookkeeping lives in `use-task-attachments`; this is the tiles.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { FileIcon, UploadIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,10 +13,15 @@ import { IMAGE_ACCEPT, useTaskAttachments, type AttachmentItem, type PendingAtta
 interface TileProps {
   item: AttachmentItem;
   onZoom: (() => void) | null;
-  onRemove: () => void;
+  onRemove?: () => void;
 }
 
 function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
+  const name = (
+    <span className="absolute inset-x-0 bottom-0 bg-foreground/70 px-1 py-0.5 text-xs text-background">
+      <FadeLabel>{item.filename}</FadeLabel>
+    </span>
+  );
   return (
     <div
       data-testid={`tasks-attach-${item.id}`}
@@ -30,26 +36,27 @@ function AttachmentTile({ item, onZoom, onRemove }: TileProps) {
           className="block cursor-zoom-in focus-visible:focus-line-inset"
         >
           <img src={item.dataSrc} alt={item.filename} className="block size-20 object-cover" />
+          {name}
         </button>
       ) : (
         <div className="flex size-20 items-center justify-center">
           <FileIcon className="size-5 text-muted-foreground" />
+          {name}
         </div>
       )}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 block truncate bg-foreground/70 px-1 py-0.5 text-xs text-background">
-        {item.filename}
-      </span>
-      <Button
-        type="button"
-        data-testid={`tasks-attach-delete-${item.id}`}
-        aria-label={`Remove ${item.filename}`}
-        size="icon-xs"
-        variant="secondary"
-        onClick={onRemove}
-        className="absolute top-0.5 right-0.5 opacity-0 transition-opacity group-hover/tile:opacity-100"
-      >
-        <XIcon />
-      </Button>
+      {onRemove && (
+        <Button
+          type="button"
+          data-testid={`tasks-attach-delete-${item.id}`}
+          aria-label={`Remove ${item.filename}`}
+          size="icon-xs"
+          variant="secondary"
+          onClick={onRemove}
+          className="absolute top-0.5 right-0.5 opacity-0 transition-opacity group-hover/tile:opacity-100"
+        >
+          <XIcon />
+        </Button>
+      )}
     </div>
   );
 }
@@ -65,7 +72,6 @@ interface TaskAttachmentsProps {
 
 export function TaskAttachments({ port, todoId, pending, onPendingChange, onRejectFile }: TaskAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const { items, uploading, add, remove } = useTaskAttachments({
     port,
     todoId,
@@ -74,6 +80,50 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
     onReject: onRejectFile,
   });
 
+  return (
+    <AttachmentGrid items={items} remove={remove}>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void add(file);
+          e.target.value = '';
+        }}
+      />
+      <Button
+        type="button"
+        data-testid="tasks-attach-add"
+        variant="outline"
+        size="sm"
+        busy={uploading}
+        onClick={() => inputRef.current?.click()}
+        className="w-full justify-start font-normal text-muted-foreground"
+      >
+        {!uploading && <UploadIcon />}
+        Add image
+      </Button>
+    </AttachmentGrid>
+  );
+}
+
+export function SavedAttachments({ port, todoId }: { port: number; todoId: string }) {
+  const { items } = useTaskAttachments({ port, todoId, pending: [], onPendingChange: () => {} });
+  return items.length ? <AttachmentGrid items={items} /> : null;
+}
+
+function AttachmentGrid({
+  items,
+  remove,
+  children,
+}: {
+  items: AttachmentItem[];
+  remove?: (item: AttachmentItem) => void;
+  children?: React.ReactNode;
+}) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   // The gallery is the image subset, so a tile has to map its own id to a slide.
   const gallery = items.filter((a) => a.mimeType.startsWith('image/') && a.dataSrc != null);
   const slideOf = new Map(gallery.map((a, i) => [a.id, i] as const));
@@ -91,7 +141,7 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
                 key={item.id}
                 item={item}
                 onZoom={slide == null ? null : () => setLightboxIndex(slide)}
-                onRemove={() => remove(item)}
+                onRemove={remove && (() => remove(item))}
               />
             );
           })}
@@ -104,29 +154,7 @@ export function TaskAttachments({ port, todoId, pending, onPendingChange, onReje
         onIndexChange={setLightboxIndex}
       />
 
-      <input
-        ref={inputRef}
-        type="file"
-        accept={IMAGE_ACCEPT}
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void add(file);
-          e.target.value = '';
-        }}
-      />
-      <Button
-        type="button"
-        data-testid="tasks-attach-add"
-        variant="ghost"
-        size="sm"
-        disabled={uploading}
-        onClick={() => inputRef.current?.click()}
-        className="w-fit font-normal text-muted-foreground"
-      >
-        <UploadIcon />
-        {uploading ? 'Uploading…' : 'Add image'}
-      </Button>
+      {children}
     </div>
   );
 }

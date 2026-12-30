@@ -17,9 +17,11 @@ const path = boundedText(4096)
   .min(1)
   .refine((value) => !value.includes('\0') && /\.html?$/i.test(value));
 const absolute = /^(?:\/|[a-z]:[\\/])/i;
-const target = { path, projectId: id.optional(), chatId: id.optional() };
+const folder = boundedText(4096).regex(absolute);
+const target = { path, projectId: id.optional(), chatId: id.optional(), folder: folder.optional() };
 
 function scoped(value: z.infer<typeof unscoped>) {
+  if (value.folder && (!value.projectId || value.chatId)) return false;
   return !!value.projectId || (!value.chatId && absolute.test(value.path));
 }
 
@@ -37,6 +39,8 @@ export type WorkspaceHtmlRequest = z.infer<typeof WorkspaceHtmlRequestSchema>;
 const location = {
   absolutePath: path.regex(absolute),
   access: z.enum(['project', 'worktree', 'external']),
+  /** The chat's worktree is gone, and this is the copy that stayed with the chat. */
+  kept: z.boolean().optional(),
 };
 const ticket = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const WorkspaceHtmlGrantSchema = z.strictObject({

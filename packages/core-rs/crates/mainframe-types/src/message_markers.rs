@@ -82,3 +82,53 @@ pub fn strip_reference_lines(text: &str) -> String {
 pub fn visible_prose_text(text: &str) -> String {
     strip_sandbox_capture_block(&strip_reference_lines(text))
 }
+
+/// What the reader sees of a prompt: [`visible_prose_text`] of the body of an agent's message.
+pub fn visible_message_text(text: &str) -> String {
+    visible_prose_text(&unwrap_agent_message(text))
+}
+
+// ── Agent messages ──────────────────────────────────────────────────────────
+
+const AGENT_MESSAGE_OPEN: &str = "<mainframe-agent-message ";
+const AGENT_MESSAGE_CLOSE: &str = "</mainframe-agent-message>";
+
+/// The body of a whole-message agent marker (`chat_launch` and `chat_send`
+/// prompts from the orchestration MCP server), so a chat an agent launched is
+/// titled after the prompt, not the marker. The message that sends a stopped
+/// chat on gives its words. Anything else passes through unchanged.
+pub fn unwrap_agent_message(text: &str) -> String {
+    agent_message_body(text)
+        .or_else(|| crate::stopped::continuation_words(text))
+        .unwrap_or(text)
+        .to_string()
+}
+
+/// Whether another chat's agent wrote this prompt.
+pub fn is_agent_message(text: &str) -> bool {
+    agent_message_body(text).is_some()
+}
+
+fn agent_message_body(text: &str) -> Option<&str> {
+    let rest = text.trim().strip_prefix(AGENT_MESSAGE_OPEN)?;
+    let body = rest.strip_suffix(AGENT_MESSAGE_CLOSE)?;
+    Some(body[body.find('>')? + 1..].trim())
+}
+
+// ── Unknown times ───────────────────────────────────────────────────────────
+
+/// Metadata of a message whose record has no time, so its `timestamp` is only
+/// when the record was read. Never sent to a client.
+pub const TIME_UNKNOWN_KEY: &str = "timeUnknown";
+
+impl crate::chat::ChatMessage {
+    pub fn mark_time_unknown(&mut self) {
+        self.metadata
+            .get_or_insert_default()
+            .insert(TIME_UNKNOWN_KEY.into(), true.into());
+    }
+}
+
+#[cfg(test)]
+#[path = "message_markers_tests.rs"]
+mod tests;

@@ -11,10 +11,32 @@
  * draft before sending. The imperative wrappers keep the synchronous get/set the
  * non-React coordinator relies on; `useDraftConfig` is the reactive read.
  */
+import { protectDraft } from '@/features/chat/outbox/outbox';
 import { create } from 'zustand';
-import type { DraftCfg } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
+import { pickedFolder, type DraftCfg as SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
 
-export type { DraftCfg } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
+export type DraftCfg = SessionDraft & {
+  taskKey?: `todo:${string}` | `issue:${string}:${string}` | `today:${string}`;
+  /** `detail`: what kind of task it is. Its card says so at once when it is an `issue` on GitHub. */
+  task?: { title: string; prompt: string; detail?: string; issue?: boolean };
+};
+
+/** Fixed once a session is made, so changing one asks for another session than an earlier attempt did. */
+const FIXED = ['worktreePath', 'boundProjectPath', 'inputFolders', 'temporary'] as const;
+const makesAnother = (before: DraftCfg, after: DraftCfg) =>
+  FIXED.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+
+const privateSlots = new Set<string>();
+export function keepTemporary(id: string) {
+  privateSlots.add(id);
+  protectDraft(id);
+}
+export function endTemporary(id: string) {
+  privateSlots.delete(id);
+}
+export function wasTemporary(id: string) {
+  return privateSlots.has(id) || getDraftConfig(id)?.temporary === true;
+}
 
 interface DraftConfigState {
   readonly drafts: ReadonlyMap<string, DraftCfg>;
@@ -28,6 +50,8 @@ export const useDraftConfigStore = create<DraftConfigState>((set) => ({
   setDraft: (localId, cfg) =>
     set((s) => {
       const next = new Map(s.drafts);
+      if (privateSlots.delete(localId)) cfg = { ...cfg, temporary: true };
+      if (cfg.temporary) protectDraft(localId);
       next.set(localId, cfg);
       return { drafts: next };
     }),
@@ -35,8 +59,14 @@ export const useDraftConfigStore = create<DraftConfigState>((set) => ({
     set((s) => {
       const existing = s.drafts.get(localId);
       if (!existing) return s; // only patch a draft that already exists
+      const patched = { ...existing, ...partial };
+      if (patched.temporary && !existing.temporary) protectDraft(localId);
+      // The CLI's model was read in the folder the draft leaves.
+      if (pickedFolder(patched) !== pickedFolder(existing)) delete patched.cliModel;
+      if (existing.requestId && existing.requestId === patched.requestId && makesAnother(existing, patched))
+        patched.requestId = crypto.randomUUID();
       const next = new Map(s.drafts);
-      next.set(localId, { ...existing, ...partial });
+      next.set(localId, patched);
       return { drafts: next };
     }),
   clearDraft: (localId) =>

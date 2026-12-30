@@ -90,8 +90,8 @@ const delivered = model([{ ...kid, taskId: 't' }], [['t', 'failed']]);
 const waited = model([child({ taskChatId: 'gone', taskStatus: 'failed' })]);
 
 it.each<[string, TurnModel, Partial<ChildSources>, { failed?: boolean; unknown?: boolean; unplaced?: boolean }]>([
-  ['a delegated task the list says failed', model([kid]), inSession('failed'), { failed: true }],
-  ['a delegated task the list says completed', model([kid]), inSession('completed'), {}],
+  ['a sub-agent the list says failed', model([kid]), inSession('failed'), { failed: true }],
+  ['a sub-agent the list says completed', model([kid]), inSession('completed'), {}],
   ['a delivered failure over the list', delivered, inSession('completed'), { failed: true }],
   ['a failure the call waited for', waited, {}, { failed: true }],
   ['an agent whose task failed', model([agent()]), { listed: ended('failed') }, { failed: true }],

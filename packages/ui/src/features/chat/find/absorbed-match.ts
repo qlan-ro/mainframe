@@ -25,6 +25,7 @@ export async function showAbsorbedMatch(
   element: HTMLElement,
   query: string,
   messages: readonly TranscriptMessage[],
+  itemId?: string,
 ): Promise<HTMLElement | undefined> {
   const calls = element.dataset.absorbedBy?.split(' ');
   if (!calls?.length) return undefined;
@@ -32,7 +33,7 @@ export async function showAbsorbedMatch(
   const toolCallId = callFor(calls, own, query);
   const holder = holdsCall(messages, toolCallId);
   if (!holder) return undefined;
-  const row = await showActivityRow(chatId, { messageId: holder.id, toolCallId }, { open: true, focus: false });
+  const row = await showActivityRow(chatId, { messageId: holder.id, toolCallId, itemId }, { open: true, focus: false });
   if (row) row.dataset.findRow = element.dataset.messageId;
   return row;
 }

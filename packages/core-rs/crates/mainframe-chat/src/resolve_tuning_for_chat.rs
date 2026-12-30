@@ -46,7 +46,9 @@ pub async fn resolve_tuning_for_chat(
     let mut tuning = resolve_tuning(&chat.tuning, &provider, listed.unwrap_or(&unlisted));
     // Clamping to another model's efforts, or taking its default, would be a guess.
     let named = !inherits_model(model_id);
-    let model_unknown = listed.is_none() || (!model_listed && (named || cli.is_none()));
+    // A concrete entry marked default is only the picker's first choice when the CLI names no model.
+    let picked = configured.is_none() && listed.is_some_and(|m| !inherits_model(Some(&m.id)));
+    let model_unknown = listed.is_none() || (!model_listed && (named || cli.is_none() || picked));
     if !tuning.ultracode && (model_unknown || (cli.is_none() && requested.is_none())) {
         tuning.effort = requested;
     }

@@ -3,6 +3,7 @@
 //! attached hooks, and the lineage refresh into a loaded cell.
 use super::*;
 
+use mainframe_types::computer::ComputerQuestion;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 
 use crate::orchestration_hooks::OrchestrationHooks;
@@ -30,12 +31,12 @@ fn gate(request_id: &str) -> mainframe_types::adapter::ControlRequest {
 struct OutboxHooks;
 
 impl OrchestrationHooks for OutboxHooks {
-    fn issue_credential(
-        &self,
-        _chat_id: &str,
-        _session_id: &str,
-    ) -> Option<OrchestrationMcpLaunch> {
-        None
+    fn issue_credential<'a>(
+        &'a self,
+        _chat_id: &'a str,
+        _session_id: &'a str,
+    ) -> BoxFuture<'a, Option<OrchestrationMcpLaunch>> {
+        Box::pin(async { None })
     }
     fn revoke_credential(&self, _chat_id: &str) {}
     fn on_chat_stopping<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, ()> {
@@ -52,6 +53,9 @@ impl OrchestrationHooks for OutboxHooks {
             from_chat_id: "sender".into(),
             preview: "after this turn".into(),
         }]
+    }
+    fn computer_waiting(&self, chat_id: &str) -> Option<ComputerQuestion> {
+        (chat_id == "asks-for-an-app").then_some(ComputerQuestion::App)
     }
 }
 
@@ -90,6 +94,16 @@ async fn delegated_waiting_follows_a_gate_on_an_unfinished_child() {
     let listed = mgr.list_all_chats().unwrap();
     let parent_row = listed.iter().find(|c| c.id == "parent").unwrap();
     assert_eq!(parent_row.orchestration.delegated_waiting, Some(true));
+}
+
+#[tokio::test]
+async fn delegated_waiting_counts_a_computer_use_panel() {
+    let mut parent = chat("parent");
+    parent.orchestration.active_child_ids = vec!["asks-for-an-app".into()];
+    let mgr = ChatManager::new(FakeDeps::with_chats(vec![parent]));
+    mgr.set_orchestration_hooks(Arc::new(OutboxHooks));
+    let parent = mgr.get_chat("parent").unwrap();
+    assert_eq!(parent.orchestration.delegated_waiting, Some(true));
 }
 
 #[tokio::test]

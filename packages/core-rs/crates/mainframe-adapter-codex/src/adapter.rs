@@ -5,22 +5,22 @@ use std::sync::{Arc, Mutex};
 use mainframe_adapter_api::provider_effort::known_efforts;
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ForkPinError, ForkPinRequest,
+    PlanModeActionHandler,
 };
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
-use mainframe_types::adapter::{
-    AdapterCapabilities, AdapterModel, ExternalSessionPage, ForkSource, SessionOptions,
-};
+use mainframe_types::adapter::{AdapterCapabilities, AdapterModel, ForkSource, SessionOptions};
 use mainframe_types::display::ToolCategories;
+use mainframe_types::settings_kv::SettingsKv;
 use mainframe_types::transcript::TranscriptLocation;
 
+use crate::configured_cli::ConfiguredCli;
 use crate::context_window::catalog_context_window;
-use crate::external_sessions::list_external_sessions;
 use crate::fork::{fork_supported, fork_unavailable_reason_for};
 use crate::fork_pin::pin_fork_point;
 use crate::plan_mode_handler::CodexPlanModeHandler;
 use crate::session::{CodexSession, spawn_temp_app_server};
-use crate::title_generator::generate_codex_title;
+use crate::title_generator::{generate_codex_title, write_codex_text};
 use crate::transcript::locate_in_home;
 use crate::types::{ModelInfo, ModelListResult};
 
@@ -87,11 +87,7 @@ pub struct CodexAdapter {
     /// refresh, or when the version could not be determined; `capabilities().fork`
     /// is `false` in both cases.
     observed_version: Arc<Mutex<Option<String>>>,
-    /// Test seam only — `pin_fork_point`'s temp-app-server
-    /// executable. `"codex"` in production; see `CodexSession::
-    /// history_executable`'s doc comment for why bare-name PATH resolution
-    /// can't be overridden from a test.
-    pin_executable: Arc<Mutex<String>>,
+    cli: ConfiguredCli,
 }
 
 impl Default for CodexAdapter {
@@ -111,30 +107,15 @@ impl CodexAdapter {
             resolved_path,
             background_tasks,
             observed_version: Arc::new(Mutex::new(None)),
-            pin_executable: Arc::new(Mutex::new("codex".to_string())),
+            cli: ConfiguredCli::default(),
         }
     }
 
-    /// Test-only override for `pin_fork_point`'s temp-app-server executable — see
-    /// the field doc comment.
-    pub fn set_pin_executable(&self, executable: &str) {
-        *self.pin_executable.lock_recover() = executable.to_string();
-    }
-
-    pub fn create_plan_mode_handler(&self) -> CodexPlanModeHandler {
-        CodexPlanModeHandler::new()
-    }
-
-    /// Codex sessions are imported by scanning rollout JSONL on disk (#430), so this
-    /// delegates to the disk scanner instead of the removed `thread/list` RPC.
-    pub async fn list_external_sessions(
-        &self,
-        project_path: &str,
-        exclude_session_ids: &[String],
-        offset: Option<usize>,
-        limit: Option<usize>,
-    ) -> ExternalSessionPage {
-        list_external_sessions(project_path, exclude_session_ids, offset, limit, None).await
+    /// Reads the CLI's Executable Path from `settings`.
+    #[must_use]
+    pub fn with_settings(mut self, settings: Arc<dyn SettingsKv>) -> Self {
+        self.cli = ConfiguredCli::new(settings);
+        self
     }
 
     async fn load_models(&self, executable: &str) -> Vec<AdapterModel> {

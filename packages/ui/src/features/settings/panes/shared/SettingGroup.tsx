@@ -1,15 +1,16 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { SectionHeader } from '@/components/ui/section-header';
+import { SearchRows } from '../../settings-search';
 
-interface SettingGroupProps {
-  title: string;
-  children: ReactNode;
-}
-
-export function SettingGroup({ title, children }: SettingGroupProps) {
+export function SettingGroup({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  const search = useContext(SearchRows);
   return (
-    <div className="flex flex-col gap-1">
-      <h4 className="mb-1 text-xs font-medium text-muted-foreground">{title}</h4>
-      <div className="divide-y divide-border">{children}</div>
-    </div>
+    <SearchRows.Provider value={search && { ...search, group: title }}>
+      <div className="flex flex-col gap-1 [&:not(:has([data-setting-row]))]:hidden">
+        <SectionHeader className="p-0">{title}</SectionHeader>
+        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        <div>{children}</div>
+      </div>
+    </SearchRows.Provider>
   );
 }

@@ -1,6 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { View, StatusBar } from 'react-native';
-import { Text } from '../components/ui/text';
 import PagerView from 'react-native-pager-view';
 import { useLocalSearchParams } from 'expo-router';
 import { useUniwind } from 'uniwind';
@@ -10,25 +9,26 @@ import { PreviewPage } from '../components/sandbox/PreviewPage';
 import { ConsolePage } from '../components/sandbox/ConsolePage';
 import { ConsoleSheet } from '../components/sandbox/ConsoleSheet';
 import { LaunchConfigSheet } from '../components/sandbox/LaunchConfigSheet';
+import { LaunchListNotice } from '../components/sandbox/LaunchListNotice';
+import { useLaunchActions, useLaunchConfigs } from '../components/sandbox/useLaunch';
 import { useConfigStatuses } from '../components/sandbox/useConfigStatuses';
 import { useSandboxStore } from '../store/sandbox';
-import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch, type LaunchConfigRow } from '../lib/api';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
 export default function SandboxScreen() {
-  const { projectId } = useLocalSearchParams<{ projectId: string }>();
+  const { projectId, chatId } = useLocalSearchParams<{ projectId: string; chatId?: string }>();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const pagerRef = useRef<PagerView>(null);
   const previewRefreshRef = useRef<(() => void) | null>(null);
-  const [launchConfigs, setLaunchConfigs] = useState<LaunchConfigRow[]>([]);
+  const launch = useLaunchConfigs(projectId, chatId);
+  const { configs: launchConfigs, scope, state: launchState, reload } = launch;
+  const { start, stop, restart } = useLaunchActions(projectId, chatId);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [launchSheetVisible, setLaunchSheetVisible] = useState(false);
   const consoleVisible = useSandboxStore((s) => s.consoleVisible);
   const setConsoleVisible = useSandboxStore((s) => s.setConsoleVisible);
-  const setProcessStatuses = useSandboxStore((s) => s.setProcessStatuses);
-  const setTunnelUrls = useSandboxStore((s) => s.setTunnelUrls);
 
   // Sort: preview configs first
   const sortedConfigs = useMemo(() => {
@@ -37,13 +37,13 @@ export default function SandboxScreen() {
     return [...preview, ...nonPreview];
   }, [launchConfigs]);
 
-  const activeConfig = sortedConfigs[activePageIndex];
+  // A server without a config leaves the list once stopped, which can take the last page away.
+  const activeConfig = sortedConfigs[Math.min(activePageIndex, sortedConfigs.length - 1)];
   const configNames = useMemo(() => sortedConfigs.map((c) => c.name), [sortedConfigs]);
 
   const hasRunningProcess = useSandboxStore((s) => {
-    if (!projectId) return false;
     for (const [k, status] of s.processStatuses) {
-      if (k.startsWith(`${projectId}:`) && (status === 'running' || status === 'starting')) {
+      if (k.startsWith(`${scope}:`) && (status === 'running' || status === 'starting')) {
         return true;
       }
     }
@@ -52,41 +52,28 @@ export default function SandboxScreen() {
 
   // Per-config store lookups for the active config
   const activeTunnelUrl = useSandboxStore((s) => {
-    if (!projectId || !activeConfig) return null;
-    return s.tunnelUrls.get(`${projectId}:${activeConfig.name}`) ?? null;
+    if (!activeConfig) return null;
+    return s.tunnelUrls.get(`${scope}:${activeConfig.name}`) ?? null;
   });
 
   const activeProcessStatus = useSandboxStore((s) => {
-    if (!projectId || !activeConfig) return 'stopped';
-    return s.processStatuses.get(`${projectId}:${activeConfig.name}`) ?? 'stopped';
+    if (!activeConfig) return 'stopped';
+    return s.processStatuses.get(`${scope}:${activeConfig.name}`) ?? 'stopped';
   });
 
   // Per-config statuses for the header's segmented config switcher
-  const configStatuses = useConfigStatuses(projectId, configNames);
+  const configStatuses = useConfigStatuses(scope, configNames);
 
-  // Fetch configs and statuses on mount
+  // Auto-open launch configs when nothing is running. Reading the same list again leaves a closed sheet closed.
+  const hasConfigs = launchConfigs.length > 0;
   useEffect(() => {
-    if (!projectId) return;
-    getLaunchConfigs(projectId)
-      .then(setLaunchConfigs)
-      .catch((err) => console.warn('[SandboxScreen] failed to load launch configs:', err));
-
-    getLaunchStatus(projectId)
-      .then(({ statuses, tunnelUrls }) => {
-        setProcessStatuses(projectId, statuses);
-        if (tunnelUrls && Object.keys(tunnelUrls).length > 0) {
-          setTunnelUrls(projectId, tunnelUrls);
-        }
-      })
-      .catch((err) => console.warn('[SandboxScreen] failed to load launch statuses:', err));
-  }, [projectId, setProcessStatuses, setTunnelUrls]);
-
-  // Auto-open launch configs when nothing is running
-  useEffect(() => {
-    if (launchConfigs.length > 0 && !hasRunningProcess) {
+    if (hasConfigs && !hasRunningProcess) {
       setLaunchSheetVisible(true);
     }
-  }, [launchConfigs, hasRunningProcess]);
+  }, [hasConfigs, hasRunningProcess]);
+
+  // Left in fullscreen, the next screen would have no status bar.
+  useEffect(() => () => StatusBar.setHidden(false), []);
 
   const handleToggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
@@ -114,35 +101,13 @@ export default function SandboxScreen() {
     [sortedConfigs, activePageIndex],
   );
 
-  const handleRun = useCallback(
-    (name?: string) => {
-      const configName = name ?? activeConfig?.name;
-      if (!projectId || !configName) return;
-      navigateToConfig(configName);
-      startLaunch(projectId, configName).catch((err) => console.warn('[SandboxScreen] start failed:', err));
-    },
-    [projectId, activeConfig, navigateToConfig],
-  );
-
-  const handleStop = useCallback(
-    (name?: string) => {
-      const configName = name ?? activeConfig?.name;
-      if (!projectId || !configName) return;
-      stopLaunch(projectId, configName).catch((err) => console.warn('[SandboxScreen] stop failed:', err));
-    },
-    [projectId, activeConfig],
-  );
-
-  const handleRestart = useCallback(
-    (name?: string) => {
-      const configName = name ?? activeConfig?.name;
-      if (!projectId || !configName) return;
-      stopLaunch(projectId, configName)
-        .then(() => startLaunch(projectId, configName))
-        .catch((err) => console.warn('[SandboxScreen] restart failed:', err));
-    },
-    [projectId, activeConfig],
-  );
+  const handleRun = (name = activeConfig?.name) => {
+    if (!name) return;
+    navigateToConfig(name);
+    start(name);
+  };
+  const handleStop = (name = activeConfig?.name) => name && stop(name);
+  const handleRestart = (name = activeConfig?.name) => name && restart(name);
 
   const handleToggleConsole = useCallback(() => {
     if (consoleVisible) {
@@ -177,7 +142,7 @@ export default function SandboxScreen() {
         onToggleFullscreen={handleToggleFullscreen}
         onRun={() => handleRun()}
         onStop={() => handleStop()}
-        onRestart={() => handleRestart()}
+        onRestart={activeConfig?.unlisted ? undefined : () => handleRestart()}
       />
 
       {sortedConfigs.length > 0 ? (
@@ -199,21 +164,19 @@ export default function SandboxScreen() {
             <View key={config.name} style={{ flex: 1 }}>
               {config.preview ? (
                 <PreviewPage
-                  projectId={projectId ?? ''}
+                  scope={scope}
                   configName={config.name}
                   refreshRef={previewRefreshRef}
                   isFullscreen={isFullscreen}
                 />
               ) : (
-                <ConsolePage projectId={projectId ?? ''} configName={config.name} />
+                <ConsolePage scope={scope} configName={config.name} />
               )}
             </View>
           ))}
         </PagerView>
       ) : (
-        <View style={{ flex: 1, alignItems: 'center', paddingTop: 80 }}>
-          <Text style={{ color: t.text2, fontSize: 17, lineHeight: 22 }}>Loading launch configurations...</Text>
-        </View>
+        <LaunchListNotice state={launchState} onRetry={reload} />
       )}
 
       {/* Floating tab bar — [Run, Console], or [Console, Exit] over a fullscreen preview */}
@@ -229,12 +192,16 @@ export default function SandboxScreen() {
       )}
 
       {/* ConsoleSheet — available on all pages */}
-      <ConsoleSheet projectId={projectId ?? ''} configNames={configNames} />
+      <ConsoleSheet scope={scope} configNames={configNames} />
 
       {/* LaunchConfigSheet — start/stop all configs from one place */}
       <LaunchConfigSheet
-        projectId={projectId ?? ''}
+        scope={scope}
         configs={launchConfigs}
+        state={launchState}
+        onReload={reload}
+        more={launch.more}
+        onMore={launch.toggle}
         visible={launchSheetVisible}
         onClose={() => setLaunchSheetVisible(false)}
         onRun={(name) => handleRun(name)}

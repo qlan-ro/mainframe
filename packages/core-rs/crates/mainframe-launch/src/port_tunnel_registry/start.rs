@@ -45,8 +45,15 @@ impl PortTunnelRegistry {
                     origin: request.scheme,
                     ..TunnelStartOptions::default()
                 };
-                let started = self.manager.start(port, &label, Some(options)).await;
-                let outcome = self.settle(port, &label, started).await;
+                let outcome = loop {
+                    let started = self
+                        .manager
+                        .start(port, &label, Some(options.clone()))
+                        .await;
+                    if let Some(outcome) = self.settle(port, &label, started).await {
+                        break outcome;
+                    }
+                };
                 abandon.armed = false;
                 waiters.send_replace(Some(outcome.clone()));
                 outcome
@@ -130,18 +137,20 @@ impl PortTunnelRegistry {
         }
     }
 
-    async fn settle(&self, port: u16, label: &str, result: StartOutcome) -> StartOutcome {
+    /// The shared start's outcome, or `None` when it must run again: a holder
+    /// joined while the tunnel its last holder had left was being stopped.
+    async fn settle(&self, port: u16, label: &str, result: StartOutcome) -> Option<StartOutcome> {
         {
             let mut inner = self.lock();
             let url = match result {
                 Ok(url) => url,
                 Err(err) => {
                     inner.remove(&port);
-                    return Err(err);
+                    return Some(Err(err));
                 }
             };
             let Some(Entry::Starting { cancel, .. }) = inner.get(&port) else {
-                return Ok(url);
+                return Some(Ok(url));
             };
             if cancel.is_none() {
                 if let Some(Entry::Starting {
@@ -157,11 +166,15 @@ impl PortTunnelRegistry {
                         },
                     );
                 }
-                return Ok(url);
+                return Some(Ok(url));
             }
         }
         self.manager.stop(label).await;
-        self.lock().remove(&port);
-        Err(TunnelStartError::Cancelled)
+        let mut inner = self.lock();
+        if let Some(Entry::Starting { cancel: None, .. }) = inner.get(&port) {
+            return None;
+        }
+        inner.remove(&port);
+        Some(Err(TunnelStartError::Cancelled))
     }
 }

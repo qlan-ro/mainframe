@@ -1,9 +1,14 @@
 use super::*;
 use crate::bounded_read::{self, MIB, ReadError, TEXT_LIMIT};
+use crate::own_files::{OwnFiles, refused};
 use crate::respond::ApiError;
 
 pub(super) enum Source {
-    Project { contained: bool },
+    Project {
+        contained: bool,
+    },
+    /// Kept from a chat's deleted worktree.
+    Kept,
     External,
 }
 
@@ -14,6 +19,7 @@ pub(super) async fn read_file(
     source: Source,
 ) -> Response {
     let external = matches!(source, Source::External);
+    let copy = path.as_ref().to_string_lossy().into_owned();
     let limit = if is_base64 || is_html(path.as_ref()) {
         10 * MIB
     } else {
@@ -24,8 +30,13 @@ pub(super) async fn read_file(
         Err(error) => return document_error(error, limit, external).into_response(),
     };
     let mut data = serde_json::json!({ "path": display_path });
-    if let Source::Project { contained } = source {
-        data["contained"] = contained.into();
+    match source {
+        Source::Project { contained } => data["contained"] = contained.into(),
+        Source::Kept => {
+            data["kept"] = true.into();
+            data["absolutePath"] = copy.into();
+        }
+        Source::External => {}
     }
     if is_base64 {
         data["encoding"] = "base64".into();
@@ -48,7 +59,7 @@ pub(crate) fn document_error(error: ReadError, limit: u64, external: bool) -> Ap
             StatusCode::PAYLOAD_TOO_LARGE,
             format!("File too large (max {}MB)", limit / MIB),
         ),
-        ReadError::NotRegular if external => ApiError::BadRequest("Path is not a file".into()),
+        ReadError::NotRegular => ApiError::BadRequest("Path is not a file".into()),
         ReadError::Io(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
             ApiError::new(StatusCode::FORBIDDEN, "Access denied")
         }
@@ -79,4 +90,42 @@ pub(crate) fn is_blocked_external(resolved: &str) -> bool {
         || resolved.ends_with("/.aws/credentials")
         || resolved.ends_with("/.netrc")
         || resolved.contains("/.gnupg/")
+}
+
+/// The path with its links resolved. A path that leads nowhere is checked as given.
+fn resolve(own: &OwnFiles, requested: &str) -> Result<String, ApiError> {
+    if is_blocked_external(requested) {
+        return Err(refused());
+    }
+    let resolved = std::fs::canonicalize(requested);
+    let path = resolved.as_deref().unwrap_or(Path::new(requested));
+    if own.holds(path) || is_blocked_external(&path.to_string_lossy()) {
+        return Err(refused());
+    }
+    match resolved {
+        Ok(path) => Ok(path.to_string_lossy().into_owned()),
+        Err(_) => Err(ApiError::NotFound("File not found".into())),
+    }
+}
+
+/// `GET /api/files/external`
+pub(super) async fn content(
+    State(ctx): State<Arc<AppCtx>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Response, ApiError> {
+    let invalid = |message: &str| Err(ApiError::BadRequest(message.into()));
+    let requested = match qget(&q, "path") {
+        Some("") => return invalid("Too small: expected string to have >=1 characters"),
+        Some(path) => path.to_string(),
+        None => return invalid("Invalid input: expected string, received undefined"),
+    };
+    let encoding = qget(&q, "encoding");
+    if encoding.is_some_and(|encoding| encoding != "base64") {
+        return invalid("Invalid option: expected one of \"base64\"");
+    }
+    let is_base64 = encoding.is_some();
+    let resolved = tokio::task::spawn_blocking(move || resolve(&ctx.core.own_files, &requested))
+        .await
+        .map_err(|err| ApiError::internal("resolve external file", err))??;
+    Ok(read_file(&resolved, &resolved, is_base64, Source::External).await)
 }

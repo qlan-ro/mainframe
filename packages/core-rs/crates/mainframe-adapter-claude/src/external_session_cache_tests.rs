@@ -9,7 +9,7 @@ fn a_cached_session_is_served_only_for_the_same_file_version() {
         cwd: None,
         first_prompt: None,
         title: None,
-        summary: None,
+        name: None,
         message_count: None,
         created_at: "x".to_string(),
         modified_at: "x".to_string(),

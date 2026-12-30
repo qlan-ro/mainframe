@@ -34,13 +34,14 @@ pub(super) async fn compute_diff_since_main(
             text
         };
         let worktree =
-            comparison_worktree(base_path, &entry.path, &entry.status, &mut remaining).await?;
+            comparison_worktree(ctx, base_path, &entry.path, &entry.status, &mut remaining).await?;
         diffs.insert(entry.path, json!({ "main": main, "worktree": worktree }));
     }
     Ok(json!({ "diffs": diffs, "baseBranch": bi.base_branch, "mergeBase": bi.merge_base }))
 }
 
 async fn comparison_worktree(
+    ctx: &AppCtx,
     base_path: &str,
     path: &str,
     status: &str,
@@ -52,6 +53,9 @@ async fn comparison_worktree(
     let Some(resolved) = resolve_and_validate_path(base_path, path).await else {
         return Ok(String::new());
     };
+    if ctx.core.own_files.check(&resolved).await.is_err() {
+        return Ok(String::new());
+    }
     match bounded_read::read(&resolved, (*remaining).min(TEXT_LIMIT)).await {
         Ok(bytes) => {
             *remaining -= bytes.len() as u64;

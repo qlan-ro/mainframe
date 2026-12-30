@@ -47,6 +47,7 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `task_status` | read, optionally blocking | Read one task, optionally waiting for it; or list the caller's tasks |
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
 | `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; supported clients render it inline in a sandboxed iframe while the row is visible in the active chat. Packaged Tauri shows a fallback because its host CSP blocks inline scripts in locally sourced frames (todo #437) |
+| `computer_status`, `computer_request_app`, `computer_observe`, `computer_act`, `computer_release` | mixed | See and control one Mac app a person approved. Listed and refused as the [API reference](../API-REFERENCE.md#computer-use) says; the approval belongs to the [helper](../guides/computer-use-protocol.md) |
 
 ### Delegated tasks
 
@@ -411,7 +412,7 @@ so it can differ from the effort asked for. `null` means it is not known, or not
 | `chat_list` | `projectId: Id` (default: caller's), `status: "active"\|"archived"\|"all"` (default active), `titleContains: string ≤200`, `includeDelegated: bool` (default true), `limit: 1–100` (default 50), `offset: ≥0` | `{projectId, chats:[ChatSummary], total, nextOffset\|null}`. Side chats, temporary chats, and automation chats are excluded. |
 | `chat_read` | **`chatId: Id`**, `view: "messages"\|"activity"` (default messages), `cursor: string ≤400`, `limit: 1–100` (default 20), `maxChars: 200–8000` (default 2000), `fromEnd: bool` (default true when no cursor), `messageId: string ≤200` + `textOffset: ≥0` (continue one truncated item, with the view it was read in) | `{chatId, state, items:[{position, messageId, role:"user"\|"assistant"\|"tool"\|"system"\|"error"\|"permission", origin:"human"\|"agent"\|"provider"\|"mainframe", toolName\|null, text, textTruncated, nextTextOffset\|null, timestamp}], nextCursor\|null, lastPosition}` |
 | `chat_wait` | **`chatId: Id`**, `until: ["idle","waiting_for_permission","ended"]` subset (default all), `timeoutMs: TimeoutMs` (default 600000); the caller may not name its own `chatId` (`invalid_request`) | `{chatId, state, matched, waitTimedOut, stillWaiting, remainingMs\|null, lastAssistantText\|null (≤4000), pendingPermission:{toolName,summary}\|null}`. Each call actually blocks for at most `policy::MAX_SINGLE_WAIT_MS` (45 s), well under `timeoutMs`; see Security. A call that returns before `timeoutMs` has elapsed because it hit that cap, not because anything happened, reports `stillWaiting: true`, `waitTimedOut: false`, and `remainingMs` set to what is left of the *original* `timeoutMs` — call again with `timeoutMs: remainingMs` to keep waiting against the same overall budget, not a fresh one; passing the same `timeoutMs` back on every call instead would make `stillWaiting` true forever, since every call would then recompute against a full, unspent-looking budget. `waitTimedOut: true` (with `remainingMs: null`) means a call's own (possibly already-reduced) `timeoutMs` is itself now exhausted with nothing happening. |
-| `chat_launch` | `projectId: Id` (default caller's; `"no-project"` allowed), `prompt: Text100k`, `title: string ≤200`, `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (default `project_root`; `inherit` only within the caller's project) | `{chatId, projectId, adapterId, model, effort\|null, permissionMode, planMode, worktreePath, branchName, state, promptDelivery:"started"\|"none"}` |
+| `chat_launch` | `projectId: Id` (default caller's; `"no-project"` allowed), `prompt: Text100k`, `title: string ≤200`, `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (default `project_root`; `inherit` only within the caller's project) | `{chatId, projectId, adapterId, model, effort\|null, permissionMode, planMode, worktreePath, branchName, state, promptDelivery:"started"\|"queued"\|"none"}` |
 | `chat_send` | **`chatId: Id`**, **`message: Text100k`**, `mode: "auto"\|"queue"\|"steer"` (default auto) | `{chatId, delivery:"started"\|"queued"\|"steered", outboxEntryId\|null, state}` |
 | `chat_interrupt` | **`chatId: Id`**, `reason: string ≤500` | `{chatId, interrupted:bool, state, cancelledTaskIds:[Id]}` |
 | `delegate_task` | **`task: Text100k`**, `title: string ≤200`, `role: "implementation"\|"research"\|"review"\|"design"\|"test"\|"general"` (default general), `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (`inherit` (default) or `new_worktree` only), `mode: "async"\|"wait"` (default async), `timeoutMs: TimeoutMs`, `clientRequestId: Id` | `TaskResult` |
@@ -433,7 +434,7 @@ its queue (`supports_replay_ack`, `send_queue.rs`). Codex has no queue.
 
 | Target state | `auto` | `queue` | `steer` |
 |---|---|---|---|
-| idle (live or offloaded) | send now → `started` | same | `no_active_turn` |
+| idle (live or offloaded), with or without background agents | send now → `started` | same | send now, past queued messages → `started`; `queued` when the chat had to hold it |
 | working / waiting_for_permission | same as `queue` | hold in the target's Mainframe outbox; flush when idle → `queued` | Claude: existing busy-send path with explicit `priority:"next"` (folds at the next tool boundary; never `"now"`) → `steered`. Codex: `turn/steer` → `steered`. Adapter without steer: `not_steerable` |
 | ended / archived / side chat / temporary / automation | `chat_not_sendable` | same | same |
 
@@ -467,6 +468,7 @@ as in t3code. The description tells agents to `chat_list` before retrying a lost
 | `workspace_invalid` | Bad branch name, missing base branch, or a path that is not a worktree of the project |
 | `depth_limit_exceeded` / `task_limit_exceeded` / `rate_limited` | Limits in Security |
 | `preview_limit_exceeded` | `html_render` would take the chat past its preview byte budget |
+| `computer_unavailable` | Computer Use is off, not for this chat or its permission mode, or the call needs an approval or a new look first |
 | `orchestration_error` | Internal failure (generic public message) |
 
 ## Data model

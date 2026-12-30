@@ -1,146 +1,102 @@
 'use client';
 
 /**
- * What the draft carries above its quotes and text (C14): the pending files
- * and images, then the preview captures and code annotations. One tile shape
- * for all (`draft-content/DraftTile.tsx`); they wrap.
+ * The cards of what the draft carries, above its text: its task, the files, then
+ * captures, code and quotes, and the referenced file.
  *
  * aui owns the files (`ComposerPrimitive.Attachments` feeds one
- * `AttachmentPrimitive` context per pending file); the rest is
- * `draft-content-store.ts`. The adapters it needs from aui's attachment state
- * (`useAttachmentSrc`, `AttachmentPreviewDialog`) stay in the vendored
- * `components/ui/assistant-ui/attachment.tsx`.
+ * `AttachmentPrimitive` context per pending file); the rest, and every note, is
+ * in `draft-content-store.ts`.
  */
-import { useEffect, useRef } from 'react';
-import { AttachmentPrimitive, ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
-import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
-import { AttachmentTrigger } from '@/components/ui/attachment';
-import { formatBytes } from '@/features/viewers/viewer-status';
-import { fileExtMeta } from '../../messages/file-ext-colors';
+import { useEffect, useRef, useState } from 'react';
+import { ComposerPrimitive, useAuiState } from '@assistant-ui/react';
+import { usePlaceDraftNotes } from '@/features/review/use-place-draft-notes';
+import { DraftTask } from '@/features/sessions/new-thread/DraftTask';
+import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { FileReferenceCard } from '../../file-reference/FileReferenceCard';
+import { useFileReferences } from '../../file-reference/file-reference-store';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
-import { useDraftItems } from '../draft-content/draft-content-store';
-import { DraftContentTiles } from '../draft-content/DraftContentTiles';
-import { DraftTile, ExtensionLead, RemoveTileButton, ThumbLead } from '../draft-content/DraftTile';
-import { useImageSize } from '../draft-content/use-image-size';
-
-import { PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
-import { PastedTextPreview } from '../../messages/PastedTextPreview';
+import { isNewFile } from '../attachment-adapter';
+import { referenceId, taskId } from '../draft-content/compose-message';
+import { useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
+import { DraftCards } from '../draft-content/DraftCards';
+import { FileCard } from './FileCard';
 import type { InsertPasteAsText } from './use-long-text-paste';
 
-function ComposerPastedTextPreview({ file, insertAsText }: { file: File; insertAsText?: InsertPasteAsText }) {
-  const { attachment } = useAui();
-  const trigger = useRef<HTMLButtonElement>(null);
-  return (
-    <PastedTextPreview
-      name={file.name}
-      load={() => file.text()}
-      onInsert={
-        insertAsText &&
-        ((text) => {
-          const input = trigger.current?.closest('form')?.querySelector<HTMLElement>('[data-mf-composer-input]');
-          insertAsText(file, text, async () => {
-            await attachment.remove();
-            input?.focus();
-          });
-        })
-      }
-    >
-      <AttachmentTrigger
-        type="button"
-        ref={trigger}
-        data-testid="composer-attachment-preview"
-        aria-label={`Preview ${file.name}`}
-        className="rounded-[9px] focus-visible:focus-line-inset"
-      />
-    </PastedTextPreview>
-  );
-}
-
-function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
-  const type = useAuiState((s) => s.attachment.type);
-  const name = useAuiState((s) => s.attachment.name);
-  const file = useAuiState((s) => s.attachment.file);
-  const status = useAuiState((s) => s.attachment.status);
-  const state = status?.type === 'running' ? 'processing' : status?.type === 'incomplete' ? 'error' : 'done';
-  const bytes = file?.size;
-  const src = useAttachmentSrc();
-  const isImage = type === 'image';
-  const dimensions = useImageSize(isImage ? src : undefined);
-  const size = bytes == null ? undefined : formatBytes(bytes);
-  const kind = isImage ? dimensions : undefined;
-  const metadata = [kind, size].filter(Boolean).join(' · ') || (isImage ? 'Image' : fileExtMeta(name).label);
-  const detail =
-    state === 'processing'
-      ? 'Reading file…'
-      : status?.type === 'incomplete'
-        ? status.message || 'Read failed'
-        : metadata;
-
-  return (
-    <DraftTile
-      testId="composer-attachment-tile"
-      lead={isImage ? <ThumbLead src={src} /> : <ExtensionLead name={name} />}
-      title={name}
-      state={state}
-      detail={detail}
-      full={`${name} · ${detail}`}
-      remove={
-        <AttachmentPrimitive.Remove asChild>
-          <RemoveTileButton data-testid="composer-attachment-remove" label={`Remove ${name}`} />
-        </AttachmentPrimitive.Remove>
-      }
-    >
-      {state === 'done' && file?.type === PASTED_TEXT_MEDIA_TYPE && (
-        <ComposerPastedTextPreview file={file} insertAsText={insertAsText} />
-      )}
-      {state === 'done' && isImage && (
-        <AttachmentPreviewDialog>
-          <AttachmentTrigger
-            type="button"
-            data-testid="composer-attachment-preview"
-            aria-label={`Preview ${name}`}
-            className="rounded-[9px] focus-visible:focus-line-inset"
-          />
-        </AttachmentPreviewDialog>
-      )}
-    </DraftTile>
-  );
-}
-
-/** A new tile from the workspace brings the caret to the field below it, as a new quote does. */
-function useFocusFieldOnAdd() {
+function useFocusOnAdd() {
   const ref = useRef<HTMLDivElement>(null);
-  const count = useDraftItems(useActiveThreadId()).length;
-  const shown = useRef(count);
+  const threadId = useActiveThreadId();
+  const items = useDraftItems(threadId);
+  const previous = useRef({ threadId, items });
+  const [editing, setEditing] = useState<string>();
   useEffect(() => {
-    const added = count > shown.current;
-    shown.current = count;
-    if (!added) return;
+    const before = previous.current;
+    previous.current = { threadId, items };
+    if (threadId !== before.threadId) return setEditing(undefined);
+    const last = items[items.length - 1];
+    if (!last || last.kind === 'note' || items.length <= before.items.length) return;
+    if (last.id === useDraftContent.getState().picked) return setEditing(last.id);
     ref.current
       ?.closest('[data-testid="chat-composer"]')
-      ?.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      ?.querySelector<HTMLElement>('[data-testid="chat-composer-input"]')
       ?.focus();
-  }, [count]);
-  return ref;
+  }, [items, threadId]);
+  return { ref, editing, setEditing };
+}
+
+/** A file added again takes back the note that lost it. */
+function useAdoptedNotes(threadId: string | undefined, files: readonly { id: string; name: string }[]) {
+  const items = useDraftItems(threadId);
+  useEffect(() => {
+    if (!threadId) return;
+    const free = files.filter(({ id }) => isNewFile(id) && !items.some((item) => item.id === id));
+    for (const item of items) {
+      if (item.kind !== 'note' || item.on !== 'file' || files.some(({ id }) => id === item.id)) continue;
+      const file = free.find(({ name }) => name === item.name);
+      if (file) return useDraftContent.getState().adopt(threadId, item.id, file.id);
+    }
+  }, [threadId, items, files]);
+}
+
+/** Keeps the comments on their code while the message is written: a file may change before it is sent. */
+function PlacedNotes() {
+  const typing = useAuiState((s) => s.composer.text !== '');
+  usePlaceDraftNotes(true, typing);
+  return null;
 }
 
 /**
  * The strip itself. `empty:hidden` and the margin sit on the SAME element so an
- * empty strip costs no space. Past four rows it
- * scrolls, with the fifth showing.
+ * empty strip costs no space. Past four rows it scrolls, with the fifth showing.
  */
 export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
-  const ref = useFocusFieldOnAdd();
+  const threadId = useActiveThreadId();
+  const noted = useDraftItems(threadId).some((item) => item.kind === 'code' && item.anchor);
+  const files = useAuiState((s) => s.composer.attachments);
+  const task = useDraftConfig(threadId ?? null)?.task;
+  const chosen = useFileReferences((s) => (threadId ? s.byThread[threadId] : undefined));
+  const { ref, editing, setEditing } = useFocusOnAdd();
+  useAdoptedNotes(threadId, files);
+  const present = [...files.map(({ id }) => id), task && taskId(task), chosen && referenceId(chosen)];
+  const openOf = (id: string) => ({
+    editing: editing === id,
+    setEditing: (open: boolean) => setEditing(open ? id : undefined),
+  });
   return (
     <div
       ref={ref}
       data-testid="composer-attachments"
       className="mb-2 flex max-h-53 flex-wrap gap-2 overflow-y-auto empty:hidden"
     >
-      <ComposerPrimitive.Attachments>
-        {() => <ComposerAttachmentTile insertAsText={insertAsText} />}
-      </ComposerPrimitive.Attachments>
-      <DraftContentTiles />
+      {threadId && task && <DraftTask threadId={threadId} task={task} {...openOf(taskId(task))} />}
+      {threadId && (
+        <ComposerPrimitive.Attachments>
+          {({ attachment }) => <FileCard threadId={threadId} insertAsText={insertAsText} {...openOf(attachment.id)} />}
+        </ComposerPrimitive.Attachments>
+      )}
+      {threadId && <DraftCards threadId={threadId} present={present} editing={editing} setEditing={setEditing} />}
+      {threadId && chosen && <FileReferenceCard threadId={threadId} chosen={chosen} {...openOf(referenceId(chosen))} />}
+      {noted && <PlacedNotes />}
     </div>
   );
 }

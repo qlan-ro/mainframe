@@ -1,4 +1,7 @@
 use super::*;
+use crate::fork_support::executable_setting;
+use mainframe_adapter_api::Adapter as _;
+use mainframe_adapter_codex::CodexAdapter;
 
 #[tokio::test]
 async fn complete_history_reads_every_page_without_hydrating() {
@@ -14,6 +17,19 @@ async fn complete_history_reads_every_page_without_hydrating() {
     assert_eq!(pages.len(), 2);
     assert!(pages.iter().all(|p| p["params"]["limit"] == 100));
     assert!(pages.iter().all(|p| p["params"]["itemsView"] == "full"));
+}
+
+#[tokio::test]
+async fn a_reopened_chat_reads_its_history_with_the_cli_path_from_settings() {
+    let dir = tempdir().unwrap();
+    let capture = dir.path().join("capture.jsonl");
+    let fake = write_fake_app_server(dir.path(), &capture, PAGED_SERVER);
+    let adapter = CodexAdapter::default().with_settings(executable_setting(&fake));
+    let session = adapter.create_session(options(Some("thread-1"), None));
+    assert_eq!(
+        message_texts(&session.load_history().await.unwrap()),
+        ["ONE", "TWO", "THREE"]
+    );
 }
 
 #[tokio::test]

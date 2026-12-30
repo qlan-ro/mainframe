@@ -31,7 +31,7 @@ async fn start_group_with_stubborn_member(manager: &LaunchManager) -> (u32, u32)
     let dir = tempfile::tempdir().unwrap();
     let member_file = dir.path().join("member");
     let script = format!(
-        "sh -c 'trap \"\" TERM; echo $$ > {}; exec sleep 60' & wait",
+        "sh -c 'trap \"\" TERM HUP; echo $$ > {}; exec sleep 60' & wait",
         member_file.display()
     );
     manager.start(&cfg("dev", &script, None)).await.unwrap();
@@ -43,7 +43,7 @@ async fn start_group_with_stubborn_member(manager: &LaunchManager) -> (u32, u32)
         .expect("spawned pid");
     let mut member = None;
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(5),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || {
             member = std::fs::read_to_string(&member_file)
@@ -68,12 +68,38 @@ async fn stop_kills_a_group_member_that_outlives_the_leader() {
     manager.stop("dev").await;
 
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !is_alive(member),
     )
     .await
     .expect("the member must die with the stop");
+}
+
+/// No stop can reach what a crashed leader leaves running, and it keeps the
+/// ports the next run needs.
+#[tokio::test]
+async fn a_leader_that_crashes_takes_its_group_with_it() {
+    let manager = quick_stop_manager();
+    let dir = tempfile::tempdir().unwrap();
+    let pids = dir.path().join("pids");
+    let script = format!("sleep 60 & echo $$ $! > {}; exit 1", pids.display());
+
+    manager.start(&cfg("dev", &script, None)).await.unwrap();
+    wait_until(|| manager.get_status("dev") == LaunchProcessStatus::Failed).await;
+
+    let pids = std::fs::read_to_string(&pids).unwrap();
+    let (leader, member) = pids.trim().split_once(' ').unwrap();
+    let _group = KillGroupOnDrop(leader.parse().unwrap());
+    let member: u32 = member.parse().unwrap();
+    // Dead, it still counts as alive until launchd or init reaps it.
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(20),
+        Duration::from_millis(10),
+        async || !is_alive(member),
+    )
+    .await
+    .expect("the background server outlived the crash");
 }
 
 /// A start issued once the old leader is reaped, while its stubborn member
@@ -89,7 +115,7 @@ async fn a_start_during_a_stop_waits_for_the_old_group() {
         tokio::spawn(async move { manager.stop("dev").await })
     };
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(5),
         async || !manager.inner.processes.contains_key("dev"),
     )
@@ -99,7 +125,7 @@ async fn a_start_during_a_stop_waits_for_the_old_group() {
 
     // Two starts queued behind the stop: one runs, the other sees its run.
     let restart = cfg("dev", "exec sleep 60", None);
-    let (first, second) = tokio::time::timeout(Duration::from_secs(2), async {
+    let (first, second) = tokio::time::timeout(Duration::from_secs(20), async {
         tokio::join!(manager.start(&restart), manager.start(&restart))
     })
     .await

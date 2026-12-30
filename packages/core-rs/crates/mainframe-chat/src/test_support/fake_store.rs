@@ -1,6 +1,7 @@
 //! The `ChatStore` half of [`FakeDeps`]: an in-memory chat table that records
 //! every write.
 
+use mainframe_types::stopped::StoppedBy;
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -23,10 +24,15 @@ use crate::test_support::test_chat;
 pub(crate) struct FakeChatStore {
     pub(crate) idle_claim_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) idle_db: OnceLock<mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager>>,
+    /// Runs once as the next list of asked calls is about to be stored.
+    pub(crate) asked_write_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub(crate) asked_calls: Mutex<HashMap<String, Vec<String>>>,
     pub(crate) list_failure: Mutex<Option<String>>,
     claude_costs: Mutex<HashMap<(String, String), f64>>,
     pub(crate) write_failure: Mutex<Option<String>>,
     pub(crate) owned_sessions: Mutex<Vec<crate::config_transcripts::OwnedNativeSession>>,
+    /// What `turn_instructions` answers: a bot's instructions, or a read failure.
+    pub(crate) bot: Mutex<Option<Result<mainframe_types::project_bots::TurnInstructions, String>>>,
     pub(crate) native_paths: Arc<Mutex<Vec<(String, String)>>>,
     /// The chat rows, keyed by id, `sideChatId` NOT yet derived (raw DB row
     /// shape); reads apply `derive_side_chat_id` the way the DB subquery does.
@@ -57,6 +63,22 @@ pub(crate) struct FakeChatStore {
 }
 
 impl FakeChatStore {
+    pub(super) fn cut_off(&self, at: i64) -> i64 {
+        let mut chats = self.chats.lock_recover();
+        let working = |chat: &&mut Chat| chat.process_state == Some(Some(ProcessState::Working));
+        let cut = chats.values_mut().filter(working).map(|chat| {
+            chat.process_state = Some(Some(ProcessState::Idle));
+            chat.stopped_by = Some(StoppedBy::Restart { at });
+        });
+        cut.count() as i64
+    }
+
+    pub(super) fn stopped(&self) -> Vec<String> {
+        let chats = self.chats.lock_recover();
+        let stopped = chats.values().filter(|chat| chat.stopped_by.is_some());
+        stopped.map(|chat| chat.id.clone()).collect()
+    }
+
     pub(crate) fn insert(&self, chat: Chat) {
         self.chats.lock_recover().insert(chat.id.clone(), chat);
     }
@@ -100,6 +122,12 @@ impl FakeChatStore {
         }
         if let Some(status) = patch.status {
             c.status = status;
+        }
+        if let Some(stopped_by) = &patch.stopped_by {
+            c.stopped_by = stopped_by.clone();
+        }
+        if let Some(decided) = &patch.decided_alone {
+            c.decided_alone = decided.clone();
         }
         if let Some(ps) = patch.process_state {
             c.process_state = Some(ps);

@@ -1,3 +1,4 @@
+import { resetBotDirectories } from '@/features/projects/bot-directory';
 /**
  * resetDaemonScopedStores — clears all daemon-scoped zustand singletons.
  *
@@ -15,6 +16,9 @@
  *   ui-prefs, tutorial, theme, tabs, editor, overlays.
  */
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { resetAutomationsNav } from '@/features/automations/data/use-automations-nav';
+import { resetAutomationNews } from '@/features/automations/data/use-automation-news';
+import { resetAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { useUnreadStore } from '@/store/unread-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useSandboxStore } from '@/store/sandbox';
@@ -23,7 +27,6 @@ import { useSessionFilters } from '@/store/session-filters';
 import { resetQuota } from '@/store/quota';
 import { resetProviderCliStatuses } from '@/store/cli-update';
 import { resetPortTunnels } from '@/store/port-tunnels';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { resetProjectBranches } from '@/features/chat/composer/strips/project-branches';
 import { resetProjectsStore } from '@/store/projects';
@@ -37,8 +40,8 @@ export function resetDaemonScopedStores(): void {
   useActiveBasesStore.setState({ bases: {}, scopeKey: null, tree: null });
 
   useSandboxStore.setState({
-    captures: [],
     processStatuses: {},
+    closedTabs: {},
     logsOutput: [],
     selectedConfigByScope: {},
     lastStartedProcess: null,
@@ -50,15 +53,11 @@ export function resetDaemonScopedStores(): void {
     providers: {},
     selectedProvider: null,
     general: structuredClone(GENERAL_DEFAULTS),
+    generalLoaded: false,
     loading: true,
   });
 
-  useSessionFilters.setState({
-    filterProjectIds: new Set<string>(),
-    statusFilter: 'all',
-    selectedTags: new Set<string>(),
-    selectedSynthetic: new Set(),
-  });
+  useSessionFilters.getState().clearSessionFilters();
 
   resetQuota();
 
@@ -66,13 +65,15 @@ export function resetDaemonScopedStores(): void {
 
   resetPortTunnels();
 
-  useComposerSegments.setState({ byThread: {} });
-
   useDraftContent.setState({ byThread: {} });
 
   resetProjectBranches();
   resetSessionListLoadState();
   resetProjectsStore();
+  resetBotDirectories();
+  resetAutomationsStore();
+  resetAutomationNews();
+  resetAutomationsNav();
 
   useSetupAdvisorStore.setState({
     report: null,

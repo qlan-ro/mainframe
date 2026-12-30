@@ -125,6 +125,55 @@ async fn the_cli_cancelling_its_last_request_resumes_the_turn() {
     assert_eq!(resumed(&surface), 1);
 }
 
+/// Every client drops the approved plan card and sees the turn run on, or end
+/// when there is no plan text to restart with.
+#[tokio::test]
+async fn approving_a_plan_with_clear_context_resolves_its_gate_and_unblocks_the_turn() {
+    for (plan, last) in [(Some("Implement it"), "started"), (None, "finished")] {
+        let chat = working_chat("c1", Some("t"), true);
+        let deps = FakeDeps::with_chats(vec![chat.clone()]);
+        deps.set_project_path("/tmp");
+        deps.set_spawn_ok(true);
+        deps.set_history(Vec::new());
+        *deps.adapters.plan_handler.lock().unwrap() = Some(Arc::new(
+            mainframe_adapter_claude::plan_mode_handler::ClaudePlanModeHandler,
+        ));
+        let surface = RecordingSurface::arc();
+        let mgr = Arc::new(ChatManager::new(deps).with_chat_surface(surface.clone()));
+        mgr.attach_self();
+        seed_active(&mgr, "c1", chat, RecSession::new("c1", true, true));
+        mgr.event_handler
+            .build_sink("c1", None)
+            .on_permission(ControlRequest {
+                tool_name: "ExitPlanMode".to_string(),
+                ..control_request("req_1")
+            });
+
+        let response = ControlResponse {
+            tool_name: Some("ExitPlanMode".to_string()),
+            updated_input: plan.map(|text| [("plan".to_string(), serde_json::json!(text))].into()),
+            clear_context: Some(true),
+            ..allow_response("req_1", "req_1-tool")
+        };
+        mgr.respond_to_permission("c1", response).await.unwrap();
+
+        let turn: Vec<&str> = surface
+            .events()
+            .iter()
+            .filter_map(|event| match event {
+                ChatSurfaceEvent::GateResolved { request_id, .. } if request_id == "req_1" => {
+                    Some("resolved")
+                }
+                ChatSurfaceEvent::ForegroundResumed { .. } => Some("resumed"),
+                ChatSurfaceEvent::TurnStarted { .. } => Some("started"),
+                ChatSurfaceEvent::TurnFinished { .. } => Some("finished"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(turn, ["resolved", "resumed", last], "plan: {plan:?}");
+    }
+}
+
 fn resumed(surface: &RecordingSurface) -> usize {
     surface
         .events()

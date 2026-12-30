@@ -7,7 +7,7 @@ import { useEditorStore } from '@/store/editor';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
 import { useOverlaysStore } from '@/store/overlays';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 import { local, request } from './workspace-files-daemon';
 
 vi.mock('@/features/sessions/use-active-identity', () => ({
@@ -22,11 +22,10 @@ vi.mock('@assistant-ui/react', async (original) => ({
 }));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => ({ configs: [], scopeStatuses: {} }) }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => [] }));
-vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => getActiveDaemon().kind === 'local' }));
 vi.mock('@/lib/lsp', () => ({ getLspLanguage: () => null, lspClientManager: {} }));
 vi.mock('@/lib/daemon/ws-client', () => ({
-  daemonWs: { subscribeFile: vi.fn(), unsubscribeFile: vi.fn(), onFileChange: () => () => {} },
+  daemonWs: { subscribeFile: vi.fn(), unsubscribeFile: vi.fn(), onFileChange: () => () => {}, onEvent: () => () => {} },
 }));
 
 const NO_PROJECT = { noProject: true };
@@ -42,6 +41,7 @@ function scope(worktreePath?: string, projectId = 'p', projectPath = '/repo') {
     ...bases,
     projectId,
     chatId: worktreePath ? 'topic' : 'main',
+    draftFolder: undefined,
     daemonId: getActiveDaemon().id,
     port: 4321,
   };
@@ -56,14 +56,14 @@ function palette(value: string) {
 }
 
 async function select(path: string, from: 'empty' | 'menu' | 'palette' = 'menu') {
-  if (from === 'menu') {
+  if (from === 'menu' && screen.queryByRole('button', { name: 'Open in workspace' })) {
     menu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open file…' }));
   } else if (from === 'palette') {
     palette('>open file');
     click('search-palette-command-row-open-file');
   } else click('workspace-picker-open-file');
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select File');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select file');
   fireEvent.click(await row(path));
 }
 
@@ -82,7 +82,7 @@ beforeEach(() => {
   setActiveDaemon(local);
   useOverlaysStore.setState({ paletteOpen: false });
   scope();
-  useWorkspaceFilesPanel.setState({ openByScope: {} });
+  useRightColumn.setState({ floating: false, side: 'session', sides: ['session', 'files'] });
   useEditorStore.setState({ buffers: new Map() });
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
   onTestFinished(subscribeToFileIntents());

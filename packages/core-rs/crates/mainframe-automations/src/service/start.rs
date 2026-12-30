@@ -1,7 +1,8 @@
 //! `AutomationsEngine::start()` — boot reconcile + trigger arming. Reconcile is
 //! a replay resume: every live run re-attaches its durable agent watch, then
-//! re-advances (a `running` run finishes its tail, a `waiting` run re-parks).
-//! Then the 30 s schedule sweep and the event-source subscription come online.
+//! re-advances in the background (a `running` run finishes its tail, a
+//! `waiting` run re-parks). The 30 s schedule sweep and the event-source
+//! subscription come online without waiting for them.
 //! Idempotent by a one-shot latch — a second call is a typed error, never a
 //! double-armed sweep.
 
@@ -24,10 +25,9 @@ pub enum StartError {
 }
 
 impl AutomationsEngine {
-    /// Boot the engine: reconcile in-flight runs, then arm the triggers.
-    /// Safe to call once; the reconcile is bounded (each live run advances to
-    /// its next park or terminal), so it is awaited before the daemon
-    /// listens.
+    /// Boot the engine: resume in-flight runs, then arm the triggers.
+    /// Safe to call once. The daemon awaits this before it answers requests,
+    /// so no run's remaining steps are awaited here.
     pub async fn start(&self) -> Result<(), StartError> {
         if self.started.swap(true, Ordering::SeqCst) {
             return Err(StartError::AlreadyStarted);
@@ -35,16 +35,14 @@ impl AutomationsEngine {
 
         // Reconcile: re-attach every durable agent watch FIRST (so the
         // re-advance below sees the wait already registered and re-parks
-        // instead of opening a second chat), then re-advance each run.
+        // instead of opening a second chat), then re-advance each run on its
+        // own task, so one long step holds up neither boot nor another run.
         let live = self.runs.list_live_runs().await?;
         for run in &live {
             self.agent_verb.resume_run_watches(run);
         }
         for run in &live {
-            if let Err(err) = self.interpreter.advance(&run.id).await {
-                // One stuck run must not abort boot for the rest.
-                tracing::error!(run_id = run.id, error = %err, "reconcile advance failed");
-            }
+            self.interpreter.spawn_advance(&run.id);
         }
 
         // Arm the derived-state schedule sweep, the run due-sweep, and the

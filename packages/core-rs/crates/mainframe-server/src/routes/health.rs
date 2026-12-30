@@ -23,6 +23,9 @@ pub struct HealthResponse {
     pub pid: u32,
     pub timestamp: String,
     pub tunnel_url: Option<String>,
+    /// Present only on a strict daemon; the personal worker setup requires it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub strict_auth: bool,
 }
 
 /// `GET /health`. Mirrors `app.get('/health', ...)` in `src/server/http.ts`.
@@ -35,5 +38,6 @@ pub(crate) async fn get_health(State(ctx): State<Arc<AppCtx>>) -> Json<HealthRes
         // The tunnel URL is interior-mutable, so this reflects the daemon-tunnel
         // boot start and the tunnel routes' `set_tunnel_url`.
         tunnel_url: ctx.tunnel_url(),
+        strict_auth: ctx.core.strict_auth,
     })
 }

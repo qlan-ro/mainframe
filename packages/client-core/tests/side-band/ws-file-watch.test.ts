@@ -197,7 +197,7 @@ describe('DaemonWsClient — H5: file-watch API', () => {
       );
     });
 
-    it('keeps routing file:changed to listeners after a reconnect re-ack', () => {
+    it('reports a file as changed once its watch is back, then keeps routing file:changed', () => {
       const { client, socket } = setupConnectedClient();
       const listener = vi.fn();
       client.subscribeFile('src/a.ts', { projectId: 'p1' });
@@ -207,9 +207,10 @@ describe('DaemonWsClient — H5: file-watch API', () => {
       next.onmessage?.({
         data: JSON.stringify({ type: 'subscribe:file:ack', requestedPath: 'src/a.ts', resolvedPath: '/real/a.ts' }),
       });
-      next.onmessage?.({ data: JSON.stringify({ type: 'file:changed', path: '/real/a.ts' }) });
-
       expect(listener).toHaveBeenCalledOnce();
+
+      next.onmessage?.({ data: JSON.stringify({ type: 'file:changed', path: '/real/a.ts' }) });
+      expect(listener).toHaveBeenCalledTimes(2);
     });
   });
 

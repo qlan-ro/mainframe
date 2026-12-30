@@ -1,5 +1,5 @@
 /**
- * LoopBody — a condition loop's mode, its continue test, its pass ceiling,
+ * LoopBody — a condition loop's continue test, its pass ceiling,
  * and the steps it repeats.
  *
  * The condition rows are `IfBody`'s, deliberately: a loop's test and an `if`'s
@@ -12,18 +12,15 @@
  */
 import { X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, ConditionRow as ConditionRowModel, LoopBlock } from '../contract';
 import { comparatorsFor } from '../domain/comparators';
-import { loopConditionScope, type TokenDescriptor } from '../domain/tokens';
+import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { AddButton } from '../parts/AddButton';
 import { ConditionRow } from './ConditionRow';
+import { gap } from './issue-focus';
 import { Recipe } from './Recipe';
-
-const MODES = [
-  { id: 'until', label: 'until' },
-  { id: 'while', label: 'while' },
-] as const;
 
 export interface LoopBodyProps {
   step: LoopBlock;
@@ -36,7 +33,6 @@ export interface LoopBodyProps {
 
 export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: LoopBodyProps) {
   const conditions = step.conditions;
-  const conditionTokens = loopConditionScope(step, tokens, catalog);
 
   function setCondition(index: number, next: ConditionRowModel) {
     const arr = conditions.slice();
@@ -45,7 +41,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
   }
 
   function addCondition() {
-    const first = conditionTokens[0];
+    const first = tokens[0];
     if (!first) return;
     const comparator = comparatorsFor(first.type)[0] ?? 'is';
     onChange({ conditions: [...conditions, { token: first.ref, comparator }] });
@@ -53,29 +49,6 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
 
   return (
     <div className="flex flex-col gap-[11px]">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-muted-foreground">Repeat</span>
-        <div className="inline-flex gap-0.5 rounded-md bg-muted p-0.5">
-          {MODES.map((mode) => (
-            <button
-              key={mode.id}
-              type="button"
-              data-testid={`automations-loop-mode-${step.id}-${mode.id}`}
-              aria-pressed={step.mode === mode.id}
-              onClick={() => onChange({ mode: mode.id })}
-              className={cn(
-                'rounded-sm px-2.5 py-1 text-xs font-medium',
-                step.mode === mode.id
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="flex flex-col gap-[7px]">
         {conditions.map((condition, i) => (
           <div key={i} className="flex flex-wrap items-center gap-2">
@@ -86,7 +59,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
             )}
             <ConditionRow
               condition={condition}
-              tokens={conditionTokens}
+              tokens={tokens}
               onChange={(next) => setCondition(i, next)}
               testId={`automations-condition-${step.id}-${i}`}
             />
@@ -94,7 +67,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
               <button
                 type="button"
                 data-testid={`automations-condition-remove-${step.id}-${i}`}
-                onClick={() => onChange({ conditions: conditions.filter((_, index) => index !== i) })}
+                onClick={onFirstClick(() => onChange({ conditions: conditions.filter((_, index) => index !== i) }))}
                 aria-label="Remove condition"
                 className="flex size-[22px] items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
               >
@@ -103,20 +76,21 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
             )}
           </div>
         ))}
-        <button
-          type="button"
+        <AddButton
           data-testid={`automations-condition-add-${step.id}`}
           onClick={addCondition}
-          className="self-start text-xs font-medium text-muted-foreground hover:text-foreground"
+          {...gap(conditions.length === 0)}
         >
-          + Add condition
-        </button>
+          Add condition
+        </AddButton>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">Give up after</span>
         <Input
           data-testid={`automations-loop-max-${step.id}`}
+          aria-label="Passes"
+          aria-required
           type="number"
           min={1}
           max={500}
@@ -126,7 +100,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
             const parsed = Number.parseInt(e.target.value, 10);
             onChange({ maxIterations: Number.isNaN(parsed) || parsed < 0 ? 0 : parsed });
           }}
-          className="h-[26px] w-[72px] px-2 py-0 text-xs"
+          className="h-7 w-[72px] px-2"
         />
         <span className="text-xs text-muted-foreground">passes, and fail</span>
       </div>
@@ -138,6 +112,8 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        inLoop
+        needsStep
         testId={`automations-loop-recipe-${step.id}`}
       />
     </div>

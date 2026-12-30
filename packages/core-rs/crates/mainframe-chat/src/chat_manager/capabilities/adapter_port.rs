@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::adapter::AdapterCapabilities;
 
 pub trait AdapterPort: Send + Sync {
     fn get_tool_categories(&self, chat_id: &str) -> Option<ToolCategories>;
@@ -58,6 +59,16 @@ pub trait AdapterPort: Send + Sync {
         binary: &'a str,
     ) -> BoxFuture<'a, Option<String>>;
 
+    /// What the adapter's small model answers to `prompt`; `None` when it has none or it failed.
+    fn write_short<'a>(
+        &'a self,
+        _adapter_id: &'a str,
+        _prompt: &'a str,
+        _binary: &'a str,
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+
     fn on_provider_quota(&self, _adapter_id: &str, _quota: ProviderQuota) {}
 
     fn locate_transcript<'a>(
@@ -104,6 +115,11 @@ pub trait AdapterPort: Send + Sync {
     fn adapter_info(&self, adapter_id: &str) -> Option<mainframe_types::adapter::AdapterInfo> {
         let _ = adapter_id;
         None
+    }
+
+    fn adapter_capabilities(&self, adapter_id: &str) -> AdapterCapabilities {
+        let info = self.adapter_info(adapter_id);
+        info.map(|info| info.capabilities).unwrap_or_default()
     }
 
     fn orchestration_mcp_attached(&self, chat_id: &str) -> bool {

@@ -3,7 +3,7 @@
  * opens the run's panel, anchored to itself. A launch that never produced a run
  * id (a failure, or a call still in flight) has no panel to open.
  */
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 import { PanelRight } from 'lucide-react';
 import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -19,6 +19,7 @@ import { ResultBlock } from '../tools/bodies/ResultText';
 import { KeyValue, Surface } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { OpenAgentPage } from '../agent-pages';
 import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
 import { neutralizedRun, type ViewAgent } from './workflow-agent-view';
 import {
@@ -108,6 +109,10 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
         align="start"
         className="w-[380px] overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
+        // A page opened from the panel leaves it as it was.
+        onInteractOutside={(event) => {
+          if ((event.target as Element).closest('[data-native-page]')) event.preventDefault();
+        }}
       >
         <WorkflowRunPanel run={effective} onOpenAgent={openAgent} />
       </PopoverContent>
@@ -118,15 +123,15 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
 /** Opens one of the run's agents in its own Agent tab, focused. */
 function useOpenRunAgent(taskId: string | undefined) {
   const { chatId } = useTranscriptScope();
+  const openPage = useContext(OpenAgentPage);
   return useCallback(
     (agent: ViewAgent) => {
       if (!chatId || !taskId) return;
-      openWorkflowAgentTab(
-        { chatId, taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
-        { focus: true },
-      );
+      const target = { chatId, taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' };
+      if (openPage) openPage(target);
+      else openWorkflowAgentTab(target, { focus: true });
     },
-    [chatId, taskId],
+    [chatId, taskId, openPage],
   );
 }
 

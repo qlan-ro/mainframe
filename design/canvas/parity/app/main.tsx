@@ -14,14 +14,13 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { createHttpGateway } from '@/features/automations/data/http-gateway';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { App } from '@/app/App';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 import { mfToast } from '@/lib/toast';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { useOutbox } from '@/features/chat/outbox/outbox';
 import { FAKE_PORT } from './fixtures';
 
 // The usage capsule turns through the accounts every 4 s; a comparison needs it still.
@@ -35,7 +34,17 @@ const host = new FakeHostBridge({
 });
 setHostForTesting(host);
 // For the states a user reaches through another surface (a preview capture, a quoted selection).
-Object.assign(window, { __STORES__: { segments: useComposerSegments, draft: useDraftContent, held: useHeldQueue, bases: useActiveBasesStore, layout: useLayoutStore, sheet: useCheatSheetStore, files: useWorkspaceFilesPanel, toast: mfToast } });
+Object.assign(window, {
+  __STORES__: {
+    draft: useDraftContent,
+    outbox: useOutbox,
+    bases: useActiveBasesStore,
+    layout: useLayoutStore,
+    sheet: useCheatSheetStore,
+    column: useRightColumn,
+    toast: mfToast,
+  },
+});
 applyStoredTheme();
 useAutomationsStore.getState().setGateway(createHttpGateway());
 

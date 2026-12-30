@@ -1,12 +1,14 @@
 //! Mobile push delivery through the Expo push API.
 //!
-//! Pushes go to every registered device token while the desktop is idle. A
-//! desktop activity report suppresses them for six minutes, after which a
-//! timer resumes delivery unless the desktop reports again.
+//! Pushes go to every registered device token while nobody is at a desktop. A
+//! desktop's activity report suppresses them for six minutes, after which a
+//! timer resumes delivery unless a desktop reports again. A push about
+//! something that waits for the user is held for that moment instead.
 
+use mainframe_types::chat_text::truncate_with_ellipsis;
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +21,9 @@ const STALENESS: Duration = Duration::from_secs(6 * 60);
 /// Deadline for one Expo request. Automation notify steps await the send, so
 /// a stalled connection must not hold a run open.
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+/// Expo rejects a push of more than 4 KB, which these stay under in any script.
+const TITLE_MAX_CHARS: usize = 100;
+const BODY_MAX_CHARS: usize = 500;
 /// The ticket error Expo returns for a token whose app was uninstalled.
 const DEVICE_NOT_REGISTERED: &str = "DeviceNotRegistered";
 
@@ -42,6 +47,8 @@ pub struct PushMessage {
 /// pushes, omitted otherwise.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 struct ExpoPushMessage {
+    #[serde(rename = "categoryId", skip_serializing_if = "Option::is_none")]
+    category: Option<&'static str>,
     to: String,
     title: String,
     body: String,
@@ -74,8 +81,11 @@ struct ExpoTicketDetails {
 struct Inner {
     /// Push token per paired device id.
     devices: HashMap<String, String>,
-    desktop_active: bool,
-    staleness_handle: Option<JoinHandle<()>>,
+    /// The computers someone is at, each with the timer that ends its report.
+    active_desktops: HashMap<String, Option<JoinHandle<()>>>,
+    held: Vec<HeldPush>,
+    ended: Vec<HeldEnd>,
+    previews: HashMap<String, std::collections::VecDeque<String>>,
 }
 
 /// Told `(device_id, push_token)` for each token Expo reports as no longer
@@ -86,11 +96,12 @@ pub type DroppedTokenFn = Box<dyn Fn(String, String) + Send + Sync>;
 /// activity, the notification paths that send, and the staleness timer. No
 /// lock is held across an `.await`.
 pub struct PushService {
-    inner: Arc<Mutex<Inner>>,
+    inner: Mutex<Inner>,
     rt: Option<Handle>,
     client: Result<reqwest::Client, reqwest::Error>,
     url: String,
     on_dropped: Option<DroppedTokenFn>,
+    worker_id: Option<String>,
 }
 
 impl Default for PushService {
@@ -103,15 +114,18 @@ impl PushService {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Mutex::new(Inner {
                 devices: HashMap::new(),
-                desktop_active: false,
-                staleness_handle: None,
-            })),
+                active_desktops: HashMap::new(),
+                held: Vec::new(),
+                ended: Vec::new(),
+                previews: HashMap::new(),
+            }),
             rt: Handle::try_current().ok(),
             client: mainframe_runtime::http::client(),
             url: EXPO_PUSH_URL.to_string(),
             on_dropped: None,
+            worker_id: None,
         }
     }
 
@@ -123,8 +137,13 @@ impl PushService {
         }
     }
 
-    #[cfg(test)]
-    fn with_url(url: String) -> Self {
+    /// Names this worker in every push, so a phone paired with several opens the right one.
+    pub fn with_worker_id(self, worker_id: Option<String>) -> Self {
+        Self { worker_id, ..self }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_url(url: String) -> Self {
         Self { url, ..Self::new() }
     }
 
@@ -140,7 +159,9 @@ impl PushService {
     }
 
     pub fn unregister_device(&self, device_id: &str) {
-        self.lock().devices.remove(device_id);
+        let mut inner = self.lock();
+        inner.devices.remove(device_id);
+        inner.previews.remove(device_id);
     }
 
     #[must_use]
@@ -148,39 +169,15 @@ impl PushService {
         !self.lock().devices.is_empty()
     }
 
-    /// Record desktop activity. An active report suppresses pushes and
-    /// restarts the staleness timer; the timer is replaced under the same lock
-    /// so concurrent reports cannot leave an orphaned timer behind.
-    pub fn set_desktop_active(&self, active: bool) {
-        {
-            let mut inner = self.lock();
-            inner.desktop_active = active;
-            if let Some(handle) = inner.staleness_handle.take() {
-                handle.abort();
-            }
-            if active && let Some(rt) = &self.rt {
-                let shared = Arc::clone(&self.inner);
-                inner.staleness_handle = Some(rt.spawn(async move {
-                    tokio::time::sleep(STALENESS).await;
-                    let mut inner = shared.lock_recover();
-                    // A timer past its sleep outlives its abort; a newer report replaced it.
-                    if !is_current(inner.staleness_handle.as_ref()) {
-                        return;
-                    }
-                    inner.staleness_handle = None;
-                    inner.desktop_active = false;
-                    tracing::info!("desktop staleness timeout — resuming push");
-                }));
-            }
-        }
-        tracing::info!(active, "desktop active state changed");
-    }
-
     /// Send `message` to every registered device unless the desktop is active.
     /// Failures are logged; a token Expo reports as no longer registered is
     /// dropped until its device registers again.
     pub async fn send_push(&self, message: PushMessage) {
-        let messages = self.collect_push_messages(&message);
+        self.send_notice(message, None).await;
+    }
+
+    async fn send_notice(&self, message: PushMessage, notice: Option<RequestNotice>) {
+        let messages = self.collect_notices(&message, notice.as_ref());
         if messages.is_empty() {
             return;
         }
@@ -247,42 +244,29 @@ impl PushService {
         }
     }
 
-    /// One Expo message per distinct token, or none while the desktop is
-    /// active. Kept apart from the network call so it is testable offline.
+    #[cfg(test)]
     fn collect_push_messages(&self, message: &PushMessage) -> Vec<ExpoPushMessage> {
-        let tokens: Vec<String> = {
-            let inner = self.lock();
-            if inner.desktop_active {
-                tracing::debug!("push suppressed — desktop is active");
-                return Vec::new();
-            }
-            let mut seen = HashSet::new();
-            inner
-                .devices
-                .values()
-                .filter(|token| seen.insert(token.as_str()))
-                .cloned()
-                .collect()
-        };
-        let sound = (message.priority == PushPriority::High).then_some("default");
-        tokens
-            .into_iter()
-            .map(|to| ExpoPushMessage {
-                to,
-                title: message.title.clone(),
-                body: message.body.clone(),
-                data: message.data.clone(),
-                priority: message.priority,
-                sound,
-            })
-            .collect()
+        self.collect_notices(message, None)
     }
 }
 
-/// Whether `handle` is the task this runs in.
-fn is_current(handle: Option<&JoinHandle<()>>) -> bool {
-    handle.map(JoinHandle::id) == tokio::task::try_id()
-}
+#[path = "request_notice.rs"]
+mod request_notice;
+pub use request_notice::{NoticeChoice, RequestNotice, notice_choice};
+
+#[path = "request_text.rs"]
+mod request_text;
+pub use request_text::request_text;
+
+#[path = "desktop_activity.rs"]
+mod desktop_activity;
+use desktop_activity::HeldPush;
+pub use desktop_activity::StillWaiting;
+
+#[path = "ended_sessions.rs"]
+mod ended_sessions;
+pub use ended_sessions::EndedSession;
+use ended_sessions::HeldEnd;
 
 #[cfg(test)]
 #[path = "push_service_tests.rs"]

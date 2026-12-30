@@ -1,19 +1,18 @@
-use crate::chat_manager::{ChatShared, remap_history_for};
+use crate::chat_manager::ChatShared;
+use crate::message_cache::SharedHistory;
 use mainframe_adapter_api::{AdapterError, AdapterSession};
-use mainframe_types::chat::ChatMessage;
 
 impl ChatShared {
     pub(crate) async fn load_cached_history(
         &self,
         chat_id: &str,
         session: &dyn AdapterSession,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    ) -> Result<SharedHistory, AdapterError> {
         let context = self.history_context(chat_id);
         let messages = self
             .history_cache
             .load(chat_id, session, context.as_deref())
-            .await
-            .map(|messages| remap_history_for(messages, chat_id))?;
+            .await?;
         self.merge_idle_history(chat_id, messages)
     }
 
@@ -25,14 +24,13 @@ impl ChatShared {
         chat_id: &str,
         session: &dyn AdapterSession,
         background: bool,
-    ) -> Option<(Vec<ChatMessage>, crate::HistoryValidation)> {
+    ) -> Option<(SharedHistory, crate::HistoryValidation)> {
         let context = self.history_context(chat_id);
         let parsed = self
             .history_cache
             .refresh(chat_id, session, context.as_deref(), background)
             .await?;
-        let messages = remap_history_for(parsed.messages, chat_id);
-        let messages = self.preview_idle_history(chat_id, messages).ok()?;
+        let messages = self.preview_idle_history(chat_id, parsed.messages).ok()?;
         Some((messages, parsed.validation))
     }
 

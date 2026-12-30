@@ -1,0 +1,17 @@
+diff --git a/packages/ui/src/app/main.tsx b/packages/ui/src/app/main.tsx
+index a6073c7a1..5f6049f38 100644
+--- a/packages/ui/src/app/main.tsx
++++ b/packages/ui/src/app/main.tsx
+@@ -7,6 +7,12 @@ import { getHost, HostProvider } from '../lib/host';
+ import { createHttpGateway } from '../features/automations/data/http-gateway';
+ import { useAutomationsStore } from '../features/automations/data/use-automations-store';
+ import { App } from './App';
++import { openSubagentTab } from '../features/workspace-chat/conversation-tabs';
++
++if (import.meta.env.VITE_SESSION_OPEN_BENCH === '1') {
++  Object.assign(window, { benchOpenSubagent: openSubagentTab });
++  performance.mark('session-benchmark-app-start');
++}
+ 
+ applyStoredTheme(); // sync FOUC guard: dark class + data-scheme before first paint
+ applyStoredScale(); // fire-and-forget: native webview page zoom (async, Tauri-only)

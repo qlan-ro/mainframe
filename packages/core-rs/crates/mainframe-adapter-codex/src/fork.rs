@@ -107,7 +107,7 @@ pub(crate) fn fork_unavailable_reason_for(version: Option<&str>) -> Option<Strin
         return None;
     }
     Some(format!(
-        "Forking Codex chats needs Codex CLI {}.{}.{} or newer (installed: {version})",
+        "Forking Codex sessions needs Codex {}.{}.{} or newer (installed: {version})",
         FORK_MIN_CODEX_VERSION.0, FORK_MIN_CODEX_VERSION.1, FORK_MIN_CODEX_VERSION.2
     ))
 }

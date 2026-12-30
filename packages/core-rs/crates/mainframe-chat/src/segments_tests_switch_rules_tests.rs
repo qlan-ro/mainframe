@@ -1,9 +1,9 @@
 //! The refusal table: each row's status and message, in order.
 
-use std::collections::HashMap;
-
 use mainframe_types::adapter::{AdapterCapabilities, AdapterInfo, AdapterModel};
-use mainframe_types::background_task::BackgroundActivity;
+use mainframe_types::background_task::{
+    BackgroundActivityTask, BackgroundWorkKind, derive_background_activity,
+};
 use mainframe_types::chat::{Chat, DisplayStatus, ProcessState};
 use mainframe_types::http_status::{HttpStatus, StatusKind};
 use mainframe_types::seam_error::SeamError;
@@ -52,6 +52,19 @@ fn check(
     })
 }
 
+fn running(recovered: Option<bool>) -> BackgroundActivityTask {
+    BackgroundActivityTask {
+        id: "b-1".into(),
+        kind: BackgroundWorkKind::Bash,
+        description: "dev server".into(),
+        started_at: 1000,
+        recovered,
+        workflow_name: None,
+        run_id: None,
+        server: None,
+    }
+}
+
 fn idle_chat() -> Chat {
     crate::test_support::test_chat("chat_1")
 }
@@ -60,6 +73,19 @@ fn idle_chat() -> Chat {
 fn an_idle_chat_may_switch() {
     assert!(check(&idle_chat(), Some(&codex(true)), Some("codex-pro"), 0).is_ok());
     assert!(check(&idle_chat(), Some(&codex(true)), Some("default"), 0).is_ok());
+}
+
+#[test]
+fn a_command_from_before_a_restart_does_not_block_a_switch() {
+    let mut chat = idle_chat();
+    chat.background_activity = derive_background_activity(&[running(Some(true))]);
+    assert!(check(&chat, Some(&codex(true)), None, 0).is_ok());
+
+    chat.background_activity = derive_background_activity(&[running(Some(true)), running(None)]);
+    assert!(matches!(
+        check(&chat, Some(&codex(true)), None, 0),
+        Err(SwitchError::BackgroundWork(_))
+    ));
 }
 
 #[test]
@@ -97,7 +123,7 @@ fn refusals_come_in_table_order_with_their_status_and_copy() {
     );
     chat.parent_chat_id = None;
     let err = check(&chat, Some(&codex(true)), None, 3).unwrap_err();
-    assert_eq!(err.to_string(), "Temporary chats can't switch providers");
+    assert_eq!(err.to_string(), "Temporary sessions can't switch providers");
     chat.temporary = false;
     let err = check(&chat, Some(&codex(true)), None, 3).unwrap_err();
     assert_eq!(
@@ -116,11 +142,7 @@ fn refusals_come_in_table_order_with_their_status_and_copy() {
         err.to_string(),
         "Send or cancel queued messages before switching providers"
     );
-    chat.background_activity = Some(BackgroundActivity {
-        total: 1,
-        by_kind: HashMap::new(),
-        tasks: vec![],
-    });
+    chat.background_activity = derive_background_activity(&[running(None)]);
     let err = check(&chat, Some(&codex(true)), None, 0).unwrap_err();
     assert_eq!(
         (err.status_kind(), err.to_string()),
@@ -141,7 +163,7 @@ fn not_found_and_failures_map_to_404_and_500() {
     );
     assert_eq!(
         SwitchError::NotFound("c".into()).to_string(),
-        "Chat c not found"
+        "Session c not found"
     );
     let failures = [
         (

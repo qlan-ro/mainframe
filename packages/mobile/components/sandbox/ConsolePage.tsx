@@ -1,22 +1,18 @@
-import { useCallback, useRef, useEffect } from 'react';
+import { LaunchInput } from './LaunchInput';
+import { useRef, useEffect } from 'react';
 import { View, FlatList } from 'react-native';
 import { Text } from '../ui/text';
 import { Play } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
-import { useSandboxStore } from '../../store/sandbox';
+import { useSandboxStore, type LogEntry } from '../../store/sandbox';
+import { useConnectionState } from '../../hooks/useConnectionState';
+import { loadLaunchOutput } from '../../lib/launch-output';
+import { useConsoleLines } from './console-lines';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha } from '../../theme/tokens';
 import type { MVTheme } from '../../theme/tokens';
 
-interface LogEntry {
-  timestamp: number;
-  level: string;
-  text: string;
-}
-
-const EMPTY_LOGS: LogEntry[] = [];
-
 interface ConsolePageProps {
-  projectId: string;
+  scope: string;
   configName: string;
 }
 
@@ -33,35 +29,42 @@ export function logLineColor(t: MVTheme, entry: LogEntry): string {
   return t.termCmt;
 }
 
-export function ConsolePage({ projectId, configName }: ConsolePageProps) {
+/** Whole and selectable: the end of a long line is often the error, and it has to be copied somewhere. */
+function LogLine({ entry }: { entry: LogEntry }) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <Text selectable style={{ color: logLineColor(t, entry), fontFamily: MV_MONO, fontSize: 12, lineHeight: 17 }}>
+      {entry.text}
+    </Text>
+  );
+}
+
+export const renderLogLine = ({ item }: { item: LogEntry }) => <LogLine entry={item} />;
+
+export function ConsolePage({ scope, configName }: ConsolePageProps) {
   const listRef = useRef<FlatList>(null);
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
-  const processStatus = useSandboxStore((s) => s.processStatuses.get(`${projectId}:${configName}`) ?? 'stopped');
+  const processStatus = useSandboxStore((s) => s.processStatuses.get(`${scope}:${configName}`) ?? 'stopped');
 
-  const logs = useSandboxStore((s) => s.logs.get(`${projectId}:${configName}`) ?? EMPTY_LOGS);
+  const lines = useConsoleLines(`${scope}:${configName}`);
 
   const isRunning = processStatus === 'running' || processStatus === 'starting';
 
+  const connected = useConnectionState();
   useEffect(() => {
-    if (logs.length > 0) {
+    // The input of a running launch loads its output.
+    if (!connected || isRunning) return;
+    loadLaunchOutput(scope, configName).catch((err) => console.warn('[sandbox] launch output not loaded:', err));
+  }, [connected, isRunning, scope, configName]);
+
+  useEffect(() => {
+    if (lines.length > 0) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, [logs.length]);
-
-  const renderItem = useCallback(
-    ({ item }: { item: LogEntry }) => (
-      <Text
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={{ color: logLineColor(t, item), fontFamily: MV_MONO, fontSize: 11.5, lineHeight: 17 }}
-      >
-        {item.text}
-      </Text>
-    ),
-    [t],
-  );
+  }, [lines]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.windowBg }}>
@@ -80,7 +83,7 @@ export function ConsolePage({ projectId, configName }: ConsolePageProps) {
           borderBottomWidth: 0,
         }}
       >
-        {!isRunning && logs.length === 0 ? (
+        {!isRunning && lines.length === 0 ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <View
               style={{
@@ -102,12 +105,13 @@ export function ConsolePage({ projectId, configName }: ConsolePageProps) {
           <FlatList
             testID="console-page-list"
             ref={listRef}
-            data={logs}
+            data={lines}
             keyExtractor={(_, i) => String(i)}
-            renderItem={renderItem}
+            renderItem={renderLogLine}
             contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}
           />
         )}
+        {isRunning && <LaunchInput key={JSON.stringify([scope, configName])} scope={scope} name={configName} />}
       </View>
     </View>
   );

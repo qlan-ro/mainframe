@@ -4,7 +4,12 @@
  */
 import type { RefCallback } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react';
+import {
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+} from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -20,16 +25,26 @@ import { emitUserSent } from '../../controller/user-sent';
 import { bottom, driveLayout, layout, resized, runFrame } from './scroll-owner-fixture';
 
 // A drawn row, as the real transcript carries: the boot cover waits for one.
-vi.mock('../../messages/turn/TurnTranscript', () => ({ TurnTranscript: () => <div data-message-id="m1" /> }));
+vi.mock('../../messages/turn/TurnTranscript', () => ({
+  TurnTranscript: () => <button data-message-id="m1">Step</button>,
+}));
 vi.mock('../ThreadFooter', () => ({
   ThreadFooter: ({ footerRef }: { footerRef: RefCallback<HTMLDivElement> }) => (
     <div ref={footerRef} data-testid="footer" />
   ),
 }));
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({ state: { chatId: 'chat-1', loadState: { type: 'ready' } } }),
+const extras = vi.hoisted(() => ({
+  state: { chatId: 'chat-1', loadState: { type: 'ready' }, runState: { type: 'idle', waiting: false } },
+  trimToNewestPage: vi.fn(),
 }));
-vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => 'thread-1' }));
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../runtime/chat-extras')>()),
+  useChatExtras: () => ({ ...extras }),
+}));
+vi.mock('@/features/side-chat/side-chat-scope', () => ({
+  useSideAwareThreadId: () => 'thread-1',
+  useSideChatScope: () => null,
+}));
 
 import { ChatThreadViewport } from '../ChatThreadViewport';
 
@@ -47,6 +62,10 @@ function Chat({ messages = MESSAGES, isRunning = false }: { messages?: ThreadMes
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root data-surface="chat">
         <ChatThreadViewport variant="main" />
+        <ComposerPrimitive.Root>
+          <ComposerPrimitive.Input autoFocus aria-label="Message" />
+          <button type="button">Model</button>
+        </ComposerPrimitive.Root>
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
   );
@@ -114,6 +133,27 @@ it.each(['plain', 'shadcn'] as const)('leaves a history jump in place before its
   resized();
   runFrame();
   expect(layout.top).toBe(400);
+});
+
+it('cuts the window when the turn ends, not while it waits on the user', async () => {
+  vi.useFakeTimers();
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
+  extras.trimToNewestPage.mockClear();
+  extras.state.runState = { type: 'running', waiting: false };
+  const view = render(<Chat isRunning />);
+  const cuts = [
+    { type: 'running', waiting: true },
+    { type: 'running', waiting: false },
+    { type: 'idle', waiting: false },
+  ].map((runState) => {
+    extras.state.runState = runState;
+    view.rerender(<Chat isRunning={runState.type === 'running' && !runState.waiting} />);
+    act(() => void vi.runOnlyPendingTimers());
+    return extras.trimToNewestPage.mock.calls.length;
+  });
+  vi.useRealTimers();
+
+  expect(cuts).toEqual([0, 0, 1]);
 });
 
 it('fades the virtualized list above its footer, which sticks inside the scroller', () => {
@@ -209,3 +249,22 @@ it('lifts the boot cover once the plain viewport shows its rows at the tail (#10
   expect(isBootRestoring()).toBe(false);
   resetBootRestore();
 });
+
+it.each(['plain', 'shadcn', 'virtualized'] as const)(
+  'leaves the keyboard in the messages when a turn starts by itself (%s)',
+  async (transcriptScroller) => {
+    useUiPrefs.setState({ transcriptScroller });
+    const { rerender } = render(<Chat />);
+    const startsATurn = async () => {
+      rerender(<Chat isRunning />);
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+      rerender(<Chat />);
+    };
+    act(() => screen.getByRole('button', { name: 'Model' }).focus());
+    await startsATurn();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+    act(() => screen.getByRole('button', { name: 'Step' }).focus());
+    await startsATurn();
+    expect(screen.getByRole('button', { name: 'Step' })).toHaveFocus();
+  },
+);

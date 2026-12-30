@@ -1,9 +1,10 @@
 import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
 import { Item, ItemActions, ItemContent, ItemHeader, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { visibleLine } from '../visible-text';
 
-type GateAccent = 'primary' | 'warning';
+type GateAccent = 'primary' | 'warning' | 'question';
 
 /**
  * An unresolved gate reads as live via a tinted border + ring — Radix's own
@@ -13,6 +14,8 @@ type GateAccent = 'primary' | 'warning';
 const ACCENT_RING: Record<GateAccent, string> = {
   primary: 'border-primary/40 ring-3 ring-primary/15',
   warning: 'border-warning-dot/45 ring-3 ring-warning-dot/15',
+  // A question sits right above the message box and takes its corners; its line is enough.
+  question: 'rounded-[16px] border-primary/45',
 };
 
 /**
@@ -22,18 +25,22 @@ const ACCENT_RING: Record<GateAccent, string> = {
  */
 export const GATE_BODY_INSET = 'gate-body-inset pl-[calc(1rem+1.5rem+0.625rem)]';
 
+/** The same for a question, whose bare 16 px icon stands in the column of its answers' marks. */
+export const QUESTION_INSET = 'pl-[calc(1rem+1rem+0.625rem)]';
+
 /** A gate's primary answer: white text needs the deeper blue (DESIGN.md, Deep Blue Fill). */
 export const GATE_PRIMARY = 'bg-accent-fill text-white hover:brightness-108';
 
-/** A gate's "1 of 3" counter badge; the answered question's pager draws the same one. */
-export const GATE_COUNTER =
-  'rounded-sm border border-input px-1.5 py-px font-mono text-caption/[normal] text-ink-secondary';
+/** "1 of 3" in the corner of a question, live or answered. */
+export const QUESTION_COUNTER = 'absolute top-3.5 right-4 text-meta/5 font-normal text-muted-foreground tabular-nums';
 
-/** Every answer's button, and the outlined and refusing ones (DESIGN.md, Buttons). */
+/** Every answer's button, and the outlined ones, Reject too (DESIGN.md, Buttons). */
 export const GATE_BUTTON = 'h-8 text-row font-medium shadow-none';
 export const GATE_OUTLINE =
   'border-input bg-card text-foreground hover:bg-sidebar-accent dark:border-input dark:bg-card dark:hover:bg-sidebar-accent';
-export const GATE_DANGER = 'bg-red/11 text-red hover:bg-red/19 dark:bg-red/11 dark:hover:bg-red/19';
+/** An answer that is only a word: 16 px from the next one, with room around it to press. */
+export const GATE_WORD = '-mx-[9px] h-8 px-2 text-row font-medium text-ink-secondary shadow-none hover:text-foreground';
+export const GATE_WORDS = 'flex-wrap gap-x-4 gap-y-1';
 
 /**
  * A gate is a question for the viewer, not a step the agent took: shadcn's Item, outside Trace, as the Tool recipe
@@ -65,27 +72,39 @@ export function GateCardShell({
 }
 
 /** The eyebrow and the title may be the asking agent's words: nothing in them hides, or moves the rest. */
+interface GateHeadProps {
+  icon: ReactNode;
+  eyebrow: string;
+  eyebrowClassName?: string;
+  title: string;
+  /** The title went through `visible-text` already. */
+  titleSpelledOut?: boolean;
+  /** Beside the title, such as how many lines change. */
+  titleNote?: ReactNode;
+  titleClassName?: string;
+  /** One line that fades, for a name that can be long. */
+  titleFades?: boolean;
+  subtitle?: ReactNode;
+  tileClassName?: string;
+  right?: ReactNode;
+}
+
 export function GateHead({
   icon,
   eyebrow,
   eyebrowClassName = 'text-muted-foreground',
   title,
+  titleSpelledOut,
+  titleNote,
   titleClassName,
+  titleFades,
   subtitle,
   tileClassName,
   right,
-}: {
-  icon: ReactNode;
-  eyebrow: string;
-  eyebrowClassName?: string;
-  title: string;
-  titleClassName?: string;
-  subtitle?: ReactNode;
-  tileClassName?: string;
-  right?: ReactNode;
-}) {
+}: GateHeadProps) {
+  const shownTitle = titleSpelledOut ? title : visibleLine(title);
   return (
-    <ItemHeader className="justify-start gap-2.5 px-4 pt-3 pb-2">
+    <ItemHeader data-gate-head className="justify-start gap-2.5 px-4 pt-3 pb-2">
       <ItemMedia
         variant="icon"
         data-testid="gate-head-tile"
@@ -104,9 +123,13 @@ export function GateHead({
         <ItemTitle
           data-testid="gate-head-title"
           dir="ltr"
-          className={cn('stored-order block w-auto text-title/[1.3] font-semibold text-foreground', titleClassName)}
+          className={cn(
+            'stored-order block w-auto wrap-anywhere text-title/[1.3] font-semibold text-foreground',
+            titleClassName,
+          )}
         >
-          {visibleLine(title)}
+          {titleFades ? <FadeLabel>{shownTitle}</FadeLabel> : shownTitle}
+          {titleNote}
         </ItemTitle>
         {subtitle != null && <span className="text-meta/[1.45] text-muted-foreground">{subtitle}</span>}
       </ItemContent>
@@ -115,12 +138,18 @@ export function GateHead({
   );
 }
 
+/**
+ * Keeps a gate's answers in view while its card scrolls behind them, unless the window is too short to spare the
+ * room. `-bottom-1` reaches past the slot's own padding, so nothing shows under them.
+ */
+export const GATE_PINNED = '[@container_(min-height:26rem)]:sticky [@container_(min-height:26rem)]:-bottom-1';
+
 /** A gate's answers: the Item's actions, in its footer. */
 export function GateActions({ className, ...props }: ComponentProps<'div'>) {
   return (
     <ItemActions
       data-gate-actions
-      className={cn('basis-full flex-wrap justify-start gap-2 bg-card px-4 pt-1 pb-3', className)}
+      className={cn('basis-full flex-wrap justify-start gap-2 bg-card pt-1 pr-4 pb-3', GATE_BODY_INSET, className)}
       {...props}
     />
   );

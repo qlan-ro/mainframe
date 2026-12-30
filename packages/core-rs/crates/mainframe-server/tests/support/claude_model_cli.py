@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 import json
 import pathlib
+import signal
 import sys
+import time
 
 
 def emit(value):
@@ -24,6 +26,16 @@ aliases = {"opus": "claude-opus-5-5", "default": "claude-opus-5-5"}
 model = aliases.get(requested, requested)
 with (root / "launches.jsonl").open("a") as log:
     log.write(json.dumps(args) + "\n")
+
+
+def clean_up(*_):
+    time.sleep(0.2)
+    (root / "cleaned-up").touch()
+    sys.exit(0)
+
+
+if (root / "slow-exit").exists() and "--no-session-persistence" not in args:
+    signal.signal(signal.SIGTERM, clean_up)
 
 question = root / "question-request"
 if question.exists() and "--resume" in args and "--no-session-persistence" not in args:

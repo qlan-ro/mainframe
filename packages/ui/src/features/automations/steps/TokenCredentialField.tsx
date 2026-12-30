@@ -10,43 +10,48 @@ import { useState } from 'react';
 import { ExternalLink, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { mfToast } from '@/lib/toast';
+import { useSaveValue } from '@/features/credentials/use-save-value';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { PROVIDER_COPY, providerDisplayName } from './provider-copy';
 
 export interface TokenCredentialFieldProps {
   service: string;
+  displayName?: string;
   onChange: (label: string | undefined) => void;
   testId: string;
   /** Overrides the collapsed trigger's `Connect {name}…`, for a provider that offers a second connect path this one has to be distinguishable from. */
   connectLabel?: string;
 }
 
-function errorMessage(err: unknown): string | undefined {
-  return err instanceof Error ? err.message : undefined;
-}
-
-export function TokenCredentialField({ service, onChange, testId, connectLabel }: TokenCredentialFieldProps) {
+export function TokenCredentialField({
+  service,
+  displayName = providerDisplayName(service),
+  onChange,
+  testId,
+  connectLabel,
+}: TokenCredentialFieldProps) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const addCredential = useAutomationsStore((s) => s.addCredential);
+  const { save, explain, consent } = useSaveValue();
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const copy = PROVIDER_COPY[service];
-  const displayName = providerDisplayName(service);
 
   async function connect() {
     const trimmed = token.trim();
     if (busy || !trimmed) return;
     setBusy(true);
+    setError(undefined);
     try {
-      await gateway.putCredential(service, trimmed);
+      await save(() => gateway.putCredential(service, trimmed));
       addCredential(service);
       onChange(service);
       setToken('');
       setOpen(false);
     } catch (err) {
-      mfToast.error(`Could not connect ${displayName}`, { description: errorMessage(err) });
+      setError(explain(err));
     } finally {
       setBusy(false);
     }
@@ -54,14 +59,8 @@ export function TokenCredentialField({ service, onChange, testId, connectLabel }
 
   if (!open) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        data-testid={`${testId}-connect`}
-        onClick={() => setOpen(true)}
-        className="gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
-      >
-        <Plug size={12} aria-hidden />
+      <Button variant="outline" data-testid={`${testId}-connect`} onClick={() => setOpen(true)}>
+        <Plug aria-hidden />
         {connectLabel ?? `Connect ${displayName}…`}
       </Button>
     );
@@ -88,24 +87,30 @@ export function TokenCredentialField({ service, onChange, testId, connectLabel }
           )}
         </p>
       )}
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Input
           type="password"
+          aria-label={`${displayName} token`}
           data-testid={`${testId}-token`}
           value={token}
-          onChange={(e) => setToken(e.target.value)}
+          onChange={(e) => {
+            setToken(e.target.value);
+            setError(undefined);
+          }}
           placeholder="Paste token"
-          className="h-8"
+          className="h-8 min-w-40 flex-1"
         />
         <Button
-          size="sm"
           data-testid={`${testId}-save`}
-          disabled={busy || !token.trim()}
+          busy={busy}
+          error={error}
+          disabledReason={token.trim() ? undefined : 'Paste a token first'}
           onClick={() => void connect()}
         >
           Save
         </Button>
       </div>
+      {consent}
     </div>
   );
 }

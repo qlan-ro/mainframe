@@ -1,27 +1,21 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { composer } from '../helpers/tauri/page-objects.js';
-import { daemonFetch } from '../fixtures/daemon.js';
-import { pickProjectFromWelcome, openProjectlessDraft, baseName } from './sessions-draft-helpers.js';
+import { waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
+import { cancelCreateProjectDialog } from '../helpers/tauri/projects.js';
+import { seedTask } from '../helpers/tauri/todos.js';
+import { pickProjectFromWelcome, openUnpickedDraft, baseName } from './sessions-draft-helpers.js';
 
 test.describe('§sessions-draft — empty state', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
-    for (const title of ['Keep the retry timer', 'Round the export totals']) {
-      const res = await daemonFetch('/api/plugins/todos/todos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: project.projectId, title }),
-      });
-      expect(res.ok).toBe(true);
-    }
+
+    for (const title of ['Keep the retry timer', 'Round the export totals']) await seedTask(project.projectId, title);
   });
 
   test.afterAll(async () => {
@@ -29,45 +23,52 @@ test.describe('§sessions-draft — empty state', () => {
     await closeTauriApp(app);
   });
 
+  async function openPickedDraft(page: Page): Promise<void> {
+    if (await page.getByTestId('sessions-welcome-tasks').isVisible()) return;
+    await openUnpickedDraft(page);
+    await pickProjectFromWelcome(page, project.projectId);
+    await expect(page.getByTestId('sessions-welcome-tasks')).toBeVisible({ timeout: 10_000 });
+  }
+
   test('asks for a project when there is none, and is about the one that is picked', async () => {
     const { page } = app;
-    await openProjectlessDraft(page);
+    await openUnpickedDraft(page);
     const welcome = page.getByTestId('sessions-welcome');
-    await expect(welcome).toContainText('Pick a project below', { timeout: 10_000 });
-    await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
+    await expect(welcome).toContainText('Choose a project. You can write first.', { timeout: 10_000 });
+    await expect(page.getByTestId('sessions-welcome-projects')).toBeVisible();
+    await expect(page.getByTestId('sessions-welcome-tasks')).toHaveCount(0);
 
     await pickProjectFromWelcome(page, project.projectId);
 
     await expect(welcome.getByRole('heading')).toContainText(`What’s next for ${baseName(project.projectPath)}`, {
       timeout: 10_000,
     });
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('Local checkout on');
-    await expect(page.getByTestId(`sessions-welcome-session-${chatId}`)).toBeVisible();
+    await expect(page.getByTestId('sessions-welcome-where')).toHaveText('This Mac on main');
+    await expect(page.getByTestId('sessions-welcome-projects')).toHaveCount(0);
     await expect(page.getByTestId('sessions-welcome-task-2')).toContainText('Round the export totals');
   });
 
   test('follows the branch picker', async () => {
     const { page } = app;
+    await openPickedDraft(page);
     await page.getByTestId('composer-branch-picker').click();
     await page.getByTestId('composer-branch-new-worktree').click();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('New worktree from');
+    await expect(page.getByTestId('sessions-welcome-where')).toHaveText('New worktree from main');
   });
 
-  test('a task goes under what was typed, and replaces nothing', async () => {
+  test('linking a task keeps the draft intact', async () => {
     const { page } = app;
+    await openPickedDraft(page);
     const input = composer(page).input();
     await input.fill('Careful with the cache');
-    await page.getByTestId('sessions-welcome-task-1').click();
-    await expect(input).toHaveValue('Careful with the cache\n\nWork on task #1: Keep the retry timer');
+    const task = page.getByTestId('sessions-welcome-task-1');
+    await expect(task).toContainText('Keep the retry timer');
+    await task.click();
+    await expect(task).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Remove task' })).toBeVisible();
+    await composer(page).expectText('Careful with the cache');
     await expect(input).toBeFocused();
-  });
-
-  test('a recent session opens on a click', async () => {
-    const { page } = app;
-    await page.getByTestId(`sessions-welcome-session-${chatId}`).click();
-    await expect(page.getByTestId('sessions-welcome')).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.locator(`[data-mf-chat-id="${chatId}"]`)).toBeVisible({ timeout: 10_000 });
   });
 });
 
@@ -85,21 +86,24 @@ test.describe('§sessions-draft — FirstRunState (zero projects)', () => {
     await closeTauriApp(app);
   });
 
-  test('a workspace with no projects shows the FirstRunState hero, not the Welcome state', async () => {
+  test('a workspace with no projects starts ready to type without a repository', async () => {
     const { page } = app;
     await expect(page.getByTestId('sessions-firstrun')).toBeVisible({ timeout: 15_000 });
-    // There is no project to choose, so the welcome screen (and its picker)
-    // never renders — the hero owns the whole surface.
-    await expect(page.getByTestId('sessions-welcome')).toHaveCount(0);
-    await expect(page.getByTestId('welcome-project')).toHaveCount(0);
+    await expect(composer(page).input()).toBeVisible();
+    await expect(page.getByTestId('welcome-project')).toContainText('No project');
   });
 
-  test('the "Add project…" CTA opens the directory picker', async () => {
+  test('the "Create project…" CTA opens the name-first create dialog, and the sidebar offers the same', async () => {
     const { page } = app;
     await page.getByTestId('sessions-firstrun-add-project').click();
-    await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker')).toHaveCount(0);
+    await cancelCreateProjectDialog(page);
+
+    await waitForDialogScrimsGone(page);
+    await page.getByTestId('project-create-first').click();
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
+    await cancelCreateProjectDialog(page);
   });
 });
 
@@ -134,7 +138,7 @@ test.describe('§sessions-draft — zero-session boot (projects>0, no sessions) 
     await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
     // Unresolved, so nothing to send into and nothing to discard — and projects
     // exist, so this is not the first-run hero either.
-    await expect(composer(page).input()).toHaveCount(0);
+    await expect(composer(page).input()).toBeVisible();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0);
     await expect(page.getByTestId('sessions-firstrun')).toHaveCount(0);
 

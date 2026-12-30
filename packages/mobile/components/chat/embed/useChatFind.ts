@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { FIND_QUERY_MAX_LENGTH } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { useComposerQuoteStore } from '../../../store/composer-quote';
 import type { useTranscriptHost } from './TranscriptHost';
 
 /** The native find bar's state for one chat screen; the shared transcript page does the searching. */
@@ -19,14 +20,32 @@ export function useChatFind(chatId: string, focused: boolean, find: ReturnType<t
   );
   const open = useCallback(() => {
     setSearching(true);
-    search('');
-  }, [search]);
-  const close = useCallback(() => {
+    search(query);
+  }, [search, query]);
+  const stepAside = useCallback(() => {
     Keyboard.dismiss();
     setSearching(false);
-    setQuery('');
     command(chatId, 'close');
   }, [chatId, command]);
+  const close = useCallback(() => {
+    stepAside();
+    setQuery('');
+  }, [stepAside]);
+
+  // A quote goes to the message box, so Find makes room for it and keeps its word for the next time.
+  useEffect(() => {
+    if (!searching || !focused) return;
+    return useComposerQuoteStore.subscribe(({ quote }) => {
+      if (quote !== null) stepAside();
+    });
+  }, [searching, focused, stepAside]);
+
+  const listing = searching && state?.listing === true;
+  const listed = useRef(false);
+  useEffect(() => {
+    if (listed.current && !listing) Keyboard.dismiss();
+    listed.current = listing;
+  }, [listing]);
 
   // The match the page last settled on for this query, given back with it when the page loses find.
   const settled = state?.open && !state.loading && state.query === query ? state.current : null;

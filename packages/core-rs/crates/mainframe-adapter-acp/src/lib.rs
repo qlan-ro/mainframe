@@ -124,6 +124,11 @@ impl Adapter for AcpAdapter {
             session.stop();
         }
     }
+    fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
+        let sessions = self.sessions.lock_recover();
+        let live = sessions.iter().filter_map(Weak::upgrade);
+        live.map(|s| s as Arc<dyn AdapterSession>).collect()
+    }
 }
 
 #[cfg(test)]

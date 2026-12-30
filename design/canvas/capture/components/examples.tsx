@@ -47,7 +47,7 @@ const prompts = [
   ['task', 'Review the release notes for the next build.'],
   ['send', 'Check that the upgrade steps cover the previous stable release.'],
   ['task', 'Report the accessibility issues in the onboarding flow. '.repeat(24)],
-  ['dropped', 'Your queued message to the release chat was not delivered.'],
+  ['dropped', 'Your queued message to release was not delivered.'],
 ] as const;
 function Transcript() {
   const runtime = useExternalStoreRuntime({ messages, onNew: async () => {} });

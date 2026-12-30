@@ -45,13 +45,18 @@ impl ChatLifecycleManager {
         cell: &Arc<Mutex<ActiveChat>>,
         session: Arc<dyn mainframe_adapter_api::AdapterSession>,
     ) -> Result<InterruptOutcome, AdapterError> {
+        use mainframe_adapter_api::adapter::InputQuiescence;
+
         let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
             return Err(AdapterError::Message("Stop is already in progress".into()));
         };
         self.pause_interrupted_queue(chat_id, session.adapter_id());
+        // A helper that outlives the turn marks the chat working, and no result clears that.
+        let busy = session.input_quiescence() == InputQuiescence::Busy;
         let outcome = session.interrupt_with_outcome().await?;
         match outcome {
             InterruptOutcome::NothingToStop => self.repair_stale_working(chat_id, cell),
+            InterruptOutcome::Stopped if busy => self.repair_stale_working(chat_id, cell),
             InterruptOutcome::ForceStopped => {
                 let mut chat = cell.lock_recover().chat.clone();
                 self.mark_context_lost_if_needed(chat_id, &mut chat);
@@ -167,10 +172,7 @@ impl ChatLifecycleManager {
             let _claim = claim;
             let deadline = tokio::time::Instant::now() + Duration::from_millis(5000);
             loop {
-                let spawned = {
-                    let g = cell_poll.lock_recover();
-                    g.session.as_ref().is_some_and(|s| s.is_spawned())
-                };
+                let spawned = crate::types::running_session(&cell_poll).is_some();
                 if !spawned || tokio::time::Instant::now() >= deadline {
                     return;
                 }
@@ -220,9 +222,7 @@ impl ChatLifecycleManager {
         }
     }
     fn pause_interrupted_queue(&self, chat_id: &str, adapter_id: &str) {
-        if crate::chat_manager::shared::holds_turn_queue(adapter_id)
-            && self.shared.pause_for_interrupt(chat_id)
-        {
+        if self.shared.holds_turn_queue(adapter_id) && self.shared.pause_for_interrupt(chat_id) {
             self.event_handler
                 .notify_chat_surface(ChatSurfaceEvent::QueueChanged {
                     chat_id: chat_id.to_owned(),

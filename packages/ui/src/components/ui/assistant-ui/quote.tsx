@@ -5,10 +5,9 @@
  * inside a message (portal), hand-ported from the assistant-ui shadcn
  * registry (https://www.assistant-ui.com/docs/ui/quote) and restyled on v2.
  * Only `SelectionToolbarPrimitive.Root` is native; the actions are v2 Buttons
- * (`ChatSelectionToolbar.tsx` reads `window.getSelection()` itself and appends
- * through the multi-quote segment store, not the native single-quote composer
- * state — see that file's docstring for why `SelectionToolbarPrimitive.Quote`/
- * `ComposerPrimitive.Quote` aren't used).
+ * (`ChatSelectionToolbar.tsx` reads `window.getSelection()` itself and adds the
+ * quote to the draft's own content, so `SelectionToolbarPrimitive.Quote` and
+ * `ComposerPrimitive.Quote`, which hold a single quote, aren't used).
  */
 
 import type { ComponentProps } from 'react';
@@ -39,12 +38,12 @@ function SelectionToolbarAction({
   className,
   icon: Icon,
   label,
+  children,
   ...props
 }: ComponentProps<typeof Button> & { icon: LucideIcon; label: string }) {
   return (
     <Button
       variant="ghost"
-      size="sm"
       data-slot="selection-toolbar-action"
       onMouseDown={(e) => e.preventDefault()}
       className={className}
@@ -52,6 +51,7 @@ function SelectionToolbarAction({
     >
       <Icon data-icon="inline-start" />
       {label}
+      {children}
     </Button>
   );
 }

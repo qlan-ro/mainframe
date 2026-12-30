@@ -10,7 +10,7 @@
 
 use crate::chat_manager::ChatShared;
 use crate::event_handler::EventHandler;
-use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_services::workspace::{AgreedLoss, WorktreeRemoval};
 use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::events::DaemonEvent;
@@ -23,16 +23,18 @@ use mainframe_types::sync::LockExt as _;
 pub enum DegradedRecoveryError {
     #[error(transparent)]
     Store(#[from] mainframe_types::seam_error::SeamError),
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     ChatNotFound(String),
-    #[error("Chat has no worktree")]
+    #[error("This session has no worktree")]
     NoWorktree,
-    #[error("Chat has no worktree to recreate")]
+    #[error("This session has no worktree to recreate")]
     NoWorktreeToRecreate,
     #[error("Project {0} not found")]
     ProjectNotFound(String),
-    #[error("Branch \"{0}\" no longer exists — continue in the project root instead")]
+    #[error("Branch \"{0}\" no longer exists — continue in the project folder instead")]
     BranchGone(String),
+    #[error("Finish or stop the side chat's response and answer any open request first")]
+    SideChatBusy,
     /// Git failed to recreate the worktree after branch validation, so recovery returns 500.
     #[error("Could not recreate worktree: {0}")]
     WorktreeRecreateFailed(#[source] mainframe_types::seam_error::SeamError),
@@ -45,7 +47,7 @@ impl HttpStatus for DegradedRecoveryError {
         match self {
             Self::Store(_) | Self::WorktreeRecreateFailed(_) => StatusKind::Internal,
             Self::ChatNotFound(_) | Self::ProjectNotFound(_) => StatusKind::NotFound,
-            Self::BranchGone(_) => StatusKind::Conflict,
+            Self::BranchGone(_) | Self::SideChatBusy => StatusKind::Conflict,
             Self::NoWorktree | Self::NoWorktreeToRecreate => StatusKind::BadRequest,
         }
     }
@@ -60,18 +62,17 @@ fn require_chat(shared: &ChatShared, chat_id: &str) -> Result<Chat, DegradedReco
 
 /// Kill a spawned CLI session so the next send respawns with the recovered config.
 async fn kill_spawned_session(shared: &ChatShared, chat_id: &str) {
-    if let Some(session) = shared
-        .active(chat_id)
-        .and_then(|cell| cell.lock_recover().session.clone())
-        && session.is_spawned()
-    {
-        if let Err(error) = session.kill().await {
-            tracing::warn!(%error, chat_id, "recovery could not stop the session");
-        }
-        if let Some(cell) = shared.active(chat_id) {
-            cell.lock_recover().session = None;
-        }
+    let Some(cell) = shared.active(chat_id) else {
+        return;
+    };
+    let session = cell.lock_recover().session.clone();
+    let Some(session) = session.filter(|session| session.is_spawned()) else {
+        return;
+    };
+    if let Err(error) = crate::types::kill_expected(&cell, session.as_ref(), false).await {
+        tracing::warn!(%error, chat_id, "recovery could not stop the session");
     }
+    cell.lock_recover().session = None;
 }
 
 pub(crate) async fn continue_here(
@@ -83,10 +84,7 @@ pub(crate) async fn continue_here(
     kill_spawned_session(shared, chat_id).await;
     shared.deps.chats_clear_session(chat_id)?;
     if let Some(cell) = shared.active(chat_id) {
-        let mut active = cell.lock_recover();
-        active.chat.vendor_session_id = None;
-        active.chat.session_file_path = None;
-        active.chat.transcript_missing = Some(false);
+        cell.lock_recover().clear_session();
     }
     shared.messages.lock_recover().delete(chat_id);
     event_handler.clear_display_state(chat_id);
@@ -126,7 +124,7 @@ pub(crate) async fn recreate_chat_worktree(
     };
     let project_path = shared
         .deps
-        .projects_get_path(&chat.project_id)
+        .chat_project_path(&chat)
         .ok_or_else(|| DegradedRecoveryError::ProjectNotFound(chat.project_id.clone()))?;
 
     if !shared.deps.branch_exists(&project_path, &branch_name).await {
@@ -177,19 +175,24 @@ impl ChatShared {
         Ok(true)
     }
 
-    /// Removes the worktree `chat_id` is leaving, unless another open chat uses it.
+    /// Removes the worktree `chat_id` is leaving, unless another open chat uses it or it has
+    /// ignored files of its own that aren't in `agreed`.
     pub(crate) async fn remove_unshared_worktree(
         &self,
         chat_id: &str,
         project: &str,
         path: &str,
         branch: Option<&str>,
+        agreed: &AgreedLoss,
     ) -> WorktreeRemoval {
         if self.worktree_used_by_another_chat(chat_id, path).await {
             return WorktreeRemoval::InUse;
         }
         let affected = self.worktree_base_candidates(chat_id, path).await;
-        let removal = self.deps.remove_worktree(project, path, branch).await;
+        let removal = self
+            .deps
+            .remove_worktree(project, path, branch, agreed)
+            .await;
         self.clear_removed_worktree_bases(affected);
         removal
     }

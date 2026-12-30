@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getFileForView } from '@/lib/api/files';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { getExternalFile, getFileForView } from '@/lib/api/files';
 import { getWorkspaceHtmlSource } from '@/lib/api/workspace-html';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { isHtmlFile } from '@/lib/files/file-ref';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
-import { useHost } from '@/lib/host';
-import { useEditorStore } from '@/store/editor';
+import { htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { HtmlLocation } from '@/store/run-pane-file-tabs';
 
@@ -18,34 +17,35 @@ interface SourceTarget {
 
 type LoadState =
   | { status: 'loading' }
-  | ({ status: 'ready'; value: string; external: boolean } & SourceTarget)
+  | ({ status: 'ready'; value: string; external: boolean; keptAt?: string } & SourceTarget)
   | { status: 'error'; message: string };
 
 interface FileRequest {
   path: string;
   projectId?: string;
   chatId?: string;
+  draftFolder: string | undefined;
   port: number;
 }
 
 async function readSource(
-  { path, projectId, chatId, port }: FileRequest,
-  host: ReturnType<typeof useHost>,
+  { path, projectId, chatId, draftFolder, port }: FileRequest,
   signal: AbortSignal,
-): Promise<{ content: string | null; external: boolean; location?: HtmlLocation }> {
+): Promise<{ content: string | null; external: boolean; keptAt?: string; location?: HtmlLocation }> {
   if (isHtmlFile(path)) {
-    const target = projectId ? { path, projectId, chatId } : { path };
+    const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path };
     const { content, ...location } = await getWorkspaceHtmlSource(target, signal);
-    return { content, location, external: location.access === 'external' };
+    const keptAt = location.kept ? location.absolutePath : undefined;
+    return { content, location, external: location.access === 'external', keptAt };
   }
-  if (projectId) return getFileForView(port, projectId, path, chatId);
-  return { content: await host.fs.readFile(path), external: false };
+  if (projectId) return getFileForView(port, projectId, path, folderScope(chatId, draftFolder));
+  return { content: await getExternalFile(port, path), external: true };
 }
 
 function htmlTarget({ access, absolutePath }: HtmlLocation, projectId?: string, base?: string): SourceTarget {
   const prefix = base && base.replace(/\/$/, '') + '/';
   const writePath = prefix && absolutePath.startsWith(prefix) ? absolutePath.slice(prefix.length) : absolutePath;
-  return { writePath, bufferKey: daemonScopedKey(JSON.stringify([projectId, base, access, absolutePath])) };
+  return { writePath, bufferKey: htmlBufferKey(JSON.stringify([access, absolutePath]), projectId, base) };
 }
 
 function acceptSource(
@@ -65,7 +65,7 @@ function acceptSource(
 }
 
 export function useEditorSource(
-  { path, projectId, chatId, port, tabId, base }: FileRequest & { tabId: string; base?: string },
+  { path, projectId, chatId, draftFolder, port, tabId, base }: FileRequest & { tabId: string; base?: string },
   key: string,
   openRequest?: number,
 ) {
@@ -76,7 +76,8 @@ export function useEditorSource(
       ? { status: 'ready', bufferKey: key, writePath: path, value: cached.value, external: false }
       : { status: 'loading' };
   });
-  const host = useHost();
+  const [again, setAgain] = useState(0);
+  const retryLoad = useCallback(() => setAgain((count) => count + 1), []);
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const bufferKey = state.status === 'ready' ? state.bufferKey : key;
   const writePath = state.status === 'ready' ? state.writePath : path;
@@ -93,22 +94,23 @@ export function useEditorSource(
     const controller = new AbortController();
     const daemonId = getActiveDaemon().id;
     const current = () => !controller.signal.aborted && getActiveDaemon().id === daemonId;
-    void readSource({ path, projectId, chatId, port }, host, controller.signal)
-      .then(({ content, external, location }) => {
+    void readSource({ path, projectId, chatId, draftFolder, port }, controller.signal)
+      .then(({ content, external, keptAt, location }) => {
         if (!current()) return;
         if (location && !resolveTab(tabId, path, location)) return;
         const target = location ? htmlTarget(location, projectId, base) : { bufferKey: key, writePath: path };
-        setState(acceptSource(target, key, path, content, external));
+        const next = acceptSource(target, key, path, content, external);
+        setState(next.status === 'ready' ? { ...next, keptAt } : next);
       })
       .catch((error: unknown) => {
         if (!current()) return;
         setState(reportFileLoadError(key, path, error instanceof Error ? error.message : String(error)));
       });
     return () => controller.abort();
-  }, [key, path, port, projectId, chatId, host, retry, resolveTab, tabId, base]);
+  }, [key, path, port, projectId, chatId, draftFolder, retry, again, resolveTab, tabId, base]);
 
   useCleanBufferOnUnmount(bufferKey);
-  return { state, reload, bufferKey, writePath };
+  return { state, reload, retryLoad, bufferKey, writePath };
 }
 
 function useCleanBufferOnUnmount(bufferKey: string) {

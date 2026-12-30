@@ -163,7 +163,7 @@ export const bg = (overrides: Partial<BackgroundTask> = {}): Partial<BackgroundT
   kind: 'agent',
   toolUseId: 'call-1',
   status: 'running',
-  startedAt: 1,
+  startedAt: Date.now(),
   ...overrides,
 });
 /** A page of saved history that holds one message. */

@@ -17,8 +17,8 @@ use crate::fork_support;
 
 use common::Recorder;
 use fork_support::{
-    captured_requests, message_texts, options, requests_with_method, spawn_options,
-    write_fake_app_server,
+    captured_requests, executable_setting, message_texts, options, requests_with_method,
+    spawn_options, write_fake_app_server,
 };
 use mainframe_adapter_api::{Adapter, AdapterSession, ForkPinRequest};
 use mainframe_adapter_codex::{CodexAdapter, CodexSession};
@@ -90,7 +90,9 @@ async fn a_forks_first_message_sends_thread_fork_and_the_new_id_flows_through() 
     assert_eq!(params["lastTurnId"], Value::String("turn-9".to_string()));
     assert_eq!(params["persistExtendedHistory"], Value::Bool(true));
     assert_eq!(params["persistFullHistory"], Value::Bool(true));
-    for key in ["cwd", "model", "sandbox", "approvalPolicy"] {
+    let folder = project_dir.path().to_str();
+    assert_eq!(params["cwd"].as_str(), folder, "the fork's own folder");
+    for key in ["model", "sandbox", "approvalPolicy"] {
         assert!(
             params.get(key).is_none(),
             "fork params must omit override key {key}, got {params:?}"
@@ -135,15 +137,10 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
       ;;"#,
     );
     let project_dir = tempdir().unwrap();
-    let resolved_path = ResolvedPath::from_value("/usr/bin:/bin");
 
     // Pin: a brand-new temp app-server (spawned fresh by pin_fork_point) reads
     // the parent purely by id — it was never started or resumed anywhere.
-    let adapter = CodexAdapter::new(
-        Arc::new(BackgroundTaskTracker::new()),
-        resolved_path.clone(),
-    );
-    adapter.set_pin_executable(fake.to_str().unwrap());
+    let adapter = CodexAdapter::default().with_settings(executable_setting(&fake));
     let pinned = adapter
         .pin_fork_point(ForkPinRequest {
             codex_home: None,
@@ -168,7 +165,7 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
             ..options(None, Some(pinned))
         },
         None,
-        resolved_path,
+        ResolvedPath::from_value("/usr/bin:/bin"),
         Arc::new(BackgroundTaskTracker::new()),
     );
     let rec = Recorder::new();

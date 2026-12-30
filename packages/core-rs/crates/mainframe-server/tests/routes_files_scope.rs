@@ -73,6 +73,7 @@ async fn missing_project_file_is_distinct_from_an_escaped_or_dangling_link() {
     fs::remove_file(dir.path().join("hello.txt")).unwrap();
     for (name, status, message) in [
         ("hello.txt", StatusCode::NOT_FOUND, "File not found"),
+        ("gone/a.txt", StatusCode::NOT_FOUND, "File not found"),
         (
             "escape/private",
             StatusCode::FORBIDDEN,
@@ -84,6 +85,34 @@ async fn missing_project_file_is_distinct_from_an_escaped_or_dangling_link() {
         assert_eq!(actual, status, "{name}");
         assert_eq!(body["error"], message);
     }
+}
+
+#[tokio::test]
+async fn a_save_creates_a_deleted_file_again_but_only_inside_the_project() {
+    let (server, id, dir) = project_server().await;
+    let outside = tempfile::tempdir().unwrap();
+    symlink(outside.path(), dir.path().join("escape")).unwrap();
+    symlink(outside.path().join("private"), dir.path().join("broken")).unwrap();
+    fs::remove_file(dir.path().join("hello.txt")).unwrap();
+    let above = outside.path().join("above.txt");
+    let route = server.http_url(&format!("/api/projects/{id}/files"));
+    for (path, status) in [
+        ("hello.txt", StatusCode::OK),
+        ("gone/deep/a.txt", StatusCode::OK),
+        ("escape/new.txt", StatusCode::FORBIDDEN),
+        ("escape/gone/new.txt", StatusCode::FORBIDDEN),
+        ("broken", StatusCode::FORBIDDEN),
+        ("missing/../../above.txt", StatusCode::FORBIDDEN),
+        (above.to_str().unwrap(), StatusCode::FORBIDDEN),
+    ] {
+        let put = reqwest::Client::new().put(&route);
+        let save = put.json(&json!({ "path": path, "content": "mine" }));
+        assert_eq!(save.send().await.unwrap().status(), status, "{path}");
+        let saved = fs::read_to_string(dir.path().join(path)).ok();
+        let expected = (status == StatusCode::OK).then_some("mine");
+        assert_eq!(saved.as_deref(), expected, "{path}");
+    }
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
 }
 
 #[tokio::test]

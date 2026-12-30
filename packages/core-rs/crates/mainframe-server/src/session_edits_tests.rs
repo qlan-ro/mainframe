@@ -165,15 +165,7 @@ fn reconstruct_reverses_patch_only_edits_from_the_working_file() {
 
 #[test]
 fn reconstruct_treats_a_codex_add_patch_as_a_new_file() {
-    // Codex's add: one header-less hunk of raw, unprefixed lines; an indented
-    // line reads like context, so only the zero old-side count marks it new.
-    let add = [DiffHunk {
-        old_start: 1,
-        old_lines: 0,
-        new_start: 1,
-        new_lines: 0,
-        lines: vec!["x".to_string(), "  y".to_string(), String::new()],
-    }];
+    let add = [hunk(0, 1, &["+x", "+  y"])];
     let edits = [edit(true, None, None, Some(&add))];
     assert_eq!(
         reconstruct(&edits, Some("x\n  y\n")),

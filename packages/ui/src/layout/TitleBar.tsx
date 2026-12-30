@@ -1,26 +1,29 @@
 import { useSidebar } from '@/components/ui/sidebar';
 import { TitleBarActions } from './TitleBarActions';
+import { UpdateButton } from './UpdateButton';
 import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { isTauriRuntime } from '@/lib/host/detect';
-import { Button } from '@/components/ui/button';
+import { TitleBarButton } from './TitleBarButton';
 import { SidebarLeftGlyph } from './surface-icons';
 
-function useWindowZoom() {
+/** Clears the window's traffic lights, which don't grow with the page zoom. */
+function useTrafficLightInset() {
   const scale = useTheme((s) => s.uiScale);
-  return isTauriRuntime() ? UI_SCALE_FACTORS[scale] : 1;
+  return 80 / (isTauriRuntime() ? UI_SCALE_FACTORS[scale] : 1);
 }
 
 export function TitleBar() {
   const { open } = useSidebar();
-  const zoom = useWindowZoom();
+  const inset = useTrafficLightInset();
   return (
     <header
       data-testid="title-bar"
       data-drag-region
-      className="flex h-12 shrink-0 items-center bg-(image:--column-header) [contain:inline-size]"
+      className="@container/title-bar flex h-12 shrink-0 items-center bg-(image:--column-header)"
     >
       {open && (
-        <div className="min-w-0 flex-1 pr-1" style={{ paddingLeft: 80 / zoom }}>
+        <div className="flex min-w-0 flex-1 items-center justify-between pr-2" style={{ paddingLeft: inset + 4 }}>
+          <SidebarToggle inside />
           <TitleBarActions />
         </div>
       )}
@@ -28,21 +31,23 @@ export function TitleBar() {
   );
 }
 
-export function ShowSidebar() {
-  const { open, setOpen } = useSidebar();
-  const zoom = useWindowZoom();
-  if (open) return null;
+/** Leads the main column's header. With the sidebar hidden only the updates stay beside it, so the name has the room. */
+export function SidebarToggle({ inside = false }: { inside?: boolean }) {
+  const { open, toggleSidebar } = useSidebar();
+  const inset = useTrafficLightInset();
+  if (inside !== open) return null;
+  const label = open ? 'Hide sidebar' : 'Show sidebar';
   return (
-    <div className="shrink-0" style={{ paddingLeft: Math.max(0, 80 / zoom - 55) }}>
-      <Button
-        data-testid="show-sidebar-button"
-        aria-label="Show sidebar"
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => setOpen(true)}
+    <div className="flex shrink-0 items-center gap-1" style={open ? undefined : { paddingLeft: inset }}>
+      <TitleBarButton
+        testId={open ? 'hide-sidebar-button' : 'show-sidebar-button'}
+        label={label}
+        shortcut="sessions.toggle-sidebar"
+        onClick={toggleSidebar}
       >
         <SidebarLeftGlyph size={16} />
-      </Button>
+      </TitleBarButton>
+      {!open && <UpdateButton />}
     </div>
   );
 }

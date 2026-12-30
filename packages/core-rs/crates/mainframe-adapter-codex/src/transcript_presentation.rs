@@ -55,6 +55,7 @@ pub(crate) fn item_phase(item: &Value) -> (Option<PresentationPhase>, bool) {
         Some("agentMessage") => serde_json::from_value(item.clone())
             .map(|m| agent_phase(&m))
             .unwrap_or((None, false)),
+        Some("plan") => (Some(PresentationPhase::FinalAnswer), false),
         Some("userMessage" | "contextCompaction") | None => (None, false),
         Some(_) => (Some(PresentationPhase::Work), false),
     }

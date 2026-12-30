@@ -53,9 +53,14 @@ describe('stopBackgroundTask', () => {
 
   it('keeps a recovered-task conflict actionable', async () => {
     fetchMock.mockResolvedValue(
-      Response.json({ success: false, error: 'recovered background tasks cannot be stopped' }, { status: 409 }),
+      Response.json(
+        { success: false, error: 'this work started before a restart, so it can’t be stopped here' },
+        { status: 409 },
+      ),
     );
-    await expect(stopBackgroundTask('chat', 'task')).rejects.toThrow('Recovered tasks cannot be stopped.');
+    await expect(stopBackgroundTask('chat', 'task')).rejects.toThrow(
+      'This work started before a restart, so it can’t be stopped here.',
+    );
     expect(mfToast.warning).not.toHaveBeenCalled();
   });
 });

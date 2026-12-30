@@ -1,22 +1,18 @@
 /**
  * host/host-bridge.ts
  *
- * The canonical, type-only renderer→host contract. One interface, multiple
- * adapters (Tauri now; Electron in Plan 2). Events are subscription functions
- * returning an Unsubscribe so the transport (Tauri Channel/listen vs IPC) stays
- * inside the adapter.
- *
- * Plan 1 scope: app / fs / shell / notify / terminal / preview / daemon / log.
- * Preview is the `mount()` seam (Plan 2).
- * Plan 3 scope: updates + presence — all three adapters now implement both.
+ * The canonical, type-only renderer→host contract, with one adapter per host. Events are
+ * subscription functions returning an Unsubscribe, so the transport stays inside the adapter.
  */
 
 export type Unsubscribe = () => void;
 
+import type { Arrivals } from './arrivals.js';
 import type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 import type { AppInfoSchema, RegionSchema } from './host-contract.js';
 import type { z } from 'zod';
-import type { DaemonMeta } from './daemon-target.js';
+import type { DaemonMeta, DaemonTarget } from './daemon-target.js';
+import type { ComputerPermission } from '../computer.js';
 export type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 export type { DaemonMeta } from './daemon-target.js';
 
@@ -92,6 +88,7 @@ export interface PreviewHandle {
    */
   readonly compositesAboveDom: boolean;
   navigate(url: string): Promise<void>;
+  retryIfBlank?(url: string): Promise<void>;
   /** Step through native webview history. A missing entry is a no-op. */
   goHistory?(direction: -1 | 1): Promise<void>;
   capture(region?: Region): Promise<Uint8Array>;
@@ -101,9 +98,6 @@ export interface PreviewHandle {
   /** Tear down an in-progress inspect picker for a toggle-off. Optional (Tauri implements it). */
   cancelInspect?(): Promise<void>;
   onInspect(cb: (result: InspectResult) => void): Unsubscribe;
-  startRegionSelect(): Promise<void>;
-  /** Tear down an in-progress region-select drag for a toggle-off. Optional (Tauri implements it). */
-  cancelRegionSelect?(): Promise<void>;
   onRegionSelect(cb: (result: RegionSelectResult) => void): Unsubscribe;
   /**
    * Subscribe to navigations that occur inside the preview webview — link
@@ -125,24 +119,160 @@ export interface PreviewHandle {
   destroy(): void;
 }
 
+export type WorkerProvider = 'claude' | 'codex';
+
+/** A provider CLI on a personal worker. `account` is read from the CLI's exit status only. */
+export interface WorkerProviderStatus {
+  provider: WorkerProvider;
+  installed: boolean;
+  version: string | null;
+  account: 'signed-in' | 'signed-out' | 'unknown';
+}
+
+/**
+ * Whether a worker comes back when its server restarts. `needs-linger`: an administrator has to run
+ * `loginctl enable-linger` for that login. `unsupported`: the server has no systemd user services for it.
+ */
+export type WorkerAfterReboot = 'automatic' | 'needs-linger' | 'unsupported';
+
+interface ForwardedWorker {
+  workerId: string;
+  label: string;
+  baseUrl: string;
+  afterReboot?: WorkerAfterReboot;
+}
+
+/** The Cloud records of the owner's workspace on a project worker. */
+export interface WorkerWorkspace {
+  projectId: string;
+  workerId: string;
+  workspaceId: string;
+  cloudUrl: string;
+}
+
+/** A request the approval window is done with. `closed`: nobody decided, so it still waits. */
+export interface CredentialRequestEnded {
+  /** `local`, or the id of a paired worker. */
+  workerId: string;
+  requestId: string;
+  outcome: 'approved' | 'declined' | 'expired' | 'failed' | 'closed';
+}
+
+/**
+ * What the desktop app knows of the Computer Use helper it starts. `unsupported`: not a Mac, not the
+ * desktop app, or the daemon isn't its own. `failed`: it kept ending, so it stays closed.
+ */
+export type ComputerHelperStatus = 'unsupported' | 'off' | 'missing' | 'starting' | 'running' | 'failed';
+
 export interface HostBridge {
+  /** The Computer Use helper on this Mac. The daemon's `ComputerHost` says how it stands with that helper. */
+  computerHelper: {
+    status(): Promise<ComputerHelperStatus>;
+    onStatus(callback: (status: ComputerHelperStatus) => void): Promise<Unsubscribe>;
+    /** Starts a `failed` helper again. */
+    tryAgain(): Promise<void>;
+    /** Shows the helper's own window, which says what macOS still has to allow. */
+    openSetup(): Promise<void>;
+    /** Opens that permission's page in System Settings. */
+    openPermission(permission: Exclude<ComputerPermission, 'unknown'>): Promise<void>;
+  };
+  /**
+   * Credential changes are approved in a window of the Mac app that this page cannot reach. It can only
+   * ask for that window. Rejections are `{ code, message }`.
+   */
+  credentialApproval?: {
+    /** Resolves once this Mac's key controls the worker, and gives a worker without a key this one. */
+    check(workerId: string): Promise<void>;
+    /** Resolves once the window shows the request. */
+    open(workerId: string, requestId: string): Promise<void>;
+    onEnded(callback: (ended: CredentialRequestEnded) => void): Promise<Unsubscribe>;
+  };
+  /** Workers this computer installs over SSH, one retryable step at a time. */
+  personalWorkers?: {
+    /** `projectWorker` is the public ID of a project worker: 32 hex characters chosen here. */
+    checkServer(
+      target: string,
+      label?: string,
+      projectWorker?: string,
+    ): Promise<{ workerId: string; label: string; installed: boolean }>;
+    install(workerId: string): Promise<void>;
+    /** `cloudUrl` is remembered. A worker that already runs learns it when it starts again. */
+    start(workerId: string, cloudUrl?: string): Promise<ForwardedWorker & { pairingCode: string }>;
+    /** Without `workspace`, starts the one saved before, for example after the server restarted. */
+    startWorkspace(
+      workerId: string,
+      workspace?: WorkerWorkspace,
+    ): Promise<{ gatewayPort: number; afterReboot?: WorkerAfterReboot }>;
+    /** Ends the worker on its server and removes its restart units and keys. Its data stays. */
+    stop?(workerId: string): Promise<void>;
+    list(): Promise<
+      Array<
+        Omit<ForwardedWorker, 'baseUrl' | 'afterReboot'> & {
+          target: string;
+          /** The release this Mac installed there last. */
+          version?: string | null;
+          baseUrl: string | null;
+          cloudWorkerId?: string;
+        }
+      >
+    >;
+    reconnect(workerId: string, cloudUrl?: string): Promise<ForwardedWorker>;
+    disconnect(workerId: string): Promise<void>;
+    onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
+    providers(workerId: string): Promise<WorkerProviderStatus[]>;
+    installProvider(workerId: string, provider: WorkerProvider): Promise<WorkerProviderStatus>;
+    /** A terminal running only the CLI's own sign-in on the worker, for the person to complete. */
+    signIn(
+      workerId: string,
+      provider: WorkerProvider,
+      opts: Omit<TerminalOpts, 'cwd'>,
+      handlers: TerminalHandlers,
+    ): Promise<TerminalHandle>;
+  };
+  /** The Cloud session in the system keychain. A read that fails rejects; `null` means none is saved. */
+  cloudSession: {
+    get(origin: string): Promise<string | null>;
+    set(origin: string, session: string): Promise<void>;
+    delete(origin: string): Promise<void>;
+    /** Waits for every other running instance of the app, and returns the release. */
+    lock(): Promise<() => Promise<void>>;
+  };
+  /** Invitation links the system opened the app with. Each is handed over once. */
+  links: {
+    take(): Promise<string | null>;
+    onOpened(callback: () => void): Promise<Unsubscribe>;
+  };
   app: {
     getInfo(): Promise<AppInfo>;
     getHomedir(): Promise<string>;
-    getAuthToken(): Promise<string | null>;
+    /** The token this computer's daemon asks for before it serves voice. Null outside the app's own window. */
+    getLocalVoiceToken(): Promise<string | null>;
+    /** The token this computer's daemon asks for before it installs or signs in a provider. Null outside the app's own window. */
+    getLocalProviderSetupToken(): Promise<string | null>;
     platform(): Promise<Platform>;
   };
   fs: {
-    readFile(path: string): Promise<string | null>;
     readFileBase64(path: string): Promise<string | null>;
     showItemInFolder(path: string): Promise<void>;
-    /** Open a file with its default application (e.g. HTML in the browser). */
+    /** Open a file with its default application (e.g. HTML in the browser), or a folder in the file manager. */
     openPath(path: string): Promise<void>;
+    /** Save an exported text as a new file in the Downloads folder. */
+    saveDownload(name: string, content: string): Promise<void>;
+    /** Put a text on the clipboard as a file. Works on a Mac only. */
+    copyFile(name: string, content: string): Promise<void>;
   };
   shell: {
     openExternal(url: string): Promise<void>;
   };
-  notify(title: string, body?: string): Promise<void>;
+  /** A banner of the system, unless Mainframe is in front. A press on it arrives as a `banner` with `opens`. False when none was shown. */
+  notify(title: string, body?: string, opens?: Arrivals['banner']): Promise<boolean>;
+  /** Quits at once, or closes only the window while the agents work on. */
+  quit: { now(): Promise<void>; closeWindow(): Promise<void> };
+  /** What the system or the shell hands the window. Each is kept until it is taken, once. */
+  arrivals: {
+    take<K extends keyof Arrivals>(kind: K): Promise<Arrivals[K] | null>;
+    onArrived(callback: (kind: keyof Arrivals) => void): Promise<Unsubscribe>;
+  };
   terminal: {
     create(opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle>;
   };
@@ -153,16 +283,23 @@ export interface HostBridge {
   daemon: {
     port(): Promise<number>;
     status(): Promise<DaemonStatus>;
+    /** Why this computer's daemon last went down, in words for a person. Null once it runs steadily. */
+    failure(): Promise<string | null>;
+    /** Whether the daemon with this process id is the app's own. Another account's can hold the port. */
+    owns(pid: number): Promise<boolean>;
     onStatus(cb: (status: DaemonStatus) => void): Promise<Unsubscribe>;
   };
   updates: {
     check(): Promise<UpdateStatus>;
     download(): Promise<void>;
-    install(): void;
+    liveWork(): Promise<number>;
+    install(expected: number): Promise<void>;
     onStatus(cb: (s: UpdateStatus) => void): Promise<Unsubscribe>;
   };
   presence: {
     reportActivity(state: PresenceState): Promise<void>;
+    /** Name the paired daemon the window works with, or null. The shell tells it when someone is here. */
+    follow(daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void>;
   };
   daemons: {
     list(): Promise<DaemonMeta[]>;

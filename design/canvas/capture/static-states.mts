@@ -14,6 +14,7 @@ export function addStaticState(
     seed: async (ctx) => {
       const seeded = await seedWorkbench(ctx.page);
       ctx.vars.atlas = seeded.atlas;
+      ctx.vars.ledger = seeded.ledger;
       await setup(ctx);
       await parkPointer(ctx.page);
     },

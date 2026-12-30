@@ -6,6 +6,8 @@
  * sibling dialogs this one does not read `dialog` — the board mounts it only
  * while the link dialog is open, so every open refetches the remotes.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import React from 'react';
 import {
   Dialog,
@@ -27,19 +29,75 @@ function RemoteRow({ remote }: { remote: GitHubRemote }): React.ReactElement {
   return (
     <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent">
       <RadioGroupItem data-testid={`tasks-github-remote-${remote.name}`} value={remote.name} className="shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{`${remote.owner}/${remote.repo}`}</span>
+      <FadeLabel className="flex-1 text-sm text-foreground">{`${remote.owner}/${remote.repo}`}</FadeLabel>
       <span className="shrink-0 font-mono text-xs text-muted-foreground">{remote.name}</span>
     </label>
   );
 }
 
+interface RemoteListProps {
+  remotes: GitHubRemote[] | null;
+  error: string | null;
+  onRetry: () => void;
+  selected: string | null;
+  onSelect: (name: string) => void;
+}
+
+function RemoteList({ remotes, error, onRetry, selected, onSelect }: RemoteListProps): React.ReactElement {
+  if (error !== null) {
+    return (
+      <div className="px-2 py-4">
+        <StateRow
+          state="failed"
+          message="Couldn’t load the repositories"
+          reason={error}
+          onRetry={onRetry}
+          testId="tasks-github-remotes-retry"
+        />
+      </div>
+    );
+  }
+  if (remotes === null) {
+    return (
+      <div className="px-2 py-4">
+        <StateRow
+          state="loading"
+          message="Loading repositories…"
+          onRetry={onRetry}
+          testId="tasks-github-remotes-loading-retry"
+        />
+      </div>
+    );
+  }
+  if (remotes.length === 0) {
+    return (
+      <p className="px-2 py-4 text-sm text-muted-foreground">No GitHub remotes in this project&apos;s repository.</p>
+    );
+  }
+  return (
+    <RadioGroup value={selected ?? undefined} onValueChange={onSelect} className="gap-0.5">
+      {remotes.map((entry) => (
+        <RemoteRow key={entry.name} remote={entry} />
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** What the Link button still waits for. */
+function missingFor(chosen: boolean, connected: boolean): string | null {
+  if (chosen && connected) return null;
+  if (chosen) return 'Save a GitHub token first.';
+  return connected ? 'Choose a repository first.' : 'Choose a repository and save a GitHub token first.';
+}
+
 export function LinkRepoDialog(): React.ReactElement {
   const { port, projectId, linkRepo, closeDialog } = useGitHubSyncStore();
   const gateway = useAutomationsStore((s) => s.gateway);
-  const { busy, save } = useSaveGitHubToken();
+  const { busy, save, consent } = useSaveGitHubToken();
 
-  const [remotes, setRemotes] = React.useState<GitHubRemote[]>([]);
+  const [remotes, setRemotes] = React.useState<GitHubRemote[] | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [connected, setConnected] = React.useState(false);
   const [editingToken, setEditingToken] = React.useState(false);
@@ -69,15 +127,22 @@ export function LinkRepoDialog(): React.ReactElement {
         if (live) setRemotes(found);
       })
       .catch((err: unknown) => {
-        if (live) setLoadError(err instanceof Error ? err.message : 'Could not read the project’s git remotes');
+        if (live) setLoadError(err instanceof Error ? err.message : 'Couldn’t read the project’s git remotes');
       });
     return () => {
       live = false;
     };
-  }, [port, projectId]);
+  }, [port, projectId, attempt]);
 
-  const remote = remotes.find((candidate) => candidate.name === selected);
+  function retry() {
+    setLoadError(null);
+    setAttempt((n) => n + 1);
+  }
+
+  const remote = remotes?.find((candidate) => candidate.name === selected);
   const canConfirm = remote !== undefined && connected && projectId !== null;
+
+  const missing = remotes?.length ? missingFor(remote !== undefined, connected) : null;
 
   const saveToken = async (token: string): Promise<void> => {
     if (await save(token)) {
@@ -87,7 +152,7 @@ export function LinkRepoDialog(): React.ReactElement {
   };
 
   const confirm = (): Promise<void> =>
-    runOrToast('Could not link the repository', async () => {
+    runOrToast('Couldn’t link the repository', async () => {
       if (remote === undefined || !connected || projectId === null) return;
       await linkRepo({
         projectId,
@@ -106,7 +171,11 @@ export function LinkRepoDialog(): React.ReactElement {
         if (!next) closeDialog();
       }}
     >
-      <DialogContent data-testid="tasks-github-link-dialog" className="flex max-h-[85vh] flex-col">
+      <DialogContent
+        showCloseButton={false}
+        data-testid="tasks-github-link-dialog"
+        className="flex max-h-[85vh] flex-col"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle>Link a GitHub repository</DialogTitle>
           <DialogDescription>
@@ -116,19 +185,7 @@ export function LinkRepoDialog(): React.ReactElement {
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-          {loadError !== null ? (
-            <p className="px-2 py-4 text-sm text-fail">{loadError}</p>
-          ) : remotes.length === 0 ? (
-            <p className="px-2 py-4 text-sm text-muted-foreground">
-              No GitHub remotes in this project&apos;s repository.
-            </p>
-          ) : (
-            <RadioGroup value={selected ?? undefined} onValueChange={setSelected} className="gap-0.5">
-              {remotes.map((entry) => (
-                <RemoteRow key={entry.name} remote={entry} />
-              ))}
-            </RadioGroup>
-          )}
+          <RemoteList remotes={remotes} error={loadError} onRetry={retry} selected={selected} onSelect={setSelected} />
 
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <div className="flex items-center justify-between gap-2">
@@ -156,14 +213,24 @@ export function LinkRepoDialog(): React.ReactElement {
                 testId="tasks-github-credential"
               />
             )}
+            {consent}
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 gap-2">
-          <Button data-testid="tasks-github-link-cancel" variant="ghost" onClick={closeDialog}>
+        <DialogFooter className="shrink-0 items-center gap-2">
+          {missing && (
+            <p data-testid="tasks-github-link-missing" className="mr-auto text-xs text-muted-foreground">
+              {missing}
+            </p>
+          )}
+          <Button data-testid="tasks-github-link-cancel" variant="outline" onClick={closeDialog}>
             Cancel
           </Button>
-          <Button data-testid="tasks-github-link-confirm" disabled={!canConfirm} onClick={() => void confirm()}>
+          <Button
+            data-testid="tasks-github-link-confirm"
+            disabledReason={canConfirm ? undefined : 'Choose a repository first'}
+            onClick={() => void confirm()}
+          >
             Link repository
           </Button>
         </DialogFooter>

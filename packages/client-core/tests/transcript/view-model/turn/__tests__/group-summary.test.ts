@@ -47,7 +47,8 @@ it('counts a command that only read or searched as what it did', () => {
 
 it('folds a long tail, and counts tools it has no word for', () => {
   const parts = [call('WebFetch', { url: 'a' }), call('mcp__github__get_issue', {}), read('a'), bash('x'), edit('b')];
-  expect(groupSummary(parts).label).toBe('Edited 1 file, read 1 file, ran 1 command, 2 more');
+  const again = [call('WebFetch', { url: 'b' }), call('mcp__github__get_issue', {})];
+  expect(groupSummary([...parts, ...again]).label).toBe('Edited 1 file, read 1 file, ran 1 command, 4 more calls');
   expect(groupSummary([call('TodoWrite', {}), call('NotebookEdit', {})])).toEqual({
     label: 'Called 2 tools',
     kind: 'unknown',
@@ -62,4 +63,10 @@ it('counts the calls to each integration server, so repeated calls read apart fr
   });
   expect(groupSummary([issue(), issue()]).label).toBe('Called Linear 2 times');
   expect(groupSummary([issue()]).label).toBe('Called Linear');
+});
+
+it('counts looks and actions in a Mac app apart from the calls that ask for one', () => {
+  const app = (name: string) => call(`mcp__mainframe__computer_${name}`, {}, { result: 'Looked at Notes' });
+  const steps = [app('request_app'), app('observe'), app('act'), app('release')];
+  expect(groupSummary(steps)).toEqual({ label: 'Used a Mac app 2 times', kind: 'computer' });
 });

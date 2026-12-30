@@ -1,12 +1,19 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use mainframe_types::adapter::ControlRequest;
-use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
-use mainframe_types::content::LeafContent;
+use mainframe_types::chat::ChatMessage;
 
 /// Per-chat cap on remembered cancelled request ids: far more than a racing
 /// in-flight answer could ever need to outlive.
 const CANCELLED_MEMORY: usize = 32;
+
+const RESTORED_PREFIX: &str = "restored-";
+
+/// Whether `request_id` names a request restored from history, not one a live
+/// session raised.
+pub fn is_restored(request_id: &str) -> bool {
+    request_id.starts_with(RESTORED_PREFIX)
+}
 
 /// Per chat: the requests waiting on the user, oldest first, which of them
 /// clients were shown, and the interrupted flag. Which waiting request is
@@ -17,7 +24,9 @@ pub struct PermissionManager {
     pending_permissions: HashMap<String, VecDeque<ControlRequest>>,
     /// Requests clients were shown that are still open: waiting, or held by
     /// a Stop in flight.
-    raised: HashMap<String, HashSet<String>>,
+    raised: HashMap<String, HashMap<String, String>>,
+    /// When each question shown goes on by itself; `None` waits for the person.
+    clocks: HashMap<String, HashMap<String, Option<i64>>>,
     interrupted_chats: HashSet<String>,
     cancelled_requests: HashMap<String, VecDeque<String>>,
     /// Requests a Stop in flight took: neither answerable nor settled yet.
@@ -50,7 +59,7 @@ impl PermissionManager {
     pub(crate) fn is_raised(&self, chat_id: &str, request_id: &str) -> bool {
         self.raised
             .get(chat_id)
-            .is_some_and(|ids| ids.contains(request_id))
+            .is_some_and(|ids| ids.contains_key(request_id))
     }
 
     /// The waiting requests clients were shown, oldest first.
@@ -69,12 +78,29 @@ impl PermissionManager {
             .pending_permissions
             .get(chat_id)
             .is_some_and(|queue| queue.iter().any(|r| r.request_id == request_id));
-        waits
-            && self
-                .raised
-                .entry(chat_id.to_string())
-                .or_default()
-                .insert(request_id.to_string())
+        if !waits || self.is_raised(chat_id, request_id) {
+            return false;
+        }
+        self.raised
+            .entry(chat_id.into())
+            .or_default()
+            .insert(request_id.into(), nanoid::nanoid!());
+        true
+    }
+
+    pub(crate) fn notice_id(&self, chat_id: &str, request_id: &str) -> Option<&str> {
+        self.raised
+            .get(chat_id)?
+            .get(request_id)
+            .map(String::as_str)
+    }
+
+    pub(crate) fn for_notice(&self, chat_id: &str, id: &str) -> Option<ControlRequest> {
+        let queue = self.pending_permissions.get(chat_id)?;
+        queue
+            .iter()
+            .find(|r| self.notice_id(chat_id, &r.request_id) == Some(id))
+            .cloned()
     }
 
     fn unraise(&mut self, chat_id: &str, request_id: &str) {
@@ -89,13 +115,14 @@ impl PermissionManager {
     pub fn clear(&mut self, chat_id: &str) {
         self.pending_permissions.remove(chat_id);
         self.raised.remove(chat_id);
+        self.clocks.remove(chat_id);
         self.interrupted_chats.remove(chat_id);
     }
 
-    /// Remove a pending request by id (`control_cancel_request`). Never matches an
-    /// empty id, so a `restore_pending_permission` placeholder can't be cancelled.
+    /// Remove a pending request by id (`control_cancel_request`). Never takes a
+    /// restored request: no session raised it.
     pub fn cancel(&mut self, chat_id: &str, request_id: &str) -> CancelOutcome {
-        if request_id.is_empty() {
+        if is_restored(request_id) {
             return CancelOutcome::Unknown;
         }
         let outcome = if self.take_stopping(chat_id, request_id) {
@@ -144,8 +171,9 @@ impl PermissionManager {
     }
 
     /// Whether `request_id` was cancelled on `chat_id` and is still remembered.
+    /// Never a restored request: its id returns when history restores it again.
     pub fn was_cancelled(&self, chat_id: &str, request_id: &str) -> bool {
-        if request_id.is_empty() {
+        if is_restored(request_id) {
             return false;
         }
         self.cancelled_requests
@@ -188,16 +216,26 @@ impl PermissionManager {
     }
 
     /// A request found unanswered in the history of a chat with no live
-    /// session is shown as it was, under an empty id no answer can cancel.
-    pub(crate) fn restore_pending_permission(&mut self, chat_id: &str, messages: &[ChatMessage]) {
+    /// session is shown as it was, under an id of its own. A plan always waits
+    /// for the person; any other call only when it is one of those `asked`.
+    pub(crate) fn restore_pending_permission(
+        &mut self,
+        chat_id: &str,
+        messages: &[ChatMessage],
+        asked: &[String],
+    ) {
         if self.has_pending(chat_id) {
             return;
         }
-        let Some((name, id, input)) = unanswered_tool_call(messages) else {
+        let waits =
+            |name: &str, id: &str| name == "ExitPlanMode" || asked.iter().any(|call| call == id);
+        let Some((name, id, input)) = unanswered_tool_call(messages, waits) else {
             return;
         };
-        let placeholder = ControlRequest {
-            request_id: String::new(),
+        // A tool call id is unique only within its session.
+        let request_id = format!("{RESTORED_PREFIX}{chat_id}-{id}");
+        let restored = ControlRequest {
+            request_id: request_id.clone(),
             tool_name: name.to_string(),
             tool_use_id: id.to_string(),
             input: input.clone(),
@@ -205,84 +243,18 @@ impl PermissionManager {
             decision_reason: None,
             options: None,
         };
-        self.enqueue(chat_id, placeholder);
-        self.mark_raised(chat_id, "");
+        self.enqueue(chat_id, restored);
+        self.mark_raised(chat_id, &request_id);
     }
 }
 
+mod clocks;
+mod restore;
 mod stop;
+pub(crate) use restore::unanswered_tool_call;
 pub(crate) use stop::Withdrawal;
 
 #[cfg(test)]
 mod cancel_tests;
 #[cfg(test)]
 mod stop_tests;
-
-type ToolCall<'a> = (
-    &'a str,
-    &'a str,
-    &'a std::collections::HashMap<String, serde_json::Value>,
-);
-
-/// The newest top-level tool call of the last turn that no result answered,
-/// unless it is a question.
-fn unanswered_tool_call(messages: &[ChatMessage]) -> Option<ToolCall<'_>> {
-    let mut answered_tool_use_ids: HashSet<&str> = HashSet::new();
-    for msg in messages.iter().rev() {
-        if ends_permission_search(msg) {
-            return None;
-        }
-        for block in &msg.content {
-            match block {
-                MessageContent::Node(MessageContentNode::ToolResult {
-                    tool_use_id,
-                    content,
-                    is_error,
-                    ..
-                }) => {
-                    let is_permission_failure =
-                        *is_error && content.contains("permission request failed");
-                    if !is_permission_failure {
-                        answered_tool_use_ids.insert(tool_use_id);
-                    }
-                }
-                MessageContent::Node(MessageContentNode::ToolUse {
-                    id,
-                    name,
-                    input,
-                    parent_tool_use_id: None,
-                    ..
-                }) => {
-                    let open =
-                        name != "AskUserQuestion" && !answered_tool_use_ids.contains(id.as_str());
-                    return open.then_some((name.as_str(), id.as_str(), input));
-                }
-                _ => {}
-            }
-        }
-    }
-    None
-}
-
-fn ends_permission_search(msg: &ChatMessage) -> bool {
-    let has_user_text = msg.r#type == ChatMessageType::User
-        && msg
-            .content
-            .iter()
-            .any(|b| matches!(b, MessageContent::Leaf(LeafContent::Text { .. })));
-
-    if has_user_text {
-        return true;
-    }
-
-    if msg.r#type == ChatMessageType::Assistant
-        && !msg
-            .content
-            .iter()
-            .any(|b| matches!(b, MessageContent::Node(MessageContentNode::ToolUse { .. })))
-    {
-        return true;
-    }
-
-    false
-}

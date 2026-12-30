@@ -10,9 +10,12 @@ use mainframe_types::acp::jsonrpc::error_codes;
 
 use crate::calls::{CallCtx, provider_tool_call_id};
 use crate::credentials::Caller;
-use crate::errors::{ToolError, tool_failure, tool_success};
-use crate::protocol::{Incoming, RpcReply, classify, initialize_result, rpc_error, rpc_result};
+use crate::errors::ToolError;
+use crate::protocol::{
+    Incoming, RpcReply, classify, initialize_result, instructions, rpc_error, rpc_result,
+};
 use crate::service::OrchestrationService;
+use crate::system_prompt::GOAL_PROMPT;
 use crate::tools::{self, Tool};
 
 impl OrchestrationService {
@@ -39,12 +42,36 @@ impl OrchestrationService {
         params: Value,
     ) -> Value {
         match method {
-            "initialize" => rpc_result(id, initialize_result(&params, self.version())),
+            "initialize" => {
+                let instructions = self.instructions(&caller.chat_id).await;
+                rpc_result(id, initialize_result(&params, self.version(), instructions))
+            }
             "ping" => rpc_result(id, json!({})),
-            "tools/list" => rpc_result(id, json!({ "tools": tools::list() })),
+            "tools/list" => {
+                let home = self
+                    .handoffs
+                    .is_home(&caller.chat_id)
+                    .await
+                    .unwrap_or(false);
+                let bot = self.catalogue_bot(&caller.chat_id).await;
+                let computer = self.computer_tools(&caller.chat_id, bot).await;
+                rpc_result(id, json!({ "tools": tools::list(home, bot, computer) }))
+            }
             "tools/call" => self.on_tools_call(caller, id, params).await,
             _ => rpc_error(id, error_codes::METHOD_NOT_FOUND, "Method not found"),
         }
+    }
+
+    async fn instructions(&self, chat_id: &str) -> &'static str {
+        if self.works_on_goal(chat_id, false).await {
+            return GOAL_PROMPT;
+        }
+        instructions(self.catalogue_bot(chat_id).await)
+    }
+
+    async fn refuse_caller(&self, ctx: &CallCtx, tool: Tool) -> Result<(), ToolError> {
+        self.refuse_shared_bot_caller(ctx, tool).await?;
+        self.refuse_beyond_goal(ctx, tool).await
     }
 
     /// Runs the call on its own task. The HTTP server drops the request future
@@ -75,18 +102,20 @@ impl OrchestrationService {
             Ok(outcome) => outcome,
             Err(err) => Err(ToolError::internal(format!("{name} task failed: {err}"))),
         };
-        rpc_result(
-            id,
-            match outcome {
-                Ok(value) => tool_success(value),
-                Err(err) => tool_failure(&err),
-            },
-        )
+        rpc_result(id, tool.envelope(outcome))
     }
 
-    async fn run_tool(&self, ctx: &CallCtx, tool: Tool, args: Value) -> Result<Value, ToolError> {
+    async fn run_tool(
+        self: &Arc<Self>,
+        ctx: &CallCtx,
+        tool: Tool,
+        args: Value,
+    ) -> Result<Value, ToolError> {
         let started = Instant::now();
-        let outcome = tool.run(self, ctx, args).await;
+        let outcome = match self.refuse_caller(ctx, tool).await {
+            Ok(()) => tool.run(self, ctx, args).await,
+            Err(refused) => Err(refused),
+        };
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let chat_id = &ctx.caller.chat_id;
         match &outcome {

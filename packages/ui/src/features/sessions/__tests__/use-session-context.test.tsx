@@ -54,3 +54,13 @@ it('ignores a response that arrives after switching to another chat', async () =
   await act(async () => answerOld(context('CLAUDE.md')));
   expect(result.current.context).toEqual(context('AGENTS.md'));
 });
+
+it('says when the read failed, and reads again when asked', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  fake.getSessionContext.mockRejectedValueOnce(new Error('offline'));
+  const { result } = renderHook(() => useSessionContext());
+  await act(async () => {});
+  expect(result.current).toMatchObject({ context: null, failed: true });
+  await act(async () => result.current.retry());
+  expect(result.current).toMatchObject({ context: context('AGENTS.md'), failed: false });
+});

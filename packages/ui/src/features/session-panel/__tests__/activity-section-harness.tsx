@@ -1,3 +1,4 @@
+import { useUiPrefs } from '@/store/ui-prefs';
 /** ActivitySection over hand-made entries, with every boundary it reaches mocked. */
 import { beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -9,6 +10,9 @@ const state = vi.hoisted(() => ({
   entries: [] as ActivityEntry[],
   adapterId: 'claude' as string | undefined,
   chatId: 'chat-1',
+  known: true,
+  loadError: null as string | null,
+  retry: vi.fn(),
   history: undefined as { hasMore: boolean; loading: boolean } | undefined,
   run: undefined as ClaudeWorkflowRun | undefined,
   loadEarlier: vi.fn(),
@@ -33,7 +37,9 @@ vi.mock('../use-activity-entries', () => ({
     chatId: state.chatId,
     adapterId: state.adapterId,
     now: 600_000,
-    loadError: null,
+    known: state.known,
+    loadError: state.loadError,
+    retry: state.retry,
   }),
 }));
 vi.mock('../activity-source', () => ({
@@ -60,7 +66,7 @@ vi.mock('@/features/workspace-chat/conversation-tabs', () => ({ openSubagentTab:
 vi.mock('@/features/workspace-chat/workflow-agent-tabs', () => ({ openWorkflowAgentTab: state.openWorkflowAgent }));
 
 import { ActivitySection } from '../ActivitySection';
-import { usePanelControl } from '../panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 import { resetStops } from '../use-stop';
 import { connectTaskStops, type TaskStopConnection } from './task-stop-kit';
 
@@ -82,7 +88,7 @@ export const row = (id: string, overrides: Partial<ActivityEntry> = {}): Activit
 
 /** Renders the section; what it returns shows other entries in their place. */
 export function renderSection(...entries: ActivityEntry[]) {
-  const section = () => <ActivitySection columnId="main" />;
+  const section = () => <ActivitySection />;
   state.entries = entries;
   const view = render(section(), { wrapper: TooltipProvider });
   return (...next: ActivityEntry[]) => {
@@ -95,12 +101,20 @@ export const rowOf = (id: string) => screen.getByTestId(`session-panel-activity-
 export const clickRow = (id: string) => fireEvent.click(rowOf(id));
 export const earlier = () => screen.getByTestId('session-panel-activity-earlier');
 export const button = (name: string) => screen.getByRole('button', { name });
-export const floats = () => usePanelControl.getState().overlayOpen.main;
+export const floats = () => useRightColumn.getState().floating;
 
 beforeEach(async () => {
+  useUiPrefs.setState({ sessionPanelSections: { activity: true } });
   resetStops();
   vi.resetAllMocks();
-  Object.assign(state, { adapterId: 'claude', chatId: 'chat-1', history: undefined, run: undefined });
+  Object.assign(state, {
+    adapterId: 'claude',
+    chatId: 'chat-1',
+    history: undefined,
+    run: undefined,
+    known: true,
+    loadError: null,
+  });
   state.jump.mockImplementation(async (_chatId: string, _source: unknown, onLocated: () => void) => {
     onLocated();
     return 'shown';
@@ -108,7 +122,7 @@ beforeEach(async () => {
   state.focusRequest.mockReturnValue(true);
   state.stop.mockResolvedValue(undefined);
   state.cancel.mockResolvedValue(undefined);
-  usePanelControl.setState({ overlayOpen: { main: true } });
+  useRightColumn.setState({ floating: true });
   stops = await connectTaskStops();
   stops.task('chat-1', task.id);
 });

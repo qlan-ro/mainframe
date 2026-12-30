@@ -37,6 +37,12 @@ const validFingerprint: ProjectFingerprint = {
 };
 
 describe('AutomationRecommendationSchema', () => {
+  it('keeps the detected location when parsing a report', () => {
+    const recommendation = { ...validRecommendation, configuredAt: '.mcp.json' };
+    const report = { fingerprint: validFingerprint, recommendations: [recommendation] };
+    expect(SetupAdvisorReportSchema.parse(report)).toEqual(report);
+  });
+
   it('accepts a well-formed recommendation and round-trips it unchanged', () => {
     expect(AutomationRecommendationSchema.parse(validRecommendation)).toEqual({
       id: 'mcp-postgres',

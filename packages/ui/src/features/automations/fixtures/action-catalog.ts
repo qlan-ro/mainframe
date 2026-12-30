@@ -134,7 +134,6 @@ export const ACTION_CATALOG_FIXTURE: ActionCatalogEntry[] = [
       title: 'HTTP request',
       group: 'builtin',
       auth: 'token',
-      credentialLabelHint: 'This endpoint',
       outputs: [
         { name: 'status', type: 'number' },
         { name: 'body', type: 'text' },

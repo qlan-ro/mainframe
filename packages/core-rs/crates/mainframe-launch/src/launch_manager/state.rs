@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_runtime::process::identity::Inspection;
+use std::path::Path;
 
 impl Inner {
     /// Persist a spawned launch pid with its kernel start time, so a crashed
@@ -42,6 +43,38 @@ impl Inner {
         }
     }
 
+    /// Why `config`'s program could not start, for the person who started it.
+    pub(super) fn spawn_error(
+        &self,
+        config: &LaunchConfiguration,
+        error: &std::io::Error,
+    ) -> String {
+        use std::io::ErrorKind::{NotFound, PermissionDenied};
+        let executable = &config.runtime_executable;
+        let project = Path::new(&self.project_path);
+        match error.kind() {
+            NotFound if !project.is_dir() => {
+                format!("The folder \"{}\" doesn't exist.", self.project_path)
+            }
+            NotFound if !project.join(executable).is_file() => {
+                format!("The command \"{executable}\" wasn't found.")
+            }
+            PermissionDenied => {
+                format!("\"{executable}\" isn't allowed to run. Check that it is executable.")
+            }
+            _ => format!("\"{executable}\" couldn't start: {error}"),
+        }
+    }
+
+    /// Adds a line of our own to the output of run `generation`.
+    pub(super) fn explain(&self, name: &str, generation: u64, line: String) {
+        let stream = LaunchStream::Stderr;
+        self.state
+            .publish_output(name, generation, stream, line, |line| {
+                self.emit_output(name, line, stream);
+            });
+    }
+
     pub(super) fn emit_status(&self, name: &str, status: LaunchProcessStatus) {
         (self.on_event)(DaemonEvent::LaunchStatus {
             project_id: self.project_id.clone(),
@@ -49,6 +82,15 @@ impl Inner {
             name: name.to_string(),
             status,
         });
+    }
+
+    pub(super) fn at_port(&self, name: &str, port: u16) -> LaunchPort {
+        LaunchPort {
+            project_id: self.project_id.clone(),
+            effective_path: self.project_path.clone(),
+            name: name.to_string(),
+            port: i64::from(port),
+        }
     }
 
     pub(super) fn emit_output(&self, name: &str, data: String, stream: LaunchStream) {

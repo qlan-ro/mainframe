@@ -180,6 +180,9 @@ pub(crate) use history_discovery::*;
 #[path = "history_paths.rs"]
 mod history_paths;
 pub(crate) use history_paths::*;
+#[path = "history_task_calls.rs"]
+mod history_task_calls;
+pub(crate) use history_task_calls::read_task_events;
 #[path = "history_prompt_groups.rs"]
 pub(crate) mod history_prompt_groups;
 use history_prompt_groups::PromptGroups;

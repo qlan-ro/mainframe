@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import {
-  hasEarlierSession,
   parseProviderSwitchMarker,
   providerSwitchBlockedReason,
   providerSwitchDetails,
@@ -78,16 +77,16 @@ describe('providerSwitchLabel', () => {
       fellBackToFresh,
     });
     expect(providerSwitchLabel(marker({ handoff: handoff(12, 0) }))).toBe(
-      'Switched to Codex · context handed off (12 items)',
+      'Switched to Codex · it has everything so far',
     );
     expect(providerSwitchLabel(marker({ handoff: handoff(1, 2) }))).toBe(
-      'Switched to Codex · context handed off (1 item, 2 omitted)',
+      'Switched to Codex · it has everything so far, with 2 items left out',
     );
     expect(providerSwitchLabel(marker({ resumed: true, handoff: handoff(4, 0) }))).toBe(
-      'Back to Codex · resumed earlier session · caught up (4 items)',
+      'Back to Codex · resumed earlier session · caught up',
     );
     expect(providerSwitchLabel(marker({ resumed: true, handoff: handoff(4, 1, true) }))).toBe(
-      'Back to Codex · new session · context handed off (4 items, 1 omitted)',
+      'Back to Codex · new session · it has everything so far, with 1 item left out',
     );
   });
 
@@ -121,25 +120,10 @@ describe('providerSwitchDetails', () => {
   });
 });
 
-describe('hasEarlierSession', () => {
-  const segment = (adapterId: string, nativeSessionId: string | null, borrowed = false) => ({
-    id: `seg_${adapterId}`,
-    adapterId,
-    nativeSessionId,
-    borrowed,
-  });
-
-  it('is true only for a resumable, owned session of that provider', () => {
-    expect(hasEarlierSession([segment('claude', 'ns_1'), segment('codex', 'ns_2')], 'codex')).toBe(true);
-    expect(hasEarlierSession([segment('claude', 'ns_1')], 'codex')).toBe(false);
-    expect(hasEarlierSession([segment('codex', null)], 'codex')).toBe(false);
-    expect(hasEarlierSession([segment('codex', 'ns_2', true)], 'codex')).toBe(false);
-  });
-});
-
 describe('providerSwitchBlockedReason', () => {
   const chat = { id: 'c1', adapterId: 'claude' } as Chat;
   const idle = { queuedCount: 0, running: false };
+  const devServer = { id: 'b-1', kind: 'bash', description: 'dev server', startedAt: 1000 } as const;
 
   it('is open for an idle chat', () => {
     expect(providerSwitchBlockedReason(chat, idle, 'Claude')).toBeNull();
@@ -160,15 +144,21 @@ describe('providerSwitchBlockedReason', () => {
 
   it('refuses temporary and side chats', () => {
     expect(providerSwitchBlockedReason({ ...chat, temporary: true } as Chat, idle, 'Claude')).toBe(
-      "Temporary chats can't switch providers",
+      "Temporary sessions can't switch providers",
     );
     expect(providerSwitchBlockedReason({ ...chat, temporary: true, parentChatId: 'p' } as Chat, idle, 'Claude')).toBe(
       "Side chats keep their parent's provider",
     );
   });
 
+  it('is open beside a command from before a daemon restart', () => {
+    const tasks = [{ ...devServer, recovered: true }];
+    const left = { ...chat, backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks } } as Chat;
+    expect(providerSwitchBlockedReason(left, idle, 'Claude')).toBeNull();
+  });
+
   it('refuses while background work would be ended', () => {
-    const busy = { ...chat, backgroundActivity: { total: 2 } } as Chat;
+    const busy = { ...chat, backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [devServer] } } as Chat;
     expect(providerSwitchBlockedReason(busy, idle, 'Claude')).toBe(
       'Claude is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch.',
     );

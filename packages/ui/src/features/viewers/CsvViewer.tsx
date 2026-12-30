@@ -1,28 +1,13 @@
-'use client';
-
-/**
- * CsvViewer.tsx
- *
- * Renders a CSV file as a sortable, filterable table (Preview) or the raw
- * text in the comment-gutter editor (Source). Both modes are read-only; the
- * file tab owns one agent-notes set (`useFileTabNotes`) that survives the
- * toggle, with one NotesSubmitBar shown in both modes.
- *
- * Table rendering (header, sort, rows, empty-filter row) lives in CsvTable;
- * Source lives in CsvSource — both extracted to keep this file under the
- * 300-line limit once it also owns the mode toggle and the note wiring.
- *
- * No external CSV dep — uses the hand-rolled `csv-parser.ts`.
- * data-testid="viewer-csv" on the root.
- */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
 import { parseCsv, isNumericColumn, type CsvRow } from './csv-parser';
 import { CsvTable, type SortState } from './CsvTable';
 import { CsvSource } from './CsvSource';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from './Segmented';
-import { splitCsvStatus } from './viewer-status';
+import { EDITOR_COMMENT, EditorFind } from '@/features/editor/EditorFind';
+import { FindField } from '@/features/workspace-tab/FindTool';
+import { ViewChoice } from '@/features/workspace-tab/TabButtons';
+import { tableFacts } from './viewer-status';
 import { useFileTabNotes } from '@/features/editor/inline-comments/use-file-notes';
 
 interface CsvViewerProps {
@@ -43,7 +28,7 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<SortState>({ colIndex: -1, dir: null });
 
-  const { model, submitBar, handleSendOne, removeComment } = useFileTabNotes({ filePath: path });
+  const { model } = useFileTabNotes({ filePath: path, source: content ?? '' });
 
   const parsed = useMemo(() => (content !== null ? parseCsv(content) : null), [content]);
 
@@ -87,60 +72,32 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
   const totalRows = parsed?.rows.length ?? 0;
   const cols = parsed?.headers.length ?? 0;
 
-  const { left: statusLeft, right: statusRight } = splitCsvStatus({
-    rows: totalRows,
-    cols,
-    filtered: filter.trim() ? displayRows.length : undefined,
-    total: filter.trim() ? totalRows : undefined,
-  });
-
-  // Filter chip — lives in the ViewerShell header actions slot, hidden in
-  // Source where there is nothing to filter.
-  const filterChip = mode === 'preview' && (
-    <div className="inline-flex h-5 items-center gap-1 rounded-sm bg-muted px-2 has-[input:focus-visible]:focus-line-inset">
-      <Search className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
-      <input
-        type="text"
-        data-testid="viewer-csv-filter"
-        placeholder="Filter rows"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        className="w-24 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
-      />
-    </div>
-  );
-
-  const toggle = (
-    <Segmented
-      value={mode}
-      onChange={(id) => setMode(id as CsvMode)}
-      options={[
-        { id: 'preview', label: 'Preview', testId: 'viewer-csv-preview-toggle' },
-        { id: 'source', label: 'Source', testId: 'viewer-csv-source-toggle' },
-      ]}
-    />
+  const source = mode === 'source';
+  const tools = (
+    <>
+      <ViewChoice value={mode} onChange={setMode} testId="viewer-csv" />
+      {source ? (
+        <EditorFind />
+      ) : (
+        <FindField testId="viewer-csv" placeholder="Find rows" value={filter} onChange={setFilter} />
+      )}
+    </>
   );
 
   return (
     <ViewerShell
       path={path}
-      status={statusLeft}
-      statusRight={statusRight}
-      actions={
-        <>
-          {filterChip}
-          {toggle}
-        </>
-      }
+      tools={tools}
+      comment={source ? EDITOR_COMMENT : undefined}
+      facts={parsed ? tableFacts({ rows: totalRows, cols, shown: displayRows.length }) : []}
     >
       <div data-testid="viewer-csv" className="flex h-full flex-col">
-        {submitBar}
         {content === null ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading…</div>
+          <CenteredState state="loading" message="Loading the table…" onRetry={null} />
         ) : mode === 'source' ? (
           <CsvSource content={content} path={path} model={model} />
         ) : !parsed || parsed.headers.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">No data</div>
+          <CenteredState state="empty" message="This table is empty." />
         ) : (
           <CsvTable
             headers={parsed.headers}
@@ -151,8 +108,6 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
             filter={filter}
             rawText={content}
             model={model}
-            onSendOne={handleSendOne}
-            onDeleteNote={removeComment}
           />
         )}
       </div>

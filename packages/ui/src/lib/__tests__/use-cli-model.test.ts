@@ -15,7 +15,7 @@ const settle = () => act(async () => {});
 
 it('reads the project’s model, then retries a chat whose CLI is still starting', async () => {
   vi.mocked(getEffectiveModel).mockResolvedValueOnce('gpt-private');
-  const { result, rerender } = renderHook(({ chatId }) => useCliModel(31415, 'codex', 'project', chatId), {
+  const { result, rerender } = renderHook(({ chatId }) => useCliModel(31415, 'codex', 'project', chatId, undefined), {
     initialProps: { chatId: undefined as string | undefined },
   });
   await settle();
@@ -30,15 +30,18 @@ it('reads the project’s model, then retries a chat whose CLI is still starting
   expect(result.current).toBe('gpt-running');
 });
 
-it('discards old session responses after switching chats', async () => {
+it.each([
+  ['chats', 'old', undefined, 'new', undefined],
+  ['folders before the first message', undefined, '/api', undefined, '/docs'],
+])('discards old responses after switching %s', async (_what, chat, folder, nextChat, nextFolder) => {
   let resolveOld!: (model: string) => void;
   vi.mocked(getEffectiveModel)
     .mockReturnValueOnce(new Promise((resolve) => (resolveOld = resolve)))
     .mockResolvedValueOnce('claude-opus-5');
-  const { result, rerender } = renderHook(({ id }) => useCliModel(31415, 'claude', 'project', id), {
-    initialProps: { id: 'old' },
+  const { result, rerender } = renderHook((at) => useCliModel(31415, 'claude', 'project', at.chat, at.folder), {
+    initialProps: { chat, folder },
   });
-  rerender({ id: 'new' });
+  rerender({ chat: nextChat, folder: nextFolder });
   await settle();
   expect(result.current).toBe('claude-opus-5');
   await act(async () => resolveOld('claude-fable-5-1'));

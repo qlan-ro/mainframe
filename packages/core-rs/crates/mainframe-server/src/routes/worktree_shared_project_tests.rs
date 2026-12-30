@@ -136,7 +136,13 @@ async fn unforced_delete_route_refuses_a_worktree_another_project_runs_in() {
     ctx.chat.chat_manager.archive_chat(&a, false).await;
 
     let body = axum::body::Bytes::from(serde_json::json!({ "worktreePath": wt }).to_string());
-    let response = delete_worktree(State(ctx.clone()), Path(p1), body).await;
+    let response = delete_worktree(
+        State(ctx.clone()),
+        Path(p1),
+        Query(GitScopeQuery::default()),
+        body,
+    )
+    .await;
     let (status, body) = read(response).await.unwrap();
 
     assert!(
@@ -167,17 +173,29 @@ async fn the_conflict_message_names_every_loss() {
     std::fs::write(wt_path.join("done.txt"), "committed work").unwrap();
     git(wt_path, &["add", "done.txt"]);
     git(wt_path, &["commit", "-q", "-m", "only on topic"]);
+    git(
+        wt_path,
+        &["commit", "-q", "--allow-empty", "-m", "topic too"],
+    );
     std::fs::write(wt_path.join("wip.txt"), "uncommitted").unwrap();
     ctx.chat.chat_manager.archive_chat(&a, false).await;
 
     let body = axum::body::Bytes::from(serde_json::json!({ "worktreePath": wt }).to_string());
-    let (status, body) = read(delete_worktree(State(ctx.clone()), Path(p1.clone()), body).await)
-        .await
-        .unwrap();
+    let (status, body) = read(
+        delete_worktree(
+            State(ctx.clone()),
+            Path(p1.clone()),
+            Query(GitScopeQuery::default()),
+            body,
+        )
+        .await,
+    )
+    .await
+    .unwrap();
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         body["error"],
-        "Deleting this worktree would lose work: it has uncommitted changes in 1 file; branch topic has 1 commit that no other branch, tag or remote holds."
+        "Deleting this worktree would lose work: it has uncommitted changes in 1 file; branch topic has 2 commits that are nowhere else: “topic too” and 1 more."
     );
     drop(repo);
 }

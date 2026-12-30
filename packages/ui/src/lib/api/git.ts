@@ -2,18 +2,25 @@ import { browserQuery } from './browser-query';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import * as http from './http';
 export type {
+  GitScope,
   WorktreeEntry,
   GitStatusFile,
+  GitWorkingTree,
   WorkingDiff,
   BranchDiffResponse,
   GitHubRemote,
 } from '@qlan-ro/mainframe-client-core/api/git';
 
 export const {
+  getGitWorkingTree,
   getGitStatus,
+  getGitCheckoutStatus,
   getWorkingDiff,
   getWorkingStat,
   gitCommit,
+  gitWriteCommitMessage,
+  gitUndoCommit,
+  gitContinueRebase,
   getGitBranch,
   getGitBranches,
   gitCheckout,
@@ -21,12 +28,12 @@ export const {
   gitFetch,
   gitPull,
   gitPush,
+  gitPreviewMerge,
   gitMerge,
   gitRebase,
   gitAbort,
   gitRenameBranch,
   gitDeleteBranch,
-  gitUpdateAll,
   getProjectWorktrees,
   deleteWorktree,
   enableWorktree,

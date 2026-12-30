@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { FileIcon } from 'lucide-react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { searchFiles, type FileResult } from '@/lib/api/files';
+import { placeKey } from '@/lib/place-key';
+import { useSearchAnswer } from './use-search-answer';
 export { useListNavigation } from '@/lib/ui/use-list-navigation';
 
 /** Returns the directory portion of a relative path, or '.' for root-level files. */
 export function dirOf(path: string): string {
   return path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.';
-}
-
-export function useDebounce<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState<T>(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(id);
-  }, [value, delayMs]);
-  return debounced;
 }
 
 export function FileRow({
@@ -42,56 +36,26 @@ export function FileRow({
       className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-[12px] py-[8px] text-left hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:focus-line-inset ${activeClasses}`}
     >
       <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="text-sm font-medium truncate">{result.name}</span>
-      <span className="text-xs text-muted-foreground truncate ml-auto">{dir}</span>
+      <FadeLabel className="text-sm font-medium">{result.name}</FadeLabel>
+      <FadeLabel className="ml-auto max-w-1/2 text-xs text-muted-foreground">{dir}</FadeLabel>
     </button>
   );
 }
 
 /**
- * Debounced project file search. Returns [] for queries shorter than `minLength`
- * chars (default 2; FilePickerDialog passes 1 for single-keystroke search).
+ * Debounced project file search, pictures and PDFs included. Returns [] for queries shorter than `minLength`
+ * chars (default 2; Files mode passes 1 for single-keystroke search).
  */
 export function useFileSearch(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
+  draftFolder: string | undefined,
   query = '',
   minLength = 2,
 ) {
-  const debounced = useDebounce(query, 300);
-  const [results, setResults] = useState<FileResult[]>([]);
-  const [searched, setSearched] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const reqIdRef = useRef(0);
-  useEffect(() => {
-    if (!projectId || debounced.trim().length < minLength) {
-      // Invalidate any in-flight request so a late response cannot land.
-      reqIdRef.current++;
-      setResults([]);
-      setSearched(false);
-      setLoading(false);
-      return;
-    }
-    const reqId = ++reqIdRef.current;
-    setLoading(true);
-    searchFiles(port, projectId, debounced, chatId)
-      .then((r) => {
-        if (reqId === reqIdRef.current) {
-          setResults(r);
-          setSearched(true);
-        }
-      })
-      .catch((err) => {
-        if (reqId === reqIdRef.current) {
-          console.warn('[use-file-search] searchFiles failed', err);
-          setResults([]);
-          setSearched(true);
-        }
-      })
-      .finally(() => {
-        if (reqId === reqIdRef.current) setLoading(false);
-      });
-  }, [port, projectId, chatId, debounced, minLength]);
-  return { results, searched, loading };
+  const place = placeKey(port, projectId, chatId, draftFolder);
+  const search = (text: string) =>
+    searchFiles(port, projectId!, text, folderScope(chatId, draftFolder), { viewable: true });
+  return useSearchAnswer(search, { place, query, minLength, enabled: Boolean(projectId) });
 }

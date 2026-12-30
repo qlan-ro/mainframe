@@ -8,9 +8,11 @@ use crate::automation::{
     AutomationCompletedStatus, AutomationInteractionSummary, AutomationNotificationLinks,
     AutomationRunSummary,
 };
+use crate::launch::{LaunchPort, LaunchProcessStatus};
 use crate::worktree_offer::{WorktreeOfferOutcome, WorktreeSwitchOffer};
 use crate::{background_task::BackgroundTask, chat::Chat, claude_workflow::ClaudeWorkflowRun};
-use crate::{cli_update::ProviderCliStatus, launch::LaunchProcessStatus, plugin::UiZone};
+use crate::{cli_update::ProviderCliStatus, plugin::UiZone};
+use crate::{orchestration::DelegatedTask, provider_setup::LocalProviderStatus};
 use serde::{Deserialize, Serialize};
 
 mod client;
@@ -38,6 +40,9 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "chat.bookmarks_changed")]
     ChatBookmarksChanged { chat_id: String },
+    /// The person pinned or hid it, or put it back.
+    #[serde(rename = "project.changed")]
+    ProjectChanged { project_id: String },
     /// Archived, deleted, discarded or project removed; connection-global so every client drops it.
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
@@ -46,9 +51,7 @@ pub enum DaemonEvent {
     ChatOffloaded { chat_id: String },
     /// No top-level `chatId`: every client updates a parent's row without subscribing to the child.
     #[serde(rename = "delegated_task.updated")]
-    DelegatedTaskUpdated {
-        task: crate::orchestration::DelegatedTask,
-    },
+    DelegatedTaskUpdated { task: DelegatedTask },
     #[serde(rename = "process.started")]
     ProcessStarted {
         chat_id: String,
@@ -141,12 +144,11 @@ pub enum DaemonEvent {
         error: String,
     },
     #[serde(rename = "launch.port.timeout")]
-    LaunchPortTimeout {
-        project_id: String,
-        effective_path: String,
-        name: String,
-        port: i64,
-    },
+    LaunchPortTimeout(LaunchPort),
+    #[serde(rename = "worktree.setup")]
+    WorktreeSetup(crate::worktree_setup::WorktreeSetupUpdate),
+    #[serde(rename = "launch.page")]
+    LaunchPage(LaunchPort),
     #[serde(rename = "launch.scopeReleased")]
     LaunchScopeReleased {
         project_id: String,
@@ -191,6 +193,8 @@ pub enum DaemonEvent {
     ArtifactPublished { url: String },
     #[serde(rename = "provider.cli.updated")]
     ProviderCliUpdated { status: ProviderCliStatus },
+    #[serde(rename = "provider.setup.updated")]
+    ProviderSetupUpdated { status: LocalProviderStatus },
     #[serde(rename = "chat.prDetected")]
     ChatPrDetected { chat_id: String, pr: DetectedPr },
     #[serde(rename = "worktree.offer.raised")]
@@ -231,10 +235,7 @@ pub enum DaemonEvent {
     #[serde(rename = "file:changed")]
     FileChanged { path: String },
     #[serde(rename = "subscribe:file:ack")]
-    SubscribeFileAck {
-        requested_path: String,
-        resolved_path: String,
-    },
+    SubscribeFileAck(FileAck),
     #[serde(rename = "subscribe:ack")]
     SubscribeAck { chat_id: String },
     #[serde(rename = "background_task.started")]
@@ -252,7 +253,6 @@ pub enum DaemonEvent {
         chat_id: String,
         task: BackgroundTask,
     },
-    /// Carries a Claude CLI `/workflows` run.
     #[serde(rename = "claude_workflow.run.updated")]
     ClaudeWorkflowRunUpdated {
         chat_id: String,
@@ -287,6 +287,8 @@ pub enum DaemonEvent {
         body: String,
         links: AutomationNotificationLinks,
     },
+    #[serde(rename = "computer.updated")]
+    ComputerUpdated(crate::computer::ComputerUpdate),
     /// A run-less notification from `POST /api/notifications`, for callers with no run ids.
     #[serde(rename = "notification.created")]
     NotificationCreated {

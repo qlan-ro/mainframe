@@ -30,6 +30,8 @@ export const disclosureStore = {
   },
   get: (key: string): boolean | undefined => choices.get(key),
   isOpen: (keys: readonly string[]): boolean => keys.some((key) => choices.get(key) === true),
+  /** Open by the viewer's choice, or by itself. */
+  shows: (key: string): boolean => choices.get(key) ?? automatic.has(key),
   set(key: string, open: boolean): void {
     if (choices.get(key) === open) return;
     choices.set(key, open);

@@ -3,7 +3,7 @@
  * runtime. The card's other children, the project's file list and the chat's extras are fakes.
  * Import it before anything that loads the composer, so its mocks are registered first.
  */
-import { useEffect, useImperativeHandle } from 'react';
+import { useEffect, useImperativeHandle, type ReactNode } from 'react';
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import {
@@ -14,11 +14,20 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ComposerEditProvider } from '../edit/composer-edit-context';
 
 export const cyclePermission = vi.fn();
+/** Stands in for the toolbar's own menus. */
+export const toolbar = { menus: null as ReactNode };
 /** Whether the chat's agent takes a message mid-turn. */
 export const steering = { can: true };
+/** Whether the turn waits on an open request. */
+export const turn = { waiting: false };
+/** Whether background agents work, with or without a turn. */
+export const background = { agents: false };
+const chatState = () => ({
+  runState: turn.waiting ? { type: 'running', waiting: true } : { type: 'idle' },
+  backgroundTasks: background.agents ? { a: { id: 'a', kind: 'agent' } } : {},
+});
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
   ComposerToolbar: ({
     ref,
@@ -32,6 +41,7 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
     useImperativeHandle(ref, () => ({ cyclePermission }));
     return (
       <>
+        {toolbar.menus}
         {context}
         {actions}
       </>
@@ -41,7 +51,7 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
 vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
 vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
-vi.mock('../send/SendControls', () => ({ SendControls: () => <div data-testid="send-controls-stub" /> }));
+vi.mock('../../orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
 vi.mock('../send/use-enter-mode', async () => {
   const { useUiPrefs: prefs } = await import('@/store/ui-prefs');
@@ -51,25 +61,26 @@ vi.mock('../send/use-enter-mode', async () => {
   };
   return { useCanSteer: () => steering.can, useEnterMode };
 });
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtrasSelector: () => undefined,
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  isTurnOpen: (await importOriginal<typeof import('../../runtime/chat-extras')>()).isTurnOpen,
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select({ state: chatState() }),
   useChatExtras: () => ({
     port: 31415,
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },
   }),
 }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({
-  useDraftConfig: () => undefined,
-  getDraftConfig: () => undefined,
-}));
 vi.mock('@/features/skills/use-chat-skills', () => ({
   useChatSkills: () => {
-    const commands = [{ name: 'review', description: 'Review the diff', source: 'builtin' }];
+    const commands = [
+      { name: 'compact', description: 'Summarize the conversation', source: 'builtin' },
+      { name: 'review', description: 'Review the diff', source: 'builtin', argumentHint: 'PR number' },
+    ];
     return { skills: [], agents: [], commands, slash: { commands, skills: [] }, loading: false };
   },
   useChatAgents: () => [],
 }));
 vi.mock('@/lib/api/files', () => ({
+  getSessionFiles: vi.fn().mockResolvedValue([]),
   searchFiles: vi.fn().mockResolvedValue([]),
   getFileTree: vi.fn().mockResolvedValue([]),
   browseFilesystem: vi.fn().mockResolvedValue([]),
@@ -93,6 +104,7 @@ const THREADS = [
 export interface HarnessProps {
   threadId?: string;
   running?: boolean;
+  needsProject?: boolean;
   started?: boolean;
   variant?: 'main' | 'side';
   onNew?: (message: AppendMessage) => void | Promise<void>;
@@ -114,6 +126,7 @@ const STARTED: ThreadMessage[] = [
 export function Harness({
   threadId = 'thread-1',
   running = false,
+  needsProject,
   started = false,
   variant,
   onNew,
@@ -138,9 +151,7 @@ export function Harness({
       <button data-testid="sidebar-row">Two</button>
       <div data-mf-chat-thread tabIndex={-1} data-testid="transcript">
         <AssistantRuntimeProvider runtime={runtime}>
-          <ComposerEditProvider>
-            <Composer variant={variant} />
-          </ComposerEditProvider>
+          <Composer variant={variant} needsProject={needsProject} />
         </AssistantRuntimeProvider>
       </div>
     </TooltipProvider>

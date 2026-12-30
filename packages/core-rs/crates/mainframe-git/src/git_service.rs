@@ -1,15 +1,16 @@
 //! `GitService`: the git operations the daemon exposes, built on `exec_git`
 //! and the `git_parse` parsers. Mutating operations hold the per-project lock.
 //!
-//! Every user-supplied ref or name follows `--end-of-options`, so a value such
-//! as `--upload-pack=<cmd>` reaches git as a ref, never as an option.
+//! Every user-supplied ref or name follows `--end-of-options` or, for `checkout`,
+//! is refused when it starts with `-`. A value such as `--upload-pack=<cmd>` never
+//! reaches git as an option.
 
 use std::future::Future;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git_exec::{GitExecError, GitTimeout, exec_git};
+use crate::git_exec::{GitExecError, GitTimeout, exec_git_with_input};
 use crate::git_parse::{
     BranchList, DiffEntry, RemoteUrl, parse_branch_list, parse_diff_name_status_z,
     parse_remote_urls,
@@ -22,10 +23,21 @@ macro_rules! argv {
 
 mod branches;
 mod commit;
+mod commit_all;
+mod commit_material;
+mod moves;
 mod operation;
+mod operation_branches;
+mod preview;
+mod push;
 mod revs;
+mod submodule;
 mod sync;
-mod update;
+mod tree_state;
+mod undo_commit;
+
+pub use commit_material::CommitMaterial;
+pub use tree_state::{ListedFile, WorkingTree};
 
 #[cfg(test)]
 mod test_support;
@@ -58,8 +70,41 @@ pub enum GitServiceError {
     Exec(#[from] GitExecError),
     #[error("Nothing to commit")]
     NothingToCommit,
+    #[error(
+        "Nothing to commit. Uncommitted changes inside a submodule must be committed there first: {}",
+        .0.join(", ")
+    )]
+    OnlySubmoduleChanges(Vec<String>),
+    #[error(
+        "Some files still have conflicts: {}. Resolve them and mark each one with `git add`, then try again.",
+        .0.join(", ")
+    )]
+    UnresolvedConflicts(Vec<String>),
+    #[error(
+        "The files changed after this list was loaded, so nothing was committed. Check the updated list, then try again."
+    )]
+    TreeChanged,
+    #[error("A rebase is in progress. Continue it instead of committing.")]
+    RebaseInProgress,
+    #[error("Something newer was committed since, so this commit stays.")]
+    CommitNotNewest,
+    #[error("This commit is already pushed, so it stays.")]
+    CommitPushed,
+    #[error("This commit finished a merge, so it stays.")]
+    CommitIsMerge,
+    #[error("This is the first commit and it is on no branch, so it stays.")]
+    CommitOnNoBranch,
+    #[error("No rebase is in progress.")]
+    NoRebaseInProgress,
+    /// git exits 0 when a rebase pauses at an `edit` or `break` step.
+    #[error(
+        "The rebase stopped before it finished, and no file has a conflict. Continue it or abort it."
+    )]
+    RebaseStopped,
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
+    #[error("Not a branch or commit: {0}")]
+    InvalidRef(String),
     /// A push named no branch while HEAD is detached (including during a
     /// rebase or bisect), so there is no branch to push.
     #[error("HEAD is not on a branch")]
@@ -69,18 +114,19 @@ pub enum GitServiceError {
     UnexpectedOutput(String),
 }
 
-/// The single subprocess seam. Production uses [`RealGitExec`] (→ [`exec_git`]);
-/// tests inject a recording fake to assert the exact git argv.
+/// The single subprocess seam. Production uses [`RealGitExec`]; tests inject a
+/// recording fake to assert the exact git argv. `input` is git's stdin.
 pub trait GitExec: Send + Sync {
     fn exec(
         &self,
         args: &[String],
         cwd: &str,
         timeout: GitTimeout,
+        input: Option<Vec<u8>>,
     ) -> impl Future<Output = Result<String, GitExecError>> + Send;
 }
 
-/// The production executor: shells out via [`exec_git`].
+/// The production executor: shells out to git.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RealGitExec;
 
@@ -90,8 +136,9 @@ impl GitExec for RealGitExec {
         args: &[String],
         cwd: &str,
         timeout: GitTimeout,
+        input: Option<Vec<u8>>,
     ) -> Result<String, GitExecError> {
-        exec_git(args, cwd, timeout).await
+        exec_git_with_input(args, cwd, timeout, input).await
     }
 }
 
@@ -117,14 +164,24 @@ impl<E: GitExec> GitService<E> {
 
     async fn git(&self, args: Vec<String>) -> Result<String, GitExecError> {
         self.exec
-            .exec(&args, &self.project_path, GitTimeout::Default)
+            .exec(&args, &self.project_path, GitTimeout::Default, None)
+            .await
+    }
+
+    async fn git_with_input(
+        &self,
+        args: Vec<String>,
+        input: Vec<u8>,
+    ) -> Result<String, GitExecError> {
+        self.exec
+            .exec(&args, &self.project_path, GitTimeout::Default, Some(input))
             .await
     }
 
     /// Runs a network operation, which may outlast the default timeout.
     async fn git_unbounded(&self, args: Vec<String>) -> Result<String, GitExecError> {
         self.exec
-            .exec(&args, &self.project_path, GitTimeout::Unbounded)
+            .exec(&args, &self.project_path, GitTimeout::Unbounded, None)
             .await
     }
 
@@ -141,7 +198,13 @@ impl<E: GitExec> GitService<E> {
         if all {
             args.push("-a".to_string());
         }
-        Ok(parse_branch_list(&self.git(args).await?))
+        let mut list = parse_branch_list(&self.git(args).await?);
+        if list.head_moved {
+            let head = self.git(argv!["rev-parse", "--short", "HEAD"]).await?;
+            list.current = head.trim().to_string();
+            list.all.insert(0, list.current.clone());
+        }
+        Ok(list)
     }
 
     pub async fn current_branch(&self) -> Result<String, GitServiceError> {

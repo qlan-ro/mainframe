@@ -77,10 +77,14 @@ impl WorktreeOfferRegistry {
         let Some(chat) = self.shared.chat_or_db(chat_id) else {
             return;
         };
-        let (project_id, chat_worktree) = (chat.project_id, chat.worktree_path);
-        let Some(project_path) = self.shared.deps.projects_get_path(&project_id) else {
+        // Moving restarts the agent, and most temporary chats have no saved session to resume.
+        if chat.temporary {
+            return;
+        }
+        let Some(project_path) = self.shared.deps.chat_project_path(&chat) else {
             return;
         };
+        let (project_id, chat_worktree) = (chat.project_id, chat.worktree_path);
         let listing = self.canonical_listing(&project_path).await;
         let main_worktree_path = canon(&project_path).await;
         let chat_worktree_path = match chat_worktree {

@@ -1,9 +1,8 @@
 /**
  * "Show this session beside the conversation", from wherever a session is
- * listed: ⌘-click or the menu on a session tab or a sidebar row, a tab dragged
- * onto the chat, or ⌘⇧\. It opens as a workspace tab (W9).
+ * listed: ⌘-click or the menu on a sidebar row, or ⌘⇧\. It opens as a workspace tab (W9).
  *
- * Ids here are thread-list item ids, as the strip and the sidebar hold them.
+ * Ids here are thread-list item ids, as the sidebar holds them.
  */
 import type { AssistantClient } from '@assistant-ui/react';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
@@ -11,6 +10,7 @@ import { isRegisteredSideChatId } from '@/features/side-chat/side-chat-ids';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { ChatTabRole } from '@/store/run-pane';
 import { openChatTab, type OpenOptions } from './conversation-tabs';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 
 type Threads = Pick<AssistantClient['threads'], 'getState' | 'item'>;
 
@@ -53,11 +53,11 @@ export function openSessionBeside(threads: Threads, id: string, options?: OpenOp
 }
 
 /**
- * A delegated task's own chat, in the workspace beside its parent. An archived
- * one is restored first. With nothing to stand beside, it opens in the column.
+ * A delegated task's own chat, in the workspace beside its parent. With nothing
+ * to stand beside, it opens in the column.
  */
 export function openTaskTab(threads: AssistantClient['threads'], itemId: string, options?: OpenOptions): void {
-  const item = findByChatId(threads.getState().threadItems, itemId);
-  if (item?.status === 'archived') void threads.item({ id: item.id }).unarchive();
-  if (!openSessionBeside(threads, itemId, options)) threads.switchToThread(itemId);
+  if (openSessionBeside(threads, itemId, options)) return;
+  takeTurn();
+  threads.switchToThread(itemId);
 }

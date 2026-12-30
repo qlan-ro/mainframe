@@ -1,5 +1,6 @@
 import { pickViewerKind } from '@/features/viewers/viewer-kind';
 import { fileOpenPaths, isHtmlFile, toFileRef, type FileBases } from '@/lib/files/file-ref';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope, type SurfaceIntent } from './surface-intents';
@@ -7,7 +8,7 @@ import { useLayoutStore } from './layout';
 import { filterRunByScope } from './run-scope-filter';
 import { useUiPrefs } from './ui-prefs';
 import { useSettingsStore } from './settings';
-import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from './workspace-files-panel';
+import { shownSide, useRightColumn } from './right-column';
 import { editorViewKey, useEditorStore } from './editor';
 import { useFilesStore } from './files';
 import { useOverlaysStore } from './overlays';
@@ -23,7 +24,7 @@ function ensureWorkspaceActive(): void {
 
 function showInFileTree(path: string): void {
   ensureWorkspaceActive();
-  useWorkspaceFilesPanel.getState().setOpen(true);
+  useRightColumn.getState().show('files');
   useFilesStore.getState().setRevealTarget(path);
 }
 
@@ -43,19 +44,21 @@ async function revealScopedFile(rawPath: string, scope: FileRevealScope, isLates
   if (ref.isExternal || segments.some((piece) => !piece || piece === '.' || piece === '..')) return;
 
   try {
+    const place = folderScope(tree.chatId, tree.draftFolder);
     const listings = new Map<string, FileTreeEntry[]>();
     let directory = '.';
     for (const [index, name] of segments.entries()) {
       if (!isCurrent()) return;
       const path = directory === '.' ? name : `${directory}/${name}`;
       const isFile = index === segments.length - 1;
-      const entries = await getFileTree(tree.port, tree.projectId, directory, tree.chatId);
+      const entries = await getFileTree(tree.port, tree.projectId, directory, place);
       if (!entries.some((entry) => entry.path === path && entry.type === (isFile ? 'file' : 'directory'))) return;
       listings.set(directory, entries);
       directory = path;
     }
     if (isCurrent()) {
       ensureWorkspaceActive();
+      useRightColumn.getState().show('files');
       useFilesStore.setState({ revealTarget: null, verifiedReveal: { path: ref.relative, tree, listings } });
     }
   } catch {
@@ -143,19 +146,12 @@ export function subscribeToFileIntents(): () => void {
     }
 
     if (intent.type === 'open-file-picker') {
-      // Open the file-picker dialog. FilePickerDialog subscribes to this flag
-      // via useFilesStore and renders the command-palette UI.
       useFilesStore.getState().setPickerOpen(true);
       return;
     }
 
     if (intent.type === 'open-search-palette') {
       useOverlaysStore.getState().setPaletteOpen(true);
-      return;
-    }
-
-    if (intent.type === 'open-find-in-path') {
-      useOverlaysStore.getState().setFindInPath({ scopePath: intent.scopePath, scopeType: intent.scopeType });
       return;
     }
 
@@ -176,19 +172,11 @@ export function subscribeToFileIntents(): () => void {
     }
 
     if (intent.type === 'toggle-workspace-files') {
-      // The toggle means "is the tree ON SCREEN", not just the panel flag:
-      // with the panel open but the workspace surface unlit, the tree is
-      // invisible — the click must show it (open + light), never close it.
-      const { openByScope, setOpen } = useWorkspaceFilesPanel.getState();
-      const open = isWorkspaceFilesPanelOpen(openByScope, activeScopeKey() ?? null);
-      const { layout } = useLayoutStore.getState();
-      const workspaceLit = layout.top.includes('workspace');
-      if (open && workspaceLit) {
-        setOpen(false);
-      } else {
-        setOpen(true);
-        ensureWorkspaceActive();
-      }
+      const column = useRightColumn.getState();
+      const lit = useLayoutStore.getState().layout.top.includes('workspace');
+      if (lit && shownSide(column) === 'files') return column.hide();
+      ensureWorkspaceActive();
+      column.show('files');
       return;
     }
   });

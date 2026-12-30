@@ -44,7 +44,7 @@ const launched = (step: ReturnType<typeof tool>) => [
 ];
 type Completion = NonNullable<TurnItemMeta['completes']>[number];
 /** The reply to a hidden prompt: it opens a turn of its own and names the work that ended. */
-const woken = (end: Completion, event = 'Background task finished') =>
+const woken = (end: Completion, event = 'Background work finished') =>
   assistant([text('It is done.')], 'h1', {
     custom: { hiddenPromptEvent: event },
     stamps: stamps('h1', ['answer'], { completes: [end] }),
@@ -70,7 +70,7 @@ it.each([
   (call, step, status, opens, lands) => {
     show([...launched(step), woken({ call, status })]);
     expect(opener(call)).toHaveTextContent(opens);
-    expect(screen.queryByText('Background task finished')).toBeNull();
+    expect(screen.queryByText('Background work finished')).toBeNull();
     // Nothing in the newer turn of the viewer's own.
     const [first, second] = chatWork();
     fireEvent.click(second!);
@@ -86,7 +86,7 @@ it.each([
 
 it.each([
   ['completed', 'completed', 'Agent finished: Audit the docs', 'Completed: Audit the docs'],
-  ['cancelled', 'stopped', 'Agent stopped: Audit the docs', 'Stopped: Audit the docs'],
+  ['cancelled', 'stopped', 'You stopped Audit the docs', 'Stopped: Audit the docs'],
   ['interrupted', 'stopped', 'Agent stopped: Audit the docs', 'Stopped: Audit the docs'],
 ])('opens a turn with its delivered %s task result, never with the viewer’s message', (status, end, opens, lands) => {
   const completes = [{ call: 'task', status: end }];
@@ -168,13 +168,24 @@ it('keeps both answers visible across a hidden notification that names no work, 
     }),
     // The background reply opens the turn's next part.
     assistant([text('The later reply')], 'second', {
-      custom: { hiddenPromptEvent: 'Background task finished' },
+      custom: { hiddenPromptEvent: 'Background work finished' },
       stamps: stamps('u1', ['answer'], { part: 1 }),
     }),
   ]);
   expect(chatWork()).toHaveLength(1);
   expect(chatWork()[0]).toHaveAccessibleName(/Worked for 6s/);
   expect(chatWork()[0]).toHaveAttribute('aria-expanded', 'false');
-  for (const shown of ['The detailed answer', 'Background task finished', 'The later reply'])
+  for (const shown of ['The detailed answer', 'Background work finished', 'The later reply'])
     expect(screen.getByText(shown)).toBeVisible();
+});
+
+it.each([
+  ['limit', 'itself', /^Continued by itself at .+, after the limit$/],
+  ['restart', 'person', /^Continued at .+, after a restart/],
+])('says where a chat went on after a %s, not as the viewer’s message', (after, by, words) => {
+  const text = `<mainframe-continue after="${after}" at="1767020400000" by="${by}">\nGo on.\n</mainframe-continue>`;
+  show([prompt(text, 'u9', { custom: {} }), reply('r1')]);
+  expect(screen.getByTestId('chat-continued')).toHaveTextContent(words);
+  expect(screen.queryAllByText('Go on.')).toHaveLength(after === 'restart' ? 1 : 0);
+  expect(screen.queryAllByTestId('chat-user-message')).toHaveLength(0);
 });

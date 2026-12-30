@@ -125,7 +125,7 @@ impl ChatManager {
                 session.load_history().await?
             }
         };
-        Ok(history
+        Ok(crate::typed_history(history)
             .iter()
             .any(|message| holds_input(message, input_id, &mut matches)))
     }

@@ -128,6 +128,9 @@ pub struct ProviderSwitchMarker {
     pub resumed: bool,
     pub previous: SegmentTotals,
     pub handoff: Option<HandoffSummary>,
+    /// The chat was moved here, so the divider says from where instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<Box<crate::session_move::MovedFrom>>,
 }
 
 /// `GET /api/chats/{id}/segments` row.
@@ -165,6 +168,12 @@ impl ProviderSwitchMarker {
     /// The divider's one-line label; also the plain-text fallback that
     /// clients without provider-switch rendering show.
     pub fn label(&self) -> String {
+        if let Some(moved) = &self.moved {
+            return match &moved.person {
+                Some(person) => format!("Handed off by {person}"),
+                None => "Moved from another worker".to_string(),
+            };
+        }
         let to = &self.to_adapter_name;
         if self.kind == SegmentKind::ContextReset {
             return format!("New {to} session · earlier context cleared");
@@ -176,23 +185,21 @@ impl ProviderSwitchMarker {
                 format!("Switched to {to} · context hands off with your next message")
             };
         };
-        let counts = handoff_counts(handoff.item_count, handoff.omitted_count);
+        let left_out = items_left_out(handoff.omitted_count);
         if handoff.fell_back_to_fresh {
-            format!("Back to {to} · new session · context handed off ({counts})")
+            format!("Back to {to} · new session · it has everything so far{left_out}")
         } else if self.resumed {
-            format!("Back to {to} · resumed earlier session · caught up ({counts})")
+            format!("Back to {to} · resumed earlier session · caught up{left_out}")
         } else {
-            format!("Switched to {to} · context handed off ({counts})")
+            format!("Switched to {to} · it has everything so far{left_out}")
         }
     }
 }
 
-/// "3 items" / "1 item, 2 omitted" — the omitted part is dropped at zero.
-pub(crate) fn handoff_counts(items: u32, omitted: u32) -> String {
-    let noun = if items == 1 { "item" } else { "items" };
-    if omitted == 0 {
-        format!("{items} {noun}")
-    } else {
-        format!("{items} {noun}, {omitted} omitted")
+fn items_left_out(omitted: u32) -> String {
+    match omitted {
+        0 => String::new(),
+        1 => ", with 1 item left out".to_string(),
+        n => format!(", with {n} items left out"),
     }
 }

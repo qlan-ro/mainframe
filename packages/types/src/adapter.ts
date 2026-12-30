@@ -161,6 +161,8 @@ export interface ContextUsage {
   maxTokens: number;
   /** What fills the window; the daemon keeps it and serves it as `ContextBreakdown`. */
   breakdown?: ContextCategory[];
+  /** Tokens at which the agent compacts by itself; absent when it does not or has not said. */
+  autoCompactTokens?: number;
 }
 
 /** How a slice occupies the window: counted as used, held back for auto-compaction, or free. */
@@ -182,6 +184,7 @@ export interface ContextCategory {
 export interface ContextBreakdown {
   totalTokens: number;
   maxTokens: number;
+  autoCompactTokens?: number;
   categories: ContextCategory[];
 }
 
@@ -348,7 +351,8 @@ export interface AdapterInfo {
  * plus 'ultra' on some models; Claude adds 'max'. The per-model `supportedEfforts` array is
  * the runtime gate.
  */
-export type EffortLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+export const EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
 export interface AdapterModel {
   id: string;
@@ -442,8 +446,8 @@ export interface ExternalSession {
   projectPath: string; // Project root the session was attributed to (Mainframe-side)
   cwd?: string; // Working directory the session actually ran in (worktree, subdir, or root)
   firstPrompt?: string; // First user message (truncated)
-  title?: string; // Resolved display title (customTitle > aiTitle > summary > firstPrompt > synthetic)
-  summary?: string; // AI-generated summary if available
+  title?: string; // Resolved display title (name > firstPrompt > synthetic)
+  name?: string; // Name the session has in its CLI (customTitle > aiTitle > summary); an import keeps it
   messageCount?: number;
   createdAt: string; // ISO-8601
   modifiedAt: string;

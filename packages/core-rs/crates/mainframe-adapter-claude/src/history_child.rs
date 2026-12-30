@@ -196,6 +196,7 @@ pub(super) struct ParseState {
     seen_api: HashSet<String>,
     facts: history_agent_facts::AgentFacts,
     agents: HashMap<String, String>,
+    calls: crate::computer_results::ToolCalls,
 }
 
 impl ParseState {
@@ -209,6 +210,7 @@ impl ParseState {
             return;
         }
         remove_inherited_dispatch(&mut entry, self.fork.launch());
+        let entry = self.calls.screen(&entry);
         self.facts.observe(&entry);
         capture_agent_id_mapping(&entry, &mut self.agents);
         if !is_strict_true(entry.get("isMeta"))

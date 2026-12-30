@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Keyboard } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { TranscriptFindState } from '../embed/useTranscriptFind';
 
@@ -48,8 +49,10 @@ it('searches as the user types and steps to the next match from the return key',
   const field = screen.getByLabelText('Find in chat');
   fireEvent.change(field, { target: { value: 'lantern' } });
   expect(onQuery).toHaveBeenLastCalledWith('lantern');
+  const dismiss = vi.spyOn(Keyboard, 'dismiss');
   fireEvent.keyDown(field, { key: 'Enter' });
   expect(onStep).toHaveBeenLastCalledWith('next');
+  expect(dismiss).toHaveBeenCalledOnce();
 });
 
 it('shows the position and steps both ways once there are matches', () => {

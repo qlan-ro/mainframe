@@ -1,7 +1,9 @@
 mod answer;
-mod auth;
+pub(crate) mod auth;
 #[cfg(test)]
 mod auth_tests;
+#[cfg(test)]
+mod bot_tests;
 pub mod clients;
 mod configure;
 mod definitions;
@@ -15,7 +17,7 @@ mod prompt;
 mod prompt_tests;
 mod reads;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod wait;
 #[cfg(test)]
 mod wait_tests;
@@ -33,6 +35,7 @@ use mainframe_orchestration::{RpcReply, is_supported_version};
 use tower_http::limit::RequestBodyLimitLayer;
 
 use crate::ctx::AppCtx;
+use crate::middleware::json_body::is_json;
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
@@ -55,15 +58,7 @@ async fn handle(
         Ok(client) => client,
         Err(status) => return unauthorized(status),
     };
-    let content_type = req
-        .headers()
-        .get("content-type")
-        .and_then(|h| h.to_str().ok());
-    if !content_type.is_some_and(|h| {
-        h.split(';')
-            .next()
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
-    }) {
+    if !is_json(req.headers()) {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     if req

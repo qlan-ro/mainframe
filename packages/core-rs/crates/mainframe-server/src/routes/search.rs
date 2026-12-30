@@ -20,7 +20,7 @@ use crate::input_error::InputError;
 use crate::respond::fail_with;
 use crate::respond::{fail, ok};
 use crate::ripgrep::{RipgrepOptions, search_with_ripgrep};
-use crate::routes::files::resolve_base;
+use crate::routes::git_scope::resolve_query_scope;
 use mainframe_runtime::fs::is_within_base;
 
 const MAX_RESULTS: usize = 200;
@@ -111,8 +111,8 @@ async fn content_search(
     };
     let include_ignored = qget(&q, "includeIgnored") == Some("true");
 
-    let raw_base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let raw_base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let base = match tokio::fs::canonicalize(&raw_base).await {
@@ -126,6 +126,10 @@ async fn content_search(
     let Some(resolved_scope) = resolve_within_base(&base, scope_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
+    let own = &ctx.core.own_files;
+    if let Err(err) = own.check(&resolved_scope).await {
+        return err.into_response();
+    }
     let scope_meta = match tokio::fs::metadata(&resolved_scope).await {
         Ok(m) => m,
         Err(err) => {
@@ -138,7 +142,18 @@ async fn content_search(
     if !scope_meta.is_dir() {
         search_single_file(&base, &resolved_scope, query, &mut results).await;
     } else {
-        search_directory(&base, &resolved_scope, query, include_ignored, &mut results).await;
+        results = search_directory(
+            &base,
+            &resolved_scope,
+            query,
+            RipgrepOptions {
+                max_results: Some(MAX_RESULTS),
+                include_ignored,
+                own_files: own.clone(),
+                ..Default::default()
+            },
+        )
+        .await;
     }
 
     ok(serde_json::json!({ "results": results }))
@@ -187,28 +202,14 @@ async fn search_directory(
     base: &str,
     resolved_scope: &str,
     query: &str,
-    include_ignored: bool,
-    results: &mut Vec<SearchContentResult>,
-) {
-    let rg_results = search_with_ripgrep(
-        resolved_scope,
-        query,
-        &RipgrepOptions {
-            max_results: Some(MAX_RESULTS),
-            include_ignored,
-            ..Default::default()
-        },
-    )
-    .await;
-
-    for r in rg_results {
-        let abs_file = Path::new(resolved_scope).join(&r.file);
-        let rel_file = relative(Path::new(base), &abs_file);
-        results.push(SearchContentResult {
-            file: rel_file,
-            ..r
-        });
-    }
+    opts: RipgrepOptions,
+) -> Vec<SearchContentResult> {
+    let hits = search_with_ripgrep(resolved_scope, query, &opts).await;
+    let relative_to_base = |hit: SearchContentResult| SearchContentResult {
+        file: relative(Path::new(base), &Path::new(resolved_scope).join(&hit.file)),
+        ..hit
+    };
+    hits.into_iter().map(relative_to_base).collect()
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {

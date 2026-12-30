@@ -1,3 +1,4 @@
+import type { ArtifactLocation } from './artifact-tab';
 import type { TabMode } from './run-pane';
 import type { SettingsTab } from './settings';
 
@@ -22,8 +23,9 @@ export type SurfaceIntent =
   | { type: 'activate-surface'; surface: 'chat' | 'workspace' }
   /** Trigger the file-open picker / command palette. */
   | { type: 'open-file-picker' }
-  /** Spawn a new terminal in the workspace (optionally targeting a pane). */
-  | { type: 'new-terminal'; paneId?: string }
+  /** Spawn a new terminal in the workspace, in the session's folder unless named. `command` is typed, not run. */
+  | { type: 'new-terminal'; paneId?: string; folder?: string; command?: string }
+  | { type: 'open-artifact-tab'; title: string; target: ArtifactLocation }
   /**
    * Open (or focus) a URL tab in the workspace (optionally targeting a pane).
    * Omit `url` for a blank tab — it renders the address bar with nothing loaded,
@@ -32,8 +34,6 @@ export type SurfaceIntent =
   | { type: 'open-url-tab'; url?: string; paneId?: string; title?: string }
   /** Open the global search / command palette overlay. */
   | { type: 'open-search-palette' }
-  /** Open the find-in-path overlay scoped to a file or directory. */
-  | { type: 'open-find-in-path'; scopePath: string; scopeType: 'file' | 'directory' }
   /** Open the review modal overlay. */
   | { type: 'open-review' }
   /** Open Settings, at `tab` when given. */

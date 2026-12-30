@@ -6,7 +6,6 @@ import { getCliDefaults } from '../../../../lib/api';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore, type ComposerAdapter } from '../../../../store/adapters';
 import { useProviderSettingsStore } from '../../../../store/provider-settings';
-import type { CatalogModel } from '../config-data';
 import { useComposerConfig } from '../useComposerConfig';
 
 describe('a chat that leaves its model or effort to the CLI', () => {
@@ -63,7 +62,6 @@ describe('a chat that leaves its model or effort to the CLI', () => {
     await settle();
     expect(labels()).toEqual(['Big', 'Extra-high']);
     expect(result.current.resolvedModelId).toBe('big');
-    expect(result.current.effortForModel(small as CatalogModel)?.value).toBe('low');
 
     act(() => useChatsStore.getState().applyChatSnapshot({ ...chat, adapterId }));
     expect(labels()).toEqual(['Small', 'Low']);
@@ -91,13 +89,12 @@ describe('a chat that leaves its model or effort to the CLI', () => {
     const { result } = renderHook(() => useComposerConfig('chat-1'));
     await settle();
     expect(result.current.resolvedModelId).toBe('small');
-    expect(result.current.effortForModel(small as CatalogModel)?.value).toBe('low');
   });
 
   it.each([
     ['claude', [{ ...small, id: 'default', label: 'Default' }, big]],
     ['codex', [small, big]],
-  ])('after "Use CLI setting" a live %s chat tunes the model it switched to', async (adapterId, models) => {
+  ])('after "Use the provider’s setting" a live %s chat tunes the model it switched to', async (adapterId, models) => {
     useAdaptersStore.setState({
       adapters: [{ id: adapterId, name: adapterId, models }] as unknown as ComposerAdapter[],
     });
@@ -113,7 +110,7 @@ describe('a chat that leaves its model or effort to the CLI', () => {
     show({ sessionEffort: 'high' });
     const { result } = renderHook(() => useComposerConfig('chat-1'));
     await settle();
-    expect(result.current.effortForModel(small as CatalogModel)).toBeNull();
+    expect(result.current.effortAdjustable).toBe(false);
   });
 
   it('re-reads at each turn boundary: keeps the label meanwhile, drops it on a failure, then recovers', async () => {

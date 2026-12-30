@@ -1,7 +1,7 @@
 mod reader;
+mod writer;
 
 use std::collections::HashMap;
-use std::io::Write;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 
@@ -19,7 +19,7 @@ pub struct ExitEvent {
 
 struct Session {
     master: Box<dyn portable_pty::MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    input: Sender<String>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 
@@ -63,6 +63,16 @@ fn resolve_shell(env: &HashMap<String, String>) -> String {
         .unwrap_or_else(crate::shell_env::login_shell)
 }
 
+/// launchd starts apps without a locale, so set one as Apple's Terminal does.
+fn ensure_utf8_locale(cmd: &mut CommandBuilder) {
+    let has_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .any(|key| cmd.get_env(key).is_some_and(|value| !value.is_empty()));
+    if cfg!(target_os = "macos") && !has_locale {
+        cmd.env("LANG", "en_US.UTF-8");
+    }
+}
+
 impl TerminalManager {
     pub fn new(shell_env: impl Into<SharedEnv>) -> Self {
         let (reap_tx, reap_rx) = channel();
@@ -93,6 +103,7 @@ impl TerminalManager {
         }
     }
 
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.drain_reaped();
         self.lock_sessions().len()
@@ -116,24 +127,62 @@ impl TerminalManager {
         D: Fn(Vec<u8>) + Send + 'static,
         E: Fn(Option<i32>) + Send + 'static,
     {
-        self.drain_reaped();
         let canonical_cwd = validate_cwd(cwd)?;
+        let shell_env = self.shell_env.snapshot();
+        let mut cmd = CommandBuilder::new(resolve_shell(&shell_env));
+        cmd.cwd(&canonical_cwd);
+        self.start(id, cmd, cols, rows, on_data, on_exit)
+    }
 
+    /// Runs a fixed `argv` instead of the shell, with the same env overlay.
+    /// Callers own the argument list; nothing here comes from the renderer.
+    pub fn spawn_program<D, E>(
+        &self,
+        id: &str,
+        argv: &[String],
+        cols: u16,
+        rows: u16,
+        on_data: D,
+        on_exit: E,
+    ) -> Result<(), String>
+    where
+        D: Fn(Vec<u8>) + Send + 'static,
+        E: Fn(Option<i32>) + Send + 'static,
+    {
+        let (program, args) = argv.split_first().ok_or("empty command")?;
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
+        if let Some(home) = std::env::var_os("HOME") {
+            cmd.cwd(home);
+        }
+        self.start(id, cmd, cols, rows, on_data, on_exit)
+    }
+
+    fn start<D, E>(
+        &self,
+        id: &str,
+        mut cmd: CommandBuilder,
+        cols: u16,
+        rows: u16,
+        on_data: D,
+        on_exit: E,
+    ) -> Result<(), String>
+    where
+        D: Fn(Vec<u8>) + Send + 'static,
+        E: Fn(Option<i32>) + Send + 'static,
+    {
+        self.drain_reaped();
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| format!("openpty failed: {e}"))?;
 
-        let shell_env = self.shell_env.snapshot();
-        let shell = resolve_shell(&shell_env);
-        let mut cmd = CommandBuilder::new(&shell);
-        cmd.cwd(&canonical_cwd);
-        for (k, v) in &shell_env {
+        for (k, v) in &self.shell_env.snapshot() {
             cmd.env(k, v);
         }
+        ensure_utf8_locale(&mut cmd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("TERM_PROGRAM", "Mainframe");
-        cmd.env("ZSH_DOTENV_PROMPT", "false");
 
         let child = pair.slave.spawn_command(cmd).map_err(|e| format!("spawn failed: {e}"))?;
         let cloned_reader = pair.master.try_clone_reader().map_err(|e| format!("reader clone failed: {e}"))?;
@@ -142,7 +191,7 @@ impl TerminalManager {
         // Insert FIRST so a fast EOF can never race ahead of registration (C3).
         self.lock_sessions().insert(
             id.to_string(),
-            Session { master: pair.master, writer, child },
+            Session { master: pair.master, input: writer::spawn_writer(writer, id.to_string()), child },
         );
 
         let id_owned = id.to_string();
@@ -154,12 +203,12 @@ impl TerminalManager {
         Ok(())
     }
 
+    /// Queues `data` for the program and returns at once.
     pub fn write(&self, id: &str, data: &str) -> Result<(), String> {
         self.drain_reaped();
-        let mut guard = self.lock_sessions();
-        let s = guard.get_mut(id).ok_or_else(|| format!("no terminal {id}"))?;
-        s.writer.write_all(data.as_bytes()).map_err(|e| format!("write failed: {e}"))?;
-        s.writer.flush().map_err(|e| format!("flush failed: {e}"))
+        let guard = self.lock_sessions();
+        let s = guard.get(id).ok_or_else(|| format!("no terminal {id}"))?;
+        s.input.send(data.to_string()).map_err(|e| format!("write failed: {e}"))
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
@@ -184,7 +233,7 @@ impl TerminalManager {
 
     pub fn kill_all(&self) {
         let mut guard = self.lock_sessions();
-        for (_, s) in guard.iter_mut() {
+        for s in guard.values_mut() {
             let _ = s.child.kill(); // kill first → readers EOF → on_exit fires
         }
         guard.clear();

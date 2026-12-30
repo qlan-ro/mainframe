@@ -1,10 +1,12 @@
 use super::*;
 use crate::chat_manager::idle_compaction_tests::fixture;
 use crate::chat_manager::maintenance_queue::wait_tests::finish_turn;
+use crate::chat_manager::maintenance_queue_payload::tests::task;
 use crate::chat_manager::maintenance_queue_quiescence::tests::{
     claude, codex, held_codex_prompt, pause_reason, sent, set, settle_tasks, wait_until_sent, wake,
 };
 use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_db::idle_compaction_queue::DeliveryState;
 use mainframe_types::sync::LockExt as _;
 
 async fn advance(seconds: u64) {
@@ -77,6 +79,35 @@ async fn repeated_holds_of_one_head_keep_one_recheck_loop() {
     manager.shared.hold_rechecks.store(0, Ordering::SeqCst);
     advance(10).await;
     assert_eq!(manager.shared.hold_rechecks.load(Ordering::SeqCst), 1);
+}
+
+/// A result the provider refused waits for its own retry, ahead of the prompt.
+#[tokio::test(start_paused = true)]
+async fn a_rejected_result_ahead_of_a_prompt_does_not_hide_its_hold() {
+    let (manager, deps, session) = fixture(codex()).await;
+    manager
+        .enqueue_task_result("c", "result", "Review", &task())
+        .await
+        .unwrap();
+    let mut result = deps.idle_queue_list("c").unwrap().remove(0);
+    result.set_delivery(DeliveryState::Rejected);
+    deps.idle_queue_replace("c", &result.uuid, &result).unwrap();
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    set(&session, InputQuiescence::Busy);
+    manager
+        .send_message_with_queue_id("c", "held", None, None)
+        .await
+        .unwrap()
+        .expect("queued while the child works");
+    manager.drain_scheduled_queue("c").await.unwrap();
+    settle_tasks().await;
+    advance(35).await;
+    assert_eq!(pause_reason(&manager).as_deref(), Some(HELD_REASON));
+
+    let head = manager.get_queued_for_chat("c")[0].message_id.clone();
+    manager.send_held_queue_now("c", &head).await.unwrap();
+    wait_until_sent(&session, 1).await;
+    assert_eq!(sent(&session), ["held"]);
 }
 
 #[tokio::test(start_paused = true)]

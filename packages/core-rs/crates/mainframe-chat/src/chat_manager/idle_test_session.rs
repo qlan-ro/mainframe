@@ -2,7 +2,7 @@ use super::*;
 use mainframe_adapter_api::{ContextFiles, SessionSink};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::{
-    adapter::{AdapterProcess, SessionSpawnOptions},
+    adapter::{AdapterProcess, ContextUsage, SessionSpawnOptions},
     compaction::*,
     settings::ExecutionMode,
 };
@@ -34,6 +34,7 @@ pub(super) struct IdleTestSession {
     pub send_failure: Mutex<Option<AdapterError>>,
     pub steer_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
+    pub reads_slash: bool,
     pub replay_ack: bool,
     pub capture_guard: bool,
     pub write_guard: Mutex<Option<WriteGuard>>,
@@ -42,14 +43,20 @@ pub(super) struct IdleTestSession {
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
+    pub turn_quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
     /// Runs inside the next interrupt, before it answers.
     pub during_interrupt: Mutex<Option<BoxFuture<'static, ()>>>,
     /// Runs inside the next steer, before it answers.
     pub during_steer: Mutex<Option<BoxFuture<'static, ()>>>,
     pub interrupt_failure: Mutex<Option<AdapterError>>,
+    /// What the next context refresh reports.
+    pub context_report: Mutex<Option<ContextUsage>>,
+    pub lock_probe: lock_probe::LockProbe,
 }
 #[path = "idle_test_session_init.rs"]
 mod init;
+#[path = "idle_test_lock_probe.rs"]
+mod lock_probe;
 #[path = "idle_test_write.rs"]
 mod write;
 pub(super) use write::{attempt_write, write_through};
@@ -58,6 +65,12 @@ impl AdapterSession for IdleTestSession {
     fn stop_background_task(&self, id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.stop_background_task(id)
     }
+    fn refresh_context_usage(&self) {
+        let report = self.context_report.lock_recover().take();
+        if let (Some(report), Some(sink)) = (report, self.sink.lock_recover().as_ref()) {
+            sink.on_context_usage(report);
+        }
+    }
     fn supports_native_compaction(&self) -> bool {
         self.supported
     }
@@ -65,13 +78,16 @@ impl AdapterSession for IdleTestSession {
         self.class
     }
     fn ready_for_input(&self) -> bool {
+        self.lock_probe.asked("ready_for_input");
         self.ready.load(Ordering::SeqCst)
     }
     fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
-        mainframe_adapter_api::adapter::InputQuiescence::Quiet
+        self.lock_probe.asked("turn_quiescence");
+        *self.turn_quiescence.lock_recover()
     }
 
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.lock_probe.asked("input_quiescence");
         *self.quiescence.lock_recover()
     }
     fn native_compact(
@@ -116,6 +132,7 @@ impl AdapterSession for IdleTestSession {
         self.inner.project_path()
     }
     fn is_spawned(&self) -> bool {
+        self.lock_probe.asked("is_spawned");
         self.inner.is_spawned()
     }
     fn last_activity_at(&self) -> Option<i64> {
@@ -132,6 +149,7 @@ impl AdapterSession for IdleTestSession {
         self.inner.kill()
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
+        self.lock_probe.asked("get_process_info");
         self.inner.get_process_info()
     }
     fn send_message(
@@ -170,6 +188,9 @@ impl AdapterSession for IdleTestSession {
             *self.write_guard.lock_recover() = Some(guard);
         }
         self.capture_guard
+    }
+    fn reads_slash_commands(&self) -> bool {
+        self.reads_slash
     }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         self.acknowledge_by_echo

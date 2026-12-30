@@ -15,7 +15,7 @@ const polls = new Map<string, ActivityTaskPoll>();
 
 class ActivityTaskPoll {
   private readonly listeners = new Set<Listener>();
-  private readonly controller = new AbortController();
+  private controller = new AbortController();
   private snapshot: ActivityTaskSnapshot;
   private liveTasks: LiveTasks;
   private delegated = false;
@@ -56,6 +56,14 @@ class ActivityTaskPoll {
     }
   }
 
+  retry() {
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.snapshot = { ...this.snapshot, error: null };
+    for (const listener of this.listeners) listener(this.snapshot);
+    void this.refresh();
+  }
+
   private schedule() {
     clearTimeout(this.timer);
     const running = this.snapshot.tasks?.some((task) => task.status === 'running');
@@ -70,21 +78,23 @@ class ActivityTaskPoll {
     this.refreshing = true;
     const revision = this.liveRevision;
     const liveTasks = this.liveTasks;
+    const { signal } = this.controller;
     try {
-      const tasks = await listBackgroundTasks(this.chatId, this.controller.signal);
+      const tasks = await listBackgroundTasks(this.chatId, signal);
+      if (signal.aborted) return;
       if (revision === this.liveRevision) {
         this.snapshot = { chatId: this.chatId, tasks, liveTasks, error: null };
         this.pendingStart = false;
         this.retryDelay = 0;
       }
     } catch (error) {
+      if (signal.aborted) return;
       if (revision === this.liveRevision) {
         this.snapshot = { ...this.snapshot, error: errorMessage(error) };
         this.retryDelay = Math.min(5000, Math.max(1000, this.retryDelay * 2));
       }
     }
     this.refreshing = false;
-    if (this.controller.signal.aborted) return;
     if (revision !== this.liveRevision) {
       void this.refresh();
       return;
@@ -101,6 +111,10 @@ export function subscribeActivityTasks(chatId: string, listener: Listener) {
     polls.set(chatId, poll);
   }
   return poll.subscribe(listener);
+}
+
+export function retryActivityTasks(chatId: string) {
+  polls.get(chatId)?.retry();
 }
 
 export function updateActivityTasks(chatId: string, liveTasks: LiveTasks, delegated: boolean) {

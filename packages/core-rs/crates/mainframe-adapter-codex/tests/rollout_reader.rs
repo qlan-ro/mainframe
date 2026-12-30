@@ -155,7 +155,7 @@ async fn apply_patch_multi_file_add_and_delete() {
     assert_eq!(f.changes.len(), 2);
     assert_eq!(f.changes[0].path, "src/new_module.rs");
     assert!(matches!(f.changes[0].kind, PatchChangeKind::Add));
-    assert!(f.changes[0].diff.contains("+pub fn hello() {}"));
+    assert_eq!(f.changes[0].diff, "pub fn hello() {}\n");
     assert_eq!(f.changes[1].path, "src/old_module.rs");
     assert!(matches!(f.changes[1].kind, PatchChangeKind::Delete));
     assert!(f.changes[1].diff.contains("-pub fn bye() {}"));

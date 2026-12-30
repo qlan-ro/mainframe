@@ -24,6 +24,7 @@ fn step_kinds_keep_their_stored_wire_strings() {
         ("retry_attempt", Kind::RetryAttempt, true),
         ("branch_outcome", Kind::BranchOutcome, true),
         ("repeat_watermark", Kind::RepeatWatermark, true),
+        ("condition_outcome", Kind::ConditionOutcome, true),
     ] {
         let quoted = format!("\"{wire}\"");
         assert_eq!(
@@ -48,6 +49,7 @@ fn step_kinds_keep_their_stored_wire_strings() {
 
 fn marker(resumed: bool, handoff: Option<(u32, u32, bool)>) -> ProviderSwitchMarker {
     ProviderSwitchMarker {
+        moved: None,
         segment_id: "seg_1".into(),
         kind: SegmentKind::ProviderSwitch,
         from_adapter_id: "claude".into(),
@@ -81,7 +83,7 @@ fn every_divider_state_has_its_label() {
         ),
         (
             marker(false, Some((12, 3, false))),
-            "Switched to Codex · context handed off (12 items, 3 omitted)",
+            "Switched to Codex · it has everything so far, with 3 items left out",
         ),
         (
             marker(true, None),
@@ -89,11 +91,11 @@ fn every_divider_state_has_its_label() {
         ),
         (
             marker(true, Some((1, 0, false))),
-            "Back to Codex · resumed earlier session · caught up (1 item)",
+            "Back to Codex · resumed earlier session · caught up",
         ),
         (
             marker(false, Some((4, 0, true))),
-            "Back to Codex · new session · context handed off (4 items)",
+            "Back to Codex · new session · it has everything so far",
         ),
         (reset, "New Claude session · earlier context cleared"),
     ] {

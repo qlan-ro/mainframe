@@ -1,7 +1,10 @@
-/** A value rename is the one edit whose effect reaches other steps, so it is derived from the patch: old steps vs new. */
+/** Edits whose effect reaches other steps are derived from the patch: old steps vs new. */
 import { expect, it } from 'vitest';
-import type { AutomationStep } from '../../contract';
+import { findStepById } from '@qlan-ro/mainframe-types';
+import type { AutomationDefinition, AutomationStep, ChipText } from '../../contract';
+import { ACTION_CATALOG_FIXTURE } from '../../fixtures/action-catalog';
 import { applyStepsEdit } from '../definition-actions';
+import { definitionToSave } from '../draft';
 
 const value = (id: string, name: string): AutomationStep => ({
   id,
@@ -116,4 +119,63 @@ it('an agent step added above another gets its own output name, leaving the incu
   const added: AutomationStep = { id: 'a0', kind: 'ask_agent', prompt: [] };
   const result = applyStepsEdit({ triggers: [], steps: [incumbent] }, [added, incumbent], []);
   expect(result.steps).toEqual([{ ...added, outputName: 'agent_result_2' }, incumbent]);
+});
+
+const agentWith = (...keys: string[]): AutomationStep => ({
+  id: 'a1',
+  kind: 'ask_agent',
+  prompt: [],
+  outputName: 'agent_result',
+  expects: keys.map((key) => ({ key, type: 'text' })),
+});
+const request: AutomationStep = {
+  id: 'h1',
+  kind: 'run_action',
+  actionId: 'http.request',
+  params: {},
+  outputName: 'status',
+};
+const formWith = (id: string, ...keys: string[]): AutomationStep => ({
+  id,
+  kind: 'ask_me',
+  title: id,
+  outputName: `${id}_first`,
+  fields: keys.map((key) => ({ key, label: key, type: 'text' })),
+});
+
+it.each<[name: string, edits: Recipe[], text: string, savedOutput: { stepId: string; output: string }]>([
+  [
+    'an expected result named like a later HTTP output',
+    [(reader) => [agentWith(), request, reader], (reader) => [agentWith('status'), request, reader]],
+    'Result: $status',
+    { stepId: 'h1', output: 'status' },
+  ],
+  [
+    'a result key that takes the name and is renamed again',
+    [
+      (reader) => [agentWith('result_1'), request, reader],
+      (reader) => [agentWith('status'), request, reader],
+      (reader) => [agentWith('status_code'), request, reader],
+    ],
+    'Result: $status',
+    { stepId: 'h1', output: 'status' },
+  ],
+  [
+    'an earlier form gaining a field key a later form uses',
+    [
+      (reader) => [formWith('q1', 'title'), formWith('q2', 'mood'), inRepeat(reader)],
+      (reader) => [formWith('q1', 'title', 'mood'), formWith('q2', 'mood'), inRepeat(reader)],
+    ],
+    'Result: $mood',
+    { stepId: 'q2', output: 'mood' },
+  ],
+])('a saved reference keeps its value after %s', (_name, [first, ...edits], text, savedOutput) => {
+  const reader = (message: ChipText): AutomationStep => ({ id: 'n1', kind: 'notify', message });
+  const opened: AutomationDefinition = { triggers: [], steps: first!(reader([text])) };
+  const edited = edits.reduce((definition, edit) => {
+    const current = findStepById(definition.steps, 'n1')!;
+    return applyStepsEdit(definition, edit(current), ACTION_CATALOG_FIXTURE);
+  }, opened);
+  const saved = definitionToSave(edited, ACTION_CATALOG_FIXTURE, null);
+  expect(findStepById(saved.steps, 'n1')).toEqual(reader(['Result: ', { token: savedOutput }]));
 });

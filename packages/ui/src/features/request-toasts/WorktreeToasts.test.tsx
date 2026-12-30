@@ -1,7 +1,10 @@
+import { ready } from './test-ready';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import * as git from '@/lib/api/git';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
 import { CHAT_ID, PORT, makeChat, makeController, type ControllerRig } from '../chat/controller/__tests__/acp-test-kit';
@@ -21,14 +24,14 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../chat/orchestration/use-session-items', () => ({ useSessionItems: () => source.items }));
 
 let rig: ControllerRig;
-function app(hasPending = false, isRunning = false) {
+function app(hasPending = false, isRunning = false, worktreePath?: string) {
   source.items = [
     {
       id: CHAT_ID,
       remoteId: CHAT_ID,
       title: 'Review',
       status: 'regular',
-      custom: { status: 'active', hasPending, isRunning },
+      custom: { status: 'active', hasPending, isRunning, worktreePath },
     },
   ];
   return (
@@ -74,7 +77,7 @@ afterEach(() => {
   preferences.persist.clearStorage();
 });
 
-it('keeps the grouped permission actionable and restores only the pending offer when busy', async () => {
+it('keeps the queued permission actionable and restores only the pending offer when busy', async () => {
   const view = render(app(true));
   act(() =>
     rig.acpClient.emitPermissionRequest('gate', {
@@ -95,10 +98,11 @@ it('keeps the grouped permission actionable and restores only the pending offer 
     }),
   );
   for (const branch of ['one', 'two', 'three']) raise(branch);
-  expect(await screen.findByText('4 pending requests')).toBeInTheDocument();
+  expect(await screen.findByText('3 more waiting')).toBeInTheDocument();
   showOffers(false);
-  await waitFor(() => expect(screen.queryByText('4 pending requests')).toBeNull());
-  await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Allow once' })));
+  await waitFor(() => expect(screen.queryByText('3 more waiting')).toBeNull());
+  const allow = await ready('Allow once');
+  await act(async () => fireEvent.click(allow));
   expect(rig.acpClient.respondCalls.map(({ id }) => id)).toEqual(['gate']);
   view.rerender(app(false, true));
   raise('four');
@@ -106,7 +110,7 @@ it('keeps the grouped permission actionable and restores only the pending offer 
   expect(screen.queryByText('New worktree · Review')).toBeNull();
   showOffers(true);
   expect(await screen.findByText(/four\. Available after/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Switch session' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Move to worktree' })).toBeDisabled();
   expect(git.acceptWorktreeOffer).not.toHaveBeenCalled();
   expect(git.dismissWorktreeOffer).not.toHaveBeenCalled();
 });
@@ -118,9 +122,10 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   expect(await screen.findByText('New worktree · Review')).toBeVisible();
   source.active = '';
   view.rerender(app());
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay here' })));
+  const stay = await ready('Stay here');
+  await act(async () => fireEvent.click(stay));
   expect(git.dismissWorktreeOffer).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, '/work/design');
-  fireEvent.click(screen.getByRole('button', { name: 'Switch session' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Move to worktree' }));
   expect(await screen.findByText('Switching worktree · Review')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
   if (!enabled) {
@@ -137,9 +142,26 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   expect(rig.ctrl.getState().switching).toBeNull();
 });
 
+it('asks before a move leaves unsaved edits behind, and keeps the offer after a no', async () => {
+  useEditorStore.getState().setBuffer(editorBufferKey('a.ts', { worktreePath: '/work/old' }), 'typed', true);
+  onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  render(app(false, false, '/work/old'));
+  raise('design');
+  const move = await ready('Move to worktree');
+  for (const [goOn, sent] of [
+    [false, 0],
+    [true, 1],
+  ] as const) {
+    await act(async () => fireEvent.click(move));
+    expect(useConfirmBridge.getState().pending?.body).toContain('unsaved edits in a.ts');
+    await act(async () => useConfirmBridge.getState().resolve(goOn));
+    expect(git.acceptWorktreeOffer).toHaveBeenCalledTimes(sent);
+  }
+});
+
 it.each([
-  ['Switch session', 'acceptWorktreeOffer', 'Could not switch worktree'],
-  ['Stay here', 'dismissWorktreeOffer', 'Could not dismiss worktree offer'],
+  ['Move to worktree', 'acceptWorktreeOffer', 'Couldn’t switch the worktree'],
+  ['Stay here', 'dismissWorktreeOffer', 'Couldn’t dismiss the worktree offer'],
 ] as const)('reports a failed %s even after muting and restores the offer', async (name, action, error) => {
   const pending = deferred<void>();
   vi.mocked(git[action]).mockImplementationOnce(async () => {
@@ -148,7 +170,7 @@ it.each([
   });
   render(app());
   raise('design');
-  fireEvent.click(await screen.findByRole('button', { name }));
+  fireEvent.click(await ready(name));
   showOffers(false);
   await act(async () => pending.resolve());
   expect(await screen.findByText(error)).toBeVisible();

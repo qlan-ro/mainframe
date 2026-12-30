@@ -10,9 +10,12 @@
  * itself, so — same documented exception as `ConditionRow` — the caller's
  * `testId` is index-keyed.
  */
+import { Segmented } from '@/components/ui/segmented';
+import { AddButton } from '../parts/AddButton';
+import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { Plus, X } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import type { AutomationExpectedOutput } from '../contract';
 import { OptionsEditor } from './OptionsEditor';
 
@@ -22,6 +25,43 @@ export interface ExpectResultsBuilderProps {
   expects: AutomationExpectedOutput[];
   onChange: (next: AutomationExpectedOutput[]) => void;
   testId: string;
+}
+
+interface ResultKeyFieldProps {
+  value: string;
+  onCommit: (key: string) => void;
+  testId: string;
+}
+
+/** Commits on blur or Enter, like a set value's name: a half-typed key could rebind the `$name` text of later steps. */
+function ResultKeyField({ value, onCommit, testId }: ResultKeyFieldProps) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  function commit() {
+    if (draft !== value) onCommit(draft);
+  }
+
+  return (
+    <Input
+      data-testid={testId}
+      aria-label="Result name"
+      aria-required
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        commit();
+      }}
+      placeholder="key"
+      className="h-7 min-w-24 flex-1 px-2 font-mono text-xs"
+    />
+  );
 }
 
 export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResultsBuilderProps) {
@@ -44,46 +84,24 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
   return (
     <div className="flex flex-col gap-2">
       {expects.map((row, i) => (
-        <div
-          key={i}
-          data-testid={`${testId}-row-${i}`}
-          className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2"
-        >
-          <div className="flex items-center gap-2">
-            <Input
-              data-testid={`${testId}-key-${i}`}
-              value={row.key}
-              onChange={(e) => setRow(i, { key: e.target.value })}
-              placeholder="key"
-              className="h-7 flex-1 px-2 font-mono text-xs"
-            />
-            <Select
+        <div key={i} data-testid={`${testId}-row-${i}`} className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <ResultKeyField value={row.key} onCommit={(key) => setRow(i, { key })} testId={`${testId}-key-${i}`} />
+            <Segmented
+              label="Type"
               value={row.type}
-              onValueChange={(next) => {
-                const type = next as AutomationExpectedOutput['type'];
-                setRow(i, { type, options: type === 'choice' ? (row.options ?? []) : undefined });
-              }}
-            >
-              <SelectTrigger data-testid={`${testId}-type-${i}`} className="h-[26px] w-[100px] font-mono text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXPECT_TYPES.map((type) => (
-                  <SelectItem
-                    key={type}
-                    value={type}
-                    data-testid={`${testId}-type-${i}-option-${type}`}
-                    className="font-mono"
-                  >
-                    {type}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(type) => setRow(i, { type, options: type === 'choice' ? (row.options ?? []) : undefined })}
+              testId={`${testId}-type-${i}`}
+              options={EXPECT_TYPES.map((type) => ({
+                id: type,
+                label: type,
+                testId: `${testId}-type-${i}-option-${type}`,
+              }))}
+            />
             <button
               type="button"
               data-testid={`${testId}-remove-${i}`}
-              onClick={() => removeRow(i)}
+              onClick={onFirstClick(() => removeRow(i))}
               aria-label="Remove expected result"
               className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
             >
@@ -91,7 +109,7 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
             </button>
           </div>
           {row.type === 'choice' && (
-            <div className="pl-[20px]">
+            <div>
               <OptionsEditor
                 options={row.options ?? []}
                 onChange={(options) => setRow(i, { options })}
@@ -101,15 +119,9 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
           )}
         </div>
       ))}
-      <button
-        type="button"
-        data-testid={`${testId}-add`}
-        onClick={addRow}
-        className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-dashed border-input px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
-      >
-        <Plus size={10} aria-hidden />
+      <AddButton size="xs" data-testid={`${testId}-add`} onClick={addRow}>
         Add a result
-      </button>
+      </AddButton>
     </div>
   );
 }

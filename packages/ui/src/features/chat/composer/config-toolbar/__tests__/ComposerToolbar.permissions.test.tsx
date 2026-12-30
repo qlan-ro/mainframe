@@ -1,8 +1,9 @@
 /** The composer's permissions control and its stand-in in the combined chip, through the real toolbar. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, CLAUDE, openPermissions, renderToolbar, seedCatalog } from './toolbar-rig';
+import { api, CLAUDE, extras, openPermissions, renderToolbar, seedCatalog } from './toolbar-rig';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdapterInfo, Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
+import { setDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useSettingsStore } from '@/store/settings';
 
 const trigger = () => screen.getByTestId('composer-permission-mode-select');
@@ -32,7 +33,7 @@ it('puts permissions on the left, then the ring right before the model, then the
 describe('what the controls say', () => {
   it.each<[string, Partial<Chat>, ProviderConfig, string, string?]>([
     ['Interactive when nothing is set', {}, {}, 'Interactive'],
-    ['the provider default (#235)', {}, { defaultMode: 'yolo' }, 'Unattended'],
+    ['Interactive for a saved chat without a mode', {}, { defaultMode: 'yolo' }, 'Interactive'],
     ['the chat over the provider default', { permissionMode: 'acceptEdits' }, { defaultMode: 'yolo' }, 'Auto-Edits'],
     ['a stored Auto the adapter cannot offer', { permissionMode: 'auto' }, {}, 'Auto'],
     ['a mode this client does not know, as it is', { permissionMode: 'later' as ExecutionMode }, {}, 'later'],
@@ -64,19 +65,27 @@ describe('what the controls say', () => {
 
     const full = requested ? `${status} · Requested: ${requested}` : status;
     expect(trigger()).toHaveAccessibleName(`Permission mode: ${full}`);
-    expect(trigger()).toHaveAttribute('title', full);
     expect(trigger()).toHaveTextContent(status);
     expect(chip()).toHaveAccessibleName(`Model and permissions: Claude · Sonnet 4.5 High · ${full}`);
     expect(screen.queryAllByTestId('permission-mode-mismatch')).toHaveLength(requested ? 2 : 0);
   });
 
-  it('tints an Unattended control, and lets only the model name truncate', () => {
+  it('the provider default for a draft without a mode (#235)', () => {
+    useSettingsStore.getState().loadProviders({ claude: { defaultMode: 'yolo' } });
+    extras.state.chatId = '__LOCALID_no-mode';
+    setDraftConfig(extras.state.chatId, { projectId: 'p1', adapterId: 'claude', model: 'sonnet' });
+    renderToolbar(null);
+
+    expect(trigger()).toHaveTextContent('Unattended');
+    expect(chip()).toHaveTextContent('Unattended');
+  });
+
+  it('tints an Unattended control, and keeps the mode whole when the model name has to give way', () => {
     renderToolbar({ permissionMode: 'yolo' });
 
     expect(trigger()).toHaveClass('shrink-0', 'border', 'text-warning', 'border-warning-border', 'bg-warning-surface');
-    expect(trigger().querySelector('.truncate')).toBeNull();
     expect(within(chip()).getByText('Unattended')).toHaveClass('shrink-0');
-    expect(within(chip()).getByText(/Sonnet 4.5/)).toHaveClass('truncate');
+    expect(within(chip()).getByText(/Sonnet 4.5/)).toHaveClass('min-w-0', 'overflow-hidden');
   });
 });
 
@@ -97,6 +106,19 @@ describe('the slider', () => {
     expect(screen.getByRole('slider', { name: 'Permissions' })).toHaveAttribute('aria-valuetext', 'Interactive');
     expect(hint()).toHaveTextContent('Approve every action.');
     expect(screen.queryByTestId('composer-permission-planning-note')).toBeNull();
+  });
+
+  it.each([
+    ['claude', 'Edits and some safe commands run without asking.'],
+    ['codex', 'Runs commands in the project folder, else asks.'],
+  ])('says what Auto-Edits does for %s before it is chosen', async (adapterId, line) => {
+    seedCatalog({ ...CLAUDE, id: adapterId });
+    renderToolbar({ adapterId });
+    await openPermissions();
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Permissions' }), { key: 'ArrowRight' });
+
+    expect(hint()).toHaveTextContent(line);
+    expect(api.setOption).not.toHaveBeenCalled();
   });
 
   it.each<[string, Partial<Chat>, string, boolean]>([

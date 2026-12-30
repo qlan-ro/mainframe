@@ -10,6 +10,9 @@ import { desktopPalette } from '../../../theme/desktop-palette.generated';
 import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBridge';
 import { useTranscriptDocument } from './useTranscriptDocument';
 import { useTranscriptFind } from './useTranscriptFind';
+import { useTranscriptPages } from './useTranscriptPages';
+import type { UploadsReport } from './picture-send';
+import { EMBED_VERSION } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 const TranscriptWebView = lazy(() =>
   import('./TranscriptWebView').then(({ TranscriptWebView }) => ({
@@ -17,14 +20,18 @@ const TranscriptWebView = lazy(() =>
   })),
 );
 
-type Target = { chatId: string; activatedAt: number; hostName: string };
+type Target = { connectionKey: string; chatId: string; bot?: string; activatedAt: number; hostName: string };
 type Host = {
-  activate: (chatId: string, hostName: string) => () => void;
+  /** `bot`: whose chat it is, which the page shows as questions and answers. */
+  activate: (chatId: string, hostName: string, bot?: string) => () => void;
   state: ReturnType<typeof useTranscriptBridge>['state'];
   failure: ReturnType<typeof useTranscriptBridge>['failure'] | 'assets' | 'document';
   retry: () => void;
   request: ReturnType<typeof useTranscriptBridge>['chatRequest'];
   find: Pick<ReturnType<typeof useTranscriptFind>, 'state' | 'command'>;
+  /** Says to the page how far a message's pictures are. */
+  tellUploads: (report: UploadsReport) => void;
+  pages: Pick<ReturnType<typeof useTranscriptPages>, 'state' | 'command'>;
 };
 
 const Context = createContext<Host | null>(null);
@@ -67,12 +74,16 @@ function TranscriptHost({
   connectionKey: string;
 }) {
   const [attempt, setAttempt] = useState(0);
-  const [target, setTarget] = useState<Target | null>(null);
-  const activate = useCallback<Host['activate']>((chatId, hostName) => {
-    const current = { chatId, hostName, activatedAt: Date.now() };
-    setTarget(current);
-    return () => setTarget((active) => (active === current ? null : active));
-  }, []);
+  const [selection, setTarget] = useState<Target | null>(null);
+  const activate = useCallback<Host['activate']>(
+    (chatId, hostName, bot) => {
+      const current = { connectionKey, chatId, bot, hostName, activatedAt: Date.now() };
+      setTarget(current);
+      return () => setTarget((active) => (active === current ? null : active));
+    },
+    [connectionKey],
+  );
+  const target = selection?.connectionKey === connectionKey ? selection : null;
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
   const retry = useCallback(() => {
@@ -102,8 +113,9 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
   const { theme, fontScale } = display;
   const { document, failed } = useTranscriptDocument(attempt);
   const generation = JSON.stringify([attempt, connectionKey]);
-  const bridge = useTranscriptBridge(document, target?.chatId, display, generation);
+  const bridge = useTranscriptBridge(document, target?.chatId, display, generation, target?.bot);
   const find = useTranscriptFind(bridge.web, document, generation);
+  const pages = useTranscriptPages(bridge.web, document, generation);
   useEffect(() => {
     if (!bridge.state.chatId) return;
     bridge.web.current?.injectJavaScript(
@@ -113,6 +125,15 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
       } true;`,
     );
   }, [bridge.state.chatId, bridge.web, document, generation, theme, fontScale]);
+  const tellUploads = useCallback(
+    (report: UploadsReport) => {
+      const message = JSON.stringify({ version: EMBED_VERSION, type: 'uploads', ...report });
+      bridge.web.current?.injectJavaScript(
+        `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
+      );
+    },
+    [bridge.web, document],
+  );
   const [failedDocument, setFailedDocument] = useState(-1);
   const fail = () => setFailedDocument(attempt);
   const failure = failed ? 'assets' : failedDocument === attempt ? 'document' : bridge.failure;
@@ -127,11 +148,16 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
   useAssetRecovery(document, retry, failedDocument === attempt);
 
   return (
-    <Context.Provider value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest, find }}>
+    <Context.Provider
+      value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest, find, pages, tellUploads }}
+    >
       {document && (
         <TranscriptSlot
           {...{ document, target, visible, generation, theme, bridge, fail, reload }}
-          onFind={find.receive}
+          onEvent={(event) => {
+            find.receive(event);
+            pages.receive(event);
+          }}
         />
       )}
       {children}
@@ -174,10 +200,10 @@ type SlotProps = {
   bridge: ReturnType<typeof useTranscriptBridge>;
   fail: () => void;
   reload: () => void;
-  onFind: ReturnType<typeof useTranscriptFind>['receive'];
+  onEvent: ReturnType<typeof useTranscriptFind>['receive'];
 };
 
-function TranscriptSlot({ document, target, visible, generation, theme, bridge, fail, reload, onFind }: SlotProps) {
+function TranscriptSlot({ document, target, visible, generation, theme, bridge, fail, reload, onEvent }: SlotProps) {
   const { width, height } = useWindowDimensions();
   return (
     <View
@@ -197,7 +223,7 @@ function TranscriptSlot({ document, target, visible, generation, theme, bridge, 
               document={document}
               style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
               ref={bridge.web}
-              onMessage={({ nativeEvent }) => onFind(bridge.receive(nativeEvent.data))}
+              onMessage={({ nativeEvent }) => onEvent(bridge.receive(nativeEvent.data))}
               onError={fail}
               onHttpError={fail}
               onContentProcessDidTerminate={reload}

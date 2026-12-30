@@ -27,7 +27,7 @@ export const markdown = [
   'The garden is ready.',
   '[Planting guide](https://example.test/guide)',
   table,
-  ['```text', longLine, '```'].join('\n'),
+  ['```text', longLine, 'two', 'three', 'four', '```'].join('\n'),
 ].join('\n\n');
 
 const backends = new WeakMap<Page, Awaited<ReturnType<typeof startBackend>>>();

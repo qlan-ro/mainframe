@@ -1,6 +1,7 @@
+import { ConversationMenuSlot } from '../ConversationMenu';
 /**
- * ChatTabBody — a listed chat in a workspace tab: what its header offers for a
- * fork, a session and a delegated task, and what stands in while it has no chat
+ * ChatTabBody — a listed chat in a workspace tab: what its menu offers for a
+ * fork, a session and a sub-agent, and what stands in while it has no chat
  * to show. The thread binding is stubbed; DraftKeeper.test runs the real one.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -23,7 +24,7 @@ const switchToThread = vi.fn();
 const reload = vi.fn();
 vi.mock('@assistant-ui/react', () => ({
   AuiProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  useAui: () => ({ threads: { switchToThread, reload } }),
+  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId }) } }),
   useAuiState: (select: (s: unknown) => unknown) =>
     select({ threads: { threadItems: items, mainThreadId }, threadListItem: items[0] }),
 }));
@@ -52,12 +53,19 @@ vi.mock('@/features/chat/thread/ChatThread', async () => {
   return {
     ChatThread: () => {
       const { openFile } = useOpenFile();
-      return <button type="button" data-testid="thread" onClick={() => openFile('src/a.ts')} />;
+      return (
+        <>
+          <button type="button" data-testid="thread" onClick={() => openFile('src/a.ts')} />
+          <textarea aria-label="Beside" data-mf-composer-input="" />
+        </>
+      );
     },
   };
 });
-vi.mock('@/features/chat/thread/ChatHeaderParentLink', () => ({
-  ChatHeaderParentLink: () => <span>Forked from Main</span>,
+vi.mock('@/features/projects/consults/ConsultScope', () => ({
+  ConsultScope: ({ conversation, children }: { conversation: string; children: React.ReactNode }) => (
+    <div data-testid={`consults-${conversation}`}>{children}</div>
+  ),
 }));
 vi.mock('@/features/side-chat/SideChatToggle', () => ({ SideChatToggle: () => <div data-testid="side-toggle" /> }));
 vi.mock('@/features/side-chat/use-side-chat-tab', () => ({ useSideChatTab: () => undefined }));
@@ -85,12 +93,15 @@ const body = ({
 } = {}) => (
   <ConnectionStatusProvider value={{ state, daemonStatus: 'running' }}>
     <TooltipProvider>
+      <ConversationMenuSlot tabId="chat-kid" />
       <ChatTabBody tab={tab(role)} chatId="kid" active={active} />
     </TooltipProvider>
   </ConnectionStatusProvider>
 );
 const listLoad = (state: { loaded?: boolean; failed?: boolean }) => act(() => useSessionListLoadState.setState(state));
 const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const openMenu = () => fireEvent.click(screen.getByTestId('workspace-actions-chat-kid'));
+const rows = () => String(screen.getAllByRole('menuitem').map((row) => row.textContent));
 const says = (text: string) => expect(screen.getByRole('status')).toHaveTextContent(text);
 
 beforeEach(() => {
@@ -103,21 +114,25 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('is the whole chat of a fork: its live title, its parent, its own draft and files, and a way to the column', async () => {
+it('is the whole chat of a fork: its actions, its own draft and files, and a way to the column', async () => {
   const paths: string[] = [];
   const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
   list({ parentChatId: 'main', projectId: 'p1', worktreePath: '/wt/kid' }, '__LOCALID_1');
   const view = render(body());
-  expect(screen.getByTestId('workspace-chat-header-kid')).toHaveTextContent('Race reviewForked from Main');
+  expect(screen.queryByText('Race review')).toBeNull();
   expect(screen.getByTestId('keeper-__LOCALID_1')).toBeInTheDocument();
-  expect(screen.getByTestId('side-toggle')).toBeInTheDocument();
+
+  expect(screen.getByTestId('consults-kid')).toContainElement(screen.getByTestId('thread'));
   fireEvent.click(screen.getByTestId('thread'));
   stop();
   expect(paths).toEqual(['/wt/kid/src/a.ts']);
+  openMenu();
+  expect(screen.getByTestId('side-toggle')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('workspace-chat-promote-kid'));
   expect(switchToThread).toHaveBeenCalledWith('__LOCALID_1');
+  openMenu();
   await act(async () => fireEvent.click(screen.getByTestId('workspace-chat-export')));
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not export the transcript');
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Couldn’t export the transcript', { description: 'gone' });
   expect(screen.getByTestId('workspace-chat-export')).toBeEnabled();
 
   // It has the composer while it is open, and is viewed while in front, under both ids.
@@ -131,6 +146,14 @@ it('is the whole chat of a fork: its live title, its parent, its own draft and f
   expect(declared()).toEqual([both, both, []]);
   view.unmount();
   expect(declared()).toEqual([[], [], []]);
+});
+
+it('offers an archived chat only what still works for it', () => {
+  list();
+  items[0]!.status = 'archived';
+  render(body());
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
+  expect(rows()).toBe('Open in the chat column,Export session as Markdown');
 });
 
 it.each([
@@ -148,13 +171,14 @@ it.each([
   ['interrupted', { isRunning: true }, 'running', false],
   ['failed', { isRunning: true }, 'failed', false],
 ])(
-  'a delegated task that is %s %j reads as %s, and stops on its parent’s behalf (T1c)',
+  'a sub-agent that is %s %j reads as %s, and stops on its parent’s behalf (T1c)',
   (status, over, shown, stoppable) => {
     const delegation = { taskId: 'task-1', role: 'review', status } as SessionCustom['delegation'];
-    list({ parentChatId: 'main', delegation, ...over });
+    list({ parentChatId: 'main', delegation, adapterId: 'claude', branchName: 'coupons', ...over });
     render(body({ role: 'task' }));
-    expect(screen.getByTestId('workspace-chat-header-kid')).toHaveTextContent('Race reviewDelegated task · codex');
+    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Claude sub-agent·coupons·read-only');
     expect(screen.getByTestId('workspace-chat-status-kid').dataset.status).toBe(shown);
+    openMenu();
     expect(screen.queryByTestId('side-toggle')).toBeNull();
     const stop = screen.queryByTestId('workspace-chat-stop-kid');
     if (stop) fireEvent.click(stop);
@@ -166,17 +190,17 @@ it('calls a chat gone once it had its time to reach a list that has loaded, what
   listLoad({ loaded: false });
   const view = render(body());
   pass(60_000);
-  says('Opening the chat…');
+  says('Opening the session…');
   listLoad({ loaded: true });
   pass(4_000);
   listLoad({ loaded: true, failed: false });
   view.rerender(body());
   pass(999);
-  says('Opening the chat…');
+  says('Opening the session…');
   pass(1);
-  says('This chat is no longer here.');
+  says('This session is no longer here.');
   listLoad({ failed: true });
-  says('This chat is no longer here.');
+  says('This session is no longer here.');
 });
 
 it.each([
@@ -191,9 +215,9 @@ it.each([
   expect(reload).toHaveBeenCalledOnce();
   listLoad({ loaded: true, failed: false });
   expect(screen.queryByTestId('workspace-chat-retry-kid')).toBeNull();
-  says('Opening the chat…');
+  says('Opening the session…');
   pass(5_000);
-  says('This chat is no longer here.');
+  says('This session is no longer here.');
 });
 
 it.each(['disconnected', 'connecting'] as const)(
@@ -203,14 +227,14 @@ it.each(['disconnected', 'connecting'] as const)(
     pass(60_000);
     says('Waiting for the connection…');
     view.rerender(body());
-    says('Opening the chat…');
+    says('Opening the session…');
     pass(60_000);
-    says('This chat is no longer here.');
+    says('This session is no longer here.');
     view.rerender(body({ state }));
     says('Waiting for the connection…');
     // The list is asked again: what it said before is not its answer.
     view.rerender(body());
-    says('Opening the chat…');
+    says('Opening the session…');
   },
 );
 
@@ -223,4 +247,30 @@ it('shows the chat as soon as it is listed, and steps aside once it is the conve
   view.rerender(body());
   expect(screen.queryByTestId('thread')).toBeNull();
   expect(useMountedConversations.getState().composing.has('kid')).toBe(false);
+});
+
+it.each<[string, from: () => HTMLElement, becomes: string, to: () => HTMLElement]>([
+  [
+    'moves to the main column with its chat',
+    () => screen.getByLabelText('Beside'),
+    'kid',
+    () => screen.getByLabelText('Main'),
+  ],
+  ['stays where it was when it was elsewhere', () => screen.getByText('Else'), 'kid', () => screen.getByText('Else')],
+  ['goes nowhere when the tab closes', () => screen.getByLabelText('Beside'), 'main', () => document.body],
+])('the caret of a chat’s message box %s', (_name, from, becomes, to) => {
+  list();
+  const page = (tabOpen: boolean) => (
+    <>
+      <textarea aria-label="Main" data-mf-composer-input="" />
+      <button type="button">Else</button>
+      {tabOpen && <div data-conversation-tab="active">{body()}</div>}
+    </>
+  );
+  const view = render(page(true));
+  from().focus();
+  mainThreadId = becomes;
+  view.rerender(page(becomes === 'kid'));
+  pass(0);
+  expect(to()).toHaveFocus();
 });

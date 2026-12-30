@@ -7,10 +7,11 @@ use std::sync::{Arc, OnceLock};
 use mainframe_types::BoxFuture;
 
 use crate::engine::RunFinalizedHook;
-use crate::ports::{AutomationEvent, CompletedStatus, CuratedEvent, EventSink};
+use crate::ports::{AutomationEvent, CompletedStatus, CuratedEvent, EventSink, Notifier};
 use crate::store::{AutomationStore, RunRecord, RunStatus};
 use crate::tokens::TokenValue;
 
+use super::failure_notice::failure_notice;
 use super::router::TriggerRouter;
 
 /// Late-bound router (AgentVerb::bind_advancer precedent) — the interpreter
@@ -18,14 +19,20 @@ use super::router::TriggerRouter;
 pub struct CompletionEmitter {
     automations: AutomationStore,
     events: Arc<dyn EventSink>,
+    notifier: Arc<dyn Notifier>,
     router: OnceLock<Arc<TriggerRouter>>,
 }
 
 impl CompletionEmitter {
-    pub fn new(automations: AutomationStore, events: Arc<dyn EventSink>) -> Arc<Self> {
+    pub fn new(
+        automations: AutomationStore,
+        events: Arc<dyn EventSink>,
+        notifier: Arc<dyn Notifier>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             automations,
             events,
+            notifier,
             router: OnceLock::new(),
         })
     }
@@ -54,6 +61,10 @@ impl RunFinalizedHook for CompletionEmitter {
                     run.automation_id.clone()
                 }
             };
+            if status == CompletedStatus::Failed {
+                self.notifier
+                    .run_failed(failure_notice(run, &automation_name));
+            }
             let result = summarize_run_result(run);
             self.events.emit(AutomationEvent::Completed {
                 automation_id: run.automation_id.clone(),
@@ -69,7 +80,6 @@ impl RunFinalizedHook for CompletionEmitter {
                         run_id: run.id.clone(),
                         status,
                         result,
-                        chain: run.checkpoint.trigger.chain.clone(),
                     })
                     .await;
             }
@@ -100,9 +110,9 @@ pub(crate) fn summarize_run_result(run: &RunRecord) -> String {
         .checkpoint
         .steps
         .values()
-        .filter(|entry| !entry.kind.is_engine_marker())
+        .filter(|e| !e.kind.is_engine_marker())
         .max_by_key(|e| (e.finished_at, e.started_at));
-    let Some(outputs) = last.and_then(|entry| entry.outputs.as_ref()) else {
+    let Some(outputs) = last.and_then(|entry| entry.shown_outputs()) else {
         return String::new();
     };
     let mut values = outputs.values();

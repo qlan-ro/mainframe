@@ -5,8 +5,8 @@ use mainframe_adapter_api::ControlResponse;
 use mainframe_types::adapter::{ControlBehavior, PermissionScope};
 use serde_json::{Value, json};
 
-use super::PendingApproval;
 use super::question_answers::per_question_answers;
+use super::{PendingApproval, mcp_approval};
 use crate::jsonrpc::JsonRpcError;
 
 /// Answer a `requestUserInput`, which expects
@@ -51,11 +51,21 @@ fn plan_exit_answers(
         .collect()
 }
 
-/// Answer an approval with the decision string Codex names.
+/// Answer an approval in the shape its request takes: an elicitation action
+/// for an MCP tool, the decision string Codex names for the rest.
 pub(super) fn answer_approval(
     entry: &PendingApproval,
     response: &ControlResponse,
 ) -> Result<(), JsonRpcError> {
+    if entry.method == mcp_approval::METHOD {
+        let answer = mcp_approval::answer(response);
+        tracing::info!(
+            request_id = %response.request_id,
+            %answer,
+            "codex MCP tool approval resolved"
+        );
+        return (entry.respond)(entry.json_rpc_id.clone(), answer);
+    }
     // Session-scoped allow reaches Codex's own "stop asking
     // this session" decision, distinct from a one-off accept.
     let decision = if let Some(decisions) = &entry.terminal_decisions {

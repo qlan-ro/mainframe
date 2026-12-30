@@ -5,9 +5,16 @@ use crate::test_support::read_json as read;
 #[tokio::test]
 async fn list_worktrees_missing_project_404() {
     let ctx = AppCtx::test_ctx();
-    let (status, body) = read(list_worktrees(State(ctx.clone()), Path("nope".into())).await)
-        .await
-        .unwrap();
+    let (status, body) = read(
+        list_worktrees(
+            State(ctx.clone()),
+            Path("nope".into()),
+            Query(GitScopeQuery::default()),
+        )
+        .await,
+    )
+    .await
+    .unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "Project not found");
 }
@@ -25,7 +32,7 @@ async fn enable_on_an_unknown_chat_is_404() {
     .await;
     let (status, body) = read(resp).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "Chat ghost not found");
+    assert_eq!(body["error"], "Session ghost not found");
 }
 
 /// Intentional change: forking an unknown chat into a worktree answered
@@ -41,7 +48,7 @@ async fn fork_of_an_unknown_chat_is_404() {
     .await;
     let (status, body) = read(resp).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "Chat ghost not found");
+    assert_eq!(body["error"], "Session ghost not found");
 }
 
 #[tokio::test]
@@ -140,7 +147,13 @@ async fn worktree_base_enable_and_fork_routes_persist_the_selected_base() {
     let mut answers = Vec::new();
     for _ in 0..2 {
         let body = axum::body::Bytes::from(request.to_string());
-        let response = delete_worktree(State(ctx.clone()), Path(project_id.clone()), body).await;
+        let response = delete_worktree(
+            State(ctx.clone()),
+            Path(project_id.clone()),
+            Query(GitScopeQuery::default()),
+            body,
+        )
+        .await;
         let (status, body) = read(response).await.unwrap();
         request["acknowledged"] = body["confirmToken"].clone();
         answers.push(status);
@@ -157,8 +170,44 @@ mod delete;
 #[path = "worktree_shared_project_tests.rs"]
 mod shared_project;
 
+#[path = "worktree_archive_tests.rs"]
+mod archive;
+
 #[path = "worktree_hidden_loss_tests.rs"]
 mod hidden_loss;
 
 #[path = "worktree_delete_target_tests.rs"]
 mod delete_target;
+
+#[tokio::test]
+async fn archive_check_reports_shared_dirty_and_clean_without_removing() {
+    let (ctx, _, id, path, other, _repo) = shared_project::shared_through_project("").await;
+    let check = || async {
+        let response = archive_check::check(State(ctx.clone()), Path(id.clone()))
+            .await
+            .unwrap();
+        read(response).await.unwrap().1["data"].clone()
+    };
+    assert_eq!(check().await["reason"], "another open session uses it");
+    ctx.chat.chat_manager.archive_chat(&other, false).await;
+    let file = std::path::Path::new(&path).join("untracked");
+    std::fs::write(&file, "keep").unwrap();
+    assert!(
+        check().await["reason"]
+            .as_str()
+            .unwrap()
+            .contains("uncommitted")
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
+    std::fs::remove_file(file).unwrap();
+    let clean = check().await;
+    assert_eq!(clean["path"], path);
+    assert!(clean["reason"].is_null());
+    assert!(std::path::Path::new(&path).exists());
+}
+
+#[path = "worktree_space_tests.rs"]
+mod space;
+
+#[path = "worktree_lost_files_tests.rs"]
+mod lost_files;

@@ -2,7 +2,7 @@
 //! daemon for the pairing outcome. Expectations are hardcoded.
 
 use serde_json::json;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
@@ -16,11 +16,63 @@ fn renders_the_code_and_expiry_banner() {
 }
 
 #[test]
-fn encodes_the_tunnel_url_and_code_as_a_json_object() {
+fn encodes_the_link_the_phone_scans() {
     assert_eq!(
-        qr_payload_json("https://foo.trycloudflare.com", "ABCD12"),
-        r#"{"code":"ABCD12","url":"https://foo.trycloudflare.com"}"#
+        pair_link("https://foo.trycloudflare.com", "ABCD12"),
+        "mainframe://pair?address=https%3A%2F%2Ffoo.trycloudflare.com&code=ABCD12"
     );
+}
+
+#[test]
+fn shows_a_code_to_scan_only_for_an_address_the_phone_accepts() {
+    let qr = render_qr(&pair_link("https://foo.trycloudflare.com", "ABCD12"));
+    for address in [
+        "https://foo.trycloudflare.com",
+        "https://foo.trycloudflare.com/",
+    ] {
+        let steps = pairing_steps(Some(address), "ABCD12");
+        assert!(steps.contains(&qr), "{steps}");
+        assert!(
+            steps.ends_with("Address: https://foo.trycloudflare.com"),
+            "{steps}"
+        );
+    }
+    for (address, problem) in [
+        (
+            None,
+            "Mainframe doesn't know an HTTPS address for this computer",
+        ),
+        (
+            Some("http://192.168.1.20:31415"),
+            "http://192.168.1.20:31415 is not a public HTTPS address",
+        ),
+        (
+            Some("https://localhost:31415"),
+            "https://localhost:31415 is not a public HTTPS address",
+        ),
+        (
+            Some("https://127.0.0.1:31415"),
+            "https://127.0.0.1:31415 is not a public HTTPS address",
+        ),
+        (
+            Some("https://[::1]"),
+            "https://[::1] is not a public HTTPS address",
+        ),
+        (
+            Some("https://example.com/daemon"),
+            "https://example.com/daemon is not a public HTTPS address",
+        ),
+    ] {
+        let steps = pairing_steps(address, "ABCD12");
+        assert!(
+            steps.starts_with(&format!(
+                "  {problem}.\n  If you have one, type it with the code"
+            )),
+            "{steps}"
+        );
+        assert!(steps.contains("TUNNEL_URL"), "{steps}");
+        assert!(!steps.contains('█'), "{steps}");
+    }
 }
 
 #[test]
@@ -52,6 +104,25 @@ fn reports_a_payload_too_large_for_a_qr_code() {
         rendered.starts_with("  (could not render QR code:"),
         "{rendered:?}"
     );
+}
+
+#[tokio::test]
+async fn presents_the_local_pairing_key_when_requesting_a_code() {
+    let server = MockServer::start().await;
+    let key = local_pairing_key("owner-secret").unwrap();
+    Mock::given(method("POST"))
+        .and(path("/api/auth/pair"))
+        .and(header(LOCAL_PAIRING_HEADER, key.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "success": true,
+            "data": { "pairingCode": "K7Q2ZP" },
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = DaemonClient::with_base_url(server.uri()).unwrap();
+    let code = request_pairing_code(&client, Some(key)).await.unwrap();
+    assert_eq!(code, "K7Q2ZP");
 }
 
 const FAST: Duration = Duration::from_millis(10);

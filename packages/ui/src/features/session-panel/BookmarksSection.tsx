@@ -1,55 +1,66 @@
-import { BookmarkIcon, XIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { errorMessage } from '@/lib/error-message';
+import type { KeyboardEvent } from 'react';
+import { BookmarkX } from 'lucide-react';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
-import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
+import { useBookmarks, type TurnBookmark } from '@/features/turn-bookmarks/use-bookmarks';
 import { mfToast } from '@/lib/toast';
 import { PanelRow, PanelSection } from './PanelSection';
 import { jumpToActivitySource } from './activity-source';
-import { usePanelControl, type PanelColumnId } from './panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 
-export function BookmarksSection({ columnId }: { columnId: PanelColumnId }) {
+const clock = (time: string | number) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** What takes the focus when a row goes: the next one, the one before it, or the column's button. */
+const neighbour = (row: HTMLElement) =>
+  [row.nextElementSibling, row.previousElementSibling].find((el) => el instanceof HTMLButtonElement) ??
+  document.querySelector<HTMLElement>('[data-right-column-toggle]');
+
+export function BookmarksSection() {
   const { chatId } = useActiveIdentity();
   const { rows, pending, change } = useBookmarks(chatId ?? undefined);
-  const closeOverlay = usePanelControl((state) => state.setOverlayOpen);
+  const dismiss = useRightColumn((s) => s.dismiss);
   if (!chatId || rows.length === 0) return null;
   const jump = async (messageId: string) => {
     try {
-      const outcome = await jumpToActivitySource(chatId, { messageId }, () => closeOverlay(columnId, false));
+      const outcome = await jumpToActivitySource(chatId, { messageId }, dismiss);
       if (outcome === 'missing') mfToast.info('The bookmarked turn is no longer in this transcript');
-    } catch {
-      mfToast.error('Could not open the bookmarked turn');
+    } catch (error) {
+      mfToast.error('Couldn’t open the bookmarked turn', { description: errorMessage(error) });
     }
+  };
+  const removeWithKey = async (event: KeyboardEvent<HTMLButtonElement>, row: TurnBookmark) => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+    event.preventDefault();
+    const next = neighbour(event.currentTarget);
+    await change(row, false);
+    if (document.activeElement === document.body) next?.focus();
   };
   return (
     <PanelSection section="bookmarks" data-testid="session-panel-bookmarks">
-      <div className="mx-3.5 divide-y divide-border rounded-lg border border-border bg-muted/30">
-        {rows.map((row) => (
-          <div className="flex items-center pr-1" key={row.messageId}>
+      {rows.map((row) => (
+        <ContextMenu key={row.messageId}>
+          <ContextMenuTrigger asChild>
             <PanelRow
-              className="mx-0 min-w-0 flex-1 px-2"
               data-testid="session-panel-bookmark-jump"
-              icon={<BookmarkIcon />}
               label={row.excerpt}
-              value={
-                row.turnTime
-                  ? new Date(row.turnTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                  : undefined
-              }
+              value={row.turnTime ? clock(row.turnTime) : undefined}
+              aria-keyshortcuts="Delete"
               onClick={() => void jump(row.messageId)}
+              onKeyDown={(event) => void removeWithKey(event, row)}
             />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove bookmark for ${row.excerpt}`}
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem
               data-testid="session-panel-bookmark-remove"
               disabled={pending.has(row.messageId)}
-              onClick={() => void change(row, false)}
+              onSelect={() => void change(row, false)}
             >
-              <XIcon />
-            </Button>
-          </div>
-        ))}
-      </div>
+              <BookmarkX /> Remove bookmark
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ))}
     </PanelSection>
   );
 }

@@ -14,6 +14,8 @@ export interface TriggerItem {
   type: string;
   label: string;
   description?: string;
+  section?: string;
+  argumentHint?: string;
 }
 
 export interface TriggerCategory {
@@ -21,11 +23,15 @@ export interface TriggerCategory {
   label: string;
 }
 
+export type TriggerEntry = TriggerCategory | TriggerItem;
+
 /** Synchronous view over a data source. Async sources bridge through a cache. */
 export interface TriggerAdapter {
   categories(): readonly TriggerCategory[];
   categoryItems(categoryId: string): readonly TriggerItem[];
   search?(query: string): readonly TriggerItem[];
+  /** True while results for the query are still to come, so what `search` returns is not all of it. */
+  isSearching?(query: string): boolean;
 }
 
 /** Renders a picked item as the literal text inserted into the composer. */
@@ -44,6 +50,7 @@ export interface DetectedTrigger {
 /** One trigger char wired to a data source, as declared by a consuming field. */
 export interface TriggerConfig {
   char: string;
+  inlineDetails?: boolean;
   adapter: TriggerAdapter;
   formatter: DirectiveFormatter;
   /** Test-id prefix for the popover rows: `<prefix>-<item.id>`. */

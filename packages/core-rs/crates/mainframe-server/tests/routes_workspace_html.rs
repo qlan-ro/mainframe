@@ -90,6 +90,8 @@ async fn requires_valid_scoped_json() {
         json!({"purpose":"source","path":"/report.html","projectId":"../project"}),
         json!({"purpose":"source","path":"/report.html","projectId":null}),
         json!({"purpose":"source","path":"/report.html","projectId":"p","chatId":" "}),
+        json!({"purpose":"source","path":"/report.html","folder":"/"}),
+        json!({"purpose":"source","path":"/report.html","projectId":"p","folder":null}),
         json!({"purpose":"source","path":"/report.html","extra":1}),
         json!({"purpose":"publish","path":"/report.html"}),
         json!({"purpose":"source","path":"/report.txt"}),
@@ -112,7 +114,7 @@ async fn requires_valid_scoped_json() {
         .send()
         .await
         .unwrap();
-    failure(raw, StatusCode::BAD_REQUEST).await;
+    failure(raw, StatusCode::UNSUPPORTED_MEDIA_TYPE).await;
 }
 
 async fn fixture() -> (TestServer, tempfile::TempDir, Value) {
@@ -203,6 +205,7 @@ async fn remote_requires_the_same_authenticated_device_even_behind_a_proxy() {
     assert_eq!(redeem_as(&one).await.unwrap().status(), StatusCode::OK);
 }
 
+mod folder;
 mod permissions;
 
 #[cfg(unix)]
@@ -264,7 +267,7 @@ async fn workspace_host_is_an_empty_sandbox_without_document_access() {
         "frame-src 'none'",
         "worker-src 'none'",
         "form-action 'none'",
-        "base-uri 'none'",
+        "base-uri about:",
     ] {
         assert!(directives.contains(&rule), "missing {rule}");
     }

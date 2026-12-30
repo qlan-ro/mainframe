@@ -5,10 +5,11 @@
 //! message with its status, and plain-text errors pass through unchanged.
 
 use chrono::{DateTime, Utc};
+use mainframe_types::stopped::CutOff;
 use serde::Deserialize;
 
 use crate::chatgpt_subscription::{ChatgptSubscription, read_chatgpt_subscription};
-use crate::codex_error_info::{CodexErrorKind, classify, describe};
+use crate::codex_error_info::{CodexErrorKind, classify, describe, is_signed_out, is_usage_limit};
 use crate::notification_types::TurnError;
 
 /// Codex returns this for every model once the ChatGPT plan lapses, and for a
@@ -38,6 +39,15 @@ pub(crate) fn explain_turn_error(error: &TurnError) -> String {
         read_chatgpt_subscription,
         Utc::now(),
     )
+}
+
+pub(crate) fn cut_off(error: &TurnError) -> Option<CutOff> {
+    let info = error.codex_error_info.as_ref();
+    let refused = || parse_envelope(&error.message).is_some_and(|e| e.status == Some(401));
+    if is_signed_out(info) || refused() {
+        return Some(CutOff::SignedOut);
+    }
+    is_usage_limit(info).then_some(CutOff::Limit { resets_at: None })
 }
 
 /// An OpenAI envelope always takes the `explain` path, whatever Codex's own
@@ -90,7 +100,7 @@ fn known_failure(envelope: &Envelope) -> Option<String> {
     let code = envelope.error.code.as_deref();
     let text = match (code, envelope.status) {
         (Some("context_length_exceeded"), _) => {
-            "The conversation no longer fits the model's context window. Compact it or start a new chat.".to_string()
+            "The session no longer fits the model's context window. Compact it or start a new session.".to_string()
         }
         (Some("insufficient_quota"), _) => {
             "The OpenAI account Codex uses has run out of quota. Check its billing, then retry."

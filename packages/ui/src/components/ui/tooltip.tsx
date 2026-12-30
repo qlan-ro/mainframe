@@ -1,35 +1,70 @@
 import * as React from 'react';
-import { Tooltip as TooltipPrimitive } from 'radix-ui';
+import { useComposedRefs } from 'radix-ui/internal';
+import { Slot, Tooltip as TooltipPrimitive } from 'radix-ui';
 
 import { cn } from '@/lib/utils';
 
-function TooltipProvider({ delayDuration = 0, ...props }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
-  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delayDuration={delayDuration} {...props} />;
-}
+import { HoverDelayGroup } from './hover-delay';
+import { LazyTooltip, TooltipBody, useLazyTooltip, type TooltipDefaults } from './lazy-tooltip';
 
-function Tooltip({
-  skipDelayDuration,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Root> & { skipDelayDuration?: number }) {
+type ProviderProps = React.ComponentProps<typeof TooltipPrimitive.Provider>;
+const Defaults = React.createContext<TooltipDefaults>({ delayDuration: 500 });
+
+function TooltipProvider({ delayDuration = 500, skipDelayDuration = 300, children, ...props }: ProviderProps) {
   return (
-    <TooltipProvider skipDelayDuration={skipDelayDuration}>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
-    </TooltipProvider>
+    <HoverDelayGroup skip={skipDelayDuration}>
+      <Defaults.Provider value={{ delayDuration, skipDelayDuration, ...props }}>{children}</Defaults.Provider>
+    </HoverDelayGroup>
   );
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+function Tooltip({ children, ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  const lazy = useLazyTooltip(props, React.useContext(Defaults));
+  return <LazyTooltip.Provider value={lazy}>{children}</LazyTooltip.Provider>;
 }
 
-function TooltipContent({
-  className,
-  sideOffset = 0,
-  container,
-  children,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content> &
-  Pick<React.ComponentProps<typeof TooltipPrimitive.Portal>, 'container'>) {
+type TriggerProps = React.ComponentProps<typeof TooltipPrimitive.Trigger>;
+
+function TooltipTrigger({ asChild, ref, ...props }: TriggerProps) {
+  const { attach, send, described, state } = React.use(LazyTooltip)!;
+  const Comp = asChild ? Slot.Root : 'button';
+  const forward =
+    <E extends React.SyntheticEvent>(name: Parameters<typeof send>[0], own?: (event: E) => void) =>
+    (event: E) => {
+      own?.(event);
+      if (!event.defaultPrevented) send(name, event);
+    };
+  return (
+    <Comp
+      data-slot="tooltip-trigger"
+      data-state={state}
+      {...props}
+      ref={useComposedRefs(ref, attach)}
+      aria-describedby={[props['aria-describedby'], described].filter(Boolean).join(' ') || undefined}
+      onPointerMoveCapture={forward('onPointerMoveCapture', props.onPointerMoveCapture)}
+      onPointerMove={forward('onPointerMove', props.onPointerMove)}
+      onPointerLeave={forward('onPointerLeave', props.onPointerLeave)}
+      onPointerDown={forward('onPointerDown', props.onPointerDown)}
+      onFocus={forward('onFocus', props.onFocus)}
+      onBlur={forward('onBlur', props.onBlur)}
+      onClick={forward('onClick', props.onClick)}
+    />
+  );
+}
+
+type ContentProps = React.ComponentProps<typeof TooltipPrimitive.Content> &
+  Pick<React.ComponentProps<typeof TooltipPrimitive.Portal>, 'container'>;
+
+/** Draws nothing until its trigger is first reached. Always render it beside the trigger: it holds the tooltip itself. */
+function TooltipContent(props: ContentProps) {
+  return (
+    <TooltipBody>
+      <TooltipPopup {...props} />
+    </TooltipBody>
+  );
+}
+
+function TooltipPopup({ className, sideOffset = 0, container, children, ...props }: ContentProps) {
   return (
     <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Content

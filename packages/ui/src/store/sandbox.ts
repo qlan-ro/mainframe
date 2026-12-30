@@ -1,9 +1,5 @@
 /**
- * Sandbox Zustand store — launch process statuses, log output, and capture queue.
- *
- * Ported from packages/app-electron/src/renderer/store/sandbox.ts with two changes:
- *   1. addCapture enforces a 500-entry cap (desktop is unbounded).
- *   2. The window.__sandboxStore E2E hook is dropped (use data-testid instead).
+ * Sandbox Zustand store — launch process statuses and log output.
  *
  * processStatuses is keyed by scopeKey = buildLaunchScope(projectId, effectivePath)
  * so statuses from different projects / worktrees never bleed together.
@@ -11,20 +7,9 @@
 import { create } from 'zustand';
 import type { LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 
-const CAPTURE_CAP = 500;
 const LOG_CAP = 500;
 
 let logSeq = 0;
-
-export interface Capture {
-  id: string;
-  type: 'element' | 'screenshot';
-  imageDataUrl: string;
-  selector?: string;
-  /** The size of the region the user dragged, in page pixels. */
-  region?: { w: number; h: number };
-  annotation?: string;
-}
 
 export interface LogEntry {
   seq: number;
@@ -32,12 +17,28 @@ export interface LogEntry {
   name: string;
   data: string;
   stream: 'stdout' | 'stderr';
+  /** Kept by the daemon and shown again, so the program no longer waits for an answer to it. */
+  replayed?: boolean;
+}
+
+function appendOutput(logs: LogEntry[], entry: LogEntry) {
+  const next = [...logs, entry];
+  let count = 0;
+  for (let i = next.length - 1; i >= 0; i--) {
+    const item = next[i]!;
+    if (item.scopeKey === entry.scopeKey && item.name === entry.name && ++count > LOG_CAP) {
+      next.splice(i, 1);
+      break;
+    }
+  }
+  return next;
 }
 
 interface SandboxState {
-  captures: Capture[];
   /** Keyed by scopeKey (= projectId:effectivePath), then by process name. */
   processStatuses: Record<string, Record<string, LaunchProcessStatus>>;
+  /** When each launch was seen to start running. Absent for one that ran already. Keyed as `processStatuses`. */
+  runningSince: Record<string, Record<string, number | undefined>>;
   logsOutput: LogEntry[];
   /**
    * Selected launch config name, keyed by scopeKey (= projectId:effectivePath)
@@ -53,12 +54,12 @@ interface SandboxState {
   /** Tunnel failure reason per scope then config name. */
   tunnelErrors: Record<string, Record<string, string>>;
 
-  addCapture: (capture: Omit<Capture, 'id'>) => void;
-  annotateCapture: (id: string, annotation: string) => void;
-  removeCapture: (id: string) => void;
-  clearCaptures: () => void;
+  /** Launches still running whose tab was closed: reading the launches again opens none for them. */
+  closedTabs: Record<string, Record<string, boolean>>;
+
   setProcessStatus: (scopeKey: string, name: string, status: LaunchProcessStatus) => void;
-  appendLog: (scopeKey: string, name: string, data: string, stream: 'stdout' | 'stderr') => void;
+  setTabClosed: (scopeKey: string, name: string, closed: boolean) => void;
+  appendLog: (scopeKey: string, name: string, data: string, stream: 'stdout' | 'stderr', replayed?: boolean) => void;
   clearLogs: () => void;
   clearLogsForProcess: (scopeKey: string, name: string) => void;
   setSelectedConfig: (scopeKey: string, name: string) => void;
@@ -69,38 +70,41 @@ interface SandboxState {
   seedTunnelUrls: (scopeKey: string, urls: Record<string, string>) => void;
 }
 
-export const useSandboxStore = create<SandboxState>()((set) => ({
-  captures: [],
+export const useSandboxStore = create<SandboxState>()((set, get) => ({
   processStatuses: {},
+  runningSince: {},
+  closedTabs: {},
   logsOutput: [],
   selectedConfigByScope: {},
   lastStartedProcess: null,
   tunnelUrls: {},
   tunnelErrors: {},
 
-  addCapture: (capture) =>
+  setProcessStatus: (scopeKey, name, status) => {
+    set((state) => {
+      const before = state.processStatuses[scopeKey]?.[name];
+      const kept = before === 'running' ? state.runningSince[scopeKey]?.[name] : before && Date.now();
+      const since = status === 'running' ? kept : undefined;
+      return {
+        processStatuses: {
+          ...state.processStatuses,
+          [scopeKey]: { ...(state.processStatuses[scopeKey] ?? {}), [name]: status },
+        },
+        runningSince: { ...state.runningSince, [scopeKey]: { ...state.runningSince[scopeKey], [name]: since } },
+      };
+    });
+    if ((status === 'stopped' || status === 'failed') && get().closedTabs[scopeKey]?.[name])
+      get().setTabClosed(scopeKey, name, false);
+  },
+
+  setTabClosed: (scopeKey, name, closed) =>
     set((state) => ({
-      captures: [...state.captures, { id: crypto.randomUUID(), ...capture }].slice(-CAPTURE_CAP),
+      closedTabs: { ...state.closedTabs, [scopeKey]: { ...state.closedTabs[scopeKey], [name]: closed } },
     })),
 
-  annotateCapture: (id, annotation) =>
-    set((state) => ({ captures: state.captures.map((c) => (c.id === id ? { ...c, annotation } : c)) })),
-
-  removeCapture: (id) => set((state) => ({ captures: state.captures.filter((c) => c.id !== id) })),
-
-  clearCaptures: () => set({ captures: [] }),
-
-  setProcessStatus: (scopeKey, name, status) =>
+  appendLog: (scopeKey, name, data, stream, replayed) =>
     set((state) => ({
-      processStatuses: {
-        ...state.processStatuses,
-        [scopeKey]: { ...(state.processStatuses[scopeKey] ?? {}), [name]: status },
-      },
-    })),
-
-  appendLog: (scopeKey, name, data, stream) =>
-    set((state) => ({
-      logsOutput: [...state.logsOutput, { seq: ++logSeq, scopeKey, name, data, stream }].slice(-LOG_CAP),
+      logsOutput: appendOutput(state.logsOutput, { seq: ++logSeq, scopeKey, name, data, stream, replayed }),
     })),
 
   clearLogs: () => set({ logsOutput: [] }),
@@ -126,12 +130,17 @@ export const useSandboxStore = create<SandboxState>()((set) => ({
     })),
 
   setTunnelError: (scopeKey, name, error) =>
-    set((state) => ({
-      tunnelErrors: {
-        ...state.tunnelErrors,
-        [scopeKey]: { ...(state.tunnelErrors[scopeKey] ?? {}), [name]: error },
-      },
-    })),
+    set((state) => {
+      const nextUrls = { ...(state.tunnelUrls[scopeKey] ?? {}) };
+      delete nextUrls[name];
+      return {
+        tunnelUrls: { ...state.tunnelUrls, [scopeKey]: nextUrls },
+        tunnelErrors: {
+          ...state.tunnelErrors,
+          [scopeKey]: { ...(state.tunnelErrors[scopeKey] ?? {}), [name]: error },
+        },
+      };
+    }),
 
   clearTunnel: (scopeKey, name) =>
     set((state) => {

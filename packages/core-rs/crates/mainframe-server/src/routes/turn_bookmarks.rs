@@ -22,6 +22,11 @@ async fn list(State(ctx): State<Arc<AppCtx>>, Path(chat_id): Path<String>) -> Re
     }
 }
 
+async fn list_all(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
+    let list = |db: &mainframe_db::DatabaseManager| turn_bookmarks::list_all(db.connection());
+    Ok(ok(ctx.core.db.call(list).await?))
+}
+
 async fn set(
     State(ctx): State<Arc<AppCtx>>,
     Path(chat_id): Path<String>,
@@ -32,7 +37,7 @@ async fn set(
     };
     if bookmark.message_id.is_empty()
         || bookmark.message_id.len() > 1024
-        || bookmark.excerpt.chars().count() > 180
+        || bookmark.excerpt.chars().count() > turn_bookmarks::MAX_EXCERPT_CHARS
     {
         return Err(ApiError::BadRequest("Invalid bookmark".into()));
     }
@@ -80,6 +85,7 @@ fn changed(
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route("/api/bookmarks", get(list_all))
         .route("/api/chats/{id}/bookmarks", get(list).put(set))
         .route(
             "/api/chats/{id}/bookmarks/{messageId}",
@@ -93,12 +99,22 @@ mod tests {
     use axum::http::StatusCode;
 
     async fn create_chat(ctx: &AppCtx) -> mainframe_types::chat::Chat {
+        let project = ctx
+            .core
+            .db
+            .call(|db| db.projects.create("/tmp/bookmark-test", None))
+            .await
+            .unwrap();
+        create_chat_in(ctx, &project.id).await
+    }
+
+    async fn create_chat_in(ctx: &AppCtx, project_id: &str) -> mainframe_types::chat::Chat {
+        let project_id = project_id.to_owned();
         ctx.core
             .db
             .call(|db| {
-                let project = db.projects.create("/tmp/bookmark-test", None)?;
                 db.chats.create(&mainframe_types::chat::NewChat {
-                    project_id: project.id,
+                    project_id,
                     adapter_id: "claude".into(),
                     ..Default::default()
                 })
@@ -133,6 +149,20 @@ mod tests {
         assert_eq!(
             payload["data"],
             serde_json::json!([serde_json::from_str::<serde_json::Value>(body).unwrap()])
+        );
+        let later = r#"{"messageId":"m2","excerpt":"Print it","turnTime":2000}"#;
+        let other = create_chat_in(&ctx, &chat.project_id).await;
+        set(State(ctx.clone()), Path(other.id.clone()), later.into())
+            .await
+            .unwrap();
+        let all = list_all(State(ctx.clone())).await.unwrap();
+        let (_, payload) = crate::test_support::read_json(all).await.unwrap();
+        assert_eq!(
+            payload["data"],
+            serde_json::json!([
+                { "chatId": other.id, "messageId": "m2", "excerpt": "Print it", "turnTime": 2000 },
+                { "chatId": chat.id, "messageId": "m1", "excerpt": "Draft a menu", "turnTime": 1234 },
+            ])
         );
         let response = remove(State(ctx.clone()), Path((chat.id.clone(), "m1".into()))).await;
         assert_eq!(response.status(), StatusCode::OK);

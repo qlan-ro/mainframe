@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Todo } from '@/lib/api/todos';
 import { TaskSidebarRow } from '../TaskSidebarRow';
@@ -60,6 +61,14 @@ describe('TaskSidebarRow', () => {
     fireEvent.click(screen.getByTestId(`tasks-sidebar-${button}-7`));
     expect(handlers[called]).toHaveBeenCalledWith(t);
     expect(handlers[notCalled]).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter on a button to that button', async () => {
+    renderRow(todo());
+    screen.getByRole('button', { name: 'Start session' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(handlers.onStart).toHaveBeenCalledOnce();
+    expect(handlers.onEdit).not.toHaveBeenCalled();
   });
 
   it('strikes through a done task and offers no Start', () => {

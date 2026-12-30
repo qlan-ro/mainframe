@@ -27,7 +27,7 @@ async fn post_json(server: &TestServer, path: &str, body: Value) -> (StatusCode,
 }
 
 /// A registered project id these tests never get far enough to spawn
-/// anything for: every case here fails validation before `resolve_base`
+/// anything for: every case here fails validation before `resolve_work_scope`
 /// would need the path to exist on disk (`effective_path_sync` is a bare DB
 /// lookup, never a filesystem stat).
 async fn registered_project(server: &TestServer) -> String {

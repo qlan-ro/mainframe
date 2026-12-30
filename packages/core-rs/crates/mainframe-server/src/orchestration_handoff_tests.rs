@@ -6,6 +6,7 @@
 use std::sync::atomic::Ordering;
 
 use mainframe_orchestration::ports::TaskStore;
+use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
 use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
 
 use super::support::{Handoff, until};
@@ -225,6 +226,30 @@ async fn a_late_codex_terminal_exit_releases_a_waiting_parent() {
     h.task_until(&parent_task.id, |t| t.status == TaskStatus::Completed)
         .await;
     until(|| h.result_steers().len() == 1).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_child_of_a_chat_without_a_project_runs_in_that_chats_directory() {
+    let h = Handoff::parent(false, None).await;
+    let chats = &h.ctx.chat.chat_manager;
+    let loose = NewChat {
+        project_id: NO_PROJECT_ID.into(),
+        adapter_id: "claude".into(),
+        ..Default::default()
+    };
+    let parent = chats.create_chat(loose).await.unwrap().id;
+    chats
+        .send_message(&parent, "work", None, None)
+        .await
+        .unwrap();
+    let task = h.delegate(&parent, "claude").await;
+    until(|| h.live().has_sink(&task.child_chat_id)).await;
+
+    let runs_in = |chat: &str| {
+        let session = chats.get_session_for_chat(chat).unwrap();
+        session.project_path().to_owned()
+    };
+    assert_eq!(runs_in(&task.child_chat_id), runs_in(&parent));
 }
 
 fn finish_codex_turn_with_terminal(

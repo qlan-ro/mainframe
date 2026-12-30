@@ -35,7 +35,7 @@ import type {
   TurnRowListener,
   PromptExtensions,
 } from '@qlan-ro/mainframe-client-core';
-import { AcpChildSessions } from '@qlan-ro/mainframe-client-core';
+import { AcpChildSessions, NotSentError } from '@qlan-ro/mainframe-client-core';
 import { makeFakeWs, type FakeWs } from './fake-chat-ws';
 import { makeFakePrompts, type FakePromptCall, type FakePrompts } from './fake-acp-prompts';
 export { makeFakeWs, type FakeWs } from './fake-chat-ws';
@@ -143,6 +143,9 @@ export function makeFakeAcpClient(
     },
 
     ensureConnected: vi.fn().mockResolvedValue(undefined),
+    connectNow: vi.fn(async () => {
+      if (!client.connected) throw new NotSentError('acp connection failed to open');
+    }),
     prompts: makeFakePrompts(
       promptCalls,
       options.promptExtensions,

@@ -12,6 +12,7 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<(), SendError> {
+        self.worktree_setups.ready(chat_id).await;
         self.send_message_with_queue_id(chat_id, content, attachment_ids, command)
             .await
             .map(|_| ())
@@ -48,7 +49,8 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        self.refuse_if_closing(chat_id)?;
+        self.admit_message(chat_id)?;
+        let message = self.unheld_by_another_rule(chat_id, message);
         if !plan_restart
             && let Some(queued_id) = self
                 .enqueue_when_reserved(
@@ -62,6 +64,7 @@ impl ChatManager {
         {
             return Ok(Some(queued_id));
         }
+        self.keep_read_only(chat_id, message.read_only).await?;
         let Some((live, handoff)) = self.prepare_send(chat_id, content, attachment_ids).await?
         else {
             if plan_restart {
@@ -90,6 +93,13 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
     ) -> Result<Option<(LiveSession, Option<String>)>, SendError> {
         let chat = self.get_chat(chat_id);
+        if let Some(chat) = &chat
+            && chat.bound_project_path.is_some()
+            && chat.worktree_path.is_none()
+            && let Some(path) = &chat.missing_directory_path
+        {
+            return Err(AdapterError::ProjectDirMissing(path.clone()).into());
+        }
         if let Some(chat) = &chat
             && chat.worktree_missing == Some(true)
         {
@@ -122,15 +132,6 @@ impl ChatManager {
         Ok(Some((self.require_live_session(chat_id)?, handoff)))
     }
 
-    /// Refuses input to a chat being archived or removed, before it is queued or starts a session.
-    pub(super) fn refuse_if_closing(&self, chat_id: &str) -> Result<(), SendError> {
-        if !self.lifecycle.is_closing(chat_id) {
-            return Ok(());
-        }
-        let closing = crate::lifecycle_manager::LifecycleError::Closing(chat_id.to_owned());
-        Err(AdapterError::DeliveryRejected(closing.to_string()).into())
-    }
-
     /// A start an archive holds off refuses the send instead of reporting the chat stopped.
     pub(super) async fn start_for_send(&self, chat_id: &str) -> Result<(), SendError> {
         use crate::lifecycle_manager::LifecycleError;
@@ -140,6 +141,9 @@ impl ChatManager {
         let Err(error) = self.lifecycle.start_chat_result(chat_id).await else {
             return Ok(());
         };
+        if let LifecycleError::Adapter(err @ AdapterError::ProjectDirMissing(_)) = error {
+            return Err(err.into());
+        }
         if let LifecycleError::Closing(_) = &error {
             return Err(AdapterError::DeliveryRejected(error.to_string()).into());
         }
@@ -176,48 +180,40 @@ impl ChatManager {
         Ok(())
     }
 
-    /// Loads any existing history into the cache FIRST: a cold or evicted
-    /// chat's cache is empty, and appending straight into it would replace the
-    /// whole transcript with just this one error message — the next resume
-    /// snapshot then shows nothing else.
     async fn emit_worktree_missing_error(&self, chat_id: &str, chat: &Chat) -> String {
         let message = format!(
             "Worktree directory no longer exists: {}. Archive this session or recreate the worktree.",
             chat.worktree_path.as_deref().unwrap_or_default()
         );
-        self.get_messages(chat_id).await;
-        let error_msg = self
-            .shared
-            .messages
-            .lock_recover()
-            .create_transient_message(
-                chat_id,
-                ChatMessageType::Error,
-                vec![MessageContent::Node(
-                    mainframe_types::chat::MessageContentNode::Error {
-                        message: message.clone(),
-                        parent_tool_use_id: None,
-                    },
-                )],
-                None,
-            );
-        self.shared
-            .messages
-            .lock_recover()
-            .append(chat_id, error_msg);
-        self.event_handler.emit_display(chat_id);
+        self.show_error(chat_id, message.clone()).await;
         message
     }
 
-    pub(super) fn session_is_spawned(&self, chat_id: &str) -> bool {
-        self.get_active(chat_id)
-            .map(|c| {
-                c.lock_recover()
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| s.is_spawned())
-            })
-            .unwrap_or(false)
+    /// Loads any existing history into the cache FIRST: a cold or evicted
+    /// chat's cache is empty, and appending straight into it would replace the
+    /// whole transcript with just this one error message — the next resume
+    /// snapshot then shows nothing else.
+    pub(super) async fn show_error(&self, chat_id: &str, message: String) {
+        self.get_messages(chat_id).await;
+        let mut messages = self.shared.messages.lock_recover();
+        let error = messages.create_transient_message(
+            chat_id,
+            ChatMessageType::Error,
+            vec![MessageContent::Node(
+                mainframe_types::chat::MessageContentNode::Error {
+                    message,
+                    parent_tool_use_id: None,
+                },
+            )],
+            None,
+        );
+        messages.append(chat_id, error);
+        drop(messages);
+        self.event_handler.emit_display(chat_id);
+    }
+
+    pub fn session_is_spawned(&self, chat_id: &str) -> bool {
+        self.is_chat_running(chat_id)
     }
 
     // Transcript gone + no live CLI: `--resume` would target a dead session id.
@@ -238,13 +234,15 @@ impl ChatManager {
         let post = self
             .get_active(chat_id)
             .ok_or_else(|| SendError::NotRunning(chat_id.to_string()))?;
-        let session = {
-            let guard = post.lock_recover();
-            match guard.session.clone() {
-                Some(s) if s.is_spawned() => s,
-                _ => return Err(SendError::NotRunning(chat_id.to_string())),
-            }
-        };
+        let session = crate::types::running_session(&post)
+            .ok_or_else(|| SendError::NotRunning(chat_id.to_string()))?;
+        let bound = post.lock_recover().chat.bound_project_path.is_some();
+        if bound && !is_directory_present(session.project_path()) {
+            return Err(AdapterError::ProjectDirMissing(session.project_path().into()).into());
+        }
+        if let Some(error) = crate::chat_cwd::missing_inputs_error(&post.lock_recover().chat) {
+            return Err(error.into());
+        }
         Ok((post, session))
     }
 
@@ -253,6 +251,9 @@ impl ChatManager {
         let update = self.shared.prepare_live_update(
             &chat_id,
             &ChatPatch {
+                failed_at: Some(None),
+                failure_reason: Some(None),
+                stopped_by: Some(None),
                 process_state: Some(Some(ProcessState::Working)),
                 updated_at: Some(now.to_owned()),
                 ..Default::default()
@@ -260,6 +261,9 @@ impl ChatManager {
         );
         let chat = {
             let mut guard = cell.lock_recover();
+            guard.chat.failed_at = None;
+            guard.chat.failure_reason = None;
+            guard.chat.stopped_by = None;
             guard.chat.process_state = Some(Some(ProcessState::Working));
             guard.chat.updated_at = now.to_owned();
             guard.chat.clone()
@@ -267,7 +271,6 @@ impl ChatManager {
         update.emit(chat, None);
     }
 
-    /// How many accepted prompts are queued behind this chat's running turn.
     pub fn queued_message_count(&self, chat_id: &str) -> usize {
         self.shared
             .queued_refs

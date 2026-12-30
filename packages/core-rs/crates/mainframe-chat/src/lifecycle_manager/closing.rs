@@ -39,4 +39,27 @@ impl ChatLifecycleManager {
     pub(crate) fn is_closing(&self, chat_id: &str) -> bool {
         self.guards.lock_recover().closing.contains_key(chat_id)
     }
+
+    /// Whether a send, a start, a stop or a compaction is under way in the chat.
+    pub(crate) fn has_flight(&self, chat_id: &str) -> bool {
+        let g = self.guards.lock_recover();
+        g.sending.contains_key(chat_id)
+            || g.starting.contains_key(chat_id)
+            || g.interrupting.contains_key(chat_id)
+            || g.maintenance.contains_key(chat_id)
+    }
+
+    /// The flight that keeps `chat_id` from freezing for a move, if any.
+    pub(crate) fn move_flight(&self, chat_id: &str) -> Option<&'static str> {
+        let g = self.guards.lock_recover();
+        if g.closing.contains_key(chat_id) {
+            Some("closing")
+        } else if g.maintenance.contains_key(chat_id) {
+            Some("compacting")
+        } else if g.interrupting.contains_key(chat_id) {
+            Some("stopping")
+        } else {
+            None
+        }
+    }
 }

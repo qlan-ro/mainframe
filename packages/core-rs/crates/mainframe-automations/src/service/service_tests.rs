@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use mainframe_types::BoxFuture;
 use tempfile::TempDir;
 
-use crate::credentials::FileCredentialStore;
+use crate::credentials::{CredentialStore, FileCredentialStore};
 use crate::domain::{
     AskMeStep, AutomationCreateInput, AutomationFormField, AutomationScope, FormFieldType, Step,
 };
@@ -16,9 +16,11 @@ use crate::engine::test_support::{
     CollectingSink, ask_agent_step, definition, fake_clock, notify_step, text,
 };
 use crate::error::StoreError;
-use crate::ports::{AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest};
+use crate::ports::{
+    AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest, AgentStartError,
+};
 use crate::store::RunStatus;
-use crate::testkit::{FakeAgentPort, FakeNotifier, FixedProjects};
+use crate::testkit::{AnyFile, FakeAgentPort, FakeNotifier, FixedProjects};
 
 use super::start::StartError;
 use super::{AutomationsConfig, AutomationsEngine, AutomationsPorts, EngineError};
@@ -26,30 +28,17 @@ use super::{AutomationsConfig, AutomationsEngine, AutomationsPorts, EngineError}
 pub(super) async fn engine() -> (Arc<AutomationsEngine>, Arc<CollectingSink>, TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let sink = Arc::new(CollectingSink::default());
-    let credentials =
-        Arc::new(FileCredentialStore::load(dir.path().join("automation-credentials.json")).await);
-    let engine = AutomationsEngine::new(
-        AutomationsConfig {
-            db_path: dir.path().join("automations.db"),
-            credentials,
-        },
-        AutomationsPorts {
-            agent: Arc::new(FakeAgentPort::failing_start("no agent in this test")),
-            notifier: Arc::new(FakeNotifier::default()),
-            events: sink.clone(),
-            projects: Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
-            clock: fake_clock(),
-            event_source: None,
-            registry: None,
-        },
+    let engine = build_engine(
+        &dir.path().join("automations.db"),
+        &dir.path().join("automation-credentials.json"),
+        Arc::new(FakeAgentPort::failing_start("no agent in this test")),
+        sink.clone(),
     )
-    .await
-    .unwrap();
+    .await;
     (engine, sink, dir)
 }
 
-/// Builds an engine over an explicit db/credentials path so a second engine
-/// can reconcile the SAME store after the first is dropped (a restart).
+/// Takes the paths so a second engine can reopen the same store (a restart).
 async fn build_engine(
     db_path: &Path,
     credentials_path: &Path,
@@ -57,6 +46,18 @@ async fn build_engine(
     sink: Arc<CollectingSink>,
 ) -> Arc<AutomationsEngine> {
     let credentials = Arc::new(FileCredentialStore::load(credentials_path.to_path_buf()).await);
+    let notifier = Arc::new(FakeNotifier::default());
+    build_engine_with(db_path, credentials, agent, sink, notifier).await
+}
+
+pub(super) async fn build_engine_with(
+    db_path: &Path,
+    credentials: Arc<dyn CredentialStore>,
+    agent: Arc<dyn AgentPort>,
+    sink: Arc<CollectingSink>,
+    notifier: Arc<FakeNotifier>,
+) -> Arc<AutomationsEngine> {
+    let root = db_path.parent().unwrap();
     AutomationsEngine::new(
         AutomationsConfig {
             db_path: db_path.to_path_buf(),
@@ -64,9 +65,10 @@ async fn build_engine(
         },
         AutomationsPorts {
             agent,
-            notifier: Arc::new(FakeNotifier::default()),
+            notifier,
             events: sink,
-            projects: Arc::new(FixedProjects(".".to_string())),
+            projects: Arc::new(FixedProjects(root.to_string_lossy().into_owned())),
+            files: Arc::new(AnyFile),
             clock: fake_clock(),
             event_source: None,
             registry: None,
@@ -81,7 +83,7 @@ async fn build_engine(
 struct ParkingAgent;
 
 impl AgentPort for ParkingAgent {
-    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         Box::pin(async {
             Ok(AgentHandle {
                 chat_id: "chat-parked".to_string(),
@@ -114,12 +116,10 @@ struct AdoptingAgent {
 }
 
 impl AgentPort for AdoptingAgent {
-    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>> {
+    fn start(&self, _request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentStartError>> {
         self.start_calls.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {
-            Err(AgentPortError(
-                "reconcile must not start a new chat".to_string(),
-            ))
+            Err(AgentPortError("reconcile must not start a new chat".to_string()).into())
         })
     }
     fn watch<'a>(
@@ -157,7 +157,7 @@ fn standup_input(name: &str) -> AutomationCreateInput {
     }
 }
 
-fn notify_input(name: &str) -> AutomationCreateInput {
+pub(super) fn notify_input(name: &str) -> AutomationCreateInput {
     AutomationCreateInput {
         name: name.to_string(),
         description: None,
@@ -281,31 +281,6 @@ async fn manual_run_advances_to_succeeded_and_streams_updates() {
     assert!(updates.iter().any(|u| u.id == run.id));
     let summaries = engine.list_runs(&created.id).await.unwrap();
     assert_eq!(summaries[0].status, RunStatus::Succeeded);
-}
-
-#[tokio::test]
-async fn credentials_round_trip_without_exposing_secrets() {
-    let (engine, _sink, _dir) = engine().await;
-    engine
-        .set_credential("github", "tok_123".to_string())
-        .await
-        .unwrap();
-    assert_eq!(engine.credential_labels().await, vec!["github"]);
-    let kind = engine.credential_kind("github").await.unwrap();
-    assert_eq!(
-        serde_json::to_value(kind).unwrap(),
-        serde_json::json!("token")
-    );
-    engine.delete_credential("github").await.unwrap();
-    assert!(engine.credential_labels().await.is_empty());
-}
-
-#[tokio::test]
-async fn start_is_idempotent_and_double_start_errors() {
-    let (engine, _sink, _dir) = engine().await;
-    engine.start().await.unwrap();
-    let err = engine.start().await.unwrap_err();
-    assert!(matches!(err, StartError::AlreadyStarted));
 }
 
 include!("service_tests_additional_cases.rs");

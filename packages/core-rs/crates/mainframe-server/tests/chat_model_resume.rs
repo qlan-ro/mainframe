@@ -171,6 +171,16 @@ async fn ultracode_is_applied_and_reported_as_xhigh_over_the_chats_own_effort() 
     assert_eq!(effort.applied, Some(Some(EffortLevel::Xhigh)));
 }
 
+#[tokio::test]
+async fn a_stopping_daemon_waits_for_its_agent_to_clean_up() {
+    let fixture = ModelSession::cold(Some("default"), None, "").await;
+    let ctx = &fixture.0.server.ctx;
+    std::fs::write(ctx.core.data_dir.join("slow-exit"), "").unwrap();
+    fixture.resume().await;
+    ctx.stop_work().await;
+    assert!(ctx.core.data_dir.join("cleaned-up").exists());
+}
+
 const QUESTION_HISTORY: &str = concat!(
     r#"{"type":"assistant","uuid":"fictional-question","timestamp":"2026-01-01T00:00:00Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_format","name":"AskUserQuestion","input":{"questions":[{"question":"Which format?","options":[{"label":"GIF"}]}]}}]}}"#,
     "\n",

@@ -1,11 +1,13 @@
+import { ConversationMenuSlot } from '../ConversationMenu';
 /**
  * SideChatTabBody — the side chat in its workspace tab: the identity its thread
- * reads, and the one action that deletes it, which asks first.
+ * reads, and the one action that deletes it.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { mfToast } from '@/lib/toast';
+import { useDeletes } from '@/features/undo-delete/pending';
 import { useLayoutStore } from '@/store/layout';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
@@ -14,10 +16,14 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({}),
   useAuiState: (select: (s: unknown) => unknown) =>
     select({
-      thread: {},
+      thread: { messages: [] },
       threads: {
         threadItems: [
-          { id: 'parent-1', title: 'Fix the parser', custom: { projectId: 'p1', worktreePath: '/wt/parent' } },
+          {
+            id: 'parent-1',
+            title: 'Fix the parser',
+            custom: { projectId: 'p1', worktreePath: '/wt/parent', branchName: 'coupons' },
+          },
         ],
       },
     }),
@@ -25,10 +31,7 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p1', path: '/proj' }] }),
 }));
-const discardChat = vi.fn(async (..._args: unknown[]) => undefined);
-vi.mock('@/lib/api/chats', () => ({ discardChat: (...args: unknown[]) => discardChat(...args) }));
-const toastError = vi.fn();
-vi.mock('@/lib/toast', () => ({ mfToast: { error: (message: string) => toastError(message) } }));
+vi.mock('@/lib/api/chats', () => ({}));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 31415,
   useKnownDaemonPort: () => 31415,
@@ -71,14 +74,13 @@ const open = () => useLayoutStore.getState().run?.panes.flatMap((p) => p.tabs.ma
 function show() {
   render(
     <TooltipProvider>
+      <ConversationMenuSlot tabId="chat-side-1" />
       <SideChatTabBody chatId="side-1" active />
     </TooltipProvider>,
   );
 }
 
 beforeEach(() => {
-  discardChat.mockReset().mockResolvedValue(undefined);
-  toastError.mockClear();
   __resetSideChatRegistryForTests();
   registerSideChat('side-1', 'parent-1');
   useLayoutStore.setState({
@@ -99,7 +101,10 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
   const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
   show();
   expect(screen.getByTestId('thread')).toHaveTextContent('side:parent-1:side-1');
-  expect(screen.getByTestId('side-chat-header-side-1')).toHaveTextContent('Beside “Fix the parser”');
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
+  expect(screen.getByTestId('side-chat-footer-side-1')).toHaveTextContent(
+    'Beside “Fix the parser”·doesn’t see itcoupons',
+  );
   expect(screen.getByTestId('keeper-side-1')).toBeInTheDocument();
   expect(screen.getByTestId('notice-parent-1')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('thread'));
@@ -107,25 +112,16 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
   expect(paths).toEqual(['/wt/parent/src/a.ts']);
 });
 
-it('is deleted with its tab by Discard alone, once confirmed and done', async () => {
-  const discard = async (ok: boolean) => {
-    fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
-    const asked = discardChat.mock.calls.length;
-    await act(async () => useConfirmBridge.getState().resolve(ok));
-    return discardChat.mock.calls.slice(asked);
-  };
+it('closes at once by Discard, comes back open by Undo, and is deleted only later', async () => {
+  const raised = vi.spyOn(mfToast, 'success');
   show();
-  expect(await discard(false)).toEqual([]);
-  expect(open()).toEqual(['side-1']);
-
-  discardChat.mockRejectedValueOnce(new Error('daemon is away'));
-  expect(await discard(true)).toEqual([[31415, 'side-1']]);
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('daemon is away');
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
+  fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
+  expect(open()).toEqual([]);
+  const [title, options] = raised.mock.calls[0]!;
+  expect(title).toBe('Discarded “Side chat of Fix the parser”');
+  act(() => options!.action!.onClick());
   expect(open()).toEqual(['side-1']);
   expect(isRegisteredSideChatId('side-1')).toBe(true);
-
-  expect(await discard(true)).toEqual([[31415, 'side-1']]);
-  expect(open()).toEqual([]);
-  expect(isRegisteredSideChatId('side-1')).toBe(false);
-  expect(discardChat).toHaveBeenCalledTimes(2);
+  expect(useDeletes.getState().items).toEqual([]);
 });

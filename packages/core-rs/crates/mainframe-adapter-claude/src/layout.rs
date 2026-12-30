@@ -16,8 +16,7 @@ pub enum SessionFilesError {
 
 pub fn get_claude_project_dir(project_path: &str) -> PathBuf {
     let encoded = mainframe_types::paths::encode_claude_project_path(project_path);
-    let home = dirs::home_dir().unwrap_or_default();
-    home.join(".claude").join("projects").join(encoded)
+    crate::transcript::claude_projects_root().join(encoded)
 }
 
 /// Move a CLI session's files from one Claude project dir to another.

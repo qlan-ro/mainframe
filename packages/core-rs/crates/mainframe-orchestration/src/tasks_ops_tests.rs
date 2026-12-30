@@ -66,3 +66,19 @@ async fn an_acknowledged_answer_survives_a_failed_child_read() {
     }
     assert!(f.svc.agent_outbox("parent").is_empty());
 }
+
+#[tokio::test]
+async fn a_parent_hears_at_once_that_the_person_stopped_one_task() {
+    for silent in [false, true] {
+        let f = fixture();
+        let task = delegated(&f).await;
+        f.port.update("parent", |parent| parent.working = false);
+        let stopped = f.svc.cancel_task_for_parent("parent", &task.id, silent);
+        assert!(stopped.await.unwrap());
+        let port = f.port.lock();
+        let told = port.sent.iter().chain(&port.steered).any(|(chat, text)| {
+            chat == "parent" && text.contains("status=\"cancelled\"") && text.contains("Go on")
+        });
+        assert_eq!(told, !silent, "silent: {silent}");
+    }
+}

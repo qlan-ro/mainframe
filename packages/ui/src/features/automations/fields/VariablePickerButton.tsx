@@ -12,6 +12,7 @@
  * already-*detected* token (the user mid-typing a trigger char), which this
  * button-driven flow never has.
  */
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useState, type RefObject } from 'react';
 import { formatVariableRef, type TokenDescriptor } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -35,10 +36,9 @@ export function VariablePickerButton({ scope, testId, value, onChange, textareaR
     const el = textareaRef.current;
     const caret = el?.selectionStart ?? value.length;
     const before = value.slice(0, caret);
-    // Mid-word (`todo/` + name) a bare `$` is literal text; `formatVariableRef`
-    // picks the braced spelling there, so the insertion always resolves.
-    const literal = formatVariableRef(name, [], before);
-    onChange(before + literal + value.slice(caret));
+    const after = value.slice(caret);
+    const literal = formatVariableRef(name, [], before, after);
+    onChange(before + literal + after);
     setOpen(false);
     const nextCaret = caret + literal.length;
     el?.focus();
@@ -77,9 +77,9 @@ export function VariablePickerButton({ scope, testId, value, onChange, textareaR
                   data-testid={`${pickerTestId}-option-${item.id}`}
                   onSelect={() => pick(item.id)}
                 >
-                  <span className="truncate text-sm text-foreground">{item.label}</span>
+                  <FadeLabel className="text-sm text-foreground">{item.label}</FadeLabel>
                   {item.description && (
-                    <span className="ml-auto truncate text-xs text-muted-foreground">{item.description}</span>
+                    <FadeLabel className="ml-auto text-xs text-muted-foreground">{item.description}</FadeLabel>
                   )}
                 </CommandItem>
               ))}

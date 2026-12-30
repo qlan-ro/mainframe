@@ -1,5 +1,6 @@
 use super::*;
 use crate::segments::switch_rules::is_default_model;
+use mainframe_types::chat::Chat;
 
 impl ChatConfigManager {
     pub(crate) fn new(
@@ -30,7 +31,7 @@ impl ChatConfigManager {
         chat_id: &str,
     ) -> Result<Arc<Mutex<ActiveChat>>, ConfigError> {
         self.active_chat(chat_id)
-            .ok_or_else(|| NotFound::new("Chat", chat_id).into())
+            .ok_or_else(|| NotFound::new("Session", chat_id).into())
     }
 
     pub(super) async fn detach_session(
@@ -60,7 +61,7 @@ impl ChatConfigManager {
         // stage into updates/active.chat on Ok, warn on Err).
         let mut updates = ChatPatch::default();
 
-        let model_error = apply_model(chat_id, cell, session, changes.model, &mut updates).await;
+        let mut error = apply_model(chat_id, cell, session, changes.model, &mut updates).await;
         if let Some(mode) = changes.permission_mode {
             match session.set_permission_mode(mode).await {
                 Ok(()) => {
@@ -70,7 +71,8 @@ impl ChatConfigManager {
                 Err(err) => {
                     warn!(error = ?err,
                         chat_id, "setPermissionMode rejected; not persisting permissionMode"
-                    )
+                    );
+                    error.get_or_insert(ConfigError::Adapter(err));
                 }
             }
         }
@@ -80,14 +82,17 @@ impl ChatConfigManager {
                     updates.plan_mode = Some(plan);
                     cell.lock_recover().chat.plan_mode = Some(plan);
                 }
-                Err(err) => warn!(error = ?err,
-                    chat_id, "setPlanMode rejected; not persisting planMode"
-                ),
+                Err(err) => {
+                    warn!(error = ?err,
+                        chat_id, "setPlanMode rejected; not persisting planMode"
+                    );
+                    error.get_or_insert(ConfigError::Adapter(err));
+                }
             }
         }
 
         if updates == ChatPatch::default() {
-            return model_error.map_or(Ok(()), Err);
+            return error.map_or(Ok(()), Err);
         }
         let update = self.shared.prepare_live_update(chat_id, &updates);
         // Model switch can invalidate the live tuning (e.g. xhigh/ultracode on a model that
@@ -99,10 +104,12 @@ impl ChatConfigManager {
                 chat_id,
             )
             .await;
+            // Last, since the CLI answers in order and measuring is slow enough to time the tuning out.
+            session.refresh_context_usage();
         }
         let chat = cell.lock_recover().chat.clone();
         update.emit(chat, None);
-        model_error.map_or(Ok(()), Err)
+        error.map_or(Ok(()), Err)
     }
 
     pub(super) async fn respawn_with_config(
@@ -125,7 +132,8 @@ impl ChatConfigManager {
         let was_spawned = self.detach_session(cell).await?;
 
         let mut chat = cell.lock_recover().chat.clone();
-        let updates = store_changes(&mut chat, changes);
+        let mut updates = store_changes(&mut chat, changes);
+        self.measure_context_against_new_model(&mut chat, &mut updates);
         let result = self.shared.prepare_update(chat_id, &updates);
         if result.is_ok() {
             cell.lock_recover().chat = chat.clone();
@@ -141,10 +149,32 @@ impl ChatConfigManager {
         }
         result.map_err(ConfigError::from)
     }
+
+    /// No agent runs to report the new model's window, so the catalog's stands in until one does.
+    fn measure_context_against_new_model(&self, chat: &mut Chat, updates: &mut ChatPatch) {
+        let Some(model) = &updates.model else {
+            return;
+        };
+        if chat.last_context_max_tokens.is_none() {
+            return;
+        }
+        let window = self
+            .shared
+            .deps
+            .adapter_info(&chat.adapter_id)
+            .and_then(|info| info.models.into_iter().find(|m| m.id == *model))
+            .and_then(|m| m.context_window)
+            .and_then(|window| u64::try_from(window).ok())
+            .filter(|window| *window > 0);
+        if window.is_some() {
+            updates.last_context_max_tokens = window;
+            chat.last_context_max_tokens = window;
+        }
+    }
 }
 
 /// The patch that stores `changes`, which are applied to `chat` too.
-fn store_changes(chat: &mut mainframe_types::chat::Chat, changes: ConfigUpdate) -> ChatPatch {
+fn store_changes(chat: &mut Chat, changes: ConfigUpdate) -> ChatPatch {
     let mut updates = ChatPatch::default();
     if let Some(adapter_id) = changes.adapter_id {
         updates.adapter_id = Some(adapter_id.clone());

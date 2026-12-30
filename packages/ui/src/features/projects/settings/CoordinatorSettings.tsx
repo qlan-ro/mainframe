@@ -1,0 +1,232 @@
+import { PickerRow } from '@/features/settings/panes/shared/PickerRow';
+import { workerInSentence } from '@/lib/daemon/local-target';
+import { useState } from 'react';
+import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { isWorkspace } from '@/lib/daemon/workspace';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { SettingRow } from '../../settings/panes/shared/SettingRow';
+import { refreshBots, saveInstructions, useOpenBot } from '../bot-directory';
+import {
+  coordinatorSlot,
+  coordinatorWorker,
+  defaultWorkerOf,
+  originKey,
+  setCoordinatorWorker,
+  usePlacement,
+  type Origin,
+} from '../placement/placement-store';
+import { useStartedLock } from '../placement/use-started-lock';
+import { choiceLabel, useWorkerChoices, WorkerPicker } from '../placement/WorkerSelect';
+import { workerApi, workerLabel } from '../placement/worker-client';
+import { readMemory, writeMemory } from '../PrivateMemory';
+import { KeptForm } from '../../shared/KeptForm';
+import { TextDialog } from './TextDialog';
+
+interface Props {
+  project: Project;
+  directory: BotDirectory;
+  coordinator: ProjectBot;
+  origin: Origin;
+  /** The project has private bots it can suggest work for. */
+  handsOut: boolean;
+  /** Where this person's memory for the project is kept. */
+  memoryKey: string;
+  reload: () => void;
+}
+
+const preview = (text: string, empty: string) => (
+  <FadeLabel className="block">{text.trim().split('\n', 1)[0] || empty}</FadeLabel>
+);
+
+function MyInstructions({ project, directory, coordinator, reload }: Props) {
+  const port = useDaemonPort();
+  const [editing, edit] = useState(false);
+  const { revision, projectInstructions, myInstructions } = directory;
+  async function save(text: string) {
+    try {
+      await saveInstructions(port, project.id, { revision, projectInstructions, myInstructions: text });
+    } catch (error) {
+      reload();
+      throw error;
+    }
+  }
+  return (
+    <SettingRow label="My instructions" description={preview(myInstructions, 'None yet')}>
+      <Button variant="outline" size="xs" data-testid="my-instructions-edit" onClick={() => edit(true)}>
+        Edit
+      </Button>
+      <KeptForm open={editing} onOpen={() => edit(true)} onClose={() => edit(false)}>
+        {(close) => (
+          <TextDialog
+            title="My instructions"
+            description={`How ${coordinator.name} should work with you. Only you can read this. Project instructions take priority.`}
+            value={myInstructions}
+            testId="my-instructions"
+            save={save}
+            close={close}
+          />
+        )}
+      </KeptForm>
+    </SettingRow>
+  );
+}
+
+/** Its instructions and delegation live on the worker it runs on, so they can't be changed from here. */
+function KeptElsewhere({ project, coordinator, worker }: Props & { worker: string }) {
+  const openBot = useOpenBot();
+  return (
+    <SettingRow
+      label="My instructions and delegation"
+      testId="coordinator-elsewhere"
+      description={`${coordinator.name} runs on ${workerInSentence(worker)} and reads these there. Switch to ${workerInSentence(worker)} to change them.`}
+    >
+      <Button
+        variant="outline"
+        size="xs"
+        data-testid="coordinator-elsewhere-open"
+        onClick={() => void openBot(project.id)}
+      >
+        Open {coordinator.name}
+      </Button>
+    </SettingRow>
+  );
+}
+
+function memoryUse({ coordinator, origin }: Props, elsewhere?: string) {
+  const kept = 'It’s kept on this Mac and read only in your private chats.';
+  if (!elsewhere) return `What ${coordinator.name} keeps in mind about you in this project. ${kept}`;
+  const here = workerLabel(origin.workerId);
+  return `What bots keep in mind about you in this project’s chats on ${workerInSentence(here)}. ${coordinator.name} runs on ${workerInSentence(elsewhere)} and doesn’t read it. ${kept}`;
+}
+
+function Memory(props: Props & { elsewhere?: string }) {
+  const { memoryKey, origin, elsewhere } = props;
+  const [editing, edit] = useState(false);
+  const [memory, setMemory] = useState(() => readMemory(memoryKey));
+  if (isWorkspace(origin.workerId))
+    return <SettingRow label="Memory" testId="project-memory-off" description="Never sent to a project worker." />;
+  return (
+    <SettingRow label="Memory" description={preview(memory, 'Nothing yet')}>
+      <Button variant="outline" size="xs" data-testid="project-memory-edit" onClick={() => edit(true)}>
+        Edit
+      </Button>
+      <KeptForm open={editing} onOpen={() => edit(true)} onClose={() => edit(false)}>
+        {(close) => (
+          <TextDialog
+            title="Memory"
+            description={memoryUse(props, elsewhere)}
+            value={memory}
+            maxBytes={TURN_CONTEXT_LIMITS.projectMemory}
+            testId="project-memory"
+            save={(text) => {
+              writeMemory(memoryKey, text);
+              setMemory(text.trim());
+            }}
+            close={close}
+          />
+        )}
+      </KeptForm>
+    </SettingRow>
+  );
+}
+
+function RunsOn({ origin, coordinator }: Props) {
+  const choices = useWorkerChoices();
+  const chosen = usePlacement((p) => p.coordinators[originKey(origin)]);
+  const fallback = usePlacement(defaultWorkerOf);
+  const pinned = useStartedLock(coordinatorSlot(origin), origin, coordinator.chatId);
+  if (pinned)
+    return (
+      <SettingRow
+        label="Runs on"
+        description="Your chat started there and stays there."
+        testId="placement-coordinator-row"
+      >
+        <FadeLabel className="max-w-full text-sm text-ink-secondary">{choiceLabel(choices, pinned.workerId)}</FadeLabel>
+      </SettingRow>
+    );
+  return (
+    <SettingRow
+      label="Runs on"
+      description="You can change this until your first message."
+      testId="placement-coordinator-row"
+    >
+      <WorkerPicker
+        label="Runs on"
+        testId="placement-coordinator"
+        choices={choices}
+        value={chosen}
+        defaultWorker={fallback}
+        onChange={(workerId) => setCoordinatorWorker(origin, workerId)}
+      />
+    </SettingRow>
+  );
+}
+
+type Delegation = ProjectBot['delegation'];
+
+function useDelegation({ origin, coordinator: { delegation } }: Props) {
+  const port = useDaemonPort();
+  const [saving, setSaving] = useState<Delegation>();
+  const [error, setError] = useState('');
+  async function choose(next: Delegation) {
+    setSaving(next);
+    setError('');
+    try {
+      const { changes } = await workerApi(origin.workerId);
+      await changes.setDelegation(origin.projectId, { previous: delegation, next });
+      await refreshBots(port, origin.projectId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t change this.');
+    }
+    setSaving(undefined);
+  }
+  return { mode: saving ?? delegation, saving: !!saving, error, choose };
+}
+
+function HandingWork(props: Props) {
+  const { name } = props.coordinator;
+  const { mode, saving, error, choose } = useDelegation(props);
+  return (
+    <div data-testid="delegation">
+      <PickerRow
+        label="Handing work to other bots"
+        options={[
+          {
+            id: 'ask',
+            label: 'Ask first',
+            description: `${name} suggests work for your other bots. Nothing starts until you approve it.`,
+          },
+          {
+            id: 'manual',
+            label: 'Manual',
+            description: `${name} never suggests work for your other bots. You can still @mention them.`,
+          },
+        ]}
+        current={mode}
+        prefix="delegation"
+        disabled={saving}
+        error={error}
+        onSelect={(next) => void choose(next)}
+      />
+    </div>
+  );
+}
+
+/** The coordinator, and what only it has: your instructions, its memory, its worker and how it hands out work. */
+export function CoordinatorSettings(props: Props) {
+  const { origin, handsOut } = props;
+  const choices = useWorkerChoices();
+  const runsOn = usePlacement((p) => coordinatorWorker(p, origin));
+  const elsewhere = runsOn === origin.workerId ? undefined : choiceLabel(choices, runsOn);
+  return (
+    <div data-testid="coordinator-settings">
+      {elsewhere ? <KeptElsewhere {...props} worker={elsewhere} /> : <MyInstructions {...props} />}
+      <Memory key={props.memoryKey} {...props} elsewhere={elsewhere} />
+      <RunsOn {...props} />
+      {!elsewhere && handsOut && <HandingWork {...props} />}
+    </div>
+  );
+}

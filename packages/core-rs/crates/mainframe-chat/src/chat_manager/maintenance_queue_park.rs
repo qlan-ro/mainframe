@@ -14,7 +14,9 @@ const STOPPED: &str = "Stopped";
 impl ChatShared {
     /// The chat's queued refs, oldest-first (enqueue order): `queue_state`
     /// snapshots render in this order, so it is part of the wire contract. A
-    /// parked row keeps its own reason.
+    /// parked row keeps its own reason. A steer the queue cannot send on is
+    /// shown as an ordinary row, with what the user can do about it; one it
+    /// only holds back says what it waits for.
     pub(crate) fn queued_for_chat(&self, chat_id: &str) -> Vec<QueuedMessageRef> {
         let pause = self
             .queue_pauses
@@ -22,24 +24,56 @@ impl ChatShared {
             .map(|reason| (reason.value().clone(), None))
             .or_else(|| Some((self.surfaced_hold(chat_id)?, Some(true))));
         let (pause, held_by_work) = pause.unzip();
-        self.queued_refs
+        let mut rows: Vec<_> = self
+            .queued_refs
             .lock_recover()
             .iter()
             .filter(|r| r.chat_id == chat_id)
             .cloned()
-            .map(|mut row| {
-                if row.pause_reason.is_none() {
-                    row.pause_reason = pause.clone();
-                    row.held_by_work = held_by_work.flatten();
+            .collect();
+        for row in &mut rows {
+            if row.steered.is_some() {
+                let stored = self.stored_delivery(chat_id, &row.uuid);
+                if row.delivery.is_some()
+                    || row.pause_reason.is_some()
+                    || (stored.is_some() && pause.is_some())
+                {
+                    row.steered = None;
+                } else if stored == Some(DeliveryState::Pending) {
+                    row.pause_reason = Some(self.steer_waits_for(chat_id).to_owned());
                 }
-                row
-            })
-            .collect()
+            }
+            if row.steered.is_none() && row.pause_reason.is_none() {
+                row.pause_reason = pause.clone();
+                row.held_by_work = held_by_work.flatten();
+            }
+        }
+        rows
+    }
+
+    fn steer_waits_for(&self, chat_id: &str) -> &'static str {
+        if self.maintenance.active(chat_id) {
+            "Waiting for compaction to finish"
+        } else {
+            "Waiting for the agent to finish"
+        }
+    }
+
+    /// Whether Mainframe's own queue holds `uuid`, rather than the provider.
+    pub(crate) fn queue_stores(&self, chat_id: &str, uuid: &str) -> bool {
+        self.stored_delivery(chat_id, uuid).is_some()
+    }
+
+    fn stored_delivery(&self, chat_id: &str, uuid: &str) -> Option<DeliveryState> {
+        let rows = self.deps.idle_queue_list(chat_id).ok()?;
+        let row = rows.into_iter().find(|row| row.uuid == uuid)?;
+        Some(row.delivery)
     }
 
     /// The ref of a row restored from the store.
     pub(crate) fn restored_ref(&self, chat_id: &str, input: &QueuedInput) -> QueuedMessageRef {
         let mut row = input.queued_ref(chat_id);
+        row.delivery = self.queued_contexts.delivery_label(chat_id, input);
         row.pause_reason = input.parked.then(|| STOPPED.to_owned());
         row
     }
@@ -68,7 +102,7 @@ impl ChatManager {
     pub async fn reclaim_prompt(&self, chat_id: &str, message_id: &str) -> Result<bool, SendError> {
         let edit = QueueEdit::Reclaim;
         let reclaimed = self.edit_maintenance_input(chat_id, message_id, edit);
-        Ok(reclaimed.await? == MaintenanceEdit::Done)
+        Ok(matches!(reclaimed.await?, MaintenanceEdit::Taken(_)))
     }
 
     async fn park_queued_input(

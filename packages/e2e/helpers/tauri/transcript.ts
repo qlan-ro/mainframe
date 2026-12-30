@@ -20,17 +20,20 @@ export async function expectRowClosed(row: Locator): Promise<void> {
 }
 
 /**
- * Calls in a row fold into one row (T1h). Opens every such run on screen, so the calls in it are rows again.
+ * Calls in a row fold into one row (T1h), and repeats of one MCP tool into another inside it. Opens every such run on
+ * screen, so the calls in it are rows again.
  * Does nothing where no run is folded.
  */
 export async function openRuns(page: Page): Promise<void> {
-  const folded = page.locator('[data-testid^="chat-step-group-"][data-testid$="-toggle"][aria-expanded="false"]');
+  const folded = page.locator(
+    ':is([data-testid^="chat-step-group-"], [data-testid^="chat-step-repeat-"])[data-testid$="-toggle"][aria-expanded="false"]:visible',
+  );
   for (let guard = 0; guard < 50 && (await folded.count()) > 0; guard++) await folded.first().click();
 }
 
 /** The work rows of the turns on screen, in order. */
-export function workRows(page: Page): Locator {
-  return page.locator('[data-testid^="chat-work-toggle-"]');
+export function workRows(scope: Page | Locator): Locator {
+  return scope.locator('[data-testid^="chat-work-toggle-"]');
 }
 
 const USER = '*[@data-testid="chat-user-message"]';

@@ -7,15 +7,17 @@
 //! per item, holding the id the app-server streamed it under (and a message's
 //! phase). Each turn's rebuilt items take those in order, kind by kind, and
 //! the turn keeps its id, status and timing, so a step encodes with the id and child-turn
-//! presentation it has live. A rollout from before `item_completed` events
-//! keeps the reader's fallback ids, prefixed with the child's thread id so two
-//! children's steps at the same position never share one.
+//! presentation it has live. A patch also takes the changes its event recorded,
+//! whose line numbers its call lacks. A rollout from before `item_completed`
+//! events keeps the reader's fallback ids, prefixed with the child's thread id
+//! so two children's steps at the same position never share one.
 
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::item_types::ImageGenerationItem;
+use crate::item_types::{FileChange, ImageGenerationItem};
 use crate::presentation_fields::ProviderTiming;
+use crate::rollout_apply_patch::recorded_changes;
 use crate::rollout_fork::forked_child_start_line;
 use crate::rollout_reader::parse_response_items_with;
 use crate::types::{ThreadItem, ThreadReadTurn};
@@ -47,6 +49,8 @@ struct Turns<'a> {
     started_at: Option<u64>,
     /// The item of each `item_completed` in the open turn, in order.
     completed: Vec<Value>,
+    /// The changes of each patch recorded in the open turn, by call id.
+    patches: HashMap<String, Vec<FileChange>>,
 }
 
 impl<'a> Turns<'a> {
@@ -72,8 +76,13 @@ impl<'a> Turns<'a> {
                 self.has_users = true;
                 self.kept.push(line);
             }
+            (Some("event_msg"), Some("patch_apply_end")) => {
+                self.record_patch(&payload["call_id"], &payload["changes"]);
+            }
             (Some("event_msg"), Some("item_completed")) => {
-                self.completed.push(payload["item"].clone());
+                let item = &payload["item"];
+                self.record_patch(&item["id"], &item["changes"]);
+                self.completed.push(item.clone());
             }
             (Some("event_msg"), Some("task_complete" | "turn_complete" | "turn_aborted"))
                 if self
@@ -92,6 +101,13 @@ impl<'a> Turns<'a> {
         }
     }
 
+    fn record_patch(&mut self, call_id: &Value, changes: &Value) {
+        let changes = recorded_changes(changes);
+        if let Some(call_id) = call_id.as_str().filter(|_| !changes.is_empty()) {
+            self.patches.insert(call_id.to_owned(), changes);
+        }
+    }
+
     /// Rebuild the open turn's items, give them their live ids, and close it.
     fn flush(&mut self, status: &str, end: Option<&Value>) {
         let mut items = parse_response_items_with(
@@ -100,6 +116,7 @@ impl<'a> Turns<'a> {
             self.has_users,
             |kind, payload| image_slot(kind, payload, &mut self.image_ids),
         );
+        take_recorded_changes(&mut items, std::mem::take(&mut self.patches));
         let mut completed = std::mem::take(&mut self.completed);
         if !self.has_users {
             // Codex stores injected context as role:user response items.
@@ -136,6 +153,16 @@ impl<'a> Turns<'a> {
         self.items.extend(items);
         self.kept.clear();
         self.has_users = false;
+    }
+}
+
+fn take_recorded_changes(items: &mut [ThreadItem], mut patches: HashMap<String, Vec<FileChange>>) {
+    for item in items {
+        if let ThreadItem::FileChange(item) = item
+            && let Some(changes) = patches.remove(&item.id)
+        {
+            item.changes = changes;
+        }
     }
 }
 

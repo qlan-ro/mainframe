@@ -60,6 +60,11 @@ use support::helpers::get_json;
 #[tokio::test]
 async fn returns_a_report_with_camel_case_fields_for_a_registered_fixture_project() {
     let dir = rich_fixture_repo();
+    fs::write(
+        dir.path().join(".mcp.json"),
+        r#"{"mcpServers":{"supabase":{"url":"https://mcp.supabase.com/mcp"}}}"#,
+    )
+    .unwrap();
     let server = spawn_test_server(None).await;
     let id = server.create_project(&dir.path().to_string_lossy()).await;
 
@@ -90,6 +95,7 @@ async fn returns_a_report_with_camel_case_fields_for_a_registered_fixture_projec
         .find(|r| r["id"] == json!("mcp-supabase"))
         .unwrap();
     assert!(mcp_supabase.get("targetPath").is_none() || mcp_supabase["targetPath"].is_string());
+    assert_eq!(mcp_supabase["configuredAt"], json!(".mcp.json"));
     assert!(mcp_supabase["adapters"].is_array());
     assert!(mcp_supabase["provenance"].is_string());
 }

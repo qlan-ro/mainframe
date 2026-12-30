@@ -13,7 +13,7 @@ use crate::domain::{OutputAs, RunActionStep};
 use crate::engine::run_action_verb::{RunActionVerb, build_action_input};
 use crate::engine::test_support::{Harness, definition, fake_clock, harness, manual, text, token};
 use crate::engine::{BoxFuture, StepOutcome, VerbContext};
-use crate::testkit::FixedProjects;
+use crate::testkit::{AnyFile, FixedProjects};
 use crate::tokens::NameMap;
 use crate::tokens::{Scope, TokenValue};
 
@@ -41,8 +41,8 @@ async fn seed_run(h: &Harness) -> String {
         .id
 }
 
-fn scope_with(step_id: &str, output: &str, value: TokenValue) -> Scope {
-    let mut scope = Scope::new(fake_clock());
+fn scope_with(step_id: &str, output: &str, value: TokenValue) -> Scope<'static> {
+    let mut scope = Scope::root(fake_clock());
     scope.bind(step_id, output, value);
     scope
 }
@@ -85,7 +85,7 @@ fn run_command_script_keeps_chip_boundaries() {
 
 #[test]
 fn unset_script_chip_renders_empty() {
-    let scope = Scope::new(fake_clock());
+    let scope = Scope::root(fake_clock());
     let cmd = step(
         "run_command",
         vec![("script", vec![token("ghost", "out", None)])],
@@ -96,7 +96,7 @@ fn unset_script_chip_renders_empty() {
 
 #[test]
 fn output_as_is_not_injected_into_other_actions() {
-    let scope = Scope::new(fake_clock());
+    let scope = Scope::root(fake_clock());
     let mut row = step("notion.add_row", vec![("Name", vec![text("v")])]);
     row.output_as = Some(OutputAs::Text);
     let input = build_action_input(&row, &scope, &NameMap::new());
@@ -116,13 +116,14 @@ async fn missing_credential_fails_with_an_actionable_error() {
         Arc::new(registry),
         Arc::new(RefreshingCredentialStore::new(credentials, fake_clock())),
         Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+        Arc::new(AnyFile),
         h.store.clone(),
         automations,
     );
 
     let mut pr = step("github.create_pr", vec![]);
     pr.credential = Some("gh".to_string());
-    let scope = Scope::new(fake_clock());
+    let scope = Scope::root(fake_clock());
     let outcome = verb
         .execute(
             &pr,
@@ -138,7 +139,7 @@ async fn missing_credential_fails_with_an_actionable_error() {
         StepOutcome::Failed { error } => {
             assert_eq!(
                 error,
-                "credential 'gh' is not connected — open this step in the editor and connect it"
+                "The token for this step is missing. Open the step and connect it again."
             );
         }
         other => panic!("expected failure, got {other:?}"),
@@ -205,6 +206,7 @@ async fn a_pre_migration_github_step_resolves_the_default_credential_label() {
         Arc::new(registry),
         Arc::new(RefreshingCredentialStore::new(credentials, fake_clock())),
         Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+        Arc::new(AnyFile),
         h.store.clone(),
         automations,
     );
@@ -212,7 +214,7 @@ async fn a_pre_migration_github_step_resolves_the_default_credential_label() {
     // A step exactly as an old, pre-migration definition would carry it:
     // `action_id` set, `credential` absent.
     let list_prs = step("github.list_prs", vec![]);
-    let scope = Scope::new(fake_clock());
+    let scope = Scope::root(fake_clock());
     let outcome = verb
         .execute(
             &list_prs,
@@ -247,12 +249,13 @@ async fn a_pre_migration_github_step_with_no_connection_names_the_default_label(
         Arc::new(registry),
         Arc::new(RefreshingCredentialStore::new(credentials, fake_clock())),
         Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+        Arc::new(AnyFile),
         h.store.clone(),
         automations,
     );
 
     let list_prs = step("github.list_prs", vec![]);
-    let scope = Scope::new(fake_clock());
+    let scope = Scope::root(fake_clock());
     let outcome = verb
         .execute(
             &list_prs,
@@ -269,7 +272,7 @@ async fn a_pre_migration_github_step_with_no_connection_names_the_default_label(
         StepOutcome::Failed { error } => {
             assert_eq!(
                 error,
-                "credential 'github' is not connected — open this step in the editor and connect it"
+                "The token for this step is missing. Open the step and connect it again."
             );
         }
         other => panic!("expected failure, got {other:?}"),

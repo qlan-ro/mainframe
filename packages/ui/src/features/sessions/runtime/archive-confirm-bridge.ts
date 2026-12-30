@@ -1,44 +1,25 @@
-/**
- * Archive-confirm bridge (D10) — the seam between the archive confirm dialog,
- * the row that triggers an archive, and the daemon adapter.
- *
- * Two halves, both needed because native ThreadListItemPrimitive.Archive calls
- * adapter.archive(remoteId) with NO payload while our daemon archive takes a
- * deleteWorktree flag:
- *
- *   - `request` / `resolve`: the ASK. The row calls `request` (sets `pending`,
- *     which the dialog renders) and awaits the user's button click.
- *   - `stageArchiveChoice` / `takeArchiveChoice`: the HANDOFF. The row stages the
- *     answered choice under the chat id, then invokes aui's archive; the adapter
- *     consumes it on its way to the daemon.
- *
- * The ask deliberately happens BEFORE aui's archive, not inside the adapter:
- * aui switches the active thread away optimistically the moment archive() is
- * called, so prompting from the adapter changed the user's selected session
- * while the confirm dialog was still open — and cancelling then stranded them on
- * an empty draft rather than the session they kept. Asking first means a cancel
- * never reaches aui at all: nothing moves.
- *
- * Only worktree-backed sessions are ever asked (the question IS the worktree),
- * so `pending` carries no hasWorktree flag — its presence means "has one".
- *
- * A third staging slot, `stageDiscard`/`takeDiscard`, carries a different
- * per-chat choice through the same seam: a temporary chat 409s on archive
- * (todo #346), so the row stages "this archive is really a discard" instead of
- * a worktree choice, and the adapter's `archiveWithStagedChoice` routes to
- * `discardChat` when it finds one staged.
- */
 import { create } from 'zustand';
+import { confirmArchivingWorktree } from '@/features/shared/confirm-unsaved-files';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 
-export type ArchiveChoice = { deleteWorktree: boolean } | 'cancel';
+export interface ArchiveAnswer {
+  deleteWorktree: boolean;
+  /** The files the question named as going with the worktree. */
+  changedCopies?: string[];
+}
+export type ArchiveChoice = ArchiveAnswer | 'cancel';
 
 export interface PendingArchiveRequest {
   remoteId: string;
+  worktreePath?: string;
+  workerId?: string;
+  title?: string;
+  busy?: boolean;
 }
 
 interface ArchivePromptState {
   pending: PendingArchiveRequest | null;
-  request: (remoteId: string) => Promise<ArchiveChoice>;
+  request: (pending: PendingArchiveRequest) => Promise<ArchiveChoice>;
   resolve: (choice: ArchiveChoice) => void;
 }
 
@@ -46,14 +27,14 @@ let resolver: ((choice: ArchiveChoice) => void) | null = null;
 
 export const useArchivePrompt = create<ArchivePromptState>((set, get) => ({
   pending: null,
-  request: (remoteId) => {
+  request: (pending) => {
     return new Promise<ArchiveChoice>((res) => {
       // One prompt at a time: a second request displaces the first. Resolve the
       // stranded resolver with 'cancel' so its caller abandons that archive
       // instead of hanging forever.
       const displaced = resolver;
       resolver = res;
-      set({ pending: { remoteId } });
+      set({ pending });
       displaced?.('cancel');
     });
   },
@@ -66,20 +47,35 @@ export const useArchivePrompt = create<ArchivePromptState>((set, get) => ({
   },
 }));
 
-/** Thin wrapper the row calls. Resolves with the dialog's choice. */
-export function requestWorktreeArchiveChoice(remoteId: string): Promise<ArchiveChoice> {
-  return useArchivePrompt.getState().request(remoteId);
+let askedOn: string | null = null;
+subscribeActiveDaemon(({ id }) => {
+  if (askedOn && askedOn !== id) useArchivePrompt.getState().resolve('cancel');
+});
+
+/** What the row calls. Resolves with the dialog's choice, or 'cancel' when the person keeps unsaved edits instead. */
+export async function requestWorktreeArchiveChoice(
+  remoteId: string,
+  worktreePath: string | undefined,
+  workerId?: string,
+  title?: string,
+  busy = false,
+): Promise<ArchiveChoice> {
+  askedOn = workerId ? null : getActiveDaemon().id;
+  const choice = await useArchivePrompt.getState().request({ remoteId, worktreePath, workerId, title, busy });
+  if (choice === 'cancel' || !choice.deleteWorktree) return choice;
+  if (!worktreePath) return 'cancel';
+  return (await confirmArchivingWorktree(worktreePath, workerId)) ? choice : 'cancel';
 }
 
-const staged = new Map<string, { deleteWorktree: boolean }>();
+const staged = new Map<string, ArchiveAnswer>();
 
 /** Record the answered choice for the archive aui is about to route to the adapter. */
-export function stageArchiveChoice(remoteId: string, choice: { deleteWorktree: boolean }): void {
+export function stageArchiveChoice(remoteId: string, choice: ArchiveAnswer): void {
   staged.set(remoteId, choice);
 }
 
 /** Consume a staged choice. Undefined when the archive came from a path that never asks. */
-export function takeArchiveChoice(remoteId: string): { deleteWorktree: boolean } | undefined {
+export function takeArchiveChoice(remoteId: string): ArchiveAnswer | undefined {
   const choice = staged.get(remoteId);
   staged.delete(remoteId);
   return choice;

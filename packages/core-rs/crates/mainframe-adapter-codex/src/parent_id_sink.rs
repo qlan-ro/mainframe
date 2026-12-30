@@ -57,6 +57,7 @@ impl SessionSink for ParentIdSink {
         &self,
         id: &str,
         content: Vec<MessageContent>,
+        metadata: Option<MessageMetadata>,
         mut p: TranscriptPresentation,
     ) {
         p.parent_tool_use_id = Some(self.parent.clone());
@@ -66,6 +67,7 @@ impl SessionSink for ParentIdSink {
                 .into_iter()
                 .map(|b| with_parent(b, &self.parent))
                 .collect(),
+            metadata,
             p,
         );
     }

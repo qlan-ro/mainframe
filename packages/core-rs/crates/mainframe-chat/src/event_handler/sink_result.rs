@@ -1,6 +1,8 @@
+use super::failure_text::{error_text, failure_reason, pause_reason};
+use super::sink_limit::stopped_by;
 use super::*;
 use mainframe_db::chats::TurnResult;
-use std::borrow::Cow;
+use mainframe_types::stopped::StoppedBy;
 
 enum ResultSource {
     Claude(String),
@@ -32,6 +34,7 @@ impl SessionSinkImpl {
         let Some(source) = self.result_source(&cell.lock_recover()) else {
             return;
         };
+        let in_step = self.in_automation_step();
         // Adapters swallow maintenance results, so this ends a real turn.
         if self.shared.maintenance.active(&self.chat_id) {
             self.promote_working();
@@ -51,20 +54,24 @@ impl SessionSinkImpl {
         };
         let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
-        if reason == ChatUpdatedReason::Error {
-            self.record_result_error(&data);
-        }
-        let turn = self.turn_result(&data, remaining);
+        let stopped = self.record_failure(&cell, &data, reason, (remaining, in_step));
+        let limited = matches!(stopped, Some((StoppedBy::Limit { .. }, _)));
+        let temporary = cell.lock_recover().chat.temporary;
+        let turn = self.turn_result(&data, remaining, reason, text.clone(), temporary);
+        let turn = stopped.into_iter().fold(turn, stopped_by);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
             reason == ChatUpdatedReason::Completed && data.subtype.as_deref() == Some("success");
         self.complete_run(&cell, completed);
         self.emit_result_state(update, &cell, reason);
-        self.emit_turn_duration(&cell);
+        let self_started = !self.emit_turn_duration(&cell);
         match reason {
-            ChatUpdatedReason::Error => self.notify_result_error(),
-            ChatUpdatedReason::Completed => self.notify_result_complete(text, cost),
+            ChatUpdatedReason::Error if limited => self.notify_limit(&cell, in_step),
+            ChatUpdatedReason::Error => self.notify_turn_error(in_step),
+            ChatUpdatedReason::Completed => {
+                self.notify_result_complete(text, cost, (in_step, self_started));
+            }
             ChatUpdatedReason::Interrupted => {}
         }
         if held_queue {
@@ -122,9 +129,17 @@ impl SessionSinkImpl {
         }
     }
 
-    fn turn_result(&self, data: &SessionResult, remaining: usize) -> TurnResult {
+    fn turn_result(
+        &self,
+        data: &SessionResult,
+        remaining: usize,
+        reason: ChatUpdatedReason,
+        answer: Option<String>,
+        temporary: bool,
+    ) -> TurnResult {
         let (first_message_id, last_message_id) = self.turn_message_ids();
         let usage = data.usage.as_ref();
+        let failed = reason == ChatUpdatedReason::Error && remaining == 0;
         TurnResult {
             pending_init: self.pending_claude_init.lock_recover().clone(),
             reported_cost: data.total_cost_usd,
@@ -139,6 +154,11 @@ impl SessionSinkImpl {
             } else {
                 ProcessState::Idle
             },
+            last_answer: answer.filter(|_| reason == ChatUpdatedReason::Completed && !temporary),
+            unread: reason != ChatUpdatedReason::Interrupted && remaining == 0,
+            failed_at: failed.then(now_iso8601),
+            failure_reason: (failed && !temporary).then(|| failure_reason(error_text(data))),
+            stopped_by: None,
             updated_at: now_iso8601(),
         }
     }
@@ -177,6 +197,14 @@ impl SessionSinkImpl {
         let mut active = cell.lock_recover();
         let chat = &mut active.chat;
         chat.process_state = Some(Some(turn.process_state));
+        chat.failed_at = turn.failed_at;
+        chat.failure_reason = turn.failure_reason;
+        chat.stopped_by = turn.stopped_by;
+        chat.last_answer = turn.last_answer;
+        chat.outcome = None;
+        if turn.unread {
+            chat.unread_at = Some(turn.updated_at.clone());
+        }
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
             chat.total_cost = totals.total_cost;
@@ -207,7 +235,8 @@ impl SessionSinkImpl {
             let reason = if was_interrupted {
                 "Interrupted".into()
             } else {
-                result_error_headline(data).map_or("Error: Turn failed".into(), cap_pause_reason)
+                let pause = data.cut_off.as_ref().map(crate::chat_manager::pause_of);
+                pause.map_or_else(|| pause_reason(data), str::to_owned)
             };
             self.pause_held_queue(&reason);
         }
@@ -242,7 +271,8 @@ impl SessionSinkImpl {
             },
         });
     }
-    fn emit_turn_duration(&self, cell: &Arc<Mutex<ActiveChat>>) {
+    /// Returns whether the turn has a start: one the provider began by itself has none.
+    fn emit_turn_duration(&self, cell: &Arc<Mutex<ActiveChat>>) -> bool {
         let turn_started_at = cell.lock_recover().turn_started_at.take();
         if let Some(started) = turn_started_at {
             let turn_duration_ms = now_ms() - started;
@@ -254,29 +284,6 @@ impl SessionSinkImpl {
             let timing = self.transient(ChatMessageType::System, Vec::new(), Some(md));
             self.append_and_display(timing);
         }
+        turn_started_at.is_some()
     }
-}
-
-fn result_error_headline(data: &SessionResult) -> Option<&str> {
-    data.result
-        .as_deref()
-        .and_then(|detail| detail.lines().map(str::trim).find(|line| !line.is_empty()))
-}
-
-const PAUSE_REASON_MAX_CHARS: usize = 60;
-
-fn cap_pause_reason(reason: &str) -> Cow<'_, str> {
-    if reason.chars().count() <= PAUSE_REASON_MAX_CHARS {
-        return Cow::Borrowed(reason);
-    }
-    let end = reason
-        .char_indices()
-        .nth(PAUSE_REASON_MAX_CHARS - 1)
-        .map_or(reason.len(), |(i, _)| i);
-    let head = &reason[..end];
-    let head = head
-        .rfind(char::is_whitespace)
-        .map_or(head, |i| &head[..i])
-        .trim_end();
-    Cow::Owned(format!("{head}…"))
 }

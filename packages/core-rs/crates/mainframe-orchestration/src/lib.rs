@@ -18,7 +18,10 @@
     )
 )]
 
+mod bot_access;
 mod calls;
+mod computer_access;
+mod computer_goal;
 mod credentials;
 mod delivery;
 mod dispatch;
@@ -31,6 +34,7 @@ mod outcome;
 pub mod policy;
 pub mod ports;
 pub mod protocol;
+mod recheck;
 mod service;
 pub mod state;
 mod steer_backoff;
@@ -44,6 +48,10 @@ pub mod tools;
 mod turn_flags;
 pub mod waiter;
 
+#[cfg(test)]
+mod test_bots;
+#[cfg(test)]
+mod test_computer;
 #[cfg(test)]
 mod test_fixture;
 #[cfg(test)]
@@ -59,8 +67,9 @@ mod test_support;
 #[cfg(test)]
 mod test_tasks;
 
+pub use bot_access::bot_target_refusal;
 pub use credentials::{Caller, CredentialRegistry};
 pub use protocol::{RpcReply, is_supported_version};
 pub use service::OrchestrationService;
 pub use state::last_assistant_text;
-pub use system_prompt::ORCHESTRATION_SYSTEM_PROMPT;
+pub use system_prompt::{ORCHESTRATION_SYSTEM_PROMPT, system_prompt};

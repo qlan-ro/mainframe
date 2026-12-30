@@ -1,0 +1,121 @@
+diff --git a/packages/ui/src/features/chat/composer/strips/TopStrip.tsx b/packages/ui/src/features/chat/composer/strips/TopStrip.tsx
+index 7b07bd879..1692d1cb2 100644
+--- a/packages/ui/src/features/chat/composer/strips/TopStrip.tsx
++++ b/packages/ui/src/features/chat/composer/strips/TopStrip.tsx
+@@ -2,6 +2,7 @@
+ 
+ /** Above the card: the project and branch before the first message (K3), the ongoing work after it (K4). */
+ import { useAuiState } from '@assistant-ui/react';
++import { useDraftHiddenAtBoot } from '@/features/sessions/runtime/boot-restore';
+ import { useChatExtrasSelector } from '../../runtime/chat-extras';
+ import { ActivityStrip } from './ActivityStrip';
+ import { DraftStrip } from './DraftStrip';
+@@ -11,6 +12,7 @@ export function TopStrip() {
+   const isDraft = useChatExtrasSelector(
+     (extras) => extras != null && extras.state.chatConfig == null && extras.state.chatId.startsWith('__LOCALID_'),
+   );
+-  if (!started && isDraft) return <DraftStrip />;
++  const hidden = useDraftHiddenAtBoot();
++  if (!started && isDraft) return hidden ? null : <DraftStrip />;
+   return <ActivityStrip />;
+ }
+diff --git a/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx b/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
+index ef4655b30..aacdac3f7 100644
+--- a/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
++++ b/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
+@@ -31,6 +31,7 @@ import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
+ import { BotEmptyState } from './BotEmptyState';
+ import { ChatEmptyState } from './ChatEmptyState';
+ import { useNoProjects } from './use-no-projects';
++import { useDraftHiddenAtBoot } from '../runtime/boot-restore';
+ import { useDraftConfigStore } from '../runtime/draft-config';
+ import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
+ import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
+@@ -131,10 +132,11 @@ function OpenSession() {
+     useFindInChatStore.getState().close();
+   }, [mainThreadId]);
+   const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
++  const hidden = useDraftHiddenAtBoot();
+ 
+   if (waiting) return <DraftInitializationView initialization={initialization} />;
+   const empty = isNewLocal ? (
+-    <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
++    !hidden && <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
+   ) : (
+     <BotEmptyState />
+   );
+diff --git a/packages/ui/src/features/sessions/runtime/boot-restore.ts b/packages/ui/src/features/sessions/runtime/boot-restore.ts
+index 428063d6a..0cde00215 100644
+--- a/packages/ui/src/features/sessions/runtime/boot-restore.ts
++++ b/packages/ui/src/features/sessions/runtime/boot-restore.ts
+@@ -23,6 +23,7 @@
+  */
+ import { create } from 'zustand';
+ import { markFirstTranscriptShown } from '@/lib/after-first-paint';
++import { useLastSessionStore } from '@/store/last-session';
+ import { chatControllerRegistry } from './chat-controller-registry';
+ 
+ /** The longest the app waits for the restore before it shows what it has. A running turn never holds past it. */
+@@ -81,6 +82,15 @@ export function useBootRestoring(): boolean {
+   return useBootRestore((s) => s.phase === 'holding');
+ }
+ 
++/**
++ * Whether the cover hides a draft that the remembered chat is about to replace. What only a draft shows needn't be
++ * drawn then. If there is no chat to reopen after all, it mounts in the commit that lifts the cover.
++ */
++export function useDraftHiddenAtBoot(): boolean {
++  const remembered = useLastSessionStore((s) => s.lastSessionId != null);
++  return useBootRestoring() && remembered;
++}
++
+ function chatLoaded(chatId: string): boolean {
+   const type = chatControllerRegistry.get(chatId)?.getState().loadState.type;
+   return type === 'ready' || type === 'error';
+diff --git a/packages/ui/src/lib/ui/use-is-truncated.ts b/packages/ui/src/lib/ui/use-is-truncated.ts
+index b8cdf2a89..ff98930a1 100644
+--- a/packages/ui/src/lib/ui/use-is-truncated.ts
++++ b/packages/ui/src/lib/ui/use-is-truncated.ts
+@@ -1,9 +1,20 @@
+ import { useLayoutEffect, useState, type RefObject } from 'react';
++import { flushSync } from 'react-dom';
++
++const watched = new WeakMap<Element, () => void>();
++let observer: ResizeObserver | undefined;
++
++/** One observer for every label: it reports after the frame's own layout and before the paint, so no label forces one. */
++function sharedObserver() {
++  return (observer ??= new ResizeObserver((entries) =>
++    flushSync(() => entries.forEach(({ target }) => watched.get(target)?.())),
++  ));
++}
+ 
+ /**
+  * Tracks whether a single-line (`truncate`) element is actually clipped, i.e.
+- * `scrollWidth > clientWidth`. Re-measures on element resize (ResizeObserver)
+- * and whenever `dep` changes (e.g. the rendered text). Used to suppress
++ * `scrollWidth > clientWidth`. Measures when the element first has a size, on
++ * every resize, and whenever `dep` changes (e.g. the rendered text). Used to suppress
+  * tooltips that would merely repeat fully-visible text — show them only when
+  * the label is cut off and the tooltip reveals the rest.
+  */
+@@ -15,11 +26,14 @@ export function useIsTruncated(ref: RefObject<HTMLElement | null>, dep?: unknown
+     if (!el) return;
+     // +1 absorbs sub-pixel rounding so a perfectly-fitting label isn't flagged.
+     const measure = () => setTruncated(el.scrollWidth > el.clientWidth + 1);
+-    measure();
+-    if (typeof ResizeObserver === 'undefined') return;
+-    const ro = new ResizeObserver(measure);
+-    ro.observe(el);
+-    return () => ro.disconnect();
++    if (typeof ResizeObserver === 'undefined') return measure();
++    watched.set(el, measure);
++    // Observing again reports again, even at the same size.
++    sharedObserver().observe(el);
++    return () => {
++      sharedObserver().unobserve(el);
++      watched.delete(el);
++    };
+   }, [ref, dep]);
+ 
+   return truncated;

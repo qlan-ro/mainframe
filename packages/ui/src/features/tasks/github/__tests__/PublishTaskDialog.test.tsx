@@ -86,11 +86,22 @@ describe('PublishTaskDialog', () => {
     expect(publish).toHaveBeenCalledWith('todo-a');
   });
 
-  it('omits the withheld sentence without workflow labels, and cancel closes', async () => {
-    dialog = { kind: 'publish', todo: { ...TODO, labels: ['bug', 'priority-high'] } };
-    render(<PublishTaskDialog />);
-    expect(dialogText()).not.toContain('stay local');
-    await userEvent.click(screen.getByTestId('tasks-github-publish-cancel'));
-    expect(closeDialog).toHaveBeenCalledOnce();
-  });
+  it.each([
+    ['wont_fix', 'Not planned'],
+    ['invalid', 'Not planned'],
+    ['duplicate', 'Duplicate'],
+  ] as const)(
+    'previews the GitHub reason for %s and omits the withheld sentence without workflow labels',
+    async (resolution, reason) => {
+      dialog = {
+        kind: 'publish',
+        todo: { ...TODO, status: 'done', resolution, labels: ['bug', 'priority-high'] },
+      };
+      render(<PublishTaskDialog />);
+      expect(dialogText()).not.toContain('stay local');
+      expect(dialogText()).toContain(reason);
+      await userEvent.click(screen.getByTestId('tasks-github-publish-cancel'));
+      expect(closeDialog).toHaveBeenCalledOnce();
+    },
+  );
 });

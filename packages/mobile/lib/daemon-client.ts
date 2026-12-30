@@ -3,7 +3,7 @@ import type { ClientSocket } from '@qlan-ro/mainframe-client-core';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { DaemonSocketProbe } from './daemon-socket-probe';
 import { getToken, ensureAuthReady } from './auth';
-import { useServersStore, type ServerStatus } from '../store/servers';
+import { isDisconnected, useServersStore, type ServerStatus } from '../store/servers';
 
 type EventHandler = (event: DaemonEvent) => void;
 type ConnectionHandler = (connected: boolean) => void;
@@ -78,7 +78,7 @@ export class DaemonClient {
       if (this.client !== client) return;
       const connected = client.connected;
       if (!connected && this.socket?.readyState !== WebSocket.CLOSED) return;
-      this.probe.cancel();
+      this.probe.lost();
       this.publishStatus(connected ? 'connected' : 'unreachable');
       this.setConnected(connected);
     });
@@ -93,8 +93,14 @@ export class DaemonClient {
     const { servers, activeId, status } = useServersStore.getState();
     const s = servers.find((x) => x.id === activeId);
     if (!s) return;
-    if (status[s.id] === 'needs-repair') return;
+    if (status[s.id] === 'needs-repair' || isDisconnected(s.id)) return;
     await this.connectTo({ id: s.id, host: s.host });
+  }
+
+  /** Resolves once every event the worker sent before now was handled. */
+  async caughtUp(): Promise<void> {
+    if (!this.client || !this._connected) throw new Error('The worker is not connected.');
+    await this.probe.caughtUp(this.client);
   }
 
   pause(): void {
@@ -144,7 +150,7 @@ export class DaemonClient {
   private teardown(): void {
     this.generation++;
     this.resolvingToken = false;
-    this.probe.cancel();
+    this.probe.lost();
     const client = this.client;
     this.client = null;
     this.socket = null;

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, RotateCw, ExternalLink, Eraser } from 'lucide-react';
-import { Hint } from '@/components/ui/hint';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { useEffect, useState, type Ref } from 'react';
+import { ChevronLeft, ChevronRight, RotateCw, ExternalLink, type LucideIcon } from 'lucide-react';
+import { TabTool } from '@/features/workspace-tab/TabButtons';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { usePreviewAddress } from './use-preview-address';
 import { normalizePreviewUrl } from './normalize-url';
 import { useHost } from '@/lib/host';
+import { cn } from '@/lib/utils';
 import type { PreviewHandle } from '@qlan-ro/mainframe-types';
 
 interface PreviewUrlBarProps {
@@ -19,14 +21,19 @@ interface PreviewUrlBarProps {
    * no race between an optimistic navigate and a changed `seedUrl`.
    */
   onCommitUrl?: (url: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
-export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: PreviewUrlBarProps) {
+export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl, inputRef }: PreviewUrlBarProps) {
   const host = useHost();
   const { currentUrl, navigateTo } = usePreviewAddress(handle, seedUrl);
   const [draft, setDraft] = useState(currentUrl);
+  const [editing, setEditing] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const canAct = enabled && handle !== null;
+  const noHistory = handle?.goHistory ? undefined : 'This page doesn’t support it';
+  const resting = !editing && !invalid && draft !== '';
+  const off = canAct ? undefined : enabled ? 'No page is open yet' : 'Start the server first';
 
   // Keep the editable draft in sync when the current URL changes (re-seed or an
   // in-webview navigation). Overwrites an in-progress edit by design — the bar
@@ -72,88 +79,103 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: Preview
     host.shell.openExternal(currentUrl).catch((e: unknown) => console.warn('[preview] url-bar open-browser', e));
   }
 
-  function handleClearCache() {
-    handle?.clearCache?.().catch((e: unknown) => console.warn('[preview] url-bar clear-cache', e));
-  }
-
   return (
-    <InputGroup className="ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
-      <InputGroupAddon className="gap-1">
-        <Hint label="Back">
-          <InputGroupButton
-            data-testid="preview-url-back"
-            size="icon-xs"
-            aria-label="Back"
-            disabled={!canAct || !handle?.goHistory}
-            onClick={() => goHistory(-1)}
-          >
-            <ChevronLeft />
-          </InputGroupButton>
-        </Hint>
-        <Hint label="Forward">
-          <InputGroupButton
-            data-testid="preview-url-forward"
-            size="icon-xs"
-            aria-label="Forward"
-            disabled={!canAct || !handle?.goHistory}
-            onClick={() => goHistory(1)}
-          >
-            <ChevronRight />
-          </InputGroupButton>
-        </Hint>
-        <Hint label="Reload preview">
-          <InputGroupButton
-            data-testid="preview-url-reload"
-            size="icon-xs"
-            aria-label="Reload preview"
-            onClick={handleReload}
-            disabled={!canAct}
-          >
-            <RotateCw className="size-4" />
-          </InputGroupButton>
-        </Hint>
-      </InputGroupAddon>
-
-      <InputGroupInput
-        data-testid="preview-url-input"
-        value={draft}
-        disabled={!enabled}
-        spellCheck={false}
-        autoComplete="off"
-        placeholder="localhost:…"
-        aria-invalid={invalid}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          setInvalid(false);
-        }}
-        onKeyDown={handleKeyDown}
-        className="text-meta/[1.45] text-ink-secondary md:text-meta/[1.45]"
+    <>
+      <PageTool
+        icon={ChevronLeft}
+        name="back"
+        label="Back"
+        off={off ?? noHistory}
+        hide={invalid}
+        run={() => goHistory(-1)}
       />
+      <PageTool
+        icon={ChevronRight}
+        name="forward"
+        label="Forward"
+        off={off ?? noHistory}
+        hide={invalid}
+        run={() => goHistory(1)}
+      />
+      <PageTool icon={RotateCw} name="reload" label="Reload" off={off} hide={invalid} run={handleReload} />
+      <InputGroup className="h-6 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
+        <span className="relative flex min-w-0 flex-1">
+          <InputGroupInput
+            ref={inputRef}
+            data-testid="preview-url-input"
+            aria-label="Address"
+            value={draft}
+            disabled={!enabled}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="Type an address"
+            aria-invalid={invalid}
+            onFocus={() => setEditing(true)}
+            onBlur={() => setEditing(false)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setInvalid(false);
+            }}
+            onKeyDown={handleKeyDown}
+            className={cn('h-6 px-2 text-xs md:text-xs', resting && 'text-transparent!')}
+          />
+          {resting && <RestingAddress url={draft} />}
+        </span>
+        {(invalid || editing) && (
+          <InputGroupAddon align="inline-end" className={invalid ? undefined : '@max-[30rem]/tab-bar:hidden'}>
+            {invalid ? (
+              <FieldMessage error={/\s/.test(draft.trim()) ? 'Can’t have spaces' : 'Not a web address'} />
+            ) : (
+              <FieldMessage help="HTTP or HTTPS" />
+            )}
+          </InputGroupAddon>
+        )}
+      </InputGroup>
+      <PageTool
+        icon={ExternalLink}
+        name="open-browser"
+        label="Open in browser"
+        off={off}
+        hide={invalid}
+        run={handleOpenBrowser}
+      />
+    </>
+  );
+}
 
-      <InputGroupAddon align="inline-end" className="gap-1">
-        <Hint label="Open in browser">
-          <InputGroupButton
-            data-testid="preview-url-open-browser"
-            size="icon-xs"
-            aria-label="Open in browser"
-            onClick={handleOpenBrowser}
-            disabled={!canAct}
-          >
-            <ExternalLink />
-          </InputGroupButton>
-        </Hint>
-        <Hint label="Clear cache">
-          <InputGroupButton
-            data-testid="preview-url-clear-cache"
-            size="icon-xs"
-            aria-label="Clear cache"
-            onClick={handleClearCache}
-            disabled={!canAct}
-          >
-            <Eraser />
-          </InputGroupButton>
-        </Hint>
-      </InputGroupAddon>
-    </InputGroup>
+interface PageToolProps {
+  icon: LucideIcon;
+  name: string;
+  label: string;
+  off?: string;
+  /** In a narrow bar a wrong address and its warning take the room of the buttons, which have no page to act on. */
+  hide: boolean;
+  run: () => void;
+}
+
+function PageTool({ icon, name, label, off, hide, run }: PageToolProps) {
+  return (
+    <TabTool
+      icon={icon}
+      label={label}
+      testId={`preview-url-${name}`}
+      disabledReason={off}
+      className={hide ? '@max-[30rem]/tab-bar:hidden' : undefined}
+      onClick={run}
+    />
+  );
+}
+
+/** The address while nobody types in it: the site dark, the rest grey, the scheme left out. */
+function RestingAddress({ url }: { url: string }) {
+  const [, site = url, rest = ''] = /^https?:\/\/([^/?#]*)(.*)$/.exec(url) ?? [];
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 truncate-fade px-2 text-xs/6 whitespace-nowrap text-muted-foreground"
+    >
+      <span className="text-foreground">{site}</span>
+      {rest === '/' ? '' : rest}
+    </span>
   );
 }

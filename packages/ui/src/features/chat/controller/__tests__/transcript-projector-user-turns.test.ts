@@ -2,9 +2,12 @@
  * The user turns `TranscriptProjector` adds after the confirmed transcript: steers the agent has not
  * picked up yet, then the optimistic sends. Plain queued messages are rows in the composer instead.
  */
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { change, drop } from '@/features/chat/outbox/outbox';
 import { expect, it } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import {
   createChatThreadState,
   reduceChatThreadState,
@@ -76,7 +79,7 @@ it('shows a steer’s attachments from the local previews, or a placeholder, unt
 it('shows the optimistic sends last, oldest first, and one that only queues once it failed', () => {
   const events = [
     confirmed('a1', 'assistant'),
-    sending('steer', 2, { sendMeta: { delivery: 'steer' } }),
+    sending('steer', 2, { steered: true }),
     sending('plain', 1),
     sending('queues', 3, { queueing: true }),
     queue(steer('m1', 1)),
@@ -97,27 +100,63 @@ it('shows the optimistic sends last, oldest first, and one that only queues once
   expect(afterFailure.map(({ id }) => id).slice(2)).toEqual(['local:plain', 'local:steer', 'local:queues']);
 });
 
-it('shows a pending send’s files from the composer’s bytes, until it fails: a retry sends the text only', () => {
+it('shows a pending send’s files from the composer’s bytes, and keeps them when it fails, for its Retry', () => {
   const pending = sending('p1', 1, { attachments: [IMAGE, FILE] });
   const [turn] = project(pending);
   expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }, IMAGE_PART]);
   expect(turn!.attachments).toEqual([
     {
-      ...{ id: 'notes.md', type: 'file', name: 'notes.md', contentType: 'text/markdown' },
+      ...{ id: '0:notes.md', type: 'file', name: 'notes.md', contentType: 'text/markdown' },
       content: [],
       status: { type: 'complete' },
     },
   ]);
   expect(turn!.metadata.custom.mainframe).toMatchObject({
-    attachmentPreviews: [{ name: 'notes.md', kind: 'file', sizeBytes: 11, mediaType: 'text/markdown' }],
+    attachmentPreviews: [
+      { id: '0:notes.md', name: 'notes.md', kind: 'file', sizeBytes: 11, mediaType: 'text/markdown' },
+    ],
   });
 
   const [afterFailure] = project(pending, failed('p1', new Error('boom')));
-  expect(afterFailure!.content).toEqual([{ type: 'text', text: 'text p1' }]);
-  expect(afterFailure!.attachments).toEqual([]);
+  expect(afterFailure!.content).toEqual(turn!.content);
+  expect(afterFailure!.attachments).toEqual(turn!.attachments);
 });
 
-const NOT_AUTHORIZED = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
+it.each<[string, ChatStateEvent[]]>([
+  ['a pending send', [sending('p1', 1, { attachments: [FILE, { ...FILE, data: 'aGVsbG8=' }] })]],
+  [
+    'a steer',
+    [
+      { type: 'local.attachments.queued', previews: { 'att-1': FILE, 'att-2': { ...FILE, data: 'aGVsbG8=' } } },
+      queue(steer('m1', 1, { attachmentIds: ['att-1', 'att-2'] })),
+    ],
+  ],
+])('tells two files with one name apart in %s, each with its own size', (_turn, events) => {
+  const read = () => {
+    const [turn] = project(...events);
+    const { attachmentPreviews } = turn!.metadata.custom.mainframe as MainframeMessageMeta;
+    return turn!.attachments!.map(({ id, name }) => {
+      const preview = attachmentPreviews!.find((candidate) => candidate.id === id);
+      return { id, name, size: preview?.sizeBytes };
+    });
+  };
+  const files = read();
+  expect(files).toMatchObject([
+    { name: 'notes.md', size: 11 },
+    { name: 'notes.md', size: 5 },
+  ]);
+  expect(new Set(files.map(({ id }) => id)).size).toBe(2);
+  expect(read()).toEqual(files);
+});
+
+it('shows an image the daemon keeps as a file as a file from the start', () => {
+  const svg = { name: 'logo.svg', mediaType: 'image/svg+xml', data: 'aGVsbG8=' };
+  const [turn] = project(sending('p1', 1, { attachments: [svg] }));
+  expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }]);
+  expect(turn!.attachments).toMatchObject([{ name: 'logo.svg', type: 'file', contentType: 'image/svg+xml' }]);
+});
+
+const NOT_AUTHORIZED = 'Mainframe no longer accepts this window. Quit Mainframe, open it and send again.';
 const httpError = (status: number) => Object.assign(new Error('raw'), { status });
 const refusal = (failure: object) => ({
   code: -32002,
@@ -127,18 +166,12 @@ const refusal = (failure: object) => ({
 const TOO_LARGE = '"shot.png" is too large. Max file size is 5MB.';
 const ARCHIVED = 'This chat’s Codex thread is archived in Codex.';
 
-it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
+it.each<[string, unknown, string, { remedy?: string }?]>([
   ['a 401', httpError(401), NOT_AUTHORIZED],
   ['a 403', httpError(403), NOT_AUTHORIZED],
-  [
-    'a 401 with the files back in the composer',
-    httpError(401),
-    `${NOT_AUTHORIZED} Your attachments are back in the composer.`,
-    { restored: true },
-  ],
-  ['a 413', httpError(413), 'The attachment is too large. The daemon accepts files up to 5MB.', { restored: true }],
-  ['the composer’s own size check', new Error(TOO_LARGE), TOO_LARGE, { restored: true }],
-  ['no network', new TypeError('Failed to fetch'), 'The daemon is unreachable. Check the connection, then send again.'],
+  ['a 413', httpError(413), 'The attachment is too large. A file can have up to 5 MB.'],
+  ['the composer’s own size check', new Error(TOO_LARGE), TOO_LARGE],
+  ['no network', new TypeError('Failed to fetch'), 'Mainframe doesn’t answer. Send again in a moment.'],
   ['any other error', new Error('boom'), 'boom'],
   ['no error at all', undefined, 'Failed to send'],
   [
@@ -148,12 +181,18 @@ it.each<[string, unknown, string, { restored?: boolean; remedy?: string }?]>([
     { remedy: 'unarchive_native_session' },
   ],
   ['a refusal without one', refusal({ reason: 'boom' }), 'boom'],
-])('says why a send failed: %s', (_why, error, sentence, { restored = false, remedy } = {}) => {
-  const events = [sending('p1', 1), failed('p1', error)];
-  if (restored) events.push({ type: 'local.message.attachments_restored', clientId: 'p1' });
-  const [turn] = project(...events);
-  expect(turn!.metadata.custom.mainframe).toEqual({
-    ...{ pending: true, clientId: 'p1', error: sentence },
-    ...{ remedy, attachmentsRestored: restored },
-  });
+])('says why a send failed: %s', (_why, error, sentence, { remedy } = {}) => {
+  const [turn] = project(sending('p1', 1), failed('p1', error));
+  expect(turn!.metadata.custom.mainframe).toEqual({ pending: true, clientId: 'p1', error: sentence, remedy });
+});
+
+it('drops a failed send from the transcript only once the message box says it failed', () => {
+  const draft = { text: 'text p1', items: [], attachments: [], references: {} };
+  const unsentId = add({ id: 'p1', chat: 'chat-1', draft });
+  const events = [sending('p1', 1), sending('p2', 2), failed('p1', 'no'), failed('p2', 'no')];
+  expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);
+  change(unsentId, ['sending'], () => ({ state: 'failed', reason: 'no' }));
+  expect(project(...events).map(({ id }) => id)).toEqual(['local:p2']);
+  drop(unsentId);
+  expect(project(...events).map(({ id }) => id)).toEqual(['local:p1', 'local:p2']);
 });

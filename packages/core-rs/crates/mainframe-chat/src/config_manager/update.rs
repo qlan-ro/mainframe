@@ -118,7 +118,7 @@ impl ChatConfigManager {
                 == Some(ModelRestart::ContextWindow)
         {
             return Err(ConfigError::Refused(
-                "Switching models would lose this temporary chat's context. Start a new chat to use that model.".into(),
+                "Switching models would lose this temporary session's context. Start a new session to use that model.".into(),
             ));
         }
         if self.has_queued_messages(chat_id) {
@@ -137,7 +137,7 @@ impl ChatConfigManager {
             .any(|message| message.chat_id == chat_id)
     }
 
-    fn try_claim_idle_config(
+    pub(super) fn try_claim_idle_config(
         &self,
         chat_id: &str,
         cell: &Mutex<ActiveChat>,
@@ -157,9 +157,8 @@ impl ChatConfigManager {
         changes: ConfigUpdate,
         restart: bool,
     ) -> Result<(), ConfigError> {
-        if changes.model.is_some() {
-            self.lifecycle.await_starting(chat_id).await;
-        }
+        // A session still starting takes the change live; a restart would drop the message it starts for.
+        self.lifecycle.await_starting(chat_id).await;
         let (changes, session, cur_adapter, model_requires_restart) =
             self.config_changes(chat_id, cell, changes)?;
         let Some(changes) = changes else {
@@ -186,7 +185,8 @@ impl ChatConfigManager {
         }
 
         let name = self.shared.deps.adapter_fork_info(&cur_adapter).name;
-        let live = self.shared.deps.tracker_list_live(chat_id).len();
+        let live = self.shared.deps.tracker_list_live(chat_id);
+        let live = live.iter().filter(|t| t.recovered != Some(true)).count();
         if let Some(refusal) = respawn_refusal(session_spawned, live, &name) {
             return Err(ConfigError::Refused(refusal));
         }
@@ -265,7 +265,7 @@ impl ChatConfigManager {
                     .is_some_and(|s| s.has_native_id(chat_id)))
         {
             return Err(ConfigError::Refused(
-                "Use switch-provider to change this chat's provider".to_string(),
+                "Use switch-provider to change this session's provider".to_string(),
             ));
         }
 

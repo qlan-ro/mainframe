@@ -16,7 +16,7 @@
  * mapped through `tr.changes.mapPos` on every transaction so that typing above
  * a comment does not shift its marker to the wrong line.
  */
-import { StateField, StateEffect, RangeSet, RangeSetBuilder, type Transaction } from '@codemirror/state';
+import { StateField, StateEffect, RangeSet, RangeSetBuilder, type Text, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import type { DecorationSet } from '@codemirror/view';
 
@@ -85,7 +85,6 @@ export class CommentBlockWidget extends WidgetType {
     this._host.className = 'cm-comment-widget-host';
     this._host.setAttribute('data-testid', 'editor-comment-widget');
     this._host.setAttribute('data-comment-id', commentId);
-    this._host.style.width = '100%';
   }
 
   /** Returns the stable host element into which the React portal is rendered. */
@@ -132,6 +131,7 @@ export interface CommentFieldValue {
 }
 
 function buildDecorationsFromAnchors(
+  doc: Text,
   anchors: CommentAnchor[],
   existing: Map<string, CommentBlockWidget>,
 ): { decorations: DecorationSet; widgets: Map<string, CommentBlockWidget> } {
@@ -150,7 +150,11 @@ function buildDecorationsFromAnchors(
     // active React portal mounted into it.
     const widget = existing.get(anchor.id) ?? new CommentBlockWidget(anchor.id);
     widgets.set(anchor.id, widget);
-    builder.add(anchor.pos, anchor.pos, Decoration.widget({ widget, block: true, side: 1 }));
+    // Before the next line: a block that ends its own line makes CodeMirror drop the line break when someone types there.
+    const line = doc.lineAt(anchor.pos);
+    const isLast = line.number === doc.lines;
+    const at = isLast ? line.to : line.to + 1;
+    builder.add(at, at, Decoration.widget({ widget, block: true, side: isLast ? 1 : -1 }));
   }
 
   return { decorations: builder.finish(), widgets };
@@ -193,7 +197,7 @@ export const commentField = StateField.define<CommentFieldValue>({
     if (!changed) return value;
 
     // 3. Rebuild decoration set, reusing existing widget instances.
-    const { decorations, widgets } = buildDecorationsFromAnchors(anchors, value.widgets);
+    const { decorations, widgets } = buildDecorationsFromAnchors(tr.state.doc, anchors, value.widgets);
     return { anchors, decorations, widgets };
   },
 

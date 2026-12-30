@@ -6,12 +6,20 @@
 @source "../";
 
 @custom-variant dark (&:is(.dark *));
+/* An Overview row in two lines: on a narrow page, or because its second lane is a sentence. */
+@custom-variant stacked {
+  @container overview (max-width: 34rem) {
+    @slot;
+  }
+  &:where([data-stacked], [data-stacked] *) {
+    @slot;
+  }
+}
 
 :root {
   --accent-fill: #0063cc;
   --code-surface: rgba(0,0,0,.06);
   --pane-line: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --rail-border: var(--border);
   --column-header: linear-gradient(to bottom, color-mix(in srgb, var(--background) 70%, var(--sidebar)), var(--sidebar));
   --idle-dot: #77777c;
   --faint: #a1a1a6;
@@ -61,6 +69,7 @@
   --sidebar-ring: var(--focus);
   --hairline-strong: #cfcfd4;
   --chrome-chip: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  --board: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --chrome-press: #e2e2e6;
   --chrome-selected: color-mix(in srgb, var(--foreground) 5%, var(--sidebar));
   --text-selection: rgba(10,132,255,.26);
@@ -120,6 +129,7 @@
   --sidebar-ring: var(--focus);
   --hairline-strong: #454549;
   --chrome-chip: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  --board: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --chrome-press: #303033;
   --chrome-selected: color-mix(in srgb, var(--foreground) 5%, var(--sidebar));
   --text-selection: rgba(10,132,255,.42);
@@ -133,6 +143,12 @@
   overflow: hidden;
   white-space: nowrap;
   mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
+}
+
+@utility truncate-fade-start {
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to left, black calc(100% - 1.25rem), transparent);
 }
 
 @utility focus-line {
@@ -263,4 +279,8 @@
   .animate-\[mf-claude-logo-working_1\.52s_linear_infinite\] {
     animation: none;
   }
+}
+
+[data-confirm-anchor] {
+  background-color: var(--muted);
 }

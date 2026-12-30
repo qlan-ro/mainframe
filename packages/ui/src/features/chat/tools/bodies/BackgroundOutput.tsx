@@ -3,6 +3,7 @@
  * task by its own id, so the task is found by the call that started it; its
  * output is re-read while it runs, and after a read that failed.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useState } from 'react';
 import { listBackgroundTasks, readBackgroundTaskOutput, type BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { errorMessage } from '@/lib/error-message';
@@ -19,8 +20,9 @@ interface Reading {
   error: string | null;
 }
 
-function useBackgroundOutput(chatId: string | undefined, toolCallId: string): Reading {
+function useBackgroundOutput(chatId: string | undefined, toolCallId: string): Reading & { retry: () => void } {
   const [reading, setReading] = useState<Reading>({ output: null, error: null });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!chatId || chatId.startsWith('__LOCALID_')) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,8 +48,8 @@ function useBackgroundOutput(chatId: string | undefined, toolCallId: string): Re
       active = false;
       clearTimeout(timer);
     };
-  }, [chatId, toolCallId]);
-  return reading;
+  }, [chatId, toolCallId, attempt]);
+  return { ...reading, retry: () => setAttempt((n) => n + 1) };
 }
 
 export function BackgroundOutput({
@@ -59,13 +61,23 @@ export function BackgroundOutput({
   command: string;
   launch: string;
 }) {
-  const { output, error } = useBackgroundOutput(useChatId(), toolCallId);
+  const { output, error, retry } = useBackgroundOutput(useChatId(), toolCallId);
   return (
     <div data-testid={`chat-background-output-${toolCallId}`}>
       {/* A task the daemon no longer holds leaves what the CLI said when it started it. */}
       <TerminalBody id={toolCallId} command={command} output={output?.text ?? launch} />
       {output?.truncated && <BodyNote testId="chat-background-output-truncated">The last 1 MB of its output.</BodyNote>}
-      {error && <BodyNote testId="chat-background-output-error">Couldn’t read the output: {error}</BodyNote>}
+      {error && (
+        <div data-testid="chat-background-output-error">
+          <StateRow
+            state="failed"
+            message="Couldn’t load the output"
+            reason={error}
+            onRetry={retry}
+            testId="chat-background-output-retry"
+          />
+        </div>
+      )}
     </div>
   );
 }

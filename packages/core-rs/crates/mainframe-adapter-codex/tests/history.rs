@@ -144,7 +144,7 @@ fn base_items() -> Value {
         { "id": "u1", "type": "userMessage", "content": [{ "type": "text", "text": "test message" }] },
         { "id": "a1", "type": "agentMessage", "text": "hi", "phase": null },
         { "id": "c1", "type": "commandExecution", "command": "ls", "aggregatedOutput": "out", "exitCode": 0, "status": "completed" },
-        { "id": "f1", "type": "fileChange", "status": "completed", "changes": [{ "path": "x.ts", "kind": { "type": "add" }, "diff": "+hello\n" }] },
+        { "id": "f1", "type": "fileChange", "status": "completed", "changes": [{ "path": "x.ts", "kind": { "type": "add" }, "diff": "hello\n" }] },
     ])
 }
 

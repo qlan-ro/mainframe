@@ -1,6 +1,29 @@
 use super::*;
 
 #[tokio::test]
+async fn a_sub_agents_own_history_is_its_steps_alone() {
+    let dir = tempdir().unwrap();
+    let fake = write_fake_app_server(dir.path(), &dir.path().join("log"), COLLAB_SERVER);
+    let session = session(Some("thread-1"), None, &fake);
+    let (_db, registry) = common::temp_registry(&[]);
+    session.set_scan_deps(mainframe_adapter_codex::CodexScanDeps {
+        question_records: None,
+        registry,
+        rollout: mainframe_adapter_codex::rollout_reader::RolloutReaderDeps {
+            sessions_root: Some(dir.path().into()),
+        },
+    });
+
+    let steps = session.load_subagent_history("task".into()).await.unwrap();
+
+    assert_eq!(message_texts(&steps), ["CHILD STEP"]);
+    let rendered = serde_json::to_string(&*steps).unwrap();
+    assert!(!rendered.contains("parentToolUseId"), "{rendered}");
+    assert_eq!(steps[0].metadata.as_ref().unwrap()["turnGroup"], "cm1");
+    assert!(session.load_subagent_history("other".into()).await.is_err());
+}
+
+#[tokio::test]
 async fn a_sub_agent_spanning_pages_is_one_card_equal_to_the_whole_read() {
     let dir = tempdir().unwrap();
     let capture = dir.path().join("capture.jsonl");

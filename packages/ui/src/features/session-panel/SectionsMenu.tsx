@@ -9,8 +9,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
-import { SESSION_PANEL_SECTION_KEYS, useUiPrefs } from '@/store/ui-prefs';
-import { SECTION_LABEL } from './panel-sections';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { availableSections, SECTION_LABEL } from './panel-sections';
 
 export function SectionsMenu() {
   const hidden = useUiPrefs((s) => s.sessionPanelHiddenSections);
@@ -32,7 +32,7 @@ export function SectionsMenu() {
       </Hint>
       <DropdownMenuContent align="end" className="w-55">
         <DropdownMenuLabel>Sections</DropdownMenuLabel>
-        {SESSION_PANEL_SECTION_KEYS.map((key) => (
+        {availableSections().map((key) => (
           <DropdownMenuCheckboxItem
             key={key}
             data-testid={`session-panel-sections-menu-${key}`}

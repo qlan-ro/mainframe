@@ -5,16 +5,16 @@
 
 use std::time::Duration;
 
+use mainframe_adapter_claude::session::INTERRUPT_FALLBACK;
 use mainframe_chat::chat_manager::ChatManager;
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 
 use super::hub::FacadeHub;
 
-/// How long a Stop waits for the stopped turn to report its end.
-#[cfg(not(test))]
-pub(super) const TURN_END_TIMEOUT: Duration = Duration::from_secs(10);
-#[cfg(test)]
-pub(super) const TURN_END_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a Stop waits for the stopped turn to report its end: past the
+/// SIGINT an unresponsive Claude turn gets, with time for that to end it.
+pub(super) const TURN_END_TIMEOUT: Duration =
+    INTERRUPT_FALLBACK.saturating_add(Duration::from_secs(5));
 
 /// The turn running when a Stop began, watched from before the Stop so the
 /// end it causes is not missed.

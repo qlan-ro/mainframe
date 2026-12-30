@@ -3,7 +3,7 @@
  * either way, so a streaming line that becomes a step keeps its text node and
  * any selection in it.
  */
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import { TextMessagePartProvider } from '@assistant-ui/react';
 import { Brain, ImagePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ import { MarkdownText } from '../../parts/markdown-text';
 import { ReasoningText } from '../../parts/ReasoningText';
 import { ZoomableImage } from '../../parts/ZoomableImage';
 import type { TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { BotThreadName } from '../bot-thread-context';
 import { RowDisclosure } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useReasoningDuration } from './use-reasoning-duration';
@@ -40,6 +41,17 @@ export const TextUnit = memo(function TextUnit({
     </TextMessagePartProvider>
   );
 });
+
+/** A part of a turn's answer. A bot's name stands above where it starts, and the space after opened steps above both. */
+export function AnswerUnit({ unit, starts, afterSteps }: { unit: TurnUnit; starts: boolean; afterSteps: boolean }) {
+  const name = useContext(BotThreadName);
+  return (
+    <div className={cn('min-w-0', afterSteps && 'mf-tr-after-steps')}>
+      {name && starts && <p className="text-body font-medium">{name}</p>}
+      <TextUnit unit={unit} />
+    </div>
+  );
+}
 
 /** A picture the agent made between steps (Codex image generation, which is no tool call). */
 export function ImageRow({ unit }: { unit: TurnUnit }) {
@@ -73,7 +85,7 @@ const Picture = ({ src }: { src: string }) => (
 export function ThoughtRow({ unit }: { unit: TurnUnit }) {
   const { part } = unit;
   const running = part.status.type === 'running';
-  const seconds = useReasoningDuration(running);
+  const seconds = useReasoningDuration(unit.key, running);
   if (part.type !== 'reasoning') return null;
   const verb = running ? 'Thinking' : 'Thought';
   const took = running || seconds === undefined ? undefined : formatElapsedSeconds(seconds);

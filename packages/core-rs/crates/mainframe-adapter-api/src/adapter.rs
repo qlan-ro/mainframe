@@ -84,6 +84,11 @@ pub trait Adapter: Send + Sync {
         Box::pin(async { Ok(None) })
     }
 
+    /// Drops what is saved about the sessions that ran in `cwds` or have one of `transcripts`.
+    fn forget_sessions(&self, _cwds: Vec<String>, _transcripts: Vec<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+
     fn external_sessions(&self) -> Option<Arc<dyn crate::ExternalSessions>> {
         None
     }
@@ -155,6 +160,10 @@ pub trait Adapter: Send + Sync {
 
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession>;
     fn kill_all(&self);
+    /// The sessions a stopping daemon ends one by one, waiting for each.
+    fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
+        Vec::new()
+    }
 
     /// Initial transcript path when this adapter has a predictable file layout.
     fn initial_transcript_path(&self, _session_id: &str, _cwd: &str) -> Option<String> {
@@ -185,6 +194,15 @@ pub trait Adapter: Send + Sync {
             "title generation skipped"
         );
         let _ = (content, binary);
+        Box::pin(async { Ok(None) })
+    }
+
+    /// What the model that writes titles answers to `prompt`, as plain text.
+    fn write_short(
+        &self,
+        _prompt: String,
+        _binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
         Box::pin(async { Ok(None) })
     }
 

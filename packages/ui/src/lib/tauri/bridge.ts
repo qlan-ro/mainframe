@@ -14,9 +14,9 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { sendNotification, isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
 
 /** Tauri injects this global into its webview; absent in a plain browser. */
 const IS_TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -28,6 +28,7 @@ export interface AppInfo {
   version: string;
   author: string;
   homedir: string;
+  computerName?: string;
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
@@ -59,7 +60,7 @@ export function getUiZoom(): number {
 export async function setUiZoom(factor: number): Promise<void> {
   currentUiZoom = factor;
   if (!IS_TAURI) return;
-  await getCurrentWebview().setZoom(factor);
+  await invoke<void>('set_ui_zoom', { factor });
 }
 
 export async function getDaemonPort(): Promise<number> {
@@ -75,15 +76,24 @@ export async function getDaemonStatus(): Promise<string> {
   return invoke<string>('get_daemon_status');
 }
 
-/**
- * Reads the daemon auth secret from `~/.mainframe/config.json`.
- * Returns null when the daemon has not started yet or runs without auth.
- * Use this to authenticate WebSocket connections (Bearer token).
- * In browser dev mode returns null — localhost is daemon-trusted.
- */
-export async function getAuthToken(): Promise<string | null> {
+export async function getDaemonFailure(): Promise<string | null> {
+  return invoke<string | null>('get_daemon_failure');
+}
+
+export async function ownsDaemon(pid: number): Promise<boolean> {
+  return invoke<boolean>('owns_daemon', { pid });
+}
+
+/** The bearer token of the local daemon's voice routes. Null in browser dev mode, where voice has no access. */
+export async function getLocalVoiceToken(): Promise<string | null> {
   if (!IS_TAURI) return null;
-  return invoke<string | null>('get_auth_token', { dataDir: null });
+  return invoke<string | null>('get_local_voice_token');
+}
+
+/** The bearer token of the local daemon's provider setup routes. Null in browser dev mode, which can't start one. */
+export async function getLocalProviderSetupToken(): Promise<string | null> {
+  if (!IS_TAURI) return null;
+  return invoke<string | null>('get_local_provider_setup_token');
 }
 
 /**
@@ -104,6 +114,18 @@ export function onCloseTabMenu(callback: () => void): Promise<UnlistenFn> {
   return listen('menu:close-tab', callback, { target: getCurrentWebview().label });
 }
 
+export function onWorkspaceTabMenu(callback: (to: 'previous' | 'next') => void): Promise<UnlistenFn> {
+  if (!IS_TAURI) return Promise.resolve(() => {});
+  return listen<'previous' | 'next'>('menu:workspace-tab', ({ payload }) => callback(payload), {
+    target: getCurrentWebview().label,
+  });
+}
+
+/** True while the app is in front, also when a web page inside it has the keyboard. */
+export async function isAppWindowFocused(): Promise<boolean> {
+  return IS_TAURI && getCurrentWindow().isFocused();
+}
+
 export function onDaemonStatus(callback: (status: string) => void): Promise<UnlistenFn> {
   if (!IS_TAURI) {
     callback('ready');
@@ -122,8 +144,8 @@ export async function showItemInFolder(path: string): Promise<void> {
 }
 
 /**
- * Opens `path` with its default application (HTML in the default browser).
- * Path must be a regular, non-executable file under the user home directory.
+ * Opens a file with its default application (HTML in the default browser), or a folder in the file manager.
+ * Path must be a non-executable file or a plain folder under the user home directory.
  * No-op in browser dev mode.
  */
 export async function openPath(path: string): Promise<void> {
@@ -131,13 +153,14 @@ export async function openPath(path: string): Promise<void> {
   await invoke<void>('open_path', { path });
 }
 
-/**
- * Reads a text file from disk. Path must be under the user home directory.
- * Returns null in browser dev mode or when the file is not found.
- */
-export async function readFile(path: string): Promise<string | null> {
-  if (!IS_TAURI) return null;
-  return invoke<string | null>('read_file', { path });
+/** Saves an exported text as a new file in the Downloads folder. */
+export async function saveDownload(name: string, content: string): Promise<void> {
+  await invoke<void>('save_download', { name, content });
+}
+
+/** Puts a text on the clipboard as a file. */
+export async function copyFile(name: string, content: string): Promise<void> {
+  await invoke<void>('copy_file', { name, content });
 }
 
 /**
@@ -151,29 +174,33 @@ export async function readFileBase64(path: string): Promise<string | null> {
   return invoke<string | null>('read_file_base64', { path });
 }
 
-/**
- * Shows an OS-native notification. No-op in browser dev mode.
- *
- * Permission is requested on first use: `sendNotification` silently does nothing
- * on a machine that never granted it, so a send without this gate is invisible.
- */
-export async function showNotification(title: string, body?: string): Promise<void> {
-  if (!IS_TAURI) return;
-  let granted = await isPermissionGranted();
-  if (!granted) granted = (await requestPermission()) === 'granted';
-  if (!granted) {
-    console.warn('[tauri/bridge] notification permission denied; skipping', title);
-    return;
-  }
-  sendNotification({ title, body });
+/** The shell shows no banner while its window is in front. */
+export async function showBanner(...[title, body = '', opens]: Parameters<HostBridge['notify']>): Promise<boolean> {
+  return IS_TAURI && invoke<boolean>('show_banner', { title, body, opens: opens ?? null });
 }
 
-import type { UpdateStatus, DaemonMeta } from '@qlan-ro/mainframe-types';
+export const quit: HostBridge['quit'] = {
+  now: () => invoke('quit_now'),
+  closeWindow: () => invoke('close_main_window'),
+};
+
+export const arrivals: HostBridge['arrivals'] = {
+  take: (kind) => (IS_TAURI ? invoke('take_arrival', { kind }) : Promise.resolve(null)),
+  onArrived: async (callback) =>
+    IS_TAURI ? listen<keyof Arrivals>('arrival', ({ payload }) => callback(payload)) : () => {},
+};
+
+import type { Arrivals, HostBridge, UpdateStatus, DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 
 /** Reports user activity state to the daemon sidecar. No-op in browser dev mode. */
 export async function reportActivity(state: 'active' | 'idle'): Promise<void> {
   if (!IS_TAURI) return;
   await invoke('report_activity', { state });
+}
+
+/** Names the paired daemon the window works with, or null. */
+export async function followPresence(daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> {
+  await invoke('presence_follow', { daemon });
 }
 
 /** Triggers an update check. Returns the current update status. No-op in browser dev mode. */
@@ -188,10 +215,13 @@ export async function downloadUpdate(): Promise<void> {
   await invoke('updater_download');
 }
 
-/** Installs the downloaded update. No-op in browser dev mode. */
-export async function installUpdate(): Promise<void> {
+export async function liveWork(): Promise<number> {
+  return invoke<number>('updater_live_work');
+}
+
+export async function installUpdate(expected: number): Promise<void> {
   if (!IS_TAURI) return;
-  await invoke('updater_install');
+  await invoke('updater_install', { expected });
 }
 
 /** Subscribes to update status events. Fires `not-available` immediately in browser dev mode. */
@@ -266,4 +296,9 @@ export async function getPlatform(): Promise<'macos' | 'windows' | 'linux' | 'br
   const os = await invoke<string>('get_platform');
   if (os === 'macos' || os === 'windows' || os === 'linux') return os;
   return 'browser';
+}
+
+export async function tunnelKeepAwake(enabled?: boolean): Promise<boolean | null> {
+  if (!IS_TAURI) return null;
+  return invoke<boolean | null>('tunnel_keep_awake', { enabled });
 }

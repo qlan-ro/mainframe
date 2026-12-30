@@ -123,6 +123,7 @@ for line in sys.stdin:
             default_model: hint.map(str::to_owned),
             no_persistence: None,
             orchestration_mcp: None,
+            read_only: false,
         };
         if let Start::Open { .. } = start {
             session.spawn_on_open(options, Arc::new(NullSink)).await?;

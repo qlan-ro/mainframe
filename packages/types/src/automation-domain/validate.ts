@@ -9,18 +9,23 @@ import { TOKEN_STEP_BUILTIN } from '../automation.js';
 import { isTokenPart } from './chip-parts.js';
 import { variableNamesClashingWith } from './output-name.js';
 import { resolveTokenRef } from './resolve.js';
-import { loopConditionScope, scopeAt } from './token-scope.js';
+import { scopeAt } from './token-scope.js';
 import type { TokenDescriptor } from './tokens.js';
 import { extractVariableRefs, variableNamesInScope } from './variables.js';
 
 export interface ValidationIssue {
   stepId: string | null;
+  /** Set instead of `stepId` when the issue is about a trigger. */
+  triggerId?: string;
   level: 'error' | 'warning';
   msg: string;
 }
 
 /** Repeat's fan-out bound, shared: a loop pass writes the same suffixed entries an iteration does, so it inherits the same checkpoint-growth ceiling. */
 const MAX_LOOP_PASSES = 500;
+
+/** Seven days. The daemon's typo guard for a seconds and minutes mix-up. */
+const MAX_WAIT_SECONDS = 7 * 24 * 60 * 60;
 
 /** A set-variable name has to survive being typed as `$name`, so it is an identifier, not free text. */
 const VARIABLE_NAME = /^[a-z_][a-z0-9_]*$/;
@@ -126,8 +131,7 @@ export function validate(
       const scope = scopeAt(definition, catalog, step.id);
       const namesInScope = variableNamesInScope(scope);
 
-      const readable = step.kind === 'loop' ? loopConditionScope(step, scope, catalog) : scope;
-      for (const ref of collectTokenRefs(step)) checkTokenRef(step, readable, ref);
+      for (const ref of collectTokenRefs(step)) checkTokenRef(step, scope, ref);
       // A warning, not an error: the engine leaves an unresolved `$name`
       // literal (tokens/substitute.rs `render_variable_text`), so a prompt
       // saying `cd $HOME && pnpm build` runs exactly as written. Blocking Save
@@ -159,6 +163,13 @@ export function validate(
       }
       if (step.kind === 'run_action' && !step.actionId) {
         issues.push({ stepId: step.id, level: 'error', msg: 'Choose an action for this step.' });
+      }
+      if (step.kind === 'wait') {
+        if (!step.seconds) {
+          issues.push({ stepId: step.id, level: 'error', msg: 'Set how long this step should wait.' });
+        } else if (step.seconds > MAX_WAIT_SECONDS) {
+          issues.push({ stepId: step.id, level: 'error', msg: 'A wait can be at most 7 days — check the unit.' });
+        }
       }
       if (step.kind === 'if') {
         walk(step.then);

@@ -132,9 +132,11 @@ impl QueuedWriteGuard for QueueWriteGuard {
                 info!(chat_id, uuid, "queued message gone before write");
                 return None;
             };
-            let paused = shared.queue_input_paused(chat_id, self.task_result.then_some(uuid));
+            let paused = shared.queue_input_paused(chat_id, input.overtaking_uuid());
             if !paused
-                && (quiescence == InputQuiescence::Quiet || shared.release_forced(chat_id, uuid))
+                && (input.steered
+                    || quiescence == InputQuiescence::Quiet
+                    || shared.release_forced(chat_id, uuid))
             {
                 return match write() {
                     FirstWrite::Accepted => {

@@ -8,12 +8,17 @@ import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transc
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAdaptersStore } from '@/store/adapters';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
+import { workerLink } from '@/features/session-moves/worker-identity';
 import { SystemMessage } from '../SystemMessage';
 
-const state = vi.hoisted(() => ({ meta: {} }));
+const state = vi.hoisted(() => ({ meta: {}, text: '' }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (value: unknown) => unknown) => selector({ message: { id: 'm' } }),
-  MessagePrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div>, Parts: () => null },
+  MessagePrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Parts: ({ components }: { components: { Text: (part: { text: string }) => ReactNode } }) =>
+      state.text ? <components.Text text={state.text} /> : null,
+  },
 }));
 vi.mock('../../view-model/message-data', async (original) => ({
   ...(await original<object>()),
@@ -95,16 +100,27 @@ it.each([
 
 it('keeps the ordinary compaction’s own label', () => {
   show({ isCompacted: true });
-  expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(screen.getByTestId('chat-compaction-pill'));
+  expect(screen.getByRole('separator', { name: 'Context compacted · the agent continues from a summary' })).toBe(
+    screen.getByTestId('chat-compaction-pill'),
+  );
   expect(screen.queryByText('Compacted while idle')).toBeNull();
+});
+
+it('draws both compactions in one style', () => {
+  show({ isCompacted: true });
+  const ordinary = screen.getByTestId('chat-compaction-pill');
+  show(idle({}));
+  const line = screen.getByTestId('idle-compaction-m');
+  expect(line.className).toBe(ordinary.className);
+  expect(line.querySelector('svg')?.outerHTML).toBe(ordinary.querySelector('svg')?.outerHTML);
 });
 
 it.each<[Partial<ProviderSwitchMarker>, string]>([
   [{}, 'Switched to Codex · context hands off with your next message'],
-  [{ handoff: handoff(12, 3) }, 'Switched to Codex · context handed off (12 items, 3 omitted)'],
+  [{ handoff: handoff(12, 3) }, 'Switched to Codex · it has everything so far, with 3 items left out'],
   [{ resumed: true }, 'Back to Codex · resumes its earlier session with your next message'],
-  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up (1 item)'],
-  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · context handed off (4 items)'],
+  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up'],
+  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · it has everything so far'],
   [{ kind: 'context_reset', toAdapterName: 'Claude' }, 'New Claude session · earlier context cleared'],
 ])('marks a provider switch %o as “%s”', (overrides, label) => {
   show(switched(overrides));
@@ -121,9 +137,49 @@ it('explains a divider on hover', async () => {
     return textContent;
   };
   const previous = 'Claude: 3 turns · 12,000 tokens in';
-  expect(await hint(idle({}))).toBe('Compacted before the prompt cache expired, so returning to this chat is cheaper.');
+  expect(await hint(idle({}))).toBe(
+    'Compacted before the prompt cache expired, so returning to this session is cheaper.',
+  );
   expect(await hint(switched())).toBe(`Codex · Codex Pro${previous}`);
   expect(await hint(switched({ toModel: null, handoff: handoff(1, 0, true) }))).toBe(
     `Codex${previous}Codex's earlier session was too full to catch up, so a new one started.`,
   );
+});
+
+const STUDIO = 'a'.repeat(32);
+it.each([
+  [
+    'a worker this desktop knows',
+    { worker: `worker:${STUDIO}`, commits: 2, files: ['src/cart.ts'], fileCount: 5, branch: 'cart-2' },
+    'Moved from Studio2 commits, src/cart.ts and 4 more files came along. The branch here is cart-2.',
+  ],
+  [
+    'a worker it never saw, with nothing but the conversation',
+    { worker: 'worker:b2', commits: 0, files: [], fileCount: 0 },
+    'Moved from another worker',
+  ],
+  [
+    'a worker that kept files back',
+    { worker: 'worker:b2', commits: 0, files: [], fileCount: 0, leftOut: ['.env', 'a.pem', 'b.pem', 'c.pem', 'd.pem'] },
+    'Moved from another worker.env, a.pem, b.pem and 2 more files stayed there.',
+  ],
+  [
+    'another person',
+    { person: 'Olivia Hart', commits: 0, files: ['src/cart.ts'], fileCount: 1 },
+    'Handed off by Olivia Hartsrc/cart.ts came along. Later edits to the original stay separate.',
+  ],
+])('says that a chat came from %s', async (_from, moved, text) => {
+  await workerLink({ identity: async () => ({ id: STUDIO }) }, 'Studio');
+  show(switched({ moved }));
+  expect(screen.getByTestId('chat-moved-note-seg_1').textContent).toBe(text);
+  expect(screen.queryByText(/Switched to/)).toBeNull();
+});
+
+it('shows what a new worktree could not get as a failure with its reason', () => {
+  state.text = 'Couldn’t copy .env.test. No permission to read it.';
+  show({});
+  state.text = '';
+  const pill = screen.getByTestId('chat-worktree-failure');
+  expect(pill.textContent).toContain('Couldn’t copy .env.test.');
+  expect(pill.textContent).toContain('No permission to read it.');
 });

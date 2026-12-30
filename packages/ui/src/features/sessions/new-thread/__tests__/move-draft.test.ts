@@ -12,10 +12,8 @@ vi.mock('../../runtime/chat-controller-registry', () => ({
 }));
 
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useProjectsStore } from '@/store/projects';
-import { useSandboxStore } from '@/store/sandbox';
 import { getDraftConfig, patchDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
 import { endDraftGenerations } from '../draft-generation';
@@ -28,7 +26,7 @@ const BEACON: DraftCfg = { projectId: 'beacon', adapterId: 'claude', model: 'opu
 const CAPTURE = { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,A', note: 'c' } as const;
 const CODE = { kind: 'code', filePath: 'a.ts', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' } as const;
 
-const items = () => draftItemsOf(ID).map(({ note }) => note);
+const items = () => draftItemsOf(ID).flatMap(({ note }) => note || []);
 const move = (to: DraftCfg) => moveDraft(ID, getDraftConfig(ID), to, () => setDraftConfig(ID, to));
 const lastToast = () =>
   toast.info.mock.lastCall as [
@@ -43,9 +41,7 @@ beforeEach(() => {
   create.isCreatePending.mockReturnValue(false);
   adopted.mockReturnValue(false);
   useDraftContent.setState({ byThread: {} });
-  useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });
-  useSandboxStore.setState({ captures: [] });
   useProjectsStore.setState({
     projects: [
       { id: 'atlas', name: 'atlas-web', path: '/p/atlas' },
@@ -56,21 +52,17 @@ beforeEach(() => {
 });
 
 it('leaves what belongs to the old project, says so, and Undo restores it', () => {
-  useComposerSegments.getState().append(ID, { quote: 'quoted', liveText: 'prose' });
-  const quotes = useComposerSegments.getState().byThread[ID];
+  useDraftContent.getState().add(ID, [{ kind: 'quote', quote: 'quoted', note: '' }]);
   move(BEACON);
   move(ATLAS);
   expect(toast.info).not.toHaveBeenCalled();
 
   useDraftContent.getState().add(ID, [CAPTURE, CODE]);
   useSessionReferences.getState().record(ID, 'Prior', '/logs/prior.jsonl');
-  useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,B' });
   move(BEACON);
-  expect(items()).toEqual([]);
-  expect(useSandboxStore.getState().captures).toEqual([]);
+  expect(draftItemsOf(ID)).toEqual([expect.objectContaining({ quote: 'quoted' })]);
   expect(sessionReferencesFor(ID).size).toBe(0);
-  expect(useComposerSegments.getState().byThread[ID]).toBe(quotes);
-  expect(lastToast()[1].description).toBe('Removed 2 captures, 1 code note and 1 session mention from atlas-web');
+  expect(lastToast()[1].description).toBe('Removed 1 capture, 1 code note and 1 session mention from atlas-web');
   expect(lastToast()[1].duration).toBeGreaterThan(10_000);
 
   undo();
@@ -78,7 +70,6 @@ it('leaves what belongs to the old project, says so, and Undo restores it', () =
   expect(useNewThreadReady.getState().isReady(ID)).toBe(true);
   expect(items()).toEqual(['c', 'n']);
   expect(Object.fromEntries(sessionReferencesFor(ID))).toEqual({ Prior: '/logs/prior.jsonl' });
-  expect(useSandboxStore.getState().captures).toHaveLength(1);
   expect(toast.info).toHaveBeenCalledTimes(1);
 });
 
@@ -90,11 +81,14 @@ it.each<[string, Partial<DraftCfg> | undefined, Partial<DraftCfg>, string | unde
   ['no project', {}, { projectId: null }, FROM_ATLAS],
   ['a project, from none', { projectId: null }, {}, 'Removed 1 code note'],
   ['into a worktree', {}, { worktreePath: '/w/x' }, FROM_ATLAS],
+  ['another linked folder', {}, { boundProjectPath: '/p/brochures' }, FROM_ATLAS],
+  ['back from a linked folder', { boundProjectPath: '/p/brochures' }, {}, 'Removed 1 code note from brochures'],
   ['out of a worktree', { worktreePath: '/w/x', branchName: 'feat/x' }, {}, 'Removed 1 code note from feat/x'],
   ['out of a detached worktree', { worktreePath: '/w/detached' }, {}, 'Removed 1 code note from detached'],
   ['another worktree', { worktreePath: '/w/x' }, { worktreePath: '/w/y' }, 'Removed 1 code note from x'],
   ['a new worktree', {}, NEW_WORKTREE, FROM_ATLAS],
   ['not: that worktree’s name', NEW_WORKTREE, { pendingWorktree: { baseBranch: 'dev', branchName: 's-2' } }, undefined],
+  ['not: the project’s own folder, spelled out', {}, { boundProjectPath: '/p/atlas' }, undefined],
   ['not: a temporary session', {}, { temporary: true }, undefined],
   ['not: the model', {}, { model: 'sonnet' }, undefined],
   ['not: the same project again', {}, {}, undefined],
@@ -128,6 +122,21 @@ describe('Undo', () => {
     undo();
     expect(items()).toEqual(['beacon’s']);
     expect(getDraftConfig(ID)).toEqual(BEACON);
+  });
+
+  it.each<[string, Partial<DraftCfg>]>([
+    ['into an existing worktree', { pendingWorktree: undefined, worktreePath: '/w/x', branchName: 'feat/x' }],
+    ['to another name for the new worktree', { pendingWorktree: { baseBranch: 'main', branchName: 's-2' } }],
+  ])('still works after a second step that removes nothing: %s', (_what, second) => {
+    useDraftContent.getState().add(ID, [CODE]);
+    move({ ...ATLAS, ...NEW_WORKTREE });
+    move({ ...ATLAS, ...NEW_WORKTREE, ...second });
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    undo();
+    expect(items()).toEqual(['n']);
+    expect(getDraftConfig(ID)).toMatchObject({ worktreePath: undefined, pendingWorktree: undefined });
+    undo();
+    expect(items()).toEqual(['n']);
   });
 
   it('keeps what else was chosen since, in the same project', () => {

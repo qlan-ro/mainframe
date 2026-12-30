@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { inflateSync } from 'node:zlib';
+import { readBinaryFrame } from './windowed-history.js';
 
 export class HistoryPerformanceWire {
   readonly replaysCompleted = new Map<string, number>();
@@ -33,6 +34,7 @@ export class HistoryPerformanceWire {
     const cdp = await page.context().newCDPSession(page);
     cdp.on('Network.webSocketFrameReceived', ({ response }) => {
       if (response.opcode === 1) this.receive(response.payloadData);
+      if (response.opcode === 2) this.resumeBytes += readBinaryFrame(Buffer.from(response.payloadData, 'base64')).size;
     });
     cdp.on('Network.webSocketFrameSent', ({ response }) => {
       if (response.opcode !== 1) return;

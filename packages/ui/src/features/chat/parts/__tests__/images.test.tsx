@@ -96,10 +96,10 @@ function openMenu(src: string) {
 it.each<[string, CopyImageOutcome, unknown[]]>([
   ['Copied', { ok: true }, []],
   ['Copy failed', { ok: false, message: 'boom' }, [[expect.any(String), { description: 'boom' }]]],
-])('Copy Image copies within the click, then says "%s"', async (label, result, toasts) => {
+])('Copy image copies within the click, then says "%s"', async (label, result, toasts) => {
   vi.mocked(copyImageToClipboard).mockResolvedValue(result);
   openMenu(PNG);
-  expect(byId('image-copy')).toHaveTextContent('Copy Image');
+  expect(byId('image-copy')).toHaveTextContent('Copy image');
   click('image-copy');
   // WebKit only honours a clipboard write inside the click, so this must hold before any await.
   expect(vi.mocked(copyImageToClipboard).mock.calls).toEqual([[PNG]]);

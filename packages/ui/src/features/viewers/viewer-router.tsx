@@ -15,7 +15,9 @@
  * fallback — a path with no active project context resolves to an error, so the
  * viewer works unchanged against a remote daemon.
  */
+import { CenteredState } from '@/features/shared/CenteredState';
 import { type ReactNode, useEffect, useState } from 'react';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
 import { getFileForView } from '@/lib/api/files';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
@@ -28,6 +30,7 @@ import { CsvViewer } from './CsvViewer';
 import { PdfViewer } from './PdfViewer';
 import { UnsupportedViewer } from './UnsupportedViewer';
 import { type ViewerKind, pickViewerKind } from './viewer-kind';
+import { KeptFile } from './kept-file';
 
 // ── Mime type helper ─────────────────────────────────────────────────────────
 
@@ -59,15 +62,17 @@ interface ViewerRouterProps {
 type LoadState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; kind: ViewerKind; content: string | null }
+  | { status: 'ready'; kind: ViewerKind; content: string | null; keptAt?: string }
   | { status: 'error'; message: string };
 
 export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProps) {
   const [state, setState] = useState<LoadState>({ status: 'idle' });
+  const [again, setAgain] = useState(0);
+  const loadAgain = () => setAgain((count) => count + 1);
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const port = useDaemonPort();
   const identity = useActiveIdentity();
-  const { projectId, chatId } = identity;
+  const { projectId, chatId, draftFolder } = identity;
   const fileKey = editorBufferKey(path, identity);
 
   useEffect(() => {
@@ -100,7 +105,8 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         // viewers are inherently read-only, so nothing else changes.
         const isBinary = kind === 'image' || kind === 'pdf';
 
-        const { content: raw } = await getFileForView(port, projectId, path, chatId, { base64: isBinary });
+        const place = folderScope(chatId, draftFolder);
+        const { content: raw, keptAt } = await getFileForView(port, projectId, path, place, { base64: isBinary });
 
         if (cancelled) return;
 
@@ -114,9 +120,9 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
 
         if (kind === 'image') {
           const ext = (path.split('.').pop() ?? '').toLowerCase();
-          setState({ status: 'ready', kind, content: imageDataUrl(ext, content) });
+          setState({ status: 'ready', kind, content: imageDataUrl(ext, content), keptAt });
         } else {
-          setState({ status: 'ready', kind, content });
+          setState({ status: 'ready', kind, content, keptAt });
         }
       } catch (err) {
         if (!cancelled) {
@@ -131,22 +137,37 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
     return () => {
       cancelled = true;
     };
-  }, [fileKey, path, port, projectId, chatId, retry]);
+  }, [fileKey, path, port, projectId, chatId, draftFolder, retry, again]);
 
   if (state.status === 'idle' || state.status === 'loading') {
-    return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading…</div>;
+    return <CenteredState state="loading" message="Loading the file…" onRetry={loadAgain} testId="viewer-retry" />;
   }
 
   if (state.status === 'error') {
-    return <div className="flex h-full items-center justify-center text-sm text-fail">{state.message}</div>;
+    return (
+      <CenteredState
+        state="failed"
+        message="Couldn’t open this file"
+        reason={state.message}
+        onRetry={loadAgain}
+        testId="viewer-retry"
+      />
+    );
   }
 
-  const { kind, content } = state;
+  const { kind, content, keptAt } = state;
 
   if (kind === 'code') {
     return renderCode ? <>{renderCode(path)}</> : <UnsupportedViewer path={path} />;
   }
+  return (
+    <KeptFile value={keptAt}>
+      <ContentViewer kind={kind} content={content} path={path} />
+    </KeptFile>
+  );
+}
 
+function ContentViewer({ kind, content, path }: { kind: ViewerKind; content: string | null; path: string }) {
   if (kind === 'image') {
     return <ImageViewer src={content} path={path} />;
   }

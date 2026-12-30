@@ -111,9 +111,9 @@ export async function daemonFetch(route: string, init?: RequestInit): Promise<Re
 }
 
 /** `route.fetch()` for a request to the daemon, with the same check. */
-export async function fetchRoute(route: Route): Promise<APIResponse> {
+export async function fetchRoute(route: Route, url?: string): Promise<APIResponse> {
   assertOwnDaemon();
-  return route.fetch();
+  return route.fetch({ url });
 }
 
 /**

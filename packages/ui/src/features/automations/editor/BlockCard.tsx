@@ -1,12 +1,9 @@
-/**
- * BlockCard — If/Repeat bracket frame: tinted border + left rule around the
- * block's own `IfBody`/`RepeatBody` (ts153 wf2-editor.jsx `WfStepCard`'s
- * block branch, extracted). Neither block kind carries a free-text name in
- * the contract, so the header shows the static `VERB_META` label — no
- * editable title, matching `StepCard`'s ask_me-only exception the other
- * direction (blocks get none at all).
- */
-import { GripVertical, Trash2, TriangleAlert } from 'lucide-react';
+import { useContext, useState } from 'react';
+import { BlockSummary } from './BlockSummary';
+import { StepHeading, type Controls } from './StepHeading';
+import { innerSteps } from './confirm-step-loss';
+import { IssueFocusContext } from './issue-focus';
+import { FailureNote } from './FailureNote';
 import { cn } from '@/lib/utils';
 import type {
   ActionCatalogEntry,
@@ -19,107 +16,152 @@ import type {
 } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { confirmBlockRemoval } from './confirm-step-loss';
 import { IfBody } from './IfBody';
+import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
+import { IssueStrip } from './IssueStrip';
 import { LoopBody } from './LoopBody';
 import { ParallelBody } from './ParallelBody';
 import { RepeatBody } from './RepeatBody';
+import { RepeatKindPicker } from './RepeatKindPicker';
 import { RetryBody } from './RetryBody';
 import { VERB_META } from './verb-meta';
 
-export interface BlockCardProps {
+export interface BlockCardProps extends Controls {
   step: IfBlock | RepeatBlock | LoopBlock | RetryBlock | ParallelBlock;
   onChange: (next: AutomationStep | null) => void;
   tokens: TokenDescriptor[];
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth: number;
-  onDragStart: () => void;
-  onDragEnd: () => void;
+  /** A loop around this block that a step in it can stop. */
+  inLoop: boolean;
 }
 
-export function BlockCard({ step, onChange, tokens, catalog, issues, depth, onDragStart, onDragEnd }: BlockCardProps) {
-  const meta = VERB_META[step.kind];
-  const Icon = meta.icon;
-  const myIssues = issues.filter((i) => i.stepId === step.id);
-  const bad = myIssues.length > 0;
+const issuesInside = (step: AutomationStep, issues: ValidationIssue[]): ValidationIssue[] =>
+  innerSteps(step).flatMap((inner) => [
+    ...issues.filter((issue) => issue.stepId === inner.id),
+    ...issuesInside(inner, issues),
+  ]);
 
+/** What a closed block hides: how many of its steps' problems wait inside. */
+function InnerIssues({ issues, stepId }: { issues: ValidationIssue[]; stepId: string }) {
+  if (issues.length === 0) return null;
+  const errors = issues.filter((issue) => issue.level === 'error').length;
+  const msg = errors > 0 ? `${errors} to fix inside` : `${issues.length} to check inside`;
+  return (
+    <IssueStrip
+      issues={[{ level: errors > 0 ? 'error' : 'warning', msg }]}
+      testId={`automations-step-inside-${stepId}`}
+    />
+  );
+}
+
+function useBlock(step: BlockCardProps['step'], controls: Controls, issues: ValidationIssue[]) {
+  const meta = VERB_META[step.kind];
+  const [open, setOpen] = useState(controls.initialOpen);
+  const request = useContext(IssueFocusContext);
+  const [original] = useState(() => JSON.stringify(step));
+  const failure = request?.key === stepKey(step.id) && original === JSON.stringify(step) ? request.failure : undefined;
+  const [lastRequest, remember] = useState<typeof request>(null);
+  function contains(item: AutomationStep): boolean {
+    return stepKey(item.id) === request?.key || innerSteps(item).some(contains);
+  }
+  if (request && request !== lastRequest) {
+    remember(request);
+    if (contains(step)) setOpen(true);
+  }
+
+  const myIssues = issues.filter((i) => i.stepId === step.id);
+  const ref = useIssueFocus(stepKey(step.id), open, () => setOpen(true), controls.initialOpen);
+
+  return { meta, open, setOpen, failure, myIssues, ref };
+}
+function Body({ step, onChange, tokens, catalog, issues, depth, inLoop }: BlockCardProps) {
   function patch(
     p: Partial<IfBlock> | Partial<RepeatBlock> | Partial<LoopBlock> | Partial<RetryBlock> | Partial<ParallelBlock>,
   ) {
     onChange({ ...step, ...p } as AutomationStep);
   }
 
+  const props = { onChange: patch, tokens, catalog, issues, depth };
+  switch (step.kind) {
+    case 'if':
+      return <IfBody {...props} inLoop={inLoop} step={step} />;
+    case 'repeat':
+    case 'loop':
+      return (
+        <div className="flex flex-col gap-[11px]">
+          <RepeatKindPicker step={step} tokens={tokens} onChange={onChange} />
+          {step.kind === 'repeat' ? <RepeatBody {...props} step={step} /> : <LoopBody {...props} step={step} />}
+        </div>
+      );
+    case 'retry':
+      return <RetryBody {...props} inLoop={inLoop} step={step} />;
+    case 'parallel':
+      return <ParallelBody {...props} step={step} />;
+  }
+}
+export function BlockCard(props: BlockCardProps) {
+  const { step, onChange, tokens, catalog } = props;
+  const { meta, open, setOpen, failure, myIssues, ref } = useBlock(step, props, props.issues);
+  const inside = issuesInside(step, props.issues);
+  const count = innerSteps(step).length;
+  const unfinished = myIssues.length > 0;
+  const undecided = unfinished && step.kind === 'if' && step.conditions.length === 0;
+  async function remove() {
+    if (await confirmBlockRemoval(step, meta.label)) onChange(null);
+  }
+
   return (
     <div
+      ref={ref}
+      {...ISSUE_CARD}
       data-testid={`automations-step-${step.id}`}
       className={cn(
-        'overflow-hidden rounded-lg border-[0.5px]',
-        bad ? 'border-fail/55' : meta.borderClass,
+        'overflow-hidden rounded-md border border-border focus-visible:focus-line-inset',
         meta.cardTintClass ?? meta.tintClass,
       )}
     >
-      <div className="flex items-center gap-[9px] px-2.5 py-[9px]">
-        <button
-          type="button"
-          draggable
-          onDragStart={onDragStart}
-          onDragEnd={onDragEnd}
-          data-testid={`automations-step-grip-${step.id}`}
-          aria-label="Drag to reorder"
-          className="flex shrink-0 cursor-grab items-center text-muted-foreground"
-        >
-          <GripVertical size={14} aria-hidden />
-        </button>
-        <span className={cn('flex size-[27px] shrink-0 items-center justify-center rounded-md', meta.tintClass)}>
-          <Icon size={14} className={meta.iconClass} aria-hidden />
+      <StepHeading
+        {...props}
+        id={step.id}
+        kind={step.kind}
+        open={open}
+        label={meta.label}
+        toggle={() => setOpen(!open)}
+        remove={() => void remove()}
+        problem={
+          (unfinished || (!open && inside.length > 0)) && (
+            <>
+              <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
+              {!open && <InnerIssues issues={inside} stepId={step.id} />}
+            </>
+          )
+        }
+      >
+        <span className="inline-flex max-w-full items-center gap-1 align-middle">
+          {!undecided && (
+            <>
+              <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} />
+              <span>{' · '}</span>
+            </>
+          )}
+          <span>
+            {count} {count === 1 ? 'step' : 'steps'}
+          </span>
         </span>
-        <span className="flex-1 text-sm font-semibold tracking-tight text-foreground">{meta.label}</span>
-        <button
-          type="button"
-          data-testid={`automations-step-delete-${step.id}`}
-          onClick={() => onChange(null)}
-          aria-label="Remove step"
-          className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
-        >
-          <Trash2 size={12} aria-hidden />
-        </button>
-      </div>
-      {bad && (
-        <div className="flex flex-col gap-[4px] border-t-[0.5px] border-fail/20 bg-fail/6 px-[12px] pt-[7px] pb-[8px]">
-          {myIssues.map((issue, i) => (
-            <span key={i} className="flex items-start gap-1.5 text-xs font-semibold text-fail">
-              <TriangleAlert size={12} className="mt-0.5 shrink-0" aria-hidden />
-              {issue.msg}
-            </span>
-          ))}
+      </StepHeading>
+      {failure && (
+        <div className="pr-3 pb-1 pl-10">
+          <FailureNote failure={failure} />
         </div>
       )}
-      <div className="pr-[10px] pb-[11px] pl-[12px]">
-        <div className={cn('flex flex-col gap-[11px] border-l-2 pl-[12px]', meta.borderClass)}>
-          {step.kind === 'if' && (
-            <IfBody step={step} onChange={patch} tokens={tokens} catalog={catalog} issues={issues} depth={depth} />
-          )}
-          {step.kind === 'repeat' && (
-            <RepeatBody step={step} onChange={patch} tokens={tokens} catalog={catalog} issues={issues} depth={depth} />
-          )}
-          {step.kind === 'loop' && (
-            <LoopBody step={step} onChange={patch} tokens={tokens} catalog={catalog} issues={issues} depth={depth} />
-          )}
-          {step.kind === 'retry' && (
-            <RetryBody step={step} onChange={patch} tokens={tokens} catalog={catalog} issues={issues} depth={depth} />
-          )}
-          {step.kind === 'parallel' && (
-            <ParallelBody
-              step={step}
-              onChange={patch}
-              tokens={tokens}
-              catalog={catalog}
-              issues={issues}
-              depth={depth}
-            />
-          )}
+      {open && (
+        <div className="pt-1 pr-3 pb-3 pl-10">
+          <Body {...props} />
         </div>
-      </div>
+      )}
     </div>
   );
 }

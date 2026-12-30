@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
-import { currentEffort, rowEffort } from './picker-effort';
+import { currentEffort, rowEffort, effortLevels } from './picker-effort';
 import type { PickerRow } from './picker-catalog';
 import type { ModelPickerProps } from './picker-props';
 
@@ -65,6 +65,14 @@ export function usePickerPick(
   const pick = (row: PickerRow, level?: EffortLevel | null) => {
     if (busy()) return;
     const { chat, providerDefaults } = props;
+    const staged = props.warning?.request;
+    if (staged && staged.kind !== 'feature') {
+      props.warning?.cancel();
+      if (level == null && (staged.kind === 'effort' || staged.kind === 'both')) {
+        const previous = staged.kind === 'effort' ? staged.to : staged.effort;
+        if (previous && effortLevels(row.model).includes(previous)) level = previous;
+      }
+    }
     if (row.adapterId !== activeId) return elsewhere(row, level ?? undefined);
     if (row.model.id === currentModelId) {
       const now = currentEffort(chat, row.model, providerDefaults);

@@ -17,6 +17,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { openModelPicker, pickModel } from '../helpers/tauri/model-picker.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
@@ -31,9 +32,9 @@ const dividers = (page: Page) => page.locator('[data-testid^="chat-provider-swit
 
 /** Opens the model menu, browses `adapterId`'s catalog and picks a model: that alone switches the chat. */
 async function switchTo(page: Page, adapterId: string) {
-  await page.getByTestId('composer-model-select').first().click();
+  await openModelPicker(page);
   await page.getByTestId(`composer-adapter-select-option-${adapterId}`).click();
-  await page.getByTestId(`composer-model-select-option-${MODEL}`).click();
+  await pickModel(page, MODEL);
   await expect(page.getByTestId(`composer-model-select-option-${MODEL}`)).toHaveAttribute('aria-label', /, selected$/);
   await expect(page.getByTestId(`composer-adapter-select-option-${adapterId}`)).toHaveAttribute(
     'aria-selected',
@@ -73,7 +74,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     const { page } = app;
     await sendMessage(page, PROMPT_2);
     await waitForIdle(page, 90_000);
-    await expect(dividers(page).first()).toContainText('context handed off');
+    await expect(dividers(page).first()).toContainText('it has everything so far');
     const users = page.locator('[data-testid="chat-user-message"]');
     await expect(users.last()).toContainText(PROMPT_2);
     await expect(users.last()).not.toContainText(HANDOFF_TAG);
@@ -83,9 +84,9 @@ test.describe('§provider-switch (two mock adapters)', () => {
     const { page } = app;
     await page.reload();
     await waitConnected(page, 15_000);
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
     await expect(dividers(page).first()).toContainText('Switched to Mock CLI B', { timeout: 15_000 });
-    await expect(dividers(page).first()).toContainText('context handed off');
+    await expect(dividers(page).first()).toContainText('it has everything so far');
     await expect(page.locator('[data-testid="chat-user-message"]').filter({ hasText: HANDOFF_TAG })).toHaveCount(0);
   });
 

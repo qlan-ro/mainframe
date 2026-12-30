@@ -68,14 +68,17 @@ function Tile({
   onOpen: () => void;
 }) {
   const meta = fileExtMeta(attachment.name);
+  const isImage = attachment.kind === 'image';
   return (
     <Hint label={attachment.name}>
       <Attachment
         data-testid={`session-panel-attachment-${attachment.id}`}
         orientation="vertical"
         className={`${TILE} overflow-hidden`}
+        // An image's own button takes the focus.
+        {...(!isImage && { role: 'img', 'aria-label': attachment.name, tabIndex: 0 })}
       >
-        {attachment.kind === 'image' ? (
+        {isImage ? (
           <>
             <AttachmentTrigger aria-label={`Open ${attachment.name}`} onClick={onOpen} />
             <AttachmentMedia variant="image" className="size-full rounded-none">

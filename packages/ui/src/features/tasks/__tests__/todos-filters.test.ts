@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchesFilters, sortTodos, extractAllLabels, newestFirst } from '../todos-filters';
+import { matchesFilters, sortTodos, extractAllLabels, newestFirst, NO_FILTERS } from '../todos-filters';
 import type { Todo } from '@/lib/api/todos';
 import type { TodoFilters, TodoSort } from '../todos-filters';
 
@@ -23,32 +23,29 @@ function makeTodo(overrides: Partial<Todo> & { id: string }): Todo {
   };
 }
 
-const NONE: TodoFilters = { types: [], priorities: [], labels: [], search: '' };
-
 describe('matchesFilters', () => {
   it.each<[string, Partial<Todo>, Partial<TodoFilters>, boolean]>([
     ['empty filters pass everything', { type: 'bug', priority: 'high' }, {}, true],
-    ['type in list', { type: 'bug' }, { types: ['bug', 'feature'] }, true],
-    ['type not in list', { type: 'documentation' }, { types: ['bug', 'feature'] }, false],
-    ['priority in list', { priority: 'critical' }, { priorities: ['critical', 'high'] }, true],
-    ['priority not in list', { priority: 'low' }, { priorities: ['critical', 'high'] }, false],
-    ['label any-match', { labels: ['auth', 'backend'] }, { labels: ['auth'] }, true],
-    ['no shared label', { labels: ['frontend', 'ui'] }, { labels: ['auth', 'backend'] }, false],
-    ['no labels at all', { labels: [] }, { labels: ['auth'] }, false],
-    ['search is case-insensitive on title', { title: 'Fix the SSO Login Bug' }, { search: 'sso login' }, true],
-    ['search misses title', { title: 'Refactor database layer' }, { search: 'login' }, false],
-    ['search ignores body', { title: 'Improve performance', body: 'login page is slow' }, { search: 'login' }, false],
-    ['search ignores number', { number: 42, title: 'Update README' }, { search: '42' }, false],
+    ['project in list', { project_id: 'a' }, { projects: ['a', 'b'] }, true],
+    ['project not in list', { project_id: 'c' }, { projects: ['a', 'b'] }, false],
     ['whitespace search passes', { title: 'Anything' }, { search: '   ' }, true],
-    [
-      'all families match',
-      { type: 'bug', priority: 'high', labels: ['auth'], title: 'Fix SSO' },
-      { types: ['bug'], priorities: ['high'], labels: ['auth'], search: 'sso' },
-      true,
-    ],
-    ['families combine with AND', { type: 'bug', priority: 'low' }, { types: ['bug'], priorities: ['high'] }, false],
+    ['title in any case', { title: 'Fix the SSO Login Bug' }, { search: 'sso login' }, true],
+    ['a word the card does not have', { title: 'Refactor database layer' }, { search: 'login' }, false],
+    ['a word only in the body', { title: 'Improve performance', body: 'login is slow' }, { search: 'login' }, false],
+    ['number', { number: 27 }, { search: '27' }, true],
+    ['number with its sign', { number: 27 }, { search: '#27' }, true],
+    ['the end of another number', { number: 127 }, { search: '#27' }, false],
+    ['type', { type: 'bug' }, { search: 'bug' }, true],
+    ['priority', { priority: 'critical' }, { search: 'crit' }, true],
+    ['label', { labels: ['authentication'] }, { search: 'auth' }, true],
+    ['how it was closed', { status: 'done', resolution: 'wont_fix' }, { search: "won't" }, true],
+    ['two words in two places', { type: 'bug', priority: 'high' }, { search: 'bug high' }, true],
+    ['only one of two words', { type: 'bug', priority: 'low' }, { search: 'bug high' }, false],
+    ['the end of a word', { title: 'A slow page' }, { search: 'low' }, false],
+    ['a later word that starts with it', { title: 'A slow, low page' }, { search: 'low' }, true],
+    ['part of a word with a dash', { title: 'Limit sign-in' }, { search: 'sign-in' }, true],
   ])('%s', (_name, todo, filters, expected) => {
-    expect(matchesFilters(makeTodo({ id: 't', ...todo }), { ...NONE, ...filters })).toBe(expected);
+    expect(matchesFilters(makeTodo({ id: 't', ...todo }), { ...NO_FILTERS, ...filters })).toBe(expected);
   });
 });
 

@@ -1,12 +1,14 @@
 /** The thread-list adapter over the chats API. `initialize` is covered by `new-thread-create-once.test.tsx`. */
+import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
-import { archiveChat, discardChat, getChat, listChats, unarchiveChat } from '@/lib/api/chats';
+import { archiveChat, discardChat, getChat, listChats } from '@/lib/api/chats';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
 import { mfToast } from '@/lib/toast';
+import { recordCoordinatorFork, useCoordinatorForkIndex } from '@/features/chat/messages/coordinator-fork-index';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 
@@ -34,6 +36,8 @@ const loadState = () => {
 beforeEach(() => {
   vi.resetAllMocks();
   resetSessionListLoadState();
+  useCoordinatorForkIndex.setState({ workers: {} });
+  useRecentChats.setState({ chats: [] });
 });
 
 it('lists recent chats, temporary ones included, and keeps the custom of one whose row did not change', async () => {
@@ -55,6 +59,25 @@ it('lists recent chats, temporary ones included, and keeps the custom of one who
   const second = await adapter.list();
   expect(second.threads[0]!.custom).toBe(first.threads[0]!.custom);
   expect(second.threads[1]!.custom).toMatchObject({ tags: ['backend', 'ui'] });
+});
+
+it('asks for this worker’s older coordinator forks and every chat opened in this run', async () => {
+  recordCoordinatorFork(getActiveDaemon().id, 'home', 'reply', 'old-fork');
+  recordCoordinatorFork('another-worker', 'home', 'reply', 'foreign-fork');
+  useRecentChats.setState({
+    chats: [
+      { workerId: getActiveDaemon().id, id: 'opened' },
+      { workerId: getActiveDaemon().id, id: '__LOCALID_unsent' },
+      { workerId: 'another-worker', id: 'opened-there' },
+    ],
+  });
+  list.mockResolvedValueOnce([]);
+  await makeChatsRemoteAdapter(PORT).list();
+  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, {
+    includeTemporary: true,
+    recent: 100,
+    keep: ['opened', 'old-fork'],
+  });
 });
 
 it.each([
@@ -129,7 +152,7 @@ it('opens a temporary chat, refuses a side chat, and keeps an open automation ch
   expect((await adapter.list()).threads[0]?.custom).toHaveProperty('hiddenAutomationChat', true);
 });
 
-it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, and leaves the title to it', async () => {
+it('renames over ACP on the listed chat’s adapter, and leaves the title to it', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
   await adapter.rename('unlisted', 'Draft title');
   list.mockResolvedValueOnce([CHAT]);
@@ -139,8 +162,6 @@ it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, a
     [PORT, 'unlisted', 'Draft title', undefined],
     [PORT, 'chat-1', 'New title', CHAT.adapterId],
   ]);
-  await adapter.unarchive('chat-1');
-  expect(unarchiveChat).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-1');
   const title = await adapter.generateTitle('chat-1', []);
   expect(await title.getReader().read()).toEqual({ done: true, value: undefined });
 });
@@ -155,18 +176,18 @@ it.each(['archive', 'delete'] as const)('%s does what was staged for that chat, 
     return { archived: vi.mocked(archiveChat).mock.calls, discarded: vi.mocked(discardChat).mock.calls };
   };
   stageArchiveChoice('keeps-worktree', { deleteWorktree: false });
-  stageArchiveChoice('drops-worktree', { deleteWorktree: true });
+  stageArchiveChoice('drops-worktree', { deleteWorktree: true, changedCopies: ['.env'] });
   stageDiscard('temporary');
   stageLocalOnlyRemoval('ghost');
   expect(await run()).toEqual({
     archived: [
-      [PORT, 'plain', false],
-      [PORT, 'keeps-worktree', false],
-      [PORT, 'drops-worktree', true],
+      [PORT, 'plain', false, undefined],
+      [PORT, 'keeps-worktree', false, undefined],
+      [PORT, 'drops-worktree', true, ['.env']],
     ],
     discarded: [[PORT, 'temporary']],
   });
-  expect(await run()).toEqual({ archived: ids.map((id) => [PORT, id, false]), discarded: [] });
+  expect(await run()).toEqual({ archived: ids.map((id) => [PORT, id, false, undefined]), discarded: [] });
 });
 
 it.each<[string, 'removed' | 'in_use' | null, unknown[][]]>([

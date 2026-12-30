@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use mainframe_types::skill::Skill;
 use mainframe_types::sync::LockExt as _;
+use tokio::sync::Notify;
+use tokio::sync::futures::Notified;
 
 const FRESH_FOR: Duration = Duration::from_secs(30);
 
@@ -36,6 +38,8 @@ struct Entry {
     skills: Arc<[Skill]>,
     scanned_at: Option<Instant>,
     scanning: bool,
+    /// Whether a scan has finished, found or failed.
+    scanned: bool,
     edits: u64,
 }
 
@@ -48,24 +52,33 @@ impl Entry {
 }
 
 #[derive(Default)]
-pub(super) struct SkillCache(Mutex<HashMap<SkillKey, Entry>>);
+pub(super) struct SkillCache {
+    entries: Mutex<HashMap<SkillKey, Entry>>,
+    finished: Notify,
+}
 
 impl SkillCache {
     /// The skills the last scan found, and a claim when a scan is due.
     pub(super) fn read(&self, key: &SkillKey) -> (Arc<[Skill]>, Option<ScanClaim>) {
-        let mut entries = self.0.lock_recover();
+        let mut entries = self.entries.lock_recover();
         let entry = entries.entry(key.clone()).or_default();
         let claim = entry.claim();
         (Arc::clone(&entry.skills), claim)
     }
 
-    /// The skills the last scan found, claiming no scan: what the chat's
-    /// list was built from.
-    pub(super) fn peek(&self, key: &SkillKey) -> Arc<[Skill]> {
-        let entries = self.0.lock_recover();
+    /// The skills the last scan found, claiming no scan; `None` until one
+    /// has finished.
+    pub(super) fn peek(&self, key: &SkillKey) -> Option<Arc<[Skill]>> {
+        let entries = self.entries.lock_recover();
         entries
             .get(key)
-            .map_or_else(Arc::default, |entry| Arc::clone(&entry.skills))
+            .filter(|entry| entry.scanned)
+            .map(|entry| Arc::clone(&entry.skills))
+    }
+
+    /// Resolves when any scan finishes after this call.
+    pub(super) fn next_finish(&self) -> Notified<'_> {
+        self.finished.notified()
     }
 
     /// Record a scan's result, `None` when it failed. Returns whether the set
@@ -76,11 +89,13 @@ impl SkillCache {
         claim: ScanClaim,
         found: Option<Vec<Skill>>,
     ) -> (bool, Option<ScanClaim>) {
-        let mut entries = self.0.lock_recover();
+        let mut entries = self.entries.lock_recover();
         let Some(entry) = entries.get_mut(key) else {
             return (false, None);
         };
         entry.scanning = false;
+        entry.scanned = true;
+        self.finished.notify_waiters();
         entry.scanned_at = (entry.edits == claim.0).then(Instant::now);
         let changed = found.is_some_and(|found| {
             let changed = *entry.skills != *found;
@@ -95,7 +110,7 @@ impl SkillCache {
     /// Mark the adapter's sets stale, every adapter's for `None`, and claim
     /// the scans that can start now.
     pub(super) fn invalidate(&self, adapter_id: Option<&str>) -> Vec<(SkillKey, ScanClaim)> {
-        let mut entries = self.0.lock_recover();
+        let mut entries = self.entries.lock_recover();
         entries
             .iter_mut()
             .filter(|(key, _)| adapter_id.is_none_or(|id| key.adapter_id == id))

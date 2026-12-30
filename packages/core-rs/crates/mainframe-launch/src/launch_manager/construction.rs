@@ -38,6 +38,7 @@ impl LaunchManager {
                 tunnel_manager,
                 processes: DashMap::new(),
                 stops: DashMap::new(),
+                unsent_starts: DashMap::new(),
                 state: LaunchProcessState::new(),
                 timings,
                 child_registry,

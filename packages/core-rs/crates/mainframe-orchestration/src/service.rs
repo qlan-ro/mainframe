@@ -2,10 +2,11 @@
 //! and the shared checks every tool runs before touching a chat.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use mainframe_computer::ComputerUse;
 use mainframe_runtime::sync::KeyedMutex;
-use mainframe_types::orchestration::OrchestrationMcpLaunch;
+use mainframe_types::settings::ComputerModel;
 use mainframe_types::sync::LockExt as _;
 
 use crate::calls::CallCtx;
@@ -13,13 +14,23 @@ use crate::credentials::CredentialRegistry;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
-use crate::ports::{ChatView, OrchestrationPort, PreviewStore, TaskStore};
+use crate::ports::{
+    ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests, NoCredentials,
+    NoHandoffs, NoMoveRequests, OrchestrationPort, PreviewStore, TaskStore,
+};
 use crate::state::{ChatState, derive_state};
+
+mod attach;
+mod launch;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
     pub(crate) tasks: Arc<dyn TaskStore>,
     pub(crate) previews: Arc<dyn PreviewStore>,
+    pub(crate) drafts: Arc<dyn DraftCapture>,
+    pub(crate) handoffs: Arc<dyn HandoffProposals>,
+    pub(crate) move_requests: Arc<dyn MoveRequests>,
+    pub(crate) stored_credentials: Arc<dyn CredentialUse>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -46,6 +57,9 @@ pub struct OrchestrationService {
     delivering: Mutex<Option<String>>,
     /// Steers whose provider transcript failed to read, and when to retry.
     pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
+    pub(crate) computer: OnceLock<Arc<ComputerUse>>,
+    /// Chats that heard why the chosen Computer Use model can't run.
+    pub(crate) told_fallbacks: Mutex<HashSet<(String, ComputerModel)>>,
     version: String,
     endpoint_url: String,
 }
@@ -56,6 +70,7 @@ impl OrchestrationService {
         port: Arc<dyn OrchestrationPort>,
         tasks: Arc<dyn TaskStore>,
         previews: Arc<dyn PreviewStore>,
+        drafts: Arc<dyn DraftCapture>,
         version: &str,
         daemon_port: u16,
     ) -> Self {
@@ -67,6 +82,10 @@ impl OrchestrationService {
             port,
             tasks,
             previews,
+            drafts,
+            handoffs: Arc::new(NoHandoffs),
+            move_requests: Arc::new(NoMoveRequests),
+            stored_credentials: Arc::new(NoCredentials),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -78,6 +97,8 @@ impl OrchestrationService {
             held: Mutex::new(HashSet::new()),
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
+            computer: OnceLock::new(),
+            told_fallbacks: Mutex::default(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),
@@ -92,20 +113,6 @@ impl OrchestrationService {
     #[must_use]
     pub fn version(&self) -> &str {
         &self.version
-    }
-
-    /// The credential for one spawn of `chat_id` (revoking any earlier one).
-    #[must_use]
-    pub fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
-        self.release(chat_id);
-        OrchestrationMcpLaunch {
-            url: self.endpoint_url.clone(),
-            token: self.credentials.issue(chat_id, session_id),
-        }
-    }
-
-    pub fn revoke(&self, chat_id: &str) {
-        self.credentials.revoke_chat(chat_id);
     }
 
     pub async fn reserve_idle_close(&self, chat_id: &str) -> Option<Box<dyn Send>> {

@@ -14,6 +14,7 @@ use crate::github_port::{CreateIssue, GitHubPortError, RepoRef};
 use crate::todos::repo;
 use crate::todos::types::TodoStatus;
 use crate::todos_github::labels::syncable_labels;
+use crate::todos_github::reconcile::close_reason;
 use crate::todos_github::store;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -133,8 +134,7 @@ pub(crate) async fn import_issues(
             });
             continue;
         }
-        match import::import_one(ctx, project_id, &link.credential_label, &repo, issue_number).await
-        {
+        match import::import_one(ctx, &link, &repo, issue_number).await {
             Ok(imported) => result.imported.push(imported),
             Err(err) => result.skipped.push(Skipped {
                 issue_number,
@@ -146,7 +146,7 @@ pub(crate) async fn import_issues(
 }
 
 /// Refuses an already-paired task before making any GitHub call. A `done`
-/// task publishes as an open issue, then closes it as completed — the create
+/// task publishes as an open issue, then closes it with its reason — the create
 /// DTO has no state field, so this always costs two calls when closing.
 pub(crate) async fn publish_task(
     ctx: &PluginContext,
@@ -177,12 +177,16 @@ pub(crate) async fn publish_task(
         .await
         .map_err(port_err)?;
     if closing {
-        issue = publish::close_as_completed(ctx, &repo, &link.credential_label, issue.number)
+        let reason = close_reason(todo.resolution.as_ref());
+        let label = &link.credential_label;
+        issue = publish::close_with_reason(ctx, &repo, label, issue.number, reason)
             .await
             .map_err(port_err)?;
     }
 
-    let pair = publish::build_published_pair(project_id, &repo, &issue, todo, labels, closing)?;
-    store::insert_pair(ctx, &pair).await?;
+    let pair = publish::build_published_pair(project_id, &repo, &issue, todo, &labels, closing)?;
+    if !store::insert_pair(ctx, &link.instance_id, &pair).await? {
+        return Err(PairingError::NotLinked);
+    }
     Ok(pair)
 }

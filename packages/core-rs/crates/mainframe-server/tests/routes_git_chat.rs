@@ -99,7 +99,7 @@ async fn status_returns_404_when_chat_unknown() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
     assert_eq!(
         res.json::<Value>().await.unwrap(),
-        json!({ "success": false, "error": "Chat not found" })
+        json!({ "success": false, "error": "Session not found" })
     );
 }
 

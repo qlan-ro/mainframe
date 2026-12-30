@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { showFiles } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { WORK_DIR } from '../../isolation.mts';
-import { openTab, openWorkspaceFiles, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { openSession, openWorkspaceFiles, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 import { addFlow } from './navigation.mts';
 import { VIEWER_FILES } from './workspace-seed.mts';
@@ -11,9 +12,10 @@ type Page = CaptureContext['page'];
 const root = join(WORK_DIR, 'projects', 'atlas-web');
 const tabs = '[data-testid^="workspace-tab-"][role=tab]';
 const links = {
-  '[data-testid=workspace-files-open]': 'files',
-  '[data-testid=workspace-files-collapse]': 'editor',
-  '[data-testid=session-panel-toggle]': 'panel',
+  '[data-testid=right-column-toggle][aria-pressed=false]': 'files',
+  '[data-testid=right-column-toggle][aria-pressed=true]': 'editor',
+  '[data-testid=right-column-files]': 'files',
+  '[data-testid=right-column-session]': 'panel',
   '[data-testid=composer-changes]': 'review',
   '[data-testid=review-close]': 'editor',
   [' :nth-child(1 of ' + tabs + ')']: 'console',
@@ -31,7 +33,7 @@ async function seed({ page }: CaptureContext) {
     }),
   });
   writeFileSync(join(root, 'index.ts'), 'export const greeting = "hello";\nexport const farewell = "bye";\n');
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByTestId('composer-changes').waitFor();
   await page.getByTestId('surface-rail-workspace').click();
@@ -69,17 +71,12 @@ const views = [
   ),
   state('files', async (p) => {
     await p.locator(tabs).nth(2).click();
-    await p.getByTestId('workspace-files-open').click();
+    await showFiles(p);
   }),
-  state(
-    'panel',
-    async (p) => {
-      await p.getByTestId('workspace-files-collapse').click();
-      await p.getByTestId('session-panel-toggle').click();
-      await p.getByTestId('session-panel-overlay').waitFor();
-    },
-    { ...links, '[data-testid=session-panel-toggle]': 'editor' },
-  ),
+  state('panel', async (p) => {
+    await p.getByTestId('right-column-session').click();
+    await p.getByTestId('session-panel-sections').waitFor();
+  }),
   state('review', async (p) => {
     await p.keyboard.press('Escape');
     await review(p);
@@ -112,7 +109,7 @@ async function changes({ page }: CaptureContext, branch = false) {
   await stub(page, /\/git\/diff\?file=quota\.rs&/, { original: VIEWER_FILES['quota.rs'], modified: '' });
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nCheck the weekly reset.\n');
   writeFileSync(join(root, 'index.ts'), 'export const greeting = "hello";\nexport const farewell = "bye";\n');
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
   await review(page);
 }
 const reviews = [
@@ -123,14 +120,23 @@ const reviews = [
     'comment',
     async (p) => {
       await p.getByTestId('review-file-row-index.ts').click();
-      await p.locator(commentLine).click();
-      await p.getByTestId('review-comment-selected-line').getByText('Line 2', { exact: true }).waitFor();
-      await p.getByTestId('review-comment-input').fill('Should we use a template literal here?');
+      await p.getByTestId('review-modal').locator('.cm-comment-gutter-add').nth(1).click();
+      await p.getByTestId('editor-comment-widget-input').fill('Should we use a template literal here?');
     },
     files,
   ),
   state('session', async (p) => p.getByTestId('review-scope-session').click(), scopes),
   state('branchEmpty', async (p) => p.getByTestId('review-scope-branch').click(), scopes),
+  state(
+    'rebase',
+    async (p) => {
+      const listed = [{ path: 'index.ts', status: 'M', staged: false }];
+      await stub(p, /\/git\/status(\?|$)/, { files: listed, treeState: 'rebase', activeOperation: 'rebase' });
+      await p.getByTestId('review-scope-uncommitted').click();
+      await p.getByTestId('review-commit-hint').waitFor();
+    },
+    scopes,
+  ),
 ];
 export function addWorkspaceFlows(area: CaptureArea) {
   addFlow(area, 'Workspace-Flow', 'Workspace navigation', seed, views);

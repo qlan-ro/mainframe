@@ -29,10 +29,12 @@ export const desktopPalette = {
     "termCyan": "#5ac8fa",
     "termAmber": "#ff9f0a",
     "red": "#c70016",
+    "fail": "#b04466",
     "amber": "#8a4b00",
     "green": "#1d7a46",
     "codeBg": "rgba(0,0,0,0.06)",
-    "scrim": "rgba(0,0,0,0.4)"
+    "scrim": "rgba(0,0,0,0.4)",
+    "findTint": "rgba(251,191,36,0.32)"
   },
   "dark": {
     "accent": "#0a84ff",
@@ -62,9 +64,11 @@ export const desktopPalette = {
     "termCyan": "#84e8f5",
     "termAmber": "#ffb86c",
     "red": "#ff8080",
+    "fail": "#e48aa3",
     "amber": "#f0b35a",
     "green": "#4cc38a",
     "codeBg": "rgba(255,255,255,0.09)",
-    "scrim": "rgba(0,0,0,0.55)"
+    "scrim": "rgba(0,0,0,0.55)",
+    "findTint": "rgba(251,191,36,0.32)"
   }
 };

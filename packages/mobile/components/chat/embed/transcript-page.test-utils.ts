@@ -1,7 +1,24 @@
 import { act, renderHook } from '@testing-library/react';
 import { vi } from 'vitest';
+import { openPushedChat } from '../../../lib/open-push';
 import { useTranscriptBridge, type TranscriptDisplay } from './useTranscriptBridge';
 
+vi.mock('../../../lib/open-push', () => ({ openPushedChat: vi.fn() }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }));
+const { secrets, disk } = vi.hoisted(() => ({ secrets: new Map<string, string>(), disk: new Map<string, string>() }));
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async (key: string) => secrets.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => void secrets.set(key, value),
+  deleteItemAsync: async (key: string) => void secrets.delete(key),
+}));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: async (key: string) => disk.get(key) ?? null,
+    setItem: async (key: string, value: string) => void disk.set(key, value),
+  },
+}));
+
+export { openPushedChat };
 export const DOCUMENT = 'http://127.0.0.1:39827/transcript.html';
 export const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
 

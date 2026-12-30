@@ -27,7 +27,7 @@ pub(super) fn invalid(message: impl Into<String>) -> PortError {
     PortError::Public(ToolError::new(ErrorCode::WorkspaceInvalid, message))
 }
 
-/// `new_worktree`: both names valid and the base branch present.
+/// `new_worktree`: a valid new name and a base branch that git knows.
 pub(super) async fn check_new_worktree(
     project_path: &str,
     base_branch: &str,
@@ -36,7 +36,7 @@ pub(super) async fn check_new_worktree(
     if !branch_name_ok(branch_name) {
         return Err(invalid(format!("Invalid branch name: {branch_name}")));
     }
-    if !branch_name_ok(base_branch) {
+    if base_branch.is_empty() || base_branch.starts_with('-') {
         return Err(invalid(format!("Invalid base branch: {base_branch}")));
     }
     let commit = format!("{base_branch}^{{commit}}");

@@ -1,6 +1,6 @@
 /** What the Activity section lists, and what a click on one of its rows does. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import {
   NOW,
   button,
@@ -15,7 +15,7 @@ import {
   state,
   task,
 } from './activity-section-harness';
-import { usePanelControl } from '../panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 
 describe('ActivitySection', () => {
   it('lists ongoing work, needs-you first, and folds finished work under Earlier, the latest first', () => {
@@ -36,9 +36,9 @@ describe('ActivitySection', () => {
     const names = () =>
       [...document.querySelectorAll('[data-activity-row]')].map((el) => el.getAttribute('aria-label'));
     const ongoing = [
-      'Agent: asking, needs you',
+      'Sub-agent: asking, needs you',
+      'Sub-agent: line, queued',
       'Background command: build, running, 5m',
-      'Delegated task: line, queued',
       'Scheduled: soon, in 20m',
       'Scheduled: overdue, due',
       'Scheduled: nightly, recurring',
@@ -50,11 +50,13 @@ describe('ActivitySection', () => {
     expect(button('Earlier, 4 items, 1 failed')).toHaveTextContent('1 failed');
     expect(earlier()).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(earlier());
+    expect(names()).toEqual([...ongoing, 'Scheduled: gone, removed']);
+    fireEvent.click(screen.getByRole('button', { name: /3 agents/ }));
     expect(names()).toEqual([
       ...ongoing,
-      expect.stringMatching(/^Agent: done, 0?9:31/),
-      'Agent: broken, failed',
-      'Agent: quit, stopped',
+      expect.stringMatching(/^Sub-agent: done, \d+h/),
+      'Sub-agent: broken, failed',
+      'Sub-agent: quit, stopped',
       'Scheduled: gone, removed',
     ]);
     expect(within(rowOf('broken')).getByText('failed')).toHaveClass('text-fail');
@@ -62,15 +64,18 @@ describe('ActivitySection', () => {
     expect(names()).toEqual(ongoing);
   });
 
-  it('says when nothing runs, scrolls into view when asked for, and loads an open-ended history from Earlier', () => {
-    const show = renderSection();
+  it('stays away without entries, scrolls into view once when asked for, and loads an open-ended history from Earlier', () => {
+    let show = renderSection();
+    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
+    show(row('now'));
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     for (const times of [1, 2]) {
-      act(() => usePanelControl.getState().revealActivity('main'));
+      act(() => useRightColumn.getState().revealActivity());
       expect(scrolled.mock.instances).toEqual(Array(times).fill(screen.getByTestId('session-panel-card-activity')));
     }
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-activity-empty')).toHaveTextContent('No background activity');
+    cleanup();
+    show = renderSection(row('now'));
+    expect(scrolled).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('session-panel-activity-earlier')).toBeNull();
 
     state.history = { hasMore: true, loading: false };
@@ -83,12 +88,29 @@ describe('ActivitySection', () => {
   });
 });
 
+describe('ActivitySection — tasks that are not known', () => {
+  it('says it is loading, and gives Earlier no counts', () => {
+    state.known = false;
+    renderSection(row('done', { state: 'failed', endedAt: 1 }));
+    expect(screen.getByRole('status')).toHaveTextContent('Loading activity…');
+    expect(button('Earlier')).toHaveTextContent(/^Earlier$/);
+  });
+
+  it('says why they could not be loaded, and loads them again', () => {
+    Object.assign(state, { known: false, loadError: 'offline' });
+    renderSection();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load all activity · offline');
+    fireEvent.click(button('Retry'));
+    expect(state.retry).toHaveBeenCalledOnce();
+  });
+});
+
 describe('ActivitySection — row clicks', () => {
   it('goes to the transcript row of work that shows nowhere else, a workflow without its run included', () => {
     const kinds = ['monitor', 'command', 'scheduled', 'workflow'] as const;
     renderSection(...kinds.map((kind) => row(kind, { kind, source, task })));
     for (const kind of kinds) {
-      usePanelControl.setState({ overlayOpen: { main: true } });
+      useRightColumn.setState({ floating: true });
       expect(rowOf(kind)).not.toHaveAttribute('aria-expanded');
       clickRow(kind);
       // The floating panel would cover the row it went to.
@@ -97,7 +119,7 @@ describe('ActivitySection — row clicks', () => {
     expect(state.jump.mock.calls).toEqual(kinds.map(() => ['chat-1', source, expect.any(Function)]));
   });
 
-  it('opens a sub-agent’s work and a delegated task’s chat in the workspace', () => {
+  it('opens a sub-agent’s work and a sub-agent’s chat in the workspace', () => {
     renderSection(
       row('agent', { source, task }),
       row('early', { source: { toolCallId: 'call-0' }, task }),
@@ -113,7 +135,7 @@ describe('ActivitySection — row clicks', () => {
       [{ chatId: 'chat-1', toolCallId: 'call-0', messageId: undefined, title: 'early' }, focus],
     ]);
 
-    usePanelControl.setState({ overlayOpen: { main: true } });
+    useRightColumn.setState({ floating: true });
     clickRow('child');
     expect(state.openTask).toHaveBeenCalledExactlyOnceWith(state.threads, 'child', focus);
     expect(floats()).toBe(false);
@@ -187,7 +209,7 @@ describe('ActivitySection — a jump that waits for history', () => {
     expect(state.toast.error).not.toHaveBeenCalled();
   });
 
-  it('gives way to an agent’s transcript, a delegated task’s chat and a request', async () => {
+  it('gives way to an agent’s transcript, a sub-agent’s chat and a request', async () => {
     const others = [
       row('agent', { source, task }),
       row('child', { kind: 'delegated', delegated }),
@@ -216,8 +238,46 @@ describe('ActivitySection — a jump that waits for history', () => {
       clickRow('slow');
       await wait(200);
       await act(async () => held.pop()!.fail(rejection));
-      expect(state.toast.error).toHaveBeenLastCalledWith('Could not load the message', { description });
+      expect(state.toast.error).toHaveBeenLastCalledWith('Couldn’t load the message', { description });
       expect(loading()).toBe(false);
     }
   });
 });
+
+it('puts running agents into one group, with those the same message started, and folds it with the section', () => {
+  const other = { ...source, messageId: 'earlier' };
+  renderSection(
+    row('active', { source }),
+    row('done', { state: 'completed', startedAt: 0, endedAt: 300_000, source: { ...source, toolCallId: 'two' } }),
+    row('elsewhere', { source: other }),
+    row('over', { state: 'completed', endedAt: 1, source: { ...other, messageId: 'long ago' } }),
+  );
+  const group = () => screen.getByRole('button', { name: /3 agents/ });
+  expect(group()).toHaveAttribute('aria-expanded', 'true');
+  expect(rowOf('done')).toHaveTextContent(/5m$/);
+  expect(rowOf('elsewhere')).toBeVisible();
+  expect(button('Earlier, 1 item')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('session-panel-activity-toggle'));
+  expect(group()).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByTestId('session-panel-activity-active')).toBeNull();
+});
+
+it.each([
+  ['what is scheduled', ['scheduled'], '1 scheduled', ''],
+  ['what is queued', ['queued', 'queued'], '2 queued', ''],
+  [
+    'both together, beside what runs and failed',
+    ['running', 'queued', 'scheduled', 'failed'],
+    '1 running · 2 waiting',
+    ' · 1 failed',
+  ],
+] as const)(
+  'counts %s in the header, where Earlier says what failed until the section is folded',
+  (_what, states, counts, failed) => {
+    renderSection(...states.map((state, index) => row(`${state}-${index}`, { state })));
+    const header = screen.getByTestId('session-panel-activity-toggle');
+    expect(header.textContent).toBe(`Activity${counts}`);
+    fireEvent.click(header);
+    expect(header.textContent).toBe(`Activity${counts}${failed}`);
+  },
+);

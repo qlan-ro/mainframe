@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FileTreeEntry } from '@/lib/api/files';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
@@ -8,6 +8,7 @@ import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { useFilesStore } from '@/store/files';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
+import { announceTreeChange } from '@/features/review/use-tree-signals';
 import { FileTree } from '../FileTree';
 
 const { getFileTree, emit, copy, reveal, daemon } = vi.hoisted(() => ({
@@ -17,7 +18,14 @@ const { getFileTree, emit, copy, reveal, daemon } = vi.hoisted(() => ({
   reveal: vi.fn(),
   daemon: { local: true },
 }));
-vi.mock('@/lib/api/files', () => ({ getFileTree }));
+vi.mock('@/lib/api/files', () => ({
+  getFileTree,
+  searchFiles: async (...[, , , , { path: folder = '' } = {}]: [number, string, string, string?, { path?: string }?]) =>
+    ['docs/index.ts', 'src/index.ts']
+      .filter((path) => path.startsWith(folder))
+      .map((path) => ({ name: 'index.ts', path })),
+  searchContent: async () => [],
+}));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit }));
 vi.mock('@/lib/editor/copy-reference', () => ({ writeToClipboard: copy }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemon.local }));
@@ -34,7 +42,7 @@ const item = (name: string) => screen.queryByTestId(`file-tree-${name}`);
 
 function show(listings: Record<string, FileTreeEntry[]> = { '.': [file('src/a.ts'), dir('src')] }) {
   getFileTree.mockImplementation(async (_port, _project, path: string) => listings[path] ?? []);
-  render(<FileTree port={1} projectId="p1" />);
+  render(<FileTree port={1} projectId="p1" draftFolder={undefined} />);
 }
 
 beforeEach(() => {
@@ -44,7 +52,7 @@ beforeEach(() => {
   host.fs.showItemInFolder = reveal;
   setHostForTesting(host);
   useActiveBasesStore.setState({ bases: { worktreePath: '/wt' }, scopeKey: 'p1:/wt' });
-  useFileTreeMemory.setState({ roots: [] });
+  useFileTreeMemory.setState({ choices: {}, roots: [] });
   useLayoutStore.setState({ run: null });
 });
 
@@ -82,8 +90,6 @@ it.each<[string, string, object[], (target: HTMLElement) => void]>([
 });
 
 it.each([
-  ['src/a.ts', 'find-in-file', emit, { type: 'open-find-in-path', scopePath: 'src/a.ts', scopeType: 'file' }],
-  ['src', 'find-in-folder', emit, { type: 'open-find-in-path', scopePath: 'src', scopeType: 'directory' }],
   ['src/a.ts', 'keep-open-src/a.ts', emit, PERMANENT],
   ['src/a.ts', 'copy-path', copy, '/wt/src/a.ts'],
   ['src/a.ts', 'copy-relative-path', copy, 'src/a.ts'],
@@ -116,7 +122,7 @@ it.each<[string, boolean, Partial<RunTab>]>([
   useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [{ id: 'pane', active: null, tabs: [open] }] } });
   show();
   fireEvent.contextMenu(await row('src/a.ts'));
-  expect(item('find-in-file')).toBeInTheDocument();
+  expect(item('copy-path')).toBeInTheDocument();
   expect(item('keep-open-src/a.ts') !== null).toBe(offered);
 });
 
@@ -131,7 +137,7 @@ it('reveals a target through collapsed folders, lets the user collapse them agai
   });
   const deep = await row('lib/sub/deep.ts');
   expect(deep).toHaveAttribute('data-highlighted', 'true');
-  expect(scroll.mock.contexts).toEqual([deep]);
+  await waitFor(() => expect(scroll.mock.contexts).toEqual([deep]));
   expect(useFilesStore.getState().revealTarget).toBeNull();
 
   await act(async () => fireEvent.click(screen.getByTestId('file-tree-row-lib')));
@@ -140,6 +146,118 @@ it('reveals a target through collapsed folders, lets the user collapse them agai
   act(() => useFilesStore.getState().setRevealTarget('src/b.ts'));
   const second = await row('src/b.ts');
   expect(second).toHaveAttribute('data-highlighted', 'true');
-  expect(scroll.mock.contexts).toEqual([deep, second]);
+  await waitFor(() => expect(scroll.mock.contexts).toEqual([deep, second]));
   expect(useFilesStore.getState().revealTarget).toBeNull();
+});
+
+it('unfolds to the open file and follows the next one, without leaving Changed', async () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+  const openTab = (path: string) => {
+    const tab: RunTab = { id: path, kind: 'code', title: path, path, scopeKey: 'p1:/wt' };
+    useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [{ id: 'pane', active: path, tabs: [tab] }] } });
+  };
+  openTab('lib/a.ts');
+  getFileTree.mockImplementation(async (_port, _project, path: string) =>
+    path === '.' ? [dir('lib'), dir('src')] : [file(`${path}/a.ts`), file(`${path}/b.ts`)],
+  );
+  render(
+    <FileTree port={1} projectId="p1" draftFolder={undefined} changes={[{ path: 'lib/a.ts', status: 'modified' }]} />,
+  );
+  expect(await row('lib/a.ts')).toHaveAttribute('aria-current', 'true');
+  expect(screen.getByTestId('files-changes')).toBeVisible();
+  expect(scroll).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId('files-all'));
+  await waitFor(() => expect(scroll.mock.contexts).toEqual([screen.getByTestId('file-tree-row-lib/a.ts')]));
+
+  act(() => openTab('src/b.ts'));
+  expect(await row('src/b.ts')).toHaveAttribute('aria-current', 'true');
+  await waitFor(() => expect(scroll.mock.contexts).toContain(item('row-src/b.ts')));
+  fireEvent.click(await row('src'));
+  expect(item('row-src/b.ts')).toBeNull();
+});
+
+it('shows what was added and drops what was deleted in open folders, without a refresh', async () => {
+  const listings = { '.': [dir('src')], src: [file('src/old.ts')] };
+  show(listings);
+  fireEvent.click(await row('src'));
+  await row('src/old.ts');
+  listings.src = [file('src/new.ts')];
+  await act(async () => announceTreeChange());
+  expect(rows()).toEqual(['src', 'new.ts']);
+});
+
+it('limits its own search field to a folder picked with the right-click menu', async () => {
+  show();
+  fireEvent.contextMenu(await row('src'));
+  fireEvent.click(item('find-in-folder')!);
+  const search = await screen.findByRole('searchbox', { name: 'Search names and text in src' });
+  await waitFor(() => expect(search).toHaveFocus());
+  fireEvent.change(search, { target: { value: 'index' } });
+  await screen.findByTestId('files-match-src/index.ts');
+  expect(screen.queryByTestId('files-match-docs/index.ts')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Search everywhere' }));
+  expect(await screen.findByTestId('files-match-docs/index.ts')).toBeVisible();
+});
+
+it('keeps All files, once picked, for when the panel comes back', async () => {
+  getFileTree.mockResolvedValue([file('a.ts')]);
+  const tree = (chatId: string) => (
+    <FileTree
+      port={1}
+      projectId="p1"
+      chatId={chatId}
+      draftFolder={undefined}
+      changes={[{ path: 'a.ts', status: 'modified', additions: 8, deletions: 1 }]}
+    />
+  );
+  const first = render(tree('one'));
+  fireEvent.click(screen.getByTestId('files-all'));
+  first.unmount();
+  const again = render(tree('one'));
+  expect(await row('a.ts')).toBeVisible();
+  expect(screen.queryByTestId('files-changes')).toBeNull();
+  again.unmount();
+  render(tree('two'));
+  expect(screen.getByTestId('files-changes')).toBeVisible();
+});
+
+it('uses Escape up only while it has a search to clear', async () => {
+  getFileTree.mockResolvedValue([]);
+  render(<FileTree port={1} projectId="p1" draftFolder={undefined} />);
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'index' } });
+  expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(false);
+  expect(search).toHaveValue('');
+  expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(true);
+});
+
+it('opens a changed file as a diff and a search match as a file', async () => {
+  getFileTree.mockResolvedValue([file('a.ts')]);
+  render(
+    <FileTree
+      port={1}
+      projectId="p1"
+      draftFolder={undefined}
+      changes={[{ path: 'a.ts', status: 'modified', additions: 8, deletions: 1 }]}
+    />,
+  );
+  const change = screen.getByTestId('files-change-a.ts');
+  expect(change).toHaveTextContent('+8−1');
+  expect(screen.getByTestId('files-changes')).toHaveTextContent(/^wt/);
+  fireEvent.click(change);
+  expect(emit).toHaveBeenLastCalledWith({ type: 'open-diff', path: 'a.ts' });
+  fireEvent.click(screen.getByTestId('files-all'));
+  expect(await row('a.ts')).toHaveTextContent('a.tsM');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'index' } });
+  fireEvent.click(await screen.findByTestId('files-match-docs/index.ts'));
+  expect(emit).toHaveBeenLastCalledWith({ type: 'open-file', path: 'docs/index.ts', resolved: true });
+});
+
+it('opens and closes a chain of single folders in one row', async () => {
+  show({ '.': [dir('pkg')], pkg: [dir('pkg/src')], 'pkg/src': [file('pkg/src/main.ts')] });
+  fireEvent.click(await row('pkg'));
+  await row('pkg/src/main.ts');
+  expect(rows()).toEqual(['pkg/src', 'main.ts']);
+  fireEvent.click(await row('pkg'));
+  expect(rows()).toEqual(['pkg']);
 });

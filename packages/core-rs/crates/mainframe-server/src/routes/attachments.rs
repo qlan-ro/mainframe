@@ -1,9 +1,9 @@
-//! Attachment upload (POST) and serve (GET), backed by the services
+//! Attachment upload (POST), serve (GET) and removal (DELETE), backed by the services
 //! `AttachmentStore`.
 //!
 //! `AppCtx.services.attachments` is always present (an `Arc<AttachmentStore>`),
 //! so there is no "attachment store not configured" error path. The routes
-//! enforce the count/size/mediaType limits, default the kind, and 404 a missing
+//! enforce the count/size/mediaType limits, settle the kind, and 404 a missing
 //! attachment on GET.
 
 use std::sync::Arc;
@@ -14,13 +14,14 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
-use mainframe_services::attachment::StoredAttachment;
 use mainframe_services::attachment::attachment_store::AttachmentKind;
+use mainframe_services::attachment::{Removal, StoredAttachment};
+use mainframe_types::content::is_prompt_image_type;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
-use crate::respond::{fail, ok};
+use crate::respond::{ApiError, fail, ok, ok_empty};
 
 /// 5 MB — `MAX_ATTACHMENT_SIZE_BYTES`.
 const MAX_ATTACHMENT_SIZE_BYTES: usize = 5 * 1024 * 1024;
@@ -31,9 +32,9 @@ struct UploadAttachmentsBody {
     attachments: Vec<UploadAttachmentItem>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct UploadAttachmentItem {
+pub(super) struct UploadAttachmentItem {
     name: String,
     media_type: String,
     data: String,
@@ -56,13 +57,11 @@ fn prepare_item(item: UploadAttachmentItem) -> Result<StoredAttachment, &'static
     if size > MAX_ATTACHMENT_SIZE_BYTES {
         return Err("Attachment exceeds 5MB limit");
     }
-    let kind = item
-        .kind
-        .unwrap_or(if item.media_type.starts_with("image/") {
-            AttachmentKind::Image
-        } else {
-            AttachmentKind::File
-        });
+    let kind = match item.kind {
+        Some(AttachmentKind::File) => AttachmentKind::File,
+        _ if is_prompt_image_type(&item.media_type) => AttachmentKind::Image,
+        _ => AttachmentKind::File,
+    };
     Ok(StoredAttachment {
         size_bytes: size as i64,
         name: item.name,
@@ -83,6 +82,33 @@ fn log_upload(chat_id: &str, count: usize, total_bytes: usize, outcome: &str) {
     } else {
         tracing::warn!(chat_id, count, total_bytes, outcome, "attachment upload");
     }
+}
+
+/// Holds what a question to a bot brings along to the limits of an upload.
+pub(super) fn check_files(
+    files: Vec<UploadAttachmentItem>,
+) -> Result<Vec<StoredAttachment>, ApiError> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    prepare(files).map_err(|reason| ApiError::BadRequest(reason.into()))
+}
+
+/// Stores checked files for a chat and returns their ids.
+pub(super) async fn save_files(
+    ctx: &AppCtx,
+    chat_id: &str,
+    files: Vec<StoredAttachment>,
+) -> Result<Vec<String>, ApiError> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let store = &ctx.services.attachments;
+    let saved = store
+        .save(chat_id, files)
+        .await
+        .map_err(|error| ApiError::internal("Failed to save attachments", error))?;
+    Ok(saved.into_iter().map(|file| file.id).collect())
 }
 
 /// `POST /api/chats/:id/attachments`.
@@ -130,8 +156,24 @@ async fn serve(
     }
 }
 
+/// `DELETE /api/chats/:chatId/attachments/:attachmentId`, for a file taken out of the message box.
+async fn remove(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((chat_id, attachment_id)): Path<(String, String)>,
+) -> Response {
+    let store = &ctx.services.attachments;
+    match store.remove_unsent(&chat_id, &attachment_id).await {
+        Ok(Removal::Gone) => ok_empty(),
+        Ok(Removal::Sent) => fail(StatusCode::CONFLICT, "This file was sent with a message."),
+        Err(e) => crate::respond::fail_or_internal("Failed to remove the attachment", &e),
+    }
+}
+
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/chats/{id}/attachments", post(upload))
-        .route("/api/chats/{chatId}/attachments/{attachmentId}", get(serve))
+        .route(
+            "/api/chats/{chatId}/attachments/{attachmentId}",
+            get(serve).delete(remove),
+        )
 }

@@ -1,33 +1,48 @@
-//! Steering: a message folded into a chat's running turn (the orchestration
-//! MCP server's `chat_send` in `steer` mode). It is stored and displayed like
-//! any other user message; only the adapter call differs.
+//! Steering: a message the agent gets at once, past Mainframe's queue. It is
+//! folded into the running turn, or starts one when only background agents run.
 use super::*;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
-    /// Delivers `content` into `chat_id`'s active turn at the adapter's next
-    /// safe boundary. Fails when the chat has no live, working session or its
-    /// adapter cannot steer; the caller then queues instead.
-    pub async fn steer_message(&self, chat_id: &str, content: &str) -> Result<(), SendError> {
-        self.steer_with_attachments(chat_id, content, None).await
+    /// Hands `content` to the agent at once: into the running turn, or as a
+    /// turn of its own when there is none. `true` when it had to be queued.
+    pub async fn steer_message(&self, chat_id: &str, content: &str) -> Result<bool, SendError> {
+        let message = NewMessage::default();
+        let Some(message) = self.join_turn(chat_id, content, None, message).await? else {
+            return Ok(false);
+        };
+        let queued = self
+            .send_turn(chat_id, content, None, None, false, message)
+            .await?;
+        Ok(queued.is_some())
     }
 
-    pub async fn steer_with_attachments(
+    /// Steers `message` into the running turn. When it could not join one and
+    /// never reached the agent, returns it for `send_turn`.
+    pub(super) async fn join_turn<'a>(
         &self,
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-    ) -> Result<(), SendError> {
-        let delivery = Delivery::Steer(NewMessage::default());
-        self.steer_with(chat_id, content, attachment_ids, delivery)
-            .await
+        message: NewMessage<'a>,
+    ) -> Result<Option<NewMessage<'a>>, SendError> {
+        let delivery = Delivery::Steer(message);
+        let sent = self.steer_with(chat_id, content, attachment_ids, delivery);
+        match sent.await {
+            Ok(()) => Ok(None),
+            Err(error) if error.never_delivered() => {
+                let steered = !matches!(error, SendError::SteerUnsupported(_));
+                Ok(Some(NewMessage { steered, ..message }))
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Steers `content` as the provider input `input_id`, for a delivery that
-    /// must settle exactly once. The adapter's acceptance is the provider's
-    /// receipt when it answers the steer itself (Codex `turn/steer`). Claude
-    /// only queues the line on stdin; its receipt is the replay of
-    /// `input_id`, read later through [`Self::steer_receipt`].
+    /// must settle exactly once. Claude and Codex only hold the message until
+    /// the running step ends; their receipt is the echo of `input_id`, read
+    /// later through [`Self::steer_receipt`]. For any other adapter, taking
+    /// the steer is the receipt.
     pub async fn steer_task_input(
         &self,
         chat_id: &str,
@@ -35,7 +50,7 @@ impl ChatManager {
         input_id: &str,
     ) -> Result<SteerHandoff, SendError> {
         // A steer into a running turn is a queued line wherever the CLI
-        // acknowledges input by replaying it (`queued_message_metadata`).
+        // acknowledges input by echoing it (`queued_message_metadata`).
         let replayed = self
             .get_session_for_chat(chat_id)
             .is_some_and(|session| session.supports_replay_ack());
@@ -73,26 +88,29 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         delivery: Delivery<'_>,
     ) -> Result<(), SendError> {
-        // The same gates an ordinary send passes: it must not race an offload, reach
-        // a session that is being interrupted, or jump maintenance's queue.
+        // The same gates an ordinary send passes: it must not race an offload, a turn
+        // being started, or reach a session that is being interrupted.
         let _send_guard = self.lifecycle.begin_send(chat_id).await;
+        let _input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        self.refuse_while_restarting()?;
+        self.refuse_if_read_only(chat_id)?;
         self.lifecycle.wait_for_interrupt(chat_id).await;
-        if self.shared.maintenance.active(chat_id)
-            || (!self.held_queue_turn_running(chat_id) && self.input_reserved(chat_id)?)
-        {
+        let session = self.get_session_for_chat(chat_id);
+        if session.is_some_and(|session| !session.supports_steer()) {
+            return Err(SendError::SteerUnsupported(chat_id.to_string()));
+        }
+        if self.input_gated(chat_id) {
             return Err(SendError::NoActiveTurn(chat_id.to_string()));
         }
         let (post, session) = self.require_live_session(chat_id)?;
-        if !session.ready_for_input() {
-            return Err(SendError::NoActiveTurn(chat_id.to_string()));
-        }
-        if !session.supports_steer() {
-            return Err(SendError::SteerUnsupported(chat_id.to_string()));
-        }
         let working = post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
         if !working {
             return Err(SendError::NoActiveTurn(chat_id.to_string()));
         }
+        self.withdraw_move_request(chat_id)?;
         self.send_plain_text(&post, &session, chat_id, content, attachment_ids, delivery)
             .await?;
         info!(chat_id, "steer message sent");
@@ -100,7 +118,7 @@ impl ChatManager {
     }
 }
 
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 impl ChatManager {
     pub async fn hold_result_queue(&self, chat_id: &str) -> impl Send + use<> {
         self.handoff_locks
@@ -116,3 +134,7 @@ impl ChatManager {
         Some(Box::new(claim))
     }
 }
+
+#[cfg(test)]
+#[path = "steer_tests.rs"]
+mod tests;

@@ -31,7 +31,7 @@ const facade = vi.hoisted(() => {
       return behaviour.set(configId, value);
     }
     readonly prompts = {
-      extensions: { delivery: [], attachmentIds: true },
+      extensions: { delivery: [], attachmentIds: true, turnContext: true },
       start: async (request: unknown) => {
         calls.push(['session/prompt', request]);
         return behaviour.prompt();
@@ -53,6 +53,8 @@ vi.mock('../auth', () => ({
   getActiveBaseUrl: vi.fn(async () => 'https://s.example.com'),
   getToken: vi.fn(async () => 'tok'),
 }));
+const context = vi.hoisted(() => ({ read: vi.fn(async (): Promise<object | undefined> => undefined) }));
+vi.mock('../project-rules', () => ({ turnContext: context.read }));
 vi.mock('../api', () => ({
   getChat: vi.fn(async (id: string) => ({ id, projectId: 'garden', adapterId: 'codex' })),
   getProjects: vi.fn(async () => [GARDEN]),
@@ -65,6 +67,7 @@ vi.mock('../../store/projects', () => ({
 vi.mock('../../store/servers', () => ({
   useServersStore: { getState: () => ({ activeId: 'server-a' }) },
   getActiveServerEpoch: () => 1,
+  activeServer: () => ({ id: 'server-a' }),
 }));
 
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
@@ -74,6 +77,8 @@ import { sendDraftPrompt } from '../send-draft-prompt';
 import { UnconfirmedSend } from '../unconfirmed-send';
 import { applyChatSettings, setChatOption } from '../acp-session-config';
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import { persistDraftConfig } from '../../components/chat/composer/config-api';
+import { useAdaptersStore } from '../../store/adapters';
 
 const GARDEN = { id: 'garden', name: 'garden', path: '/garden', createdAt: '', lastOpenedAt: '' } as Project;
 const active = () => {};
@@ -87,6 +92,8 @@ beforeEach(() => {
   projects.listed = [GARDEN];
   vi.clearAllMocks();
 });
+
+const SUBMISSION = { key: 'key-1', onUploaded: () => {} };
 
 it('creates a draft’s chat at its project root on the adapter’s socket, then reads its record', async () => {
   const chat = await createSession('server-a', 'garden', 'codex', active);
@@ -117,7 +124,7 @@ it.each<[string, Partial<Chat>, string]>([
   ],
 ])('makes the chat active with a state-only resume in %s before the first prompt', async (_name, home, cwd) => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false, ...home } as Chat;
-  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' });
+  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], SUBMISSION);
 
   expect(methods()).toEqual(['connect', 'session/resume', 'session/prompt', 'disconnect']);
   expect(facade.calls[1]).toEqual(['session/resume', { sessionId: 'seedlings', cwd }]);
@@ -127,15 +134,27 @@ it.each<[string, Partial<Chat>, string]>([
   ]);
 });
 
+it('sends the first message with the project’s shared rules, and not without them', async () => {
+  const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], SUBMISSION);
+  context.read.mockRejectedValueOnce(new Error('Couldn’t load the project instructions.'));
+  await expect(send()).rejects.toThrow('Couldn’t load the project instructions.');
+  expect(methods()).not.toContain('session/prompt');
+  const turnContext = { projectInstructions: 'Use titles' };
+  context.read.mockResolvedValueOnce(turnContext);
+  await send();
+  expect(context.read).toHaveBeenLastCalledWith({ id: 'server-a' }, chat);
+  const [, prompt] = facade.calls.find(([method]) => method === 'session/prompt')!;
+  expect(prompt).toMatchObject({ _meta: { '_mainframe.dev': { turnContext } } });
+});
+
 it('sends no prompt when the daemon refuses to make the chat active', async () => {
   facade.behaviour.resume = async () => {
     throw Object.assign(new Error('cwd does not match'), { code: -32602 });
   };
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
 
-  await expect(
-    sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], { key: 'key-1' }),
-  ).rejects.toMatchObject({
+  await expect(sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], SUBMISSION)).rejects.toMatchObject({
     code: -32602,
   });
   expect(methods()).toEqual(['connect', 'session/resume', 'disconnect']);
@@ -150,8 +169,9 @@ it('retries a first message whose reply was lost as the same prompt, with the fi
   };
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
   const image = { uri: 'file:///row.png', name: 'row.png', mediaType: 'image/png', base64: 'AAAA' };
-  const submission = { key: 'key-1' };
-  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], submission);
+  let attachmentIds: string[] | undefined;
+  const submission = () => ({ key: 'key-1', attachmentIds, onUploaded: (ids: string[]) => (attachmentIds = ids) });
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], submission());
 
   await expect(send()).rejects.toBeInstanceOf(UnconfirmedSend);
   facade.behaviour.prompt = async () => ({ messageId: 'm-1' });
@@ -200,6 +220,21 @@ describe('settings', () => {
       ['session/set_config_option', 'seedlings', 'effort', 'high'],
       ['session/set_config_option', 'seedlings', 'plan', true],
       ['disconnect'],
+    ]);
+  });
+
+  it('seeds the effort the sheet shows when the picked model lacks the chosen one', async () => {
+    const swift = { id: 'swift', label: 'Swift', supportedEfforts: ['low' as const, 'high' as const] };
+    useAdaptersStore.setState({ adapters: [{ id: 'codex', name: 'Codex', models: [swift] }] });
+    const running = listed.map((option) =>
+      option.configId === 'model' ? { ...option, currentValue: 'swift' } : option,
+    );
+    facade.behaviour.resume = async () => ({ configOptions: running });
+    facade.behaviour.set = async () => running;
+    await persistDraftConfig(chat, { adapterId: 'codex', model: 'swift', effort: 'xhigh' }, active);
+
+    expect(facade.calls.filter(([method]) => method === 'session/set_config_option')).toEqual([
+      ['session/set_config_option', 'seedlings', 'effort', 'high'],
     ]);
   });
 

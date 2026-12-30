@@ -17,11 +17,11 @@ it.each([
 ])('draws code fenced as “%s” as a block, with its language, its lines and Copy', async (fence, language) => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-  show(`Run:\n\n\`\`\`${fence}\nconst a = 1;\nconst b = 2;\n\`\`\`\n`);
+  show(`Run:\n\n\`\`\`${fence}\nconst a = 1;\nconst b = 2;\nconst c = a + b;\nconsole.log(c);\n\`\`\`\n`);
   const block = screen.getByTestId('chat-code-block');
   expect(block.querySelector('pre')).not.toBeNull();
   const lines = [...block.querySelectorAll('[data-slot="code-block-line"]')].map((line) => line.textContent);
-  expect(lines).toEqual(['const a = 1;', 'const b = 2;']);
+  expect(lines).toEqual(['const a = 1;', 'const b = 2;', 'const c = a + b;', 'console.log(c);']);
   expect(screen.getByText(language)).toBeVisible();
   expect(block.querySelector('.aui-md-inline-code')).toBeNull();
   fireEvent.click(screen.getByTestId('chat-code-copy'));

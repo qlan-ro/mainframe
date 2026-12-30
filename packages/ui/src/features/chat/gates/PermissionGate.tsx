@@ -1,19 +1,25 @@
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
+import { pathWithin } from '@/lib/files/file-ref';
+import { useWorkingFolder } from '../tools/chat-file-bases';
+import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
+import { editsTitle, requestedEdits, visibleEdits, type RequestedEdit } from './requested-edits';
+import { hasHiddenDetails } from './hidden-details';
+import { requestSummary, SHELLS } from './request-summary';
+import { folderWarning, RequestedFolder, requestedFolder } from './RequestedFolder';
 import { useRef, useState } from 'react';
 import { ChevronRight, ShieldIcon, TerminalIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { PermissionOption } from '@qlan-ro/mainframe-types';
-import {
-  artifactPermissionInput,
-  describeArtifactCall,
-} from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { GateCardShell, GateHead, GATE_BODY_INSET } from './shared/GateShell';
 import { buildOptionResponse } from './build-control-response';
 import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
+import { GrantList, OmittedList } from './GrantList';
 import { grantLines, readSuggestions, type GrantLine } from './permission-grants';
 import { OptionsFooter } from './PermissionOptions';
 import { useShownToEnd, type AllowedPart } from './use-shown-to-end';
-import { visibleLine, visibleText } from './visible-text';
+import { visibleText } from './visible-text';
 
 export type { ReplyFn } from './gate-types';
 
@@ -26,68 +32,92 @@ const allowedPart = (id: string) => ({ 'data-allowed-part': id, tabIndex: -1 });
 const ALLOWED_PART = 'rounded-sm focus-visible:focus-line-inset';
 
 /** The tool and its command are shown whole: the gate's slot scrolls them, and the count says how far they go. */
-function ToolNameRow({ toolName, command }: { toolName: string; command?: string }) {
-  const lines = command?.split('\n').length ?? 0;
+function ToolRequest({ toolName, command }: { toolName: string; command?: string }) {
   return (
-    <div className={cn('px-4', GATE_BODY_INSET)}>
-      <div {...allowedPart('tool')} className={ALLOWED_PART}>
+    <>
+      {!(command && SHELLS.has(toolName)) && (
         <div className="flex items-start gap-2">
           <TerminalIcon className="mt-[0.5px] size-3.5 shrink-0 text-muted-foreground" />
           <span
             className="stored-order min-w-0 font-mono text-control/[normal] font-semibold wrap-anywhere text-foreground"
             dir="ltr"
           >
-            {visibleLine(toolName)}
+            {toolName}
           </span>
-          {lines > 1 && (
-            <span
-              data-testid="chat-permission-command-lines"
-              className="shrink-0 text-meta text-muted-foreground tabular-nums"
-            >
-              {lines} lines
-            </span>
-          )}
         </div>
-        {command && (
-          <p
-            data-testid="chat-permission-command"
-            dir="ltr"
-            className="stored-order mt-1 font-mono text-small/[1.5] wrap-anywhere whitespace-pre-wrap text-ink-secondary"
-          >
-            {visibleText(command)}
-          </p>
-        )}
-      </div>
-    </div>
+      )}
+      {command && (
+        <p
+          data-testid="chat-permission-command"
+          dir="ltr"
+          className="stored-order font-mono text-command wrap-anywhere whitespace-pre-wrap text-foreground"
+        >
+          {visibleText(command)}
+        </p>
+      )}
+    </>
   );
 }
 
-/** Whole when open, like the command: no scroller of its own. */
-function DetailsDisclosure({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
+function CommandLines({ command }: { command: string }) {
+  const lines = command.split('\n').length;
+  if (lines === 1) return null;
   return (
-    <div className={cn('px-4 pt-1.5 pb-2', GATE_BODY_INSET)}>
-      <button
-        data-testid="chat-permission-details-toggle"
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="-mt-[3px] -mb-[1.5px] flex min-h-6 items-center gap-1 text-meta/[1.45] text-muted-foreground hover:text-foreground"
+    <>
+      {' '}
+      <span
+        data-testid="chat-permission-command-lines"
+        className="ml-1 text-meta font-normal text-muted-foreground tabular-nums"
       >
-        <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
-        Details
-      </button>
-      {open && (
-        // `bg-muted`, not the terminal palette: this is a JSON payload dump, the
-        // same surface ToolFallback's args pre sits on — not terminal output.
-        <pre
-          {...allowedPart('details')}
-          data-testid="chat-permission-details-pre"
-          dir="ltr"
-          className="stored-order mt-2 animate-in rounded-sm bg-code-surface p-3 font-mono text-meta/[1.5] wrap-anywhere whitespace-pre-wrap text-foreground duration-150 fade-in-0 focus-visible:focus-line-inset"
-        >
-          {text}
-        </pre>
-      )}
+        {lines} lines
+      </span>
+    </>
+  );
+}
+
+function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      data-testid="chat-permission-details-toggle"
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="-mr-1 flex min-h-6 items-center gap-1 rounded-sm px-1 text-meta/[1.45] text-muted-foreground hover:text-foreground focus-visible:focus-line"
+    >
+      Details
+      <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
+    </button>
+  );
+}
+
+/** The key that leads here from the message box; on the request, its answers show their own. */
+function RequestKey() {
+  const chord = useKeybindingsStore(() => chordHint('chat.focus-composer'));
+  if (!chord || document.documentElement.dataset.transcriptDensity === 'touch') return null;
+  return (
+    <kbd
+      aria-hidden
+      data-testid="chat-gate-key"
+      className="rounded-sm border border-input px-1 font-sans text-meta/[18px] text-muted-foreground group-data-gate-keys/gate:hidden"
+    >
+      {chord}
+    </kbd>
+  );
+}
+
+/** Whole, like the command: no scroller of its own. */
+function Details({ text }: { text: string }) {
+  return (
+    <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+      {/* `bg-code-surface`, not the terminal palette: a JSON payload is no terminal output. */}
+      <pre
+        {...allowedPart('details')}
+        data-testid="chat-permission-details-pre"
+        dir="ltr"
+        className="stored-order animate-in rounded-sm bg-code-surface p-3 font-mono text-meta/[1.5] wrap-anywhere whitespace-pre-wrap text-foreground duration-150 fade-in-0 focus-visible:focus-line-inset"
+      >
+        {text}
+      </pre>
     </div>
   );
 }
@@ -103,75 +133,9 @@ export interface PermissionGateProps {
   context?: GateContext;
 }
 
-const ARTIFACT_TOOL = 'Artifact';
-
-/** The row and details a request shows; only `Artifact` needs translating. */
-function requestSummary(toolName: string, input: Record<string, unknown>) {
-  if (toolName !== ARTIFACT_TOOL) return { name: toolName, details: input };
-  const details = artifactPermissionInput(input);
-  const { verb, label } = describeArtifactCall(details, '');
-  return { name: label ? `${verb}: ${label}` : verb, details };
-}
-
 /** The command a shell-like request runs, shown without opening the details. */
 function commandOf(input: Record<string, unknown>): string | undefined {
   return typeof input.command === 'string' && input.command.trim() ? input.command : undefined;
-}
-
-/**
- * Everything "Always allow" saves, in full, before it is pressed. The list has
- * no scroller of its own: the gate's slot scrolls, down to the last line.
- */
-function GrantList({ grants }: { grants: readonly GrantLine[] }) {
-  if (grants.length === 0) return null;
-  return (
-    <div
-      data-testid="chat-permission-grants"
-      className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
-    >
-      <div {...allowedPart('grants')} className={ALLOWED_PART}>
-        <span>{grants.length === 1 ? 'Always allow saves:' : `Always allow saves ${grants.length} changes:`}</span>
-        <ul className="mt-0.5 flex flex-col gap-0.5">
-          {grants.map(({ verb, subject, where }, index) => (
-            <li key={index}>
-              {verb}{' '}
-              <code
-                dir="ltr"
-                className="stored-order rounded-sm bg-code-surface box-decoration-clone px-[5px] font-mono wrap-anywhere whitespace-pre-wrap text-ink-secondary"
-              >
-                {subject}
-              </code>{' '}
-              {where}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-/** What was suggested and is never saved from here, so nothing is dropped in silence. */
-function OmittedList({ omitted, offersAlways }: { omitted: readonly string[]; offersAlways: boolean }) {
-  if (omitted.length === 0) return null;
-  return (
-    <div
-      data-testid="chat-permission-omitted"
-      className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
-    >
-      <span>
-        {offersAlways
-          ? 'Left out of Always allow, and not saved:'
-          : 'Always allow is not offered. The agent’s suggestion is not saved from here:'}
-      </span>
-      <ul className="mt-0.5 flex flex-col gap-0.5">
-        {omitted.map((line, index) => (
-          <li key={index} dir="ltr" className="stored-order wrap-anywhere whitespace-pre-wrap">
-            {line}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 /**
@@ -186,17 +150,19 @@ function offeredOptions(options: PermissionOption[], saves: boolean, suggested: 
 function allowedParts(
   name: string,
   command: string | undefined,
+  edits: readonly RequestedEdit[] | null,
+  folder: string | undefined,
   details: string | undefined,
   grants: readonly GrantLine[],
 ) {
   // What is allowed, as far as it is on show: Details once they are open, the rules only when they can be saved.
-  const parts: AllowedPart[] = [
-    {
-      id: 'tool',
-      name: command ? 'the command' : 'the request',
-      text: command ? `${visibleLine(name)}\n${visibleText(command)}` : visibleLine(name),
-    },
-  ];
+  const tool = command
+    ? { name: 'the command', text: `${name}\n${visibleText(command)}` }
+    : edits
+      ? { name: 'the change', text: editsText(edits) }
+      : { name: 'the request', text: name };
+  const parts: AllowedPart[] = [{ id: 'tool', ...tool }];
+  if (folder) parts.push({ id: 'folder', name: 'the folder', text: folderWarning(folder) });
   if (details !== undefined) parts.push({ id: 'details', name: 'the details', text: details });
   if (grants.length > 0) {
     parts.push({
@@ -216,11 +182,24 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
   const options = offeredOptions(entry.options, grants.length > 0, updates.length + omitted.length > 0);
   const offersAlways = options.some((option) => option.kind === 'allow_always');
   const command = commandOf(request.input);
+  const requested = command ? null : requestedEdits(request.toolName, request.input);
+  const edits = requested && visibleEdits(requested);
+  const workingFolder = useWorkingFolder();
+  const shorten = (path: string) => pathWithin(context?.elsewhere ? undefined : workingFolder, path);
+  const folder = requestedFolder(request.toolName, request.input);
+  const action = command ? 'Run a command' : edits && editsTitle(edits, shorten);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsText = visibleText(JSON.stringify(details, null, 2));
 
   const gateRef = useRef<HTMLDivElement>(null);
-  const parts = allowedParts(name, command, detailsOpen ? detailsText : undefined, offersAlways ? grants : []);
+  const parts = allowedParts(
+    name,
+    command,
+    edits,
+    folder,
+    detailsOpen ? detailsText : undefined,
+    offersAlways ? grants : [],
+  );
   const shown = useShownToEnd(gateRef, request.requestId, parts);
 
   // The clicked option's own id travels with the answer (spec decision 12 —
@@ -234,13 +213,44 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
         <GateHead
           icon={<ShieldIcon className="size-3.5" />}
           tileClassName="bg-warning-surface text-warning"
-          eyebrow={gateEyebrow('Permission required', context)}
-          title={context?.title ?? 'Permission Required'}
-          titleClassName={context?.title == null ? 'gate-default-permission-title' : undefined}
+          eyebrow={gateEyebrow(
+            command && name === 'Bash' ? 'Permission required · Bash' : 'Permission required',
+            context,
+            { withTitle: action != null },
+          )}
+          title={action ?? context?.title ?? 'Permission Required'}
+          titleSpelledOut={action != null}
+          titleNote={command ? <CommandLines command={command} /> : edits && <EditStats edits={edits} />}
+          right={
+            <>
+              {hasHiddenDetails(details, { command, edits }) && (
+                <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+              )}
+              <RequestKey />
+            </>
+          }
+          titleClassName={action == null && context?.title == null ? 'gate-default-permission-title' : undefined}
         />
-        <ToolNameRow toolName={name} command={command} />
-        <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
-        {offersAlways && <GrantList grants={grants} />}
+        <div className={cn('pr-4 pb-2', GATE_BODY_INSET)}>
+          <div {...allowedPart('tool')} className={ALLOWED_PART}>
+            {edits ? (
+              <RequestedEdits edits={edits} shorten={shorten} />
+            ) : (
+              <ToolRequest toolName={name} command={command} />
+            )}
+          </div>
+        </div>
+        {typeof request.input.description === 'string' && request.input.description.trim() && (
+          <p
+            data-testid="chat-permission-note"
+            className={cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET)}
+          >
+            The agent’s note: <bdi>{visibleText(request.input.description)}</bdi>
+          </p>
+        )}
+        {folder && <RequestedFolder folder={folder} />}
+        {detailsOpen && <Details text={detailsText} />}
+        {offersAlways && <GrantList grants={grants} noteBelow={omitted.length > 0} />}
         <OmittedList omitted={omitted} offersAlways={offersAlways} />
         <OptionsFooter
           key={request.requestId}

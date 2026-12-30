@@ -1,8 +1,12 @@
+import { computerStatus } from './computer-row';
+import { testOutcome } from './test-run';
+import { credentialStatus } from './credential-row';
 import { isChildWork } from './tool-kind';
+import { statesFailure } from './tool-values';
 import type { ToolPart, ToolStatus, TurnUnit } from './types';
 import { record } from './values';
 
-export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<string>): ToolStatus {
+function statedStatus(part: ToolPart, pendingToolIds: ReadonlySet<string>): ToolStatus {
   const approval = part.approval;
   if (pendingToolIds.has(part.toolCallId) || (approval && approval.approved === undefined && !approval.resolution)) {
     return 'awaiting-approval';
@@ -12,7 +16,9 @@ export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<st
   if (approval?.approved === false || mainframe?.denied === true) return 'denied';
   const lifecycle = mainframe?.acpStatus;
   if (approval?.resolution || lifecycle === 'cancelled') return 'stopped';
-  if (part.isError === true || record(part.result)?.isError === true || lifecycle === 'failed') return 'failed';
+  if (statesFailure(part)) return 'failed';
+  const ended = computerStatus(part) ?? credentialStatus(part);
+  if (ended) return ended;
   if (lifecycle === 'completed') return 'success';
   // ACP reads paused and any status it does not know as still in progress.
   if (typeof lifecycle === 'string') return 'running';
@@ -22,6 +28,11 @@ export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<st
   }
   if (part.status.type === 'running') return 'running';
   return part.status.type === 'complete' && part.result !== undefined ? 'success' : 'unknown';
+}
+
+export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<string>): ToolStatus {
+  const stated = statedStatus(part, pendingToolIds);
+  return stated === 'success' && testOutcome(part)?.state === 'failed' ? 'failed' : stated;
 }
 
 /**

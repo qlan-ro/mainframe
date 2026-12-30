@@ -45,7 +45,7 @@ async fn held_start_exits_before_shell_deadline(registered: bool) {
             .await
             .unwrap_err()
             .to_string(),
-        "Daemon is shutting down"
+        "Mainframe is shutting down"
     );
     request.abort();
 }

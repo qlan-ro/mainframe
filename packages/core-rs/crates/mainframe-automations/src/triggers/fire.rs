@@ -1,6 +1,6 @@
 //! The one place a trigger actually starts a run — shared by the schedule
 //! sweep, the event router, and chaining. Best-effort: a since-disabled or
-//! deleted automation and a dedup-key loss are silent no-ops, not errors — the
+//! deleted automation, a removed project and a dedup-key loss are silent no-ops, not errors — the
 //! webhook route bypasses this and calls the interpreter directly because it
 //! must tell a duplicate (200) from a start failure (500 so the sender retries).
 
@@ -25,20 +25,17 @@ impl TriggerFirer {
 
     /// Starts a run for a trigger fire and spawns its advance. `Ok(None)`
     /// when the automation is gone, disabled (disabling disarms triggers;
-    /// manual runs stay allowed elsewhere), or the dedup key lost the
-    /// `uq_runs_dedup` insert race.
+    /// manual runs stay allowed elsewhere) or its project was removed, or the
+    /// dedup key lost the `uq_runs_dedup` insert race.
     pub(crate) async fn fire_run(
         &self,
         automation_id: &str,
         trigger: RunTriggerContext,
         dedup_key: Option<String>,
     ) -> Result<Option<RunRecord>, StoreError> {
-        let Some(automation) = self.automations.get(automation_id).await? else {
+        let Some(automation) = self.automations.armed(automation_id).await? else {
             return Ok(None);
         };
-        if !automation.enabled {
-            return Ok(None);
-        }
 
         let run = match self
             .interpreter
@@ -50,7 +47,13 @@ impl TriggerFirer {
             Err(err) => return Err(err),
         };
 
-        self.interpreter.spawn_advance(&run.id);
+        let interpreter = self.interpreter.clone();
+        let run_id = run.id.clone();
+        tokio::spawn(async move {
+            if let Err(err) = interpreter.advance(&run_id).await {
+                tracing::error!(run_id, error = %err, "advance failed");
+            }
+        });
         Ok(Some(run))
     }
 }

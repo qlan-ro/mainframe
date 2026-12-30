@@ -3,7 +3,8 @@
 //! external absolute-path read, and filesystem browse. Every project-scoped path
 //! flows through `resolve_and_validate_path` / `resolve_readable_path` (symlink
 //! containment); the two non-project endpoints guard with a sensitive-path
-//! blocklist and realpath.
+//! blocklist and realpath. File contents never come from Mainframe's own folders
+//! (`own_files`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,12 +21,11 @@ use serde::Serialize;
 use crate::ctx::AppCtx;
 use crate::fs_utils::{is_ignored_dir, path_resolve, relative};
 use crate::input_error::InputError;
-use crate::path_utils::{missing_project_file, resolve_readable_path};
+use crate::path_utils::{missing_project_file, resolve_readable_path, resolve_writable_path};
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
-use mainframe_runtime::fs::resolve_and_validate_path;
-
-const TREE_HIDDEN: &[&str] = &[".git"];
+use crate::routes::git_scope::{resolve_body_scope, resolve_query_scope};
+use mainframe_runtime::fs::{resolve_and_validate_path, save_file};
 
 /// A tree / browse directory entry (`{ name, type, path }`).
 #[derive(Serialize)]
@@ -36,66 +36,8 @@ struct FsEntry {
     path: String,
 }
 
-pub(crate) async fn resolve_base(
-    ctx: &AppCtx,
-    project_id: &str,
-    chat_id: Option<&str>,
-) -> Result<String, crate::respond::ApiError> {
-    ctx.resolve_scope(project_id, chat_id)
-        .await
-        .map(|scope| scope.path)
-        .map_err(Into::into)
-}
-
 fn qget<'a>(q: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
     q.get(key).map(String::as_str)
-}
-
-// ── GET /api/projects/:id/tree ───────────────────────────────────────────────
-
-async fn tree(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
-        Err(resp) => return resp.into_response(),
-    };
-    // `req.query.path || '.'` — an empty string is falsy → '.'.
-    let dir_path = qget(&q, "path").filter(|p| !p.is_empty()).unwrap_or(".");
-
-    let Some(full) = resolve_and_validate_path(&base, dir_path).await else {
-        return fail(StatusCode::FORBIDDEN, "Path outside project");
-    };
-    match read_dir_entries(&full, &base, true).await {
-        Some(entries) => ok(entries),
-        None => fail(StatusCode::NOT_FOUND, "Directory not found"),
-    }
-}
-
-/// Read one directory into sorted `FsEntry`s. `.git` is hidden; symlinks are
-/// resolved via `metadata` (broken ones skipped). Paths are project-relative.
-async fn read_dir_entries(full: &str, base: &str, hide_git: bool) -> Option<Vec<FsEntry>> {
-    let mut read_dir = tokio::fs::read_dir(full).await.ok()?;
-    let mut entries: Vec<FsEntry> = Vec::new();
-    while let Ok(Some(entry)) = read_dir.next_entry().await {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if hide_git && TREE_HIDDEN.contains(&name.as_str()) {
-            continue;
-        }
-        let entry_path = Path::new(full).join(&name);
-        let Some(entry_type) = entry_dir_or_file(&entry, &entry_path).await else {
-            continue; // broken symlink / race
-        };
-        entries.push(FsEntry {
-            name,
-            entry_type,
-            path: relative(Path::new(base), &entry_path),
-        });
-    }
-    sort_entries(&mut entries);
-    Some(entries)
 }
 
 /// Classify a dirent as `"file"`/`"directory"`, resolving symlinks via a
@@ -118,50 +60,6 @@ fn sort_entries(entries: &mut [FsEntry]) {
     });
 }
 
-// ── GET /api/projects/:id/search/files ───────────────────────────────────────
-
-async fn search_files(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
-        Err(resp) => return resp.into_response(),
-    };
-    let query = qget(&q, "q").unwrap_or("").to_lowercase();
-    if query.is_empty() {
-        return ok(Vec::<FileHit>::new());
-    }
-    if tokio::fs::canonicalize(&base).await.is_err() {
-        return crate::respond::ApiError::project_not_found().into_response();
-    }
-    let limit = parse_limit(qget(&q, "limit"), 50, 200);
-    let mut ranked_hits: [Vec<FileHit>; 6] = std::array::from_fn(|_| Vec::new());
-
-    let files = list_files_with_ripgrep(
-        &base,
-        &ListFilesOptions {
-            use_builtin_ignore_only: true,
-            ..Default::default()
-        },
-    )
-    .await;
-    for rel in files {
-        if let Some((rank, hit)) = file_hit(&rel, &query)
-            && ranked_hits[rank].len() < limit
-        {
-            ranked_hits[rank].push(hit);
-        }
-    }
-
-    ok(ranked_hits
-        .into_iter()
-        .flatten()
-        .take(limit)
-        .collect::<Vec<_>>())
-}
-
 // ── GET /api/projects/:id/files-list ─────────────────────────────────────────
 
 async fn files_list(
@@ -169,8 +67,8 @@ async fn files_list(
     AxPath(id): AxPath<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
+    let base = match resolve_query_scope(&ctx, &id, &q).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
     let limit = parse_limit(qget(&q, "limit"), 5000, 5000);
@@ -219,33 +117,6 @@ async fn files_list(
     ok(files)
 }
 
-// ── GET /api/projects/:id/files ──────────────────────────────────────────────
-
-async fn file_content(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
-        Err(resp) => return resp.into_response(),
-    };
-    let Some(file_path) = qget(&q, "path").filter(|p| !p.is_empty()) else {
-        return fail(StatusCode::BAD_REQUEST, "path query required");
-    };
-    let is_base64 = qget(&q, "encoding") == Some("base64");
-
-    match resolve_readable_path(&base, file_path).await {
-        Some((full, contained)) => {
-            read_file(&full, file_path, is_base64, Source::Project { contained }).await
-        }
-        None if missing_project_file(&base, file_path).await => {
-            fail(StatusCode::NOT_FOUND, "File not found")
-        }
-        None => fail(StatusCode::FORBIDDEN, "Path outside project"),
-    }
-}
-
 // ── PUT /api/projects/:id/files ──────────────────────────────────────────────
 
 async fn write_file(
@@ -255,7 +126,6 @@ async fn write_file(
 ) -> Response {
     let parsed: serde_json::Value =
         serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
-    let chat_id = parsed.get("chatId").and_then(|v| v.as_str());
     let file_path = match require_nonempty_string(&parsed, "path") {
         Ok(p) => p,
         Err(err) => return crate::respond::fail_with(&err),
@@ -273,14 +143,17 @@ async fn write_file(
         Some(other) => return fail(StatusCode::BAD_REQUEST, zod_type_mismatch(other)),
     };
 
-    let base = match resolve_base(&ctx, &id, chat_id).await {
-        Ok(b) => b,
+    let base = match resolve_body_scope(&ctx, &id, &parsed).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
-    let Some(full) = resolve_and_validate_path(&base, file_path).await else {
+    let Some(full) = resolve_writable_path(&base, file_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
-    match tokio::fs::write(&full, content).await {
+    if let Err(err) = ctx.core.own_files.check(&full).await {
+        return err.into_response();
+    }
+    match save_file(Path::new(&full), content.as_bytes()).await {
         Ok(()) => ok(serde_json::json!({ "path": file_path })),
         Err(err) => crate::respond::fail_internal(
             format!("Failed to write file path={}", file_path),
@@ -312,14 +185,12 @@ async fn resolve_path(
             );
         }
     };
-    let chat_id = qget(&q, "chatId").map(str::to_string);
-
-    let scope = match ctx.resolve_scope(&id, chat_id.as_deref()).await {
+    let scope = match resolve_query_scope(&ctx, &id, &q).await {
         Ok(scope) => scope,
-        Err(error) => return crate::respond::ApiError::from(error).into_response(),
+        Err(error) => return error.into_response(),
     };
     let base = scope.path;
-    let base_kind = if base != scope.project_path {
+    let base_kind = if base != scope.root {
         "worktree"
     } else {
         "project"
@@ -349,50 +220,6 @@ async fn resolve_absolute(base: &str, requested: &str) -> (String, bool) {
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| path_resolve(base, requested));
     (absolute, false)
-}
-
-// ── GET /api/files/external ──────────────────────────────────────────────────
-
-async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Response {
-    let requested = match qget(&q, "path") {
-        Some(p) if !p.is_empty() => p.to_string(),
-        Some(_) => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Too small: expected string to have >=1 characters",
-            );
-        }
-        None => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: expected string, received undefined",
-            );
-        }
-    };
-    // `encoding` is absent, or exactly "base64".
-    let encoding = qget(&q, "encoding");
-    if let Some(enc) = encoding
-        && enc != "base64"
-    {
-        return fail(
-            StatusCode::BAD_REQUEST,
-            "Invalid option: expected one of \"base64\"",
-        );
-    }
-    let is_base64 = encoding == Some("base64");
-    // Blocklist the raw path first so sensitive targets are rejected even when
-    // the file does not exist.
-    if is_blocked_external(&requested) {
-        return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
-    }
-    let Ok(resolved) = tokio::fs::canonicalize(&requested).await else {
-        return fail(StatusCode::NOT_FOUND, "File not found");
-    };
-    let resolved = resolved.to_string_lossy().into_owned();
-    if is_blocked_external(&resolved) {
-        return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
-    }
-    read_file(&resolved, &resolved, is_base64, Source::External).await
 }
 
 // ── shared small helpers ─────────────────────────────────────────────────────
@@ -445,10 +272,10 @@ fn require_nonempty_string<'a>(v: &'a serde_json::Value, key: &str) -> Result<&'
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/filesystem/browse", get(browse::browse_filesystem))
-        .route("/api/files/external", get(external_file_content))
+        .route("/api/files/external", get(external::content))
         .route("/api/projects/{id}/paths/resolve", get(resolve_path))
         .route("/api/projects/{id}/tree", get(tree))
-        .route("/api/projects/{id}/search/files", get(search_files))
+        .route("/api/projects/{id}/search/files", get(names::search_files))
         .route("/api/projects/{id}/files-list", get(files_list))
         .route(
             "/api/projects/{id}/files",
@@ -457,12 +284,17 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod browse;
+mod content;
+mod names;
+use content::file_content;
 mod external;
-use external::{Source, read_file};
 pub(crate) use external::{document_error, is_blocked_external, is_html};
 
+mod tree;
+use tree::tree;
+
 mod search;
-use search::{FileHit, file_hit};
+use search::{FileHit, RANKS, file_hit};
 #[cfg(test)]
 #[path = "files_tests.rs"]
 mod tests;

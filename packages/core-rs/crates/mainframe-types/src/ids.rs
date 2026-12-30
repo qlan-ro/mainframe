@@ -6,6 +6,11 @@ pub fn is_safe_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
+/// An id a client picks for a request it may send again.
+pub fn is_request_id(value: &str) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= 128
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_safe_identifier;

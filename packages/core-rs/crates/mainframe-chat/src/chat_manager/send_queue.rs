@@ -33,7 +33,8 @@ impl ChatManager {
         delivery: &Delivery<'_>,
     ) -> (HashMap<String, serde_json::Value>, String, bool) {
         let adapter_acks_replay = session.supports_replay_ack();
-        let is_queued = (!holds_turn_queue(session.adapter_id()) || delivery.is_steer())
+        let is_queued = (!self.shared.holds_turn_queue(session.adapter_id())
+            || delivery.is_steer())
             && adapter_acks_replay
             && post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
         let mut transient_metadata: HashMap<String, serde_json::Value> = HashMap::new();
@@ -66,6 +67,7 @@ impl ChatManager {
             .lock_recover()
             .reveal_prompt(chat_id, message_id);
         if revealed {
+            self.shared.message_inserted(chat_id);
             self.event_handler.emit_display(chat_id);
         }
     }
@@ -78,14 +80,14 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
     ) {
-        let r = QueuedMessageRef {
+        self.push_queued_ref(QueuedMessageRef {
             attempt: None,
             delivery: None,
             pause_reason: None,
             held_by_work: None,
             message_id: message.id.clone(),
             chat_id: chat_id.to_string(),
-            uuid: uuid.clone(),
+            uuid,
             content: content.to_string(),
             attachment_ids: attachment_ids.filter(|a| !a.is_empty()).map(|a| a.to_vec()),
             timestamp: message.timestamp.clone(),
@@ -94,15 +96,19 @@ impl ChatManager {
                 .as_ref()
                 .is_some_and(|md| md.contains_key("steered"))
                 .then_some(true),
-        };
-        self.shared.queued_refs.lock_recover().push(r);
-        self.notify_queue_changed(chat_id);
-        info!(
+        });
+    }
+
+    pub(super) fn push_queued_ref(&self, queued: QueuedMessageRef) {
+        let QueuedMessageRef {
             chat_id,
             uuid,
-            message_id = message.id,
-            "queued message recorded"
-        );
+            message_id,
+            ..
+        } = queued.clone();
+        self.shared.queued_refs.lock_recover().push(queued);
+        self.notify_queue_changed(&chat_id);
+        info!(chat_id, uuid, message_id, "queued message recorded");
     }
 
     /// Rolls back `record_queued_ref`: a steer recorded the ref before

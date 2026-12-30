@@ -79,7 +79,7 @@ export function ServerChip({ d, size = 40, dim, testID = 'server-chip' }: Server
   );
 }
 
-export type ConnStatus = 'connected' | 'connecting' | 'unreachable' | 'needs-repair';
+export type ConnStatus = 'connected' | 'connecting' | 'unreachable' | 'needs-repair' | 'disconnected';
 
 interface ConnDotProps {
   status: ConnStatus;

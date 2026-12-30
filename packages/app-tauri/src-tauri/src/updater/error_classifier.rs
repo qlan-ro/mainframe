@@ -8,6 +8,8 @@ pub enum UpdateErrorKind {
     Persistent,
 }
 
+pub const CHECK_TIMED_OUT: &str = "update check timed out";
+
 const TRANSIENT_CODES: &[&str] = &[
     "ENOTFOUND",
     "ETIMEDOUT",
@@ -39,6 +41,8 @@ pub fn classify(message: &str) -> UpdateErrorKind {
         "network is unavailable",
         "dns lookup fail",
         "dns fail",
+        "timed out",
+        "error sending request",
     ];
     if transient_markers.iter().any(|m| lower.contains(m)) {
         return UpdateErrorKind::Transient;
@@ -63,6 +67,16 @@ mod tests {
             classify("connect ECONNREFUSED"),
             UpdateErrorKind::Transient
         );
+    }
+
+    #[test]
+    fn a_check_that_hangs_or_finds_no_connection_is_transient() {
+        for message in [
+            CHECK_TIMED_OUT,
+            "error sending request for url (https://example.com/latest.json)",
+        ] {
+            assert_eq!(classify(message), UpdateErrorKind::Transient, "{message}");
+        }
     }
 
     #[test]

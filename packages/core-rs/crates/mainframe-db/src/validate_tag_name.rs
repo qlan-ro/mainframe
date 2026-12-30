@@ -16,7 +16,7 @@ fn is_valid_pattern(s: &str) -> bool {
 
 /// The normalized (trimmed, lowercased) name, or `DbError::Invalid` with the
 /// message the tags API returns.
-pub(crate) fn validate_tag_name(input: &str) -> Result<String, DbError> {
+pub fn validate_tag_name(input: &str) -> Result<String, DbError> {
     let normalized = normalize_tag_name(input);
     let length = normalized.chars().count();
     let error = if length < MIN_LEN {

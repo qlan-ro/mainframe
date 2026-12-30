@@ -7,20 +7,12 @@ import {
 } from '@qlan-ro/mainframe-client-core/transcript/running-steps';
 
 interface SettingsState {
-  notifications: {
-    permissions: boolean;
-    questions: boolean;
-    plans: boolean;
-    errors: boolean;
-    taskComplete: boolean;
-    sessionStarted: boolean;
-  };
-  liveActivity: boolean;
   appearance: 'system' | 'dark' | 'light';
   showRunningSteps: boolean;
   showMentionedFiles: boolean;
-  setNotification: (key: string, enabled: boolean) => void;
-  setLiveActivity: (enabled: boolean) => void;
+  /** "Not now" was the answer to whether this phone should notify. Settings still offers it. */
+  notifyLater: boolean;
+  setNotifyLater: () => void;
   setAppearance: (appearance: 'system' | 'dark' | 'light') => void;
   setShowRunningSteps: (shown: boolean) => void;
   setShowMentionedFiles: (shown: boolean) => void;
@@ -34,23 +26,11 @@ export const settingsHydrated = new Promise<void>((resolve) => {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      notifications: {
-        permissions: true,
-        questions: true,
-        plans: true,
-        errors: true,
-        taskComplete: true,
-        sessionStarted: false,
-      },
-      liveActivity: true,
-      appearance: 'dark',
+      appearance: 'system',
       showRunningSteps: SHOW_RUNNING_STEPS_DEFAULT,
       showMentionedFiles: false,
-      setNotification: (key, enabled) =>
-        set((s) => ({
-          notifications: { ...s.notifications, [key]: enabled },
-        })),
-      setLiveActivity: (liveActivity) => set({ liveActivity }),
+      notifyLater: false,
+      setNotifyLater: () => set({ notifyLater: true }),
       setAppearance: (appearance) => set({ appearance }),
       setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
       setShowMentionedFiles: (showMentionedFiles) => set({ showMentionedFiles }),
@@ -65,10 +45,9 @@ export const useSettingsStore = create<SettingsState>()(
         const saved = persisted as Partial<SettingsState> | undefined;
         return {
           ...current,
-          notifications: { ...current.notifications, ...saved?.notifications },
           appearance: saved?.appearance ?? current.appearance,
-          liveActivity: saved?.liveActivity ?? current.liveActivity,
           showRunningSteps: sanitizeShowRunningSteps(saved?.showRunningSteps),
+          notifyLater: saved?.notifyLater === true,
           showMentionedFiles: saved?.showMentionedFiles === true,
         };
       },

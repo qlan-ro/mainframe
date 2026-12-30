@@ -1,19 +1,12 @@
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Duration;
-
 use serde_json::Value;
-use tokio::sync::OnceCell;
-use tracing::warn;
 
 use mainframe_adapter_api::SessionSink;
+use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
 
 use crate::session::ClaudeSession;
-const PARTIAL_MESSAGES_MIN_VERSION: (u64, u64, u64) = (1, 0, 109);
-const PROMPT_SNAPSHOT_MIN_VERSION: (u64, u64, u64) = (2, 1, 267);
 const PARTIAL_EMIT_INTERVAL_MS: i64 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,12 +103,21 @@ pub(crate) fn handle_stream_event(session: &ClaudeSession, event: &Value, sink: 
     let partial = &mut guard.partial;
 
     let emit = update_partial(partial, inner);
+    let mut metadata = MessageMetadata::default();
+    if emit.is_some() {
+        guard.presentation.stamp_prompt(&mut metadata);
+    }
 
     drop(guard);
     if let Some((message_id, kind, text)) = emit {
         let content = vec![leaf_for(kind, text)];
         if let Some(context) = context {
-            sink.on_message_partial_with_presentation(&message_id, content, context);
+            sink.on_message_partial_with_presentation(
+                &message_id,
+                content,
+                Some(metadata),
+                context,
+            );
         } else {
             sink.on_message_partial(&message_id, content);
         }
@@ -146,94 +148,6 @@ fn accumulate_delta(
     Some((message_id, block.kind, block.text.clone()))
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct CliCapabilities {
-    pub partial_messages: bool,
-    pub prompt_snapshot: bool,
-}
-
-type CapabilityCache = Mutex<HashMap<String, Arc<OnceCell<CliCapabilities>>>>;
-static CAPABILITIES: LazyLock<CapabilityCache> = LazyLock::new(Default::default);
-
-pub(crate) fn invalidate_cli_capabilities(executable: &str) {
-    let mut cache = CAPABILITIES.lock_recover();
-    cache.remove(executable);
-    // The registry resolves a path, but unconfigured sessions launch by name.
-    cache.remove("claude");
-}
-
-pub(crate) async fn cli_capabilities(executable: &str, resolved_path: &str) -> CliCapabilities {
-    let cell = CAPABILITIES
-        .lock_recover()
-        .entry(executable.to_string())
-        .or_insert_with(|| Arc::new(OnceCell::new()))
-        .clone();
-    *cell
-        .get_or_init(|| probe_and_log(executable, resolved_path))
-        .await
-}
-
-async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities {
-    match probe_version(executable, resolved_path).await {
-        None => {
-            warn!(
-                reason = executable,
-                "Claude version probe failed or timed out. Disabling --include-partial-messages and --system-prompt-snapshot"
-            );
-            CliCapabilities::default()
-        }
-        Some(version) if !version_at_least(&version, PARTIAL_MESSAGES_MIN_VERSION) => {
-            warn!(
-                reason = executable,
-                version,
-                "Claude version lacks --include-partial-messages and --system-prompt-snapshot support"
-            );
-            CliCapabilities::default()
-        }
-        Some(version) => {
-            let prompt_snapshot = version_at_least(&version, PROMPT_SNAPSHOT_MIN_VERSION);
-            if !prompt_snapshot {
-                warn!(
-                    reason = executable,
-                    version,
-                    "Claude lacks --system-prompt-snapshot support. Resumes may keep earlier prompt additions"
-                );
-            }
-            CliCapabilities {
-                partial_messages: true,
-                prompt_snapshot,
-            }
-        }
-    }
-}
-
-async fn probe_version(executable: &str, resolved_path: &str) -> Option<String> {
-    let mut command = tokio::process::Command::new(executable);
-    command.arg("--version").env("PATH", resolved_path);
-    let output = mainframe_runtime::process::run_captured(command, Some(Duration::from_secs(5)))
-        .await
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    mainframe_adapter_api::version::CliVersion::parse(&String::from_utf8_lossy(&output.stdout))
-        .map(|version| version.to_string())
-}
-
-fn version_at_least(version: &str, min: (u64, u64, u64)) -> bool {
-    let Some(patch) = version.split('.').nth(2) else {
-        return false;
-    };
-    if patch.is_empty() || !patch.bytes().all(|byte| byte.is_ascii_digit()) {
-        return false;
-    }
-    mainframe_adapter_api::version::CliVersion::parse_leading(version)
-        .and_then(|parsed| parsed.components::<u64>())
-        .is_some_and(|parts| parts >= min)
-}
-
-#[cfg(test)]
-mod probe_tests;
 #[cfg(test)]
 #[path = "partial_stream_tests.rs"]
 mod tests;

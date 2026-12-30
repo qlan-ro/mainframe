@@ -2,14 +2,14 @@
 //! produces (run_action outputs come from the launch action manifests via
 //! `catalog`), plus builtin/trigger tokens and the comparator/type
 //! compatibility table (the TypeScript copy is
-//! packages/types/src/automation-domain/{tokens,comparators}.ts).
+//! packages/types/src/automation-domain/{tokens,trigger-tokens,comparators}.ts).
 
 use super::catalog::{action_outputs, capitalize, output_label};
 use super::form::FormFieldType;
 use super::step::Step;
 use super::step_verbs::ExpectedOutputType;
-use super::token::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, TokenSourceKind};
-use super::trigger::Trigger;
+use super::token::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, TokenRef, TokenSourceKind};
+use super::trigger::{AutomationEventName, Trigger};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TokenType {
@@ -97,13 +97,13 @@ pub(crate) fn builtin_tokens() -> Vec<TokenInfo> {
     ]
 }
 
-/// Event triggers produce `result`/`chatId`; webhooks produce `payload`;
-/// schedules produce nothing.
+/// Event triggers produce `result`, and a finished chat its `chatId` too;
+/// webhooks produce `payload`; schedules produce nothing.
 pub(crate) fn trigger_tokens(triggers: &[Trigger]) -> Vec<TokenInfo> {
     let mut out = Vec::new();
     for trigger in triggers {
         match trigger {
-            Trigger::Event(_) => {
+            Trigger::Event(event) => {
                 out.push(info(
                     TOKEN_STEP_TRIGGER,
                     "result",
@@ -111,13 +111,15 @@ pub(crate) fn trigger_tokens(triggers: &[Trigger]) -> Vec<TokenInfo> {
                     "Result",
                     "Trigger",
                 ));
-                out.push(info(
-                    TOKEN_STEP_TRIGGER,
-                    "chatId",
-                    TokenType::Text,
-                    "Chat",
-                    "Trigger",
-                ));
+                if event.event == AutomationEventName::SessionFinished {
+                    out.push(info(
+                        TOKEN_STEP_TRIGGER,
+                        "chatId",
+                        TokenType::Text,
+                        "Session",
+                        "Trigger",
+                    ));
+                }
             }
             Trigger::Webhook(_) => {
                 out.push(info(
@@ -212,7 +214,7 @@ fn produced_by(step: &Step) -> Vec<TokenInfo> {
         Step::AskAgent(s) => {
             let mut out = vec![
                 info(&s.id, "result", TokenType::Text, "Result", "Ask agent"),
-                info(&s.id, "chatId", TokenType::Text, "Chat", "Ask agent"),
+                info(&s.id, "chatId", TokenType::Text, "Session", "Ask agent"),
             ];
             for expected in s.expects.as_deref().unwrap_or(&[]) {
                 out.push(info(
@@ -240,7 +242,7 @@ fn produced_by(step: &Step) -> Vec<TokenInfo> {
                 )
             })
             .collect(),
-        Step::RunAction(s) => action_outputs(&s.action_id)
+        Step::RunAction(s) => action_outputs(&s.action_id, s.output_as)
             .into_iter()
             .map(|(name, token_type)| {
                 info(&s.id, &name, token_type, &output_label(&name), &s.action_id)
@@ -268,5 +270,30 @@ fn produced_by(step: &Step) -> Vec<TokenInfo> {
             out
         }
         Step::Repeat(_) => Vec::new(),
+    }
+}
+
+/// Every `TokenRef` a step directly uses: chip-text fields plus the direct
+/// refs (If condition tokens, Repeat `items`). Block bodies are walked
+/// separately.
+pub(crate) fn step_refs(step: &Step) -> Vec<&TokenRef> {
+    use super::template::chip_tokens;
+    match step {
+        Step::AskAgent(s) => {
+            let mut refs = chip_tokens(&s.prompt);
+            if let Some(worktree) = &s.worktree {
+                refs.extend(chip_tokens(&worktree.branch_name));
+            }
+            refs
+        }
+        Step::AskMe(_) | Step::Wait(_) | Step::Break(_) | Step::Retry(_) | Step::Parallel(_) => {
+            Vec::new()
+        }
+        Step::RunAction(s) => s.params.values().flat_map(|p| chip_tokens(p)).collect(),
+        Step::Notify(s) => chip_tokens(&s.message),
+        Step::SetVariable(s) => chip_tokens(&s.value),
+        Step::If(s) => s.conditions.iter().map(|c| &c.token).collect(),
+        Step::Repeat(s) => vec![&s.items],
+        Step::Loop(s) => s.conditions.iter().map(|c| &c.token).collect(),
     }
 }

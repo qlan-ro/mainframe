@@ -14,20 +14,20 @@ use std::sync::{Arc, Mutex};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::http::HeaderMap;
+use axum::response::Response;
 use dashmap::DashMap;
-use mainframe_types::events::{ClientEvent, DaemonEvent};
+use mainframe_types::events::{ClientEvent, DaemonEvent, FileAck};
 use serde::Deserialize;
 use tokio::sync::{broadcast, mpsc};
 
 use crate::ctx::AppCtx;
-use crate::middleware::auth::validate_device_token;
-use crate::net::{is_localhost, trust_proxy_client_ip};
 use crate::ws_file_watch::{WsFileWatch, resolve_subscribe_base, validate_relative};
 use crate::ws_schemas::parse_client_event;
 
+mod access;
 mod replay;
+pub(crate) use access::{SocketAccess, authenticate_ws_upgrade};
 use replay::build_connect_replay_events;
 
 /// Per-connection registry entry. Holds the outbound sink and the shared chat
@@ -46,39 +46,6 @@ pub(crate) struct WsQuery {
     token: Option<String>,
 }
 
-/// Mirrors `isWsAuthRequired(ip, secret)`: auth is required only when a secret is
-/// configured AND the (derived) client IP is non-loopback.
-pub fn is_ws_auth_required(ip: &str, secret: Option<&str>) -> bool {
-    match secret {
-        None => false,
-        Some(_) => !is_localhost(ip),
-    }
-}
-
-pub(crate) async fn authenticate_ws_upgrade(
-    ctx: &AppCtx,
-    peer: &SocketAddr,
-    headers: &HeaderMap,
-    token: Option<String>,
-) -> Result<(), Response> {
-    let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    let ip = trust_proxy_client_ip(&peer.ip().to_string(), forwarded);
-    let secret = ctx.core.auth_secret.clone();
-    if !is_ws_auth_required(&ip, secret.as_deref()) {
-        return Ok(());
-    }
-    if let (Some(token), Some(secret)) = (token, secret)
-        && validate_device_token(&ctx.core.db, secret, token)
-            .await
-            .map_err(|err| crate::middleware::auth::auth_unavailable(&err))?
-            .is_some()
-    {
-        return Ok(());
-    }
-    tracing::warn!(ip, "WebSocket upgrade rejected");
-    Err((StatusCode::UNAUTHORIZED, "Unauthorized").into_response())
-}
-
 pub(crate) async fn ws_handler(
     State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -86,17 +53,18 @@ pub(crate) async fn ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return response;
-    }
+    let access = match authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
 
     // LSP upgrades (`/lsp/:projectId/:language`) are a separate axum route
     // (`lsp_ws_handler`); this handler only serves the generic client WS at `/`.
     let ctx = Arc::clone(&ctx);
-    upgrade.on_upgrade(move |socket| handle_socket(socket, ctx))
+    upgrade.on_upgrade(move |socket| handle_socket(socket, ctx, access))
 }
 
-async fn handle_socket(mut socket: WebSocket, ctx: Arc<AppCtx>) {
+async fn handle_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, mut access: SocketAccess) {
     let client_id = nanoid::nanoid!();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
     let subscriptions: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
@@ -129,6 +97,7 @@ async fn handle_socket(mut socket: WebSocket, ctx: Arc<AppCtx>) {
 
     loop {
         tokio::select! {
+            () = access.revoked() => break,
             incoming = socket.recv() => {
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
@@ -277,10 +246,10 @@ async fn handle_subscribe_file(
     {
         send(
             out_tx,
-            &DaemonEvent::SubscribeFileAck {
+            &DaemonEvent::SubscribeFileAck(FileAck {
                 requested_path,
                 resolved_path,
-            },
+            }),
         );
     }
 }

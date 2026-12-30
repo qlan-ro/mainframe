@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::credentials::{FileCredentialStore, RefreshingCredentialStore};
+use crate::credentials::{CredentialStore, FileCredentialStore};
 use crate::domain::{
     AutomationCreateInput, AutomationDefinition, AutomationScope, Trigger, WebhookPreset,
     WebhookTrigger,
@@ -39,8 +39,8 @@ pub(crate) async fn harness(preset: Option<WebhookPreset>) -> IngestHarness {
     let automations = AutomationStore::new(db.clone());
     let runs = RunStore::new(db.clone());
     let state = WebhookStateStore::new(db);
-    let file = FileCredentialStore::load(dir.path().join("automation-credentials.json")).await;
-    let credentials = Arc::new(RefreshingCredentialStore::new(Arc::new(file), fake_clock()));
+    let credentials =
+        Arc::new(FileCredentialStore::load(dir.path().join("automation-credentials.json")).await);
     let interpreter = Arc::new(Interpreter::new(InterpreterDeps {
         store: runs.clone(),
         ports: Arc::new(FakePorts::default()),
@@ -69,7 +69,15 @@ pub(crate) async fn harness(preset: Option<WebhookPreset>) -> IngestHarness {
         })
         .await
         .unwrap();
-    let secret = ensure_webhook_secret(&credentials, "hook-1").await.unwrap();
+    ensure_webhook_secret(credentials.as_ref(), "hook-1")
+        .await
+        .unwrap();
+    let secret = credentials
+        .get("webhook:hook-1")
+        .await
+        .unwrap()
+        .unwrap()
+        .token;
 
     let processor =
         WebhookProcessor::new(automations.clone(), credentials, interpreter, state.clone());

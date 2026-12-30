@@ -48,8 +48,6 @@ export interface PendingUserMessage {
   status: 'pending' | 'failed';
   error?: unknown;
   stage?: 'upload' | 'send';
-  attachmentsRestored?: boolean;
-  retainAttachmentsForRetry?: true;
   /** The send metadata a retry must re-carry. */
   sendMeta?: PromptSendMeta;
   /** The `session/prompt` idempotency key: a Retry sends the same message under it, so the daemon inserts it once. */
@@ -58,14 +56,16 @@ export interface PendingUserMessage {
   messageId?: string;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
+  /** Steered into a running turn: its bubble belongs to that turn, not to one of its own. */
+  steered?: boolean;
   /** Its uploaded attachments: every attempt carries these ids, a Retry included, so the prompt stays the same. */
   attachmentIds?: readonly string[];
   /** A written attempt got no answer that rules out the agent having it: the message may be in already. */
   deliveryUnknown?: true;
-  /** The composer's attachment bytes, previewed while the send is in flight. */
+  /** Its prompt was answered as inserted; the transcript does not show the message yet. */
+  inserted?: true;
+  /** The message's files: its bubble previews them, and they are uploaded from here. */
   attachments?: LocalAttachmentPreview[];
-  /** A draft's first message: its copy in `unsent-store.ts`. */
-  unsentId?: string;
 }
 
 export interface ChatPermissionEntry {

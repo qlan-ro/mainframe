@@ -3,7 +3,8 @@ use super::*;
 #[tokio::test]
 async fn rejected_mode_writes_preserve_base_mode() {
     let s = session();
-    s.set_child_for_test(dummy_child());
+    spawned_with_stdin(&s);
+    s.set_stdin_for_test(None);
     assert!(matches!(
         s.set_plan_mode(true).await,
         Err(AdapterError::NotSpawned(_))

@@ -1,9 +1,9 @@
 const COMPOSER = '[data-mf-composer-input]';
 
-/** The conversation's composer: the one that is not a workspace tab's. */
+/** The composer of what the main column shows: not a workspace tab's, and not that of a session behind something else. */
 function conversationComposer(): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>(COMPOSER)].find(
-    (el) => el.closest('[data-conversation-tab]') == null,
+    (el) => el.closest('[data-conversation-tab], [inert]') == null,
   );
 }
 
@@ -23,6 +23,23 @@ export function focusVisibleComposer(): void {
   const tab = document.activeElement?.closest('[data-conversation-tab]');
   const input = tab?.querySelector<HTMLElement>(COMPOSER) ?? conversationComposer() ?? frontTabComposer();
   input?.focus();
+}
+
+/** The first answer of a request that can be pressed, else whatever in it takes focus. */
+export function focusAnswerIn(gate: Element | null | undefined): boolean {
+  const target =
+    gate?.querySelector<HTMLElement>('[data-gate-actions] button:not([aria-disabled="true"]):not(:disabled)') ??
+    gate?.querySelector<HTMLElement>('input:not(:disabled), textarea, button');
+  // Without this the browser draws no ring after a press or a ⌘ key.
+  target?.focus({ focusVisible: true });
+  return target != null;
+}
+
+/** ⌘L: the message box, and from there the request above it. */
+export function focusMessageOrRequest(): void {
+  const input = document.activeElement?.closest<HTMLElement>(COMPOSER);
+  const chat = input?.closest('[data-testid="chat-thread"]');
+  if (!focusAnswerIn(chat?.querySelector('[data-chat-gate]'))) focusVisibleComposer();
 }
 
 /**

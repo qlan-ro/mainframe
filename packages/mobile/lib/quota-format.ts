@@ -80,8 +80,11 @@ export function formatRelativeReset(resetsAt: number | null, now: number): strin
   return `${mins}m`;
 }
 
-export function minutesAgo(observedAt: number, now: number): number {
-  return Math.max(0, Math.round((now - observedAt) / MIN_MS));
+/** "just now" / "62m ago" / "5h ago". */
+export function ageLabel(observedAt: number, now: number): string {
+  const minutes = Math.round((now - observedAt) / MIN_MS);
+  if (minutes < 1) return 'just now';
+  return minutes < 120 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
 }
 
 export interface QuotaWindowVm {

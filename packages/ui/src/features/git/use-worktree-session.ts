@@ -10,22 +10,13 @@
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
-import { getProjectWorktrees } from '@/lib/api/git';
-import { resolveWorktree } from './worktree-resolve';
 
 export function useWorktreeSession(port: number, projectId: string | undefined, adapterId: string) {
   const aui = useAui();
   return useCallback(
-    async (worktreeDirName: string, branchName?: string): Promise<void> => {
+    async (path: string, branchName: string): Promise<void> => {
       if (!projectId) return;
-      const worktrees = await getProjectWorktrees(port, projectId);
-      const wt = resolveWorktree(worktrees, { dirName: worktreeDirName, branchName });
-      const branch = branchName ?? wt?.branch;
-      if (!wt || !branch) return;
-      const chat = await createAcpSession(port, adapterId, {
-        projectId,
-        worktree: { path: wt.path, branchName: branch },
-      });
+      const chat = await createAcpSession(port, adapterId, { projectId, worktree: { path, branchName } });
       await aui.threads.reload();
       // chat.id IS the remoteId; the reload resolves the new chat into a thread
       // whose thread-list item carries `remoteId === chat.id`. switchToThread

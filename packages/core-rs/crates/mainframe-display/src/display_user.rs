@@ -6,6 +6,30 @@ use mainframe_types::display::DisplayContent;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+/// A prompt in the words the transcript shows, or `None` when it shows none. A
+/// provider's history also holds the tags the message went out with: attached
+/// file paths and the envelope of a command.
+#[must_use]
+pub fn shown_prompt(text: &str) -> Option<String> {
+    let clean = parse_attached_file_path_tags(text).clean_text;
+    if let Some(name) = super::message_parsing::mainframe_command_name(&clean) {
+        return Some(format!("/{name}"));
+    }
+    let mut shown = Vec::new();
+    let decoders = crate::decoders::MainframeDecoders;
+    convert_user_text(text, &None, &mut shown, &mut HashMap::new(), &decoders);
+    shown.into_iter().find_map(|content| match content {
+        DisplayContent::Leaf(LeafContent::Text { text, .. }) => Some(text),
+        _ => None,
+    })
+}
+
+/// Whether `text` holds the tag of a file attached to the prompt.
+#[must_use]
+pub fn names_attached_file(text: &str) -> bool {
+    !parse_attached_file_path_tags(text).files.is_empty()
+}
+
 pub(crate) fn convert_user_content(
     content: &[MessageContent],
     decoders: &dyn crate::ToolResultDecoders,
@@ -59,8 +83,9 @@ fn convert_user_text(
         return;
     }
 
+    let text = take_attached_files(text, metadata);
     if parse_user_command(
-        text,
+        &text,
         parent_tool_use_id,
         display_content,
         metadata,
@@ -69,24 +94,27 @@ fn convert_user_text(
         return;
     }
 
-    let parsed = parse_attached_file_path_tags(text);
-    let text_to_store = if parsed.files.is_empty() {
-        text.to_string()
-    } else {
-        if let Some(Value::Array(files)) = metadata.get_mut("attachedFiles") {
-            files.extend(parsed.files);
-        } else {
-            metadata.insert("attachedFiles".into(), Value::Array(parsed.files));
-        }
-        parsed.clean_text
-    };
-
-    if !text_to_store.is_empty() {
+    if !text.is_empty() {
         display_content.push(DisplayContent::Leaf(LeafContent::Text {
-            text: text_to_store,
+            text,
             parent_tool_use_id: with_parent_id(parent_tool_use_id),
         }));
     }
+}
+
+/// Moves the attached files `text` names into `metadata`; a command's
+/// arguments can hold them too.
+fn take_attached_files(text: &str, metadata: &mut HashMap<String, Value>) -> String {
+    let parsed = parse_attached_file_path_tags(text);
+    if parsed.files.is_empty() {
+        return text.to_string();
+    }
+    if let Some(Value::Array(files)) = metadata.get_mut("attachedFiles") {
+        files.extend(parsed.files);
+    } else {
+        metadata.insert("attachedFiles".into(), Value::Array(parsed.files));
+    }
+    parsed.clean_text
 }
 
 fn parse_user_command(

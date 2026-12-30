@@ -95,35 +95,6 @@ async fn concurrent_reads_at_the_expiry_window_share_one_persisted_refresh() {
     );
 }
 
-/// The old refresh token is dead once GitHub answers, so a cancelled step must not lose the new one.
-#[tokio::test]
-async fn a_refresh_outlives_the_caller_that_started_it() {
-    let server = MockServer::start().await;
-    let slow = ResponseTemplate::new(200)
-        .set_delay(std::time::Duration::from_millis(50))
-        .set_body_json(serde_json::json!({
-            "access_token": "ghu_fresh", "refresh_token": "ghr_fresh", "expires_in": 28800
-        }));
-    let token = Mock::given(method("POST")).respond_with(slow).expect(1);
-    token.mount(&server).await;
-    let expiring = github_creds(Some("old-refresh"), Some(NOW_MS));
-    let (store, inner, _dir) = store_with(Some(expiring), &server).await;
-
-    let caller = tokio::spawn({
-        let store = store.clone();
-        async move { store.get("github").await }
-    });
-    while server.received_requests().await.unwrap().is_empty() {
-        tokio::task::yield_now().await;
-    }
-    caller.abort();
-
-    // The refresh holds the label until the new token is stored.
-    let after = store.get("github").await.unwrap().unwrap();
-    assert_eq!(after.token, "ghu_fresh");
-    assert_eq!(inner.get("github").await.unwrap(), Some(after));
-}
-
 #[tokio::test]
 async fn credentials_that_need_no_refresh_never_call_the_token_endpoint() {
     // Nothing is mounted, so a refresh attempt fails the read.
@@ -162,4 +133,39 @@ async fn a_rejected_refresh_names_the_credential_and_how_to_fix_it() {
         "credential 'github' expired and refresh failed: The refresh token passed is incorrect or \
          expired. — reconnect GitHub in Settings"
     );
+}
+
+#[tokio::test]
+async fn a_token_deleted_or_replaced_during_its_refresh_stays_that_way() {
+    for replacement in [None, Some(github_creds(None, None))] {
+        let server = MockServer::start().await;
+        let reply = ResponseTemplate::new(200)
+            .set_delay(std::time::Duration::from_millis(200))
+            .set_body_json(serde_json::json!({
+                "access_token": "ghu_fresh", "refresh_token": "ghr_fresh", "expires_in": 28800
+            }));
+        let asked = Arc::new(tokio::sync::Notify::new());
+        let refreshing = Arc::clone(&asked);
+        let respond = move |_: &wiremock::Request| {
+            refreshing.notify_one();
+            reply.clone()
+        };
+        Mock::given(method("POST"))
+            .respond_with(respond)
+            .mount(&server)
+            .await;
+        let expiring = github_creds(Some("old-refresh"), Some(NOW_MS));
+        let (store, inner, _dir) = store_with(Some(expiring), &server).await;
+
+        let change = async {
+            asked.notified().await;
+            inner.delete("github").await.unwrap();
+            if let Some(creds) = replacement.clone() {
+                inner.set("github", creds).await.unwrap();
+            }
+        };
+        let (read, ()) = tokio::join!(store.get("github"), change);
+        assert_eq!(read.unwrap(), replacement);
+        assert_eq!(inner.get("github").await.unwrap(), replacement);
+    }
 }

@@ -3,13 +3,16 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
 import { activateSession, connectFacade } from './acp-session';
+import { activeServer } from '../store/servers';
 import { extractMentions } from './mention-token';
+import { turnContext } from './project-rules';
 import { UnconfirmedSend } from './unconfirmed-send';
 
 /** One first message across its attempts: a retry carries the same key and, once uploaded, the same files. */
 export interface DraftSubmission {
   readonly key: string;
-  attachmentIds?: string[];
+  readonly attachmentIds?: string[];
+  readonly onUploaded: (attachmentIds: string[]) => void;
 }
 
 export async function sendDraftPrompt(
@@ -23,9 +26,14 @@ export async function sendDraftPrompt(
   const client = await connectFacade(serverId, chat.adapterId, assertActiveServer);
   try {
     await activateSession(client, chat, assertActiveServer);
-    submission.attachmentIds ??= await uploadImages(chat.id, images, assertActiveServer);
+    const attachmentIds = submission.attachmentIds ?? (await uploadImages(chat.id, images, assertActiveServer));
+    submission.onUploaded(attachmentIds);
+    const server = activeServer();
+    const meta = {
+      attachmentIds,
+      turnContext: server ? await turnContext(server, chat) : undefined,
+    };
     assertActiveServer();
-    const meta = { attachmentIds: submission.attachmentIds };
     await client.prompts
       .start(promptRequest(chat.id, text, meta, client.prompts.extensions, submission.key))
       .catch((error: unknown) => {
@@ -34,7 +42,6 @@ export async function sendDraftPrompt(
   } finally {
     client.disconnect();
   }
-  assertActiveServer();
   for (const mention of extractMentions(text)) {
     void addMention(
       chat.id,

@@ -4,35 +4,44 @@
  *
  * The project is mirrored into `store.scopeProjectId` while the editor is open,
  * because the project-scoped field pickers (skills, files, branches) read it
- * there; the ambient scope comes back on close.
+ * there; it means every project again on close.
  *
  * Another view (Chats, Tasks, Settings) unmounts the editor, so unsaved changes
- * are parked in the nav store and picked up when it returns.
+ * are parked in the nav store and picked up when it returns. After a switch of
+ * worker they wait for the worker they were made on.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { AutomationSummary } from '../contract';
+import { setEditorOnScreen } from '../data/editor-on-screen';
+import { sameEditorState } from '../data/settle-save';
 import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import type { ValidationIssue } from '../domain/validate';
-import { resolveDefaultProjectId } from './AutomationProjectPicker';
-import { draftFrom, EMPTY_DRAFT, type DraftState } from './draft';
+import { resolveDefaultTaskProject } from '../../tasks/resolve-default-project';
+import { draftFrom, startingDraft, type DraftState } from './draft';
 
-function useMirroredScope(projectId: string | null, ambientProjectId: string | null): void {
+function useMirroredScope(projectId: string | null): void {
   const setScopeProjectId = useAutomationsStore((s) => s.setScopeProjectId);
-  const ambientRef = useRef(ambientProjectId);
-  ambientRef.current = ambientProjectId;
   useEffect(() => {
     setScopeProjectId(projectId);
   }, [projectId, setScopeProjectId]);
-  useEffect(() => () => setScopeProjectId(ambientRef.current), []);
+  useEffect(() => () => setScopeProjectId(null), []);
 }
 
-function useParkOnLeave(unsaved: ParkedEditor | null): void {
-  const latest = useRef(unsaved);
-  latest.current = unsaved;
-  useEffect(() => () => useAutomationsNav.getState().parkEditor(latest.current), []);
+function useParkOnLeave({ opened, state }: Pick<ParkedEditor, 'opened' | 'state'>, dirty: boolean): void {
+  const target = useAutomationsNav((s) => s.editorTarget);
+  const [workerId] = useState(() => getActiveDaemon().id);
+  const latest = useRef<ParkedEditor | null>(null);
+  // A switch of worker takes the target away before the editor goes.
+  if (target) latest.current = dirty ? { opened, state, workerId, target } : null;
+  useLayoutEffect(() => {
+    setEditorOnScreen(target && { opened, state, workerId, target });
+    return () => setEditorOnScreen(null);
+  }, [opened, state, workerId, target]);
+  useEffect(() => () => useAutomationsNav.getState().parkEditor(workerId, latest.current), [workerId]);
 }
 
 export function useEditorDraft() {
@@ -42,16 +51,19 @@ export function useEditorDraft() {
   const editKey = editorTarget?.mode === 'edit' ? editorTarget.automationId : null;
   const existing: AutomationSummary | undefined = useAutomationsStore(selectAutomationById(editKey));
 
-  const { projects } = useProjects();
-  const sessionScope = useSessionFilters((s) => s.filterProjectIds);
-  const scopedProjects = sessionScope.size > 0 ? projects.filter((p) => sessionScope.has(p.id)) : projects;
-  const ambientProjectId = soleProjectId(sessionScope);
+  const { projects, listed } = useProjects();
+  const activeProjectId = useActiveIdentity().projectId ?? null;
 
   function openingState(): ParkedEditor['state'] {
     const source = existing ?? (editorTarget?.mode === 'new' ? editorTarget.draft : undefined);
     return {
-      draft: source ? draftFrom(source, catalog) : EMPTY_DRAFT,
-      projectId: existing ? existing.projectId : resolveDefaultProjectId(scopedProjects, ambientProjectId),
+      draft: source ? draftFrom(source, catalog) : startingDraft(catalog),
+      projectId: existing
+        ? existing.projectId
+        : resolveDefaultTaskProject(
+            projects.map((p) => p.id),
+            activeProjectId,
+          ),
     };
   }
 
@@ -62,25 +74,38 @@ export function useEditorDraft() {
   /** The daemon's verdict on the last save. Any edit retires it: that draft no longer exists. */
   const [saveIssues, setSaveIssues] = useState<ValidationIssue[]>([]);
 
-  // Only a new target re-seeds the draft, never a store update to the open one.
+  // Only a new target re-seeds the draft, never a store update to the open one. A save that
+  // ended while more was typed changes the target too, and leaves the draft as it is.
   useEffect(() => {
-    if (resumed) return;
+    const { parkedEditor } = useAutomationsNav.getState();
+    if (parkedEditor && parkedEditor.target === editorTarget) {
+      const { name } = parkedEditor.state.draft;
+      if (parkedEditor.reopened) setState(parkedEditor.state);
+      setOpened(parkedEditor.opened);
+      setState((s) => (s.draft.name ? s : { ...s, draft: { ...s.draft, name } }));
+      return;
+    }
     const next = openingState();
     setOpened(next);
     setState(next);
     setSaveIssues([]);
   }, [editorTarget]);
 
-  useMirroredScope(state.projectId, ambientProjectId);
+  useMirroredScope(state.projectId);
 
-  const dirty = JSON.stringify(state) !== JSON.stringify(opened);
+  const dirty = !sameEditorState(state, opened);
   useEffect(() => setEditorDirty(dirty), [dirty, setEditorDirty]);
-  useParkOnLeave(dirty && editorTarget ? { target: editorTarget, opened, state } : null);
+  useParkOnLeave({ opened, state }, dirty);
 
   return {
     ...state,
+    /** Nothing in it differs from what it opened with. */
+    untouched: !dirty,
+    /** The step a new automation begins with, open and ready to write in. */
+    startAt: editorTarget?.mode === 'edit' ? undefined : opened.draft.definition.steps[0]?.id,
     existing,
-    scopedProjects,
+    projects,
+    listed,
     saveIssues,
     setSaveIssues,
     updateDraft(patch: (draft: DraftState) => DraftState) {

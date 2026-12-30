@@ -141,12 +141,13 @@ fn recovered_task(
             BackgroundTaskStatus::Stopped
         },
         last_output_line: None,
-        summary: (!running).then(|| "recovered after daemon restart".to_string()),
+        summary: (!running).then(|| "found again after a restart".to_string()),
         usage: None,
         recovered: Some(true),
         foreground: false,
         workflow_name: None,
         run_id: None,
+        port: None,
     }
 }
 

@@ -3,16 +3,16 @@
  *
  * Unlike Repeat, a branch here is authored, not derived from an item list —
  * "Branch 1"/"Branch 2" are positional labels, not data. Removing a branch
- * that already holds steps needs a confirm: it is the one destructive click
- * in this editor that has no undo, so losing authored work to a stray
- * click is the failure mode to guard against.
+ * that already holds steps offers Undo.
  */
-import { Plus, X } from 'lucide-react';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, AutomationStep, ParallelBlock } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { AddButton } from '../parts/AddButton';
 import { Recipe } from './Recipe';
+import { useBranchRemoved } from './remove-branch';
 
 export interface ParallelBodyProps {
   step: ParallelBlock;
@@ -45,7 +45,7 @@ function Branch({ stepId, index, branch, canRemove, onChange, onRemove, tokens, 
           <button
             type="button"
             data-testid={`automations-parallel-branch-remove-${stepId}-${index}`}
-            onClick={onRemove}
+            onClick={onFirstClick(onRemove)}
             aria-label={`Remove branch ${index + 1}`}
             className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
           >
@@ -60,27 +60,16 @@ function Branch({ stepId, index, branch, canRemove, onChange, onRemove, tokens, 
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        needsStep
         testId={`automations-parallel-recipe-${stepId}-${index}`}
       />
     </div>
   );
 }
 
-/** Empty branches vanish silently; a branch already holding steps needs a
- * confirm — it's the one destructive, no-undo click in this editor. */
-async function confirmBranchRemoval(stepId: string, index: number, branch: AutomationStep[]): Promise<boolean> {
-  if (branch.length === 0) return true;
-  return requestConfirm({
-    title: 'Remove this branch?',
-    body: `Branch ${index + 1} has ${branch.length} step${branch.length === 1 ? '' : 's'} in it — removing the branch removes them too. This can't be undone.`,
-    confirmLabel: 'Remove branch',
-    destructive: true,
-    testid: `automations-parallel-remove-confirm-${stepId}-${index}`,
-  });
-}
-
 export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }: ParallelBodyProps) {
   const branches = step.branches;
+  const branchRemoved = useBranchRemoved();
 
   function setBranch(index: number, next: AutomationStep[]) {
     const arr = branches.slice();
@@ -88,11 +77,15 @@ export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }:
     onChange({ branches: arr });
   }
 
-  async function removeBranch(index: number) {
-    const branch = branches[index] ?? [];
-    if (await confirmBranchRemoval(step.id, index, branch)) {
-      onChange({ branches: branches.filter((_, i) => i !== index) });
-    }
+  function removeBranch(index: number) {
+    const steps = branches[index] ?? [];
+    onChange({ branches: branches.filter((_, i) => i !== index) });
+    if (steps.length === 0) return;
+    branchRemoved(`Branch ${index + 1}`, step.id, (now) =>
+      now.kind === 'parallel'
+        ? { ...now, branches: [...now.branches.slice(0, index), steps, ...now.branches.slice(index)] }
+        : now,
+    );
   }
 
   return (
@@ -105,22 +98,19 @@ export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }:
           branch={branch}
           canRemove={branches.length > 2}
           onChange={(next) => setBranch(i, next)}
-          onRemove={() => void removeBranch(i)}
+          onRemove={() => removeBranch(i)}
           tokens={tokens}
           catalog={catalog}
           issues={issues}
           depth={depth}
         />
       ))}
-      <button
-        type="button"
+      <AddButton
         data-testid={`automations-parallel-add-branch-${step.id}`}
         onClick={() => onChange({ branches: [...branches, []] })}
-        className="inline-flex h-[26px] items-center gap-1.5 self-start rounded-md border border-dashed border-input px-2.5 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
       >
-        <Plus size={11} aria-hidden />
         Add branch
-      </button>
+      </AddButton>
     </div>
   );
 }

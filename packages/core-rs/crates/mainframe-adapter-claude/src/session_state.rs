@@ -87,6 +87,8 @@ pub struct ClaudeSessionState {
     pub(crate) rejection_stop: crate::tool_denial::RejectionStop,
     pub child: Option<ChildHandle>,
     pub(crate) compacting: super::CompactionProgress,
+    /// The plan limit that refused a request of this turn.
+    pub(crate) limit_reached: Option<mainframe_types::stopped::CutOff>,
     pub active_stop_hooks: std::collections::BTreeMap<String, String>,
     pub active_tasks: HashMap<String, ActiveTask>,
     pub interrupt_timer: Option<tokio::task::JoinHandle<()>>,
@@ -97,6 +99,7 @@ pub struct ClaudeSessionState {
     pub task_events: ClaudeTaskEvents,
     pub partial: crate::partial_stream::PartialMessageState,
     pub seen_api_message_ids: std::collections::HashSet<String>,
+    pub(crate) calls: crate::computer_results::ToolCalls,
 }
 
 impl ClaudeSessionState {
@@ -110,6 +113,7 @@ impl ClaudeSessionState {
             rejection_stop: Default::default(),
             child: None,
             compacting: Default::default(),
+            limit_reached: None,
             active_stop_hooks: Default::default(),
             active_tasks: HashMap::new(),
             interrupt_timer: None,
@@ -119,6 +123,7 @@ impl ClaudeSessionState {
             task_events,
             partial: crate::partial_stream::PartialMessageState::default(),
             seen_api_message_ids: std::collections::HashSet::new(),
+            calls: Default::default(),
             presentation: Default::default(),
             agent_facts: Default::default(),
         }

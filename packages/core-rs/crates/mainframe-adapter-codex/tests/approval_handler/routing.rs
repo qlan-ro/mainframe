@@ -74,7 +74,7 @@ fn mcp_elicitations_are_answered_without_a_gate() {
     let (respond_other, other_calls) = recording_respond();
     handler.handle_request(
         "mcpServer/elicitation/request",
-        &json!({ "serverName": "someone-else" }),
+        &json!({ "serverName": "someone-else", "mode": "form", "message": "Your name?" }),
         RequestId::Number(51),
         respond_other,
     );
@@ -107,6 +107,23 @@ fn routes_to_ask_user_question_when_no_plan_captured() {
 fn network_params() -> Value {
     json!({"itemId":"i1","threadId":"t1","turnId":"u1","startedAtMs":1,
         "networkApprovalContext":{"host":"example.com","protocol":"https"}})
+}
+
+#[test]
+fn a_network_approval_names_the_host_it_allows() {
+    let rec = Recorder::new();
+    let handler = ApprovalHandler::new(rec.sink());
+    let (respond, _) = recording_respond();
+    handler.handle_request(
+        "item/commandExecution/requestApproval",
+        &network_params(),
+        RequestId::Number(7),
+        respond,
+    );
+    assert_eq!(
+        rec.permissions()[0].input["command"],
+        "network-access https://example.com"
+    );
 }
 
 #[test]

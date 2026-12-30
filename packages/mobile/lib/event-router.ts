@@ -1,9 +1,9 @@
-import { isSideChat, sessionAttentionId } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { applyAdapterModelsEvent } from '@qlan-ro/mainframe-client-core/side-band/adapter-models';
 import { useAdaptersStore } from '../store/adapters';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
-import { useSandboxStore } from '../store/sandbox';
+import { outputEntry } from '../store/launch-log';
+import { launchScope, useSandboxStore } from '../store/sandbox';
 import { applyProviderQuota } from '../store/quota';
 import { applyProviderCliStatus } from '../store/cli-update';
 import { isProviderCliStatus } from './cli-update-format';
@@ -14,6 +14,8 @@ const eventDisposition = {
   'chat.created': 'native',
   'chat.updated': 'native',
   'chat.bookmarks_changed': 'embed',
+  'project.changed': 'none',
+  'computer.updated': 'native',
   'chat.ended': 'native',
   'chat.offloaded': 'native',
   'delegated_task.updated': 'native',
@@ -32,14 +34,17 @@ const eventDisposition = {
   'launch.tunnel': 'native',
   'launch.tunnel.failed': 'native',
   'launch.port.timeout': 'native',
+  'launch.page': 'none',
   'launch.scopeReleased': 'none',
   'sessions.external.count': 'none',
-  'chat.notification': 'native',
+  'chat.notification': 'none',
   'adapter.models.updated': 'native',
   'provider.quota.updated': 'native',
   'artifact.published': 'none',
   'provider.cli.updated': 'native',
+  'provider.setup.updated': 'none',
   'chat.prDetected': 'native',
+  'worktree.setup': 'embed',
   'worktree.offer.raised': 'embed',
   'worktree.offer.resolved': 'embed',
   'worktree.offer.snapshot': 'embed',
@@ -63,11 +68,6 @@ const eventDisposition = {
 export function routeEvent(event: DaemonEvent): void {
   if (eventDisposition[event.type] !== 'native') return;
   if (!applySessionEvent(event) && !applyProcessEvent(event)) applySandboxEvent(event);
-  const { chats, markUnread } = useChatsStore.getState();
-  const attentionId = sessionAttentionId(event, (id) =>
-    chats.some((chat) => chat.sideChatId === id || (chat.id === id && isSideChat(chat))),
-  );
-  if (attentionId) markUnread(attentionId);
 }
 
 function applySessionEvent(event: DaemonEvent): boolean {
@@ -134,30 +134,35 @@ function applyProcessEvent(event: DaemonEvent): boolean {
   return true;
 }
 
+function applyLaunchStatus(event: Extract<DaemonEvent, { type: 'launch.status' }>): void {
+  const { setProcessStatus, clearTunnelUrl } = useSandboxStore.getState();
+  const scope = launchScope(event.projectId, event.effectivePath);
+  if (event.status === 'starting') useSandboxStore.getState().beginRun(scope, event.name);
+  setProcessStatus(scope, event.name, event.status);
+  if (event.status === 'stopped' || event.status === 'failed') clearTunnelUrl(scope, event.name);
+}
+
 function applySandboxEvent(event: DaemonEvent): void {
   switch (event.type) {
     case 'launch.output':
-      useSandboxStore.getState().appendLog(event.projectId, event.name, {
-        timestamp: Date.now(),
-        level: event.stream === 'stderr' ? 'error' : 'info',
-        text: event.data,
-      });
+      useSandboxStore
+        .getState()
+        .appendLog(launchScope(event.projectId, event.effectivePath), event.name, outputEntry(event));
       break;
 
     case 'launch.status':
-      useSandboxStore.getState().setProcessStatus(event.projectId, event.name, event.status);
-      // Clear tunnel URL when process stops or fails
-      if (event.status === 'stopped' || event.status === 'failed') {
-        useSandboxStore.getState().clearTunnelUrl(event.projectId, event.name);
-      }
+      applyLaunchStatus(event);
       break;
 
     case 'launch.tunnel':
-      useSandboxStore.getState().setTunnelUrl(event.projectId, event.name, event.url);
+      useSandboxStore.getState().setTunnelUrl(launchScope(event.projectId, event.effectivePath), event.name, event.url);
       break;
 
     case 'launch.tunnel.failed':
       console.warn('[event-router] launch.tunnel.failed:', event.projectId, event.name, event.error);
+      useSandboxStore
+        .getState()
+        .setTunnelError(launchScope(event.projectId, event.effectivePath), event.name, event.error);
       break;
 
     case 'launch.port.timeout':

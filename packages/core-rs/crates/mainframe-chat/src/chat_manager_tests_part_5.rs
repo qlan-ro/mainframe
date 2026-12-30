@@ -152,7 +152,7 @@ async fn calls_kill_tasks_before_session_kill_for_each_chat() {
 
 /// Clients drop what they kept for a chat (held queue rows) on this event.
 #[tokio::test]
-async fn remove_project_tells_clients_that_each_of_its_chats_ended() {
+async fn remove_project_ends_each_of_its_chats_and_deletes_their_attachments() {
     let mut c1 = test_chat("c1");
     c1.project_id = "p1".to_string();
     let mut c2 = test_chat("c2");
@@ -170,8 +170,11 @@ async fn remove_project_tells_clients_that_each_of_its_chats_ended() {
             _ => None,
         })
         .collect();
-    ended.sort();
-    assert_eq!(ended, vec!["c1".to_string(), "c2".to_string()]);
+    let mut deleted = deps.workspace.attachments_deleted.lock().unwrap().clone();
+    for chats in [&mut ended, &mut deleted] {
+        chats.sort();
+        assert_eq!(*chats, ["c1", "c2"]);
+    }
 }
 
 #[tokio::test]
@@ -287,7 +290,7 @@ async fn discard_chat_404s_for_an_unknown_chat() {
     let err = mgr.discard_chat("missing").await.unwrap_err();
     assert_eq!(
         (err.status_kind(), err.to_string()),
-        (StatusKind::NotFound, "Chat not found".to_string())
+        (StatusKind::NotFound, "Session not found".to_string())
     );
 }
 

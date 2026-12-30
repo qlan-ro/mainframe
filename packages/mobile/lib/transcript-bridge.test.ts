@@ -73,6 +73,13 @@ it('requires a chat ID and text for quote events', () => {
   expect(decode({ ...quote, text: 42 })).toBeUndefined();
 });
 
+it('takes a message back only with its chat, ID and text', () => {
+  const taken = { type: 'take-back', chatId: 'chat-1', messageId: 'm1', content: 'Skip it', attachmentIds: ['a1'] };
+  expect(decode(taken)).toMatchObject(taken);
+  expect(decode({ ...taken, messageId: undefined })).toBeUndefined();
+  expect(decode({ ...taken, content: 42 })).toBeUndefined();
+});
+
 it('accepts the queued message conflict code only on failure', () => {
   const result = { type: 'result', requestId: '1', ok: false, code: 'queued_message_gone' };
   expect(decode(result)).toMatchObject(result);
@@ -92,7 +99,8 @@ it('validates queue rows and context usage on chat state events', () => {
     queueRows: [{ messageId: 'message-1', content: 'Queued text' }],
     contextPercent: 12.5,
   };
-  expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, gatePending: true })).toMatchObject({ ...state, gatePending: true });
+  expect(decode({ ...state, gatePending: 'false' })).toBeUndefined();
   expect(decode({ ...state, hasMessages: undefined })).toMatchObject({ type: 'archive-outdated' });
   expect(decode({ ...state, queueRows: {} })).toBeUndefined();
   expect(decode({ ...state, queueRows: [{ messageId: 'message-1' }] })).toBeUndefined();
@@ -109,6 +117,8 @@ it('validates message actions including the optional bookmark command', () => {
     bookmark: { id: '1', label: 'Bookmark turn' },
   };
   expect(decode(event)).toMatchObject(event);
+  expect(decode({ ...event, action: 'copy' })).toMatchObject({ action: 'copy' });
+  expect(decode({ ...event, action: 'unknown' })).toBeUndefined();
   expect(decode({ ...event, bookmark: undefined })).toMatchObject({ text: event.text });
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
   expect(decode({ ...event, markdown: 42 })).toBeUndefined();
@@ -135,6 +145,7 @@ it('accepts navigation only with valid source and destination chat IDs', () => {
   const event = { type: 'open-session', chatId: 'parent', targetChatId: 'child', kind: 'task' };
   expect(decode(event)).toMatchObject(event);
   expect(decode({ ...event, kind: 'fork' })).toMatchObject({ kind: 'fork' });
+  expect(decode({ ...event, kind: 'place' })).toMatchObject({ kind: 'place' });
   expect(decode({ ...event, kind: undefined })).toBeUndefined();
   expect(decode({ ...event, targetChatId: 'https://example.com' })).toBeUndefined();
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();

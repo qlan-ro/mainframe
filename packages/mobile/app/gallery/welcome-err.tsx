@@ -14,7 +14,7 @@ export default function GalleryWelcomeErr() {
       <UrlStep
         url={url}
         onChangeUrl={setUrl}
-        error="Daemon not reachable — check the tunnel is running"
+        error="Couldn’t reach this worker. Check the address, and that remote access is on."
         loading={false}
         onConnect={() => {}}
       />

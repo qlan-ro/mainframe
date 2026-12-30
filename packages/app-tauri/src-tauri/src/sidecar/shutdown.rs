@@ -9,10 +9,9 @@ pub(super) fn stop_child(
 ) -> std::io::Result<Option<ExitStatus>> {
     let sent_term = {
         let mut owned = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if owned.stopping || owned.process.is_none() {
+        if std::mem::replace(&mut owned.stopping, true) || owned.process.is_none() {
             return Ok(None);
         }
-        owned.stopping = true;
         owned
             .process
             .as_ref()
@@ -40,6 +39,7 @@ pub(super) fn stop_child(
 
 pub(super) fn kill_child(slot: &Mutex<OwnedChild>) -> std::io::Result<()> {
     let mut owned = slot.lock().unwrap_or_else(|e| e.into_inner());
+    owned.stopping = true;
     if owned.kill_sent {
         return Ok(());
     }
@@ -87,7 +87,7 @@ fn request_terminate(pid: u32) -> bool {
     if pid > 0 && unsafe { libc::kill(pid, libc::SIGTERM) } == 0 {
         true
     } else {
-        tracing::warn!(pid, error = %std::io::Error::last_os_error(), "SIGTERM to daemon sidecar failed");
+        tracing::warn!(daemon_pid = pid, error = %std::io::Error::last_os_error(), "SIGTERM to daemon sidecar failed");
         false
     }
 }

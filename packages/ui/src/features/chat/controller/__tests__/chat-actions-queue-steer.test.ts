@@ -1,32 +1,23 @@
 // @vitest-environment jsdom
 /** Sending from the composer: steered, queued or plain, with attachments, and what a failure gives back. */
+import { add } from '@/features/chat/outbox/__tests__/outbox-kit';
+import { getRecord, outboxMetadata } from '@/features/chat/outbox/outbox';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
-import { mfToast } from '@/lib/toast';
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { publishCommands } from '../../commands/command-registry';
-import { composeMessage } from '../../composer/draft-content/compose-message';
-import {
-  draftItemsOf,
-  holdSentCaptures,
-  restoreSentCapture,
-  useDraftContent,
-  type DraftCapture,
-} from '../../composer/draft-content/draft-content-store';
-import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { sendChatMessage } from '../chat-actions';
 import { keyedMessageId } from '../keyed-message-id';
 import { projectChatThreadMessages } from '../project-messages';
 import { withSteer } from '../steer';
-import { CHAT, makeHost, PORT, ref, type HostRig } from './chat-action-kit';
-import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
+import { CHAT, makeHost, ref } from './chat-action-kit';
+import { makeMsg } from './acp-test-kit';
 
 const upload = vi.mocked(uploadAttachments);
 
@@ -34,7 +25,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   upload.mockResolvedValue(['att-1']);
   publishCommands([{ name: 'launch-config', description: 'Generate launch.json', source: 'mainframe' }]);
-  useDraftContent.setState({ byThread: {} });
 });
 
 const steered = (message: AppendMessage): AppendMessage => ({ ...message, runConfig: withSteer(undefined) });
@@ -51,7 +41,12 @@ it.each([
     meta: {},
     showsQueue: false,
   },
-  { name: 'a steered one with no turn to steer', message: steered(makeMsg('hello')), running: false, meta: {} },
+  {
+    name: 'a steered one with no turn running, for the daemon to start one',
+    message: steered(makeMsg('hello')),
+    running: false,
+    meta: { delivery: 'steer' },
+  },
   {
     name: 'a built-in command mid-turn, held as a queue row and never steered',
     message: steered(makeMsg('/launch-config for the api')),
@@ -70,6 +65,7 @@ it.each([
   expect(shown).toEqual([expect.objectContaining({ text, idempotencyKey: keys()[0] })]);
   expect(shown[0]!.sendMeta?.delivery).toBe(meta.delivery);
   expect(shown[0]!.queueing).toBe(queueing);
+  expect(shown[0]!.steered).toBe(running && meta.delivery ? true : undefined);
   expect(userTurns(host.getState())).toHaveLength(queueing ? 0 : 1);
   expect(host.announceUserSend).toHaveBeenCalledOnce();
 });
@@ -133,6 +129,17 @@ it.each([
   expect(userTurns(rig.host.getState()).map(label)).toEqual(shown);
 });
 
+it('shows a steer the daemon holds as an ordinary queued message once, as its queue row', async () => {
+  const { host, keys } = makeHost({ running: true });
+  await sendChatMessage(host, steered(makeMsg('/review the diff')));
+  await flush();
+  const held = ref(await keyedMessageId(CHAT, keys()[0]!), 1, { content: '/review the diff' });
+
+  host.dispatch({ type: 'queued.snapshot', refs: [held] });
+
+  expect(userTurns(host.getState())).toEqual([]);
+});
+
 it('sends the same text twice as two messages, each under its own key', async () => {
   const { host, keys } = makeHost();
   await sendChatMessage(host, makeMsg('again'));
@@ -144,102 +151,17 @@ function rows(...ids: string[]): ChatStateEvent {
   return { type: 'queued.snapshot', refs: ids.map((id, index) => ref(id, index, { content: 'again', steered: true })) };
 }
 
-const notice = {
-  description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
-};
-const steerRefused = {
-  code: -31001,
-  message: 'refused',
-  data: { '_mainframe.dev': { reason: 'The agent is between turns.', neverDelivered: true } },
-};
-
-it.each([
-  { name: 'lands', outcome: { kind: 'inserted', messageId: 'm1' } as const, toasts: [] },
-  {
-    name: 'cannot land, so it is queued instead',
-    outcome: { kind: 'refused', error: steerRefused } as const,
-    toasts: [['Message queued', notice]],
-  },
-])('steers with attachments; when the steer $name it says so', async ({ outcome, toasts }) => {
-  const rig = makeHost({ running: true });
-
-  await sendChatMessage(rig.host, steered(makeMsg('see this', [makeCompleteAttachment('shot.png')])));
-  await rig.settle(0, outcome);
-
-  const steer = ['see this', { attachmentIds: ['att-1'], delivery: 'steer' }];
-  const held = ['see this', { attachmentIds: ['att-1'] }];
-  expect(rig.prompts()).toEqual(outcome.kind === 'inserted' ? [steer] : [steer, held]);
-  expect(new Set(rig.keys()).size).toBe(rig.keys().length);
-  expect(vi.mocked(mfToast.info).mock.calls).toEqual(toasts);
-  if (outcome.kind === 'refused') expect(rig.pending()).toMatchObject({ queueing: true, sendMeta: {} });
-});
-
-const CAPTURE: DraftCapture = {
-  id: 'cap-1',
-  kind: 'capture',
-  type: 'element',
-  imageDataUrl: 'data:image/png;base64,AA',
-  selector: '.btn',
-  note: 'Too wide',
-};
-
-function withCapture(...files: NonNullable<AppendMessage['attachments']>): AppendMessage {
-  holdSentCaptures('t1', [CAPTURE]);
-  const { body, attachments } = composeMessage('Fix it', [CAPTURE]);
-  return makeMsg(body, [...attachments, ...files]);
-}
-
-it('sends a capture’s image and note, then lets go of it once the message is in', async () => {
-  const { host, prompts, settle } = makeHost();
-
-  await sendChatMessage(host, withCapture());
-  await settle(0, { kind: 'inserted', messageId: 'm1' });
-
-  expect(upload.mock.calls).toEqual([[PORT, CHAT, [{ name: 'element1.png', mediaType: 'image/png', data: 'AA' }]]]);
-  expect(prompts()[0]![0]).toContain('"Too wide"');
-  expect(draftItemsOf('t1')).toEqual([]);
-  expect(restoreSentCapture('cap-1')).toBe(false);
-});
-
-const uploadFails = () => void upload.mockRejectedValue(new Error('413'));
-const sendFails = ({ sendPrompt }: HostRig) =>
-  void sendPrompt.mockImplementation(() => {
-    throw new NotSentError('connection closed');
-  });
-
-// `attachmentsRestored` hides Retry, which is text-only: true only when everything attached is back in the composer.
-it.each([
-  { name: 'the upload', fail: uploadFails, message: () => withCapture(), back: [CAPTURE], restored: true },
-  { name: 'the send', fail: sendFails, message: () => withCapture(), back: [CAPTURE], restored: true },
-  {
-    name: 'one that also had a file',
-    fail: uploadFails,
-    message: () => withCapture(makeCompleteAttachment('a.png')),
-    back: [CAPTURE],
-    restored: undefined,
-  },
-  { name: 'one with nothing attached', fail: sendFails, message: () => makeMsg('hi'), back: [], restored: undefined },
-])('gives the draft its captures back after a failure of $name', async ({ fail, message, back, restored }) => {
-  const rig = makeHost();
-  fail(rig);
-
-  await expect(sendChatMessage(rig.host, message())).rejects.toThrow();
-
-  expect(draftItemsOf('t1')).toEqual(back);
-  expect(rig.pending()).toMatchObject({ status: 'failed' });
-  expect(rig.pending()!.attachmentsRestored).toBe(restored);
-});
-
 it.each([
   ['hi', { directoryMissing: true }, 'The working directory is missing.'],
   ['', undefined, 'There is nothing in it to send.'],
 ])('keeps a draft’s first message (%j) that cannot be sent, with the reason', async (text, chat, reason) => {
   const draft = { text, items: [], attachments: [], references: {} };
-  const id = holdUnsent({ threadId: CHAT, draft, sent: [] });
+  const id = add({ chat: CHAT, draft });
   const { host, prompts } = makeHost({ chat });
 
-  await sendChatMessage(host, { ...makeMsg(text), metadata: unsentMetadata(id) } as unknown as AppendMessage);
+  await sendChatMessage(host, { ...makeMsg(text), metadata: outboxMetadata(id) } as unknown as AppendMessage);
 
   expect(prompts()).toEqual([]);
-  expect(getUnsent(id)?.failure).toEqual({ reason, delivery: 'none' });
+  expect(getRecord(id)).toMatchObject({ state: 'failed', reason, draft });
+  expect(Object.keys(host.getState().pendingUserMessages)).toEqual([]);
 });

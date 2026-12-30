@@ -1,6 +1,7 @@
 import { create } from 'zustand';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
-import { fileOpenPaths, type FileBases } from '@/lib/files/file-ref';
+import { fileOpenPaths, toFileRef, type FileBases } from '@/lib/files/file-ref';
 
 function editorPathKey(path: string, bases: FileBases): string {
   // Only unresolved parent segments can give a tab two equivalent read paths.
@@ -14,6 +15,59 @@ export function editorViewKey(path: string, scopeKey: string | null, bases: File
 export function editorBufferKey(path: string, bases: FileBases & { projectId?: string }): string {
   const key = editorPathKey(path, bases);
   return daemonScopedKey(JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, key]));
+}
+
+/** An HTML file's buffer, by where the daemon found it (`RunTab.htmlIdentity`): two paths can lead to one file. */
+export function htmlBufferKey(htmlIdentity: string, projectId?: string, base?: string): string {
+  return daemonScopedKey(JSON.stringify([projectId, base, htmlIdentity]));
+}
+
+interface BufferPlace {
+  /** The folder the file was opened from. */
+  base: string;
+  path: string;
+}
+
+/** Reads back the keys of `editorBufferKey` and `htmlBufferKey`. Null for one that can't be read. */
+function bufferPlace(key: string, daemonId: string): BufferPlace | null {
+  const suffix = `::${daemonId}`;
+  if (!key.endsWith(`]${suffix}`)) return null;
+  try {
+    const [, base, file] = JSON.parse(key.slice(0, -suffix.length)) as [unknown, unknown, string];
+    const path: unknown = file.startsWith('["') ? (JSON.parse(file) as unknown[])[1] : file;
+    return base && typeof base === 'string' && typeof path === 'string' ? { base, path } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `''` for the folder itself, null for a path outside it. */
+function pathIn(folder: string, path: string): string | null {
+  const { relative, isExternal } = toFileRef(path, { worktreePath: folder });
+  return isExternal ? null : relative;
+}
+
+function unsavedFiles(folder: string, daemonId: string, concerns: (place: BufferPlace) => boolean): string[] {
+  const names = [...useEditorStore.getState().buffers].flatMap(([key, { dirty }]) => {
+    const place = dirty ? bufferPlace(key, daemonId) : null;
+    if (!place || !concerns(place)) return [];
+    const file = toFileRef(place.path, { worktreePath: place.base }).absolute ?? place.path;
+    return [pathIn(folder, file) ?? file];
+  });
+  return [...new Set(names)];
+}
+
+/** The unsaved files a session sees only while it runs in `folder`. */
+export function unsavedFilesOpenedFrom(folder: string): string[] {
+  return unsavedFiles(folder, getActiveDaemon().id, ({ base }) => pathIn(folder, base) === '');
+}
+
+/** The unsaved files that can't be saved once `folder` is deleted on that daemon, wherever they were opened from. */
+export function unsavedFilesUnder(folder: string, daemonId = getActiveDaemon().id): string[] {
+  return unsavedFiles(folder, daemonId, ({ base, path }) => {
+    const file = toFileRef(path, { worktreePath: base }).absolute ?? path;
+    return pathIn(folder, base) !== null || pathIn(folder, file) !== null;
+  });
 }
 
 export interface EditorViewState {
@@ -30,6 +84,8 @@ export interface EditorViewState {
 export interface EditorBufferState {
   value: string;
   dirty: boolean;
+  /** The file's content that `value` started from. */
+  base?: string;
 }
 
 /**
@@ -46,7 +102,7 @@ export interface RevealTarget {
 }
 
 /** Maximum number of entries kept in the buffers and viewStates caches. */
-const CACHE_CAP = 50;
+export const CACHE_CAP = 50;
 
 /**
  * Evict the oldest (first-inserted) entry from a Map when its size exceeds
@@ -71,6 +127,8 @@ interface EditorStore {
   getViewState: (path: string) => EditorViewState | undefined;
 
   setBuffer: (path: string, value: string, dirty?: boolean) => void;
+  /** Keeps the unsaved edit as one made to `base`. */
+  rebaseBuffer: (path: string, base: string) => void;
   getBuffer: (path: string) => EditorBufferState | undefined;
   clearBuffer: (path: string) => void;
 
@@ -102,8 +160,15 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   setBuffer(path, value, dirty = false) {
     set((prev) => {
       const draft = new Map(prev.buffers);
-      draft.set(path, { value, dirty });
+      draft.set(path, { value, dirty, base: dirty ? prev.buffers.get(path)?.base : value });
       return { buffers: evictOldest(draft) };
+    });
+  },
+
+  rebaseBuffer(path, base) {
+    set((prev) => {
+      const buffer = prev.buffers.get(path);
+      return buffer ? { buffers: new Map(prev.buffers).set(path, { ...buffer, base }) } : prev;
     });
   },
 

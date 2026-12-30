@@ -37,7 +37,7 @@ pub use adapter::{
     ImageInput, LoadedSkill, SessionSink, WindowRequest,
 };
 pub use error::AdapterError;
-pub use external_sessions::ExternalSessions;
+pub use external_sessions::{ExternalSessions, MAX_RECENT_FOLDERS};
 pub use history_dependency::HistoryDependency;
 /// Boxed future for async adapter trait methods.
 pub use mainframe_types::BoxFuture;
@@ -49,4 +49,4 @@ pub use quota::QuotaSource;
 pub use registry::{AdapterRegistry, RefreshDeps};
 pub use resolve_executable::{RunResult, Runner};
 pub use skills::SkillsProvider;
-pub use title::finalize_title;
+pub use title::{finalize_title, title_prompt};

@@ -12,6 +12,9 @@ interface FilterPillsProps {
   testID?: string;
 }
 
+/** The room around a row of pills, so that each takes taps on 44 pt. A scroll view takes none outside itself. */
+const PILL_SLOP = { top: 6, bottom: 6 };
+
 export function FilterPills({
   filters = [],
   options,
@@ -30,7 +33,9 @@ export function FilterPills({
         key={id}
         testID={`${testID}-${id}`}
         onPress={() => onSelect(id)}
+        accessibilityRole="button"
         accessibilityState={{ selected: on }}
+        hitSlop={PILL_SLOP}
         style={{
           paddingHorizontal: 13,
           paddingVertical: 7,
@@ -59,7 +64,8 @@ export function FilterPills({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 7, paddingHorizontal: 16, paddingVertical: 4, alignItems: 'center' }}
+        contentContainerStyle={{ gap: 7, paddingHorizontal: 16, paddingVertical: 6, alignItems: 'center' }}
+        keyboardShouldPersistTaps="handled"
       >
         {pills}
       </ScrollView>

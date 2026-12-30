@@ -14,6 +14,7 @@
  * virtual — never written to params (ts153's `WfActionForm` skipped writing
  * its `__columns` key the same way).
  */
+import { Segmented } from '@/components/ui/segmented';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ChipText } from '../contract';
@@ -23,6 +24,9 @@ import { TriggerTextField } from '../fields/TriggerTextField';
 import type { ActionFieldSchema, ActionParamsSchema } from './action-fields';
 import { singlePart } from './action-fields';
 import { FieldRow } from './FieldRow';
+
+/** The stored value stays; only its words change. */
+const optionLabel = (option: string) => (option === 'project root' ? 'project folder' : option);
 
 export interface AutoFormProps {
   schema: ActionParamsSchema;
@@ -35,6 +39,11 @@ export interface AutoFormProps {
 function isVisible(field: ActionFieldSchema, params: Record<string, ChipText>): boolean {
   if (!field.showWhen) return true;
   return singlePart(params[field.showWhen.key] ?? []) === field.showWhen.equals;
+}
+
+/** Few enough to stand side by side. A required choice stays a list, which can say that nothing is chosen yet. */
+function isShort({ required, options = [] }: ActionFieldSchema): boolean {
+  return !required && options.length > 1 && options.length < 5 && options.join('').length < 40;
 }
 
 export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormProps) {
@@ -54,6 +63,8 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
             <FieldRow key={field.key} label={field.label}>
               <Input
                 data-testid={fieldTestId}
+                aria-label={field.label}
+                aria-required={field.required}
                 value={singlePart(value)}
                 onChange={(e) => set(field.key, [e.target.value])}
                 placeholder={field.placeholder}
@@ -64,16 +75,34 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         }
         if (field.control === 'select') {
           const options = field.options ?? [];
+          if (isShort(field)) {
+            return (
+              <FieldRow key={field.key} label={field.label}>
+                <Segmented
+                  label={field.label}
+                  value={singlePart(value) || (options[0] ?? null)}
+                  onChange={(option) => set(field.key, [option])}
+                  testId={fieldTestId}
+                  options={options.map((id) => ({ id, label: optionLabel(id), testId: `${fieldTestId}-option-${id}` }))}
+                />
+              </FieldRow>
+            );
+          }
           return (
             <FieldRow key={field.key} label={field.label}>
-              <Select value={singlePart(value) || (options[0] ?? '')} onValueChange={(v) => set(field.key, [v])}>
-                <SelectTrigger data-testid={fieldTestId} className="h-[30px] w-[200px] text-xs">
-                  <SelectValue />
+              <Select
+                required={field.required}
+                // An optional choice runs with its first option; a needed one has to be saved.
+                value={singlePart(value) || (field.required ? '' : (options[0] ?? ''))}
+                onValueChange={(v) => set(field.key, [v])}
+              >
+                <SelectTrigger size="sm" data-testid={fieldTestId} className="w-[200px]">
+                  <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent>
                   {options.map((option) => (
                     <SelectItem key={option} value={option} data-testid={`${fieldTestId}-option-${option}`}>
-                      {option}
+                      {optionLabel(option)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -89,6 +118,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 onChange={(next) => set(field.key, textToChipText(next))}
                 scope={tokens}
                 placeholder={field.placeholder}
+                required={field.required}
                 testId={fieldTestId}
               />
             </FieldRow>
@@ -96,7 +126,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         }
         if (field.control === 'chiparea' || field.control === 'code') {
           return (
-            <FieldRow key={field.key} label={field.label} top>
+            <FieldRow key={field.key} label={field.label}>
               <TriggerTextField
                 value={singlePart(value)}
                 onChange={(next) => set(field.key, textToChipText(next))}
@@ -104,6 +134,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 placeholder={field.placeholder}
                 minHeight={field.control === 'code' ? 54 : 48}
                 mono={field.control === 'code'}
+                required={field.required}
                 testId={fieldTestId}
               />
             </FieldRow>
@@ -113,8 +144,8 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         const sourceValue = field.columnsSourceKey ? singlePart(params[field.columnsSourceKey] ?? []) : '';
         const columns = field.columnsByOption?.[sourceValue] ?? [];
         return (
-          <FieldRow key={field.key} label={field.label} top>
-            <div className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2.5">
+          <FieldRow key={field.key} label={field.label}>
+            <div className="flex flex-col gap-1.5">
               {columns.map((column) => (
                 <div key={column} className="flex items-center gap-2.5">
                   <span className="w-[76px] shrink-0 text-xs font-medium text-muted-foreground">{column}</span>

@@ -55,13 +55,13 @@ const disabled = (reason: string): ForkAvailability => ({ enabled: false, reason
 /** The shared checks, in the spec's order. */
 export function forkBaseAvailability(input: ForkBaseInput): ForkAvailability {
   if (!input.capabilityFork) {
-    return disabled(input.capabilityReason ?? `Forking isn't available for ${input.adapterName} chats yet`);
+    return disabled(input.capabilityReason ?? `Forking isn't available for ${input.adapterName} sessions yet`);
   }
-  if (input.temporary) return disabled("Temporary chats can't be forked");
-  if (input.noProject) return disabled("Chats with no project can't be forked");
+  if (input.temporary) return disabled("Temporary sessions can't be forked");
+  if (input.noProject) return disabled("Sessions with no project can't be forked");
   if (input.vendorSessionId == null) return disabled('Nothing to fork yet');
-  if (input.transcriptMissing) return disabled("This chat's transcript is missing");
-  if (input.directoryMissing) return disabled("This chat's folder is missing");
+  if (input.transcriptMissing) return disabled("This session's transcript is missing");
+  if (input.directoryMissing) return disabled("This session's folder is missing");
   return FORK_ENABLED;
 }
 
@@ -70,7 +70,7 @@ export function forkAvailability(input: ForkAvailabilityInput): ForkAvailability
   const base = forkBaseAvailability(input);
   if (!base.enabled) return base;
   if (input.isRunning || input.hasPending) {
-    return disabled('Wait for the current turn to finish or interrupt it');
+    return disabled('When this turn ends');
   }
   return FORK_ENABLED;
 }

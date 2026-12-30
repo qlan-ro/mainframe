@@ -81,7 +81,7 @@ fn layout(parts: &[(&str, &str)], natives: &[(&str, &str, &str)]) -> SegmentLayo
             .iter()
             .map(|(id, adapter, provider)| native(id, adapter, Some(provider)))
             .collect(),
-        handoffs: vec![],
+        ..SegmentLayout::default()
     }
 }
 

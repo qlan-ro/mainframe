@@ -1,4 +1,7 @@
-import { getEffectiveModel } from '@/lib/api/adapters';
+import { requireOwner, watchOwner } from '@/features/chat/outbox/scope';
+import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { pickedFolder } from '@qlan-ro/mainframe-client-core/sessions/draft-config';
+import { getAdapters, getEffectiveModel } from '@/lib/api/adapters';
 import { supportsCliModel } from '@/lib/cli-model';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { getProviderSettings } from '@/lib/api/settings';
@@ -6,8 +9,10 @@ import { getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { resolveDefaultAdapterId } from './default-adapter';
 import { resolveDraftDefaults } from './resolve-draft-defaults';
+import { forgetUnplacedChoice, unplacedChoice } from './unplaced-draft';
 
 export interface InitializeDraftArgs {
+  current?: () => boolean;
   localId: string;
   /** null means "No project" (todo #346). */
   projectId: string | null;
@@ -26,31 +31,39 @@ export interface InitializeDraftArgs {
 }
 
 export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftCfg> {
+  const current = args.current ?? watchOwner();
   const retry = () => initializeDraft(args);
   const store = useNewThreadReady.getState();
   const attempt = store.beginInitialization(args.localId, retry, args.projectId);
 
   try {
-    const providers = await getProviderSettings(args.port);
-    const adapterId = args.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, args.adapters);
-    const adapter = args.adapters.find((candidate) => candidate.id === adapterId);
+    const [providers, adapters] = await Promise.all([
+      getProviderSettings(args.port),
+      args.adapters.length ? args.adapters : getAdapters(args.port),
+    ]);
+    requireOwner(current);
+    const picked = args.adapterId ? undefined : unplacedChoice(args.localId);
+    const adapterId = args.adapterId ?? picked?.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
+    const adapter = adapters.find((candidate) => candidate.id === adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${adapterId} is unavailable`);
-    const resolved = await resolveSnapshot(args, adapter, providers[adapterId]);
+    const resolved = { ...(await resolveSnapshot(args, adapter, providers[adapterId], picked?.model)), ...picked };
+    requireOwner(current);
     const snapshot: DraftCfg = args.temporary !== undefined ? { ...resolved, temporary: args.temporary } : resolved;
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     if (initialization.attempt !== attempt) return getDraftConfig(args.localId) ?? snapshot;
     setDraftConfig(args.localId, snapshot);
+    forgetUnplacedChoice(args.localId);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
     useNewThreadReady.getState().markReady(args.localId);
-    return snapshot;
+    return getDraftConfig(args.localId) ?? snapshot;
   } catch (error) {
     useNewThreadReady.getState().failInitialization(args.localId, attempt, error);
     throw error;
   }
 }
 
-/** What the user picked on the new adapter while it loaded; only the winning attempt writes it. */
-export type DraftChoice = Partial<Pick<DraftCfg, 'model' | 'effort'>>;
+/** What the user picked for the new adapter; read when its load lands, and only the winning attempt writes it. */
+export type DraftChoice = Partial<Pick<DraftCfg, 'model' | 'effort' | 'permissionMode'>>;
 
 export async function reinitializeDraftAdapter(
   args: InitializeDraftArgs & { adapterId: string; choice?: DraftChoice },
@@ -59,25 +72,37 @@ export async function reinitializeDraftAdapter(
   if (!existing || !useNewThreadReady.getState().isReady(args.localId)) {
     throw new Error(`Cannot reinitialize draft: ${args.localId} has no ready snapshot`);
   }
+  const owner = watchOwner();
   const attempt = useNewThreadReady.getState().beginReadyReplacement(args.localId);
+  const folder = pickedFolder(existing);
 
   try {
     const providers = await getProviderSettings(args.port);
+    requireOwner(owner);
     const adapter = args.adapters.find((candidate) => candidate.id === args.adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${args.adapterId} is unavailable`);
-    const resolved = await resolveSnapshot(args, adapter, providers[args.adapterId], args.choice?.model);
+    const provider = providers[args.adapterId];
+    const resolved = await resolveSnapshot(args, adapter, provider, args.choice?.model, folder);
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
+    requireOwner(owner);
     const current = getDraftConfig(args.localId);
     if (initialization.attempt !== attempt || !current) return current ?? resolved;
     const snapshot: DraftCfg = {
       ...resolved,
       ...(current.worktreePath !== undefined ? { worktreePath: current.worktreePath } : {}),
       ...(current.branchName !== undefined ? { branchName: current.branchName } : {}),
+      ...(current.boundProjectPath !== undefined ? { boundProjectPath: current.boundProjectPath } : {}),
+      ...(current.inputFolders !== undefined ? { inputFolders: current.inputFolders } : {}),
       ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
+      ...(current.taskKey !== undefined ? { taskKey: current.taskKey } : {}),
+      ...(current.task !== undefined ? { task: current.task } : {}),
+      // An earlier attempt may have made a session with the other adapter.
+      ...(current.requestId !== undefined ? { requestId: crypto.randomUUID() } : {}),
       // Switching adapters must not silently drop the user's temporary choice (todo #346).
       ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),
       ...args.choice,
     };
+    if (pickedFolder(snapshot) !== folder) delete snapshot.cliModel;
     setDraftConfig(args.localId, snapshot);
     useNewThreadReady.getState().completeInitialization(args.localId, attempt);
     return snapshot;
@@ -100,11 +125,13 @@ async function resolveSnapshot(
   provider?: ProviderConfig,
   /** A model the user chose: features and effort follow its capabilities, not the default's. */
   model?: string,
+  folder?: string,
 ): Promise<DraftCfg> {
   const inherited = !provider?.defaultModel || provider.defaultModel === 'default';
+  const place = folderScope(null, folder);
   const cliModel =
     supportsCliModel(adapter.id) && inherited
-      ? await getEffectiveModel(args.port, adapter.id, args.projectId ?? undefined).catch((error: unknown) => {
+      ? await getEffectiveModel(args.port, adapter.id, args.projectId ?? undefined, place).catch((error: unknown) => {
           console.warn('[new-thread/initializeDraft] model resolution failed', error);
           return null;
         })

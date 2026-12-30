@@ -41,6 +41,7 @@ describe('ChatWsSubscription', () => {
       port: PORT,
       ws: ws.fakeClient,
       onEvent: (event) => events.push(event),
+      onLive: () => {},
       isDisposed: () => host.disposed,
     });
     const setConnected = (value: boolean) => {

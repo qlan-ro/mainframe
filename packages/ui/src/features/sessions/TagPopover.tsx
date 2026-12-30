@@ -12,15 +12,15 @@ import { useState } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import type { ThreadTagSnapshot, TagCascadeUpdate } from '@/features/sessions/tags/build-tag-cascade';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
-import { TagDeleteConfirm } from './TagDeleteConfirm';
 import { TagPopoverPanel } from './TagPopoverPanel';
+import type { TagEdit } from './TagRegistryList';
 import { useTagMutations } from './use-tag-mutations';
 
 interface TagPopoverProps {
   open: boolean;
   onClose: () => void;
   chatId: string;
-  port: number;
+  setTags: (chatId: string, names: string[]) => Promise<unknown>;
   currentTags: string[];
   registry: TagRegistry;
   /** Loaded threads, for the rename/delete cascade. */
@@ -31,11 +31,26 @@ interface TagPopoverProps {
   anchorRect?: DOMRect | null;
 }
 
+function TriggerAnchor({ rect }: { rect: DOMRect }) {
+  return (
+    <PopoverAnchor
+      style={{
+        position: 'fixed',
+        left: rect.left,
+        top: rect.bottom,
+        width: rect.width,
+        height: 0,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+}
+
 export function TagPopover({
   open,
   onClose,
   chatId,
-  port,
+  setTags,
   currentTags,
   registry,
   threads,
@@ -43,56 +58,40 @@ export function TagPopover({
   onReload,
   anchorRect,
 }: TagPopoverProps) {
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const mutations = useTagMutations({ port, chatId, currentTags, registry, threads, onCascade, onReload });
+  const [edit, setEdit] = useState<TagEdit | null>(null);
+  const mutations = useTagMutations({ setTags, chatId, currentTags, registry, threads, onCascade, onReload });
 
   return (
-    <>
-      <Popover
-        open={open && confirmDelete === null}
-        onOpenChange={(next) => {
-          if (!next && confirmDelete === null) onClose();
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      {anchorRect != null && <TriggerAnchor rect={anchorRect} />}
+      <PopoverContent
+        data-testid="sessions-tag-popover"
+        align="start"
+        className="w-60 p-0"
+        // The context menu that opened this restores focus to its trigger a
+        // frame later; with no trigger of our own, Radix reads that as a
+        // dismiss and closes on the frame it opened. Pointer-outside and
+        // Escape still dismiss.
+        onFocusOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => {
+          if (edit === null) return;
+          e.preventDefault();
+          setEdit(null);
         }}
       >
-        {anchorRect != null && (
-          <PopoverAnchor
-            style={{
-              position: 'fixed',
-              left: anchorRect.left,
-              top: anchorRect.bottom,
-              width: anchorRect.width,
-              height: 0,
-              pointerEvents: 'none',
-            }}
-          />
-        )}
-        <PopoverContent
-          data-testid="sessions-tag-popover"
-          align="start"
-          className="w-60 p-0"
-          // The context menu that opened this restores focus to its trigger a
-          // frame later; with no trigger of our own, Radix reads that as a
-          // dismiss and closes on the frame it opened. Pointer-outside and
-          // Escape still dismiss.
-          onFocusOutside={(e) => e.preventDefault()}
-        >
-          <TagPopoverPanel
-            registry={registry}
-            applied={new Set(currentTags)}
-            mutations={mutations}
-            onRequestDelete={setConfirmDelete}
-          />
-        </PopoverContent>
-      </Popover>
-
-      <TagDeleteConfirm
-        tagName={confirmDelete}
-        onCancel={() => setConfirmDelete(null)}
-        onConfirm={(name) => {
-          setConfirmDelete(null);
-          void mutations.remove(name);
-        }}
-      />
-    </>
+        <TagPopoverPanel
+          registry={registry}
+          applied={new Set(currentTags)}
+          mutations={mutations}
+          edit={edit}
+          onEdit={setEdit}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -13,7 +13,7 @@ use crate::ctx::AppCtx;
 use super::super::facade_conn::FacadeConnection;
 
 /// The working directory ACP reports for `chat` and checks a resume against:
-/// its worktree, else its scratch directory, else its project's root.
+/// its own directory if set, otherwise the project's current root.
 pub(super) async fn chat_cwd(ctx: &AppCtx, chat: &Chat) -> Option<String> {
     let project_path = if chat.no_project {
         None
@@ -23,11 +23,7 @@ pub(super) async fn chat_cwd(ctx: &AppCtx, chat: &Chat) -> Option<String> {
             .ok()
             .map(|project| project.path)
     };
-    mainframe_chat::chat_cwd::chat_cwd(
-        chat.worktree_path.as_deref(),
-        chat.scratch_path.as_deref(),
-        project_path,
-    )
+    mainframe_chat::chat_cwd::chat_cwd(chat, project_path)
 }
 
 /// The chat `session_id` names, when this connection's profile owns it.

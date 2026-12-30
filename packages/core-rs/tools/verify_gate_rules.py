@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import re
-import os
 from pathlib import Path
 
+from verify_gate_files import read_source, resolved, rust_files, tree_files
 from verify_gate_lexer import mask_code
 from verify_gate_sources import in_test_span, test_spans
 
@@ -56,10 +56,10 @@ def returns_string_error(signature: str) -> bool:
 class Scan:
     def __init__(self, path: Path, test_files: set[Path]):
         self.path = path
-        self.text = path.read_text(encoding='utf-8')
+        self.text = read_source(path)
         self.code = mask_code(self.text)
         self.spans = test_spans(self.code, self.text)
-        self.is_test = path.resolve() in test_files
+        self.is_test = resolved(path) in test_files
         self.violations = []
 
     def report(self, pos, label):
@@ -147,10 +147,12 @@ def scan_discards(scan: Scan):
 
 
 def measured_lines(path: Path, test_files: set[Path]) -> int:
-    text = path.read_text(encoding='utf-8')
-    if path.resolve() in test_files:
+    text = read_source(path)
+    if resolved(path) in test_files:
         return len(text.splitlines())
     spans = test_spans(mask_code(text), text)
+    if not spans:
+        return len(text.splitlines())
     # Preserve production portions of mixed lines while excluding test-only lines.
     positions, offset = [], 0
     for line in text.splitlines(keepends=True):
@@ -163,7 +165,7 @@ def measured_lines(path: Path, test_files: set[Path]) -> int:
 
 def check_lengths(crates: Path, limits: dict[str, int], test_files: set[Path]) -> list[str]:
     violations = []
-    for path in sorted(crates.rglob('*.rs')):
+    for path in rust_files(crates):
         count = measured_lines(path, test_files)
         name = path.relative_to(crates).as_posix()
         limit = limits.get(name, 300)
@@ -194,17 +196,14 @@ def public_functions(code: str):
 
 def check_retired_sources(root: Path) -> list[str]:
     violations = []
-    for directory, children, files in os.walk(root):
-        children[:] = [name for name in children if name not in ('target', '.git', '__pycache__', 'node_modules')]
-        for name in files:
-            path = Path(directory) / name
-            if path.suffix == '.rs':
-                continue
-            try:
-                text = path.read_text(encoding='utf-8')
-            except (UnicodeError, OSError):
-                continue
-            for match in RETIRED.finditer(text):
-                line = text.count('\n', 0, match.start()) + 1
-                violations.append(f'{path}:{line}: retired source reference')
+    for path in tree_files(root):
+        if path.suffix == '.rs':
+            continue
+        try:
+            text = read_source(path)
+        except (UnicodeError, OSError):
+            continue
+        for match in RETIRED.finditer(text):
+            line = text.count('\n', 0, match.start()) + 1
+            violations.append(f'{path}:{line}: retired source reference')
     return violations

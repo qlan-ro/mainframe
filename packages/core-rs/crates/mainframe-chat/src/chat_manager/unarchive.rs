@@ -8,11 +8,11 @@ use mainframe_types::http_status::{HttpStatus, StatusKind};
 /// `POST /api/chats/{id}/native-session/unarchive` failures.
 #[derive(Debug, thiserror::Error)]
 pub enum UnarchiveNativeSessionError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     NotFound(String),
     /// The chat never started a provider session, so there is nothing to
     /// unarchive.
-    #[error("This chat has no provider session to unarchive")]
+    #[error("This session has no provider session to unarchive")]
     NoNativeSession,
     #[error(transparent)]
     Adapter(#[from] AdapterError),
@@ -44,7 +44,7 @@ impl ChatManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&chat.project_id)
+            .chat_project_path(&chat)
             .ok_or_else(not_found)?;
         let cwd = chat.worktree_path.clone().unwrap_or(project_path);
         self.shared

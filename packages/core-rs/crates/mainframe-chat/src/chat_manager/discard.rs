@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat_teardown::TeardownMode;
 use mainframe_types::http_status::NotFound;
+use mainframe_types::seam_error::SeamError;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -15,6 +16,15 @@ impl ChatManager {
         self.stop_live_chat(chat).await?;
         self.forget_live_chat(chat);
         Ok(())
+    }
+
+    /// Cancels the calls and delegated work of a chat that is being stopped,
+    /// then withdraws the credential requests those calls waited for.
+    pub(super) async fn end_agent_calls(&self, chat_id: &str) {
+        self.lifecycle.orchestration().stopping(chat_id).await;
+        if let Some(waits) = self.shared.credential_waits.get() {
+            waits.withdraw_chat(chat_id);
+        }
     }
 
     /// Kills the chat's tasks, then its session.
@@ -33,8 +43,8 @@ impl ChatManager {
             .deps
             .kill_tasks_for_chat(&chat.id, worktree_sweep_path, session.clone())
             .await;
-        if let Some(session) = &session {
-            session.kill().await?;
+        if let (Some(cell), Some(session)) = (&cell, &session) {
+            crate::types::kill_expected(cell, session.as_ref(), false).await?;
         }
         Ok(())
     }
@@ -44,6 +54,7 @@ impl ChatManager {
     /// tracker and the workflow-run store, and notifies the chat-surface
     /// `ChatEnded`.
     pub(super) fn forget_live_chat(&self, chat: &Chat) {
+        self.shared.search_files.delete(&chat.id);
         self.lifecycle.orchestration().revoke(&chat.id);
         self.teardown.clear(&chat.id, TeardownMode::Discard);
         self.shared.deps.tracker_remove_chat(&chat.id);
@@ -63,10 +74,11 @@ impl ChatManager {
     /// `scratch_path` rather than minting a fresh one) — and re-syncs the
     /// parent's `side_chat_id` to `None` after the row is gone (rule 4). Any
     /// other temporary chat discards its own side chat first (AC 7), so a side
-    /// chat never outlives the chat it belongs to.
+    /// chat never outlives the chat it belongs to. The directory stays while a
+    /// chat its agent launched still runs there.
     pub async fn discard_chat(&self, chat_id: &str) -> Result<(), DiscardError> {
         let Some(chat) = self.shared.deps.chats_get(chat_id)? else {
-            return Err(NotFound::unnamed("Chat").into());
+            return Err(NotFound::unnamed("Session").into());
         };
         let side_chat = is_side_chat(&chat);
 
@@ -74,12 +86,15 @@ impl ChatManager {
             Box::pin(self.discard_chat(&side_chat_id)).await?;
         }
 
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         self.teardown_live_chat(&chat)
             .await
             .map_err(DiscardError::SessionWouldNotStop)?;
         self.shared.deps.attachment_delete_chat(chat_id).await;
-        if !side_chat && let Some(scratch_path) = &chat.scratch_path {
+        if !side_chat
+            && let Some(scratch_path) = &chat.scratch_path
+            && !self.scratch_shared(&chat, scratch_path)?
+        {
             // NotFound counts as success (already gone); any other error stops
             // here so the row is not deleted and a retry stays possible.
             self.shared
@@ -97,5 +112,30 @@ impl ChatManager {
             self.sync_parent_side_chat_id(&parent_id, None);
         }
         Ok(())
+    }
+
+    /// Removes a chat whose first prompt was refused. Nothing ran in it, so its folder's processes and launches are
+    /// somebody else's and keep running, and its worktree stays. A chat that was used after all is kept.
+    pub async fn discard_unsent_chat(&self, chat_id: &str) -> Result<(), DiscardError> {
+        let _closing = self.lifecycle.claim_closing(&[chat_id]).await;
+        let Some(chat) = self.shared.deps.chats_get(chat_id)? else {
+            return Ok(());
+        };
+        if self.session_is_spawned(chat_id) || chat.vendor_session_id.is_some() {
+            return Ok(());
+        }
+        self.forget_live_chat(&chat);
+        self.shared.deps.chats_delete(chat_id)?;
+        self.shared.deps.emit_event(DaemonEvent::ChatEnded {
+            chat_id: chat_id.to_string(),
+        });
+        Ok(())
+    }
+
+    fn scratch_shared(&self, chat: &Chat, scratch_path: &str) -> Result<bool, SeamError> {
+        let chats = self.shared.deps.chats_list(&chat.project_id)?;
+        Ok(chats.iter().any(|other| {
+            other.id != chat.id && other.scratch_path.as_deref() == Some(scratch_path)
+        }))
     }
 }

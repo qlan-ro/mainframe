@@ -3,6 +3,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
+pub const MAX_EXCERPT_CHARS: usize = 180;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatBookmark {
+    pub chat_id: String,
+    #[serde(flatten)]
+    pub bookmark: Bookmark,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bookmark {
@@ -16,14 +26,31 @@ pub fn list(db: &Connection, chat_id: &str) -> Result<Vec<Bookmark>, DbError> {
         "SELECT message_id, excerpt, turn_time FROM turn_bookmarks
          WHERE chat_id = ?1 ORDER BY turn_time DESC, message_id",
     )?;
-    let rows = statement.query_map([chat_id], |row| {
-        Ok(Bookmark {
-            message_id: row.get(0)?,
-            excerpt: row.get(1)?,
-            turn_time: row.get(2)?,
+    let rows = statement.query_map([chat_id], |row| read(row, 0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Those of every chat, the newest turn first.
+pub fn list_all(db: &Connection) -> Result<Vec<ChatBookmark>, DbError> {
+    let mut statement = db.prepare(
+        "SELECT chat_id, message_id, excerpt, turn_time FROM turn_bookmarks
+         ORDER BY turn_time DESC, chat_id, message_id",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok(ChatBookmark {
+            chat_id: row.get(0)?,
+            bookmark: read(row, 1)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+fn read(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<Bookmark> {
+    Ok(Bookmark {
+        message_id: row.get(first)?,
+        excerpt: row.get(first + 1)?,
+        turn_time: row.get(first + 2)?,
+    })
 }
 
 pub fn insert(db: &Connection, chat_id: &str, bookmark: Bookmark) -> Result<usize, DbError> {

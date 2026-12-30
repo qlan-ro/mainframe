@@ -9,7 +9,8 @@
  * The daemon serializes one session's resumes, so the oldest window is always
  * the one receiving frames. A window aborted on the client (gap, resync,
  * detach) keeps absorbing until its own reply, so a replay it no longer wants
- * never falls through to the visible transcript.
+ * never falls through to the visible transcript. It stores none of them: a
+ * reply may never come, and the frames would pile up for as long as the chat works.
  */
 import type { ReplayCursor, SessionUpdate } from '@qlan-ro/mainframe-types';
 import type { TurnRowInfo } from '../acp-turn-rows';
@@ -35,7 +36,7 @@ export type ReplayWindowStatus = 'open' | 'aborted';
 export class ReplayWindow {
   status: ReplayWindowStatus = 'open';
   /** The session's frames since the request went out, in arrival order; `replay_complete` itself is not kept. */
-  readonly frames: ReplayFrame[] = [];
+  private held: ReplayFrame[] = [];
   /** Where the latest `turn_rows` snapshot began in `frames`: anything earlier was in flight before the replay. */
   snapshotStart = 0;
   /** The standard `replay_complete` arrived: every frame after it is current state, not history. */
@@ -63,6 +64,15 @@ export class ReplayWindow {
     this.promise.catch(() => {});
   }
 
+  get frames(): readonly ReplayFrame[] {
+    return this.held;
+  }
+
+  /** Keeps a frame until the reply says what it was. A window nobody will publish swallows it instead. */
+  hold(frame: ReplayFrame): void {
+    if (this.status === 'open') this.held.push(frame);
+  }
+
   get asksForHistory(): boolean {
     return this.requested !== undefined;
   }
@@ -87,6 +97,8 @@ export class ReplayWindow {
   /** Settles `resume()` at once; the window still absorbs its frames until its own reply. */
   abort(error: unknown): void {
     this.status = 'aborted';
+    this.held = [];
+    this.snapshotStart = 0;
     this.settleReject(error);
   }
 }

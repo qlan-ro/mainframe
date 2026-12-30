@@ -1,5 +1,5 @@
 import type { ComposerAdapter } from '../../../store/adapters';
-import type { EffortLevel, ExecutionMode } from '@qlan-ro/mainframe-types';
+import type { Chat, EffortLevel, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { MV_ADAPTERS, MV_DARK } from '../../../theme/tokens';
 import { matchCatalogModel } from '../../../lib/model-catalog';
 
@@ -9,6 +9,11 @@ export const FALLBACK_ADAPTER_COLOR = MV_DARK.accent;
 export interface CatalogModel {
   id: string;
   label: string;
+  /** The provider's own words, such as "Opus 5.5 · Most capable for complex work". */
+  description?: string;
+  isOlder?: boolean;
+  /** The endpoint it comes from, when that is not the provider itself. */
+  group?: string;
   isDefault?: boolean;
   /** The concrete model an alias row runs. */
   resolvedModel?: string;
@@ -40,6 +45,9 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
       models: (a.models ?? []).map((m) => ({
         id: m.id,
         label: m.label ?? m.id,
+        description: m.description,
+        isOlder: m.isOlder,
+        group: m.group,
         isDefault: m.isDefault,
         resolvedModel: m.resolvedModel,
         supportedEfforts: m.supportedEfforts ?? [],
@@ -79,6 +87,29 @@ export function resolveModel(
   return { provider, model };
 }
 
+/** No model of its own: the provider decides. */
+export const inheritsModel = (model: string | undefined) => !model || model === 'default';
+
+/**
+ * What the composer shows for a session that does not exist yet, and so what its first message runs with.
+ * Effort and features stay unset until chosen: the daemon resolves those per run.
+ */
+export function newSessionSettings(
+  draft: Partial<Chat>,
+  providers: CatalogProvider[],
+  saved: ProviderConfig | undefined,
+): Partial<Chat> {
+  const shown = resolveModel(providers, draft.adapterId, draft.model, saved?.defaultModel)?.model?.id;
+  // Codex reads an inherited model from its own configuration, which `default` stands for.
+  const byCli = draft.adapterId === 'codex' && inheritsModel(draft.model || saved?.defaultModel);
+  return {
+    ...draft,
+    model: shown && byCli ? 'default' : (shown ?? draft.model),
+    permissionMode: draft.permissionMode ?? saved?.defaultMode ?? 'default',
+    planMode: draft.planMode ?? saved?.defaultPlanMode === 'true',
+  };
+}
+
 export const EFFORT_LABELS: Record<EffortLevel, string> = {
   none: 'None',
   minimal: 'Minimal',
@@ -113,8 +144,15 @@ export const PERM_MODES: PermModeDef[] = [
   { id: 'default', label: 'Interactive', note: 'Approve every action', tint: 'green' },
   { id: 'acceptEdits', label: 'Auto-edits', note: 'Edits auto-applied; commands ask', tint: 'amber' },
   { id: 'auto', label: 'Auto', note: 'The agent decides what needs approval', tint: 'amber' },
-  { id: 'yolo', label: 'Unattended', note: 'Runs without prompts', tint: 'red' },
+  { id: 'yolo', label: 'Unattended', note: 'Edits, runs commands and goes online. Never asks', tint: 'red' },
 ];
+
+/** Codex runs commands inside the project folder on its own once edits are allowed. */
+export function permNote(mode: PermModeDef, adapterId: string | undefined): string {
+  return mode.id === 'acceptEdits' && adapterId === 'codex'
+    ? 'Edits and commands in the project folder run; others ask'
+    : mode.note;
+}
 
 export function permDef(mode: ExecutionMode | undefined): PermModeDef {
   return PERM_MODES.find((p) => p.id === mode) ?? PERM_MODES[0]!;

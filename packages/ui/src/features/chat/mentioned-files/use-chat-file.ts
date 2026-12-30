@@ -30,13 +30,14 @@ async function read({ projectId, chatId, path }: Location, signal: AbortSignal):
 }
 
 /** A file of the transcript's chat, read once `wanted`. Null when it can't be. */
-export function useChatFile(path: string, wanted: boolean): ChatFile | null | undefined {
+export function useChatFile(path: string, wanted: boolean): { file: ChatFile | null | undefined; retry: () => void } {
   const chatId = useChatId();
   const projectId = useChatExtrasSelector((extras) => {
     const chat = extras?.state.chatConfig;
     return chat && chat.id === chatId ? chat.projectId : undefined;
   });
   const [file, setFile] = useState<ChatFile | null>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!wanted) return;
     const request = new AbortController();
@@ -46,6 +47,10 @@ export function useChatFile(path: string, wanted: boolean): ChatFile | null | un
       () => !signal.aborted && setFile(null),
     );
     return () => request.abort();
-  }, [wanted, projectId, chatId, path]);
-  return file;
+  }, [wanted, projectId, chatId, path, attempt]);
+  const retry = () => {
+    setFile(undefined);
+    setAttempt((n) => n + 1);
+  };
+  return { file, retry };
 }

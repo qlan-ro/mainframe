@@ -13,16 +13,19 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     renderItem,
     keyExtractor,
     testID,
+    ListFooterComponent,
   }: {
     data: unknown[];
     renderItem: (arg: { item: unknown }) => React.ReactNode;
     keyExtractor: (item: unknown, index: number) => string;
     testID?: string;
+    ListFooterComponent?: React.ReactNode;
   }) =>
     React.createElement(
       'div',
       { 'data-testid': testID },
       data.map((item, i) => React.createElement(React.Fragment, { key: keyExtractor(item, i) }, renderItem({ item }))),
+      ListFooterComponent,
     ),
 }));
 vi.mock('../../ui/sheet', () => ({
@@ -59,7 +62,7 @@ describe('LaunchConfigSheet', () => {
     const onRun = vi.fn();
     const { getByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -77,7 +80,7 @@ describe('LaunchConfigSheet', () => {
     const onStop = vi.fn();
     const { getByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -95,7 +98,7 @@ describe('LaunchConfigSheet', () => {
     const onRestart = vi.fn();
     const { getByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -108,11 +111,22 @@ describe('LaunchConfigSheet', () => {
     expect(onRestart).toHaveBeenCalledWith('web');
   });
 
+  it('offers only Stop for a running server without a config', () => {
+    useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
+    const configs = [{ name: 'web', command: '', preview: false, unlisted: true }];
+    const actions = { onClose: vi.fn(), onRun: vi.fn(), onStop: vi.fn(), onRestart: vi.fn() };
+    const { getByTestId, queryByTestId } = render(
+      <LaunchConfigSheet scope="p1" configs={configs} visible {...actions} />,
+    );
+    expect(getByTestId('launch-config-stop-web')).toBeTruthy();
+    expect(queryByTestId('launch-config-restart-web')).toBeNull();
+  });
+
   it('does not render a run button for a running row', () => {
     useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
     const { queryByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -122,5 +136,15 @@ describe('LaunchConfigSheet', () => {
       />,
     );
     expect(queryByTestId('launch-config-run-web')).toBeNull();
+  });
+
+  it('offers the scripts it leaves out below the list', () => {
+    const onMore = vi.fn();
+    const actions = { onClose: vi.fn(), onRun: vi.fn(), onStop: vi.fn(), onRestart: vi.fn() };
+    const { getByText } = render(
+      <LaunchConfigSheet scope="p1" configs={CONFIGS} visible more="All 14 scripts…" onMore={onMore} {...actions} />,
+    );
+    fireEvent.click(getByText('All 14 scripts…'));
+    expect(onMore).toHaveBeenCalledOnce();
   });
 });

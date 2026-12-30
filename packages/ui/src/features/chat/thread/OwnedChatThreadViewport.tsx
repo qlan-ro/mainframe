@@ -8,10 +8,11 @@ import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { TurnTranscript } from '../messages/turn/TurnTranscript';
-import { useChatExtras } from '../runtime/chat-extras';
+import { isTurnOpen, useChatExtras } from '../runtime/chat-extras';
 import { useAwayFromTail } from '../runtime/use-away-from-tail';
 import { ContextNotPreservedNotice } from './ContextNotPreservedNotice';
 import { TranscriptEdgeFades } from './TranscriptEdgeFades';
+import { DecidedWithoutYou } from '../messages/DecidedWithoutYou';
 import { ThreadFooter } from './ThreadFooter';
 import { useElementHeight } from './use-element-height';
 import { useScrollOwner } from './use-scroll-owner';
@@ -54,7 +55,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
   const away = useAwayFromTail();
-  useTrimAtTail(owner, extras?.trimToNewestPage, away);
+  useTrimAtTail(owner, extras?.trimToNewestPage, away, extras !== undefined && isTurnOpen(extras.state));
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
   const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
@@ -91,7 +92,9 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
             <ChatThreadLoadingSpinner />
             <div
               ref={setContent}
-              className={`relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-(--mf-edge-fade-size) ${shadcn ? '' : 'pb-(--mf-edge-fade-size)'}`}
+              // assistant-ui's message box takes the focus from its own thread root when a turn starts. Here it stays.
+              data-aui-thread-root=""
+              className={`relative mx-auto w-[calc(100%-1.75rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-(--mf-edge-fade-size) ${shadcn ? '' : 'pb-(--mf-edge-fade-size)'}`}
             >
               <TranscriptWidthHandle side="left" rootRef={rootRef} />
               <TranscriptWidthHandle side="right" rootRef={rootRef} />
@@ -101,6 +104,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
               <EarlierMessages />
               <TurnTranscript key={threadId ?? ''} />
               <LaterMessages />
+              <DecidedWithoutYou />
             </div>
           </Viewport>
           <TranscriptEdgeFades />

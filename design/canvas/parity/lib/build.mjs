@@ -17,7 +17,8 @@ function fixtureProjectColors() {
     enforce: 'pre',
     transform(source, id) {
       if (id !== join(UI, 'src/features/sessions/sidebar/project-color.ts')) return;
-      const signature = 'export function projectColor(projectId: string): string {';
+      const signature =
+        'export function projectColor(projectId: string, families = useSidebarPrefs.getState().families): string {';
       if (!source.includes(signature))
         throw new Error('Update the project color fixture for the new projectColor signature');
       return source.replace(

@@ -1,10 +1,8 @@
-import { useState } from 'react';
 import { router } from 'expo-router';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { SheetRow } from '../ui/sheet-row';
 import { Btn } from '../ui/btn';
-import { cancelDelegatedTask } from '../../lib/api';
-import { showToast } from '../../store/toast';
+import { useCancelTask } from '../../hooks/useCancelTask';
 import {
   taskStatusLabel,
   type DelegatedTaskRow,
@@ -21,24 +19,7 @@ interface DelegatedTasksSheetProps {
 
 /** The tasks a chat delegated: tap one to open its chat, or cancel it while unfinished. */
 export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: DelegatedTasksSheetProps) {
-  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-
-  const cancel = async (taskId: string) => {
-    setPending((prev) => new Set(prev).add(taskId));
-    try {
-      await cancelDelegatedTask(chatId, taskId);
-    } catch (err) {
-      // Usually a 404: the task finished between the render and the tap.
-      console.warn('[chat] cancelDelegatedTask failed', err);
-      showToast('That task already finished');
-    } finally {
-      setPending((prev) => {
-        const next = new Set(prev);
-        next.delete(taskId);
-        return next;
-      });
-    }
-  };
+  const { pending, cancel } = useCancelTask(chatId);
 
   return (
     <Sheet
@@ -46,7 +27,7 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
       onClose={onClose}
       scroll
       testID="delegated-tasks-sheet"
-      header={<SheetTitle title="Delegated tasks" onClose={onClose} testID="delegated-tasks-sheet-title" />}
+      header={<SheetTitle title="Sub-agents" onClose={onClose} testID="delegated-tasks-sheet-title" />}
     >
       {rows.map((row, i) => (
         <SheetRow
@@ -61,11 +42,12 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
             onClose();
             router.push(`/chat/${row.itemId}`);
           }}
-          right={
+          action={
             !isTerminalTaskStatus(row.status) ? (
               <Btn
                 small
                 kind="danger"
+                accessibilityLabel={`Cancel ${row.title}`}
                 testID={`delegated-task-cancel-${row.taskId}`}
                 disabled={pending.has(row.taskId)}
                 onPress={() => void cancel(row.taskId)}

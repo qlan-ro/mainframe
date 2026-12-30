@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
 const facade = vi.hoisted(() => ({
@@ -44,6 +45,17 @@ describe('renameSession', () => {
     await settled();
     expect(title()).toBe('Old title');
     expect(facade.disconnect).toHaveBeenCalled();
+  });
+
+  it('says that the name was not saved and offers the typed one again', async () => {
+    const alert = vi.spyOn(Alert, 'alert');
+    facade.setSessionTitle.mockRejectedValueOnce(new Error('boom'));
+    renameSession(CHAT, 'New title');
+    await settled();
+    expect(alert).toHaveBeenCalledWith('Could not rename session', 'boom', expect.any(Array));
+    alert.mock.calls[0]![2]!.find(({ text }) => text === 'Try again')!.onPress!();
+    await settled();
+    expect(title()).toBe('New title');
   });
 
   it.each([

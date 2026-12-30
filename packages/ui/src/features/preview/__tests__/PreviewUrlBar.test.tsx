@@ -59,9 +59,6 @@ it('follows the webview through its history and reloads the page it is on', () =
   fireEvent.click(get('back'));
   fireEvent.click(get('forward'));
   expect(handle.goHistory.mock.calls).toEqual([[-1], [1]]);
-  fireEvent.click(get('clear-cache'));
-  expect(handle.clearCache).toHaveBeenCalledTimes(1);
-  expect(handle.navigate).not.toHaveBeenCalled();
 
   act(() => page.navigated(`${SEED}/deep/page`));
   expect(get('input')).toHaveValue(`${SEED}/deep/page`);
@@ -80,7 +77,8 @@ it('shows a new seed, and keeps the last one when its seed goes away', () => {
 it('accepts typing without a webview to act on, unless it is disabled', () => {
   const { rerender } = renderBar({});
   expect(get('input')).toBeEnabled();
-  for (const action of ['back', 'forward', 'reload', 'open-browser', 'clear-cache']) expect(get(action)).toBeDisabled();
+  for (const action of ['back', 'forward', 'reload', 'open-browser'])
+    expect(get(action)).toHaveAttribute('aria-disabled', 'true');
   rerender(bar({ enabled: false }));
   expect(get('input')).toBeDisabled();
 });

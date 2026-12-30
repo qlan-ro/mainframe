@@ -1,5 +1,10 @@
 //! Config and worktree delegations off the `ChatManager` facade.
 use super::*;
+use mainframe_runtime::sync::FlightClaim;
+use mainframe_types::chat::ResolvedTuning;
+use mainframe_types::sync::LockExt as _;
+use mainframe_types::worktree_setup::WorktreeChoice;
+use tokio::sync::OwnedMutexGuard;
 
 impl ChatManager {
     pub async fn update_chat_config_checked<F>(
@@ -26,7 +31,7 @@ impl ChatManager {
         // Rebuild an offloaded cell before the edit: a chat opened in the UI
         // but left unsent past the idle threshold has no registry cell, and
         // `ChatConfigManager::require_active_chat` would otherwise fail with
-        // "Chat {id} not found". `load_chat` skips (and touches) when the cell
+        // "Session {id} not found". `load_chat` skips (and touches) when the cell
         // already exists, and waits out any in-flight offload when it does not,
         // so this is a no-op for the common case.
         self.lifecycle.load_chat(chat_id).await;
@@ -35,23 +40,62 @@ impl ChatManager {
             .await
     }
 
+    /// The tuning the live session holds, whatever the provider defaults say since;
+    /// `None` without one, when the next start resolves it.
+    pub fn running_tuning(&self, chat_id: &str) -> Option<ResolvedTuning> {
+        let cell = self.get_active(chat_id)?;
+        crate::types::running_session(&cell)?;
+        cell.lock_recover().tuning.clone()
+    }
+
+    /// Refuses while the chat or its side chat answers or waits for the user. A
+    /// side chat moves with its parent, so messages to either wait for the guards.
+    async fn claim_rebind(
+        &self,
+        chat_id: &str,
+    ) -> Result<(OwnedMutexGuard<()>, Option<FlightClaim>), ConfigError> {
+        let input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        // See `update_chat_config`'s matching call: rebuild before the
+        // `is_chat_working` check sees the cell.
+        self.lifecycle.load_chat(chat_id).await;
+        let side_chat = self.config.claim_side_chat(chat_id).await?;
+        if self.is_chat_working(chat_id) || self.has_pending_permission(chat_id) {
+            return Err(ConfigError::ChatBusy);
+        }
+        Ok((input, side_chat))
+    }
+
     /// Every worktree rebind below stops and restarts the CLI, so each refuses
-    /// while a turn is in flight rather than cutting the answer off.
+    /// while a turn is in flight or a request is open rather than dropping it.
     pub async fn enable_worktree(
         &self,
         chat_id: &str,
         base_branch: &str,
         branch_name: &str,
     ) -> Result<(), ConfigError> {
-        // See `update_chat_config`'s matching call: rebuild before the
-        // `is_chat_working` check sees the cell.
-        self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
-            return Err(ConfigError::ChatBusy);
-        }
-        self.config
-            .enable_worktree(chat_id, base_branch, branch_name)
+        let kept = WorktreeChoice::default();
+        self.enable_chosen_worktree(chat_id, base_branch, branch_name, kept)
             .await
+    }
+
+    /// `enable_worktree` with what a person chose for the new worktree.
+    pub async fn enable_chosen_worktree(
+        &self,
+        chat_id: &str,
+        base_branch: &str,
+        branch_name: &str,
+        choice: WorktreeChoice,
+    ) -> Result<(), ConfigError> {
+        let _held = self.claim_rebind(chat_id).await?;
+        let created = self
+            .config
+            .enable_worktree(chat_id, base_branch, branch_name)
+            .await?;
+        self.set_up_worktree(chat_id, created, choice).await;
+        Ok(())
     }
 
     /// `enable_worktree` that reuses `branch_name` when it already exists; see
@@ -62,14 +106,14 @@ impl ChatManager {
         base_branch: &str,
         branch_name: &str,
     ) -> Result<(), ConfigError> {
-        // See `update_chat_config`'s matching call.
-        self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
-            return Err(ConfigError::ChatBusy);
-        }
-        self.config
+        let _held = self.claim_rebind(chat_id).await?;
+        let created = self
+            .config
             .enable_or_reuse_worktree(chat_id, base_branch, branch_name)
-            .await
+            .await?;
+        self.set_up_worktree(chat_id, created, WorktreeChoice::default())
+            .await;
+        Ok(())
     }
 
     pub async fn attach_worktree(
@@ -78,11 +122,7 @@ impl ChatManager {
         worktree_path: &str,
         branch_name: Option<&str>,
     ) -> Result<(), ConfigError> {
-        // See `update_chat_config`'s matching call.
-        self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
-            return Err(ConfigError::ChatBusy);
-        }
+        let _held = self.claim_rebind(chat_id).await?;
         self.config
             .attach_worktree(chat_id, worktree_path, branch_name)
             .await
@@ -107,14 +147,10 @@ impl ChatManager {
         chat_id: &str,
         worktree_path: &str,
     ) -> Result<(), OfferError> {
-        // See `update_chat_config`'s matching call: rebuild before
-        // either the working check or the accept claim sees the cell.
-        self.lifecycle.load_chat(chat_id).await;
         // The rebind restarts the CLI, which would kill a turn mid-answer and
         // lose whatever it had not written yet. The offer keeps.
-        if self.is_chat_working(chat_id) {
-            return Err(OfferError::ChatBusy);
-        }
+        let claimed = self.claim_rebind(chat_id).await;
+        let _held = claimed.map_err(|_busy| OfferError::ChatBusy)?;
         let (offer, _claim) = self.worktree_offers.claim_accept(chat_id, worktree_path)?;
 
         if tokio::fs::metadata(worktree_path).await.is_err() {
@@ -130,19 +166,12 @@ impl ChatManager {
     }
 
     pub async fn disable_worktree(&self, chat_id: &str) -> Result<(), ConfigError> {
-        // See `update_chat_config`'s matching call: without it,
-        // `ChatConfigManager::disable_worktree` silently no-ops on a missing
-        // cell instead of clearing the binding.
-        self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
-            return Err(ConfigError::ChatBusy);
-        }
+        let _held = self.claim_rebind(chat_id).await?;
         self.config.disable_worktree(chat_id).await
     }
 
     /// Fork the chat's history into a fresh worktree-backed chat. The lifecycle
-    /// creates the new (active) chat; the config manager then enables the worktree
-    /// on it.
+    /// creates the new (active) chat, which then moves onto the worktree.
     pub async fn fork_to_worktree(
         &self,
         chat_id: &str,
@@ -154,8 +183,15 @@ impl ChatManager {
             .fork_to_worktree(chat_id, base_branch, branch_name)
             .await?;
         if let Err(error) = self
-            .config
-            .enable_worktree(&new_chat_id, base_branch, branch_name)
+            .enable_chosen_worktree(
+                &new_chat_id,
+                base_branch,
+                branch_name,
+                WorktreeChoice {
+                    attended: true,
+                    ..Default::default()
+                },
+            )
             .await
         {
             if let Err(cleanup) = self.discard_chat(&new_chat_id).await {
@@ -185,6 +221,7 @@ impl ChatManager {
         let chat_ids: Vec<&str> = chats.iter().map(|chat| chat.id.as_str()).collect();
         let _closing = self.lifecycle.claim_closing(&chat_ids).await;
         for chat in &chats {
+            self.end_agent_calls(&chat.id).await;
             self.stop_live_chat(chat).await.map_err(|source| {
                 RemoveProjectError::SessionWouldNotStop {
                     chat_id: chat.id.clone(),
@@ -201,6 +238,9 @@ impl ChatManager {
             .map_err(RemoveProjectError::Store)?;
         // The rows are gone for good: clients drop what they kept for these chats.
         for chat in chats {
+            // A search that was running may have written its index back.
+            self.shared.search_files.delete(&chat.id);
+            self.shared.deps.attachment_delete_chat(&chat.id).await;
             self.shared
                 .emit(DaemonEvent::ChatEnded { chat_id: chat.id });
         }

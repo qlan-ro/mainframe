@@ -5,6 +5,7 @@
 use super::*;
 use crate::history_tool_result::js_truthy;
 use crate::tool_denial::{interruption_text, is_interruption_marker};
+use mainframe_types::shared_file_text::SharedFileText;
 use mainframe_types::transcript_presentation::{
     PRESENTATION_CONTEXT_KEY, PresentationPhase, PresentationState, TranscriptPresentation,
 };
@@ -21,7 +22,9 @@ pub(super) struct HistoryLoad {
     pub(super) prompt_groups: PromptGroups,
     pub(super) turn_running: bool,
     turn_start: usize,
+    file_text: SharedFileText,
     rejection_stop: crate::tool_denial::RejectionStop,
+    calls: crate::computer_results::ToolCalls,
 }
 impl HistoryLoad {
     pub(super) fn new(skills: SkillLookup) -> Self {
@@ -32,6 +35,7 @@ impl HistoryLoad {
     }
 
     pub(super) fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
+        let entry = &*self.calls.screen(entry);
         if !is_subagent_file {
             self.observe_turn_boundary(entry, session_id);
         }
@@ -52,11 +56,9 @@ impl HistoryLoad {
 
         if let Some(synthesized) = synthesize_command_error(entry, session_id) {
             for m in synthesized {
-                if self.seen_uuids.contains(&m.id) {
-                    continue;
+                if self.seen_uuids.insert(m.id.clone()) {
+                    self.messages.push(m);
                 }
-                self.seen_uuids.insert(m.id.clone());
-                self.messages.push(m);
             }
             return;
         }
@@ -80,11 +82,11 @@ impl HistoryLoad {
             Some(m) => m,
             None => return,
         };
-        if self.seen_uuids.contains(&msg.id) {
+        if !self.seen_uuids.insert(msg.id.clone()) {
             return;
         }
-        self.seen_uuids.insert(msg.id.clone());
         self.classify_turn_entry(entry, &mut msg);
+        self.file_text.share(&mut msg);
         self.messages.push(msg);
     }
     fn observe_turn_boundary(&mut self, entry: &Value, session_id: &str) {

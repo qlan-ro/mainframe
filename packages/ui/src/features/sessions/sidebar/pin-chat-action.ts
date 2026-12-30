@@ -1,14 +1,13 @@
 /** Pin or unpin a chat, then refresh the list; a failed save and a failed refresh get different notices. */
 import { pinChat } from '@/lib/api/chats';
 import { mfToast, type MfToastAction } from '@/lib/toast';
-import { latestListOutcome, sessionListEpoch } from '../runtime/list-load-state';
+import { sessionListEpoch, type ListOutcome } from '../runtime/list-load-state';
 
 interface PinChatAction {
   port: number;
   chatId: string;
   pinned: boolean;
-  /** The thread list's reload: it resolves even when the list request fails. */
-  reload: () => Promise<unknown>;
+  refresh: () => Promise<ListOutcome>;
 }
 
 const noticeId = (chatId: string) => `pin-chat-${chatId}`;
@@ -23,17 +22,14 @@ function retry(label: string, epoch: number, chatId: string, run: () => Promise<
 }
 
 async function refreshAfterSave(action: PinChatAction, epoch: number): Promise<void> {
-  const outcome = await action.reload().then(
-    () => latestListOutcome(epoch),
-    () => 'failed' as const,
-  );
+  const outcome = await action.refresh();
   if (outcome !== 'failed') {
     mfToast.dismissIfActive(noticeId(action.chatId));
     return;
   }
-  mfToast.warning(action.pinned ? 'Chat pinned' : 'Chat unpinned', {
+  mfToast.warning(action.pinned ? 'Session pinned' : 'Session unpinned', {
     id: noticeId(action.chatId),
-    description: 'The chat list didn’t refresh, so the chat may still show in its old group.',
+    description: 'The session list didn’t refresh, so the session may still show in its old group.',
     action: retry('Refresh', epoch, action.chatId, () => refreshAfterSave(action, epoch)),
   });
 }
@@ -43,7 +39,7 @@ async function savePin(action: PinChatAction, epoch: number): Promise<void> {
     await pinChat(action.port, action.chatId, action.pinned);
   } catch (error: unknown) {
     console.warn('[SessionRow] pinChat failed', error);
-    mfToast.error(action.pinned ? 'Couldn’t pin the chat' : 'Couldn’t unpin the chat', {
+    mfToast.error(action.pinned ? 'Couldn’t pin the session' : 'Couldn’t unpin the session', {
       id: noticeId(action.chatId),
       description: 'The change wasn’t saved. Check that Mainframe is connected, then try again.',
       action: retry('Try again', epoch, action.chatId, () => savePin(action, epoch)),

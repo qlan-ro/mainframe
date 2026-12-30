@@ -26,8 +26,17 @@ import { useAui } from '@assistant-ui/react';
 import type { TriggerFieldAriaProps } from '@/components/trigger-engine/use-trigger-field';
 import { focusOwningTranscript } from '../focus-composer';
 import { AUI_SYNC_TAG } from './aui-sync-tag';
+import { isAskSide, type SendKeys } from '../send/send-keys';
 import type { LexicalComposerBridge } from './lexical-bridge';
-import { $readMaskedText, insertTriggerPick, openMentionInEditor } from './lexical-edits';
+import { $readBotMentionDraft } from './bot-mention-draft';
+import {
+  $caretOffset,
+  $placeCaret,
+  $readMaskedText,
+  insertTriggerPick,
+  $selectedRange,
+  openMentionInEditor,
+} from './lexical-edits';
 
 const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode === 229;
 
@@ -40,7 +49,7 @@ const isComposing = (event: KeyboardEvent) => event.isComposing || event.keyCode
  * session references, captures). So the send goes through the same `onEnter`
  * the card already uses.
  */
-export function ComposerKeysPlugin({ onEnter, onShiftTab }: { onEnter(altKey: boolean): void; onShiftTab(): void }) {
+export function ComposerKeysPlugin({ onEnter, onShiftTab }: { onEnter(event: SendKeys): void; onShiftTab(): void }) {
   const [editor] = useLexicalComposerContext();
   useEffect(
     () =>
@@ -48,9 +57,9 @@ export function ComposerKeysPlugin({ onEnter, onShiftTab }: { onEnter(altKey: bo
         editor.registerCommand(
           KEY_ENTER_COMMAND,
           (event) => {
-            if (!event || event.shiftKey || isComposing(event)) return false;
+            if (!event || (event.shiftKey && !isAskSide(event)) || isComposing(event)) return false;
             event.preventDefault();
-            onEnter(event.altKey);
+            onEnter(event);
             return true;
           },
           COMMAND_PRIORITY_NORMAL,
@@ -117,12 +126,21 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
   useEffect(() => {
     const detach = bridge.attach({
       insertPick: (request) => insertTriggerPick(editor, request),
-      openMention: () => openMentionInEditor(editor),
+      openMention: (marker) => openMentionInEditor(editor, marker),
       focus: () => editor.focus(undefined, { defaultSelection: 'rootEnd' }),
+      selectedRange: () =>
+        editor.getRootElement()?.contains(document.activeElement)
+          ? editor.getEditorState().read($selectedRange)
+          : undefined,
+      caret: () => editor.getEditorState().read($caretOffset),
+      placeCaret: (offset) => editor.update(() => $placeCaret(offset)),
     });
     const unregister = mergeRegister(
-      editor.registerUpdateListener(({ editorState, tags }) => {
+      editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
         const masked = editorState.read($readMaskedText);
+        if (bridge.botMentions && (dirtyElements.size || dirtyLeaves.size)) {
+          bridge.setBotDraft(editorState.read($readBotMentionDraft));
+        }
         bridge.setMaskedText(masked);
         // The runtime emptied the field (a send, a quote taking the text):
         // without this, ⌘Z would bring the sent text back.
@@ -139,6 +157,7 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
     return () => {
       unregister();
       detach();
+      if (bridge.botMentions) bridge.setBotDraft(null);
     };
   }, [editor, bridge]);
 

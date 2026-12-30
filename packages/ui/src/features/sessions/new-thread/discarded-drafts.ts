@@ -1,19 +1,10 @@
 /**
- * discarded-drafts — suppresses useNewThreadAutoConfig from instantly
- * re-arming a draft the user just explicitly discarded (✕) while a project
- * pill is active.
+ * discarded-drafts — marks a reused `__LOCALID_*` slot as explicitly cleared
+ * (discarded via ✕ or reopened unpicked via global New session) so
+ * `useActiveIdentity` does not bridge the previous draft's project scope on
+ * that slot.
  *
- * Bug this guards against: discarding a draft clears its draft-config + ready
- * flag for the reused `__LOCALID_*` slot, then asynchronously switches the
- * active thread away — but `switchToThread` hasn't landed yet, so there is a
- * real render where the slot still looks like a fresh, unconfigured
- * `__LOCALID_*` thread. useNewThreadAutoConfig's only gate is "no draft, not
- * ready, still `__LOCALID_*`, still new" — all four are true again the
- * instant the discard's own resets land, so it immediately re-seeds the very
- * draft the user just closed. This never showed in the "All" view because
- * useNewThreadAutoConfig is already a no-op without an active project filter.
- *
- * Starting a fresh draft clears this guard for the reused local id.
+ * Rescoping or initializing a draft clears this marker for the reused local id.
  */
 import { create } from 'zustand';
 

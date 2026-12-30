@@ -46,7 +46,7 @@ export default function GallerySbPreview() {
         onStop={() => {}}
         onRestart={() => {}}
       />
-      <PreviewPage projectId={MV_SANDBOX_PROJECT_ID} configName="web" />
+      <PreviewPage scope={MV_SANDBOX_PROJECT_ID} configName="web" />
       <View style={{ height: 64 }} />
       <SandboxTabBar runFocused={false} consoleFocused={false} onOpenRun={() => {}} onOpenConsole={() => {}} />
     </View>

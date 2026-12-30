@@ -23,7 +23,8 @@ pub(crate) struct PorcelainEntry<'a> {
 }
 
 /// Splits `git status --porcelain -z` output into entries. A renamed or copied
-/// entry is `XY new\0old\0`, so it consumes the following token as its source.
+/// entry, in either column, is `XY new\0old\0`, so it consumes the following
+/// token as its source.
 pub(crate) fn porcelain_z_entries(output: &str) -> Vec<PorcelainEntry<'_>> {
     let mut entries = Vec::new();
     let mut tokens = output.split('\0');
@@ -34,7 +35,7 @@ pub(crate) fn porcelain_z_entries(output: &str) -> Vec<PorcelainEntry<'_>> {
         let mut code = entry[..2].chars();
         let index = code.next().unwrap_or(' ');
         let working = code.next().unwrap_or(' ');
-        let old_path = if index == 'R' || index == 'C' {
+        let old_path = if matches!(index, 'R' | 'C') || matches!(working, 'R' | 'C') {
             tokens.next()
         } else {
             None
@@ -49,13 +50,18 @@ pub(crate) fn porcelain_z_entries(output: &str) -> Vec<PorcelainEntry<'_>> {
     entries
 }
 
-/// Parses `git status --porcelain -z` output into structured file entries.
-/// Renamed (R) and copied (C) entries carry an `old_path`. Directory entries
-/// (trailing slash) are filtered.
-pub fn parse_status_lines(output: &str) -> Vec<DiffEntry> {
+/// The entries the changed-files list shows and a commit takes. A trailing
+/// slash marks a repository or linked worktree inside this one; both are left out.
+pub(crate) fn listed_entries(output: &str) -> impl Iterator<Item = PorcelainEntry<'_>> {
     porcelain_z_entries(output)
         .into_iter()
         .filter(|e| !e.path.ends_with('/'))
+}
+
+/// Parses `git status --porcelain -z` output into structured file entries.
+/// Renamed (R) and copied (C) entries carry an `old_path`.
+pub fn parse_status_lines(output: &str) -> Vec<DiffEntry> {
+    listed_entries(output)
         .map(|e| DiffEntry {
             status: format!("{}{}", e.index, e.working).trim().to_string(),
             path: e.path.to_string(),

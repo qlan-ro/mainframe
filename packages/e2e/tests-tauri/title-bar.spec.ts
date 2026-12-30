@@ -3,54 +3,7 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { workspace } from '../helpers/tauri/page-objects.js';
-
-// ─── Hide-Chat control (dynamic floor, tab context menu) ─────────────────────
-
-test.describe('§title-bar — hide-chat control (dynamic floor, tab context menu)', () => {
-  let app: TauriAppFixture;
-  let project: TauriProject;
-  let chatId: string;
-
-  test.beforeAll(async () => {
-    app = await launchTauriApp();
-    project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
-  });
-
-  test.afterAll(async () => {
-    cleanupTauriProject(project);
-    await closeTauriApp(app);
-  });
-
-  async function openTabMenu(page: Page) {
-    await page.getByTestId(`session-tab-${chatId}`).click({ button: 'right' });
-    const hideItem = page.getByTestId('session-tab-ctx-hide-chat');
-    await expect(hideItem).toBeVisible({ timeout: 5_000 });
-    return hideItem;
-  }
-
-  test('disabled while Chat is the only lit surface', async () => {
-    const { page } = app;
-    const hideItem = await openTabMenu(page);
-    await expect(hideItem).toHaveAttribute('data-disabled', '');
-    await page.keyboard.press('Escape');
-  });
-
-  test('enabled once the workspace is lit (⌘/Ctrl+Shift+W), and hides the chat surface when clicked', async () => {
-    const { page } = app;
-    await page.keyboard.press('ControlOrMeta+Shift+W');
-    await expect(page.getByTestId('workspace-surface')).toBeVisible({ timeout: 5_000 });
-
-    const hideItem = await openTabMenu(page);
-    await expect(hideItem).not.toHaveAttribute('data-disabled', '');
-    await hideItem.click();
-
-    await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
-    // Files remains the sole lit surface.
-    await expect(page.getByTestId('workspace-surface')).toBeVisible();
-  });
-});
+import { hideRightColumn, workspace } from '../helpers/tauri/page-objects.js';
 
 // ─── Segments line up with the columns below (W1) ─────────────────────────────
 
@@ -69,15 +22,15 @@ test.describe('§title-bar — separators stand on the column edges', () => {
     await closeTauriApp(app);
   });
 
-  test('keeps view controls in the title row and hides usage when collapsed', async () => {
+  test('keeps view controls in the title row and takes usage away with the sidebar', async () => {
     const { page } = app;
-    await expect(page.getByTestId('title-bar').getByTestId('surface-rail-workspace')).toBeVisible();
+    await expect(page.getByTestId('surface-rail-workspace')).toBeVisible();
     await page.getByTestId('surface-rail-workspace').click();
     await expect(page.getByTestId('title-bar').getByTestId('main-toolbar-search')).toBeVisible();
     await page.keyboard.press('ControlOrMeta+B');
-    await expect(page.getByTestId('sidebar-usage')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-usage')).not.toBeInViewport();
     await page.getByRole('button', { name: 'Show sidebar' }).click();
-    await expect(page.getByTestId('sidebar-usage')).toBeVisible();
+    await expect(page.getByTestId('sidebar-usage')).toBeInViewport();
   });
 });
 
@@ -99,7 +52,7 @@ test.describe('§title-bar — segments at their limits', () => {
     for (const file of ['SidebarUsage.tsx', 'quota.rs', 'use-quota.ts']) {
       await workspace(app.page).openFilePicker();
       await app.page.getByTestId('file-picker-input').fill(file);
-      await app.page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: file }).first().click();
+      await app.page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: file }).first().click();
       await workspace(app.page).tab(file).dblclick();
     }
   });
@@ -121,9 +74,12 @@ test.describe('§title-bar — segments at their limits', () => {
     const edge = (await page.getByTestId('main-surface-shell').boundingBox())!.x;
     await page.mouse.move(edge - 4, 400);
     await page.mouse.down();
-    await page.mouse.move(56 + width - 4, 400, { steps: 8 });
+    await page.mouse.move(width - 4, 400, { steps: 8 });
     await page.mouse.up();
   }
+
+  const sidebarWidth = async (page: Page) =>
+    (await page.locator('[data-slot="sidebar"][data-side="left"]').boundingBox())!.width;
 
   const edges = (page: Page) =>
     page.evaluate(() => {
@@ -133,7 +89,7 @@ test.describe('§title-bar — segments at their limits', () => {
         sidebarOff: box('[data-testid="main-surface-shell"]').left - box('[data-window-sidebar]').right,
         workspaceOff: panel.left - box('[data-surface="workspace"] header').left,
         panelOverflow: panel.right - window.innerWidth,
-        togglesOverflow: box('[data-testid="surface-rail"]').right - window.innerWidth,
+        togglesOverflow: box('[data-testid="surface-rail-workspace"]').right - window.innerWidth,
       };
     });
 
@@ -173,22 +129,23 @@ test.describe('§title-bar — segments at their limits', () => {
     const { page } = app;
     await page.setViewportSize({ width: 1200, height: 800 });
     await dragSidebar(page, 100);
-    expect((await page.getByTestId('main-surface-shell').boundingBox())!.x).toBe(56 + 208);
+    expect(await sidebarWidth(page)).toBe(264);
     await expectAligned(page);
 
     await dragSidebar(page, 700);
-    expect((await page.getByTestId('main-surface-shell').boundingBox())!.x).toBe(56 + 480);
+    expect(await sidebarWidth(page)).toBe(536);
     await page.setViewportSize({ width: 800, height: 800 });
     await expectAligned(page);
 
     await page.setViewportSize({ width: 1200, height: 800 });
-    await dragSidebar(page, 260);
+    await dragSidebar(page, 316);
     await expectAligned(page);
   });
 
   test('a mouse click leaves the tabs out of reach of Delete and Backspace', async () => {
     const { page } = app;
-    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.setViewportSize({ width: 1800, height: 800 });
+    await dragDivider(page, 850);
     const tabs = workspace(page).tabs();
     await expect(tabs).toHaveCount(3);
     for (const key of ['Backspace', 'Delete']) {
@@ -214,25 +171,30 @@ test.describe('§title-bar — segments at their limits', () => {
 
     await workspace(page).openFilePicker();
     await page.getByTestId('file-picker-input').fill('quota.rs');
-    await page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: 'quota.rs' }).first().click();
+    await page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: 'quota.rs' }).first().click();
     await workspace(page).tab('quota.rs').dblclick();
     await expect(tabs).toHaveCount(3);
   });
 
   test('is dragged from the chat side only, clear of a native webview in the panel', async () => {
     const { page } = app;
-    const grabs = await page.evaluate(() => {
-      const left = document.querySelector('[data-surface="workspace"]')!.getBoundingClientRect().left;
-      const divider = document.querySelector('[data-testid="surf-divider-x"]')!;
-      return [-9, -5, -1, 0, 4].map((dx) => divider.contains(document.elementFromPoint(left + dx + 0.5, 400)));
-    });
-    expect(grabs).toEqual([true, true, true, false, false]);
+    // Room beside the transcript, whose own resize handle is at its edge.
+    await page.setViewportSize({ width: 2000, height: 800 });
+    await dragDivider(page, 1400);
+    await expectAligned(page);
+    const grabs = () =>
+      page.evaluate(() => {
+        const left = document.querySelector('[data-surface="workspace"]')!.getBoundingClientRect().left;
+        const divider = document.querySelector('[data-testid="surf-divider-x"]')!;
+        return [-9, -5, -1, 0, 4].map((dx) => divider.contains(document.elementFromPoint(left + dx + 0.5, 400)));
+      });
+    await expect.poll(grabs).toEqual([true, true, true, false, false]);
   });
 
-  test('shrinks the other tabs to 60px and never truncates the selected one', async () => {
+  test('the selected name fits and the other tabs move into the overflow menu', async () => {
     const { page } = app;
-    await page.setViewportSize({ width: 1200, height: 800 });
-    await dragDivider(page, 760);
+    await page.setViewportSize({ width: 1800, height: 800 });
+    await dragDivider(page, 850);
     await workspace(page).tab('SidebarUsage.tsx').click();
     const title = workspace(page)
       .tab('SidebarUsage.tsx')
@@ -242,17 +204,33 @@ test.describe('§title-bar — segments at their limits', () => {
       expect((await workspace(page).tab(file).boundingBox())!.width).toBeGreaterThanOrEqual(60);
     }
 
-    await dragDivider(page, 900);
-    const widths = await Promise.all(
-      ['quota.rs', 'use-quota.ts'].map(async (file) => (await workspace(page).tab(file).boundingBox())!.width),
-    );
-    expect(Math.min(...widths)).toBe(60);
+    // Beside a right column in its own place the workspace keeps 480 px.
+    await hideRightColumn(page);
+    await dragDivider(page, 1790);
+    await expect(workspace(page).tabs()).toHaveCount(1);
+    await expect(workspace(page).activeTab()).toContainText('SidebarUsage.tsx');
+    await expect(page.getByTestId('workspace-more')).toHaveAccessibleName('2 more');
+    await page.getByTestId('workspace-more').click();
+    for (const file of ['quota.rs', 'use-quota.ts']) {
+      await expect(page.getByRole('menuitem').filter({ hasText: file })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
   test('keeps the selected tab and its close button inside the row at the 320px panel', async () => {
     const { page } = app;
     await page.setViewportSize({ width: 1200, height: 800 });
     await dragDivider(page, 1190);
+    await expect(workspace(page).tabs()).toHaveCount(1);
+    const selectTab = async (file: string) => {
+      if (!(await workspace(page).tab(file).isVisible())) {
+        await page.getByTestId('workspace-more').click();
+        await page.getByRole('menuitem').filter({ hasText: file }).click();
+        await expect(page.locator('[role="menu"]')).toHaveCount(0);
+      }
+      await expect(workspace(page).activeTab()).toContainText(file);
+    };
     const overhang = (file: string) =>
       page.evaluate((name) => {
         const tab = [...document.querySelectorAll<HTMLElement>('[data-testid^="workspace-tab-"][role="tab"]')].find(
@@ -263,14 +241,14 @@ test.describe('§title-bar — segments at their limits', () => {
         return { close: close.right - row.right, start: row.left - tab.getBoundingClientRect().left };
       }, file);
     for (const file of ['use-quota.ts', 'SidebarUsage.tsx']) {
-      await workspace(page).tab(file).click();
+      await selectTab(file);
       await expect.poll(async () => Math.max(...Object.values(await overhang(file)))).toBeLessThan(0.5);
     }
     // A short name fits whole even here; a longer one fades rather than losing its close button.
     const title = workspace(page)
       .tab('quota.rs')
       .getByTestId(/^workspace-tab-title-/);
-    await workspace(page).tab('quota.rs').click();
+    await selectTab('quota.rs');
     await expect.poll(() => title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
 });

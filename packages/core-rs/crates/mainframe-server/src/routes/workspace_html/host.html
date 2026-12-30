@@ -8,6 +8,7 @@
 </head>
 <body>
 <script>
+  /*__GUARD__*/
   function embed(report) {
     const doc = new DOMParser().parseFromString(report.html, 'text/html');
     let budget = 32 * 1024 * 1024 - report.html.length;
@@ -19,13 +20,14 @@
         const url = mime ? 'data:' + mime + ';charset=utf-8,' + encodeURIComponent(data) : data;
         budget -= url.length;
         if (budget < 0) throw new Error('Report too large');
-        element.setAttribute(attr, url);
+        if (attr === 'href') inlineStylesheet(element, url);
+        else element.setAttribute(attr, url);
       }
     }
     substitute('script[src]', 'src', report.scripts, 'text/javascript');
     substitute('link[rel~="stylesheet"][href]', 'href', report.styles, 'text/css');
     substitute('img[src]', 'src', report.images);
-    return '<!doctype html>' + doc.documentElement.outerHTML;
+    return closedPage(doc.documentElement.outerHTML);
   }
 
   function render(report, port) {

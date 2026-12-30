@@ -68,11 +68,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_handoffs_one_live
   ON chat_handoffs(target_segment_id) WHERE status != 'superseded';
 "#;
 
-/// Copies a chat's session columns into its first native-session row. `?1` is
-/// either one chat id or NULL (every chat), so the backfill and the per-insert
-/// seeding share one statement. The `NOT EXISTS` guards make a re-run (legacy
-/// DBs re-run the whole chain) a no-op.
-pub(crate) const SEED_NATIVE_SQL: &str = "INSERT INTO chat_native_sessions (
+// A nullable OR predicate makes SQLite scan every chat even when given an id.
+macro_rules! seed_sql {
+    ($filter:literal) => {
+        [
+            concat!(
+                "
+  INSERT INTO chat_native_sessions (
     id, chat_id, adapter_id, native_session_id, session_file_path, borrowed_from_chat_id,
     model, tuning, last_context_total_tokens, last_context_max_tokens,
     last_context_tokens_input, transcript_missing, created_at, updated_at)
@@ -80,21 +82,29 @@ pub(crate) const SEED_NATIVE_SQL: &str = "INSERT INTO chat_native_sessions (
     c.model, NULL, c.last_context_total_tokens, c.last_context_max_tokens,
     c.last_context_tokens_input, COALESCE(c.transcript_missing, 0), c.created_at, c.updated_at
   FROM chats c
-  WHERE (?1 IS NULL OR c.id = ?1)
-    AND NOT EXISTS (SELECT 1 FROM chat_segments s WHERE s.chat_id = c.id)
-    AND NOT EXISTS (SELECT 1 FROM chat_native_sessions n WHERE n.id = 'ns_' || c.id)";
-
-/// The active `initial` segment at ordinal 0, counters copied from the chat.
-pub(crate) const SEED_SEGMENT_SQL: &str = "INSERT INTO chat_segments (
+  WHERE NOT EXISTS (SELECT 1 FROM chat_segments s WHERE s.chat_id = c.id)
+    AND NOT EXISTS (SELECT 1 FROM chat_native_sessions n WHERE n.id = 'ns_' || c.id)",
+                $filter
+            ),
+            concat!(
+                "
+  INSERT INTO chat_segments (
     id, chat_id, ordinal, native_session_ref, kind, start_marker,
     turn_count, total_cost, total_tokens_input, total_tokens_output, created_at, closed_at)
   SELECT 'seg_' || c.id, c.id, 0, 'ns_' || c.id, 'initial', NULL,
     0, COALESCE(c.total_cost, 0), COALESCE(c.total_tokens_input, 0),
     COALESCE(c.total_tokens_output, 0), c.created_at, NULL
   FROM chats c
-  WHERE (?1 IS NULL OR c.id = ?1)
-    AND NOT EXISTS (SELECT 1 FROM chat_segments s WHERE s.chat_id = c.id)
-    AND EXISTS (SELECT 1 FROM chat_native_sessions n WHERE n.id = 'ns_' || c.id)";
+  WHERE NOT EXISTS (SELECT 1 FROM chat_segments s WHERE s.chat_id = c.id)
+    AND EXISTS (SELECT 1 FROM chat_native_sessions n WHERE n.id = 'ns_' || c.id)",
+                $filter
+            ),
+        ]
+    };
+}
+
+const SEED_CHAT_SQL: [&str; 2] = seed_sql!(" AND c.id = ?1");
+const BACKFILL_SQL: [&str; 2] = seed_sql!("");
 
 pub(super) fn up(db: &Connection) -> Result<(), DbError> {
     db.execute_batch(SCHEMA_SQL)?;
@@ -104,7 +114,36 @@ pub(super) fn up(db: &Connection) -> Result<(), DbError> {
 /// Seeds the native-session row and the initial segment for one chat, or for
 /// every chat that has none when `chat_id` is `None`.
 pub(crate) fn seed(db: &Connection, chat_id: Option<&str>) -> Result<(), DbError> {
-    db.execute(SEED_NATIVE_SQL, [chat_id])?;
-    db.execute(SEED_SEGMENT_SQL, [chat_id])?;
+    let statements = match chat_id {
+        Some(_) => SEED_CHAT_SQL,
+        None => BACKFILL_SQL,
+    };
+    for sql in statements {
+        db.execute(sql, rusqlite::params_from_iter(chat_id))?;
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{Connection, StatementStatus};
+
+    #[test]
+    fn seeding_one_chat_avoids_full_scans() {
+        let db = Connection::open_in_memory().unwrap();
+        crate::migrations::run_migrations(&db, 31).unwrap();
+        db.execute_batch(
+            "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+             VALUES ('p', 'p', '/p', 't', 't');
+             INSERT INTO chats (id, adapter_id, project_id, created_at, updated_at)
+             VALUES ('a', 'claude', 'p', 't', 't'), ('b', 'codex', 'p', 't', 't');",
+        )
+        .unwrap();
+
+        for sql in super::SEED_CHAT_SQL {
+            let mut stmt = db.prepare(sql).unwrap();
+            assert_eq!(stmt.execute(["b"]).unwrap(), 1);
+            assert_eq!(stmt.get_status(StatementStatus::FullscanStep), 0);
+        }
+    }
 }

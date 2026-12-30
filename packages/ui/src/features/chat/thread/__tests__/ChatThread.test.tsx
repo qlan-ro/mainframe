@@ -50,15 +50,22 @@ vi.mock('@assistant-ui/react', () => {
     useAui: () => aui,
     useAuiState: (select: (state: unknown) => unknown) => {
       app.use();
-      return select({ thread: { isRunning: false, messages: app.now.messages }, threadListItem: app.now.item });
+      const thread = { isRunning: false, messages: app.now.messages };
+      return select({ thread, threads: { threadItems: [] }, threadListItem: app.now.item });
     },
   };
 });
-vi.mock('../../runtime/chat-extras', () => ({
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../runtime/chat-extras')>()),
   useChatExtras: () => {
     app.use();
     return {
-      state: { chatId: 'chat-42', chatConfig: app.now.chat, loadState: app.now.loadState },
+      state: {
+        chatId: 'chat-42',
+        chatConfig: app.now.chat,
+        loadState: app.now.loadState,
+        runState: { type: 'idle' },
+      },
       retry: app.now.retry,
     };
   },
@@ -115,11 +122,11 @@ const NEW_DRAFT = { id: '__LOCALID_1', status: 'new' };
 const COMPOSER = 'main composer of its own thread';
 it.each<[string, { item?: object; chat?: Partial<Chat>; draftOf?: string }, string[]]>([
   ['a regular chat', {}, ['gate', 'outbox', COMPOSER, 'strip']],
-  ['a draft with no project yet', { item: NEW_DRAFT }, ['gate', 'outbox', 'project picker', 'strip']],
+  ['a draft with no project yet', { item: NEW_DRAFT }, ['gate', 'outbox', COMPOSER, 'strip']],
   [
     'a draft next to another one that has a project',
     { item: NEW_DRAFT, draftOf: '__LOCALID_2' },
-    ['gate', 'outbox', 'project picker', 'strip'],
+    ['gate', 'outbox', COMPOSER, 'strip'],
   ],
   [
     'a draft whose project is picked',
@@ -167,7 +174,6 @@ it('keeps a side chat to its own composer, under the side chat’s id, with no s
       <ChatThread variant="side" />
     </SideChatScopeProvider>,
   );
-  // Under the bound item's id (a draft with no project) there would be no composer.
   expect(parts()).toEqual(['gate', 'side composer of its own thread']);
   expect(screen.queryByTestId('chat-context-not-preserved-side-9')).toBeNull();
   view.unmount();
@@ -219,7 +225,7 @@ it('shows a spinner in the transcript once a first load outlasts the delay, per 
 
 it.each([
   ['shows', 'only assistant-ui’s stand-in is in', 'loading', { content: [], metadata: { isOptimistic: true } }],
-  ['hides', 'messages are in, though the load lags', 'loading', {}],
+  ['hides', 'messages are in, though the load lags', 'loading', { content: [] }],
   ['hides', 'nothing loads', 'ready', undefined],
 ])('%s the spinner while %s', (shows, _, type, message) => {
   vi.useFakeTimers();

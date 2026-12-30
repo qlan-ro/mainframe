@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use mainframe_adapter_api::AdapterError;
 use mainframe_orchestration::errors::{ErrorCode, PortError};
 use mainframe_orchestration::ports::{
     LaunchRequest, LaunchWorkspace, OrchestrationPort, TaskStore,
@@ -52,6 +53,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         adapter_id: "claude".into(),
         model: None,
         effort: None,
+        fast: None,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),
@@ -89,6 +91,15 @@ fn code(err: PortError) -> Option<ErrorCode> {
     }
 }
 
+#[test]
+fn only_a_text_written_for_people_tells_why_a_prompt_was_not_sent() {
+    let not_sent = |error: AdapterError| super::chat_port::not_sent(error.into());
+    let ours = not_sent(AdapterError::Unavailable("Do this first."));
+    assert!(matches!(ours, PortError::Public(err) if err.message == "Do this first."));
+    let raw = not_sent(AdapterError::Message("KEY=secret".into()));
+    assert!(matches!(raw, PortError::Internal(_)));
+}
+
 /// A chat `title` delegated by `parent`, with its running task row.
 async fn delegate(
     ctx: &AppCtx,
@@ -112,10 +123,12 @@ async fn delegate(
 #[tokio::test]
 async fn a_launched_chat_keeps_its_provenance_and_holds_a_credential_only_while_started() {
     let (ctx, port, project_id, caller) = setup().await;
-    let chat = port
-        .launch_chat(request(&project_id, &caller, LaunchWorkspace::ProjectRoot))
-        .await
-        .unwrap();
+    let mut launch = request(&project_id, &caller, LaunchWorkspace::ProjectRoot);
+    launch.fast = Some(false);
+    let chat = port.launch_chat(launch).await.unwrap();
+    // Said, not left to the provider's default.
+    let stored = ctx.chat.chat_manager.get_chat(&chat.id).unwrap();
+    assert_eq!(stored.tuning.fast, Some(Some(false)));
     assert_eq!(chat.created_by_chat_id.as_deref(), Some(caller.as_str()));
     assert_eq!(chat.permission_mode, ExecutionMode::AcceptEdits);
     assert!(chat.plan_mode);
@@ -138,22 +151,27 @@ async fn a_launched_chat_keeps_its_provenance_and_holds_a_credential_only_while_
 async fn invalid_workspaces_are_refused_before_anything_is_created() {
     let (_ctx, port, project_id, caller) = setup().await;
     let before = port.list_chats(&project_id, true).await.unwrap().len();
-    let branch = |name: &str| LaunchWorkspace::NewWorktree {
-        base_branch: "main".into(),
+    let branch = |base: &str, name: &str| LaunchWorkspace::NewWorktree {
+        base_branch: base.into(),
         branch_name: name.into(),
+        folders: None,
     };
     let foreign = LaunchWorkspace::ExistingWorktree {
         worktree_path: std::env::temp_dir().to_string_lossy().into_owned(),
+        folders: None,
     };
     let invalid = Some(ErrorCode::WorkspaceInvalid);
     // The project is not a repository, so a valid name fails later, inside git.
     for (project, workspace, expected) in [
-        (project_id.as_str(), branch("-oops"), invalid),
-        (&project_id, branch("a..b"), invalid),
-        (&project_id, branch("a b"), invalid),
-        (&project_id, branch("feat/mcp-server"), None),
+        (project_id.as_str(), branch("main", "-oops"), invalid),
+        (&project_id, branch("main", "a..b"), invalid),
+        (&project_id, branch("main", "a b"), invalid),
+        (&project_id, branch("main", "fix/#123"), invalid),
+        (&project_id, branch("-oops", "x"), invalid),
+        (&project_id, branch("", "x"), invalid),
+        (&project_id, branch("main", "feat/mcp-server"), None),
         (&project_id, foreign, None),
-        (NO_PROJECT_ID, branch("x"), invalid),
+        (NO_PROJECT_ID, branch("main", "x"), invalid),
     ] {
         let case = format!("{workspace:?} in {project}");
         let launch = port.launch_chat(request(project, &caller, workspace));
@@ -217,21 +235,22 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
     for (chat, body) in [
         (
             &child,
-            r#""Review" (task of "Untitled session") needs permission"#,
+            r#""Review" (sub-agent of "Untitled session") needs permission"#,
         ),
         (
             &grandchild,
-            r#""Race check" (task of "Review") needs permission"#,
+            r#""Race check" (sub-agent of "Review") needs permission"#,
         ),
     ] {
         let expected = DelegatedPush {
             body: body.into(),
             open_chat_id: caller.clone(),
         };
-        let push = delegated_permission_push(&ctx.core.db, chat).await;
+        let push = delegated_permission_push(&ctx.core.db, chat, "needs permission").await;
         assert_eq!(push, Some(expected));
     }
-    assert_eq!(delegated_permission_push(&ctx.core.db, &caller).await, None);
+    let own = delegated_permission_push(&ctx.core.db, &caller, "needs permission").await;
+    assert_eq!(own, None);
 
     ctx.chat.chat_manager.interrupt_chat(&caller).await.unwrap();
     let store = super::DbTaskStore::new(ctx.core.db.clone());
@@ -246,6 +265,36 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
 
 #[path = "orchestration_deps_automation_tests.rs"]
 mod automation;
+#[path = "orchestration_deps_restart_tests.rs"]
+mod restart;
 
 #[path = "orchestration_deps_worktree_tests.rs"]
 mod worktree;
+
+#[tokio::test]
+async fn a_chat_that_opened_on_another_worker_leaves_the_list_but_can_still_be_read() {
+    use mainframe_db::session_moves::{SourceMove, arrive, commit};
+    let (ctx, port, project_id, moved) = setup().await;
+    let listed = async || {
+        let chats = port.list_chats(&project_id, true).await.unwrap();
+        chats.iter().any(|chat| chat.id == moved)
+    };
+    let id = moved.clone();
+    let record = SourceMove {
+        move_id: "move_1".into(),
+        worker_id: "worker:studio".into(),
+        project_id: "there".into(),
+        fingerprint: "print".into(),
+        left_out: Vec::new(),
+    };
+    let store = move |db: &mainframe_db::DatabaseManager| commit(db.connection(), &id, &record);
+    ctx.core.db.call(store).await.unwrap();
+    assert!(listed().await, "the move is not finished yet");
+    let id = moved.clone();
+    let store = move |db: &mainframe_db::DatabaseManager| {
+        arrive(db.connection(), &id, ("move_1", "print"), "chat_there")
+    };
+    assert!(ctx.core.db.call(store).await.unwrap());
+    assert!(!listed().await);
+    assert_eq!(port.chat(&moved).await.unwrap().unwrap().id, moved);
+}

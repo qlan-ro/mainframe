@@ -12,6 +12,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 
 interface TutorialState {
   completed: boolean;
@@ -37,6 +38,6 @@ export const useTutorialStore = create<TutorialState>()(
       complete: () => set({ completed: true }),
       reset: () => set({ completed: false, step: 0 }),
     }),
-    { name: 'mf:tutorial' },
+    { name: 'mf:tutorial', storage: guardedStorage() },
   ),
 );

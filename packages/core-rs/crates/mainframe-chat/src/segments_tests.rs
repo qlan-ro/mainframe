@@ -72,6 +72,7 @@ pub(super) fn c_x_c() -> SegmentLayout {
     ];
     segments[2].closed_at = None;
     SegmentLayout {
+        moved: None,
         segments,
         natives: vec![
             native("ns_c", "claude", Some("c-1")),

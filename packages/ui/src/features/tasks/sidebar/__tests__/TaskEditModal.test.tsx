@@ -1,3 +1,7 @@
+import type { ComponentProps } from 'react';
+import { toast } from 'sonner';
+import { KeptForm } from '../../../shared/KeptForm';
+import { storeDeletes, useDeletes } from '../../../undo-delete/pending';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,14 +9,16 @@ import type { Project } from '@qlan-ro/mainframe-types';
 import { TaskEditModal } from '../TaskEditModal';
 import { useTodosStore } from '../../use-todos-store';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { Toaster } from '@/components/ui/sonner';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
 
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
-  createTodo: vi.fn().mockResolvedValue({ id: 'new-task' }),
-  updateTodo: vi.fn().mockResolvedValue(undefined),
+  createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
+  updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
   listAttachments: vi.fn().mockResolvedValue([]),
+  uploadAttachment: vi.fn().mockResolvedValue(undefined),
 }));
 
 const PROJECTS: Project[] = [
@@ -40,21 +46,21 @@ const TODO: Todo = {
   updated_at: '2026-06-01T00:00:00.000Z',
 };
 
-function renderModal(props: { todo?: Todo | null; projects?: Project[]; onClose?: () => void } = {}) {
+function renderModal(props: Partial<ComponentProps<typeof TaskEditModal>> = {}) {
+  const { todo = null, allLabels = [], onClose = vi.fn(), ...rest } = props;
+  const shared = { port: 31415, projectId: 'proj-1', todo, allTodos: todo ? [todo] : [], allLabels, ...rest };
   return render(
-    <TaskEditModal
-      port={31415}
-      projectId="proj-1"
-      todo={props.todo ?? null}
-      allTodos={props.todo ? [props.todo] : []}
-      allLabels={[]}
-      projects={props.projects}
-      onClose={props.onClose ?? vi.fn()}
-    />,
+    <>
+      <KeptForm open onOpen={() => {}} onClose={onClose}>
+        {(close) => <TaskEditModal {...shared} onClose={close} />}
+      </KeptForm>
+      <Toaster />
+    </>,
   );
 }
 
 beforeEach(() => {
+  toast.dismiss();
   vi.clearAllMocks();
   useTodosStore.setState({ entries: {} });
   useUiPrefs.setState({ dialogSizes: sizes });
@@ -69,7 +75,7 @@ describe('TaskEditModal — project field', () => {
     expect(screen.queryByTestId('tasks-edit-project')).toBeNull();
   });
 
-  it('defaults to the projectId prop and writes the create to a retargeted project', async () => {
+  it('creates a task in a retargeted project with the status and priority picked side by side', async () => {
     renderModal({ projects: PROJECTS });
     expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'false');
@@ -79,13 +85,13 @@ describe('TaskEditModal — project field', () => {
     expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Sidecar')).toBeInTheDocument();
-
-    await userEvent.type(screen.getByTestId('tasks-edit-title'), 'Cross-project task');
+    for (const name of ['In progress', 'High']) await userEvent.click(screen.getByRole('radio', { name }));
+    await userEvent.type(screen.getByTestId('tasks-edit-title'), 'Task');
     await userEvent.click(screen.getByTestId('tasks-edit-save'));
     await waitFor(() =>
       expect(todosApi.createTodo).toHaveBeenCalledWith(
         31415,
-        expect.objectContaining({ title: 'Cross-project task', projectId: 'proj-2' }),
+        expect.objectContaining({ title: 'Task', projectId: 'proj-2', status: 'in_progress', priority: 'high' }),
       ),
     );
   });
@@ -135,5 +141,154 @@ describe('TaskEditModal — long description', () => {
       assertSaved();
       expect(onClose).toHaveBeenCalledOnce();
     });
+  });
+});
+
+describe('TaskEditModal — pasted images', () => {
+  it.each([
+    ['an existing task', TODO, 'task-1'],
+    ['a new task', null, 'new-task'],
+  ])('uploads an image pasted into the description of %s on save', async (_, todo, id) => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderModal({ todo, onClose });
+    if (!todo) await user.type(screen.getByTestId('tasks-edit-title'), 'With a picture');
+    const file = new File(['picture'], 'shot.png', { type: 'image/png' });
+    const clipboardData = { items: [{ type: file.type, getAsFile: () => file }] };
+    fireEvent.paste(screen.getByTestId('tasks-edit-body'), { clipboardData });
+    await screen.findByText('shot.png');
+    await user.click(screen.getByTestId('tasks-edit-save'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(todosApi.uploadAttachment).toHaveBeenCalledExactlyOnceWith(
+      31415,
+      id,
+      expect.objectContaining({ filename: 'shot.png', data: btoa('picture') }),
+    );
+  });
+});
+
+describe('TaskEditModal — leaving', () => {
+  it('deletes the task at once and closes', async () => {
+    const onClose = vi.fn();
+    renderModal({ todo: TODO, onClose });
+    await userEvent.click(screen.getByTestId('tasks-edit-delete'));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(useDeletes.getState().items).toMatchObject([{ kind: 'task', key: 'task-1' }]);
+    storeDeletes([]);
+  });
+
+  it('closes at once, and says so when something changed', async () => {
+    const onClose = vi.fn();
+    const first = renderModal({ todo: TODO, onClose });
+    await userEvent.type(screen.getByTestId('tasks-edit-body'), '!');
+    await userEvent.type(screen.getByTestId('tasks-edit-body'), '{Backspace}');
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+
+    first.unmount();
+    renderModal({ todo: TODO, onClose });
+
+    await userEvent.type(screen.getByTestId('tasks-edit-body'), ' More.');
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('“Long task” wasn’t saved')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['open', true],
+    ['in_progress', true],
+    ['done', false],
+  ] as const)('a task that is %s can start a session: %s', async (status, can) => {
+    const onStartSession = vi.fn();
+    renderModal({ todo: { ...TODO, status }, onStartSession });
+    const start = screen.queryByRole('button', { name: 'Start session' });
+    if (!can) return expect(start).toBeNull();
+    await userEvent.click(start!);
+    expect(onStartSession).toHaveBeenCalledExactlyOnceWith('task-1');
+  });
+});
+
+describe('TaskEditModal — labels', () => {
+  const field = () => screen.getByTestId('tasks-label-input');
+  const labels = () => screen.queryAllByTestId(/^tasks-label-pill-/).map((pill) => pill.textContent);
+  const rows = () => screen.queryAllByRole('option').map((row) => row.textContent);
+
+  it('lists the labels that match, creates one only from its row, and keeps the text it leaves', async () => {
+    renderModal({ allLabels: ['authentication', 'oauth', 'ui'] });
+    await userEvent.type(field(), 'auth');
+    expect(rows()).toEqual(['authentication', 'oauth', "Create 'auth'"]);
+
+    await userEvent.click(screen.getByTestId('tasks-edit-title'));
+    expect(field()).toHaveValue('auth');
+    expect(labels()).toEqual([]);
+    expect(rows()).toEqual([]);
+
+    await userEvent.click(field());
+    await userEvent.keyboard('{Enter}{Enter}');
+    expect(labels()).toEqual(['authentication']);
+    expect(field()).toHaveValue('');
+
+    await userEvent.type(field(), 'auth');
+    await userEvent.click(screen.getByTestId('tasks-label-create'));
+    expect(labels()).toEqual(['authentication', 'auth']);
+  });
+
+  it('offers a label once, whatever its case, and creates several from commas', async () => {
+    renderModal({ allLabels: ['UI'] });
+    await userEvent.type(field(), 'ui');
+    expect(rows()).toEqual(['UI']);
+    await userEvent.type(field(), ', api, db{Enter}');
+    expect(labels()).toEqual(['UI', 'api', 'db']);
+    await userEvent.keyboard('{Backspace}');
+    expect(labels()).toEqual(['UI', 'api']);
+  });
+
+  it('saves typed labels that exist, and asks about one that doesn’t', async () => {
+    const onClose = vi.fn();
+    renderModal({ todo: { ...TODO, labels: ['ui'] }, allLabels: ['Backend', 'ui'], onClose });
+    await userEvent.type(field(), 'backend, api');
+    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('or clear the text.');
+    expect(field()).toHaveFocus();
+    expect(rows()).toContain("Create 'Backend', 'api'");
+    expect(todosApi.updateTodo).not.toHaveBeenCalled();
+
+    await userEvent.type(field(), '{Backspace>5}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({ labels: ['ui', 'Backend'] });
+  });
+
+  it('closes the list with Escape and leaves the form open', async () => {
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await userEvent.type(field(), 'auth');
+    await userEvent.keyboard('{Escape}');
+    expect(rows()).toEqual([]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+it('closes a bug as a duplicate without changing its type', async () => {
+  renderModal({ todo: { ...TODO, type: 'bug' } });
+  await userEvent.click(screen.getByTestId('tasks-edit-type'));
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+    'Bug',
+    'Feature',
+    'Enhancement',
+    'Documentation',
+    'Question',
+  ]);
+  await userEvent.keyboard('{Escape}');
+  await userEvent.click(screen.getByTestId('tasks-edit-status'));
+  await userEvent.click(screen.getByRole('option', { name: 'Duplicate' }));
+  expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Bug');
+  await userEvent.click(screen.getByTestId('tasks-edit-save'));
+  expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({
+    status: 'done',
+    resolution: 'duplicate',
+    type: 'bug',
   });
 });

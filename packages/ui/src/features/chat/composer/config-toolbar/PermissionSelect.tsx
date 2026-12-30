@@ -12,8 +12,8 @@
  * string.
  */
 
-import { useState } from 'react';
-import type { Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
+import { useEffect, useRef, useState } from 'react';
+import type { Chat, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
@@ -25,17 +25,16 @@ import { toolbarButton } from './toolbar-button';
 
 export interface PermissionSelectProps {
   chat: Chat;
-  providerDefaults?: ProviderConfig;
   control: PermissionControl;
   className?: string;
 }
 
-export function currentPermission(chat: Chat, providerDefaults?: ProviderConfig): ExecutionMode {
-  return chat.permissionMode ?? providerDefaults?.defaultMode ?? 'default';
+export function currentPermission(chat: Chat): ExecutionMode {
+  return chat.permissionMode ?? 'default';
 }
 
-export function permissionDisplay(chat: Chat, providerDefaults?: ProviderConfig) {
-  const requested = currentPermission(chat, providerDefaults);
+export function permissionDisplay(chat: Chat) {
+  const requested = currentPermission(chat);
   const requestedPlanning = chat.planMode === true;
   const effective = chat.effectivePermissionMode;
   const planning = effective === undefined ? requestedPlanning : effective === 'plan';
@@ -66,9 +65,19 @@ export function permissionStatus(mode: ExecutionMode, planning: boolean): string
   return planning ? `Planning · then ${permissionLabel(mode)}` : permissionLabel(mode);
 }
 
-export function PermissionSelect({ chat, providerDefaults, control, className }: PermissionSelectProps) {
+export function PermissionSelect({ chat, control, className }: PermissionSelectProps) {
   const [open, setOpen] = useState(false);
-  const { mode, planning, requestHint } = permissionDisplay(chat, providerDefaults);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = trigger.current;
+    if (!open || !button) return;
+    const observer = new ResizeObserver(() => {
+      if (getComputedStyle(button).display === 'none') setOpen(false);
+    });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [open]);
+  const { mode, planning, requestHint } = permissionDisplay(chat);
   const status = permissionStatus(mode, planning);
   const description = requestHint ? `${status} · ${requestHint}` : status;
 
@@ -78,12 +87,12 @@ export function PermissionSelect({ chat, providerDefaults, control, className }:
         <PopoverTrigger asChild>
           <button
             type="button"
+            ref={trigger}
             data-testid="composer-permission-mode-select"
             data-permissions-control
             data-planning={planning || undefined}
             aria-haspopup="dialog"
             aria-label={`Permission mode: ${description}`}
-            title={description}
             className={toolbarButton(
               open,
               cn(
@@ -108,8 +117,8 @@ export function PermissionSelect({ chat, providerDefaults, control, className }:
           </button>
         </PopoverTrigger>
       </ComposerHint>
-      <PickerPopover align="start" aria-label="Permissions" data-testid="composer-permission-popover" className="w-80">
-        <PermissionSection control={control} />
+      <PickerPopover align="start" aria-label="Permissions" data-testid="composer-permission-popover" className="w-78">
+        <PermissionSection alone control={control} />
       </PickerPopover>
     </Popover>
   );

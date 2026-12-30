@@ -2,7 +2,7 @@ use mainframe_types::git::WorkingStatFile;
 
 use crate::git_parse::parse_status_buckets;
 use crate::git_service::GitServiceError;
-use crate::git_service::test_support::{git, init_repo, real_service};
+use crate::git_service::test_support::{commit_listed, git, init_repo, real_service};
 
 #[tokio::test]
 async fn commit_all_includes_untracked_files() {
@@ -14,7 +14,7 @@ async fn commit_all_includes_untracked_files() {
     tokio::fs::write(dir.join("untracked.ts"), "const y = 2;\n")
         .await
         .unwrap();
-    svc.commit_all("feat: commit untracked").await.unwrap();
+    commit_listed(&svc, "feat: commit untracked").await.unwrap();
 
     let log = git(dir, &["show", "--name-only", "--format=", "HEAD"]).await;
     assert!(log.contains("untracked.ts"));
@@ -36,7 +36,9 @@ async fn commit_all_includes_deleted_files() {
     tokio::fs::remove_file(dir.join("to-delete.ts"))
         .await
         .unwrap();
-    svc.commit_all("chore: remove to-delete").await.unwrap();
+    commit_listed(&svc, "chore: remove to-delete")
+        .await
+        .unwrap();
 
     let log = git(dir, &["show", "--name-status", "--format=", "HEAD"]).await;
     assert!(log.contains('D') && log.contains("to-delete.ts"));
@@ -48,7 +50,7 @@ async fn commit_all_fails_when_nothing_to_commit() {
     let dir = tmp.path();
     init_repo(dir).await;
     let svc = real_service(dir);
-    let err = svc.commit_all("empty commit").await.unwrap_err();
+    let err = commit_listed(&svc, "empty commit").await.unwrap_err();
     assert!(matches!(err, GitServiceError::NothingToCommit));
     assert_eq!(err.to_string(), "Nothing to commit");
 }
@@ -216,4 +218,27 @@ async fn status_raw_buckets_spaced_paths_unquoted() {
         after.staged,
         vec!["draft notes.md".to_string(), "staged file.ts".to_string()]
     );
+}
+
+#[tokio::test]
+async fn working_stat_counts_new_files_before_the_first_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    git(dir, &["init", "-b", "main"]).await;
+    tokio::fs::write(dir.join("staged.ts"), "a\nb\n")
+        .await
+        .unwrap();
+    git(dir, &["add", "staged.ts"]).await;
+    tokio::fs::write(dir.join("untracked.ts"), "c\n")
+        .await
+        .unwrap();
+
+    let result = real_service(dir).working_stat().await.unwrap();
+    let files: Vec<(&str, i64)> = result
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.additions))
+        .collect();
+    assert_eq!(files, [("staged.ts", 2), ("untracked.ts", 1)]);
+    assert_eq!(result.total_additions, 3);
 }

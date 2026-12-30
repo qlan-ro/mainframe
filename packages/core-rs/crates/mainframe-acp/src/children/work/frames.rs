@@ -43,7 +43,7 @@ pub(super) fn call(task: &BackgroundTask, cancellable: bool) -> SessionUpdate {
         .into_iter()
         .find(|text| !text.is_empty())
         .cloned()
-        .unwrap_or_else(|| "Background task".to_string());
+        .unwrap_or_else(|| "Background work".to_string());
     SessionUpdate::ToolCallUpdate(ToolCallUpdate {
         title: Some(Some(title)),
         kind: Some(Some(ToolKind::Other)),

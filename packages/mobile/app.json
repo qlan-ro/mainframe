@@ -10,10 +10,10 @@
     "platforms": ["ios", "android"],
     "ios": {
       "bundleIdentifier": "ro.qlan.mainframe.app",
-      "buildNumber": "23",
+      "buildNumber": "24",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Mainframe connects to your local development daemon",
+        "NSLocalNetworkUsageDescription": "Mainframe connects to the workers on your network",
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -25,6 +25,7 @@
     },
     "android": {
       "package": "ro.qlan.mainframe.app",
+      "permissions": ["ACCESS_NETWORK_STATE", "MODIFY_AUDIO_SETTINGS"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
@@ -36,17 +37,42 @@
       "expo-asset",
       "expo-secure-store",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 150,
+          "backgroundColor": "#FFFFFF",
+          "dark": { "backgroundColor": "#111113" }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for sessions.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "photosPermission": "Mainframe attaches photos from your library to agent chats.",
-          "cameraPermission": "Mainframe attaches photos you take to agent chats.",
-          "microphonePermission": false
+          "photosPermission": "Mainframe attaches photos from your library to sessions.",
+          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for sessions.",
+          "microphonePermission": "Mainframe uses the microphone when you start voice."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Mainframe uses the microphone when you start voice.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ],
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png"
+          "icon": "./assets/notification-icon.png",
+          "color": "#FF5400"
         }
       ],
       [

@@ -27,6 +27,12 @@ export function useMessageId(): string {
   return useAuiState((s) => s.message.id);
 }
 
+/** The message this row is mounted for, read when asked, without subscribing to it. */
+export function useMessageReader(): () => TranscriptMessage {
+  const aui = useAui();
+  return () => fromAuiMessage(aui.message.getState());
+}
+
 /** Something read off the message this row is mounted for. */
 export function useMessageSelector<T>(select: (message: TranscriptMessage) => T): T {
   return useAuiState((s) => select(fromAuiMessage(s.message)));
@@ -51,6 +57,11 @@ export function useMainframeMeta(): MainframeMessageMeta {
 /** Something read off the thread's whole message list (the window the list shows). */
 export function useThreadMessagesSelector<T>(select: (messages: readonly TranscriptMessage[]) => T): T {
   return useAuiState((s) => select(fromAuiMessages(s.thread.messages)));
+}
+
+/** Something read off the message after this row's, or off nothing at the end of the list. */
+export function useNextMessageSelector<T>(select: (next: TranscriptMessage | undefined) => T): T {
+  return useAuiState((s) => select(fromAuiMessages(s.thread.messages)[s.message.index + 1]));
 }
 
 /** The thread's messages: a stable array, replaced when the list changes. */

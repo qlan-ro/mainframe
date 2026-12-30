@@ -19,6 +19,15 @@ async fn captures_both_streams_and_nonzero_status() {
 }
 
 #[tokio::test]
+async fn input_larger_than_a_pipe_reaches_the_child() {
+    let input = vec![b'x'; 1024 * 1024];
+    let output = run_captured_with_input(script("cat"), None, input.clone())
+        .await
+        .unwrap();
+    assert!(output.stdout == input, "{} bytes", output.stdout.len());
+}
+
+#[tokio::test]
 async fn each_stream_has_its_own_limit() {
     let output = run_captured_limited(script("printf abcd; printf efgh >&2"), None, 4)
         .await
@@ -55,28 +64,6 @@ async fn timeout_kills_and_reaps_child() {
         !is_alive(pid),
         "reaped child must no longer have a process table entry"
     );
-}
-
-/// Killing only the shell would leave what it started running, with nobody left to stop it.
-#[cfg(unix)]
-#[tokio::test]
-async fn a_group_run_cut_short_takes_its_background_jobs_with_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let pid_file = dir.path().join("pid");
-    let mut command = script("sleep 60 & echo $! > \"$PID_FILE\"; wait");
-    command.env("PID_FILE", &pid_file);
-    let run = run_captured_group(command, Some(TIMEOUT_MARGIN), usize::MAX);
-    assert!(matches!(run.await, Err(ExecError::Timeout)));
-
-    let job: u32 = std::fs::read_to_string(pid_file)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-    // The orphan is reaped by init, a moment after the kill.
-    let (limit, step) = (Duration::from_secs(10), Duration::from_millis(5));
-    let gone = crate::test_support::poll_until(limit, step, async || !is_alive(job));
-    gone.await.expect("the background job outlived the run");
 }
 
 #[tokio::test]
@@ -174,8 +161,7 @@ async fn a_background_job_survives_writing_after_the_run_ended() {
     let marker = dir.path().join("survived");
     let mut command = script("(sleep 1; echo late; echo ok > \"$MARKER\") & printf started");
     command.env("MARKER", &marker);
-    let run = run_captured_group(command, None, usize::MAX);
-    let output = run.await.unwrap();
+    let output = run_captured(command, None).await.unwrap();
     assert_eq!(output.stdout, b"started");
     crate::test_support::poll_until(
         Duration::from_secs(5),
@@ -232,4 +218,14 @@ async fn line_pump_survives_invalid_utf8() {
 #[tokio::test]
 async fn line_pump_strips_line_endings_and_keeps_an_unterminated_last_line() {
     assert_eq!(pumped_lines(b"a\r\nb\n\nc").await, ["a", "b", "", "c"]);
+}
+
+#[test]
+fn a_cli_child_does_not_get_the_daemons_port() {
+    let command = cli_command("unused", &crate::ResolvedPath::from_value("/bin"));
+    let removed = command
+        .as_std()
+        .get_envs()
+        .any(|(key, value)| key == "DAEMON_PORT" && value.is_none());
+    assert!(removed);
 }

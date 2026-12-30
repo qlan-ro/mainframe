@@ -5,9 +5,13 @@ import { withoutTaskChats } from '../view-model/task-chats';
 import { sessionListEpoch } from './list-load-state';
 
 export function useSessionHistory(port: number | null, enabled: boolean, revision = 0) {
+  return useHistoryResult(port, enabled, revision)?.rows;
+}
+
+export function useHistoryResult(port: number | null, enabled: boolean, revision = 0) {
   const epoch = sessionListEpoch();
   const query = useMemo(() => ({ port, enabled, epoch, revision }), [port, enabled, epoch, revision]);
-  const [result, setResult] = useState<{ query: typeof query; rows: SessionItem[] }>();
+  const [result, setResult] = useState<{ query: typeof query; rows?: SessionItem[]; failed?: boolean }>();
   if (result && !enabled) setResult(undefined);
 
   useEffect(() => {
@@ -20,11 +24,11 @@ export function useSessionHistory(port: number | null, enabled: boolean, revisio
         }
       })
       .catch(() => {
-        if (active) console.warn('[sessions] Could not load earlier sessions');
+        if (active) setResult({ query, failed: true });
       });
     return () => {
       active = false;
     };
   }, [query]);
-  return result?.query === query ? result.rows : undefined;
+  return result?.query === query ? result : undefined;
 }

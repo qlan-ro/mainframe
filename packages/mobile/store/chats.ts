@@ -1,5 +1,3 @@
-import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
-import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
 import type { Chat, AdapterProcess, DelegatedTask } from '@qlan-ro/mainframe-types';
 
@@ -7,11 +5,11 @@ interface ChatsState {
   limit: number;
   chats: Chat[];
   chatsLoaded: boolean;
-  unread: Set<string>;
+  /** The last read failed and there is no earlier list to keep. */
+  chatsFailed: boolean;
   listedAutomationIds: Set<string>;
   focusedChatId: string | null;
   focusChat: (id: string | null) => void;
-  markUnread: (id: string) => void;
   processes: Map<string, AdapterProcess>;
   setChats: (chats: Chat[], focused?: string | null) => void;
   addChat: (chat: Chat) => void;
@@ -32,7 +30,31 @@ interface ChatsState {
  * "unchanged". `delegation` is deliberately not here: it is read from the stored task row, not
  * derived per event, so a snapshot without it says nothing about whether the task still exists.
  */
-const LIVE_SNAPSHOT_FIELDS = ['agentOutbox', 'delegatedWaiting', 'effectivePermissionMode', 'sessionEffort'] as const;
+const LIVE_SNAPSHOT_FIELDS = [
+  'failedAt',
+  'failureReason',
+  'stoppedBy',
+  'decidedAlone',
+  'questionClocks',
+  'waitingReason',
+  'waitingText',
+  'sideChatRunning',
+  'sideChatWaiting',
+  'sideChatUpdatedAt',
+  'lastAnswer',
+  'outcome',
+  'unreadAt',
+  'sideChatUnreadAt',
+  'requiresFullReview',
+  'agentOutbox',
+  'delegatedWaiting',
+  'decisionWaiting',
+  'computerWaiting',
+  'effectivePermissionMode',
+  'sessionEffort',
+  'missingDirectoryPath',
+  'missingInputFolders',
+] as const;
 
 function mergeSnapshot(current: Chat, snapshot: Chat): Chat {
   const next = { ...current, ...snapshot } as Chat & Record<string, unknown>;
@@ -42,11 +64,11 @@ function mergeSnapshot(current: Chat, snapshot: Chat): Chat {
   return next;
 }
 
-/** Applies `merge` to the chat with `id` and moves it to the top of the list, as the daemon's recency order does. */
+/** Applies `merge` to the chat with `id`. A newer one moves to the top of the list, as the daemon's recency order does. */
 function mergeAndRaise(chats: Chat[], id: string, merge: (current: Chat) => Chat): Chat[] {
   const next = chats.map((c) => (c.id === id ? merge(c) : c));
   const idx = next.findIndex((c) => c.id === id);
-  if (idx > 0) {
+  if (idx > 0 && next[idx]!.updatedAt !== chats[idx]!.updatedAt) {
     const [chat] = next.splice(idx, 1);
     next.unshift(chat!);
   }
@@ -59,30 +81,21 @@ function without<K, V>(map: Map<K, V>, key: K): Map<K, V> {
   return next;
 }
 
-export const useChatsStore = create<ChatsState>((set) => ({
+export const useChatsStore = create<ChatsState>((set, get) => ({
   limit: 100,
   chats: [],
   chatsLoaded: false,
-  unread: new Set<string>(),
+  chatsFailed: false,
   listedAutomationIds: new Set<string>(),
   focusedChatId: null,
-  focusChat: (id) =>
-    set((s) => ({
-      focusedChatId: id,
-      unread: id == null ? s.unread : setUnread(s.unread, id, false),
-    })),
-  markUnread: (id) =>
-    set((s) => {
-      const chat = s.chats.find((item) => item.id === id);
-      if (s.focusedChatId === id || (chat && isSideChat(chat))) return s;
-      return { unread: setUnread(s.unread, id, true) };
-    }),
+  focusChat: (id) => set({ focusedChatId: id }),
   processes: new Map(),
 
   setChats: (chats, focused) =>
     set({
       chats,
       chatsLoaded: true,
+      chatsFailed: false,
       listedAutomationIds: new Set(
         chats
           .filter((chat) => chat.automationRunId != null && chat.id !== focused && !chat.delegation)
@@ -142,8 +155,8 @@ export function emptyChatsState() {
     limit: 100,
     chats: [] as Chat[],
     chatsLoaded: false,
+    chatsFailed: false,
     focusedChatId: null,
-    unread: new Set<string>(),
     listedAutomationIds: new Set<string>(),
     processes: new Map<string, AdapterProcess>(),
   };

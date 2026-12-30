@@ -15,16 +15,19 @@ if [ "$AREA" = all ]; then
   STAGE=$(mktemp -d)
   trap 'rm -rf "$STAGE"' EXIT
   unset CAPTURE_SKIP_BUILD MF_E2E_SKIP_BUILD
+  FAILED=
   for recipe in areas/*.mts; do
     name=$(basename "$recipe" .mts)
-    CAPTURE_OUTPUT="${CAPTURE_OUTPUT:-$STAGE}" bash run.sh "$name"
+    CAPTURE_OUTPUT="${CAPTURE_OUTPUT:-$STAGE}" bash run.sh "$name" || { FAILED+=" $name"; continue; }
     cp ".work/$name.json" "$STAGE/"
     export CAPTURE_SKIP_BUILD=1
   done
+  [ -z "$FAILED" ] || { echo "Areas that failed:$FAILED" >&2; exit 1; }
   [ "$(node ../../tools/instances.mjs)" = "$CAPTURE_SOURCE" ] || { echo "UI changed during capture" >&2; exit 1; }
   if [ -z "${CAPTURE_OUTPUT:-}" ]; then
     cp "$STAGE"/*.json .work/
     for recipe in areas/*.mts; do python3 build.py "$(basename "$recipe" .mts)"; done
+    python3 ../foundations/build.py
     node ../../tools/instances.mjs --save .work/*.receipt.json
     node ../../tools/check.mjs
   fi
@@ -35,6 +38,8 @@ fi
 # Ports of its own, so a capture never meets a dev app or an e2e run.
 export MF_E2E_DAEMON_PORT=${MF_E2E_DAEMON_PORT:-31516}
 export MF_E2E_PREVIEW_PORT=${MF_E2E_PREVIEW_PORT:-4399}
+# The boards show the app with its account features, as a build with a Cloud address does. Nothing listens there.
+export VITE_MAINFRAME_CLOUD_URL=http://127.0.0.1:4398
 export E2E_MODE=mock
 export TZ=UTC
 # The seeded repositories are made with git's own defaults, not this machine's config.

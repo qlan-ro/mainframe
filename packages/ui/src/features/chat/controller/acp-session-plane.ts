@@ -2,10 +2,8 @@ import { noteScrollTrace } from '../thread/scroll-trace-events';
 import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
-import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
-import { promptRequest, type WithTurnRows } from '@qlan-ro/mainframe-client-core';
-import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
-import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
+import { promptRequest, type TurnRowInfo, type WithTurnRows } from '@qlan-ro/mainframe-client-core';
+import type { Chat, ControlResponse, HistoryPageResult, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import {
   PromptSubmissions,
@@ -26,10 +24,11 @@ import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/a
 import { liveCompactionEvent } from '@qlan-ro/mainframe-client-core/controller/acp-compaction-events';
 import { showNotice } from './acp-notice-toast';
 import { assertLive } from './send-attempt';
+import { sendContext } from '../file-reference/destination';
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
-  /** The session's absolute working directory on the daemon's machine. */
+  getChat?: () => Chat | null;
   resolveSessionCwd: () => Promise<string>;
   dispatch: (event: ChatStateEvent) => void;
   isDisposed: () => boolean;
@@ -43,7 +42,7 @@ export class AcpSessionPlane {
   }));
   private readonly cursorTracker = new ResumeCursorTracker();
   private readonly converter = new TranscriptConverter();
-  private readonly windowConverter = new TranscriptConverter();
+  private windowConverter = new TranscriptConverter();
   private readonly submissions = new PromptSubmissions(() => this.attachment.requireClient().prompts);
   private readonly insertedSends = new InsertedSends({
     shows: (messageId) => this.store.accumulator.hasKey(entityKey('user_message', messageId)),
@@ -143,12 +142,10 @@ export class AcpSessionPlane {
     await this.attachment.ensureActive();
     assertLive(live);
     const { extensions } = this.attachment.requireClient().prompts;
-    return this.submissions.submit(promptRequest(this.host.getChatId(), text, meta, extensions, key));
-  }
-
-  /** What the connected daemon honors in a prompt. */
-  get promptExtensions() {
-    return this.attachment.requireClient().prompts.extensions;
+    const chatId = this.host.getChatId();
+    const turnContext = await sendContext(chatId, this.host.getChat?.(), meta.turnContext);
+    assertLive(live);
+    return this.submissions.submit(promptRequest(chatId, text, { ...meta, turnContext }, extensions, key));
   }
 
   /** Whether the daemon sends queue snapshots, so a held send shows as a queue row. */
@@ -237,9 +234,7 @@ export class AcpSessionPlane {
 
   // A completed full stage publishes before reconciling the run state captured in that stage.
   private completeReplay(stage: ReplayStage): void {
-    // Committed before the full-stage-only `publish` early return (todo
-    // #377): a cursor stage's `completeReplay` call is otherwise a no-op
-    // here, and its reply cursor must still land.
+    // A cursor replay still needs its reply cursor committed when publish returns no items.
     this.cursorTracker.commitReplyCursor(stage.replyCursor);
     const items = this.store.publish(stage);
     this.host.dispatch(plansUpdated(this.store));
@@ -284,6 +279,7 @@ export class AcpSessionPlane {
   private refreshWindow(): void {
     const now = () => new Date();
     const away = this.store.isAway;
+    if (!away) this.windowConverter = new TranscriptConverter();
     const messages = away
       ? this.windowConverter.convert(this.store.shown.itemsInOrder, (id) => this.store.firstSeenAtOf(id, now))
       : null;

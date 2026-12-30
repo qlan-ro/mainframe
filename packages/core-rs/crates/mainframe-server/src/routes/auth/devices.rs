@@ -37,6 +37,11 @@ pub(super) async fn register_push(
                 .devices
                 .set_push_token(&parsed.device_id, &parsed.push_token)?;
             if saved {
+                let enabled = db
+                    .devices
+                    .request_previews(&parsed.device_id, None)?
+                    .unwrap_or(false);
+                push.set_previews(&parsed.device_id, enabled);
                 push.register_device(&parsed.device_id, &parsed.push_token);
             }
             Ok(saved)
@@ -85,12 +90,14 @@ pub(super) async fn delete_device(
     axum::extract::Path(device_id): axum::extract::Path<String>,
 ) -> Response {
     let push = Arc::clone(&ctx.services.push);
+    let removed_tx = ctx.infra.removed_devices.clone();
     let removed = ctx
         .core
         .db
         .call(move |db| {
             db.devices.remove(&device_id)?;
             push.unregister_device(&device_id);
+            let _ = removed_tx.send(device_id);
             Ok(())
         })
         .await;

@@ -20,40 +20,44 @@
  * genuinely new New for a recycled localId must arm normally, not stay
  * suppressed from a previous discard on that same slot.
  *
- * Composer segments, captures and code annotations, and session references are keyed by that same reused id, so
- * they leak the same way — a file quoted into an abandoned draft would come back
- * as a pill on the next New and ship its path to a different project, and a
- * `@session[…]` binding would attach another project's transcript. Clearing them
- * here keeps the whole draft (config + readiness + composition + references) on
- * one reset point.
+ * Quotes, captures and code annotations and session references are
+ * keyed by that same reused id, so they leak the same way — a file quoted into an
+ * abandoned draft would come back as a pill on the next New and ship its path to
+ * a different project, and a `@session[…]` binding would attach another project's transcript. Clearing them
+ * here keeps the whole draft (config + readiness + cards + references) on
+ * one reset point. Text and a chosen file stay: a New keeps what was typed, and
+ * the message must not go out without its file.
  *
  * The layout store's per-draft entry (todo #354) is dropped here too: a reused
  * slot must never carry a previous, abandoned draft's Workspace arrangement
  * forward into the next New.
  */
+import { takeBound } from '@/features/chat/composer/draft-content/bound-content';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useLayoutStore } from '@/store/layout';
-import { clearDraftConfig } from '../runtime/draft-config';
+import { clearDraftConfig, endTemporary, keepTemporary, wasTemporary } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { abandonCreateForLocal } from '../runtime/new-thread-coordinator';
 import { clearDraftDiscarded } from './discarded-drafts';
 import { startDraftGeneration } from './draft-generation';
+import { forgetUnplacedChoice } from './unplaced-draft';
 
 export function resetNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   rescopeNewThreadDraft(newThreadId);
+  endTemporary(newThreadId);
+  forgetUnplacedChoice(newThreadId);
   startDraftGeneration(newThreadId);
-  useComposerSegments.getState().clear(newThreadId);
-  useDraftContent.getState().clear(newThreadId);
-  useSessionReferences.getState().clear(newThreadId);
+  takeBound(newThreadId);
+  // Its files stay, and so do the notes on them.
+  useDraftContent.getState().clear(newThreadId, (item) => item.kind === 'note');
 }
 
 /** The same reset for a draft that goes on in another project (`move-draft.ts`): what was written in it stays. */
 export function rescopeNewThreadDraft(newThreadId: string | null | undefined): void {
   if (!newThreadId) return;
   abandonCreateForLocal(newThreadId);
+  if (wasTemporary(newThreadId)) keepTemporary(newThreadId);
   clearDraftConfig(newThreadId);
   useNewThreadReady.getState().clearReady(newThreadId);
   clearDraftDiscarded(newThreadId);

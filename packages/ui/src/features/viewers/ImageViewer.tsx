@@ -1,37 +1,22 @@
-'use client';
-
-/**
- * ImageViewer.tsx
- *
- * Renders a raster image (png/jpg/gif/webp) with:
- *   - The shared `checkerStyle` transparency backdrop (mf-viewer-check-a/b, 18px tile).
- *   - A theme-aware mount card behind the image (bg-background + shadow-md).
- *   - Fit/100% segmented toggle in the ViewerShell header actions slot.
- *   - Zoom in/out buttons (disabled in Fit mode) in the actions slot.
- *   - statusRight with file size and zoom level.
- *   - Click-to-zoom via ZoomableImage (Fit mode only — acts as quick preview trigger).
- *
- * Props:
- *   src  — data URI (data:image/…;base64,…) or any URL; null while loading.
- *   alt  — alt text forwarded to the img element.
- *   path — file path used by ViewerShell for breadcrumb + reveal.
- *
- * data-testid="viewer-image" on the root element.
- */
-import { useState } from 'react';
-import { ZoomOut, ZoomIn, Maximize2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
+import { CenteredState } from '@/features/shared/CenteredState';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { ImageRegion } from './ImageRegion';
+import { useRef, useLayoutEffect, useState } from 'react';
+import { ZoomOut, ZoomIn } from 'lucide-react';
 import { ZoomableImage } from '@/features/chat/parts/ZoomableImage';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from './Segmented';
+import { TabChoice, TabTool } from '@/features/workspace-tab/TabButtons';
+import { usePointing } from '@/features/workspace-tab/use-pointing';
 import { checkerStyle } from './viewer-checker';
-import { splitImageStatus } from './viewer-status';
+import { pictureFacts } from './viewer-status';
 
 interface ImageViewerProps {
   src: string | null;
   alt?: string;
   path: string;
+  extra?: React.ReactNode;
+  /** Known before the picture loads, for one that is drawn from text. */
+  facts?: { w?: number; h?: number; bytes: number };
 }
 
 interface ImgMeta {
@@ -46,11 +31,6 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
 
-function getExt(path: string): string {
-  const parts = path.split('.');
-  return parts.length > 1 ? (parts[parts.length - 1] ?? 'img') : 'img';
-}
-
 function base64ByteLength(src: string): number {
   const commaIdx = src.indexOf(',');
   if (commaIdx === -1) return 0;
@@ -59,17 +39,28 @@ function base64ByteLength(src: string): number {
   return Math.floor((b64.length * 3) / 4) - padding;
 }
 
-export function ImageViewer({ src, alt = '', path }: ImageViewerProps) {
+export function ImageViewer({ src, alt = '', path, extra, facts }: ImageViewerProps) {
   const [meta, setMeta] = useState<ImgMeta | null>(null);
   const [fitMode, setFitMode] = useState<FitMode>('fit');
   const [zoom, setZoom] = useState(1);
 
-  const ext = getExt(path);
+  const frame = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const pointing = usePointing();
+  const [fit, setFit] = useState(1);
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (!node || !meta) return;
+    const measure = () =>
+      setFit(Math.max(0.001, Math.min(1, (node.clientWidth - 32) / meta.w, (node.clientHeight - 32) / meta.h)));
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, [meta]);
   const isFit = fitMode === 'fit';
 
-  const { left: statusLeft, right: statusRight } = meta
-    ? splitImageStatus({ ext, w: meta.w, h: meta.h, bytes: meta.bytes, zoom, fit: isFit })
-    : { left: `${ext.toUpperCase()} · Loading…`, right: '' };
+  const scale = isFit ? fit : zoom;
 
   function handleLoad(e: React.SyntheticEvent<HTMLImageElement>) {
     const img = e.currentTarget;
@@ -77,70 +68,75 @@ export function ImageViewer({ src, alt = '', path }: ImageViewerProps) {
     setMeta({ w: img.naturalWidth, h: img.naturalHeight, bytes });
   }
 
-  function handleZoomIn() {
-    setZoom((z) => Math.min(MAX_ZOOM, +(z + ZOOM_STEP).toFixed(2)));
+  function zoomBy(step: number) {
+    setFitMode('actual');
+    setZoom(Math.max(Math.min(fit, MIN_ZOOM), Math.min(MAX_ZOOM, scale + step)));
   }
-
-  function handleZoomOut() {
-    setZoom((z) => Math.max(MIN_ZOOM, +(z - ZOOM_STEP).toFixed(2)));
-  }
-
   function handleFitToggle(mode: FitMode) {
     setFitMode(mode);
     if (mode === 'actual') setZoom(1);
   }
 
-  // Header controls: zoom out, zoom in, Fit/100% segmented toggle.
-  const actions = (
-    <div className="flex items-center gap-1">
-      <Hint label="Zoom out">
-        <Button
-          data-testid="viewer-image-zoom-out"
-          variant="ghost"
-          size="icon-xs"
-          disabled={isFit}
-          onClick={handleZoomOut}
-        >
-          <ZoomOut aria-hidden />
-        </Button>
-      </Hint>
-      <Hint label="Zoom in">
-        <Button
-          data-testid="viewer-image-zoom-in"
-          variant="ghost"
-          size="icon-xs"
-          disabled={isFit}
-          onClick={handleZoomIn}
-        >
-          <ZoomIn aria-hidden />
-        </Button>
-      </Hint>
-      <Segmented
+  const off = failed ? 'This picture can’t be shown' : meta ? undefined : 'The picture is still loading';
+  const tools = (
+    <>
+      {extra}
+      <TabTool
+        icon={ZoomOut}
+        label="Zoom out"
+        testId="viewer-image-zoom-out"
+        disabledReason={off}
+        onClick={() => zoomBy(-ZOOM_STEP)}
+      />
+      <TabTool
+        icon={ZoomIn}
+        label="Zoom in"
+        testId="viewer-image-zoom-in"
+        disabledReason={off}
+        onClick={() => zoomBy(ZOOM_STEP)}
+      />
+      <TabChoice
+        label="Size"
         value={fitMode}
-        onChange={(id) => handleFitToggle(id as FitMode)}
+        onChange={handleFitToggle}
         options={[
-          { id: 'fit', label: 'Fit', icon: <Maximize2 aria-hidden />, testId: 'viewer-image-fit-toggle' },
+          { id: 'fit', label: 'Fit', testId: 'viewer-image-fit-toggle' },
           { id: 'actual', label: '100%', testId: 'viewer-image-actual-toggle' },
         ]}
       />
-    </div>
+    </>
   );
 
   return (
-    <ViewerShell path={path} status={statusLeft} statusRight={statusRight || undefined} actions={actions}>
-      <div
-        data-testid="viewer-image"
-        className="relative flex h-full w-full items-center justify-center overflow-auto p-7"
-        style={checkerStyle}
-      >
-        {src === null ? (
-          <span className="text-sm text-muted-foreground">Loading image…</span>
+    <ViewerShell
+      path={path}
+      tools={tools}
+      pointing={pointing}
+      comment={{ off, hint: 'Comment on this picture' }}
+      capture={{ off, hint: 'Capture a part of this picture' }}
+      facts={pictureFacts(facts ?? meta ?? { bytes: 0 })}
+      end={meta && !failed ? `${Math.round(scale * 100)}%` : undefined}
+    >
+      <div ref={frame} data-testid="viewer-image" className="relative flex min-h-0 flex-1 overflow-auto bg-muted p-4">
+        {failed ? (
+          <span className="m-auto max-w-full">
+            <FieldMessage error="Couldn’t show this picture. The file may be damaged." />
+          </span>
+        ) : !src ? (
+          <CenteredState state="loading" message="Loading the picture…" onRetry={null} />
         ) : (
           <div
-            className="relative overflow-hidden bg-background shadow-md"
-            style={isFit ? { maxWidth: '86%', flexShrink: 0 } : { width: meta ? meta.w * zoom : 'auto', flexShrink: 0 }}
+            className="relative m-auto shrink-0 self-start shadow-md [&_button[data-slot=image-zoom-trigger]]:w-full"
+            style={{ ...checkerStyle, width: meta ? meta.w * scale : undefined }}
           >
-            <ZoomableImage src={src} alt={alt} className="block w-full h-auto object-contain" onLoad={handleLoad} />
+            <ZoomableImage
+              src={src}
+              alt={alt}
+              className="block h-auto w-full"
+              onLoad={handleLoad}
+              onError={() => setFailed(true)}
+            />
+            {pointing.mode && <ImageRegion key={pointing.mode} mode={pointing.mode} close={pointing.stop} />}
           </div>
         )}
       </div>

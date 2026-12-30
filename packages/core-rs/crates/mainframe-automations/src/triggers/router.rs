@@ -5,7 +5,6 @@
 //! a `CuratedEvent` directly, so the `EventSource` port stays app-events-only
 //! (`session.finished`).
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -17,6 +16,20 @@ use crate::store::{AutomationRecord, AutomationStore, RunTriggerContext, RunTrig
 
 use super::fire::TriggerFirer;
 
+/// Excludes chats owned by an in-flight ask_agent wait from
+/// `session.finished`: that chat's completion already drives its own step —
+/// treating it as a fresh event too would double-fire. `AgentVerb`
+/// implements this over its wait map.
+pub trait AgentOwnedChats: Send + Sync {
+    fn is_agent_owned(&self, chat_id: &str) -> bool;
+}
+
+impl AgentOwnedChats for crate::engine::AgentVerb {
+    fn is_agent_owned(&self, chat_id: &str) -> bool {
+        self.wait_key(chat_id).is_some()
+    }
+}
+
 /// One armed event trigger.
 pub struct EventTriggerBinding {
     pub automation_id: String,
@@ -24,7 +37,27 @@ pub struct EventTriggerBinding {
     pub event: AutomationEventName,
     /// For the chaining selectors: only fire when the source automation
     /// matches (unset = any).
+    pub project_filter: Option<String>,
     pub automation_filter: Option<String>,
+}
+
+impl EventTriggerBinding {
+    fn accepts_source_of(&self, event: &CuratedEvent) -> bool {
+        let unset_or = |filter: &Option<String>, id: &String| {
+            filter.as_ref().is_none_or(|filter| filter == id)
+        };
+        match event {
+            CuratedEvent::SessionFinished { project_id, .. } => {
+                self.automation_filter.is_none() && unset_or(&self.project_filter, project_id)
+            }
+            // An automation matching its own completion would re-fire forever,
+            // each run with a fresh dedup source.
+            CuratedEvent::AutomationCompleted { automation_id, .. } => {
+                self.automation_id != *automation_id
+                    && unset_or(&self.automation_filter, automation_id)
+            }
+        }
+    }
 }
 
 pub struct EventTriggerMatch {
@@ -35,8 +68,6 @@ pub struct EventTriggerMatch {
     /// The second half of the dedup key (`<triggerId>|<source>`): the chat
     /// id or the source run id — a re-emitted event never double-fires.
     pub dedup_source: String,
-    /// The automations that led here, frozen as the run's `trigger.chain`.
-    pub chain: Vec<String>,
 }
 
 pub(crate) fn event_bindings(automations: &[AutomationRecord]) -> Vec<EventTriggerBinding> {
@@ -48,6 +79,7 @@ pub(crate) fn event_bindings(automations: &[AutomationRecord]) -> Vec<EventTrigg
                     automation_id: automation.id.clone(),
                     trigger_id: event.id.clone(),
                     event: event.event,
+                    project_filter: event.project_id.clone(),
                     automation_filter: event.automation_id.clone(),
                 });
             }
@@ -58,55 +90,47 @@ pub(crate) fn event_bindings(automations: &[AutomationRecord]) -> Vec<EventTrigg
 
 /// Matches bindings against one event. The
 /// `automation.finished`/`automation.failed` selectors both filter the ONE
-/// `automation.completed` event by status, and never fire an automation the
-/// chain has already been through: each run is a fresh dedup source, so a
-/// cycle would keep firing for good.
+/// `automation.completed` event by status.
 pub(crate) fn match_event_triggers(
     bindings: &[EventTriggerBinding],
     event: &CuratedEvent,
+    is_agent_owned: &dyn Fn(&str) -> bool,
 ) -> Vec<EventTriggerMatch> {
-    let (wanted, tokens, dedup_source, source, chain) = match event {
-        CuratedEvent::SessionFinished { chat_id, reason } => (
-            AutomationEventName::SessionFinished,
-            json!({"result": reason, "chatId": chat_id}),
-            chat_id,
-            None,
-            Vec::new(),
-        ),
+    let (wanted, tokens, dedup_source) = match event {
+        CuratedEvent::SessionFinished {
+            chat_id, reason, ..
+        } => {
+            if is_agent_owned(chat_id) {
+                return Vec::new();
+            }
+            (
+                AutomationEventName::SessionFinished,
+                json!({"result": reason, "chatId": chat_id}),
+                chat_id.clone(),
+            )
+        }
         CuratedEvent::AutomationCompleted {
-            automation_id,
             run_id,
             status,
             result,
-            chain,
-        } => (
-            match status {
+            ..
+        } => {
+            let wanted = match status {
                 CompletedStatus::Succeeded => AutomationEventName::AutomationFinished,
                 CompletedStatus::Failed => AutomationEventName::AutomationFailed,
-            },
-            json!({"result": result}),
-            run_id,
-            Some(automation_id),
-            [chain.as_slice(), std::slice::from_ref(automation_id)].concat(),
-        ),
+            };
+            (wanted, json!({"result": result}), run_id.clone())
+        }
     };
 
-    let mut fired = HashSet::new();
     bindings
         .iter()
-        .filter(|binding| binding.event == wanted)
-        .filter(|binding| !chain.contains(&binding.automation_id))
-        .filter(|binding| {
-            binding.automation_filter.is_none() || binding.automation_filter.as_ref() == source
-        })
-        // One event starts an automation once, however many of its triggers match.
-        .filter(|binding| fired.insert(binding.automation_id.as_str()))
+        .filter(|binding| binding.event == wanted && binding.accepts_source_of(event))
         .map(|binding| EventTriggerMatch {
             automation_id: binding.automation_id.clone(),
             trigger_id: binding.trigger_id.clone(),
             tokens: tokens.clone(),
             dedup_source: dedup_source.clone(),
-            chain: chain.clone(),
         })
         .collect()
 }
@@ -114,25 +138,23 @@ pub(crate) fn match_event_triggers(
 pub struct TriggerRouter {
     automations: AutomationStore,
     firer: Arc<TriggerFirer>,
+    agent_owned: Option<Arc<dyn AgentOwnedChats>>,
 }
 
 impl TriggerRouter {
-    pub fn new(automations: AutomationStore, firer: Arc<TriggerFirer>) -> Self {
-        Self { automations, firer }
+    pub fn new(
+        automations: AutomationStore,
+        firer: Arc<TriggerFirer>,
+        agent_owned: Option<Arc<dyn AgentOwnedChats>>,
+    ) -> Self {
+        Self {
+            automations,
+            firer,
+            agent_owned,
+        }
     }
 
     pub async fn handle_event(&self, event: &CuratedEvent) {
-        if let CuratedEvent::SessionFinished { chat_id, .. } = event {
-            match self.automations.owns_chat(chat_id).await {
-                Ok(false) => {}
-                // The chat's own step already acts on its ending.
-                Ok(true) => return,
-                Err(err) => {
-                    tracing::error!(chat_id, error = %err, "chat ownership lookup failed");
-                    return;
-                }
-            }
-        }
         let enabled = match self.automations.list_enabled().await {
             Ok(enabled) => enabled,
             Err(err) => {
@@ -141,11 +163,19 @@ impl TriggerRouter {
             }
         };
         let bindings = event_bindings(&enabled);
-        for matched in match_event_triggers(&bindings, event) {
+        let agent_owned = self.agent_owned.clone();
+        let is_owned = move |chat_id: &str| {
+            agent_owned
+                .as_ref()
+                .is_some_and(|chats| chats.is_agent_owned(chat_id))
+        };
+        for matched in match_event_triggers(&bindings, event, &is_owned) {
             let context = RunTriggerContext {
+                late: None,
+                kind: RunTriggerKind::Event,
+                trigger_id: Some(matched.trigger_id.clone()),
+                scheduled_for: None,
                 payload: Some(matched.tokens),
-                chain: matched.chain,
-                ..RunTriggerContext::fired_by(RunTriggerKind::Event, &matched.trigger_id)
             };
             let dedup_key = format!("{}|{}", matched.trigger_id, matched.dedup_source);
             if let Err(err) = self

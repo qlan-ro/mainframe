@@ -80,16 +80,20 @@ pub(crate) async fn refresh_transcript_location(shared: &ChatShared, chat: &mut 
     }
 }
 
+/// Whether `chat`'s own session has written a transcript.
+pub(crate) async fn has_transcript(shared: &ChatShared, chat: &Chat) -> bool {
+    matches!(
+        locate(shared, chat).await,
+        Some(TranscriptLocation::Present(_))
+    )
+}
+
 /// The adapter's view of where `chat`'s transcript is. `None` when the chat has
 /// no session or no resolvable working directory, or the adapter cannot tell.
 async fn locate(shared: &ChatShared, chat: &Chat) -> Option<TranscriptLocation> {
     let session_id = chat.vendor_session_id.as_deref()?;
     let project_path = shared.deps.projects_get_path(&chat.project_id);
-    let cwd = chat_cwd(
-        chat.worktree_path.as_deref(),
-        chat.scratch_path.as_deref(),
-        project_path,
-    )?;
+    let cwd = chat_cwd(chat, project_path)?;
     shared
         .deps
         .locate_transcript(

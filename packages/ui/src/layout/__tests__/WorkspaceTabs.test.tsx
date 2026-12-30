@@ -1,25 +1,37 @@
 /** The workspace's tabs, driven through the title bar segment that shows the first pane's. */
-import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
+import { editorBufferKey, htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
 const launch = vi.hoisted(() => ({
   configs: [] as LaunchConfiguration[],
+  configsState: 'ready',
   scopeStatuses: {} as Record<string, LaunchProcessStatus>,
-  handleLaunch: vi.fn(),
+  handleActivate: vi.fn(),
   handleStop: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => launch }));
+const setUp = vi.hoisted(() => vi.fn());
+vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
+  ...(await original<object>()),
+  useSetUpLaunchConfigs: () => setUp,
+}));
 
+import { WorkspaceMoreTabs } from '../WorkspaceMoreTabs';
+import { SurfaceRail } from '../SurfaceRail';
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
 const render = (ui = <TitleBarWorkspace />) => rtlRender(ui, { wrapper: TooltipProvider });
@@ -37,7 +49,7 @@ const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(launch, { configs: [], scopeStatuses: {} });
+  Object.assign(launch, { configs: [], configsState: 'ready', scopeStatuses: {} });
   useLayoutStore.setState({
     layout: { top: ['chat', 'workspace'], topFlex: {} },
     run: null,
@@ -94,42 +106,50 @@ it('selects a tab on click, keeps a preview on double-click, and closes a backgr
   expect(pane().active).toBe('peek');
 });
 
-it('opens a launch config, a terminal or a typed URL from the +, in its own pane', () => {
-  const receive = vi.fn();
+it('opens a launch config, a terminal or a blank URL tab from the +, in its own pane', async () => {
+  const field = document.body.appendChild(document.createElement('input'));
+  const receive = vi.fn(() => field.focus());
   const unsubscribe = onSurfaceIntent(receive);
   launch.configs = [config('Web', true), config('Sleeper')];
+  launch.scopeStatuses = { Web: 'failed', Sleeper: 'running' };
   openTabs(SHELL);
   render();
 
   openMenu();
-  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toBeInTheDocument();
+  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('WebFailed');
+  expect(
+    within(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).getByLabelText('Working'),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
-  expect(launch.handleLaunch).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
+  expect(launch.handleActivate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-new-terminal-pane-1'));
-  expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' });
+  await waitFor(() => expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-open-url-pane-1'));
-  expect(screen.queryByTestId('workspace-tab-shell')).toBeNull();
-  const input = screen.getByTestId('workspace-url-entry-input');
-  fireEvent.change(input, { target: { value: 'localhost:5173' } });
-  fireEvent.keyDown(input, { key: 'Enter' });
-  expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', url: 'http://localhost:5173/', paneId: 'pane-1' });
+  await waitFor(() => expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', paneId: 'pane-1' }));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await act(async () => new Promise((settled) => setTimeout(settled, 20)));
+  expect(field).toHaveFocus();
+  field.remove();
   expect(pill('shell')).toBeInTheDocument();
   unsubscribe();
 });
 
-it('offers the + alone with nothing open, and says so when the project has no launch configs', () => {
+it('offers the + with the first tab and a setup action when the project has no launches', async () => {
   render();
   expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open in workspace' })).toBeNull();
+  act(() => openTabs(SHELL));
   openMenu();
-  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveAccessibleName('New tab');
-  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveTextContent('No launch configs found.');
+  expect(screen.getByTestId('workspace-add-menu-pane-1')).toHaveAccessibleName('New tab');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Set up launch configurations' }));
+  await waitFor(() => expect(setUp).toHaveBeenCalledOnce());
 });
 
-it('takes keyboard focus off the tab that had it, in either strip, when another is pressed', () => {
+it('takes keyboard focus off the tab that had it, in either pane’s strip, when another is pressed', () => {
   openTabs(SHELL, WEB);
   render(
     <>
@@ -139,10 +159,10 @@ it('takes keyboard focus off the tab that had it, in either strip, when another 
       <TitleBarWorkspace />
     </>,
   );
-  const [session, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
+  const [other, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
   for (const [name, focused, pressed, after] of [
     ['its own strip', first, second, document.body],
-    ['the session strip', session, first, document.body],
+    ['the other pane’s strip', other, first, document.body],
     ['the pressed tab keeps it', first, first, first],
   ] as const) {
     focused.focus();
@@ -156,8 +176,8 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   openTabs(SHELL, WEB);
   render(
     <>
+      <SurfaceRail />
       <TitleBarWorkspace />
-      <button data-tut="workspace">Workspace</button>
     </>,
   );
   expect([pill('shell').tabIndex, pill('web').tabIndex]).toEqual([0, -1]);
@@ -170,15 +190,101 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   expect(tabIds()).toEqual(['shell']);
   expect(pill('shell')).toHaveFocus();
   fireEvent.keyDown(pill('shell'), { key: 'Backspace' });
-  expect(screen.getByRole('button', { name: 'Workspace' })).toHaveFocus();
+  expect(screen.getByTestId('surface-rail-workspace')).toHaveFocus();
 });
 
-it('scrolls to the selected tab, and to the next one when the selection moves', () => {
-  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
-  const scrolled = () => scroll.mock.contexts.map((tab) => (tab as HTMLElement).dataset.testid);
+it('Home and End reach the ends, and Enter selects the focused tab', () => {
   openTabs(SHELL, WEB);
   render();
-  expect(scrolled()).toEqual(['workspace-tab-shell']);
-  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'web'));
-  expect(scrolled()).toEqual(['workspace-tab-shell', 'workspace-tab-web']);
+  pill('shell').focus();
+  fireEvent.keyDown(pill('shell'), { key: 'End' });
+  expect(pill('web')).toHaveFocus();
+  expect(pane().active).toBe('shell');
+  fireEvent.keyDown(pill('web'), { key: 'Enter' });
+  expect(pane().active).toBe('web');
+  fireEvent.keyDown(pill('web'), { key: 'Home' });
+  expect(pill('shell')).toHaveFocus();
+});
+
+it.each<[string, KeyboardEventInit, boolean]>([
+  ['a held key', { repeat: true }, true],
+  ['⌘', { metaKey: true }, true],
+  ['⌃', { ctrlKey: true }, true],
+  ['⌥', { altKey: true }, true],
+  ['⇧', { shiftKey: true }, true],
+  ['focus nobody can see', {}, false],
+])('Delete closes nothing with %s', (_, init, focusVisible) => {
+  openTabs(SHELL, WEB);
+  render();
+  pill('web').focus();
+  vi.spyOn(pill('web'), 'matches').mockReturnValue(focusVisible);
+  fireEvent.keyDown(pill('web'), { key: 'Delete', ...init });
+  expect(tabIds()).toEqual(['shell', 'web']);
+});
+
+it('shows the shortest distinct folder for each matching file name', () => {
+  openTabs(
+    ...['one/src', 'two/src'].map((id): RunTab => ({ id, kind: 'code', title: 'index.ts', path: id + '/index.ts' })),
+  );
+  render();
+  expect(title('one/src')).toHaveTextContent('one/src/index.ts');
+  expect(title('two/src')).toHaveTextContent('two/src/index.ts');
+});
+
+it('marks a file tab with unsaved edits until they are saved, an HTML file by where the daemon found it', () => {
+  const htmlIdentity = JSON.stringify(['project', '/p/page.html']);
+  openTabs(
+    { id: 'ts', kind: 'code', title: 'a.ts', path: 'a.ts', mode: 'permanent' },
+    { id: 'html', kind: 'code', title: 'page.html', path: 'page.html', mode: 'permanent', htmlIdentity },
+  );
+  render();
+  const marked = () => screen.queryAllByRole('img', { name: 'Unsaved' }).map((dot) => dot.dataset.testid);
+  expect(marked()).toEqual([]);
+  const { setBuffer } = useEditorStore.getState();
+  const keys = [editorBufferKey('a.ts', { projectId: 'proj-1' }), htmlBufferKey(htmlIdentity, 'proj-1')];
+  act(() => keys.forEach((key) => setBuffer(key, 'x', true)));
+  expect(marked()).toEqual(['workspace-tab-unsaved-ts', 'workspace-tab-unsaved-html']);
+  act(() => keys.forEach((key) => setBuffer(key, 'x', false)));
+  expect(marked()).toEqual([]);
+});
+
+it('makes room for the folder that tells two files of one name apart', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: ResizeObserverCallback) {}
+      observe = () => this.report([{ contentRect: { width: 350 } } as ResizeObserverEntry], this as never);
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const files = (...paths: string[]) =>
+    paths.map((path): RunTab => ({ id: path, kind: 'code', title: path.split('/').pop()!, path }));
+  const shown = () => screen.getAllByRole('tab').length;
+  openTabs(...files('a.ts', 'b.ts', 'c.ts', 'd.ts'));
+  const { unmount } = render();
+  expect(shown()).toBe(4);
+  unmount();
+  openTabs(...files('api/a.ts', 'lib/a.ts', 'src/a.ts', 'web/a.ts'));
+  render();
+  expect(shown()).toBeLessThan(4);
+  expect(screen.getByTestId('workspace-more')).toBeVisible();
+  vi.unstubAllGlobals();
+});
+
+it('opens a hidden tab by typing a path and pressing Enter', async () => {
+  const tabs = Array.from({ length: 9 }, (_, i): RunTab => ({
+    kind: 'diff',
+    id: String(i),
+    title: 'index.ts',
+    path: `project-${i}/index.ts`,
+  }));
+  openTabs(SHELL, ...tabs);
+  render(<WorkspaceMoreTabs tabs={tabs} paneId="pane-1" statuses={{}} />);
+  fireEvent.pointerDown(screen.getByTestId('workspace-more'), { button: 0 });
+  const search = await screen.findByRole('textbox', { name: 'Search tabs' });
+  fireEvent.change(search, { target: { value: 'PROJECT-6' } });
+  expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(pane().active).toBe('6');
 });

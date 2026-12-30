@@ -1,122 +1,167 @@
-/**
- * AddStepMenu — the four verbs + two blocks pinned on top (ts153 wf2-editor.
- * jsx `WfAddMenu`), plus a searchable action catalog below it: picking a
- * catalog entry directly adds a `run_action` step with `actionId` already
- * set (skipping the "Pick an action" empty state) — an enhancement over
- * ts153, which had no action catalog to search yet. Hidden entirely while
- * the catalog is empty (Phase 4 populates it; the fixture gateway ships
- * empty on purpose).
- *
- * The trigger is wrapped in `Hint` (wraps, never sits inside — see
- * `TokenPicker`'s identical binding convention), not because its own label
- * is unclear, but for consistency with every other popover trigger in this
- * feature.
- */
-import { useState } from 'react';
-import { Plus, Search } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Hint } from '@/components/ui/hint';
+/** The one list a step is chosen from, behind Add step and behind Change on an action. */
+import { useRef, useState, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { ActionCatalogEntry, AutomationStep } from '../contract';
-import { ADD_STEP_GROUPS, VERB_META } from './verb-meta';
+import { cn } from '@/lib/utils';
+import type { ActionCatalogEntry } from '../contract';
+import { AddButton } from '../parts/AddButton';
+import { actionLook } from '../steps/action-look';
+import { gap } from './issue-focus';
+import type { StepChoice } from './new-step';
+import { STEP_KINDS, STRUCTURE_KINDS, VERB_META } from './verb-meta';
 
-export interface AddStepMenuProps {
+interface StepMenuProps {
   catalog: ActionCatalogEntry[];
-  onAdd: (kind: AutomationStep['kind']) => void;
-  onAddAction: (actionId: string) => void;
+  onPick: (choice: StepChoice) => void;
+  /** A loop surrounds this place, so a step here can stop it. */
+  inLoop: boolean;
   testId: string;
 }
 
-export function AddStepMenu({ catalog, onAdd, onAddAction, testId }: AddStepMenuProps) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const filtered = catalog.filter((a) => a.title.toLowerCase().includes(query.trim().toLowerCase()));
+interface RowProps {
+  icon: LucideIcon;
+  iconClass?: string;
+  label: string;
+  hint?: string;
+  /** Why it can't be picked. The arrow keys still reach it, which cmdk's `disabled` and `aria-disabled` prevent. */
+  reason?: string;
+  testId: string;
+  onPick: () => void;
+}
 
-  function pick(kind: AutomationStep['kind']) {
-    onAdd(kind);
-    setOpen(false);
-    setQuery('');
-  }
+function Row({ icon: Icon, iconClass, label, hint, reason, testId, onPick }: RowProps) {
+  const dimmed = reason !== undefined && 'opacity-50';
+  return (
+    <CommandItem
+      value={testId}
+      keywords={[label, hint ?? '']}
+      data-testid={testId}
+      onSelect={() => reason === undefined && onPick()}
+      className="flex-wrap gap-x-2.5 gap-y-0 data-selected:**:[svg]:text-inherit [&>svg:last-child]:hidden"
+    >
+      <span className={cn(iconClass ?? 'text-muted-foreground', dimmed)}>
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <FadeLabel className={cn('flex-1 text-body font-medium', dimmed)}>{label}</FadeLabel>
+      {hint && <span className="shrink-0 text-xs text-muted-foreground">{hint}</span>}
+      {reason && <span className="basis-full pl-[26px] text-xs text-muted-foreground">{reason}</span>}
+    </CommandItem>
+  );
+}
 
-  function pickAction(actionId: string) {
-    onAddAction(actionId);
-    setOpen(false);
-    setQuery('');
+function KindRows({ kinds, testId, onPick }: Pick<StepMenuProps, 'testId' | 'onPick'> & { kinds: typeof STEP_KINDS }) {
+  return kinds.map((kind) => {
+    const { icon, iconClass, label, menuLabel = label, hint } = VERB_META[kind];
+    return (
+      <Row
+        key={kind}
+        {...{ icon, iconClass, hint }}
+        label={menuLabel}
+        testId={`${testId}-verb-${kind}`}
+        onPick={() => onPick({ kind })}
+      />
+    );
+  });
+}
+
+/** cmdk's own match is fuzzy and reorders the rows; people look for a word they can see. */
+const matches = (_value: string, search: string, keywords: string[] = []): number =>
+  keywords.join(' ').toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0;
+
+function StepList({ catalog, onPick, inLoop, testId }: StepMenuProps) {
+  return (
+    <Command filter={matches} label="Steps" className="p-1">
+      <CommandInput data-testid={`${testId}-search`} placeholder="Search" aria-label="Search steps" />
+      <CommandList className="max-h-[min(30rem,calc(var(--radix-popover-content-available-height)-3.5rem))]">
+        <CommandEmpty className="py-4 text-xs text-muted-foreground">Nothing matches</CommandEmpty>
+        <CommandGroup heading="Steps">
+          <KindRows kinds={STEP_KINDS} testId={testId} onPick={onPick} />
+        </CommandGroup>
+        {catalog.length > 0 && (
+          <CommandGroup heading="Actions, without an agent">
+            {catalog.map(({ id, title, available, unavailableReason }) => (
+              <Row
+                key={id}
+                {...actionLook(id)}
+                label={title}
+                // A daemon that leaves `available` out can run every action.
+                reason={available === false ? (unavailableReason ?? 'Not available here') : undefined}
+                testId={`${testId}-action-${id}`}
+                onPick={() => onPick({ kind: 'run_action', actionId: id })}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        <CommandGroup heading="Structure">
+          <KindRows kinds={inLoop ? [...STRUCTURE_KINDS, 'break'] : STRUCTURE_KINDS} testId={testId} onPick={onPick} />
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+}
+
+interface StepMenuPopoverProps extends StepMenuProps {
+  startOpen?: boolean;
+  /** The action the step already is. Choosing it again keeps everything filled in. */
+  current?: string;
+  onClose?: (picked: boolean) => void;
+  /** The button that opens the list. */
+  children: ReactNode;
+}
+
+export function StepMenu({ startOpen = false, current, onClose, children, onPick, ...list }: StepMenuPopoverProps) {
+  const [open, setOpen] = useState(startOpen);
+  const picked = useRef(false);
+
+  function changeOpen(next: boolean, chosen = false) {
+    picked.current = chosen;
+    setOpen(next);
+    if (!next) onClose?.(chosen);
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Hint label="Add a step">
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid={testId}
-            className="inline-flex h-[30px] items-center gap-1.5 self-start rounded-md border border-dashed border-input px-3 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <Plus size={12} aria-hidden />
-            Add step
-          </button>
-        </PopoverTrigger>
-      </Hint>
-      <PopoverContent data-testid={`${testId}-menu`} align="start" className="max-h-96 w-72 overflow-y-auto p-1.5">
-        {ADD_STEP_GROUPS.map((group) => (
-          <div key={group.label} className="mb-1">
-            <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{group.label}</div>
-            {group.kinds.map((kind) => {
-              const meta = VERB_META[kind];
-              const Icon = meta.icon;
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  data-testid={`${testId}-verb-${kind}`}
-                  onClick={() => pick(kind)}
-                  className="flex w-full items-start gap-2.5 rounded-md p-2 text-left hover:bg-accent"
-                >
-                  <span
-                    className={cn('flex size-[26px] shrink-0 items-center justify-center rounded-md', meta.tintClass)}
-                  >
-                    <Icon size={14} className={meta.iconClass} aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold text-foreground">{meta.label}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{meta.hint}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-        {catalog.length > 0 && (
-          <div className="mt-1 border-t border-border pt-1.5">
-            <div className="flex items-center gap-1.5 rounded-md px-2 py-1 has-[input:focus-visible]:focus-line-inset">
-              <Search size={11} className="text-muted-foreground" aria-hidden />
-              <input
-                data-testid={`${testId}-search`}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search actions…"
-                className="w-full border-none bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-              />
-            </div>
-            {filtered.map((action) => (
-              <button
-                key={action.id}
-                type="button"
-                data-testid={`${testId}-action-${action.id}`}
-                onClick={() => pickAction(action.id)}
-                className="flex w-full items-center gap-2.5 rounded-md p-2 text-left hover:bg-accent"
-              >
-                <span className="min-w-0 flex-1 truncate text-xs text-foreground">{action.title}</span>
-                <span className="text-xs text-muted-foreground">{action.group}</span>
-              </button>
-            ))}
-            {filtered.length === 0 && (
-              <div className="px-2 py-2 text-xs text-muted-foreground">No actions match “{query}”.</div>
-            )}
-          </div>
-        )}
+    <Popover open={open} onOpenChange={(next) => changeOpen(next)}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent
+        // The new step takes the focus; a list closed without a pick gives it back.
+        onCloseAutoFocus={(event) => picked.current && event.preventDefault()}
+        data-testid={`${list.testId}-menu`}
+        align="start"
+        className="w-86 max-w-[90vw] p-0"
+      >
+        <StepList
+          {...list}
+          onPick={(choice) => {
+            const same = choice.kind === 'run_action' && choice.actionId === current;
+            if (!same) onPick(choice);
+            changeOpen(false, !same);
+          }}
+        />
       </PopoverContent>
     </Popover>
+  );
+}
+
+export interface AddStepMenuProps extends StepMenuProps {
+  /** The block around this menu has no step yet and needs one. */
+  missing?: boolean;
+  /** Stands in a step's heading, open at once, and adds the step before that one. */
+  above?: boolean;
+  onClose?: (picked: boolean) => void;
+}
+
+export function AddStepMenu({ missing = false, above = false, ...menu }: AddStepMenuProps) {
+  return (
+    <StepMenu {...menu} startOpen={above}>
+      <AddButton
+        data-testid={menu.testId}
+        className={above ? undefined : 'gap-3 pr-2 has-data-[icon=inline-start]:pl-3'}
+        {...gap(missing)}
+      >
+        Add step
+      </AddButton>
+    </StepMenu>
   );
 }

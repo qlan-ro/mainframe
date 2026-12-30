@@ -2,7 +2,7 @@
 //! cancelled with its chat.
 use super::idle_compaction_tests::fixture;
 use super::maintenance_queue_pause::task_result_tests::delivery;
-use super::maintenance_queue_payload::tests::task;
+use super::maintenance_queue_payload::tests::{reviewer, task};
 use super::maintenance_queue_quiescence::tests::claude;
 use super::tests::{owe_second_task, result_uuid, seed_provider_history};
 use super::*;
@@ -29,6 +29,7 @@ pub(super) fn delivery_of(deps: &crate::test_support::FakeDeps, task: &str) -> S
 #[tokio::test(flavor = "multi_thread")]
 async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
     let (manager, deps, _session) = fixture(claude()).await;
+    *deps.store.bot.lock_recover() = Some(Ok(reviewer()));
     manager.shared.pause_maintenance_queue("c", "Stopped");
     let results: Vec<QueuedTaskResult> = task().into_iter().chain(owe_second_task(&deps)).collect();
     let body = [block("task"), block("task2")].join("\n\n");

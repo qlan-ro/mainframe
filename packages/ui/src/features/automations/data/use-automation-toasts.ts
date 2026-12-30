@@ -1,10 +1,7 @@
 /**
  * useAutomationToasts — toast notifications for the two "you should know
- * about this" automation events, ported from the v1 `use-workflows-toasts.ts`
- * precedent but subscribing through `gateway.onEvent` (backend-agnostic —
- * the fixture gateway's local emitter today, Phase 6's http-gateway
- * wrapping `daemonWs.onEvent` behind the same shape tomorrow) instead of
- * `daemonWs.onEvent` directly.
+ * about this" automation events, through `gateway.onEvent` so they also show
+ * against the fixture gateway.
  *
  * Mount once, unconditionally (in `AutomationsHost`, ahead of its open/close
  * early return), so notifications fire even while the panel is closed.
@@ -14,8 +11,8 @@
  *     native "Open session" CTA (`chatId`), otherwise a "View run" action —
  *     `action` takes precedence over `chatId` in `WsToastCard`, so only one
  *     of the two is ever set.
- *   automation.completed    → mfToast.success/error by status, always with
- *     a "View run" action (a failed run also puts the result in `description`).
+ *   automation.completed    → a failed run says why, with a "View run" action.
+ *     One that went well stays quiet: Automations lists it.
  *   notification.created    → mfToast; a run-less notification (e.g. a
  *     todo-lane stage update) has no run to link to, so it gets the chat CTA
  *     when one is carried and otherwise no action at all — never a "View
@@ -57,9 +54,9 @@ export function useAutomationToasts(): void {
           break;
         }
         case 'automation.completed': {
-          const fire = event.status === 'succeeded' ? mfToast.success : mfToast.error;
-          fire(`${event.automationName} ${event.status === 'succeeded' ? 'finished' : 'failed'}`, {
-            description: event.status === 'failed' ? event.result : undefined,
+          if (event.status === 'succeeded') break;
+          mfToast.error(`${event.automationName} failed`, {
+            description: event.result.split('\n')[0],
             action: viewRunAction(event.automationId, event.runId),
           });
           break;

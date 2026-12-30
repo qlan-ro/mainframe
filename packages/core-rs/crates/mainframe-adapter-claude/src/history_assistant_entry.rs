@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_types::stopped::CutOff;
+
 pub(super) fn convert_assistant_entry(
     entry: &Value,
     message: &Value,
@@ -6,6 +8,19 @@ pub(super) fn convert_assistant_entry(
     seen_api_message_ids: &mut std::collections::HashSet<String>,
 ) -> Option<ChatMessage> {
     let (content_blocks, has_representable_content) = assistant_content(message)?;
+    if let Some(message) = stored_cut_off(entry, &content_blocks) {
+        return Some(ChatMessage {
+            id: id_or_nanoid(entry),
+            chat_id: chat_id.to_string(),
+            r#type: ChatMessageType::Error,
+            content: vec![MessageContent::Node(MessageContentNode::Error {
+                message,
+                parent_tool_use_id: None,
+            })],
+            timestamp: timestamp_or_now(entry),
+            metadata: meta_or_none(history_meta()),
+        });
+    }
     let id = match message
         .get("id")
         .and_then(Value::as_str)
@@ -39,6 +54,29 @@ pub(super) fn convert_assistant_entry(
         timestamp: timestamp_or_now(entry),
         metadata: meta_or_none(meta),
     })
+}
+
+/// The CLI stores the limit or the refused login that stopped a turn as an
+/// answer. The error row says it instead, as it did live.
+fn stored_cut_off(entry: &Value, content: &[MessageContent]) -> Option<String> {
+    let [MessageContent::Leaf(LeafContent::Text { text, .. })] = content else {
+        return None;
+    };
+    if entry.get("isApiErrorMessage").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    if crate::quota_rate_limit::cut_off(Some(text), None)? == CutOff::SignedOut {
+        return Some("Claude is signed out.".to_owned());
+    }
+    let reset = text.split_once("resets ").map(|(_, at)| {
+        let at = at.split(" (").next().unwrap_or(at).trim();
+        let clock = at.starts_with(|c: char| c.is_ascii_digit());
+        format!(" It resets {} {at}.", if clock { "at" } else { "on" })
+    });
+    Some(format!(
+        "Claude’s limit is reached.{}",
+        reset.unwrap_or_default()
+    ))
 }
 
 fn assistant_content(message: &Value) -> Option<(Vec<MessageContent>, bool)> {
@@ -100,7 +138,7 @@ fn append_assistant_block(block: &Value, content_blocks: &mut Vec<MessageContent
         Some("tool_use") => {
             let name = block.get("name").and_then(Value::as_str).unwrap_or("");
             let mut input = value_object_to_map(block.get("input"));
-            mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+            mainframe_types::computer::strip_private_input(name, &mut input);
             content_blocks.push(MessageContent::Node(MessageContentNode::ToolUse {
                 timing: None,
                 command_execution: None,

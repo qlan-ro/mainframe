@@ -9,6 +9,7 @@ import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
 import { ShadcnTranscriptContent } from './ShadcnTranscriptContent';
+import { TerminalDivider } from './TerminalDivider';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useFoldedAwayRows } from './use-folded-away-rows';
@@ -44,6 +45,7 @@ const MessageRow = memo(function MessageRow({ index, components }: { index: numb
     <>
       <TimeMarker index={index} />
       <ThreadPrimitive.MessageByIndex index={index} components={components} />
+      <TerminalDivider index={index} />
     </>
   );
 });
@@ -108,16 +110,22 @@ function messageItems(rows: Row[], keys: ReadonlyMap<string, string>, shadcn: bo
  * rebuilt under the newest message came back short of the bottom by its height for a frame or two). The composer's
  * strip lists the tasks.
  */
-export function PlainMessages({ components }: { components: MessageComponents }) {
+export function PlainMessages({
+  components,
+  hiddenPrefix = 0,
+}: {
+  components: MessageComponents;
+  hiddenPrefix?: number;
+}) {
   const loaded = useRows();
   const scroll = useTranscriptScroll();
   const shadcn = scroll?.shadcn === true;
   const keys = useRowKeys(loaded, shadcn);
   const foldedAway = useFoldedAwayRows();
-  const all = useMemo(
-    () => (foldedAway.size ? loaded.filter((row) => !foldedAway.has(row.id)) : loaded),
-    [loaded, foldedAway],
-  );
+  const all = useMemo(() => {
+    const visible = hiddenPrefix ? loaded.slice(hiddenPrefix) : loaded;
+    return foldedAway.size ? visible.filter((row) => !foldedAway.has(row.id)) : visible;
+  }, [loaded, foldedAway, hiddenPrefix]);
   const orderOf = useMemo(() => {
     const order = new Map(loaded.map((row) => [row.id, row.index]));
     return (id: string) => order.get(id);

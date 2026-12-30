@@ -2,16 +2,21 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Alert } from 'react-native';
+import { useComposerDrafts } from '../../../store/composer-drafts';
 import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
 
+vi.mock('../../../lib/upload-picture', () => ({ uploadPicture: () => new Promise(() => {}) }));
+vi.mock('../AllTasks', () => ({ AllTasks: () => null }));
+vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>();
   return {
     ...rn,
     Alert: { alert: vi.fn() },
-    Keyboard: { addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
+    Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
     KeyboardAvoidingView: rn.View,
   };
 });
@@ -30,10 +35,15 @@ vi.mock('lucide-react-native', async (original) => {
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../../../lib/api', () => ({ getQueuedAttachment, ApiRequestError: class extends Error {} }));
 vi.mock('../../../hooks/useContextPicker', () => ({
-  useContextPicker: () => ({ isOpen: false, items: [], expandSessionReferences: (text: string) => text }),
+  useContextPicker: () => ({
+    isOpen: false,
+    items: [],
+    expandSessionReferences: (text: string) => text,
+    markReferences: () => () => {},
+  }),
 }));
 vi.mock('../composer/useComposerConfig', () => ({
-  useComposerConfig: () => ({ modelLabel: 'Sonnet', planSupported: false }),
+  useComposerConfig: () => ({ modelLabel: 'Sonnet', perm: { label: 'Interactive' }, planSupported: false }),
 }));
 vi.mock('../../../store/adapters', () => ({
   useAdaptersStore: (select: (state: object) => unknown) =>
@@ -45,6 +55,7 @@ vi.mock('../../../store/projects', () => ({
 vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     request,
+    tellUploads: () => {},
     failure: null,
     state: {
       chatId: 'chat-1',
@@ -61,6 +72,7 @@ vi.mock('./TranscriptHost', () => ({
 const image = { name: 'a.png', mediaType: 'image/png', data: 'aGVsbG8=' };
 
 beforeEach(() => {
+  useComposerDrafts.setState({ drafts: {}, sending: {} });
   request.mockReset();
   vi.mocked(Alert.alert).mockReset();
   getQueuedAttachment.mockResolvedValue(image);
@@ -79,9 +91,11 @@ async function pendingImageSend() {
   fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
     type: 'send',
+    key: expect.any(String),
     text: 'Look at this',
     steer: undefined,
     images: [{ name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }],
+    uploading: true,
   });
   return { ...view, answerSend: (confirmed: boolean) => act(async () => answerSend(confirmed)) };
 }
@@ -113,6 +127,7 @@ it('restores Queue and Steer with the draft intact when the pending send fails',
   await view.answerSend(false);
 
   expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Send failed', 'The transcript could not confirm the command.');
+  fireEvent.click(view.getByRole('button', { name: 'Edit' }));
   expect(draftKept(view)).toBe(true);
   expect(view.getByRole('button', { name: 'Queue message' })).toHaveProperty('disabled', false);
   expect(view.getByRole('button', { name: 'Steer' })).toHaveProperty('disabled', false);

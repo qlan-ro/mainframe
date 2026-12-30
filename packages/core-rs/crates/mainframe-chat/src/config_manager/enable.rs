@@ -12,7 +12,7 @@ impl ChatConfigManager {
         chat_id: &str,
         base_branch: &str,
         branch_name: &str,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<Option<NewWorktree>, ConfigError> {
         self.enable_worktree_from(
             chat_id,
             branch_name,
@@ -30,22 +30,21 @@ impl ChatConfigManager {
         chat_id: &str,
         base_branch: &str,
         branch_name: &str,
-    ) -> Result<(), ConfigError> {
-        let project_id = self
+    ) -> Result<Option<NewWorktree>, ConfigError> {
+        let chat = self
             .require_active_chat(chat_id)?
             .lock_recover()
             .chat
-            .project_id
             .clone();
         let project = self
             .shared
             .deps
-            .projects_get_path(&project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
         if let Some(worktree_path) = find_branch_worktree(&project, branch_name).await {
-            return self
-                .attach_worktree(chat_id, &worktree_path, Some(branch_name))
-                .await;
+            self.attach_worktree(chat_id, &worktree_path, Some(branch_name))
+                .await?;
+            return Ok(None);
         }
         let source = if branch_exists(&project, branch_name).await {
             WorktreeSource::ExistingBranch
@@ -61,41 +60,40 @@ impl ChatConfigManager {
         chat_id: &str,
         branch_name: &str,
         source: WorktreeSource<'_>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<Option<NewWorktree>, ConfigError> {
         let cell = self.require_active_chat(chat_id)?;
         let chat = cell.lock_recover().chat.clone();
         if chat.worktree_path.is_some() {
-            return Ok(());
+            return Ok(None);
         }
-        let project_id = chat.project_id;
-        let adapter = chat.adapter_id;
-        let vendor_session_id = chat.vendor_session_id;
-
         let project = self
             .shared
             .deps
-            .projects_get_path(&project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
 
-        if let Some(session_id) = vendor_session_id {
+        let project_id = chat.project_id;
+        let adapter = chat.adapter_id;
+        if let Some(session_id) = chat.vendor_session_id {
             // Mid-session path. The worktree is created while the chat still runs,
             // so a failed `git worktree add` leaves it untouched.
             let info = self
                 .create_chat_worktree(&project, branch_name, source)
                 .await?;
-            return self
-                .enable_live_worktree(
-                    &cell,
-                    chat_id,
-                    &project_id,
-                    &project,
-                    ActiveSession {
-                        adapter_id: &adapter,
-                        session_id: Some(&session_id),
-                    },
-                    info,
-                )
-                .await;
+            let created = NewWorktree::of(&project, &info.0);
+            self.enable_live_worktree(
+                &cell,
+                chat_id,
+                &project_id,
+                &project,
+                ActiveSession {
+                    adapter_id: &adapter,
+                    session_id: Some(&session_id),
+                },
+                info,
+            )
+            .await?;
+            return Ok(Some(created));
         }
 
         // Pre-session path: kill any untracked process and create worktree
@@ -106,6 +104,7 @@ impl ChatConfigManager {
             .await?;
         self.relocate_new_worktree(chat_id, &adapter, &project, &info.worktree_path)
             .await?;
+        let created = NewWorktree::of(&project, &info);
         self.apply_worktree_update(
             &cell,
             chat_id,
@@ -114,7 +113,8 @@ impl ChatConfigManager {
             base_branch,
             None,
         )?;
-        Ok(())
+        self.move_side_chat(chat_id).await;
+        Ok(Some(created))
     }
     async fn enable_live_worktree(
         &self,
@@ -218,6 +218,22 @@ impl ChatConfigManager {
                 let worktree = checkout_worktree(project, &dir_name, branch_name).await?;
                 Ok((worktree, None))
             }
+        }
+    }
+}
+
+/// A worktree that was just made, and the checkout it was made from.
+#[derive(Debug)]
+pub struct NewWorktree {
+    pub project: String,
+    pub path: String,
+}
+
+impl NewWorktree {
+    fn of(project: &str, info: &mainframe_services::workspace::WorktreeInfo) -> Self {
+        Self {
+            project: project.to_owned(),
+            path: info.worktree_path.clone(),
         }
     }
 }

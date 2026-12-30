@@ -1,5 +1,10 @@
 use super::*;
+use crate::automations_deps::ChatManagerPort;
+use crate::credentials::CredentialService;
+use crate::orchestration_deps::OrchestrationParts;
+use crate::own_files::OwnFiles;
 use mainframe_automations::AutomationsEngine;
+use mainframe_automations::credentials::build_credential_store;
 use mainframe_chat::chat_manager::ChatManager;
 use resources::Resources;
 
@@ -18,16 +23,10 @@ pub(super) async fn assemble(
     let ws_clients = attach_viewers(&chats, &facade);
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
-    let orchestration = build_orchestration(
-        chats.clone(),
-        bound.db.clone(),
-        resources.adapters.clone(),
-        resources.broadcast.clone(),
-        &bound.input.version,
-        bound.input.config.port,
-    );
+    let credentials = credentials(&bound).await;
+    let orchestration = orchestration(&bound, &resources, &chats, &credentials);
     let orchestration_events = orchestration.spawn_event_loop();
-    let automations = automations(&bound, &resources, &chats).await;
+    let automations = automations(&bound, &resources, &chats, &credentials).await;
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)
         .ws_clients(ws_clients)
@@ -35,12 +34,13 @@ pub(super) async fn assemble(
         .chat_manager(chats)
         .orchestration(orchestration)
         .automations(automations)
+        .credentials(credentials)
         .plugin_manager(plugins)
         .quota(quota.clone());
     let ctx = Arc::new(builder.build()?);
     Ok(Daemon {
         ctx,
-        listener: bound.listener,
+        listeners: bound.listeners,
         config: bound.input.config,
         handles: DaemonHandles {
             child_registry: resources.child_registry,
@@ -49,6 +49,35 @@ pub(super) async fn assemble(
             keepalive: resources._keepalive_rx,
         },
     })
+}
+
+fn orchestration(
+    bound: &BoundBootstrap,
+    r: &Resources,
+    chats: &Arc<ChatManager>,
+    credentials: &Arc<CredentialService>,
+) -> Arc<mainframe_orchestration::OrchestrationService> {
+    let input = &bound.input;
+    let service = build_orchestration(
+        chats.clone(),
+        bound.db.clone(),
+        r.adapters.clone(),
+        r.broadcast.clone(),
+        OrchestrationParts {
+            version: &input.version,
+            daemon_port: input.config.port,
+            own_files: own_files(bound),
+            credentials: Some(credentials.clone()),
+        },
+    );
+    crate::wiring::computer::attach(
+        &service,
+        &bound.db,
+        &input.paths.data_dir,
+        &input.version,
+        crate::wiring::computer::announce(r.broadcast.clone(), chats),
+    );
+    service
 }
 
 /// The idle display release's view of who is looking at a chat: facade
@@ -117,18 +146,31 @@ fn chats(
     })
 }
 
+async fn credentials(bound: &BoundBootstrap) -> Arc<CredentialService> {
+    let data_dir = &bound.input.paths.data_dir;
+    let store = build_credential_store(data_dir).await;
+    CredentialService::start(bound.db.clone(), store, data_dir).await
+}
+
+fn own_files(bound: &BoundBootstrap) -> OwnFiles {
+    let paths = &bound.input.paths;
+    OwnFiles::new([&paths.data_dir, &paths.config_dir].map(Clone::clone))
+}
+
 async fn automations(
     bound: &BoundBootstrap,
     r: &Resources,
     chats: &Arc<ChatManager>,
+    credentials: &CredentialService,
 ) -> Option<Arc<AutomationsEngine>> {
     let engine = build_automations_engine(
         bound.db.clone(),
-        chats.clone(),
+        ChatManagerPort::new(chats.clone(), r.adapters.clone()),
         r.broadcast.clone(),
         r.services.push.clone(),
         GitFactory,
-        &bound.input.paths.data_dir,
+        credentials.for_automations(),
+        own_files(bound),
     )
     .await;
     if let Some(engine) = &engine
@@ -158,7 +200,10 @@ async fn plugins(
         }
     });
     let manager = Arc::new(PluginManager::new(PluginManagerDeps {
-        host_db: Arc::new(DaemonPluginHostDb::new(bound.db.clone())),
+        host_db: Arc::new(DaemonPluginHostDb::new(
+            bound.db.clone(),
+            r.adapters.clone(),
+        )),
         emit,
         github,
     }));
@@ -174,12 +219,15 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
     let input = &bound.input;
     let lsp = LspRegistry::new().with_resolved_path(input.resolved_path.clone());
     AppCtx::builder(bound.db.clone(), input.paths.data_dir.clone())
+        .config_dir(input.paths.config_dir.clone())
         .git(GitFactory)
         .services(r.services.clone())
         .broadcast(r.broadcast.clone())
         .version(input.version.clone())
         .port(input.config.port)
         .auth_secret(input.auth_secret.clone())
+        .strict_auth(input.strict_auth)
+        .gateway_key(input.gateway.as_ref().map(|gateway| gateway.key.clone()))
         .resolved_path(input.resolved_path.clone())
         .tunnel_url(Arc::new(RwLock::new(None)))
         .facade_heartbeat_interval_ms(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS)

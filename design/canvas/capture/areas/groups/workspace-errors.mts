@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fail, openTab, parkPointer, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
+import { fail, openSession, parkPointer, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
 import { WORK_DIR } from '../../isolation.mts';
 import type { CaptureArea } from '../../types.mts';
 
@@ -16,7 +16,7 @@ export const groups: CaptureArea['groups'] = [
         'pub fn percent(now: u64, resets: u64) -> u8 {\n    if now >= resets {\n        return 0;\n    }\n    42\n}\n',
       );
       writeFileSync(path.join(project, 'notes.md'), '# Notes\n\nCheck the weekly reset.\n');
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {

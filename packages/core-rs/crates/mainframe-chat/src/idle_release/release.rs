@@ -83,7 +83,7 @@ impl ChatRelease {
         if !self.shared.queued_for_chat(chat_id).is_empty() || !maintenance_queue_empty {
             return Some("queued message");
         }
-        if !self.shared.deps.tracker_list_live(chat_id).is_empty() {
+        if self.shared.has_live_tasks(chat_id) {
             return Some("background task");
         }
         if self.shared.is_viewed(chat_id) {

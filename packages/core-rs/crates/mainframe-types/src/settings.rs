@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+mod computer_use;
 mod history_release;
 mod provider_update;
+pub use computer_use::{COMPUTER_USE_ADAPTERS, ComputerModel, ComputerUseConfig};
 pub use history_release::{
     HISTORY_RELEASE_DEFAULT_MINUTES, HISTORY_RELEASE_MAX_MINUTES, HISTORY_RELEASE_NEVER,
     HistoryReleaseConfig,
@@ -168,6 +170,8 @@ pub struct IdleCompactionConfig {
 #[serde(rename_all = "camelCase")]
 pub struct GeneralConfig {
     #[serde(default)]
+    pub computer_use: ComputerUseConfig,
+    #[serde(default)]
     pub idle_compaction: IdleCompactionConfig,
     #[serde(default)]
     pub history_release: HistoryReleaseConfig,
@@ -204,6 +208,7 @@ impl Default for GeneralConfig {
     fn default() -> Self {
         Self {
             worktree_dir: ".worktrees".to_string(),
+            computer_use: ComputerUseConfig::default(),
             idle_compaction: IdleCompactionConfig::default(),
             history_release: HistoryReleaseConfig::default(),
             notifications: NotificationConfig::default(),

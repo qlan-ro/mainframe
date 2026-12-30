@@ -1,13 +1,21 @@
 /** The app root with the real shell mounted: what gates it, what it asks the daemon for, and the cards that cover it. */
 import type { ReactNode } from 'react';
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 const { h, seed } = vi.hoisted(() => {
   const h = {
-    connection: { state: 'connected', daemonStatus: 'running', port: 31415 as number | null, ready: true },
+    connection: {
+      state: 'connected',
+      daemonStatus: 'running',
+      failure: null as string | null,
+      port: 31415 as number | null,
+      ready: true,
+    },
     connected: false,
     socketListeners: new Set<() => void>(),
+    eventListeners: new Set<(event: DaemonEvent) => void>(),
     seeds: [] as string[],
     runtimePort: null as number | null,
     sessionListRouter: vi.fn(),
@@ -21,7 +29,10 @@ vi.mock('../../lib/daemon/ws-client', () => ({
   daemonWs: {
     setPort: vi.fn(),
     connect: vi.fn(),
-    onEvent: () => () => {},
+    onEvent: (listener: (event: DaemonEvent) => void) => {
+      h.eventListeners.add(listener);
+      return () => h.eventListeners.delete(listener);
+    },
     subscribeConnection: (listener: () => void) => {
       h.socketListeners.add(listener);
       return () => h.socketListeners.delete(listener);
@@ -39,7 +50,8 @@ vi.mock('../../lib/lsp', () => ({ initLspPort: h.initLspPort, initAutoConnect: (
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   AssistantRuntimeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-  useAuiState: (select: (state: unknown) => unknown) => select({ threads: { threadItems: [], mainThreadId: null } }),
+  useAuiState: (select: (state: unknown) => unknown) =>
+    select({ thread: { isRunning: false, messages: [] }, threads: { threadItems: [], mainThreadId: null } }),
   useAui: () => ({ threads: { getState: () => ({ mainThreadId: 'main', threadItems: [] }) } }),
 }));
 vi.mock('../../features/sessions/runtime/use-sessions-thread-list', async () => {
@@ -58,6 +70,10 @@ vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: 
 vi.mock('../../features/review/LazyReviewPanel', () => ({ LazyReviewPanel: () => null }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: () => null }));
 
+import type { DaemonEvent, UpdateStatus } from '@qlan-ro/mainframe-types';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { App, STARTUP_CARD_DELAY_MS, STARTUP_CARD_MIN_VISIBLE_MS } from '../App';
 
 const ROUND = ['adapters 31415', 'quota 31415', 'cli 31415', 'tunnels 31415'];
@@ -80,7 +96,7 @@ function setSocket(connected: boolean) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  h.connection = { state: 'connected', daemonStatus: 'running', port: 31415, ready: true };
+  h.connection = { state: 'connected', daemonStatus: 'running', failure: null, port: 31415, ready: true };
   h.connected = false;
   h.seeds.length = 0;
   h.runtimePort = null;
@@ -97,11 +113,13 @@ it('keeps the shell gated until /health passes, behind a card that outlasts the 
   await advance(STARTUP_CARD_DELAY_MS - 1);
   expect(startupCard()).toBeNull();
   await advance(1);
-  expect(startupCard()).toHaveTextContent('Starting up…Connecting to the daemon.');
+  expect(startupCard()).toHaveTextContent('Starting up…Connecting to the worker.');
+  await connect({ state: 'disconnected', failure: 'Another program is using port 31415.' }, view);
+  expect(startupCard()).toHaveTextContent('Starting up…Another program is using port 31415.');
   expect(screen.queryByTestId('sidebar')).toBeNull();
   expect(h.seeds).toEqual([]);
 
-  await connect({ state: 'connected', ready: true }, view);
+  await connect({ state: 'connected', failure: null, ready: true }, view);
   expect(h.runtimePort).toBe(31415);
   expect(h.sessionListRouter).toHaveBeenCalled();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
@@ -124,14 +142,13 @@ it('never shows the startup card when the daemon answers inside the delay', asyn
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
 });
 
-it('covers the mounted shell with a reconnect notice while the local daemon is away', async () => {
+it('leaves the shell available while reconnecting', async () => {
   const view = await connect({ state: 'disconnected' });
-  const notice = screen.getByTestId('connection-overlay');
-  expect(notice).toHaveTextContent('Reconnecting to daemon…Your sessions are safe.');
-  expect(notice.querySelector('button')).toBeNull();
+  await advance(STARTUP_CARD_DELAY_MS);
+  expect(startupCard()).toBeNull();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
   await connect({ state: 'connected' }, view);
-  expect(screen.queryByTestId('connection-overlay')).toBeNull();
+  expect(startupCard()).toBeNull();
 });
 
 it.each<[string, boolean[], number]>([
@@ -147,4 +164,39 @@ it.each<[string, boolean[], number]>([
   setSocket(false);
   setSocket(true);
   expect(h.seeds).toHaveLength(rounds * ROUND.length);
+});
+
+it('offers an app update the shell announced once, whether or not the sidebar shows', async () => {
+  const host = new FakeHostBridge();
+  let announce = (_status: UpdateStatus) => {};
+  host.updates.onStatus = async (push) => ((announce = push), () => {});
+  setHostForTesting(host);
+  onTestFinished(() => {
+    resetHostForTesting();
+    useUiPrefs.setState({ sidebarVisible: true });
+  });
+  const showSidebar = (sidebarVisible: boolean) => act(async () => useUiPrefs.setState({ sidebarVisible }));
+  const offer = () => screen.getByRole('button', { name: /finish installing version 9\.0\.0/ });
+
+  await showSidebar(false);
+  await connect({});
+  act(() => announce({ state: 'downloaded', version: '9.0.0' }));
+  expect(offer()).toBeInTheDocument();
+  await showSidebar(true);
+  expect(offer()).toBeInTheDocument();
+});
+
+it('toasts the warning a plugin raises', async () => {
+  await connect({});
+  const title = '#2 Main has open dependencies';
+  const event: DaemonEvent = {
+    type: 'plugin.notification',
+    pluginId: 'todos',
+    title,
+    body: '#1 Dep',
+    level: 'warning',
+  };
+  act(() => h.eventListeners.forEach((listener) => listener(event)));
+  const description = expect.objectContaining({ props: expect.objectContaining({ text: '#1 Dep' }) });
+  expect(toast.getToasts()).toContainEqual(expect.objectContaining({ type: 'warning', title, description }));
 });

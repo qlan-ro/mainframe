@@ -101,27 +101,37 @@ fn bundled_rust_daemon_scan() {
 }
 
 #[test]
+fn the_daemon_gets_only_its_own_settings_so_agents_keep_the_users_node_env() {
+    assert_eq!(
+        daemon_env_overrides(31500, None),
+        [
+            EnvOverride::Set("DAEMON_PORT", "31500".to_string()),
+            EnvOverride::Remove("MAINFRAME_DATA_DIR"),
+        ]
+    );
+}
+
+#[test]
 fn daemon_env_overrides_remove_shell_owned_data_dir_when_not_explicit() {
     assert!(daemon_env_overrides(31500, None).contains(&EnvOverride::Remove("MAINFRAME_DATA_DIR")));
 }
 
 #[test]
-fn a_resolved_env_is_handed_over_as_a_launch_argument_only() {
+fn the_handover_and_the_quiet_log_are_launch_arguments_only() {
     let mut command = Command::new("unused");
-    configure_shell_env_handover(&mut command, true);
+    configure_launch_args(&mut command, true);
 
     let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-    assert_eq!(args, ["--shell-env-resolved"]);
-    // Pinned: the daemon (mainframe_runtime::spawn_env) matches this literal.
-    assert_eq!(SHELL_ENV_RESOLVED_ARG, "--shell-env-resolved");
+    // Pinned: the daemon (mainframe_runtime spawn_env and logging) matches these literals.
+    assert_eq!(args, ["--quiet-stdout", "--shell-env-resolved"]);
     assert_eq!(command.get_envs().count(), 0, "the handover must not use the env");
 }
 
 #[test]
 fn the_fallback_env_is_not_handed_over() {
     let mut command = Command::new("unused");
-    configure_shell_env_handover(&mut command, false);
-    assert_eq!(command.get_args().count(), 0);
+    configure_launch_args(&mut command, false);
+    assert!(command.get_args().all(|arg| arg != "--shell-env-resolved"));
 }
 
 #[test]

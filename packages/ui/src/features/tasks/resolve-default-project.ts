@@ -1,7 +1,7 @@
 /**
  * The default target project for a NEW task when Tasks has more than one
  * project in scope: the active session's project, if it is one of the
- * candidates, else the first (scope-strip order). Pure and React-free so
+ * candidates, else the first (project-list order). Pure and React-free so
  * "New task", the sidebar quick-add chooser, and the create-form's project
  * select all agree on the same default without re-deriving it three times.
  *

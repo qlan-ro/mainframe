@@ -12,6 +12,7 @@ use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings::ExecutionMode;
 
 use crate::chat_manager::ChatShared;
+use crate::chat_surface::{ChatSurfaceEvent, TurnStopReason};
 use crate::context_tracker::extract_latest_plan_file_from_messages;
 use crate::plan_mode_handler::PlanModeContext;
 use crate::types::ActiveChat;
@@ -19,7 +20,7 @@ use crate::types::ActiveChat;
 pub(crate) trait PlanHost: Send + Sync {
     fn emit_event(&self, event: DaemonEvent);
     fn clear_display_state(&self, chat_id: &str);
-    fn notify_transcript_cleared(&self, chat_id: &str);
+    fn notify_surface(&self, event: ChatSurfaceEvent);
     fn start_chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
     fn send_message<'a>(
         &'a self,
@@ -127,7 +128,7 @@ impl PlanActionContext for ChatPlanActionCtx {
                 guard.chat.permission_mode = Some(mode);
             }
             if patch.clear_vendor_session_id {
-                guard.chat.vendor_session_id = None;
+                guard.clear_session();
             }
             let chat = guard.chat.clone();
             drop(guard);
@@ -197,6 +198,14 @@ impl PlanActionContext for ChatPlanActionCtx {
             .permissions
             .lock_recover()
             .answered(&self.chat_id, &self.request_id);
+        self.host.notify_surface(ChatSurfaceEvent::GateResolved {
+            chat_id: self.chat_id.clone(),
+            request_id: self.request_id.clone(),
+        });
+        self.host
+            .notify_surface(ChatSurfaceEvent::ForegroundResumed {
+                chat_id: self.chat_id.clone(),
+            });
     }
 
     fn recover_latest_plan_file(&self) -> Option<String> {
@@ -224,12 +233,19 @@ impl PlanActionContext for ChatPlanActionCtx {
     }
 
     fn notify_transcript_cleared(&self) {
-        self.host.notify_transcript_cleared(&self.chat_id);
+        self.host
+            .notify_surface(ChatSurfaceEvent::TranscriptCleared {
+                chat_id: self.chat_id.clone(),
+            });
     }
 
     fn start_chat(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async move {
             if !self.continues_turn {
+                self.host.notify_surface(ChatSurfaceEvent::TurnFinished {
+                    chat_id: self.chat_id.clone(),
+                    stop_reason: TurnStopReason::Unknown,
+                });
                 self.host.start_chat(&self.chat_id).await;
             }
             Ok(())

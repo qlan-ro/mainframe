@@ -24,6 +24,7 @@
 import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { workspace } from '../helpers/tauri/page-objects.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { expectRowClosed, openRow, openRuns, openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
 
@@ -52,23 +53,23 @@ test.describe('§tool-cards — Bash (messaging)', () => {
     await closeTauriApp(app);
   });
 
-  test('a row says the command and its exit; opening it shows the description and the output', async () => {
+  test('a row says what the command is for and whether it succeeded; opening it shows the command and the output', async () => {
     const { page } = app;
     await sendMessage(page, 'List the files in this project using bash ls.');
     await waitForIdle(page, 90_000);
     await openWork(page);
 
     const row = toolRow(page, 'Bash').first();
-    await expect(row).toContainText('Ran');
-    await expect(row).toContainText('ls -la');
-    await expect(row).toContainText('exit 0');
+    await expect(row).toContainText('List files in the project directory');
+    await expect(row).toContainText('Done:');
     await expect(row.getByTestId('chat-bash-output')).toHaveCount(0);
 
     await openRow(row);
     const output = row.getByTestId('chat-bash-output');
+    await expect(output).toContainText('total 24');
+    await expect(output).toContainText('ls -la');
     await expect(output).toContainText('CLAUDE.md');
     await expect(output).toContainText('index.ts');
-    await expect(row.getByTestId('chat-bash-description')).toHaveText('List files in the project directory');
   });
 });
 
@@ -109,9 +110,10 @@ test.describe('§tool-cards — Write (permissions-interactive)', () => {
     const row = toolRow(page, 'Write').last();
     await expect(row).toContainText('Wrote');
     await expect(row).toContainText('mf-e2e-test.txt');
-    await expect(row).toContainText('new · 1 line');
+    await expect(row.locator('[data-slot=trace-description]')).toHaveText('new');
     await expectRowClosed(row);
     await openRow(row);
+    await expect(row.getByTestId('chat-write-code').locator('[data-slot=code-block-line]')).toHaveCount(1);
     await expect(row.getByTestId('chat-write-code').getByText('hello', { exact: true })).toBeVisible();
   });
 });
@@ -133,7 +135,7 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
     await closeTauriApp(app);
   });
 
-  test('a read says its line count and opens on numbered code', async () => {
+  test('a read opens on both lines of numbered code', async () => {
     const { page } = app;
     await sendMessage(page, 'Read index.ts and add a comment above the greeting export.');
     await waitForIdle(page, 60_000);
@@ -142,9 +144,9 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
     const row = toolRow(page, 'Read').first();
     await expect(row).toContainText('index.ts');
     // Recorded Read result is "1\texport const greeting = \"hello\";\n2\t" → 2 lines.
-    await expect(row).toContainText('2 lines');
     await expectRowClosed(row);
     await openRow(row);
+    await expect(row.getByTestId('read-card-code-preview').locator('[data-slot=code-block-line]')).toHaveCount(2);
     await expect(row.getByTestId('read-card-code-preview')).toContainText('export const greeting');
   });
 
@@ -161,12 +163,13 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
 
   test('"Open in the diff editor" opens the workspace diff tab with the edit\'s sides', async () => {
     const { page } = app;
+    await toolRow(page, 'Edit').first().hover();
     await toolRow(page, 'Edit').first().locator('[data-testid^="chat-row-open-diff-"]').click();
 
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('editor-diff')).toBeVisible({ timeout: 10_000 });
-    await expect(diffTab).toContainText('index.ts');
+    await expect(workspace(page).activeTab()).toContainText('index.ts');
     // Modified side carries the Edit tool's new_string.
     await expect(diffTab).toContainText('changed by AI');
   });
@@ -334,7 +337,8 @@ test.describe('§tool-cards — Task subagent (task-subagent)', () => {
   let project: TauriProject;
 
   test.beforeAll(async () => {
-    app = await launchTauriApp({ recordingKey: 'task-subagent' });
+    // The sub-agent is at work for the whole test: a finished one folds its steps.
+    app = await launchTauriApp({ recordingKey: 'task-subagent', mockMaxDelayMs: 60_000 });
     project = await createTauriProject(app.page);
     await createTauriChat(app.page, project.projectId, 'acceptEdits');
   });
@@ -347,9 +351,9 @@ test.describe('§tool-cards — Task subagent (task-subagent)', () => {
   test('a sub-agent names itself and its errand; opening it shows its prompt and steps as rows', async () => {
     const { page } = app;
     await sendMessage(page, 'Delegate finding the greeting export to a subagent');
+    await openWork(page);
 
     const row = toolRow(page, 'Task').first();
-    await row.waitFor({ timeout: 60_000 });
     await expect(row).toContainText('general-purpose');
     await expect(row).toContainText('Find the greeting export');
     await expectRowClosed(row);
@@ -357,9 +361,9 @@ test.describe('§tool-cards — Task subagent (task-subagent)', () => {
     await openRow(row);
     await expect(row.getByTestId('chat-agent-prompt')).toContainText('Search the project');
     const step = toolRow(row, 'Bash').first();
-    await expect(step).toContainText('export const greeting');
+    await expect(step).toContainText('Search for the greeting export');
     await openRow(step);
-    await expect(step.getByTestId('chat-bash-output')).toBeVisible();
+    await expect(step.getByTestId('chat-bash-output')).toContainText('export const greeting');
   });
 });
 
@@ -413,7 +417,7 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     await closeTauriApp(app);
   });
 
-  test('a call opens on its arguments and result; a failed one opens by itself and is counted', async () => {
+  test('a call opens on its arguments and result; a failed one opens by itself and its run counts it', async () => {
     const { page } = app;
     await sendMessage(page, 'Use the linear MCP server to look up issue MF-42');
     await waitForIdle(page, 60_000);
@@ -432,9 +436,9 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     await expect(done.getByTestId('chat-call-result')).toContainText('In Progress');
 
     const failed = rows.nth(1);
-    await expect(failed).toContainText('failed');
+    await expect(failed).toContainText('Failed to call');
     await expect(failed.getByTestId('chat-call-body')).toContainText('Error');
-    await expect(page.locator('[data-testid^="chat-work-toggle-"]')).toHaveAccessibleName(/, 1 tool call failed/);
+    await expect(page.locator('[data-activity-group]')).toContainText('Called Linear 2 times, 1 failed');
   });
 });
 
@@ -492,31 +496,32 @@ test.describe('§tool-cards — Schedule/Cron/Monitor pills (schedule-pills)', (
     await sendMessage(page, 'Schedule a wakeup, create a cron job, list schedules, delete one, and monitor the build');
 
     const marker = (tool: string) => page.getByTestId(`chat-marker-${tool}`);
-    await marker('monitor').waitFor({ timeout: 60_000 });
     await waitForIdle(page, 60_000);
-
-    // Markers stay on the spine: a turn of events alone has no work row at all.
-    await expect(workRows(page)).toHaveCount(0);
-
-    await expect(marker('schedulewakeup')).toContainText('Scheduled a wakeup in 1h 30m');
-    await expect(marker('croncreate')).toContainText('Scheduled every day at 9:00 AM');
-    await expect(marker('croncreate')).toContainText('recurring');
-    await expect(marker('crondelete')).toContainText('Removed schedule cron-1');
-    await expect(marker('crondelete')).toBeDisabled();
+    const work = page.locator('[data-testid^="chat-work-toggle-"]').last();
+    if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+    const events = page.locator('[data-testid^="chat-events-"]').first();
+    if (await events.isVisible()) await events.click();
+    await expect(marker('schedulewakeup')).toContainText('Scheduled a wakeup');
+    await expect(marker('croncreate')).toContainText('every day at 9:00 AM');
+    await expect(marker('crondelete')).toContainText('Removed schedule');
+    await page.getByTestId('chat-marker-crondelete-toggle').click();
+    await expect(marker('crondelete')).toContainText('cron-1');
 
     await expect(marker('cronlist')).toContainText('Listed schedules');
     await expect(marker('cronlist')).toContainText('1 job');
     const jobs = page.getByTestId('chat-marker-cronlist-body');
-    await expect(jobs).toHaveCount(0);
-    await marker('cronlist').click();
+    await expectRowClosed(marker('cronlist'));
+    await expect(jobs).toBeHidden();
+    await page.getByTestId('chat-marker-cronlist-toggle').click();
     await expect(jobs).toContainText('cron-1');
     await expect(jobs).toContainText('every day at 9:00 AM');
     await expect(jobs).toContainText('Send the weekly report');
-    await marker('cronlist').click();
-    await expect(jobs).toHaveCount(0);
+    await page.getByTestId('chat-marker-cronlist-toggle').click();
+    await expectRowClosed(marker('cronlist'));
+    await expect(jobs).toBeHidden();
 
     await expect(marker('monitor')).toContainText('Monitored Watch the build');
-    await marker('monitor').click();
+    await page.getByTestId('chat-marker-monitor-toggle').click();
     await expect(page.getByTestId('chat-marker-monitor-body')).toContainText('Build succeeded in 42s');
   });
 });
@@ -547,7 +552,10 @@ test.describe('§tool-cards — EnterWorktree / ExitWorktree pills (worktree-pil
 
     const enter = page.getByTestId('chat-marker-enterworktree');
     const exit = page.getByTestId('chat-marker-exitworktree');
-    await enter.nth(1).waitFor({ timeout: 60_000 });
+    await waitForIdle(page, 60_000);
+    await page.getByRole('button', { name: '4 events' }).click();
+    await expect(enter).toHaveCount(2);
+    await expect(exit).toHaveCount(2);
 
     await expect(enter.nth(0)).toContainText('Entered worktree feature-x');
     await expect(exit.nth(0)).toContainText('Left worktree');
@@ -555,8 +563,8 @@ test.describe('§tool-cards — EnterWorktree / ExitWorktree pills (worktree-pil
     await expect(enter.nth(1)).toContainText('Entered worktree feature-y');
     await expect(exit.nth(1)).toContainText('Removed worktree');
     // Nothing to open on any of the four.
-    await expect(enter.nth(0)).toBeDisabled();
-    await expect(exit.nth(1)).toBeDisabled();
+    await expect(enter.getByRole('button')).toHaveCount(0);
+    await expect(exit.getByRole('button')).toHaveCount(0);
   });
 });
 
@@ -614,16 +622,16 @@ test.describe('§tool-cards — a short exploration (tool-group)', () => {
     await closeTauriApp(app);
   });
 
-  test('the work row sums up the steps, and their run opens on them', async () => {
+  test('the finished work is folded, and its run sums up the steps and opens on them', async () => {
     const { page } = app;
     await sendMessage(page, 'Find where greeting is defined and used');
     await waitForIdle(page, 60_000);
 
-    await expect(workRows(page)).toHaveAccessibleName(/read 1 file, searched 1 pattern/);
-    await expect(toolRow(page, 'Read')).toHaveCount(0);
+    await expect(workRows(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(toolRow(page, 'Read')).toBeHidden();
     await openWork(page);
     // The read and the search are one run (T1h): its row names both calls and opens on them.
-    await expect(page.locator('[data-activity-group]')).toContainText('1 file, 1 search');
+    await expect(page.locator('[data-activity-group]')).toContainText('Read 1 file, searched 1 pattern');
     await expect(toolRow(page, 'Read')).toHaveCount(0);
     await openRuns(page);
     await expect(toolRow(page, 'Read')).toBeVisible();
@@ -661,7 +669,7 @@ test.describe('§tool-cards — exit codes (bash-exit-code)', () => {
     await expect(bad).toContainText('exit 127');
     // It is open already: an unresolved failure opens by itself.
     await expect(bad.getByTestId('chat-bash-output')).toContainText('exit 127');
-    await expect(toolRow(page, 'Bash').nth(0)).toContainText('exit 0');
+    await expect(toolRow(page, 'Bash').nth(0)).toContainText('Done:');
     await expect(
       bad.locator('[data-slot="trace-line"][data-status="error"] [data-slot="trace-description"]').first(),
     ).toHaveText(/exit 127/);
@@ -670,7 +678,7 @@ test.describe('§tool-cards — exit codes (bash-exit-code)', () => {
 
     const good = toolRow(page, 'Bash').nth(0);
     await expectRowClosed(good);
-    await good.getByRole('button', { name: /Ran/ }).click();
+    await openRow(good);
     await expect(good.getByTestId('chat-bash-output').getByText('exit 0')).toHaveClass(/text-mf-tr-term-ok/);
   });
 });
@@ -696,27 +704,31 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
     await closeTauriApp(app);
   });
 
-  test('each turn folds to one work row and the answer stays', async () => {
+  test('each turn folds to one work row, but the last one stays open on the failure it ended on', async () => {
     const { page } = app;
-    // The events-only turn has no work row.
-    await expect(workRows(page)).toHaveCount(3);
-    for (const row of await workRows(page).all()) await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(workRows(page)).toHaveCount(4);
+    for (const [i, expanded] of ['false', 'false', 'false', 'true'].entries())
+      await expect(workRows(page).nth(i)).toHaveAttribute('aria-expanded', expanded);
     await expect(page.getByText('Lint still fails.')).toBeVisible();
   });
 
-  test('a retried failure stays closed, an unresolved one is open', async () => {
+  test('failures the work got past stay closed, the one it ended on is open', async () => {
     const { page } = app;
     await openWork(page, 1);
-    // Only this turn is open, and its calls are in runs (T1h): open them to reach the rows.
+    // Its calls are in runs (T1h): open them to reach the rows.
     await openRuns(page);
-    await expectRowClosed(page.locator('[data-tool="Bash"]').first());
-    await expect(page.locator('[data-tool="mcp__github__get_issue"]').nth(1)).toContainText('404 Not Found');
+    await expectRowClosed(page.locator('[data-tool="Bash"]:visible').first());
+    await expectRowClosed(page.locator('[data-tool="mcp__github__get_issue"]').filter({ hasText: 'failed' }));
+
+    await openWork(page, 3);
+    await expect(toolRow(page, 'Bash').filter({ hasText: 'Lint' })).toContainText('is not defined');
   });
 
   test('a long run of calls is one row, which opens on its steps', async () => {
     const { page } = app;
+    await openWork(page, 1);
     // The run that holds the four reads, among the turn's runs: it counts what it did by kind (T1h, #471).
-    const group = page.locator('[data-activity-group]').filter({ hasText: /^Done: Read \d+ files?$/ });
+    const group = page.locator('[data-activity-group]').filter({ hasText: 'Read 4 files' });
     await openRow(group);
     await expect(group.locator('[data-tool="Read"]')).toHaveCount(4);
   });
@@ -724,16 +736,11 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
   test("a skill's text is in its marker, with no message of its own", async () => {
     const { page } = app;
     const skill = page.getByTestId('chat-marker-skill');
-    // The rows opened above may have pushed this turn out of the rendered window.
-    await page.getByTestId('chat-thread-viewport').evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
-    // On the spine, outside the folded work: centred in its message, above its turn's answer.
-    const message = page.getByTestId('chat-assistant-message').filter({ has: skill });
-    const [pill, column] = [(await skill.boundingBox())!, (await message.boundingBox())!];
-    expect(Math.abs(pill.x + pill.width / 2 - (column.x + column.width / 2))).toBeLessThan(2);
-    await expect(message.locator('[data-work-turn]').filter({ has: skill })).toHaveCount(0);
+    await openWork(page, 2);
+    await expect(page.locator('[data-work-turn]').filter({ has: skill })).toHaveCount(1);
     await expect(skill).toContainText('Used skill /mainframe-design-system');
     await expect(page.getByTestId('chat-system-message')).toHaveCount(0);
-    await skill.click();
+    await page.getByTestId('chat-marker-skill-toggle').click();
     await expect(page.getByTestId('chat-skill-content')).toContainText('# Design system');
   });
 

@@ -13,7 +13,13 @@ export function CodeBoxes({ chars = [], focus, testID = 'code-boxes' }: CodeBoxe
   const cells = Array.from({ length: BOX_COUNT }, (_, i) => chars[i] ?? '');
 
   return (
-    <View testID={testID} className="w-full flex-row justify-center gap-2">
+    // The field over the boxes reads the code out.
+    <View
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="w-full flex-row justify-center gap-2"
+    >
       {cells.map((ch, i) => (
         <View
           key={i}

@@ -49,6 +49,7 @@ pub struct ClaudeSession {
     pub control: Arc<ControlRequestChannel>,
     pub(crate) base_permission_mode: Mutex<String>,
     pub(crate) permission_report: Mutex<PermissionReport>,
+    plan_guard: Mutex<plan_guard::PlanGuard>,
     executable: Mutex<String>,
     /// The model Mainframe chose; `None` leaves it to the CLI.
     chosen_model: Mutex<Option<String>>,
@@ -67,6 +68,7 @@ pub struct ClaudeSession {
 #[derive(Default)]
 pub(crate) struct SessionCaches {
     pub(crate) prompt_snapshot: crate::prompt_snapshot::PromptSnapshot,
+    pub(crate) commands: crate::slash_catalog::CommandDetails,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
@@ -75,9 +77,11 @@ impl ClaudeSession {
         mut self,
         index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
         originals: Arc<crate::prompt_snapshot::OriginalPrompts>,
+        commands: crate::slash_catalog::ReportedCommands,
     ) -> Self {
         self.caches.prompt_snapshot.originals = originals;
         self.caches.history_index = index;
+        self.caches.commands.reported = commands;
         self
     }
 
@@ -108,6 +112,7 @@ impl ClaudeSession {
             control,
             base_permission_mode: Mutex::new("default".to_string()),
             permission_report: Mutex::new(PermissionReport::default()),
+            plan_guard: Mutex::default(),
             executable: Mutex::new("claude".to_string()),
             chosen_model: Mutex::default(),
             applied_effort: Default::default(),
@@ -217,10 +222,15 @@ pub(crate) use compaction_progress::CompactionProgress;
 mod controls;
 #[path = "session_interrupt.rs"]
 mod interrupt;
+pub use interrupt::INTERRUPT_FALLBACK;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
+#[path = "session_permission_mode.rs"]
+mod permission_mode;
 #[cfg(test)]
 mod permission_response_tests;
+#[path = "session_plan_guard.rs"]
+mod plan_guard;
 #[path = "session_process.rs"]
 mod process;
 #[path = "session_prompt.rs"]
@@ -229,6 +239,8 @@ mod prompt;
 mod spawn;
 #[path = "session_state.rs"]
 mod state;
+#[path = "session_unattended.rs"]
+mod unattended;
 use controls::{execution_mode_cli, has_cancelled_flag, is_terminal_ctrl};
 pub use process::{ChildHandle, NullSink, Signal};
 #[cfg(test)]
@@ -240,6 +252,9 @@ pub(crate) use state::{child_call, emit_child};
 #[derive(Default)]
 pub(crate) struct PermissionReport {
     pub(crate) effective: Option<PermissionMode>,
+    bypass: unattended::Bypass,
+    /// The running CLI says when the person's own ask rule or hook matched too.
+    user_asks: bool,
     pub(crate) spawn_auto_pending: bool,
     sink: Option<Weak<dyn SessionSink>>,
 }

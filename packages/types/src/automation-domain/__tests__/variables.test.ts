@@ -98,6 +98,13 @@ describe('formatVariableRef', () => {
     expect(formatVariableRef('id', [], 'todo/')).toBe('${id}');
   });
 
+  it('writes the braced spelling only where the following text would join the name or path', () => {
+    expect(formatVariableRef('id', [], '', '.log')).toBe('${id}');
+    expect(formatVariableRef('id', [], '', '_old')).toBe('${id}');
+    expect(formatVariableRef('id', [], '', '. Then')).toBe('$id');
+    expect(formatVariableRef('id', [], '', '/logs')).toBe('$id');
+  });
+
   it('carries the dotted path in either spelling', () => {
     expect(formatVariableRef('payload', ['pr', 'title'], '')).toBe('$payload.pr.title');
     expect(formatVariableRef('payload', ['pr', 'title'], 'x')).toBe('${payload.pr.title}');

@@ -1,12 +1,14 @@
 use std::sync::OnceLock;
 
+use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Imp, Sel};
-use objc2::{sel, MainThreadMarker};
+use objc2::{msg_send, sel, MainThreadMarker};
 use objc2_app_kit::{NSApplication, NSApplicationTerminateReply, NSModalPanelRunLoopMode};
 use objc2_core_foundation::{kCFRunLoopDefaultMode, CFArray, CFRunLoop, CFString};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager};
 use tauri::AppHandle;
 
-use super::{start, Exit, Request, SHUTDOWN};
+use super::{question, start, Exit, Request, SHUTDOWN};
 
 type ShouldTerminate =
     extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> NSApplicationTerminateReply;
@@ -40,6 +42,18 @@ pub fn install_native_quit(app: &AppHandle) {
     }
 }
 
+/// Whether a log out, restart or shut down of the Mac asks for this quit: only those give a reason.
+fn system_is_ending() -> bool {
+    const REASON: u32 = u32::from_be_bytes(*b"why?");
+    let Some(event) = NSAppleEventManager::sharedAppleEventManager().currentAppleEvent() else {
+        return false;
+    };
+    // SAFETY: takes an `AEKeyword`, a `u32`, and returns a descriptor or nil.
+    let reason: Option<Retained<NSAppleEventDescriptor>> =
+        unsafe { msg_send![&event, attributeDescriptorForKeyword: REASON] };
+    reason.is_some()
+}
+
 extern "C-unwind" fn should_terminate(
     _: &AnyObject,
     _: Sel,
@@ -48,6 +62,10 @@ extern "C-unwind" fn should_terminate(
     let Some(app) = APP.get() else {
         return NSApplicationTerminateReply::TerminateNow;
     };
+    if !SHUTDOWN.begun() && !system_is_ending() {
+        question::ask(app);
+        return NSApplicationTerminateReply::TerminateCancel;
+    }
     match SHUTDOWN.request(true) {
         Request::Start => {
             start(app, Exit::Native);

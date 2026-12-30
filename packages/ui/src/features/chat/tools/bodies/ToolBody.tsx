@@ -1,7 +1,7 @@
 /** What a tool's row opens on, by kind. */
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
 import { isTouchTranscript } from '../../transcript-density';
-import { ToolResultImageThumbs, resolveResultText, resultImages } from '../shared';
+import { ToolResultImageThumbs, printedText, resolveResultText, resultImages } from '../shared';
 import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 import {
   argText,
@@ -29,6 +29,7 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
   if (text || resultImages(part.result).length) return true;
   switch (toolKind(part.toolName)) {
     case 'edit':
+    case 'imported':
       return true;
     case 'write':
       return Boolean(argText(part, 'content'));
@@ -118,8 +119,8 @@ function CallBody({ part, status }: ToolBodyProps) {
 }
 
 /** The file, then what the CLI told the agent about it. */
-function ReadBody({ part, text }: { part: ToolPart; text: string }) {
-  const { lines, reminders } = parseRead(text);
+function ReadBody({ part }: { part: ToolPart }) {
+  const { lines, reminders } = parseRead(resolveResultText(part.result, printedText).text);
   return (
     <>
       <CodeBody id={part.toolCallId} path={argText(part, 'file_path')} lines={lines} testId="read-card-code-preview" />
@@ -223,14 +224,13 @@ function MainBody({ part, status }: ToolBodyProps) {
         {truncated && <ResultText part={part} />}
       </WebBody>
     );
-  if (!text) return null;
-  if (kind === 'read' && !truncated) return <ReadBody part={part} text={text} />;
+  if (!text) return kind === 'imported' ? <BodyNote>Only its name came along</BodyNote> : null;
+  if (kind === 'read' && !truncated) return <ReadBody part={part} />;
   return (
     <ResultBlock
       part={part}
       failed={false}
       testId="search-card-plain-body"
-      preserveText={kind === 'grep'}
       renderPreview={kind === 'grep' ? (result) => grepExcerpt(result, argText(part, 'pattern')) : undefined}
     />
   );

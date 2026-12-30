@@ -3,10 +3,13 @@
  * Its open state and trigger belong to the caller (the bottom strip, K8).
  */
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
+import { useProjectsStore } from '@/store/projects';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 const git = vi.hoisted(() => ({
   enableWorktree: vi.fn().mockResolvedValue(undefined),
@@ -49,9 +52,18 @@ function Host(props: Props) {
   };
   return (
     <TooltipProvider>
-      <WorktreePopover chat={CHAT} hasMessages={false} busy={false} {...props} open={open} onOpenChange={change}>
+      <WorktreePopover
+        chat={CHAT}
+        hasMessages={false}
+        busy={false}
+        hint="/demo/atlas-web"
+        {...props}
+        open={open}
+        onOpenChange={change}
+      >
         <button type="button" data-testid="trigger" />
       </WorktreePopover>
+      <ConfirmDialogHost />
     </TooltipProvider>
   );
 }
@@ -70,55 +82,74 @@ beforeEach(() => {
   daemonIsLocal = false;
 });
 
-it('fetches nothing until the caller opens it, and Cancel asks the caller to close', async () => {
+it('fetches nothing until the caller opens it, and Escape closes it', async () => {
   render(<Host />);
   expect(part('popover')).toBeNull();
   expect(git.getGitBranches).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByTestId('trigger'));
   expect(onOpenChange).toHaveBeenLastCalledWith(true);
-  fireEvent.click(await find('cancel'));
+  fireEvent.keyDown(await find('branch-name'), { key: 'Escape' });
 
   expect(onOpenChange).toHaveBeenLastCalledWith(false);
   expect(part('enable')).toBeNull();
 });
 
 describe('a new worktree', () => {
-  it.each([
-    ['the current branch', null, 'main'],
-    ['a branch picked from the list', 'dev', 'dev'],
-  ])('starts from %s', async (_base, pick, base) => {
+  it('creates from the current branch even when an existing worktree partly matches', async () => {
     open();
-    const name = await find('branch-name');
+    const search = await find('branch-name');
+    fireEvent.change(search, { target: { value: 'feat' } });
     expect(part('mid-session-warning')).toBeNull();
-    fireEvent.click(part('base-branch')!);
-    expect(await find('base-branch-option-main')).toBeInTheDocument();
-    fireEvent.click(part(`base-branch-option-${pick ?? 'main'}`)!);
+    expect(part('attach-/wt/feat-a')).toBeVisible();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+    expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'feat');
+    expect(git.attachWorktree).not.toHaveBeenCalled();
+  });
 
-    fireEvent.change(name, { target: { value: 'feat/new' } });
+  it('uses the selected base branch without switching the folder', async () => {
+    open();
+    fireEvent.click(await screen.findByTestId('composer-branch-option-dev'));
+    expect(part('enable')).toHaveTextContent('from dev');
+    const search = await find('branch-name');
+    fireEvent.change(search, { target: { value: 'feature/reset' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() =>
+      expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'dev', 'feature/reset'),
+    );
+  });
+
+  it('offers a free name before typing', async () => {
+    git.getProjectWorktrees.mockResolvedValueOnce([{ path: '/wt/session-1', branch: 'refs/heads/other' }]);
+    open();
+    expect(await find('enable')).toHaveTextContent('session-2');
+    expect(part('popover')).toHaveTextContent('Move to a worktree');
+
     fireEvent.click(part('enable')!);
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
-    expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', base, 'feat/new');
+    await waitFor(() => expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'session-2'));
   });
 
   it('is not made without a valid branch name', async () => {
     open();
     const name = await find('branch-name');
-    for (const value of ['', 'bad..name']) {
+    for (const value of ['dev', 'bad..name', 'feat/']) {
       fireEvent.change(name, { target: { value } });
-      fireEvent.click(part('enable')!);
+      expect(part('enable')).toBeNull();
+      fireEvent.keyDown(name, { key: 'Enter' });
     }
     expect(git.enableWorktree).not.toHaveBeenCalled();
+    expect(git.attachWorktree).not.toHaveBeenCalled();
   });
 });
 
 describe('an existing worktree', () => {
-  it('takes the session from the Existing tab', async () => {
+  it('takes the session to the exact worktree on Enter', async () => {
     open();
-    fireEvent.mouseDown(await find('tab-existing'));
-
-    fireEvent.click(await find('attach-/wt/feat-a'));
+    const search = await find('branch-name');
+    fireEvent.change(search, { target: { value: 'feat-a' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
 
     await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
     expect(git.attachWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', '/wt/feat-a', 'feat-a');
@@ -130,8 +161,7 @@ describe('an existing worktree', () => {
     expect(part('active-info')).toHaveTextContent('feat/c1');
     expect(part('active-info')).not.toHaveTextContent('From');
     expect(part('attach-/wt/c1')).toBeNull();
-    expect(part('tab-new')).toBeNull();
-    expect(part('branch-name')).toBeNull();
+    expect(part('enable')).toBeNull();
 
     fireEvent.click(row);
 
@@ -144,14 +174,55 @@ describe('an existing worktree', () => {
       { path: '/wt/loose', branch: null },
     ]);
     open();
-    fireEvent.mouseDown(await find('tab-existing'));
 
     const detached = await find('attach-/wt/loose');
-    expect(detached).toBeDisabled();
+    expect(detached).toHaveAttribute('aria-disabled', 'true');
     expect(detached).toHaveTextContent('loose');
     expect(detached).toHaveTextContent('Detached HEAD. Check out a branch.');
     fireEvent.click(detached);
     expect(git.attachWorktree).not.toHaveBeenCalled();
+  });
+});
+
+describe('with unsaved edits in the folder it leaves', () => {
+  const question = () => screen.findByTestId('unsaved-move-confirm');
+
+  beforeEach(() => {
+    useProjectsStore.setState({ projects: [{ id: 'p1', path: '/repo' } as Project] });
+    onTestFinished(() => useEditorStore.setState({ buffers: new Map() }));
+  });
+
+  it('asks before Create and move, and keeps the form as it was after a cancel', async () => {
+    useEditorStore.getState().setBuffer(editorBufferKey('notes.md', { projectPath: '/repo' }), 'typed', true);
+    open();
+    fireEvent.change(await find('branch-name'), { target: { value: 'feat/new' } });
+    fireEvent.click(part('enable')!);
+
+    expect(await question()).toHaveTextContent(
+      'You have unsaved edits in notes.md. They stay behind in /repo and don’t move with the session.',
+    );
+    fireEvent.click(screen.getByTestId('unsaved-move-confirm-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('unsaved-move-confirm')).toBeNull());
+    expect(git.enableWorktree).not.toHaveBeenCalled();
+    expect(part('branch-name')).toHaveValue('feat/new');
+
+    fireEvent.click(part('enable')!);
+    await question();
+    fireEvent.click(screen.getByTestId('unsaved-move-confirm-confirm'));
+    await waitFor(() => expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'feat/new'));
+  });
+
+  it('asks before a move between worktrees', async () => {
+    useEditorStore.getState().setBuffer(editorBufferKey('a.ts', { worktreePath: '/wt/c1' }), 'typed', true);
+    open({ chat: ISOLATED });
+    fireEvent.click(await find('attach-/wt/feat-a'));
+
+    expect(await question()).toHaveTextContent('a.ts');
+    expect(git.attachWorktree).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('unsaved-move-confirm-confirm'));
+    await waitFor(() =>
+      expect(git.attachWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', '/wt/feat-a', 'feat-a'),
+    );
   });
 });
 
@@ -173,10 +244,9 @@ describe('while a turn is in flight', () => {
       'Available once the current response finishes — rebinding now would cut it off.',
     );
     expect(part('mid-session-warning')).toBeNull();
-    for (const id of ['branch-name', 'base-branch', 'enable']) expect(part(id)).toBeDisabled();
-    fireEvent.mouseDown(part('tab-existing')!);
-    expect(await find('attach-/wt/feat-a')).toBeDisabled();
-    fireEvent.mouseDown(part('tab-new')!);
+    expect(part('branch-name')).toBeDisabled();
+    expect(part('enable')).toHaveAttribute('aria-disabled', 'true');
+    expect(await find('attach-/wt/feat-a')).toHaveAttribute('aria-disabled', 'true');
 
     rerender(<Host hasMessages />);
 
@@ -188,7 +258,7 @@ describe('while a turn is in flight', () => {
   it('an isolated session cannot move either', async () => {
     open({ chat: ISOLATED, hasMessages: true, busy: true });
 
-    expect(await find('attach-/wt/feat-a')).toBeDisabled();
+    expect(await find('attach-/wt/feat-a')).toHaveAttribute('aria-disabled', 'true');
     expect(part('active-info')).toBeInTheDocument();
     expect(part('busy')).toBeInTheDocument();
   });
@@ -203,4 +273,28 @@ it.each([true, false])('opens the folder only on the machine the daemon runs on 
   expect(buttons).toHaveLength(local ? 1 : 0);
   buttons.forEach((button) => fireEvent.click(button));
   expect(openPath.mock.calls).toEqual(local ? [['/wt/c1']] : []);
+});
+
+it('opens on its first button, not on a cut-off path whose tooltip would cover it', async () => {
+  daemonIsLocal = true;
+  const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+  onTestFinished(() => width.mockRestore());
+  git.getProjectWorktrees.mockReturnValueOnce(new Promise(() => {}));
+  open({ chat: ISOLATED });
+
+  expect(await find('open-folder')).toHaveFocus();
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+it('offers the bound folder’s branch and worktrees after reopening a session', async () => {
+  git.getGitBranches.mockImplementationOnce(async (_port, _project, scope) => {
+    const current = scope?.chatId === CHAT.id ? 'print' : 'site';
+    return { current, local: [{ name: current, current: true }], remote: [], worktrees: [] };
+  });
+  git.getProjectWorktrees.mockImplementationOnce(async (_port, _project, scope) =>
+    scope?.chatId === CHAT.id ? [{ path: '/print/review', branch: 'refs/heads/review' }] : [],
+  );
+  open({ chat: { ...CHAT, boundProjectPath: '/print' } });
+  expect(await find('enable')).toHaveTextContent('print');
+  expect(await find('attach-/print/review')).toBeVisible();
 });

@@ -8,7 +8,7 @@ import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import type { ActivityEntry } from './activity-model';
 import { cancelActivityJump, jumpToActivitySource } from './activity-source';
-import { usePanelControl, type PanelColumnId } from './panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 
 /** A load shorter than this shows nothing. */
 const SLOW_LOAD_MS = 150;
@@ -21,8 +21,8 @@ export interface ActivityJumps {
   loadingId?: string;
 }
 
-export function useActivityJump(chatId: string, columnId: PanelColumnId): ActivityJumps {
-  const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
+export function useActivityJump(chatId: string): ActivityJumps {
+  const dismiss = useRightColumn((s) => s.dismiss);
   const [loading, setLoading] = useState<{ chatId: string; rowId: string }>();
   const slow = useRef<ReturnType<typeof setTimeout>>(undefined);
   const ticket = useRef(0);
@@ -55,13 +55,13 @@ export function useActivityJump(chatId: string, columnId: PanelColumnId): Activi
       jumpToActivitySource(chatId, row.source, () => {
         done();
         // The floating panel covers the row it goes to. Until then it stays, with the row's feedback in it.
-        setOverlayOpen(columnId, false);
+        dismiss();
       })
         .then((outcome) => outcome === 'missing' && outOfHistory())
-        .catch((error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }))
+        .catch((error: unknown) => mfToast.error('Couldn’t load the message', { description: errorMessage(error) }))
         .finally(done);
     },
-    [cancel, settle, chatId, columnId, setOverlayOpen],
+    [cancel, settle, chatId, dismiss],
   );
 
   return { jump, cancel, loadingId: loading?.chatId === chatId ? loading.rowId : undefined };

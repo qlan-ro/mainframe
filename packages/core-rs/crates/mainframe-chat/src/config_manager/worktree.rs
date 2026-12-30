@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_services::workspace::AgreedLoss;
 
 impl ChatConfigManager {
     pub async fn attach_worktree(
@@ -8,37 +9,29 @@ impl ChatConfigManager {
         branch_name: Option<&str>,
     ) -> Result<(), ConfigError> {
         let cell = self.require_active_chat(chat_id)?;
-        let (current_worktree, project_id, vendor_session_id, adapter) = {
-            let guard = cell.lock_recover();
-            (
-                guard.chat.worktree_path.clone(),
-                guard.chat.project_id.clone(),
-                guard.chat.vendor_session_id.clone(),
-                guard.chat.adapter_id.clone(),
-            )
-        };
-        if current_worktree.as_deref() == Some(worktree_path) {
+        let chat = cell.lock_recover().chat.clone();
+        if chat.worktree_path.as_deref() == Some(worktree_path) {
             return Ok(());
         }
         let branch_name = branch_name.map(str::to_string);
 
-        if let Some(session_id) = vendor_session_id {
+        if let Some(session_id) = &chat.vendor_session_id {
             let project = self
                 .shared
                 .deps
-                .projects_get_path(&project_id)
+                .chat_project_path(&chat)
                 .ok_or_else(|| NotFound::unnamed("Project"))?;
             return self
                 .rebind_live_session(
                     &cell,
                     chat_id,
                     LiveRebind {
-                        project_id: &project_id,
-                        old_dir: effective_dir(current_worktree.as_deref(), &project),
-                        old_worktree: current_worktree.as_deref(),
+                        project_id: &chat.project_id,
+                        old_dir: effective_dir(chat.worktree_path.as_deref(), &project),
+                        old_worktree: chat.worktree_path.as_deref(),
                         active: ActiveSession {
-                            adapter_id: &adapter,
-                            session_id: Some(&session_id),
+                            adapter_id: &chat.adapter_id,
+                            session_id: Some(session_id),
                         },
                         worktree_path: worktree_path.to_string(),
                         branch_name,
@@ -57,7 +50,9 @@ impl ChatConfigManager {
             branch_name,
             None,
             None,
-        )
+        )?;
+        self.move_side_chat(chat_id).await;
+        Ok(())
     }
 
     pub async fn disable_worktree(&self, chat_id: &str) -> Result<(), ConfigError> {
@@ -99,6 +94,7 @@ impl ChatConfigManager {
         }
 
         self.apply_worktree_update(&cell, chat_id, None, None, None, None)?;
+        self.move_side_chat(chat_id).await;
         self.remove_disabled_worktree(chat_id, project_id, worktree_path, branch_name)
             .await;
         Ok(())
@@ -116,9 +112,11 @@ impl ChatConfigManager {
             let chat_id = chat_id.to_owned();
             async move {
                 if let Some(project) = shared.deps.projects_get_path(&project_id) {
-                    let branch = branch_name.as_deref();
+                    let (path, branch) = (&worktree_path, branch_name.as_deref());
+                    // Nobody was asked, so a file that is nowhere else keeps it.
+                    let agreed = AgreedLoss::default();
                     shared
-                        .remove_unshared_worktree(&chat_id, &project, &worktree_path, branch)
+                        .remove_unshared_worktree(&chat_id, &project, path, branch, &agreed)
                         .await;
                 }
             }

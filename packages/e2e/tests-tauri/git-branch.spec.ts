@@ -22,18 +22,11 @@
  *     where to run. Covered by two read-only tests at the end of this file.
  *
  * WHAT THE MENU PORT CHANGED (all read from packages/ui/src/features/git/*.tsx):
- *   • Selecting ANY menu item CLOSES THE WHOLE MENU. Radix closes the root on
- *     item-select unless the handler calls `preventDefault()`, and only
- *     `git-update-all` / `git-push-current` do (BranchListView.tsx's own comment
- *     says so). Every `git-submenu-*` row (BranchSubmenu.tsx) selects plainly, so a
- *     checkout/merge/rename/delete leaves NO menu open — a post-action assertion on
- *     a list row has to reopen the menu first, or it would pass vacuously against a
- *     closed menu.
+ *   • The sync action keeps the menu open. Flyout actions close it.
  *   • Items are `<div role="menuitem">`, so disabled reads as `aria-disabled="true"`
  *     rather than the `disabled` attribute of a real control.
- *   • Branch rows are `DropdownMenuSubTrigger`s (BranchRow.tsx) and the per-branch
- *     actions are a `DropdownMenuSubContent` flyout — clicking a row opens it.
- *   • Forms don't live inside Radix menus: New Branch and Rename are v2 **Dialogs**
+ *   • Clicking a branch selects it. Its arrow opens the actions.
+ *   • Forms don't live inside Radix menus: New branch and Rename are v2 **Dialogs**
  *     (NewBranchDialog / RenameBranchDialog), and an active merge/rebase conflict is
  *     a third Dialog wrapping ConflictView. `git-new-branch-start` is a Select
  *     TRIGGER (a button), so its value is text, not `toHaveValue`.
@@ -79,19 +72,15 @@
  * Testid reference (verified against packages/ui/src/features/git/*.tsx,
  * features/chat/composer/strips/{BottomStrip,DraftBranchPicker}.tsx):
  *   composer-branch — the strip's branch control / menu trigger
- *   composer-worktree-trigger — "Worktree" or "Local", naming the directory to screen readers
+ *   composer-worktree-trigger — "Worktree" or "Your folder", naming the directory to screen readers
  *   composer-branch-picker       — a new session's branch picker
  *   sessions-welcome             — NewSessionState root (the draft empty state)
  *   git-branch-popover           — DropdownMenuContent root (name kept from the Popover era)
  *   git-branch-search            — search input (menu body)
- *   git-fetch                    — quick action; a real Button (disabled while busy)
- *   git-new-branch / git-update-all / git-push-current — quick actions; menu ITEMS
- *   git-branch-list              — BranchList root
- *   git-branch-row-<name>        — a branch row / sub-trigger (full name, incl. "/")
- *   git-branch-section-toggle-<slug> — Local/Remote section collapse (…-local-branches, …-remote)
- *   git-branch-group-<prefix>    — a prefix group's label (e.g. "feature")
- *   git-worktree-row-<dirName>   — a worktree group's label; it carries NO buttons —
- *                                  new-session / delete-worktree moved into the flyout
+ *   git-new-branch / git-sync — quick actions
+ *   git-branch-row-<name> — select the branch
+ *   git-branch-actions-<name> — open the flyout
+ *   git-worktree-row-<dirName> — one linked worktree
  *   git-submenu                  — the per-branch flyout (DropdownMenuSubContent)
  *   git-submenu-checkout/-pull/-push/-merge/-rebase/-rename/-delete/-new-branch-from
  *   git-submenu-new-session / -delete-worktree — worktree-only flyout rows
@@ -236,7 +225,7 @@ async function closeBranchPopover(page: Page): Promise<void> {
  * flyout, not a swallowed retry.
  */
 async function openSubmenu(page: Page, branch: string): Promise<void> {
-  const row = page.getByTestId(`git-branch-row-${branch}`);
+  const row = page.getByTestId(`git-branch-actions-${branch}`);
   const submenu = page.getByTestId('git-submenu');
   const maxAttempts = 2;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -277,10 +266,6 @@ async function clickSubmenuItem(page: Page, testid: string): Promise<void> {
  * `role="menuitem"` div and omits the attribute entirely when enabled — there is no
  * `disabled` attribute to read, so `toBeDisabled()` is not the contract here.
  */
-function expectItemDisabled(page: Page, testid: string) {
-  return expect(page.getByTestId(testid)).toHaveAttribute('aria-disabled', 'true');
-}
-
 function expectItemEnabled(page: Page, testid: string) {
   return expect(page.getByTestId(testid)).not.toHaveAttribute('aria-disabled', 'true');
 }
@@ -307,9 +292,7 @@ test.describe('§git-branch — session branch popover', () => {
     project = await createTauriProject(app.page);
 
     // createTauriProject writes CLAUDE.md/index.ts but never commits them — commit
-    // now so the tree starts clean. Every UI checkout/merge/rebase gates on
-    // confirmDirtyTree() (a live `git status` read); a dirty tree would surface an
-    // unrelated "Uncommitted changes" confirm dialog on nearly every action below.
+    // now so the tree starts clean. Git refuses a rebase over uncommitted changes.
     git(project.projectPath, ['add', '-A']);
     gitCommit(project.projectPath, 'chore: seed fixture files');
 
@@ -455,25 +438,6 @@ test.describe('§git-branch — session branch popover', () => {
     await closeBranchPopover(page);
   });
 
-  test('the Local branches section header collapses and expands its rows', async () => {
-    const { page } = app;
-    // The only collapse affordance in the menu: BranchGroupSection wraps each
-    // section (Local / Remote) in a Collapsible whose trigger is NOT a menu item,
-    // so toggling it never closes the menu. Worktree groups have no toggle of their
-    // own any more — WorktreeSection renders a bare label.
-    await openBranchPopover(page);
-    const row = page.getByTestId('git-branch-row-main');
-    await expect(row).toBeVisible({ timeout: 10_000 });
-
-    await page.getByTestId('git-branch-section-toggle-local-branches').click();
-    await expect(row).toHaveCount(0);
-    await page.getByTestId('git-branch-section-toggle-local-branches').click();
-    await expect(row).toBeVisible();
-    // The menu itself survived both toggles.
-    await expect(page.getByTestId('git-branch-search')).toBeVisible();
-    await closeBranchPopover(page);
-  });
-
   test('new branch dialog creates a branch, checks it out, and refreshes the strip', async () => {
     const { page } = app;
     await openBranchPopover(page);
@@ -512,10 +476,8 @@ test.describe('§git-branch — session branch popover', () => {
       .toBe('feature/checkout-target');
     await expect(branchRow(page)).toContainText('feature/checkout-target', { timeout: 10_000 });
 
-    // Reopened, the flyout re-derives isCurrent from the refreshed branch list, so
-    // Checkout is now disabled for that branch (aria-disabled — it's a menuitem div).
     await openBranchSubmenu(page, 'feature/checkout-target');
-    await expectItemDisabled(page, 'git-submenu-checkout');
+    await expect(page.getByTestId('git-submenu-checkout')).toHaveCount(0);
     await closeBranchPopover(page);
 
     checkoutBase();
@@ -586,21 +548,20 @@ test.describe('§git-branch — session branch popover', () => {
 
     const confirmDialog = page.getByTestId('git-confirm-dialog');
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await expect(confirmDialog).toContainText("Delete branch 'feature/delete-me'?");
+    await expect(confirmDialog).toContainText('feature/delete-me');
     await page.getByTestId('git-confirm-dialog-confirm').click();
 
     // Not merged into the worktree's current branch — a second, force-delete
     // confirm follows (use-branch-actions.ts handleDelete two-step flow).
     await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await expect(confirmDialog).toContainText('Force delete');
+    await expect(confirmDialog).toContainText('Delete anyway');
     await page.getByTestId('git-confirm-dialog-confirm').click();
 
     await expect
       .poll(() => git(project.projectPath, ['branch', '--list']), { timeout: 10_000 })
       .not.toContain('feature/delete-me');
 
-    // Row gone from the reloaded list — the menu closed on the item select, so this
-    // has to be re-opened or it would assert against no list at all.
+    await closeBranchPopover(page);
     await openBranchPopover(page);
     await expect(page.getByTestId('git-branch-row-feature/delete-me')).toHaveCount(0);
     await expect(page.getByTestId('git-branch-row-main')).toBeVisible({ timeout: 10_000 });
@@ -646,25 +607,26 @@ test.describe('§git-branch — session branch popover', () => {
     await openBranchSubmenu(page, 'feature/conflict-b');
     await clickSubmenuItem(page, 'git-submenu-merge');
 
-    // Selecting Merge closes the menu, and BranchPopover only swaps in the conflict
-    // dialog while the menu is OPEN (`if (open && hasConflict)`), so the conflict
-    // surfaces on the next open rather than immediately. Reopening the trigger
-    // therefore yields the conflict dialog INSTEAD of the branch list.
     const conflictView = page.getByTestId('git-conflict-view');
-    await expect(page.getByTestId('git-branch-popover')).toHaveCount(0, { timeout: 10_000 });
-    await expect(conflictView).toHaveCount(0);
-    await expect
-      .poll(() => git(worktreePath, ['status', '--porcelain']).trim(), { timeout: 15_000 })
-      .toContain('conflict.txt');
-
-    await expect(menuLayers(page)).toHaveCount(0, { timeout: 5_000 });
-    await openTriggerMenu(branchRow(page));
+    await expect(page.getByTestId('git-merge-preview')).toContainText('conflict.txt');
+    expect(git(worktreePath, ['status', '--porcelain']).trim()).toBe('');
+    await page.getByTestId('git-merge-resolve').click();
     await expect(conflictView).toBeVisible({ timeout: 15_000 });
     await expect(conflictView).toContainText('conflict.txt');
     await expect(page.getByTestId('git-branch-search')).toHaveCount(0);
 
-    // Abort closes the dialog outright — it does not fall back to the branch list.
+    // The agent's button leaves a message to send in this session's composer, and sends nothing.
+    await page.getByTestId('git-conflict-ask-agent').click();
+    await expect(conflictView).toHaveCount(0, { timeout: 10_000 });
+    const composer = page.getByTestId('chat-composer-input');
+    await expect(composer).toHaveValue(/Resolve the merge conflicts in this file:\n\n- `conflict\.txt`/);
+    await composer.fill('');
+    await openTriggerMenu(branchRow(page));
+    await expect(conflictView).toBeVisible({ timeout: 15_000 });
+
+    // Abort asks first, then closes the dialog outright — it does not fall back to the branch list.
     await page.getByTestId('git-conflict-abort').click();
+    await page.getByTestId('git-confirm-dialog-confirm').click();
     await expect(conflictView).toHaveCount(0, { timeout: 10_000 });
 
     expect(git(worktreePath, ['status', '--porcelain']).trim()).toBe('');
@@ -678,9 +640,6 @@ test.describe('§git-branch — session branch popover', () => {
 
   test('worktree branch flyout: Delete Worktree removes wt-delete', async () => {
     const { page } = app;
-    // The worktree affordances moved OUT of the worktree label row and INTO each
-    // worktree branch's flyout (WorktreeSection.tsx: "the label row carries no
-    // buttons of its own"), so the delete is reached through the branch row.
     await openBranchPopover(page);
     await expect(page.getByTestId('git-worktree-row-wt-delete')).toBeVisible({ timeout: 10_000 });
     await openSubmenu(page, 'feature/worktree-delete');
@@ -707,36 +666,22 @@ test.describe('§git-branch — session branch popover', () => {
       .poll(() => git(project.projectPath, ['worktree', 'list']), { timeout: 3_000 })
       .not.toContain('wt-delete');
 
-    // Gone from the reloaded list too (menu reopened — the item select closed it).
+    await closeBranchPopover(page);
     await openBranchPopover(page);
     await expect(page.getByTestId('git-worktree-row-wt-delete')).toHaveCount(0, { timeout: 15_000 });
     await closeBranchPopover(page);
   });
 
-  test('quick actions: fetch, update all, and push current complete without error', async () => {
+  test('opening checks the remote and offers to push the current branch', async () => {
     const { page } = app;
     const errorToasts = () => page.locator(TOAST.root).filter({ hasText: /failed|error/i });
 
     await openBranchPopover(page);
 
-    // Fetch is a real Button (`disabled={busy}`), so enabled-again is its idle signal.
-    await page.getByTestId('git-fetch').click();
-    await expect(page.getByTestId('git-fetch')).toBeEnabled({ timeout: 15_000 });
-    await expect(errorToasts()).toHaveCount(0);
-
-    // Update all / Push are menu ITEMS whose handlers preventDefault, so the menu
-    // stays OPEN for their busy spinners. Their completion shows up as the success
-    // toast `handleUpdateAll`/`handlePush` raise, not as a re-enabled control (a
-    // menuitem carries `aria-disabled`, and it clears too early to wait on).
-    await page.getByTestId('git-update-all').click();
-    await expect(page.getByTestId('git-branch-search')).toBeVisible();
-    await expect(page.locator(TOAST.root).filter({ hasText: /up to date|pulled|updated/i })).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(errorToasts()).toHaveCount(0);
-
     const localHead = git(worktreePath, ['rev-parse', 'HEAD']).trim();
-    await page.getByTestId('git-push-current').click();
+    await expect(page.getByTestId('git-sync')).toContainText('Publish e2e-workspace');
+    await expect(errorToasts()).toHaveCount(0);
+    await page.getByTestId('git-sync').click();
     await closeBranchPopover(page);
 
     // Push-current sends the worktree's checked-out branch (e2e-workspace) — the
@@ -791,9 +736,10 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(picker).toContainText('main', { timeout: 15_000 });
     await picker.click();
     await expect(page.getByTestId('composer-branch-search')).toBeFocused();
-    // Every branch, including the one the fixtures created above; the search filters them.
-    await expect(page.getByTestId('composer-branch-option-feature/e2e-created')).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId('composer-branch-search').fill('e2e-created');
+    // The menu lists a few recent branches; the search finds any, such as the one the fixtures created above.
+    await expect(page.getByTestId('composer-branch-option-main')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('composer-branch-search').fill('checkout-target');
+    await expect(page.getByTestId('composer-branch-option-feature/checkout-target')).toBeVisible();
     await expect(page.getByTestId('composer-branch-option-main')).toHaveCount(0);
     await page.getByTestId('composer-branch-search').fill('');
   });
@@ -802,12 +748,12 @@ test.describe('§git-branch — session branch popover', () => {
     const { page } = app;
     const picker = page.getByTestId('composer-branch-picker');
     await page.getByTestId('composer-branch-new-worktree').click();
-    await expect(page.getByTestId('composer-worktree-branch-name')).toHaveValue(/^session-\d+$/);
+    await expect(picker).toContainText(/session-\d+/);
     await expect(picker).toHaveAttribute('data-env', 'new-worktree');
     await page.getByTestId('composer-temporary-toggle').click();
     await expect(picker).toHaveAttribute('data-env', 'temporary');
     await picker.click();
-    await page.getByTestId('composer-temporary-toggle').click();
+    await page.getByTestId('composer-branch-local').click();
     await expect(picker).toHaveAttribute('data-env', 'local');
   });
 });

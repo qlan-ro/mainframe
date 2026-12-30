@@ -1,7 +1,7 @@
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   createCaptureChat,
-  openTab,
+  openSession,
   openWorkspaceFiles,
   parkPointer,
   renameChat,
@@ -45,14 +45,14 @@ export async function talkedSession(ctx: CaptureContext, prompt: string, title: 
   await sendMessage(page, prompt);
   await waitForIdle(page, 60_000);
   await renameChat(page, id, title);
-  await openTab(page, id);
+  await openSession(page, id);
   ctx.vars['chat'] = id;
   ctx.vars['other'] = chats[3]!;
   await parkPointer(page);
   return id;
 }
 
-/** One file open with the docked tree. */
+/** One file open in the workspace. */
 export async function fileBesideTree(page: CaptureContext['page'], file: string): Promise<void> {
   await openWorkspaceFiles(page, [file]);
   await parkPointer(page);

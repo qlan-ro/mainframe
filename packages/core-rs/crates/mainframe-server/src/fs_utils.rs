@@ -57,12 +57,23 @@ const BINARY_EXTENSIONS: &[&str] = &[
     ".sqlite", ".sqlite3", ".db",
 ];
 
+/// What the clients show in a viewer of their own.
+const VIEWABLE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf"];
+
 #[cfg(test)]
 const WALK_LIMIT: usize = 10_000;
 
 /// True when `name` is one of the ignored directory names.
 pub(crate) fn is_ignored_dir(name: &str) -> bool {
     IGNORED_DIRS.contains(&name)
+}
+
+pub(crate) fn is_viewable(file_path: &str) -> bool {
+    Path::new(file_path).extension().is_some_and(|ext| {
+        VIEWABLE_EXTENSIONS
+            .iter()
+            .any(|known| ext.eq_ignore_ascii_case(known))
+    })
 }
 
 pub(crate) fn has_binary_extension(file_path: &str) -> bool {

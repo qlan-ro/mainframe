@@ -68,9 +68,12 @@ impl ChatLifecycleManager {
         let executable_path = self
             .provider_setting(&chat.adapter_id, "executablePath")
             .await;
-        let system_prompt = self
-            .provider_setting(&chat.adapter_id, "systemPrompt")
-            .await;
+        let system_prompt = if chat.adapter_id == "claude" {
+            self.provider_setting(&chat.adapter_id, "systemPrompt")
+                .await
+        } else {
+            None
+        };
         let small_fast_model = self
             .provider_setting(&chat.adapter_id, "cliproxySmallFastModel")
             .await;
@@ -90,6 +93,7 @@ impl ChatLifecycleManager {
             default_model,
             no_persistence: Some(no_persistence),
             orchestration_mcp: None,
+            read_only: false,
         }
     }
 
@@ -122,8 +126,7 @@ impl ChatLifecycleManager {
         Ok(session)
     }
 
-    pub(super) async fn finish_archive(&self, chat_id: &str) {
-        self.shared.deps.attachment_delete_chat(chat_id).await;
+    pub(super) fn finish_archive(&self, chat_id: &str) {
         self.shared.best_effort(
             chat_id,
             self.shared.deps.chats_update(

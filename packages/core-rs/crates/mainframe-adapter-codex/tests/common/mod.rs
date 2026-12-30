@@ -40,6 +40,8 @@ pub struct Recorded {
     pub retries: Vec<(i64, Option<String>)>,
     /// Every `on_subagent_facts(call, facts)` call, in order.
     pub subagent_facts: Vec<(String, Value)>,
+    /// Every `on_queued_processed(uuid)` call, in order.
+    pub read_prompts: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -144,7 +146,6 @@ impl SessionSink for RecordingSink {
         on_exit,
         on_plan_file,
         on_skill_file,
-        on_queued_processed,
         on_pr_detected,
         on_skill_loaded,
         on_subagent_child
@@ -211,6 +212,9 @@ impl SessionSink for RecordingSink {
             .unwrap()
             .provider_quotas
             .push((adapter_id.to_string(), quota));
+    }
+    fn on_queued_processed(&self, uuid: &str) {
+        self.0.lock().unwrap().read_prompts.push(uuid.to_string());
     }
     fn on_api_retry(&self, attempt: i64, reason: Option<String>) {
         self.0.lock().unwrap().retries.push((attempt, reason));

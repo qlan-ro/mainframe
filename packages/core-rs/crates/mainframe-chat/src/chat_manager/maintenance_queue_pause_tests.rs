@@ -248,12 +248,21 @@ async fn force_stopping_codex_immediately_records_temporary_context_loss() {
 
 #[tokio::test]
 async fn stop_repairs_stale_working_and_pauses_queue() {
+    use mainframe_adapter_api::adapter::InputQuiescence;
     use mainframe_types::adapter::InterruptOutcome;
 
-    for (adapter, has_session) in [("codex", true), ("codex", false), ("claude", false)] {
+    let nothing = InterruptOutcome::NothingToStop;
+    for (adapter, has_session, outcome) in [
+        ("codex", true, nothing),
+        ("codex", true, InterruptOutcome::Stopped),
+        ("codex", false, nothing),
+        ("claude", false, nothing),
+    ] {
         let mut fake = IdleTestSession::new();
         fake.inner.adapter = Some(adapter.into());
-        fake.stop_outcome = InterruptOutcome::NothingToStop;
+        fake.stop_outcome = outcome;
+        // Codex helpers can outlive the turn.
+        *fake.quiescence.lock_recover() = InputQuiescence::Busy;
         let (manager, _, _) = fixture(fake).await;
         {
             let cell = manager.shared.active("c").unwrap();
@@ -269,7 +278,7 @@ async fn stop_repairs_stale_working_and_pauses_queue() {
             .unwrap();
         assert_eq!(
             manager.lifecycle.interrupt_chat("c").await.unwrap(),
-            InterruptOutcome::NothingToStop
+            outcome
         );
         assert_eq!(
             manager.get_chat("c").unwrap().process_state,

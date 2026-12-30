@@ -1,19 +1,32 @@
 import {
   EMBED_VERSION,
   embedCommand,
-  embedFindCommand,
+  embedBarCommand,
   embedRequestId,
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { queuePause } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
+import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { settled, useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-batch';
-import { withSteer } from '@/features/chat/controller/steer';
+import { change, drop, REMOVABLE, useOutbox } from '@/features/chat/outbox/outbox';
+import { heldRecords, shownHeld } from '@/features/chat/outbox/held-rows';
+import { reportPhoneUpload } from '@/features/chat/controller/phone-uploads';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
-import type { embedConfig, embedPreferences } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type {
+  embedBotChat,
+  embedBotDisplay,
+  embedConfig,
+  embedFindCommand,
+  embedPageCommand,
+  embedPreferences,
+} from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type { RulesAnswer } from './host-rules';
+import { answeredSends, type Result } from './send-answers';
+import { submitSend } from './submit-send';
+import { SendFollower, type FollowedController } from './unsettled-sends';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
@@ -28,31 +41,8 @@ export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
 
-type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code'>;
-
-type Controller = Pick<
-  AcpChatController,
-  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'
->;
-type ChatState = ReturnType<Controller['getState']>;
-
-const queuedIds = (state: ChatState) => new Set(Object.values(state.interactions.queued).map((row) => row.messageId));
-
-/** What this window holds for the chat and can send again: not on its way, nor queued or sent after all. */
-function heldRows(state: ChatState) {
-  const shown = inTranscript(state);
-  const now = Date.now();
-  return (useHeldQueue.getState().byChat[state.chatId] ?? [])
-    .map((row) => settled(row, now))
-    .filter((row) => !row.claim && !shown.has(row.messageId))
-    .map(shownHeld);
-}
-
-/** A held row is this window's own: its edits and removal stay here. A queued one is the daemon's. */
-const isHeld = (state: ChatState, messageId: string) =>
-  !queuedIds(state).has(messageId) &&
-  (useHeldQueue.getState().byChat[state.chatId] ?? []).some((row) => row.messageId === messageId);
-
+type Controller = FollowedController &
+  Pick<AcpChatController, 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'>;
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
     loadState.type === 'ready' &&
@@ -77,14 +67,15 @@ function observe(controller: Controller): () => void {
       queuedCount: Object.keys(state.interactions.queued).length,
       queueRows: Object.values(state.interactions.queued)
         .filter((row) => !row.steered)
-        .map(({ messageId, content, attachmentIds, pauseReason, heldByWork, delivery }) => ({
-          messageId,
-          content,
-          attachmentIds,
-          pauseReason: delivery ? undefined : pauseReason,
-          heldByWork,
+        .map((row) => ({
+          messageId: row.messageId,
+          content: row.content,
+          attachmentIds: row.attachmentIds,
+          delivery: row.delivery,
+          pauseReason: row.delivery ? undefined : queuePause(row, state.chatConfig?.stoppedBy),
+          heldByWork: row.heldByWork,
         })),
-      heldRows: heldRows(state),
+      heldRows: heldRecords(state).map(shownHeld),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -98,7 +89,7 @@ function observe(controller: Controller): () => void {
   const commands = sessionCommandsFeed(controller, post);
   const config = sessionConfigFeed(controller, post);
   const unsubscribe = controller.subscribeState(publish);
-  const unsubscribeHeld = useHeldQueue.subscribe(publish);
+  const unsubscribeHeld = useOutbox.subscribe(publish);
   publish();
   return () => {
     unsubscribe();
@@ -122,99 +113,96 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     const outcome = await controller.sendHeld(command.rows[0]!.messageId, command.rows);
     return outcome === 'changed' ? ('held_changed' as const) : true;
   }
-  if (command.type !== 'send' && isHeld(state, command.messageId)) return actOnHeld(state.chatId, command);
+  if (command.type !== 'send' && heldRecords(state).some(({ id }) => id === command.messageId))
+    return actOnHeld(command);
   if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
   if (command.type === 'edit-queued') {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
-  return submit(controller, command);
+  return submitSend(controller, command);
 }
 
-function actOnHeld(chatId: string, command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
-  const held = useHeldQueue.getState();
-  if (command.type === 'edit-queued') return held.edit(chatId, command.messageId, command.text);
-  held.remove(chatId, command.messageId);
-  return true;
-}
-
-async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
-  const previous = controller.getState().pendingUserMessages;
-  try {
-    await controller.sendMessage(
-      {
-        role: 'user',
-        content: [{ type: 'text', text: command.text }],
-        attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
-          id: String(index),
-          type: 'image',
-          name,
-          contentType: mediaType,
-          status: { type: 'complete' },
-          content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
-        })),
-        createdAt: new Date(),
-        metadata: { custom: {} },
-        parentId: null,
-        sourceId: null,
-        runConfig: command.steer ? withSteer(undefined) : undefined,
-      },
-      true,
-    );
-    return true;
-  } catch (error) {
-    const failed = Object.values(controller.getState().pendingUserMessages).some(
-      (pending) => pending.status === 'failed' && pending.error === error && pending !== previous[pending.clientId],
-    );
-    if (!failed) throw error;
-    return 'send_failed' as const;
+function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
+  const { type, messageId } = command;
+  if (type === 'remove-queued') {
+    return drop(messageId, REMOVABLE);
   }
+  const { text } = command;
+  const edited = change(messageId, ['failed', 'uncertain', 'returned'], ({ message }) => ({
+    ...(text !== message?.text && {
+      key: crypto.randomUUID(),
+      draft: undefined,
+      maybe: undefined,
+      messageId: undefined,
+      state: 'failed' as const,
+    }),
+    message: { ...message, text },
+  }));
+  return edited !== undefined;
 }
 
-/** Find follows typing, so it is fire-and-forget: no result, and it never waits behind a send. */
-function routeFind(input: unknown, controller: Controller | undefined, find?: FindHandler) {
-  const command = embedFindCommand.safeParse(input);
-  if (command.success && controller?.getState().chatId === command.data.chatId) find?.(command.data);
-  return command.success;
+/** The app's bars and its word on pictures under way get no result, and never wait behind a send. */
+function routeBar(input: unknown, controller: Controller | undefined, { find, page }: BarHandlers) {
+  const command = embedBarCommand.safeParse(input).data;
+  if (command?.type === 'uploads') reportPhoneUpload(command);
+  else if (command && controller?.getState().chatId === command.chatId) {
+    if (command.type === 'find') find?.(command);
+    else page?.(command);
+  }
+  return command !== undefined;
 }
 
-type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
+interface BarHandlers {
+  find?: (command: z.output<typeof embedFindCommand>) => void;
+  page?: (command: z.output<typeof embedPageCommand>) => void;
+}
 
 type Session = {
   controller: () => Controller | undefined;
-  start: (config: z.output<typeof embedConfig>) => void;
-  open: (chatId: string) => void;
+  start: (config: z.output<typeof embedConfig>, earlier?: EmbedEarlierSend[], bot?: string) => void;
+  open: (chatId: string, earlier?: EmbedEarlierSend[], bot?: string) => void;
+  removed: (messageId: string) => void;
+  rules?: (answer: RulesAnswer) => void;
+  showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
 };
 
-export function installBridge({
-  init,
-  initialConfig,
-  openChat,
-  find,
-}: {
+interface BridgeOptions extends BarHandlers {
   initialConfig?: z.output<typeof embedConfig>;
-  init: (config: z.output<typeof embedConfig>) => Controller;
-  openChat: (chatId: string) => Controller;
-  find?: FindHandler;
-}) {
+  init: (config: z.output<typeof embedConfig>, bot?: string) => Controller;
+  openChat: (chatId: string, bot?: string) => Controller;
+  rules?: Session['rules'];
+  showBot?: Session['showBot'];
+}
+
+export function installBridge({ init, initialConfig, openChat, find, page, rules, showBot }: BridgeOptions) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
-  const attach = (next: Controller) => {
+  let sends: SendFollower | undefined;
+  const followers = new WeakMap<Controller, SendFollower>();
+  const attach = (next: Controller, earlier?: EmbedEarlierSend[]) => {
     unsubscribe?.();
+    sends?.hide();
     controller = next;
     unsubscribe = observe(next);
+    sends = followers.get(next) ?? followSends(next);
+    followers.set(next, sends);
+    sends.show(earlier);
   };
   const session: Session = {
     controller: () => controller,
-    start: (config) => {
+    removed: (messageId) => sends?.removed(messageId),
+    start: (config, earlier, bot) => {
       applyPreferences(config);
-      attach(init(config));
+      attach(init(config, bot), earlier);
     },
-    open: (chatId) => attach(openChat(chatId)),
+    open: (chatId, earlier, bot) => attach(openChat(chatId, bot), earlier),
+    rules,
+    showBot,
   };
-  let lastSend: { id: string; result: Promise<Result> } | undefined;
+  const sendOnce = answeredSends((command) => ({ result: execute(session, command), sends }), post);
   window.mainframeTranscriptReceive = async (input) => {
-    if (routeFind(input, controller, find)) return;
+    if (routeBar(input, controller, { find, page })) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );
@@ -222,14 +210,16 @@ export function installBridge({
     const parsed = embedCommand.safeParse(input);
     const command = parsed.success ? parsed.data : undefined;
     if (command?.type === 'send') {
-      if (lastSend?.id !== id.data) lastSend = { id: id.data, result: execute(session, command) };
-      post({ type: 'result', requestId: id.data, ...(await lastSend.result) });
+      await sendOnce(id.data, command);
       return;
     }
     post({ type: 'result', requestId: id.data, ...(await execute(session, command)) });
   };
   if (initialConfig) session.start(initialConfig);
 }
+
+const followSends = (controller: Controller) =>
+  new SendFollower(controller, (sends) => post({ type: 'sends', chatId: controller.getState().chatId, sends }));
 
 /**
  * The host's choice replaces the page's stored one, and still applies when the page cannot store it.
@@ -243,7 +233,9 @@ function applyPreferences({ showRunningSteps, showMentionedFiles }: z.output<typ
   }
 }
 
-async function execute(session: Session, command: z.output<typeof embedCommand> | undefined): Promise<Result> {
+type Command = z.output<typeof embedCommand> | Extract<EmbedComposerCommand, { type: 'send' }>;
+
+async function execute(session: Session, command: Command | undefined): Promise<Result> {
   const controller = session.controller();
   let ok = false;
   try {
@@ -251,15 +243,24 @@ async function execute(session: Session, command: z.output<typeof embedCommand> 
       if (command.type === 'preferences') {
         applyPreferences(command);
         ok = true;
+      } else if (command.type === 'project-rules') {
+        session.rules?.(command);
+        ok = true;
+      } else if (command.type === 'show-bot-chat') {
+        if (controller || !session.showBot) return { ok: false };
+        applyPreferences({ ...command.display, showMentionedFiles: false });
+        session.showBot(command.chat, command.display);
+        ok = true;
       } else if (command.type === 'init' && !controller) {
-        session.start(command.config);
+        session.start(command.config, command.sends, command.bot);
         ok = true;
       } else if (command.type === 'open-chat' && controller) {
-        session.open(command.chatId);
+        session.open(command.chatId, command.sends, command.bot);
         ok = true;
       } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
         const outcome = await act(controller, command);
-        if (outcome === 'send_failed' || outcome === 'held_changed') return { ok: false, code: outcome };
+        if (typeof outcome === 'string') return { ok: false, code: outcome };
+        if (outcome && command.type === 'remove-queued') session.removed(command.messageId);
         ok = outcome;
       }
     }

@@ -2,6 +2,7 @@
 //! and the transcript notice for images that didn't make it in.
 
 use mainframe_adapter_api::ImageInput;
+use mainframe_types::content::is_prompt_image_type;
 
 use crate::types::UserInput;
 
@@ -16,22 +17,10 @@ pub struct TurnInput {
     pub undeliverable: Vec<UndeliverableReason>,
 }
 
-/// Codex `codex-aarch64-apple-darwin` 0.144.3 accepts only these four (see the
-/// plan's verified-facts table); anything else routes to the undeliverable path
-/// with a clear notice instead of an opaque CLI error.
-const DELIVERABLE_MEDIA_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-
-fn is_deliverable_media_type(media_type: &str) -> bool {
-    let base = media_type.split(';').next().unwrap_or("").trim();
-    DELIVERABLE_MEDIA_TYPES
-        .iter()
-        .any(|accepted| accepted.eq_ignore_ascii_case(base))
-}
-
 /// Unsupported format wins over a missing path: a `.heic` with no path reports
 /// `UnsupportedFormat`, not `MissingFile`.
 fn classify(image: &ImageInput) -> Result<&str, UndeliverableReason> {
-    if !is_deliverable_media_type(&image.media_type) {
+    if !is_prompt_image_type(&image.media_type) {
         return Err(UndeliverableReason::UnsupportedFormat);
     }
     image

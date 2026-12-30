@@ -1,8 +1,7 @@
 import { P, base, closeWorkspace } from './common.mjs';
 
 const app = (...f) => P.all(closeWorkspace, ...f);
-const menu = { id: 'menu', p: "q('.menu')", a: "q('[role=menu]')" };
-const menuShot = { p: "q('.menu')", a: "q('[role=menu]')" };
+const viewMenu = { id: 'menu', p: "q('.menu')", a: "tid('sidebar-view-menu')" };
 const tip = { id: 'tooltip', p: "q('#tip')", a: "q('[data-slot=tooltip-content]')" };
 const tipShot = { p: "q('#tip')", a: "q('[data-slot=tooltip-content]')" };
 const S = (id, title, o) => ({ id, title, ...base, views: ['wide'], ...o });
@@ -20,30 +19,23 @@ export default {
     hovered('session row', "qa('.sr0')[4]", rowOf(4)),
     hovered('selected row', "qa('.sr0')[0]", rowOf(0)),
     hovered('new session', "q('.newrow')", "tid('sidebar-action-new-thread')"),
-    hovered('rail button', "document.querySelectorAll('#rail .rb')[1]", "tid('shell-rail-tasks')"),
-    hovered('session tab', "qa('#tabs .tab')[1]", "tid('session-tab-s2')"),
-    hovered('usage capsule', "q('#capsule')", "tid('usage-capsule')"),
+    hovered('usage capsule', "q('#capsule')", "tid('sidebar-usage')"),
     hovered('search', "q('#tsearch')", "tid('main-toolbar-search')"),
-    hovered('sidebar search', "q('#sbsearch')", "tid('sidebar-search')"),
     hovered('side chat', "q('#sidechat')", "q('[data-testid^=side-chat-toggle]')"),
     hovered('panel sections', "q('[data-id=sections]')", "tid('session-panel-sections-menu')"),
     S('hover-group', 'Group header, hovered', { ...hoverBoth(GH, AGH), pairs: [{ id: 'group header, hovered', p: GH, a: AGH, abs: true, noBox: true }], shot: { p: GH, a: AGH } }),
     focused('session row', "qa('.sr0')[4]", rowOf(4)),
-    focused('rail button', "document.querySelectorAll('#rail .rb')[1]", "tid('shell-rail-tasks')"),
     focused('new session', "q('.newrow')", "tid('sidebar-action-new-thread')"),
-    focused('panel row', "txt('#spanel button.pr', 'review-workflow.md')", "txt('[data-testid=session-panel] button', 'review-workflow.md')"),
-    S('filter-menu', 'Filter menu', { proto: proto(P.openByKey("q('[data-id=gfilter]')")), app: app(P.openByKey("tid('sessions-filter-button')")), pairs: [menu], shot: menuShot }),
-    S('sort-menu', 'Sort menu', { proto: proto(P.openByKey("q('[data-id=gsort]')")), app: app(P.openByKey("tid('sessions-sort-button')")), pairs: [menu], shot: menuShot }),
-    S('more-menu', 'More menu', { proto: proto(P.openByKey("q('[data-id=gmore]')")), app: app(P.openByKey("tid('sessions-more-button')")), pairs: [{ ...menu, exactText: true }], shot: menuShot }),
+    focused('panel row', "txt('#spanel button.pr', 'review-workflow.md')", "txt('[data-testid=right-column] button', 'review-workflow.md')"),
+    S('filter-menu', 'Filter menu', { proto: proto(P.openByKey("q('[data-id=gfilter]')")), app: app(P.openByKey("tid('sidebar-view')")), pairs: [viewMenu], shot: { p: viewMenu.p, a: viewMenu.a } }),
     S('filter-on', 'Filter on', {
       proto: proto(P.click(GH), P.js("document.querySelector('[data-id=gfilter]').click()"), P.click("txt('.menu .mi', 'Running')"), P.park, P.js('document.activeElement?.blur?.()')),
-      app: app(P.hover(AGH), P.click("tid('sessions-filter-button')"), P.click("tid('sessions-status-filter-running')"), P.key('Escape'), P.park, P.js('document.activeElement?.blur?.()')),
+      app: app(P.hover(AGH), P.click("tid('sidebar-view')"), P.click("tid('sessions-status-filter-running')"), P.key('Escape'), P.park, P.js('document.activeElement?.blur?.()')),
       pairs: [{ id: 'group header, filtered', p: GH, a: AGH, abs: true, noBox: true }],
       shot: { p: GH, a: AGH },
     }),
     S('tooltip', 'Tooltip on Search', { ...hoverBoth("q('#tsearch')", "tid('main-toolbar-search')"), pairs: [tip], shot: tipShot }),
     S('tooltip-ring', 'Tooltip on the context ring', { ...hoverBoth("q('[data-id=ring]')", "tid('composer-context-percent')"), pairs: [tip], shot: tipShot }),
-    S('tooltip-rail', 'Tooltip on the rail', { ...hoverBoth("document.querySelectorAll('#rail .rb')[1]", "tid('shell-rail-tasks')"), pairs: [tip], shot: tipShot }),
     S('sheet', 'Keyboard shortcuts', {
       proto: proto(P.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'/',metaKey:true,bubbles:true}))"), P.preset('shortcuts-sheet')),
       app: app(P.js('window.__STORES__.sheet.setState({ open: true })'), P.wait(300)),
@@ -58,26 +50,24 @@ export default {
     }),
     S('collapsed', 'Sidebar collapsed', {
       proto: proto(P.click("q('#sbcollapse')"), P.park),
-      app: app(P.click("tid('sidebar-collapse')"), P.wait(400), P.park, P.js('document.activeElement?.blur?.()')),
+      app: app(P.click("tid('hide-sidebar-button')"), P.wait(400), P.park, P.js('document.activeElement?.blur?.()')),
       pairs: [
-        { id: 'usage capsule', p: "q('#capsule')", a: "tid('usage-capsule')" },
-        { id: 'first separator', p: "q('.tsep')", a: "tid('title-bar-separator-sidebar')" },
-        { id: 'selected session tab', p: "q('#tabs .tab[aria-selected=true]')", a: "tid('session-tab-s1')" },
+        { id: 'usage capsule', p: "q('#capsule')", a: "tid('sidebar-usage')" },
         { id: 'session title', p: "q('#head h1')", a: "tid('chat-header-title')", noBox: true, abs: true },
       ],
       shot: true,
     }),
     S('panel-hidden', 'Session panel closed', {
       proto: P.preset('panel-hidden'),
-      app: app(P.click("tid('session-panel-toggle')"), P.park, P.js('document.activeElement?.blur?.()')),
-      pairs: [{ id: 'panel toggle, off', p: "q('#ptoggle')", a: "tid('session-panel-toggle')" }, { id: 'composer card', p: "q('#card')", a: "tid('chat-composer')", only: 'box' }],
+      app: app(P.click("tid('right-column-toggle')"), P.park, P.js('document.activeElement?.blur?.()')),
+      pairs: [{ id: 'panel toggle, off', p: "q('#ptoggle')", a: "tid('right-column-toggle')" }, { id: 'composer card', p: "q('#card')", a: "tid('chat-composer')", only: 'box' }],
       shot: true,
     }),
     S('scrollbar', 'Overlay thumb', {
       proto: proto(P.hover("q('#spanel .sec')"), P.wait(500)),
-      app: app(P.hover("q('[data-testid=session-panel] section')"), P.wait(500)),
+      app: app(P.hover("q('[data-testid=right-column] section')"), P.wait(500)),
       pairs: [{ id: 'thumb', p: "q('.osb.on')", a: "q('.mf-scrollbar[data-visible] > span') ?? q('.mf-scrollbar > span')" }],
-      shot: { p: "q('#spanel')", a: "tid('session-panel')" },
+      shot: { p: "q('#spanel')", a: "tid('right-column')" },
     }),
   ],
 };

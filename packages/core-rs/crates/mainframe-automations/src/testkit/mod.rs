@@ -14,8 +14,8 @@ use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 
 use crate::ports::{
-    AutomationEvent, Clock, EventSink, InteractionSummary, Notification, Notifier, NotifyError,
-    ProjectRegistry, RunSummary,
+    AutomationEvent, Clock, EventSink, FailureNotice, FileGuard, InteractionSummary, Notification,
+    Notifier, NotifyError, ProjectRegistry, RunSummary,
 };
 
 pub use agent::FakeAgentPort;
@@ -120,6 +120,7 @@ impl CollectingSink {
 #[derive(Default)]
 pub struct FakeNotifier {
     pub sent: Mutex<Vec<Notification>>,
+    pub failures: Mutex<Vec<FailureNotice>>,
     fail: bool,
 }
 
@@ -141,6 +142,10 @@ impl FakeNotifier {
 }
 
 impl Notifier for FakeNotifier {
+    fn run_failed(&self, notice: FailureNotice) {
+        self.failures.lock_recover().push(notice);
+    }
+
     fn notify(&self, notification: Notification) -> BoxFuture<'_, Result<(), NotifyError>> {
         self.sent.lock_recover().push(notification);
         let fail = self.fail;
@@ -154,15 +159,34 @@ impl Notifier for FakeNotifier {
     }
 }
 
-/// Resolves every project to one fixed containment root (usually a tempdir).
+/// Resolves every project to one fixed containment root (usually a tempdir). A
+/// chat works in a worktree when the root holds a folder named after it.
 pub struct FixedProjects(pub String);
 
 impl ProjectRegistry for FixedProjects {
     fn resolve_project_root<'a>(
         &'a self,
-        _project_id: Option<&'a str>,
+        _project_id: &'a str,
     ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
         let root = self.0.clone();
         Box::pin(async move { Ok(root) })
+    }
+
+    fn chat_worktree<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProjectRootError>> {
+        let path = std::path::Path::new(&self.0).join(chat_id);
+        let worktree = path.is_dir().then(|| path.to_string_lossy().into_owned());
+        Box::pin(async move { Ok(worktree) })
+    }
+}
+
+/// Keeps no file from the `files.*` actions.
+pub struct AnyFile;
+
+impl FileGuard for AnyFile {
+    fn refuses(&self, _path: &std::path::Path) -> bool {
+        false
     }
 }

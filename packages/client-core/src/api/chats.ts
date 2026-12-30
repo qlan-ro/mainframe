@@ -1,22 +1,23 @@
-import type { CreateQuery } from './http-port';
-/**
- * Minimal subset of the daemon chat REST API needed for Phase 1.
- * All routes are unauthenticated when called from localhost (daemon auth middleware
- * isLocalhost() bypass confirmed in packages/core/src/server/middleware/auth.ts).
- */
+import type { CreateQuery, ClientAbortSignal } from './http-port';
 import type {
   ArchiveChatResult,
+  ArchiveRequest,
   Chat,
   ChatSegment,
   ClaudeWorkflowAgentFiles,
   ClaudeWorkflowRun,
   ExecutionMode,
   ForkChatRequest,
+  IdleArchiveRequest,
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
+import type { WorktreeCheck } from '../sessions/worktree-removal';
+import { CANNOT_CHECK_IDLE } from '../sessions/view-model/archive-decision';
 import { ApiRequestError } from './http';
 import type { createHttpClient } from './http';
+import { chatReading } from './chat-reading';
+import { stoppedChats } from './stopped-chats';
 
 export interface ChatConfigPatch {
   adapterId?: string;
@@ -31,6 +32,8 @@ export function createChatsApi(http: ChatHttp, createQuery: CreateQuery, normali
     ...chatConfiguration(http),
     ...workflowRequests(http),
     ...worktreeRequests(http),
+    ...stoppedChats(http),
+    ...chatReading(http),
     ...chatLookup(http, createQuery, normalizeUrl),
     ...chatControls(http),
     ...chatDetails(http),
@@ -92,6 +95,18 @@ function worktreeRequests(http: ChatHttp) {
   return { continueChatHere, recreateChatWorktree, continueChatInProjectRoot };
 }
 
+interface ChatQuery {
+  project?: string;
+  tags?: string[];
+  synthetic?: string[];
+  includeTemporary?: boolean;
+  recent?: number;
+  keep?: string[];
+  descendants?: string;
+  /** Only these chats, with the chats they were delegated from. */
+  ids?: string[];
+}
+
 function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url: string) => string) {
   /** The chat record (model, effort, planMode, permissionMode, adapterId, isRunning, …). */
   const getChat = (port: number, chatId: string): Promise<Chat> =>
@@ -115,29 +130,19 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
    * Tags and synthetic are comma-joined single params: ?tags=a,b&synthetic=c,d
    * (daemon splits on commas; repeated params would become an array and 400)
    */
-  function listChats(
-    port: number,
-    q?: {
-      project?: string;
-      tags?: string[];
-      synthetic?: string[];
-      includeTemporary?: boolean;
-      recent?: number;
-      keep?: string[];
-      descendants?: string;
-    },
-  ): Promise<Chat[]> {
+  function listChats(port: number, q?: ChatQuery, signal?: ClientAbortSignal): Promise<Chat[]> {
     const query = createQuery();
     if (q?.project !== undefined) query.set('project', q.project);
     if (q?.tags?.length) query.set('tags', q.tags.join(','));
     if (q?.synthetic?.length) query.set('synthetic', q.synthetic.join(','));
     if (q?.descendants) query.set('descendants', q.descendants);
+    if (q?.ids?.length) query.set('ids', q.ids.join(','));
     if (q?.recent) query.set('recent', String(q.recent));
     if (q?.keep?.length) query.set('keep', q.keep.join(','));
     if (q?.includeTemporary) query.set('includeTemporary', 'true');
     const params = query.toString();
     const url = normalizeUrl(`${http.apiBase(port)}/api/chats`);
-    return http.request<Chat[]>('GET', params ? `${url}?${params}` : url);
+    return http.request<Chat[]>('GET', params ? `${url}?${params}` : url, undefined, signal);
   }
 
   return { getChat, chatExists, listChats };
@@ -193,11 +198,32 @@ function chatDetails(http: ChatHttp) {
 
 function chatArchiving(http: ChatHttp) {
   // The flag is always sent: daemons before the removal guard deleted the worktree when it was absent.
-  async function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<ArchiveChatResult> {
+  // `changedCopies` are the files the person was told go with the worktree. Any other one keeps it.
+  async function archiveChat(
+    port: number,
+    chatId: string,
+    deleteWorktree: boolean,
+    changedCopies: string[] = [],
+  ): Promise<ArchiveChatResult> {
     const url = `${http.apiBase(port)}/api/chats/${chatId}/archive?deleteWorktree=${deleteWorktree}`;
-    const result = await http.request<ArchiveChatResult | undefined>('POST', url);
+    const agreed: ArchiveRequest | undefined = deleteWorktree ? { changedCopies } : undefined;
+    const result = await http.request<ArchiveChatResult | undefined>('POST', url, agreed);
     return { worktree: result?.worktree ?? null };
   }
+
+  /** A route of its own: a daemon without it refuses, where `archive` ignores a condition it doesn't know. */
+  async function archiveIdleChat(port: number, chatId: string, seen: IdleArchiveRequest): Promise<void> {
+    try {
+      await http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/archive-idle`, seen);
+    } catch (error) {
+      if (!(error instanceof ApiRequestError) || error.status !== 404) throw error;
+      throw new Error(CANNOT_CHECK_IDLE);
+    }
+  }
+
+  /** Whether an archive could delete the chat's worktree without losing work. */
+  const checkArchive = (port: number, chatId: string): Promise<WorktreeCheck> =>
+    http.request<WorktreeCheck>('GET', `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/archive-check`);
 
   /** Unarchive a chat (POST /api/chats/:id/unarchive). */
   const unarchiveChat = (port: number, chatId: string): Promise<Chat> =>
@@ -218,7 +244,7 @@ function chatArchiving(http: ChatHttp) {
   const discardChat = (port: number, chatId: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/discard`);
 
-  return { archiveChat, unarchiveChat, unarchiveNativeSession, discardChat };
+  return { archiveChat, archiveIdleChat, checkArchive, unarchiveChat, unarchiveNativeSession, discardChat };
 }
 
 function chatActions(http: ChatHttp) {

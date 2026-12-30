@@ -1,4 +1,5 @@
-//! `lsof` probes: which processes hold a file open for writing.
+//! `lsof` probes: which processes hold a file open for writing, and which
+//! listen on a TCP port.
 
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt as _;
@@ -16,6 +17,9 @@ const BATCH: usize = 64;
 
 /// Each answered file's writer pids; empty when nothing writes it.
 pub(crate) type Writers = HashMap<String, Vec<u32>>;
+
+/// The TCP ports each process listens on.
+pub(crate) type Listeners = HashMap<u32, Vec<u16>>;
 
 /// Why a probe gave no answer. It never means that a file has no writer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -84,6 +88,37 @@ async fn probe(path: &ResolvedPath, files: &[String]) -> Result<Writers, LsofErr
         (file.clone(), pids)
     });
     Ok(answer.collect())
+}
+
+pub(super) async fn listeners(path: &ResolvedPath) -> Result<Listeners, LsofError> {
+    let mut command = Command::new("lsof");
+    command.args(["-w", "-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"]);
+    path.apply(&mut command);
+    let stdout = lsof_stdout(run_captured(command, Some(TIMEOUT)).await)?;
+    Ok(parse_listeners(&stdout))
+}
+
+/// `lsof -F pn` prints a `p` line per process, then `f` and `n` lines per
+/// socket, such as `n127.0.0.1:4173` or `n[::1]:4173`.
+fn parse_listeners(stdout: &str) -> Listeners {
+    let mut listeners = Listeners::new();
+    let mut pid: Option<u32> = None;
+    for line in stdout.lines() {
+        match line.split_at_checked(1) {
+            Some(("p", value)) => pid = value.parse().ok(),
+            Some(("n", address)) => {
+                let port = address
+                    .rsplit(':')
+                    .next()
+                    .and_then(|port| port.parse().ok());
+                if let (Some(pid), Some(port)) = (pid, port) {
+                    listeners.entry(pid).or_default().push(port);
+                }
+            }
+            _ => {}
+        }
+    }
+    listeners
 }
 
 /// lsof exits 1 when no process has one of the files open: an answer, not a

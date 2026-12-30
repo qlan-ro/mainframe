@@ -6,7 +6,8 @@ fn parse_branch_list_current_marker() {
         parse_branch_list("  feature\n* main\n"),
         BranchList {
             current: "main".to_string(),
-            all: vec!["feature".to_string(), "main".to_string()]
+            all: vec!["feature".to_string(), "main".to_string()],
+            head_moved: false,
         }
     );
 }
@@ -21,16 +22,28 @@ fn parse_branch_list_detached_at() {
                 "4be41bd".to_string(),
                 "feature".to_string(),
                 "main".to_string()
-            ]
+            ],
+            head_moved: false,
         }
     );
 }
 
 #[test]
-fn parse_branch_list_detached_from() {
-    let result = parse_branch_list("* (HEAD detached from origin/main)\n  main\n");
-    assert_eq!(result.current, "origin/main");
-    assert!(result.all.contains(&"origin/main".to_string()));
+fn parse_branch_list_detached_from_a_ref_does_not_name_it_as_current() {
+    for head in [
+        "(HEAD detached from origin/main)",
+        "(detached from 4be41bd)",
+    ] {
+        assert_eq!(
+            parse_branch_list(&format!("* {head}\n  main\n")),
+            BranchList {
+                current: String::new(),
+                all: vec!["main".to_string()],
+                head_moved: true,
+            },
+            "{head}"
+        );
+    }
 }
 
 #[test]
@@ -47,7 +60,8 @@ fn parse_branch_list_bisect_and_bare_no_branch_name_no_current() {
             parse_branch_list(&format!("* {head}\n  main\n")),
             BranchList {
                 current: String::new(),
-                all: vec!["main".to_string()]
+                all: vec!["main".to_string()],
+                head_moved: false,
             },
             "{head}"
         );
@@ -75,6 +89,7 @@ fn parse_branch_list_keeps_remotes_head_pseudo_ref() {
                 "remotes/origin/HEAD".to_string(),
                 "remotes/origin/main".to_string(),
             ],
+            head_moved: false,
         }
     );
 }
@@ -85,7 +100,8 @@ fn parse_branch_list_empty_current_when_none_checked_out() {
         parse_branch_list("  feature\n  main\n"),
         BranchList {
             current: String::new(),
-            all: vec!["feature".to_string(), "main".to_string()]
+            all: vec!["feature".to_string(), "main".to_string()],
+            head_moved: false,
         }
     );
 }

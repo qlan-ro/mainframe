@@ -11,22 +11,10 @@ use crate::support;
 
 use std::time::Duration;
 
-use mainframe_server::websocket::is_ws_auth_required;
 use serde_json::json;
 use support::{WsClient, spawn_test_server};
 
 const SECRET: &str = "test-secret";
-
-// ── isWsAuthRequired ─────────────────────────────────────────────────────────
-
-#[test]
-fn is_ws_auth_required_matches_ts() {
-    assert!(is_ws_auth_required("192.168.1.100", Some(SECRET)));
-    assert!(!is_ws_auth_required("127.0.0.1", Some(SECRET)));
-    assert!(!is_ws_auth_required("::1", Some(SECRET)));
-    assert!(!is_ws_auth_required("::ffff:127.0.0.1", Some(SECRET)));
-    assert!(!is_ws_auth_required("192.168.1.100", None));
-}
 
 // ── connection lifecycle ─────────────────────────────────────────────────────
 
@@ -263,7 +251,7 @@ async fn connection_global_event_reaches_unsubscribed_client() {
             .broadcast
             .send(mainframe_types::events::DaemonEvent::ChatNotification {
                 chat_id: "background-chat".into(),
-                title: "Task Complete".into(),
+                title: "Session finished".into(),
                 body: "done".into(),
                 level: mainframe_types::events::ChatNotificationLevel::Success,
                 kind: Some(mainframe_types::events::ChatNotificationKind::TaskComplete),

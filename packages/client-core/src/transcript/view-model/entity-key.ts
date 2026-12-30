@@ -15,6 +15,11 @@ export function entityKey(type: EntityType, id: string, sessionId = ''): EntityK
   return JSON.stringify([sessionId, type, id]) as EntityKey;
 }
 
+/** The wire ID of the user message shown under `containerId`: `user_message_id` in mainframe-acp. */
+export function userMessageWireId(containerId: string): string {
+  return `message:0:top:${containerId}`;
+}
+
 export function entityTypeOf(entity: AccumulatedEntity): EntityType {
   switch (entity.kind) {
     case 'message':

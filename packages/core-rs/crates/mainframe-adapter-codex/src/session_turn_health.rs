@@ -11,7 +11,7 @@ impl CodexSession {
             && !state
                 .background_tasks
                 .as_ref()
-                .is_some_and(|tracker| !tracker.list_live(&state.mainframe_chat_id).is_empty())
+                .is_some_and(|tracker| tracker.has_session_tasks(&state.mainframe_chat_id))
             && state.running_tools.is_empty()
             && state.busy_children.is_empty()
             && now_ms.saturating_sub(

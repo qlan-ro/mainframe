@@ -3,11 +3,12 @@
  * never observed running (history) has no duration, and neither has one under
  * a second.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { useRetainedValue } from '@/components/ui/disclosure-state';
 
-export function useReasoningDuration(running: boolean): number | undefined {
+export function useReasoningDuration(key: string, running: boolean): number | undefined {
   const startRef = useRef<number | null>(null);
-  const [duration, setDuration] = useState<number | undefined>(undefined);
+  const [duration, setDuration] = useRetainedValue<number | undefined>(`thought:${key}`, undefined);
 
   useEffect(() => {
     if (running) {
@@ -20,7 +21,7 @@ export function useReasoningDuration(running: boolean): number | undefined {
       startRef.current = null;
       if (seconds >= 1) setDuration(seconds);
     }
-  }, [running]);
+  }, [running, setDuration]);
 
   return duration;
 }

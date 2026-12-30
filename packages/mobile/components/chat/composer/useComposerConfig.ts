@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer } from 'react';
+import { useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import {
@@ -18,21 +18,14 @@ import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
 import { displayEffort, effectiveFeature, visibleFeatures } from '../../../lib/model-tuning';
 import {
   buildProviders,
+  newSessionSettings,
   resolveModel,
   permDef,
   EFFORT_LABELS,
   FALLBACK_ADAPTER_COLOR,
-  type CatalogModel,
   type CatalogProvider,
   type PermModeDef,
 } from './config-data';
-
-/** Null while the effort the chat inherits is unknown. */
-export interface ModelEffort {
-  value: EffortLevel | null;
-  label: string | null;
-  locked: boolean;
-}
 
 export interface ComposerFeature {
   key: FeatureKey;
@@ -54,8 +47,8 @@ export interface ComposerConfig {
   effortLabel: string | null;
   effortLocked: boolean;
   supportedEfforts: EffortLevel[];
-  /** Effort a given model row would resolve to (chat effort clamped to that model). */
-  effortForModel: (model: CatalogModel) => ModelEffort | null;
+  /** The model in use is known, and it has effort levels. */
+  effortAdjustable: boolean;
   permissionMode: ExecutionMode;
   perm: PermModeDef;
   effectivePermissionLabel?: string;
@@ -93,7 +86,6 @@ export function useComposerConfig(
   const draftProjectId = useDraftSessionStore((s) => s.projectId);
   const view = useSessionConfigView(chatId, isDraft ? undefined : realChat?.adapterId);
   const liveChat = useMemo(() => (realChat && view ? withSessionConfig(realChat, view) : realChat), [realChat, view]);
-  const chat = isDraft ? draftChat : liveChat;
   const adapters = useAdaptersStore((s) => s.adapters);
   const allSettings = useProviderSettingsStore((s) => s.settings);
 
@@ -101,6 +93,9 @@ export function useComposerConfig(
     const own = realChat?.adapterId;
     return buildProviders(view ? adapters.map((a) => (a.id === own ? withSessionModels(a, view) : a)) : adapters);
   }, [adapters, view, realChat?.adapterId]);
+  const saved = draftChat.adapterId ? allSettings[draftChat.adapterId] : undefined;
+  const shownDraft = useMemo(() => newSessionSettings(draftChat, providers, saved), [draftChat, providers, saved]);
+  const chat = isDraft ? shownDraft : liveChat;
   const hasHistory =
     !isDraft && (activity.hasMessages || (chat?.totalTokensInput ?? 0) + (chat?.totalTokensOutput ?? 0) > 0);
   const switchSupported = useProviderSwitchSupport(chatId, hasHistory && providers.length > 1);
@@ -141,7 +136,7 @@ export function useComposerConfig(
     : supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
   const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
-  const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
+  const permissionMode = (chat?.permissionMode ?? 'default') as ExecutionMode;
 
   const features: ComposerFeature[] = useMemo(() => {
     if (!model) return [];
@@ -152,16 +147,6 @@ export function useComposerConfig(
       on: effectiveFeature(chat ?? {}, providerDefaults, f.key),
     }));
   }, [model, chat, providerDefaults]);
-
-  const effortForModel = useCallback(
-    (m: CatalogModel): ModelEffort | null => {
-      const current = m.id === model?.id;
-      if (current ? !modelKnown : m.supportedEfforts.length === 0) return null;
-      const d = displayEffort(current ? (chat ?? {}) : { ...chat, sessionEffort: undefined }, m, providerDefaults);
-      return { value: d.value, label: d.value && EFFORT_LABELS[d.value], locked: d.locked };
-    },
-    [chat, model?.id, modelKnown, providerDefaults],
-  );
 
   const setters = useConfigSetters({
     chatId,
@@ -194,7 +179,7 @@ export function useComposerConfig(
     effortLabel: effort ? EFFORT_LABELS[effort] : null,
     effortLocked: effortDisplay.locked,
     supportedEfforts,
-    effortForModel,
+    effortAdjustable: modelKnown && supportedEfforts.length > 0,
     permissionMode,
     perm: permDef(permissionMode),
     effectivePermissionLabel: reported ? label(reported) : undefined,

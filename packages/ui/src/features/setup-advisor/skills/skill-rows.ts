@@ -17,6 +17,8 @@ import type { BrowseItem } from './use-skills-browse-store';
 
 export interface SkillRow {
   key: string;
+  reason?: string;
+  thirdParty?: boolean;
   /** What the CLI calls it — the argument install and uninstall take. */
   skillId: string;
   /** What to show: the registry's display name where there is one. */

@@ -11,6 +11,7 @@ import type {
   LogLevel,
   DaemonStatus,
   DaemonMeta,
+  DaemonTarget,
   TerminalOpts,
   TerminalHandlers,
   TerminalHandle,
@@ -22,6 +23,10 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import * as bridge from '@/lib/tauri/bridge';
+import { cloudSession, links } from '@/lib/tauri/cloud';
+import { computerHelper } from '@/lib/tauri/computer-helper';
+import { credentialApproval } from '@/lib/tauri/credentials';
+import { personalWorkers } from '@/lib/tauri/personal-workers';
 import { createTerminal } from '@/lib/tauri/terminal';
 import { mountTauriPreview } from './tauri-preview';
 
@@ -43,24 +48,29 @@ export class TauriAdapter implements HostBridge {
   app = {
     getInfo: (): Promise<AppInfo> => bridge.getAppInfo(),
     getHomedir: (): Promise<string> => bridge.getHomedir(),
-    getAuthToken: (): Promise<string | null> => bridge.getAuthToken(),
+    getLocalVoiceToken: (): Promise<string | null> => bridge.getLocalVoiceToken(),
+    getLocalProviderSetupToken: (): Promise<string | null> => bridge.getLocalProviderSetupToken(),
     platform: (): Promise<Platform> => bridge.getPlatform(),
   };
 
   fs = {
-    readFile: (path: string): Promise<string | null> => bridge.readFile(path),
     readFileBase64: (path: string): Promise<string | null> => bridge.readFileBase64(path),
     showItemInFolder: (path: string): Promise<void> => bridge.showItemInFolder(path),
     openPath: (path: string): Promise<void> => bridge.openPath(path),
+    saveDownload: (name: string, content: string): Promise<void> => bridge.saveDownload(name, content),
+    copyFile: (name: string, content: string): Promise<void> => bridge.copyFile(name, content),
   };
 
   shell = {
     openExternal: (url: string): Promise<void> => bridge.openExternal(url),
   };
 
-  notify(title: string, body?: string): Promise<void> {
-    return bridge.showNotification(title, body);
+  notify(...banner: Parameters<HostBridge['notify']>): Promise<boolean> {
+    return bridge.showBanner(...banner);
   }
+
+  arrivals: HostBridge['arrivals'] = bridge.arrivals;
+  quit: HostBridge['quit'] = bridge.quit;
 
   terminal = {
     create: (opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle> => createTerminal(opts, handlers),
@@ -75,6 +85,8 @@ export class TauriAdapter implements HostBridge {
   daemon = {
     port: (): Promise<number> => bridge.getDaemonPort(),
     status: async (): Promise<DaemonStatus> => mapDaemonStatus(await bridge.getDaemonStatus()),
+    failure: (): Promise<string | null> => bridge.getDaemonFailure(),
+    owns: (pid: number): Promise<boolean> => bridge.ownsDaemon(pid),
     onStatus: (cb: (s: DaemonStatus) => void): Promise<Unsubscribe> =>
       bridge.onDaemonStatus((s) => cb(mapDaemonStatus(s))),
   };
@@ -82,15 +94,21 @@ export class TauriAdapter implements HostBridge {
   updates = {
     check: (): Promise<UpdateStatus> => bridge.checkForUpdate(),
     download: (): Promise<void> => bridge.downloadUpdate(),
-    install: (): void => {
-      void bridge.installUpdate().catch((err) => console.warn('[host] updater install failed', err));
-    },
+    liveWork: bridge.liveWork,
+    install: bridge.installUpdate,
     onStatus: (cb: (s: UpdateStatus) => void): Promise<Unsubscribe> => bridge.onUpdateStatus(cb),
   };
 
   presence = {
     reportActivity: (state: PresenceState): Promise<void> => bridge.reportActivity(state),
+    follow: (daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> => bridge.followPresence(daemon),
   };
+
+  personalWorkers = personalWorkers;
+  cloudSession = cloudSession;
+  credentialApproval = credentialApproval;
+  computerHelper = computerHelper;
+  links = links;
 
   daemons = {
     list: (): Promise<DaemonMeta[]> => bridge.daemonsList(),
@@ -124,7 +142,7 @@ export class TauriAdapter implements HostBridge {
       if (e.button !== 0 || e.detail !== 1) return;
       const target = e.target as HTMLElement;
       if (target.closest('button, input, select, textarea, a, label')) return;
-      // Interactive non-button islands inside a drag region (the session tab
+      // Interactive non-button islands inside a drag region (the workspace tab
       // strip's role="tab" pills) opt out explicitly.
       if (target.closest('[data-no-drag]')) return;
       if (!target.closest('[data-drag-region]')) return;

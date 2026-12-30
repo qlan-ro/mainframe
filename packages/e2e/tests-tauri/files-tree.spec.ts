@@ -5,41 +5,11 @@
  * git repo the test process itself mutates with plain `git` calls (array-arg
  * execFileSync, no shell interpolation).
  *
- * The tree lives INSIDE the workspace surface since the session-tabs rework
- * (docs/plans/2026-08-08-session-tabs-and-workspace-files.md), as a persistent
- * DOCKED sidebar on the surface's right edge (reversed from the earlier
- * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/AGENTS.md).
- * It resizes/pushes the content pane rather than overlaying it, closes only
- * via its own toggle (never Escape or an outside click — a docked sidebar has
- * no "outside" to light-dismiss into), and stays MOUNTED while collapsed, so
- * tree expansion survives a close. The app-level InspectorPane is deleted.
+ * The tree is the Files side of the window's right column. These tests run in a wide window, where
+ * the column has a place of its own: it stays until its button closes it.
  * Change-scope coverage lives in review-panel.spec.ts's "§review-panel —
  * change scopes", not here.
  *
- * Testid reference (verified against packages/ui/src):
- *   surface-rail-workspace   — toolbar surface toggle (lights the workspace;
- *                              the strip's Files button only exists while lit —
- *                              the old toolbar Files toggle is deleted, and the
- *                              palette's "Toggle Files" covers the hidden case)
- *   workspace-files-panel    — the docked sidebar's content (present only while OPEN)
- *   workspace-files-open     — the strip's Files button (primary pane +
- *                              empty-state header)
- *   workspace-files-collapse — close control on the tree's header row
- *   file-tree                — FileTree root
- *   file-tree-row-<path>     — a file or folder row (folders toggle expand/collapse)
- *   file-tree-refresh        — refetch the tree
- *   file-tree-find-in-file / file-tree-find-in-folder — context-menu item (file vs folder)
- *   file-tree-reveal         — context-menu "Reveal in Finder" (local-daemon gated)
- *   file-tree-copy-path / file-tree-copy-relative-path — context-menu copy actions
- *   viewer-shell-reveal      — a viewer tab's "Reveal in file tree" button
- *   surface-rail-workspace     — MainToolbar toggle for the workspace surface
- *   workspace-picker-search-files — project search on the empty card
- *   workspace-pane-search-files-<paneId> — the same action inside a pane's `+` menu
- *   file-picker-dialog       — FilePickerDialog root
- *   file-picker-input        — search input
- *   file-picker-row-<path>   — a search result row
- *   file-picker-no-project   — no-project empty state
- *   WORKSPACE.strip            — a workspace pane's tab strip (role="tab" pills)
  */
 
 import { test, expect } from '@playwright/test';
@@ -49,7 +19,7 @@ import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
-import { showFilesTree, workspace } from '../helpers/tauri/page-objects.js';
+import { showFiles, showFilesTree, workspace } from '../helpers/tauri/page-objects.js';
 import { closeMenus } from '../helpers/tauri/menus.js';
 
 // ── git helpers (test-process only; array-arg execFileSync, no shell) ─────────
@@ -90,8 +60,7 @@ test.describe('§files-tree — no project', () => {
 
   test('files panel shows the no-project empty state before any chat is active', async () => {
     const { page } = app;
-    await page.getByTestId('surface-rail-workspace').click();
-    await page.getByTestId('workspace-files-open').click();
+    await showFiles(page);
     const pane = page.getByTestId('workspace-files-panel');
     await expect(pane).toBeVisible({ timeout: 10_000 });
     await expect(pane.getByText('Open a session to browse its files.')).toBeVisible();
@@ -134,6 +103,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     gitCommit(dir, 'seed baseline');
 
     await createTauriChat(app.page, project.projectId, 'default');
+    await app.page.setViewportSize({ width: 2100, height: 900 });
   });
 
   test.afterAll(async () => {
@@ -143,46 +113,31 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   // ── Panel chrome ──────────────────────────────────────────────────────────
 
-  test('the strip Files button opens the docked sidebar and toggles it closed; Escape and outside clicks do NOT dismiss it', async () => {
+  test('Files stands beside Session while the workspace is open, and its button hides both; Escape does not', async () => {
     const { page } = app;
-    const stripButton = page.getByTestId('workspace-files-open');
-    const pane = page.getByTestId('workspace-files-panel');
+    const toggle = page.getByTestId('right-column-toggle');
+    const files = page.getByTestId('workspace-files-panel');
+    await expect(page.getByTestId('right-column-files')).toHaveCount(0);
 
-    // Boot: workspace unlit → no strip, no panel. Light the surface first —
-    // the strip's Files button is the sidebar's one docked trigger now (the
-    // toolbar toggle is gone; the palette's "Toggle Files" covers the
-    // workspace-hidden case via the toggle-workspace-files intent).
-    await expect(pane).toHaveCount(0);
-    await page.getByTestId('surface-rail-workspace').click();
-    await expect(stripButton).toBeVisible({ timeout: 10_000 });
-    await expect(stripButton).toHaveAttribute('aria-pressed', 'false');
-
-    await stripButton.click();
-    await expect(pane).toBeVisible();
-    await expect(stripButton).toHaveAttribute('aria-pressed', 'true');
-
-    // A docked sidebar has no "outside" to light-dismiss into — Escape leaves it open.
+    await showFiles(page);
+    await expect(page.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'false');
     await page.keyboard.press('Escape');
-    await expect(pane).toBeVisible();
+    await expect(files).toBeVisible();
 
-    // Second click on the trigger closes it (no dismiss-then-reopen double toggle).
-    await stripButton.click();
-    await expect(pane).toHaveCount(0);
-    await expect(stripButton).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(page.getByTestId('right-column')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
-    // Reopen; leave it open for the tests below.
-    await stripButton.click();
-    await expect(pane).toBeVisible();
+    // It comes back on the side that was used last.
+    await toggle.click();
+    await expect(files).toBeVisible();
   });
 
   test('the panel body is the file tree, with no header row above it', async () => {
     const { page } = app;
     await expect(page.getByTestId('file-tree')).toBeVisible({ timeout: 10_000 });
-    // The tree's own project-name row is the header — close sits next to refresh.
-    await expect(page.getByTestId('workspace-files-collapse')).toBeVisible();
-    await expect(page.getByTestId('inspector-tab-files')).toHaveCount(0);
-    await expect(page.getByTestId('inspector-tab-changes')).toHaveCount(0);
-    await expect(page.getByTestId('changes-panel')).toHaveCount(0);
+    await expect(page.getByTestId('files-find')).toBeVisible();
+    await page.getByTestId('files-all').click();
   });
 
   // ── File tree ──────────────────────────────────────────────────────────────
@@ -219,34 +174,29 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await expect(strip.getByRole('tab', { selected: true })).toContainText('CLAUDE.md');
   });
 
-  test('the refresh button re-fetches the tree and shows a newly created file', async () => {
+  test('Refresh in the right-click menu re-fetches the tree and shows a newly created file', async () => {
     const { page } = app;
-    // The docked sidebar stays open across a file open — showFilesTree is a
-    // no-op here, kept for robustness if an earlier test in the file changes.
     await showFilesTree(page);
     await expect(page.getByTestId('file-tree-row-runtime-file.txt')).toHaveCount(0);
     writeFileSync(path.join(project.projectPath, 'runtime-file.txt'), 'created after mount\n');
+    await page.getByTestId('file-tree-root').click({ button: 'right' });
     await page.getByTestId('file-tree-refresh').click();
+    await showFilesTree(page);
     await expect(page.getByTestId('file-tree-row-runtime-file.txt')).toBeVisible({ timeout: 10_000 });
   });
 
-  test('revealing a file from its viewer highlights it in the tree', async () => {
+  test('the tree follows the open file', async () => {
     const { page } = app;
     await page.getByTestId('file-tree-row-data.csv').click();
     await expect(page.getByTestId('viewer-csv')).toBeVisible({ timeout: 10_000 });
-
-    await page.getByTestId('viewer-shell-reveal').click();
-    // The tree is the Inspector's only body now — no tab to switch back to.
-    const row = page.getByTestId('file-tree-row-data.csv');
-    await expect(row).toHaveAttribute('data-highlighted', 'true', { timeout: 10_000 });
+    await expect(page.getByTestId('file-tree-row-data.csv')).toHaveAttribute('aria-current', 'true');
   });
 
   // ── Context menus ─────────────────────────────────────────────────────────
 
-  test('the file row context menu offers find-in-file, reveal, and copy actions', async () => {
+  test('the file row context menu offers reveal and copy actions', async () => {
     const { page } = app;
     await page.getByTestId('file-tree-row-index.ts').click({ button: 'right' });
-    await expect(page.getByTestId('file-tree-find-in-file')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('file-tree-find-in-folder')).toHaveCount(0);
     await expect(page.getByTestId('file-tree-reveal')).toBeVisible();
     await expect(page.getByTestId('file-tree-copy-path')).toBeVisible();
@@ -254,30 +204,31 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await closeMenus(page);
   });
 
-  test('the folder row context menu offers find-in-folder instead of find-in-file', async () => {
+  test('the folder row context menu offers find-in-folder and refresh', async () => {
     const { page } = app;
     await page.getByTestId('file-tree-row-src').click({ button: 'right' });
     await expect(page.getByTestId('file-tree-find-in-folder')).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByTestId('file-tree-find-in-file')).toHaveCount(0);
+    await expect(page.getByTestId('file-tree-refresh')).toBeVisible();
     await closeMenus(page);
   });
 
   test('the root row context menu is available from the header label', async () => {
     const { page } = app;
-    const rootLabel = page.getByTestId('file-tree').getByText('Files', { exact: true });
-    await expect(rootLabel).toHaveAttribute('title', path.basename(project.projectPath));
+    const rootLabel = page.getByTestId('file-tree-root');
+    await expect(rootLabel.getByRole('radiogroup')).toHaveAccessibleName(
+      'Files of ' + path.basename(project.projectPath),
+    );
     await rootLabel.click({ button: 'right' });
-    await expect(page.getByTestId('file-tree-find-in-folder')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('file-tree-refresh')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('file-tree-reveal')).toBeVisible();
+    // The panel's own search field covers the whole project.
+    await expect(page.getByTestId('file-tree-find-in-folder')).toHaveCount(0);
     await closeMenus(page);
   });
 
   test('reveal in Finder is enabled against the local test daemon', async () => {
     const { page } = app;
-    // The e2e daemon target is `kind: 'local'` (useDaemonIsLocal() === true), so
-    // Reveal in Finder is enabled here — assert presence + enabled state only,
-    // never click (it shells out to the OS file manager; Tauri-native, not
-    // exercisable in browser mode).
+    // Never click it: it opens the OS file manager, which browser mode can't exercise.
     await page.getByTestId('file-tree-row-index.ts').click({ button: 'right' });
     const reveal = page.getByTestId('file-tree-reveal');
     await expect(reveal).toBeVisible({ timeout: 5_000 });
@@ -293,14 +244,18 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await workspace(page).openFilePicker();
     const dialog = page.getByTestId('file-picker-dialog');
     await expect(dialog).toBeVisible({ timeout: 5_000 });
-    await expect(dialog.getByText('Type to search files')).toBeVisible();
+    await expect(dialog.getByPlaceholder(`Search files in ${path.basename(project.projectPath)}…`)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5_000 });
   });
 
   test('the file picker searches by name, supports arrow-key navigation, and opens the selected file with Enter', async () => {
     const { page } = app;
+    await ensureWorkspaceOn(page);
+    await workspace(page).openFilePicker();
     const input = page.getByTestId('file-picker-input');
     await input.fill('CLAUDE');
-    const row = page.getByTestId('file-picker-row-CLAUDE.md');
+    const row = page.getByTestId('file-picker-dialog').getByRole('option').filter({ hasText: 'CLAUDE.md' });
     await expect(row).toBeVisible({ timeout: 5_000 });
 
     await input.press('ArrowDown');
@@ -313,6 +268,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   test('the file picker shows a no-match empty state for an unmatched query', async () => {
     const { page } = app;
+    await ensureWorkspaceOn(page);
     await workspace(page).openFilePicker();
     const input = page.getByTestId('file-picker-input');
     await input.fill('zzz-does-not-exist');

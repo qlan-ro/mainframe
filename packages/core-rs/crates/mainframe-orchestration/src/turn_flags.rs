@@ -19,6 +19,10 @@ impl OrchestrationService {
     }
 
     pub(crate) fn mark_stopping(&self, chat_id: &str) {
+        // Before the calls end, so the grant ends as a Stop and not with them.
+        if let Some(computer) = self.computer() {
+            computer.stop(chat_id);
+        }
         self.credentials().cancel_inflight(chat_id);
         self.stopping.lock_recover().insert(chat_id.to_string());
     }

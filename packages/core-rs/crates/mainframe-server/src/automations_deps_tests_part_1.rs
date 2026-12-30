@@ -2,8 +2,9 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use mainframe_automations::ports::{
-    AgentOutcome, AgentPort, AgentRequest, AutomationEvent, CuratedEvent, EventSink, EventSource,
-    Notification, NotificationLinks, Notifier, RunSummary, RunTriggerSummary, WorktreeRequest,
+    AgentOutcome, AgentPort, AgentRequest, AgentStartError, AutomationEvent, CuratedEvent,
+    EventSink, EventSource, Notification, NotificationLinks, Notifier, RunSummary,
+    RunTriggerSummary, WorktreeRequest,
 };
 use mainframe_chat::chat_manager::SendError;
 use mainframe_chat::config_manager::ConfigError;
@@ -25,7 +26,9 @@ use super::chat_port::AgentChatPort;
 #[derive(Default)]
 struct FakeChatPort {
     calls: StdMutex<Vec<String>>,
-    fail_send: bool,
+    refusal: Option<fn() -> SendError>,
+    /// The chat a step waits for.
+    step: StdMutex<Option<String>>,
     busy: bool,
     /// Runs as the busy check reads the chat: lets a test end the turn in that gap.
     on_busy_check: Option<Box<dyn Fn() + Send + Sync>>,
@@ -75,15 +78,16 @@ impl AgentChatPort for FakeChatPort {
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>> {
         self.record(format!("send:{chat_id}:{content}"));
-        let fail = self.fail_send;
-        let chat_id = chat_id.to_string();
-        Box::pin(async move {
-            if fail {
-                Err(SendError::NotRunning(chat_id))
-            } else {
-                Ok(())
-            }
-        })
+        let sent = self.refusal.map_or(Ok(()), |refusal| Err(refusal()));
+        Box::pin(async { sent })
+    }
+
+    fn restart_over(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+
+    fn discard_unsent<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
     }
 
     fn last_assistant_text<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, String> {
@@ -93,6 +97,10 @@ impl AgentChatPort for FakeChatPort {
     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         self.record(format!("interrupt:{chat_id}"));
         Box::pin(async {})
+    }
+
+    fn set_step(&self, chat_id: &str, waits: bool) {
+        *self.step.lock().unwrap() = waits.then(|| chat_id.to_string());
     }
 
     fn is_busy(&self, _chat_id: &str) -> bool {
@@ -126,7 +134,6 @@ fn request(project_id: Option<&str>) -> AgentRequest {
         auto_approve: None,
         timeout_minutes: None,
         expects: vec![],
-        attachments: vec![],
     }
 }
 
@@ -201,7 +208,7 @@ async fn start_without_any_project_fails_with_a_clear_error() {
 async fn watch_resolves_on_the_matching_terminal_chat_updated() {
     let fake = busy_chat();
     let (tx, _rx) = broadcast::channel(16);
-    let port = agent_port(fake, tx.clone());
+    let port = agent_port(fake.clone(), tx.clone());
 
     let watching = tokio::spawn(async move { port.watch("chat_1").await });
     mainframe_runtime::test_support::poll_until(
@@ -214,6 +221,7 @@ async fn watch_resolves_on_the_matching_terminal_chat_updated() {
     tx.send(updated("other", Some(ChatUpdatedReason::Completed)))
         .unwrap();
     tx.send(updated("chat_1", None)).unwrap();
+    assert_eq!(fake.step.lock().unwrap().as_deref(), Some("chat_1"));
     tx.send(updated("chat_1", Some(ChatUpdatedReason::Completed)))
         .unwrap();
 
@@ -224,6 +232,7 @@ async fn watch_resolves_on_the_matching_terminal_chat_updated() {
             final_text: "final answer".to_string()
         }
     );
+    assert_eq!(*fake.step.lock().unwrap(), None);
 }
 
 #[tokio::test]
@@ -284,16 +293,4 @@ async fn retry_sends_the_correction_into_the_same_chat() {
         .unwrap();
     retrying.await.unwrap().unwrap();
     assert_eq!(fake.calls(), vec!["send:chat_1:fix the JSON".to_string()]);
-}
-
-#[tokio::test]
-async fn failed_send_surfaces_and_clears_the_pending_receiver() {
-    let fake = Arc::new(FakeChatPort {
-        fail_send: true,
-        ..Default::default()
-    });
-    let (tx, _rx) = broadcast::channel(16);
-    let port = agent_port(fake, tx);
-    let err = port.start(request(Some("p1"))).await.unwrap_err();
-    assert_eq!(err.to_string(), "Chat chat_1 not running");
 }

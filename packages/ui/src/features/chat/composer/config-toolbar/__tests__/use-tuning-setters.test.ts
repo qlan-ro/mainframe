@@ -23,7 +23,8 @@ const { chats, session, patchDraftConfig, toast } = vi.hoisted(() => ({
 vi.mock('@/lib/api/chats', () => chats);
 vi.mock('@/lib/daemon/acp-session-config', () => session);
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
-vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig }));
+vi.mock('@/features/sessions/runtime/draft-config', () => ({ patchDraftConfig, getDraftConfig: () => ({}) }));
+vi.mock('@/features/sessions/new-thread/unplaced-draft', () => ({ chooseUnplaced: vi.fn() }));
 vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitializeDraftAdapter: vi.fn() }));
 
 import { useTuningSetters, type TuningSetterContext } from '../use-tuning-setters';
@@ -77,7 +78,7 @@ it.each([
     'opus',
     null,
   ],
-  ['a refused model sends no effort', 'model', [['model', 'opus']], 'sonnet', 'Could not switch model'],
+  ['a refused model sends no effort', 'model', [['model', 'opus']], 'sonnet', 'Couldn’t switch the model'],
   [
     'a refused effort says the model changed without it',
     'effort',
@@ -121,7 +122,7 @@ it('a model the session took sends its effort even when the chat fails to refres
     ['effort', 'low'],
   ]);
   expect(ctrl.getState().chatConfig?.model).toBe('sonnet');
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Model changed, but the chat did not refresh', {
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Model changed, but the session did not refresh', {
     description: 'daemon unreachable',
   });
 });
@@ -142,15 +143,26 @@ it.each([
 });
 
 it.each([
-  ['a draft patches its config', true, null, null],
-  ['a live chat asks its session for the provider default', false, null, null],
-  ['a refusal says the default was not restored', false, refused, 'Could not return to the default effort'],
-])('setEffort(null) gives the chat’s choice up: %s', async (_name, draft, err, toastTitle) => {
-  if (err) session.setSessionOption.mockRejectedValue(err);
+  ['a draft patches its config', true],
+  ['a live chat asks its session for the provider default', false],
+])('setEffort(null) gives the chat’s choice up: %s', async (_name, draft) => {
   const { setters } = renderSetters({ draft });
   act(() => setters.current.setEffort(null));
   if (draft) return expect(patchDraftConfig).toHaveBeenCalledExactlyOnceWith(DRAFT_ID, { effort: null });
   expect(sent()).toEqual([['effort', 'default']]);
-  if (toastTitle) await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(toastTitle));
-  else expect(toast.error).not.toHaveBeenCalled();
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+type Setters = ReturnType<typeof useTuningSetters>;
+
+it.each<[string, (setters: Setters) => void, string]>([
+  ['permission mode', (s) => s.setPermissionMode('default'), 'Couldn’t change the permission mode'],
+  ['effort', (s) => s.setEffort('low'), 'Couldn’t change the effort'],
+  ['return to the default effort', (s) => s.setEffort(null), 'Couldn’t return to the default effort'],
+  ['feature', (s) => s.setFeature('fast', true), 'Couldn’t change Fast mode'],
+])('a refused %s says so, with the session’s reason', async (_what, change, title) => {
+  session.setSessionOption.mockRejectedValue(refused);
+  const { setters } = renderSetters();
+  act(() => change(setters.current));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(title, { description: 'not offered' }));
 });

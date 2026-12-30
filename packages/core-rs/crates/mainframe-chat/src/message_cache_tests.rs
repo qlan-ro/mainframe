@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_types::content::LeafContent;
+use std::sync::Mutex;
 
 pub(super) fn msg(id: &str) -> ChatMessage {
     ChatMessage {
@@ -32,7 +33,7 @@ fn a_long_history_keeps_every_message() {
 fn eviction_takes_the_oldest_unpinned_chat_and_a_release_unpins() {
     let mut cache = MessageCache::new();
     let fill = |cache: &mut MessageCache, name: &str, pin: bool| {
-        for n in 0..MAX_CHATS {
+        for n in 0..eviction::MAX_CHATS {
             let id = format!("{name}-{n}");
             if pin {
                 cache.pin(&id);
@@ -58,4 +59,43 @@ fn eviction_takes_the_oldest_unpinned_chat_and_a_release_unpins() {
     for id in ["b", "pinned-0", "pinned-49"] {
         assert!(cache.get(id).is_some(), "{id}: every entry is pinned");
     }
+
+    let shared = Mutex::new(cache);
+    eviction::unpin(&shared, "b");
+    let cache = shared.into_inner().unwrap();
+    assert!(cache.get("b").is_none(), "over the limit, it goes at once");
+}
+
+#[test]
+fn a_byte_budget_drops_the_oldest_unpinned_histories_only() {
+    let mut cache = MessageCache::new();
+    let long = |id: &str| msg(&id.repeat(1_000));
+    for chat in ["loaded", "old", "newer", "newest"] {
+        cache.pin(chat);
+        cache.set(chat, vec![long("a")]);
+        cache.append(chat, long("b"));
+    }
+    let shared = Mutex::new(cache);
+    for chat in ["old", "newer", "newest"] {
+        eviction::unpin(&shared, chat);
+    }
+    let mut cache = shared.into_inner().unwrap();
+    let one = eviction::history_bytes(&cache.get("old").unwrap()[..]);
+    let kept = |cache: &MessageCache| {
+        ["loaded", "old", "newer", "newest"].map(|chat| cache.get(chat).is_some())
+    };
+
+    cache.evict_to(3 * one, "newest");
+    assert_eq!(kept(&cache), [true; 4], "within the budget");
+
+    cache.append("newest", long("c"));
+    cache.evict_to(3 * one, "newest");
+    assert_eq!(kept(&cache), [true, false, true, true]);
+
+    cache.evict_to(0, "newest");
+    assert_eq!(
+        kept(&cache),
+        [true, false, false, true],
+        "not the current one"
+    );
 }

@@ -4,16 +4,28 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary, DaemonEvent } from '../contract';
 
 type Listener = (event: DaemonEvent) => void;
-const { listeners, subscribe, toasts } = vi.hoisted(() => {
+const { listeners, subscribe, toasts, connection } = vi.hoisted(() => {
   const listeners: Listener[] = [];
   const subscribe = (listener: Listener) => {
     listeners.push(listener);
     return () => {};
   };
-  return { listeners, subscribe, toasts: [] as unknown[][] };
+  const connection = { connected: true, changed: () => {} };
+  return { listeners, subscribe, toasts: [] as unknown[][], connection };
 });
 
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { onEvent: subscribe } }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: {
+    onEvent: subscribe,
+    get connected() {
+      return connection.connected;
+    },
+    subscribeConnection: (changed: () => void) => {
+      connection.changed = changed;
+      return () => {};
+    },
+  },
+}));
 vi.mock('@/lib/toast', () => {
   const channel =
     (name: string) =>
@@ -95,7 +107,18 @@ it('loads the pending interactions at boot without fetching any library', async 
   expect(listAutomations).not.toHaveBeenCalled();
 });
 
-it('patches runs and pending interactions from daemon events, without duplicates', async () => {
+it('reads the pending interactions again once the connection is back', async () => {
+  const listInteractions = vi.fn(async () => [] as AutomationInteractionSummary[]);
+  await mount({ listInteractions });
+  listInteractions.mockResolvedValue([INTERACTION]);
+  for (const connected of [false, true]) {
+    connection.connected = connected;
+    await act(async () => connection.changed());
+  }
+  expect(library().interactions).toEqual([INTERACTION]);
+});
+
+it('patches runs and pending interactions from daemon events, without duplicates or notices', async () => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } } });
   await mount();
 
@@ -110,6 +133,7 @@ it('patches runs and pending interactions from daemon events, without duplicates
   expect(library().interactions).toEqual([INTERACTION]);
   emit({ type: 'automation.interaction.resolved', interactionId: 'int-1', runId: 'run-1' });
   expect(library().interactions).toEqual([]);
+  emit({ ...completed, status: 'succeeded', result: 'ok' } as DaemonEvent);
 
   expect(toasts).toEqual([]);
 });
@@ -134,12 +158,6 @@ it.each<[string, DaemonEvent, unknown[], typeof STAYS | typeof OPENS_RUN]>([
     { ...notification, links: { runId: 'run-1', chatIds: ['chat-1', 'chat-2'] } },
     ['toast', { ...shown, chatId: 'chat-1' }],
     STAYS,
-  ],
-  [
-    'a succeeded run',
-    { ...completed, status: 'succeeded', result: 'ok' } as DaemonEvent,
-    ['success', 'Standup finished', viewRun],
-    OPENS_RUN,
   ],
   [
     'a failed run says why',

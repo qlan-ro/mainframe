@@ -10,7 +10,7 @@ use std::rc::Rc;
 use rusqlite::Connection;
 
 use mainframe_db::migrations::{LATEST_VERSION, run_migrations};
-use mainframe_db::{ChatListFilters, ChatsRepository, ProjectsRepository};
+use mainframe_db::{ChatListFilters, ChatsRepository};
 
 use crate::support::{memory_db, new_chat};
 
@@ -76,15 +76,19 @@ fn upgrade_marks_delegates_at_every_depth_and_lists_a_deleted_parents_orphan() {
     let db = Rc::new(Connection::open_in_memory().unwrap());
     run_migrations(&db, 40).unwrap();
     let chats = ChatsRepository::new(Rc::clone(&db));
-    let project = ProjectsRepository::new(Rc::clone(&db))
-        .create("/project/automation", None)
-        .unwrap();
+    let project = "project";
+    db.execute(
+        "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+         VALUES (?, 'automation', '/project/automation', '', '')",
+        [project],
+    )
+    .unwrap();
     let insert = |id: &str, parent: Option<&str>, run_id: Option<&str>| {
         db.execute(
             "INSERT INTO chats (id, project_id, adapter_id, status, created_at, updated_at,
                                 automation_run_id, parent_chat_id, created_by_chat_id)
              VALUES (?, ?, 'codex', 'active', '', '', ?, ?, ?)",
-            rusqlite::params![id, project.id, run_id, parent, parent],
+            rusqlite::params![id, project, run_id, parent, parent],
         )
         .unwrap();
     };
@@ -114,7 +118,7 @@ fn upgrade_marks_delegates_at_every_depth_and_lists_a_deleted_parents_orphan() {
             Some("run-578")
         );
     }
-    assert_eq!(chats.list(&project.id).unwrap().len(), 4);
+    assert_eq!(chats.list(project).unwrap().len(), 4);
     chats.delete(root).unwrap();
     let listed = listed();
     assert_eq!(listed.len(), 2);

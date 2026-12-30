@@ -1,146 +1,168 @@
-/**
- * The ⌘K four-mode command palette, on the stock cmdk engine.
- * Modes by prefix: (none) files+sessions · ">" commands · "@" symbols · "#" changes.
- *
- * All result computation stays in the shared `useSpotlightResults`
- * (imported, not cloned) — the daemon does the matching, so cmdk runs with
- * `shouldFilter={false}` and only contributes the input, listbox semantics and
- * keyboard navigation the v1 version hand-rolled.
- */
-import { useEffect, useMemo, useState } from 'react';
+import { StateRow } from '@/features/shared/StateRow';
+import { useMemo, useState } from 'react';
+import { useHistoryResult } from '../sessions/runtime/use-session-history';
+import { CommandDialog } from '@/components/ui/command';
+import { useFilesStore } from '@/store/files';
+import { parseQuery, type ParsedQuery } from './palette-modes';
+import { useSpotlightResults, useFileResults } from './use-spotlight-results';
+import { PaletteList } from './PaletteList';
+import { useAllBookmarks } from '../turn-bookmarks/use-all-bookmarks';
+import { useArtifactRows } from './use-artifact-rows';
+import { bookmarkRows } from './bookmark-rows';
+import { useConversations, conversationRows } from './use-conversations';
+import { PendingPick, usePendingPick, useConversationPick } from './use-conversation-pick';
 import { useAui } from '@assistant-ui/react';
-import { useSessionHistory } from '../sessions/runtime/use-session-history';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
-import { Badge } from '@/components/ui/badge';
-import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandList } from '@/components/ui/command';
-import { InputGroupAddon } from '@/components/ui/input-group';
 import { useOverlaysStore } from '@/store/overlays';
+import { useDirectoryEntries, useOpenBot } from '@/features/projects/bot-directory';
 import { threadItemsToSessionItems } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { takeTurn } from '@/features/sessions/navigation-turn';
+import { showChat } from '@/features/sessions/open-session-place';
 import { withoutTaskChats } from '@/features/sessions/view-model/task-chats';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
-import { parseQuery, type ParsedQuery } from '@/features/palette/palette-modes';
-import { useSpotlightResults, type SpotlightRow } from '@/features/palette/use-spotlight-results';
-import { SpotlightRowView } from './SpotlightRow';
+import type { Destinations } from './destination-rows';
 
-function sectionLabelFor(parsed: ParsedQuery): string {
-  if (parsed.mode === 'cmd') return 'Commands';
-  if (parsed.mode === 'sym') return 'Symbols';
-  if (parsed.mode === 'chg') return 'Working tree';
-  return parsed.term ? 'Results' : 'Sessions';
+function useDestinations(): Destinations {
+  const { projects } = useProjects();
+  const bots = useDirectoryEntries();
+  const open = useOpenBot();
+  const go = (projectId: string, botId?: string) => {
+    showChat();
+    void open(
+      projectId,
+      bots.get(projectId)?.data?.bots.find((bot) => bot.id === botId),
+    );
+  };
+  return { projects, bots, openProject: go, openBot: go };
 }
 
-const FOOTER_HINTS = [
-  ['↑↓', 'Navigate'],
-  ['⏎', 'Open'],
-  ['esc', 'Dismiss'],
-] as const;
-
-function PaletteFooter() {
-  return (
-    <div data-testid="search-palette-footer" className="flex h-8 shrink-0 items-center gap-4 border-t px-3">
-      {FOOTER_HINTS.map(([k, l]) => (
-        <span key={l} className="inline-flex items-center gap-1.5">
-          <kbd className="rounded-sm bg-muted px-1 text-xs font-medium text-muted-foreground">{k}</kbd>
-          <span className="text-xs text-muted-foreground">{l}</span>
-        </span>
-      ))}
-    </div>
-  );
+interface BodyProps {
+  query: string;
+  setQuery: (q: string) => void;
+  onClose: () => void;
+  parsed: ParsedQuery;
 }
 
-function PaletteBody({ onClose }: { onClose: () => void }) {
-  const [query, setQuery] = useState('');
-  const parsed = parseQuery(query);
-
+function SearchBody(props: BodyProps) {
+  const { parsed } = props;
+  const [revision, retry] = useState(0);
   const aui = useAui();
   const threadItems = useThreadItems();
-  // Task chats are found through their parent: search lists what the sidebar lists.
   const port = useDaemonPort();
-  const history = useSessionHistory(port, parsed.mode === 'file' && parsed.term !== '');
-  const sessions = history ?? withoutTaskChats(threadItemsToSessionItems(threadItems));
-  const { projectId, projectPath, chatId } = useActiveIdentity();
-  const { projects } = useProjects();
-  const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
+  const archived = parsed.mode === 'archived';
+  const term = parsed.mode === 'file' || archived ? parsed.term : '';
+  const history = useHistoryResult(port, archived || !!term, revision);
+  const sessions = history?.rows ?? withoutTaskChats(threadItemsToSessionItems(threadItems));
+  const identity = useActiveIdentity();
 
-  const { rows, loading } = useSpotlightResults({
+  const destinations = useDestinations();
+  const projectNames = useMemo(
+    () => new Map(destinations.projects.map((p) => [p.id, p.name])),
+    [destinations.projects],
+  );
+  const bookmarks = useAllBookmarks(port, term.length > 1, revision);
+  const artifacts = useArtifactRows(term, destinations.projects);
+  const results = useSpotlightResults({
     parsed,
+    artifacts: artifacts.rows,
+    bookmarks: bookmarkRows(bookmarks.rows, { term, sessions, projects: projectNames }),
     port,
-    projectId,
-    projectPath,
-    chatId,
+    ...identity,
+    vendorSessionId: threadItemsToSessionItems(threadItems).find((s) => (s.remoteId ?? s.id) === identity.chatId)
+      ?.custom.vendorSessionId,
+    draftFolder: identity.draftFolder,
     sessions,
     projectNames,
-    switchToThread: (id) => aui.threads.switchToThread(id),
+    destinations,
+    switchToThread: (id) => {
+      takeTurn();
+      aui.threads.switchToThread(id);
+      showChat();
+    },
   });
-
-  // Controlled selection: rows land async, after cmdk's own
-  // select-first-on-search tick (see FilePickerDialog).
-  const [selected, setSelected] = useState('');
-  useEffect(() => {
-    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0]!.id);
-  }, [rows, selected]);
-
-  const confirm = (row: SpotlightRow) => {
-    row.run();
-    onClose();
-  };
-
+  const conversation = useConversations(archived ? '' : term, history?.rows, revision);
+  const pick = useConversationPick(showChat);
+  const rows = [...results.rows, ...conversationRows(conversation.matches, { term, projects: projectNames }, pick)];
+  const unread = [
+    ...(bookmarks.failed ? ['The bookmarks couldn’t be read.'] : []),
+    ...(artifacts.failed ? ['The artifacts couldn’t be read.'] : []),
+  ];
+  const reason = history?.failed ? 'The worker didn’t answer' : [...conversation.notices, ...unread].join(' ');
+  const notice = reason ? (
+    <div className="px-3">
+      <StateRow
+        state="failed"
+        message={history?.failed ? 'Couldn’t load the sessions' : 'Couldn’t search every session'}
+        reason={reason}
+        onRetry={() => {
+          retry((r) => r + 1);
+          artifacts.retry();
+        }}
+        testId="search-palette-retry-sessions"
+      />
+    </div>
+  ) : undefined;
   return (
-    <Command shouldFilter={false} value={selected} onValueChange={setSelected} data-testid="search-palette">
-      <CommandInput
-        autoFocus
-        data-testid="search-palette-input"
-        value={query}
-        onValueChange={setQuery}
-        placeholder={parsed.placeholder}
-      >
-        {parsed.chip && (
-          <InputGroupAddon>
-            <Badge
-              data-testid="search-palette-mode-chip"
-              variant="secondary"
-              className="px-1.5 py-0 text-xs text-accent-ink"
-            >
-              {parsed.chip}
-            </Badge>
-          </InputGroupAddon>
-        )}
-      </CommandInput>
-      <CommandList className="max-h-[50vh]">
-        <CommandEmpty data-testid={loading ? 'search-palette-loading' : 'search-palette-empty'}>
-          {loading ? 'Searching…' : 'No matches'}
-        </CommandEmpty>
-        <CommandGroup heading={sectionLabelFor(parsed)}>
-          {rows.map((row) => (
-            <SpotlightRowView key={row.id} row={row} onSelect={confirm} />
-          ))}
-        </CommandGroup>
-      </CommandList>
-      <PaletteFooter />
-    </Command>
+    <PaletteList
+      {...props}
+      {...results}
+      notice={notice}
+      rows={rows}
+      loading={results.loading || conversation.busy || artifacts.busy || bookmarks.busy || (archived && !history)}
+    />
   );
+}
+
+function FilesBody(props: BodyProps) {
+  const port = useDaemonPort();
+  const { projectId, chatId, draftFolder } = useActiveIdentity();
+  const results = useFileResults({ port, projectId, chatId, draftFolder, parsed: props.parsed }, true);
+  if (!projectId)
+    return (
+      <div data-testid="file-picker-no-project" className="px-4 py-2">
+        <StateRow state="empty" message="No project selected" />
+      </div>
+    );
+  return <PaletteList {...props} {...results} picker />;
+}
+
+function PaletteBody({ picker, archived, onClose }: { picker: boolean; archived: boolean; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [initialPicker] = useState(picker);
+  const { projectId, projectName } = useActiveIdentity();
+  const files = initialPicker && !query.startsWith('>') && !query.startsWith('@');
+  const parsed: ParsedQuery = archived
+    ? { mode: 'archived', term: query.trim(), chip: 'Archived', placeholder: 'Search by name or project…' }
+    : parseQuery(files && !query.startsWith('#') ? '#' + query : query, projectId && projectName);
+  const Body = files ? FilesBody : SearchBody;
+  return <Body query={query} setQuery={setQuery} parsed={parsed} onClose={onClose} />;
 }
 
 export function SpotlightPalette() {
   const open = useOverlaysStore((s) => s.paletteOpen);
-  const setPaletteOpen = useOverlaysStore((s) => s.setPaletteOpen);
-
-  // Rendered closed rather than early-returning null — the Radix
-  // pointer-events leak (see the v2-stock dialog ledger). The body still
-  // unmounts with the closed content, so query state resets per open.
+  const scope = useOverlaysStore((s) => s.paletteScope);
+  const picker = useFilesStore((s) => s.pickerOpen);
+  const pending = usePendingPick();
+  const close = () => {
+    useOverlaysStore.getState().setPaletteOpen(false);
+    useFilesStore.getState().setPickerOpen(false);
+  };
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) setPaletteOpen(false);
-      }}
-      title="Command palette"
-      description="Search files, sessions, symbols and commands"
-      className="sm:max-w-xl"
-    >
-      <PaletteBody onClose={() => setPaletteOpen(false)} />
-    </CommandDialog>
+    <>
+      {pending && <PendingPick />}
+      <CommandDialog
+        open={open || picker}
+        onOpenChange={(visible) => {
+          if (!visible) close();
+        }}
+        title="Search"
+        description="Search sessions, artifacts, projects, bots, files, symbols and commands"
+        className="sm:max-w-xl"
+      >
+        <PaletteBody picker={picker} archived={scope === 'archived'} onClose={close} />
+      </CommandDialog>
+    </>
   );
 }

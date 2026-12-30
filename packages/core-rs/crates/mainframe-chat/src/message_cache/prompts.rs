@@ -6,6 +6,7 @@
 //! chat ends first, settles its watch the same way.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use mainframe_types::chat::{ChatMessage, QueuedMessageRef};
 use tokio::sync::watch;
@@ -103,7 +104,10 @@ impl MessageCache {
         let Some(watched) = self.prompts.chats.get_mut(chat_id) else {
             return;
         };
-        let messages = self.cache.get(chat_id).map_or(&[][..], Vec::as_slice);
+        let messages = self
+            .cache
+            .get(chat_id)
+            .map_or(&[][..], |messages| messages.as_slice());
         watched.retain(|id, sender| {
             let inserted = messages
                 .iter()
@@ -121,7 +125,7 @@ impl MessageCache {
 
     /// Show a provisional send where it was stored, once its adapter took it.
     pub(crate) fn reveal_prompt(&mut self, chat_id: &str, message_id: &str) -> bool {
-        let Some(messages) = self.cache.get_mut(chat_id) else {
+        let Some(messages) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let Some(pos) = messages.iter().rposition(|m| m.id == message_id) else {
@@ -171,7 +175,7 @@ impl MessageCache {
     /// watches. Never shown as sent: only the agent's transcript can tell
     /// whether it read one first.
     pub(crate) fn drop_unconfirmed(&mut self, chat_id: &str, retained: &HashSet<String>) -> bool {
-        let Some(messages) = self.cache.get_mut(chat_id) else {
+        let Some(messages) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let unread = |m: &ChatMessage| flagged(m, "queued") && !retained.contains(&m.id);

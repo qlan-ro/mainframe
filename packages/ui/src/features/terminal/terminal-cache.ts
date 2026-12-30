@@ -1,6 +1,12 @@
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { chordList, matchesChord, resolveChord } from '@/features/shortcuts/chord';
+import { dispatchableShortcuts } from '@/features/shortcuts/effective-bindings';
+import { isEligibleTarget } from '@/features/shortcuts/eligibility';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
+import { isMacPlatform } from '@/features/shortcuts/platform';
+import { SHORTCUTS } from '@/features/shortcuts/registry';
 import { cache, watchTerminalTheme, type CachedTerminal } from './terminal-cache-lifecycle';
 import { writeCellStylesThroughCssom } from './xterm-cell-styles';
 
@@ -81,6 +87,19 @@ function terminalLineHeight(): number {
   return 19.001 / (height || 14);
 }
 
+const CHAT_SWITCHES = SHORTCUTS.filter(({ id }) => id === 'sessions.tab-next' || id === 'sessions.tab-prev');
+
+/** The chords that switch chats, ⌃⇥ and ⌃⇧⇥ unless rebound. xterm would send them to the shell and stop the event. */
+function leavesToApp(event: KeyboardEvent): boolean {
+  const isMac = isMacPlatform();
+  return dispatchableShortcuts(CHAT_SWITCHES, useKeybindingsStore.getState().overrides).some((entry) =>
+    chordList(entry).some((bound) => {
+      const chord = resolveChord(bound, isMac);
+      return matchesChord(event, chord) && isEligibleTarget(event.target, entry, chord);
+    }),
+  );
+}
+
 /** Build (or return the cached) xterm for `id`, opened into a detached wrapper. */
 export function getOrCreate(id: string): CachedTerminal {
   const existing = cache.get(id);
@@ -104,6 +123,7 @@ export function getOrCreate(id: string): CachedTerminal {
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.open(wrapper);
+  term.attachCustomKeyEventHandler((event) => !leavesToApp(event));
   writeCellStylesThroughCssom(term);
 
   // Tauri's boot style nonce also covers xterm's generated styles before attachment.

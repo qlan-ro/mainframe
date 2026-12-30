@@ -6,9 +6,15 @@ use std::time::SystemTime;
 use mainframe_types::chat::ChatMessage;
 use serde::{Deserialize, Serialize};
 
+use crate::history_validation::SeenTranscript;
+use crate::message_cache::SharedHistory;
+
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
 /// installs with a long chat history; newest-by-mtime wins a prune.
 const DEFAULT_MAX_SNAPSHOTS: usize = 200;
+
+/// The same bound in bytes: a long chat's snapshot alone can take over 100 MB.
+const DEFAULT_MAX_BYTES: u64 = 1 << 30;
 
 #[path = "history_cache_fingerprint.rs"]
 mod fingerprint;
@@ -23,7 +29,8 @@ struct Snapshot {
     fingerprint: HistoryFingerprint,
     adapter_state: serde_json::Value,
     dependencies: Vec<mainframe_adapter_api::HistoryDependency>,
-    messages: Vec<ChatMessage>,
+    #[serde(with = "shared_messages")]
+    messages: SharedHistory,
     /// Older snapshots lack it; the scan then reads the transcript as before.
     #[serde(default)]
     history_files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
@@ -39,11 +46,13 @@ pub(crate) struct HistorySnapshotCache {
         std::sync::Mutex<std::collections::BTreeMap<String, crate::HistoryValidation>>,
     pub(crate) served:
         std::sync::Mutex<std::collections::BTreeMap<String, crate::HistoryValidation>>,
+    pub(crate) seen: std::sync::Mutex<std::collections::BTreeMap<String, SeenTranscript>>,
     /// The tail a paged first window showed, per chat, until the full load
     /// that follows it settles whether the client must resync.
     windows: std::sync::Mutex<std::collections::BTreeMap<String, Vec<crate::window_marker::Mark>>>,
     dir: PathBuf,
     pub(crate) max_snapshots: usize,
+    max_bytes: u64,
 }
 
 impl HistorySnapshotCache {
@@ -51,23 +60,22 @@ impl HistorySnapshotCache {
         Self {
             validated: std::sync::Mutex::default(),
             served: std::sync::Mutex::default(),
+            seen: std::sync::Mutex::default(),
             windows: std::sync::Mutex::default(),
             dir,
             max_snapshots: DEFAULT_MAX_SNAPSHOTS,
+            max_bytes: DEFAULT_MAX_BYTES,
             #[cfg(test)]
             writes: std::sync::Mutex::default(),
         }
     }
 
     #[cfg(test)]
-    fn with_max_snapshots(dir: PathBuf, max_snapshots: usize) -> Self {
+    fn with_limits(dir: PathBuf, max_snapshots: usize, max_bytes: u64) -> Self {
         Self {
-            validated: std::sync::Mutex::default(),
-            served: std::sync::Mutex::default(),
-            windows: std::sync::Mutex::default(),
-            dir,
             max_snapshots,
-            writes: std::sync::Mutex::default(),
+            max_bytes,
+            ..Self::new(dir)
         }
     }
 
@@ -104,7 +112,7 @@ impl HistorySnapshotCache {
     ) -> Option<Vec<ChatMessage>> {
         self.read_candidate(chat_id, expected)
             .await
-            .map(|snapshot| snapshot.messages)
+            .map(|snapshot| Arc::unwrap_or_clone(snapshot.messages))
     }
 
     async fn read_candidate(
@@ -156,16 +164,12 @@ impl HistorySnapshotCache {
         drop(handle);
     }
 
-    /// Writes `snapshot` and hands its messages back, so a caller that wants
-    /// them afterwards never needs a second copy kept alive during the write.
-    async fn write_logged(&self, chat_id: &str, snapshot: Snapshot) -> Option<Vec<ChatMessage>> {
-        match self.write_snapshot(chat_id, snapshot).await {
-            Ok(messages) => Some(messages),
-            Err(err) => {
-                tracing::warn!(error = %err, chat_id, "write failed");
-                None
-            }
+    async fn write_logged(&self, chat_id: &str, snapshot: Snapshot) -> bool {
+        let written = self.write_snapshot(chat_id, snapshot).await;
+        if let Err(err) = &written {
+            tracing::warn!(error = %err, chat_id, "write failed");
         }
+        written.is_ok()
     }
 
     #[cfg(test)]
@@ -187,48 +191,40 @@ impl HistorySnapshotCache {
             chat_id,
             Snapshot {
                 fingerprint,
-                messages,
+                messages: Arc::new(messages),
                 dependencies: Vec::new(),
                 adapter_state: serde_json::Value::Null,
                 history_files: None,
             },
         )
         .await
-        .map(drop)
     }
 
-    /// Streams the snapshot straight into its file (the messages are
-    /// borrowed by the serializer; neither a second copy of them nor the
-    /// serialized text is ever held whole) and returns the messages once the
-    /// file is written.
+    /// Streams into the file, so the serialized text is never held whole.
     async fn write_snapshot(
         &self,
         chat_id: &str,
         snapshot: Snapshot,
-    ) -> Result<Vec<ChatMessage>, SnapshotWriteError> {
+    ) -> Result<(), SnapshotWriteError> {
         tokio::fs::create_dir_all(&self.dir).await?;
-        let snapshot = Arc::new(snapshot);
-        let streamed = Arc::clone(&snapshot);
         mainframe_runtime::fs::write_atomic_streaming(
             &self.snapshot_path(chat_id),
             false,
-            move |writer| serde_json::to_writer(writer, &*streamed).map_err(std::io::Error::from),
+            move |writer| serde_json::to_writer(writer, &snapshot).map_err(std::io::Error::from),
         )
         .await?;
         self.prune().await;
-        let snapshot = Arc::into_inner(snapshot)
-            .ok_or_else(|| std::io::Error::other("snapshot still shared after its write"))?;
-        Ok(snapshot.messages)
+        Ok(())
     }
 
-    /// Keeps only the newest `max_snapshots` `*.json` files by mtime. Runs
-    /// after every write, so the directory never grows past the bound by
-    /// more than the handful of writes in flight at once.
+    /// Keeps only the newest `*.json` files by mtime that fit both bounds, and
+    /// always the newest one. Runs after every write, so the directory never
+    /// grows past them by more than the handful of writes in flight at once.
     async fn prune(&self) {
         let Ok(mut entries) = tokio::fs::read_dir(&self.dir).await else {
             return;
         };
-        let mut files: Vec<(PathBuf, SystemTime)> = Vec::new();
+        let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
         while let Ok(Some(entry)) = entries.next_entry().await {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -237,14 +233,16 @@ impl HistorySnapshotCache {
             if let Ok(meta) = entry.metadata().await
                 && let Ok(modified) = meta.modified()
             {
-                files.push((path, modified));
+                files.push((path, modified, meta.len()));
             }
         }
-        if files.len() <= self.max_snapshots {
-            return;
-        }
-        files.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
-        for (path, _) in files.into_iter().skip(self.max_snapshots) {
+        files.sort_by_key(|(_, modified, _)| std::cmp::Reverse(*modified));
+        let mut total = 0;
+        for (index, (path, _, bytes)) in files.into_iter().enumerate() {
+            total += bytes;
+            if index < self.max_snapshots && (index == 0 || total <= self.max_bytes) {
+                continue;
+            }
             if let Err(err) = tokio::fs::remove_file(&path).await {
                 tracing::warn!(error = ?err,
                     path = %path.display(),
@@ -272,6 +270,21 @@ enum SnapshotWriteError {
 
 #[path = "history_cache_load.rs"]
 mod load;
+
+mod shared_messages {
+    use super::{Arc, ChatMessage, SharedHistory};
+    use serde::{Deserialize as _, Deserializer, Serialize as _, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(m: &SharedHistory, out: S) -> Result<S::Ok, S::Error> {
+        m.as_slice().serialize(out)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        input: D,
+    ) -> Result<SharedHistory, D::Error> {
+        Vec::<ChatMessage>::deserialize(input).map(Arc::new)
+    }
+}
 
 #[path = "history_cache_peek.rs"]
 mod peek;

@@ -404,23 +404,6 @@ await check('a token being typed mid-text does not chip under the caret', async 
     detail: `${JSON.stringify(await text())} chips=${before}`,
   };
 });
-await check(
-  'the segment and edit editor shows tokens as chips (a mid-line /review stays text) and keeps its text',
-  async () => {
-    if (textarea) return { pass: false, detail: 'chip editor only' };
-    const editor = page.locator('[data-testid="segment-editor"]');
-    const seeded = await editor.locator('[data-directive-type]').count();
-    await editor.click();
-    await page.keyboard.press('End');
-    await type(' @docs/x.md ');
-    const after = await editor.locator('[data-directive-type]').count();
-    const value = JSON.parse(await page.locator('[data-testid="segment-text"]').innerText());
-    return {
-      pass: seeded === 1 && after === 2 && value === 'see @src/app.ts and /review @docs/x.md ',
-      detail: `seeded=${seeded} after=${after} ${JSON.stringify(value)}`,
-    };
-  },
-);
 
 console.log(`\n${useChromium ? 'Chromium' : 'WebKit'} · ${textarea ? 'textarea' : 'Lexical'}\n`);
 console.log('| Behaviour | Result | Detail |\n| --- | --- | --- |');

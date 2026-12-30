@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
+import { failSend, finishSend, startSend, useComposerDrafts } from '../../../store/composer-drafts';
 import { useDraftSessionStore } from '../../../store/draft-session';
 import { useServersStore } from '../../../store/servers';
 import { DraftChat } from '../DraftChat';
@@ -10,6 +11,9 @@ const draft = vi.hoisted(() => ({
   projectId: 'garden',
   config: { adapterId: 'codex' },
   clear: vi.fn(),
+  sessions: {} as Record<string, object>,
+  keepSession: (key: string, session: object) => void (draft.sessions[key] = session),
+  forget: (key: string) => void delete draft.sessions[key],
 }));
 const setActiveServer = (activeId: string) => useServersStore.setState({ activeId });
 const mocks = vi.hoisted(() => ({
@@ -28,8 +32,15 @@ const mocks = vi.hoisted(() => ({
 /** The idempotency key each prompt went out under. */
 const sentKeys = () => mocks.send.mock.calls.map((call) => call[5].key);
 
+vi.mock('../../ui/spin', () => ({ Spin: () => null }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
+vi.mock('../../../hooks/useProjectBots', () => ({ useProjectBots: () => undefined }));
+vi.mock('../composer/ComposerNotes', () => ({ ComposerNotes: () => null }));
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
-vi.mock('../../../lib/acp-session', () => ({ createSession: mocks.createSession }));
+vi.mock('../../../lib/acp-session', () => ({
+  createSession: mocks.createSession,
+  findSession: async (id: string) => ({ id, projectId: draft.projectId, adapterId: draft.config.adapterId }),
+}));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: mocks.send }));
 vi.mock('../../../store/chats', () => ({ useChatsStore: { getState: () => ({ addChat: mocks.addChat }) } }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => `key-${++mocks.keys}` }));
@@ -51,15 +62,33 @@ vi.mock('../../../store/draft-session', () => ({
   }),
 }));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: mocks.persistConfig }));
+vi.mock('../../../lib/switch-server', () => ({ refreshSettings: () => {} }));
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
+vi.mock('../../voice/useNewSessionVoice', () => ({
+  useNewSessionVoice: () => ({ send: () => false, around: (_text: string, send: () => unknown) => send() }),
+}));
 vi.mock('../Composer', () => ({
-  Composer: ({ onSend }: ComponentProps<typeof Composer>) => {
-    mocks.onSend = onSend;
+  // Keeps the draft's send as the real one does.
+  Composer: ({ draftKey, onSend }: ComponentProps<typeof Composer>) => {
+    mocks.onSend = async (text, images) => {
+      startSend(draftKey, { text, images }, text);
+      try {
+        await onSend(text, images);
+        finishSend(draftKey);
+      } catch (error) {
+        failSend(draftKey);
+        throw error;
+      }
+    };
     return null;
   },
 }));
 
-beforeEach(() => setActiveServer('original'));
+beforeEach(() => {
+  setActiveServer('original');
+  draft.sessions = {};
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
+});
 
 afterEach(() => {
   draft.projectId = 'garden';
@@ -68,7 +97,12 @@ afterEach(() => {
 });
 
 it('retries a failed first prompt on the created chat and adopts it after acceptance', async () => {
-  mocks.send.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
+  mocks.send
+    .mockImplementationOnce(async (...args) => {
+      args[5].onUploaded(['att-1']);
+      throw new Error('Offline');
+    })
+    .mockResolvedValueOnce(undefined);
   render(<DraftChat />);
 
   await act(async () => {
@@ -90,10 +124,37 @@ it('retries a failed first prompt on the created chat and adopts it after accept
     expect.objectContaining({ key: expect.any(String) }),
   );
   expect(new Set(sentKeys()).size).toBe(1);
-  // Its uploads too: an attempt keeps on the submission what it uploaded.
-  expect(mocks.send.mock.calls[1]![5]).toBe(mocks.send.mock.calls[0]![5]);
+  // Its uploads too.
+  expect(mocks.send.mock.calls[1]![5].attachmentIds).toEqual(['att-1']);
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect(draft.clear).toHaveBeenCalledOnce();
+});
+
+it('reuses the created chat when a failed draft is left, reopened and sent again', async () => {
+  mocks.send.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
+  const first = render(<DraftChat />);
+  await expect(mocks.onSend?.('Label the seedlings', [])).rejects.toThrow('Offline');
+  first.unmount();
+
+  render(<DraftChat />);
+  await act(async () => {
+    await mocks.onSend?.('Label the seedlings', []);
+  });
+  expect(mocks.createSession).toHaveBeenCalledOnce();
+  expect(new Set(sentKeys()).size).toBe(1);
+});
+
+it('stays where the person went when the first message is answered after they left', async () => {
+  let answer!: () => void;
+  mocks.send.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
+  const view = render(<DraftChat />);
+  const sent = mocks.onSend?.('Label the seedlings', []);
+  await vi.waitFor(() => expect(mocks.send).toHaveBeenCalled());
+  view.unmount();
+  answer();
+  await sent;
+  expect(mocks.addChat).toHaveBeenCalled();
+  expect(mocks.setParams).not.toHaveBeenCalled();
 });
 
 it('sends a changed message, or the next one, under a new key', async () => {
@@ -127,7 +188,7 @@ it.each([
   expect(mocks.createSession).toHaveBeenNthCalledWith(2, 'original', projectId, adapterId, expect.any(Function));
   expect(mocks.persistConfig).toHaveBeenLastCalledWith(
     { id: 'retry', projectId, adapterId },
-    { adapterId },
+    { adapterId, permissionMode: 'default', planMode: false },
     expect.any(Function),
   );
   expect(mocks.setParams).toHaveBeenLastCalledWith({ chatId: 'retry' });
@@ -156,7 +217,7 @@ it.each(['create', 'config', 'prompt'])('preserves the draft when the server cha
     expect(mocks.persistConfig).not.toHaveBeenCalled();
   }
   if (phase !== 'prompt') expect(mocks.send).not.toHaveBeenCalled();
-  expect(error).toEqual(new Error('Active server changed'));
+  expect(error).toEqual(phase === 'prompt' ? undefined : new Error('Active server changed'));
 
   mocks.createSession.mockResolvedValueOnce({ id: 'replacement-chat', projectId: 'garden', adapterId: 'codex' });
   await mocks.onSend?.('Label the seedlings', []);
@@ -191,9 +252,11 @@ it('preserves a new draft opened after switching away and back during the first 
   const error = await failure;
   expect(draft.clear).not.toHaveBeenCalled();
   expect(mocks.setParams).not.toHaveBeenCalled();
-  expect(error).toEqual(new Error('Active server changed'));
+  // It went in: only the navigation stops.
+  expect(error).toBeUndefined();
   expect(useDraftSessionStore.getState().projectId).toBe('garden');
 
   await mocks.onSend?.('Start the new draft', []);
   expect(mocks.createSession).toHaveBeenCalledTimes(2);
+  expect(new Set(sentKeys()).size).toBe(2);
 });

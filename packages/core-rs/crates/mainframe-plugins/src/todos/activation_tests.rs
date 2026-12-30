@@ -18,43 +18,78 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     let h = Harness::new().await;
     let start = async |fields: Value| {
         let todo = h.create_todo(fields).await;
-        let request = format!("POST /todos/{}/start-session", todo["id"].as_str().unwrap());
-        let (status, body) = h.call(&request, json!({ "projectId": h.project })).await;
+        let id = todo["id"].as_str().unwrap();
+        let request = format!("POST /todos/{id}/start-session");
+        let body = json!({ "projectId": h.project, "requestId": "start-1" });
+        let (status, body) = h.call(&request, body).await;
         assert_eq!(
             (status, &body["chatId"]),
             (StatusCode::OK, &json!("chat-1"))
         );
-        let chat = h.host.created.lock().unwrap().pop().unwrap();
-        assert_eq!(
-            (chat.project_id, chat.adapter_id),
-            (h.project.clone(), "claude".to_string())
-        );
-        (
-            body["initialMessage"].clone(),
-            chat.model,
-            chat.permission_mode,
-        )
+        let (chat, plan_mode) = h.host.created.lock().unwrap().pop().unwrap();
+        assert_eq!(chat.project_id, h.project);
+        assert_eq!(chat.task_key, Some(format!("todo:{id}")));
+        assert_eq!(chat.request_id.as_deref(), Some("start-1"));
+        let runs_on = json!([chat.adapter_id, chat.model, chat.permission_mode, plan_mode]);
+        (body["initialMessage"].clone(), runs_on)
     };
 
     let todo = json!({ "title": "Ship it", "body": "Do the thing", "labels": ["urgent"] });
     let message = "**#1 Ship it**\nType: Feature | Priority: Medium | Labels: urgent\n\n## Description\nDo the thing";
-    assert_eq!(start(todo).await, (json!(message), None, None));
+    let runs_on = json!(["claude", null, null, false]);
+    assert_eq!(start(todo).await, (json!(message), runs_on));
     let events = h.events.lock().unwrap().clone();
     assert!(
         events.iter().any(|event| event["type"] == "chat.created"),
         "{events:?}"
     );
 
-    for (key, value) in [
-        ("claude.defaultModel", "opus"),
-        ("claude.defaultMode", "plan"),
+    for (category, key, value) in [
+        ("general", "defaultAdapterId", "codex"),
+        ("provider", "codex.defaultModel", "gpt-5"),
+        ("provider", "codex.defaultMode", "yolo"),
+        ("provider", "codex.defaultPlanMode", "true"),
     ] {
-        h.host.settings.set("provider", key, value).await.unwrap();
+        h.host.settings.set(category, key, value).await.unwrap();
     }
     let todo = json!({ "title": "Main", "milestone": "v2", "dependencies": [1, 99] });
     let message = "**#2 Main**\nType: Feature | Priority: Medium | Labels: none\nMilestone: v2\nDependencies: #1 Ship it (open)";
-    let defaults = (Some("opus".to_string()), Some("plan".to_string()));
-    assert_eq!(start(todo).await, (json!(message), defaults.0, defaults.1));
+    let runs_on = json!(["codex", "gpt-5", "yolo", true]);
+    assert_eq!(start(todo).await, (json!(message), runs_on.clone()));
+
+    let source = json!({ "chatId": "c-1", "messageId": "m:1", "title": "Refunds [late]" });
+    let cleared = json!({ "title": "Plain", "milestone": "", "source": source });
+    let message = "**#3 Plain**\nType: Feature | Priority: Medium | Labels: none\n\nFrom [Refunds \\[late\\]](mainframe://sessions/c-1?message=m%3A1)";
+    assert_eq!(start(cleared).await, (json!(message), runs_on));
+}
+
+#[tokio::test]
+async fn a_task_from_github_is_started_by_its_issue_unless_the_issue_is_gone() {
+    let h = Harness::new().await;
+    h.create_todo(json!({ "title": "Other" })).await;
+    let todo = json!({ "title": "Quota", "body": "Counted twice", "dependencies": [1] });
+    let id = h.create_todo(todo).await["id"].as_str().unwrap().to_owned();
+    h.sql(
+        "INSERT INTO github_pairs (todo_id, project_id, issue_number, issue_url, owner, repo,
+           base_title, base_body, base_state, base_labels, base_at, created_at)
+         VALUES (?1, ?2, 412, 'https://github.com/acme/web/issues/412', 'acme', 'web', '', '', 'open', '[]', '', '')",
+        &[&id, &h.project],
+    )
+    .await;
+    let start = async || {
+        let request = format!("POST /todos/{id}/start-session");
+        let (_, body) = h.call(&request, json!({ "projectId": h.project })).await;
+        body["initialMessage"].clone()
+    };
+    let message = "**GitHub issue #412: Quota**\nhttps://github.com/acme/web/issues/412\nType: Feature | Priority: Medium | Labels: none\nDependencies: Mainframe task 1 Other (open)\n\n## Description\nCounted twice";
+    assert_eq!(start().await, json!(message));
+    h.sql(
+        "UPDATE github_pairs SET pair_state = 'remotely-unlinked'",
+        &[],
+    )
+    .await;
+    let message = start().await;
+    assert!(message.as_str().unwrap().starts_with("**#2 Quota**"));
 }
 
 /// A JSON upload must not be mistaken for a metadata record, and its name is
@@ -112,6 +147,18 @@ async fn attachments_are_stored_listed_oldest_first_returned_and_deleted() {
         "the stored size, not the claimed one"
     );
     assert_eq!(stored["attachment"]["mimeType"], "application/octet-stream");
+
+    let kept = h.create_todo(json!({ "title": "Kept" })).await;
+    let kept = kept["id"].as_str().unwrap();
+    let upload = json!({ "filename": "kept.txt", "data": "" });
+    h.call(&format!("POST /todos/{kept}/attachments"), upload)
+        .await;
+    for _ in 0..2 {
+        let deleted = h.call(&format!("DELETE /todos/{id}"), Value::Null).await;
+        assert_eq!(deleted.0, StatusCode::NO_CONTENT);
+    }
+    assert!(!dir.exists(), "a deleted todo leaves no files");
+    assert!(h.dir.path().join("attachments").join(kept).exists());
 }
 
 #[tokio::test]

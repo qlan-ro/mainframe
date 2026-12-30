@@ -21,6 +21,8 @@ use crate::ctx::AppCtx;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::files::is_html;
+use crate::routes::git_scope::{ResolvedGitScope, resolve_work_scope};
+use crate::routes::kept_file::kept_file;
 
 mod assets;
 mod css;
@@ -48,6 +50,14 @@ struct Request {
     project_id: Option<String>,
     #[serde(default, deserialize_with = "identifier")]
     chat_id: Option<String>,
+    /// The folder picked for a session not sent yet.
+    #[serde(default, deserialize_with = "present")]
+    folder: Option<String>,
+}
+
+/// A `null` is refused: read as absent, it would open the project's first folder.
+fn present<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(input).map(Some)
 }
 
 fn identifier<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
@@ -135,17 +145,28 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
 type Body<T> = Result<Json<Object<T>>, JsonRejection>;
 
 impl Request {
-    async fn scope(
-        &self,
-        ctx: &AppCtx,
-    ) -> Result<Option<mainframe_services::workspace::ScopePath>, ApiError> {
+    /// The scope to open it in, once its path names the kept copy of a page whose worktree is gone.
+    async fn locate(&mut self, ctx: &AppCtx) -> Result<(Option<ResolvedGitScope>, bool), ApiError> {
+        if let Some(project) = &self.project_id
+            && is_html(Path::new(&self.path))
+            && let Some((scope, path)) =
+                kept_file(ctx, project, self.chat_id.as_deref(), &self.path).await
+        {
+            self.path = format!("{}/{path}", scope.path);
+            return Ok((Some(scope), true));
+        }
+        Ok((self.scope(ctx).await?, false))
+    }
+
+    async fn scope(&self, ctx: &AppCtx) -> Result<Option<ResolvedGitScope>, ApiError> {
         let path = Path::new(&self.path);
         if self.path.len() > 4096 || self.path.contains('\0') || !is_html(path) {
             return Err(invalid());
         }
+        let (chat, folder) = (self.chat_id.as_deref(), self.folder.as_deref());
         match &self.project_id {
-            Some(id) => Ok(Some(ctx.resolve_scope(id, self.chat_id.as_deref()).await?)),
-            None if path.is_absolute() && self.chat_id.is_none() => Ok(None),
+            Some(id) => resolve_work_scope(ctx, id, chat, folder).await.map(Some),
+            None if path.is_absolute() && chat.is_none() && folder.is_none() => Ok(None),
             None => Err(invalid()),
         }
     }
@@ -157,11 +178,16 @@ async fn select(
     Extension(caller): Extension<Caller>,
     body: Body<Request>,
 ) -> Result<Response, ApiError> {
-    let Json(Object(request)) = body.map_err(|_| invalid())?;
-    let scope = request.scope(&ctx).await?;
+    let Json(Object(mut request)) = body.map_err(|_| invalid())?;
+    let (scope, kept) = request.locate(&ctx).await?;
     tokio::task::spawn_blocking(move || {
-        let (target, file) = paths::Target::open(&request, scope)?;
+        let (target, file) = paths::Target::open(&ctx.core.own_files, &request, scope)?;
         let mut result = json!({"absolutePath":target.path, "access":target.access});
+        if kept {
+            // Read-only, like a page outside the project.
+            result["access"] = json!("external");
+            result["kept"] = json!(true);
+        }
         match request.purpose {
             Purpose::Source => result["content"] = json!(target.read(file)?),
             Purpose::Preview | Purpose::Report => {
@@ -185,12 +211,12 @@ async fn redeem(
 ) -> Result<Response, ApiError> {
     let AxPath(id) = path.map_err(|_| invalid())?;
     let Json(Object(body)) = body.map_err(|_| invalid())?;
-    let (request, expected) = service.grants.consume(&id, &body.ticket, caller)?;
-    let scope = request.scope(&ctx).await?;
+    let (mut request, expected) = service.grants.consume(&id, &body.ticket, caller)?;
+    let (scope, _) = request.locate(&ctx).await?;
     let permit = service.build_permit().await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let (target, file) = paths::Target::open(&request, scope)?;
+        let (target, file) = paths::Target::open(&ctx.core.own_files, &request, scope)?;
         if target != expected {
             return Err(ApiError::Conflict("HTML file or workspace changed".into()));
         }

@@ -48,9 +48,9 @@ it.each([
     const result = '**Bold** <b>tag</b>\n\n- one\n- two';
     const view = await show({ args: ARGS, result, messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
 
-    const header = screen.getByTestId('workspace-agent-header-call-1');
-    expect(header).toHaveTextContent('Review the diff');
-    expect(header).toHaveTextContent('Sub-agent · code-reviewer · sonnet');
+    const footer = screen.getByTestId('workspace-agent-footer-call-1');
+    expect(footer).toHaveAccessibleName('Review the diff');
+    expect(footer).toHaveTextContent('Sub-agent·code-reviewer·Sonnet·read-only');
     const region = screen.getByRole('region', { name: 'Review the diff' });
     expect(region).toHaveAttribute('data-conversation-scroller');
     act(() => region.focus());
@@ -114,7 +114,7 @@ it('asks once for the Stop of its own task, however often the list is read again
   for (const listing of ['answered', 'refused', 'pending'] as const) {
     world.listing = listing;
     await event(view);
-    expect(screen.getByTestId(STOP)).toBeDisabled();
+    expect(screen.getByTestId(STOP)).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(screen.getByTestId(STOP));
   }
   expect(facade.cancels()).toEqual([{ method: 'session/cancel', params: { sessionId: childOf('parent', 'call-1') } }]);
@@ -184,11 +184,7 @@ it('shows below a launch receipt its task’s summary as text, then each Codex a
   await show({ ...launched, toolName: 'CollabAgent', result: RECEIPT, messages: [answers] });
 
   const reports = screen.getAllByTestId(REPORT);
-  expect(reports.map((el) => el.textContent)).toEqual([
-    `Task summary${MARKED}`,
-    'Final answerAnswer a.',
-    'Final answerAnswer b.',
-  ]);
+  expect(reports.map((el) => el.textContent)).toEqual([MARKED, 'Answer a.', 'Answer b.']);
   expect(reports[1]!.querySelector('strong')).toHaveTextContent('a');
   expect(screen.getByTestId(RESULT).compareDocumentPosition(reports[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(status()).toBeNull();

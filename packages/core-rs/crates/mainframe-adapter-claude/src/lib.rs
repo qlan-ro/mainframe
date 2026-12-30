@@ -21,8 +21,10 @@ mod agent_description;
 pub mod artifact_client;
 mod artifact_publish;
 pub mod assistant_event;
+mod cli_capabilities;
 mod cliproxy;
 mod compaction_start;
+mod computer_results;
 mod constants;
 mod context_breakdown;
 mod context_files;
@@ -56,10 +58,12 @@ mod quota_parse;
 mod quota_pull;
 mod quota_rate_limit;
 mod quota_usage;
+mod recent_folders;
 pub mod session;
 mod session_control;
 mod skill_path;
 pub mod skills;
+mod slash_builtins;
 mod slash_catalog;
 pub mod task_events;
 mod task_placement;
@@ -83,6 +87,7 @@ mod presentation_tests;
 mod skills_provider;
 
 mod config_conflicts;
+pub mod retention;
 
 mod quota_source;
 

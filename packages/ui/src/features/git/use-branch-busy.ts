@@ -6,32 +6,41 @@
  * on error — callers use the boolean to decide whether to proceed.
  */
 import { useCallback, useState } from 'react';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 
 export interface BranchBusy {
   busy: boolean;
-  busyAction: string | null;
-  withBusy: (fn: () => Promise<void>, action?: string) => Promise<boolean>;
+  /** Shows the work as busy and leaves its failure to the caller, such as an open question. */
+  runBusy: (fn: () => Promise<void>) => Promise<void>;
+  /** `id` makes a later failure replace the notice of this one. */
+  withBusy: (title: string, fn: () => Promise<void>, id?: string) => Promise<boolean>;
 }
 
 export function useBranchBusy(): BranchBusy {
   const [busy, setBusy] = useState(false);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  const withBusy = useCallback(async (fn: () => Promise<void>, action?: string): Promise<boolean> => {
+  const runBusy = useCallback(async (fn: () => Promise<void>): Promise<void> => {
     setBusy(true);
-    setBusyAction(action ?? null);
     try {
       await fn();
-      return true;
-    } catch (err) {
-      mfToast.error(err instanceof Error ? err.message : 'Git operation failed');
-      return false;
     } finally {
       setBusy(false);
-      setBusyAction(null);
     }
   }, []);
 
-  return { busy, busyAction, withBusy };
+  const withBusy = useCallback(
+    async (title: string, fn: () => Promise<void>, id?: string): Promise<boolean> => {
+      try {
+        await runBusy(fn);
+        return true;
+      } catch (err) {
+        mfToast.error(title, { id, ...failureDetails(err, 'Git didn’t finish the operation.') });
+        return false;
+      }
+    },
+    [runBusy],
+  );
+
+  return { busy, runBusy, withBusy };
 }

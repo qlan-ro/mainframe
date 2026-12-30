@@ -4,9 +4,19 @@ use crate::chat_teardown::TeardownMode;
 use crate::lifecycle_manager::StopScope;
 use mainframe_types::sync::LockExt as _;
 
+mod archive;
+
 impl ChatManager {
     pub async fn create_chat(&self, new_chat: NewChat) -> Result<Chat, LifecycleError> {
         self.lifecycle.create_chat(new_chat, None, None).await
+    }
+
+    pub async fn create_private_fork(
+        &self,
+        new_chat: NewChat,
+        fork: &mainframe_types::private_fork::NewPrivateFork,
+    ) -> Result<mainframe_types::private_fork::PrivateForkOutcome, LifecycleError> {
+        self.lifecycle.create_private_fork(new_chat, fork).await
     }
 
     /// `createChatWithDefaults` — like `create_chat` but fills unset model/mode/
@@ -47,7 +57,7 @@ impl ChatManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&chat.project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| TrustWorkspaceError::ProjectNotFound(chat.project_id.clone()))?;
         let effective_path = chat.worktree_path.unwrap_or(project_path);
         self.shared
@@ -130,7 +140,7 @@ impl ChatManager {
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
         let hold = self.hold_queue_for_stop(chat_id)?;
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         let stopped = self.lifecycle.interrupt_scoped(chat_id, scope).await;
         self.settle_stop(chat_id, hold, stopped.is_ok()).await;
         Ok(stopped?)
@@ -143,73 +153,6 @@ impl ChatManager {
         hooks: Arc<dyn crate::orchestration_hooks::OrchestrationHooks>,
     ) {
         self.lifecycle.orchestration().attach(hooks);
-    }
-
-    /// [`try_archive_chat`](Self::try_archive_chat) for callers with no one to
-    /// tell: a refusal is logged.
-    pub async fn archive_chat(
-        &self,
-        chat_id: &str,
-        delete_worktree: bool,
-    ) -> Option<mainframe_services::workspace::WorktreeRemoval> {
-        match self.try_archive_chat(chat_id, delete_worktree).await {
-            Ok(removal) => removal,
-            Err(error) => {
-                tracing::warn!(chat_id, %error, "chat not archived");
-                None
-            }
-        }
-    }
-
-    /// No session starts in the chat or its side chat until this returns. Both
-    /// stop their tasks and sessions first: one that will not stop refuses the
-    /// archive before anything is torn down. The side chat is then discarded
-    /// before the worktree removal `delete_worktree` may trigger.
-    pub async fn try_archive_chat(
-        &self,
-        chat_id: &str,
-        delete_worktree: bool,
-    ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
-        let side_chat_id =
-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), Ok(None))
-                .and_then(|chat| chat.side_chat_id);
-        let held: Vec<&str> = side_chat_id
-            .iter()
-            .map(String::as_str)
-            .chain([chat_id])
-            .collect();
-        let _closing = self.lifecycle.claim_closing(&held).await;
-        if let Some(side_chat_id) = &side_chat_id {
-            self.lifecycle
-                .stop_with_tasks(side_chat_id)
-                .await
-                .map_err(|source| ArchiveError::SessionWouldNotStop {
-                    chat_id: side_chat_id.clone(),
-                    source,
-                })?;
-        }
-        let stopped = self.lifecycle.stop_for_archive(chat_id).await?;
-        let written = storage_event!(
-            self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, Ok(None)
-        );
-        self.lifecycle.orchestration().stopping(chat_id).await;
-        if let Some(side_chat_id) = side_chat_id
-            && let Err(err) = self.discard_chat(&side_chat_id).await
-        {
-            tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
-        }
-        let removal = self
-            .lifecycle
-            .finish_archive_chat(chat_id, delete_worktree, stopped)
-            .await;
-        self.settle_closed_queue(chat_id, written).await;
-        self.teardown.clear(chat_id, TeardownMode::Archive);
-        self.shared.deps.tracker_remove_chat(chat_id);
-        self.event_handler
-            .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
-                chat_id: chat_id.to_string(),
-            });
-        Ok(removal)
     }
 
     pub async fn end_chat(&self, chat_id: &str) {
@@ -240,7 +183,22 @@ impl ChatManager {
         let chat =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None)?;
         update.emit(chat.clone(), None);
+        self.unarchive_helpers(chat_id);
         Some(chat)
+    }
+
+    /// An archive takes the finished sub-agents along, so a restore brings them back.
+    fn unarchive_helpers(&self, chat_id: &str) {
+        let archived =
+            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_list_all());
+        for chat in archived {
+            if chat.is_delegated()
+                && chat.status == mainframe_types::chat::ChatStatus::Archived
+                && chat.orchestration.created_by_chat_id.as_deref() == Some(chat_id)
+            {
+                self.unarchive_chat(&chat.id);
+            }
+        }
     }
 
     /// A title a user or client chose, stored normalized. A title generated

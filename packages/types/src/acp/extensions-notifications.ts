@@ -20,6 +20,7 @@ export const QueuedRefSchema = z
     steered: z.boolean().optional(),
     pauseReason: z.string().optional(),
     heldByWork: z.boolean().optional(),
+    delivery: z.string().optional(),
   })
   .loose();
 

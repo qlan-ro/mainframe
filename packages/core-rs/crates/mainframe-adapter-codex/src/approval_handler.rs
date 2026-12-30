@@ -5,6 +5,7 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{ControlResponse, SessionSink};
@@ -17,11 +18,14 @@ use crate::types::RequestId;
 mod answers;
 mod approval_options;
 mod intake;
+mod mcp_approval;
 mod question_answers;
+mod started_edits;
 mod terminal_input;
 
 use crate::question_log::QuestionLog;
 use answers::{answer_approval, answer_user_input, question_ids};
+use started_edits::StartedEdit;
 
 /// `respond(id, result)` — the JSON-RPC reply callback captured per request.
 /// An `Err` means the reply never reached the app-server.
@@ -53,8 +57,10 @@ struct PendingApproval {
 pub struct ApprovalHandler {
     pending: Mutex<HashMap<String, PendingApproval>>,
     plan_context: Mutex<PlanContext>,
+    unattended: AtomicBool,
     sink: Arc<dyn SessionSink>,
     question_log: Mutex<Option<Arc<QuestionLog>>>,
+    started_edits: Mutex<HashMap<String, StartedEdit>>,
 }
 
 impl ApprovalHandler {
@@ -62,8 +68,10 @@ impl ApprovalHandler {
         Self {
             pending: Mutex::new(HashMap::new()),
             plan_context: Mutex::new(PlanContext::default()),
+            unattended: AtomicBool::new(false),
             sink,
             question_log: Mutex::new(None),
+            started_edits: Mutex::new(HashMap::new()),
         }
     }
 
@@ -73,6 +81,11 @@ impl ApprovalHandler {
 
     pub fn set_plan_context(&self, ctx: PlanContext) {
         *self.plan_context.lock_recover() = ctx;
+    }
+
+    /// Whether the chat runs tools without asking its owner.
+    pub(crate) fn set_unattended(&self, unattended: bool) {
+        self.unattended.store(unattended, Ordering::Relaxed);
     }
 
     /// Where answered `AskUserQuestion` requests are drawn and kept.
@@ -161,17 +174,13 @@ impl ApprovalHandler {
         let mut pending = self.pending.lock_recover();
         for (_, entry) in pending.drain() {
             self.withdraw(&entry);
-            let result = if entry.method == "item/tool/requestUserInput" {
-                (entry.respond)(entry.json_rpc_id, json!({ "answers": {} }))
-            } else {
-                let decision = if entry.terminal_decisions.is_some() {
-                    "cancel"
-                } else {
-                    "decline"
-                };
-                (entry.respond)(entry.json_rpc_id, json!({ "decision": decision }))
+            let rejection = match entry.method.as_str() {
+                "item/tool/requestUserInput" => json!({ "answers": {} }),
+                mcp_approval::METHOD => mcp_approval::rejection(),
+                _ if entry.terminal_decisions.is_some() => json!({ "decision": "cancel" }),
+                _ => json!({ "decision": "decline" }),
             };
-            if let Err(error) = result {
+            if let Err(error) = (entry.respond)(entry.json_rpc_id, rejection) {
                 tracing::warn!(%error, "pending approval not rejected");
             }
         }

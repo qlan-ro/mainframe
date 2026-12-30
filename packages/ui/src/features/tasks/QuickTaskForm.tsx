@@ -1,245 +1,180 @@
-/**
- * QuickTaskForm — the quick-add body: type toggle (feature/bug), title, body
- * (paste-image-to-attach), priority pills, and ⌘↵ create.
- *
- * Split out of QuickTaskDialog when the dialog gained its unresolved-scope
- * state; the shell owns the frame and the project, the form owns the draft.
- * Calls useTodosStore.create on submit; uploads any pending attachments after.
- */
-import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { mfToast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { useTodosStore } from './use-todos-store';
-import type { TodoType, TodoPriority } from '@/lib/api/todos';
+import type { PendingAttachment } from './sidebar/use-task-attachments';
+import { FieldMessage } from '@/components/ui/field-feedback';
+import { KeyHints } from '../shared/KeyHints';
+import { isMacPlatform } from '../shortcuts/platform';
+import { plainText } from './quick-lines';
+import { QuickTaskLines } from './QuickTaskLines';
+import { STATUS_NAMES } from './task-names';
+import type { useQuickTask } from './use-quick-task';
 
-type QuickType = 'feature' | 'bug';
-// Critical is intentionally excluded from the fast-capture path (finding 9.16).
-type QuickPriority = 'low' | 'medium' | 'high';
-
-interface PendingFile {
-  id: string;
-  filename: string;
-  mimeType: string;
-  data: string;
-  sizeBytes: number;
-}
-
-interface Props {
-  port: number;
-  projectId: string;
-  /** Drives the per-open reset — the draft must not survive a close. */
-  open: boolean;
-  onClose: () => void;
-}
-
-export function QuickTaskForm({ port, projectId, open, onClose }: Props) {
-  const { create } = useTodosStore();
-  const load = useTodosStore((s) => s.load);
-  const [taskType, setTaskType] = useState<QuickType>('feature');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [priority, setPriority] = useState<QuickPriority>('medium');
-  const [pending, setPending] = useState<PendingFile[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const titleRef = useRef<HTMLInputElement>(null);
-
-  // Refetch on every open. The store has no WS event (single-window
-  // refetch-on-mutation), so a change made outside this window — agent
-  // sessions, another window, direct DB writes — would otherwise go unseen.
-  useEffect(() => {
-    if (!open) return;
-    void load(port, projectId);
-  }, [open, port, projectId, load]);
-
-  // Reset form each time it opens
-  useEffect(() => {
-    if (!open) return;
-    setTaskType('feature');
-    setTitle('');
-    setBody('');
-    setPriority('medium');
-    setPending([]);
-    setSubmitting(false);
-    requestAnimationFrame(() => titleRef.current?.focus());
-  }, [open]);
-
-  const addImageFile = useCallback(async (file: File) => {
-    if (file.size > 10 * 1024 * 1024 || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const data = (reader.result as string).split(',')[1] ?? '';
-      setPending((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), filename: file.name, mimeType: file.type, data, sizeBytes: file.size },
-      ]);
-    };
-    reader.readAsDataURL(file);
-  }, []);
-
-  const handlePaste = useCallback(
-    (e: React.ClipboardEvent) => {
-      const imageItem = Array.from(e.clipboardData.items).find((i) => i.type.startsWith('image/'));
-      if (!imageItem) return;
-      e.preventDefault();
-      const file = imageItem.getAsFile();
-      if (file) void addImageFile(file);
-    },
-    [addImageFile],
+function PendingImages({ files, onRemove }: { files: PendingAttachment[]; onRemove: (id: string) => void }) {
+  if (files.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {files.map((f) => (
+        <div key={f.id} className="relative group rounded-md border border-border overflow-hidden bg-background">
+          <img src={`data:${f.mimeType};base64,${f.data}`} alt={f.filename} className="w-16 h-16 object-cover block" />
+          <button
+            type="button"
+            data-testid={'tasks-quick-remove-' + f.id}
+            onClick={() => onRemove(f.id)}
+            className="absolute top-0.5 right-0.5 p-0.5 rounded bg-background text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+            aria-label={`Remove ${f.filename}`}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      ))}
+    </div>
   );
+}
 
-  const handleSubmit = useCallback(async () => {
-    if (!title.trim() || submitting) return;
-    setSubmitting(true);
-    try {
-      const created = await create(
-        port,
-        {
-          projectId,
-          title: title.trim(),
-          body: body.trim() || undefined,
-          type: taskType as TodoType,
-          priority: priority as TodoPriority,
-        },
-        projectId,
-      );
-      if (pending.length > 0) {
-        const { uploadAttachment } = await import('@/lib/api/todos');
-        await Promise.all(
-          pending.map((f) =>
-            uploadAttachment(port, created.id, {
-              filename: f.filename,
-              mimeType: f.mimeType,
-              data: f.data,
-              sizeBytes: f.sizeBytes,
-            }),
-          ),
-        );
-      }
-      onClose();
-    } catch (err) {
-      console.warn('[tasks] create task failed', err);
-      mfToast.error('Failed to create task');
-      setSubmitting(false);
-    }
-  }, [title, body, taskType, priority, pending, submitting, port, projectId, create, onClose]);
+type Draft = ReturnType<typeof useQuickTask>;
 
-  const handleModEnter = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+function footerHints({ batch, changed }: Draft) {
+  const command = isMacPlatform() ? '⌘↵' : 'Ctrl+↵';
+  if (batch)
+    return [
+      ['↵', 'next task'],
+      [command, 'to create'],
+    ] as const;
+  return [['↵', 'to create'], ...(changed ? ([['Esc', 'keeps it for later']] as const) : [])] as const;
+}
+
+function QuickTaskFooter({ draft: d }: { draft: Draft }) {
+  return (
+    <div className="flex items-center gap-2 border-t px-4 py-3">
+      <KeyHints className="mr-auto" hints={footerHints(d)} />
+      {d.changed && (
+        <Button variant="ghost" data-testid="tasks-quick-clear" disabled={d.saving || !!d.reading} onClick={d.clear}>
+          Clear
+        </Button>
+      )}
+      <Button
+        busy={d.saving}
+        data-testid="tasks-quick-create"
+        disabled={d.blocked}
+        disabledReason={
+          !d.titles.length ? 'Give the task a title first' : d.reading ? 'Wait until the image is read' : undefined
+        }
+        onClick={() => void d.submit()}
+      >
+        {d.created ? 'Retry' : d.titles.length > 1 ? `Create ${d.titles.length} tasks` : 'Create'}
+      </Button>
+    </div>
+  );
+}
+
+function Matches({ draft: d, index }: { draft: Draft; index: number }) {
+  if (!d.matches.length) return null;
+  return (
+    <section aria-label="Tasks like this one" className="-mt-1">
+      <h3 className="px-2.5 pb-1 text-meta text-muted-foreground">Tasks like this one</h3>
+      {d.matches.map((task, i) => (
+        <button
+          type="button"
+          className="flex h-7 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none hover:bg-muted focus-visible:focus-line-inset aria-current:bg-muted"
+          aria-current={index === i}
+          data-testid={'tasks-quick-match-' + task.id}
+          key={task.id}
+          onClick={() => d.show(task.id)}
+        >
+          <span className="shrink-0 text-muted-foreground tabular-nums">#{task.number}</span>
+          <FadeLabel className="flex-1">{task.title}</FadeLabel>
+          <span className="shrink-0 text-meta text-muted-foreground">{STATUS_NAMES[task.status]}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function OneTask({ draft: d }: { draft: Draft }) {
+  const [index, setIndex] = useState(-1);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => titleRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const locked = d.saving || !!d.created;
+  function key(e: React.KeyboardEvent, title = false) {
+    if (e.nativeEvent.isComposing) return;
+    if (title && d.matches.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
-      void handleSubmit();
+      setIndex(Math.max(-1, Math.min(d.matches.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))));
     }
-  };
-
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey || title)) return;
+    e.preventDefault();
+    const match = d.matches[index];
+    if (title && match && !e.metaKey && !e.ctrlKey) d.show(match.id);
+    else void d.submit();
+  }
   return (
     <>
-      <div className="px-4 py-3 gap-3 overflow-y-auto flex-1 min-h-0">
-        {/* Type toggle */}
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          value={taskType}
-          onValueChange={(v) => {
-            if (v) setTaskType(v as QuickType);
-          }}
-        >
-          <ToggleGroupItem value="feature" data-testid="tasks-quick-feature">
-            Feature
-          </ToggleGroupItem>
-          <ToggleGroupItem value="bug" data-testid="tasks-quick-bug">
-            Bug
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        {/* Title */}
-        <Input
-          ref={titleRef}
-          data-testid="tasks-quick-title"
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="What needs to be done?"
-          onKeyDown={handleModEnter}
+      <Textarea
+        disabled={locked}
+        ref={titleRef}
+        className="min-h-9 max-h-48 resize-none overflow-auto"
+        rows={1}
+        aria-label="Title"
+        data-testid="tasks-quick-title"
+        placeholder="What needs to be done?"
+        value={d.fields.title}
+        onChange={(e) => {
+          setIndex(-1);
+          d.change({ title: plainText(e.target.value) });
+        }}
+        onKeyDown={(e) => key(e, true)}
+        onPaste={(e) => void d.attachPasted(e)}
+      />
+      <Matches draft={d} index={index} />
+      <div className="grid gap-1">
+        <Textarea
+          data-testid="tasks-quick-body"
+          disabled={locked}
+          aria-label="Details"
+          value={d.fields.body}
+          onChange={(e) => d.change({ body: e.target.value })}
+          onPaste={(e) => void d.attachPasted(e)}
+          placeholder="Details (optional)"
+          rows={2}
+          className="max-h-[min(16rem,40dvh)] overflow-auto"
+          onKeyDown={(e) => key(e)}
         />
+        <span className="text-meta text-muted-foreground">Paste image to attach</span>
+      </div>
+    </>
+  );
+}
 
-        {/* Body */}
-        <div className="flex flex-col gap-1">
-          <Textarea
-            data-testid="tasks-quick-body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            onPaste={handlePaste}
-            placeholder="Details (optional)"
-            rows={2}
-            className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
-            onKeyDown={handleModEnter}
+export function QuickTaskForm({ draft: d }: { draft: Draft }) {
+  return (
+    <>
+      <fieldset disabled={d.saving} className="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
+        {d.batch ? (
+          <QuickTaskLines
+            lines={d.fields.title.split('\n')}
+            disabled={d.saving}
+            change={(lines) => d.change({ title: lines.join('\n') })}
+            submit={() => void d.submit()}
+            makeOne={() =>
+              d.change({
+                title: d.titles[0] ?? '',
+                body: [...d.titles.slice(1), d.fields.body].filter(Boolean).join('\n'),
+              })
+            }
           />
-          <span className="text-xs text-muted-foreground">Paste image to attach</span>
-        </div>
-
-        {/* Pending attachments */}
-        {pending.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {pending.map((f) => (
-              <div key={f.id} className="relative group rounded-md border border-border overflow-hidden bg-background">
-                <img
-                  src={`data:${f.mimeType};base64,${f.data}`}
-                  alt={f.filename}
-                  className="w-16 h-16 object-cover block"
-                />
-                <button
-                  type="button"
-                  onClick={() => setPending((prev) => prev.filter((p) => p.id !== f.id))}
-                  className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                  aria-label={`Remove ${f.filename}`}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            ))}
-          </div>
+        ) : (
+          <OneTask draft={d} />
         )}
-
-        {/* Priority */}
-        <div className="flex items-center gap-2">
-          <Label className="text-muted-foreground">Priority</Label>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={priority}
-            onValueChange={(v) => {
-              if (v) setPriority(v as QuickPriority);
-            }}
-          >
-            {(['low', 'medium', 'high'] as const).map((p) => (
-              <ToggleGroupItem key={p} value={p} data-testid={`tasks-quick-priority-${p}`}>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between px-4 py-3 border-t border-border shrink-0">
-        <span className="text-xs text-muted-foreground">
-          <kbd className="rounded border bg-muted px-1 py-0.5 text-xs">⌘↵</kbd> to create ·{' '}
-          <kbd className="rounded border bg-muted px-1 py-0.5 text-xs">Esc</kbd> to cancel
-        </span>
-        <Button
-          size="sm"
-          data-testid="tasks-quick-create"
-          onClick={() => void handleSubmit()}
-          disabled={!title.trim() || submitting}
-        >
-          {submitting ? 'Creating…' : 'Create'}
-        </Button>
-      </div>
+        {d.blocked && <FieldMessage error="Make it one task to keep details and images together." />}
+        <PendingImages files={d.pending} onRemove={d.removePending} />
+      </fieldset>
+      <QuickTaskFooter draft={d} />
     </>
   );
 }

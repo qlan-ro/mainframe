@@ -41,8 +41,8 @@ async fn rename(ctx: &Arc<AppCtx>, project: &str, from: &str, to: &str) -> Statu
     rename_branch(
         State(ctx.clone()),
         Path(project.into()),
-        Query(ChatIdQuery { chat_id: None }),
-        Bytes::from(json!({"oldName": from, "newName": to}).to_string()),
+        Query(ChatIdQuery::default()),
+        Bytes::from(serde_json::json!({"oldName": from, "newName": to}).to_string()),
     )
     .await
     .status()
@@ -52,8 +52,8 @@ async fn delete(ctx: &Arc<AppCtx>, project: &str, name: &str) -> Response {
     delete_branch(
         State(ctx.clone()),
         Path(project.into()),
-        Query(ChatIdQuery { chat_id: None }),
-        Bytes::from(json!({"name": name, "force": true}).to_string()),
+        Query(ChatIdQuery::default()),
+        Bytes::from(serde_json::json!({"name": name, "force": true}).to_string()),
     )
     .await
 }

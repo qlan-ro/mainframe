@@ -1,35 +1,12 @@
-/**
- * ReviewDiffView — CmDiffEditor wrapper + inline-comment authoring.
- *
- * Fetches the diff for a single file — from git via getWorkingDiff (against
- * `base` when the scope compares to one, HEAD otherwise), or from the session's
- * own edits via getSessionDiff — renders it in the side-by-side CmDiffEditor,
- * and provides a minimal comment form.
- * Submitting the form calls `onAppend` with a string that satisfies the
- * parse-review-comment parser format:
- *
- *   Diff of `<file>`
- *
- *   At line <N>:
- *   ```
- *   <line content>
- *   ```
- *   <comment body>
- *
- * The selected line + its text come from clicking in the CmDiffEditor modified
- * pane via the `onLineSelect` prop — not from a manual number spinner. Submit
- * is disabled until a line is selected AND a comment is typed.
- *
- * The `onAppend` prop is wired by ReviewPanel to the runtime's append call.
- */
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { useEffect, useState, useCallback } from 'react';
-import { CmDiffEditor, type LineSelection } from '@/features/editor/CmDiffEditor';
+import { CenteredState } from '@/features/shared/CenteredState';
+import { errorMessage } from '@/lib/error-message';
+import { useEffect, useState } from 'react';
+import { CmDiffEditorWithComments } from '@/features/editor/inline-comments/CmDiffEditorWithComments';
 import { getWorkingDiff } from '@/lib/api/git';
 import { getSessionDiff } from '@/lib/api/files';
 import { inferLanguage } from '@/lib/editor/file-types';
-import { formatLineComment } from '@/lib/format-line-comment';
+import { useFileNotes } from '@/features/editor/inline-comments/use-file-notes';
+import type { WorkingChangeFile } from './use-working-changes';
 
 /**
  * Where a file's two sides come from. `git`: the file at `base` (HEAD when
@@ -49,81 +26,83 @@ interface ReviewDiffViewProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder: string | undefined;
   file: string;
   source: DiffSource;
-  onAppend: (text: string) => void;
+  /** The changed files, a new list on every reload: the diff is read again then. */
+  files: readonly WorkingChangeFile[];
 }
 
-export function ReviewDiffView({ port, projectId, chatId, file, source, onAppend }: ReviewDiffViewProps) {
+interface NotedDiffProps {
+  file: string;
+  diff: LoadedDiff;
+  fromGit: boolean;
+}
+
+function NotedDiff({ file, diff, fromGit }: NotedDiffProps) {
+  const model = useFileNotes({ filePath: file, source: diff.modified, sayChanged: fromGit });
+  return (
+    <CmDiffEditorWithComments
+      original={diff.original}
+      modified={diff.modified}
+      language={inferLanguage(file)}
+      path={file}
+      filePath={file}
+      readOnly
+      model={model}
+      reviewRanges={model.notes}
+    />
+  );
+}
+
+export function ReviewDiffView({ port, projectId, chatId, draftFolder, file, source, files }: ReviewDiffViewProps) {
   const [diff, setDiff] = useState<LoadedDiff | null>(null);
   // Primitive effect deps: a fresh `source` object each render must not refetch.
   const sourceKind = source.kind;
   const base = source.kind === 'git' ? source.base : undefined;
   const oldPath = source.kind === 'git' ? source.oldPath : undefined;
   const [error, setError] = useState<string | null>(null);
-
-  // Comment form state
-  const [selectedLine, setSelectedLine] = useState<LineSelection | null>(null);
-  const [comment, setComment] = useState('');
+  const [again, setAgain] = useState(0);
+  const retry = () => setAgain((count) => count + 1);
 
   useEffect(() => {
     let cancelled = false;
-    setDiff(null);
-    setError(null);
-    setSelectedLine(null);
     const request: Promise<LoadedDiff> =
       sourceKind === 'session'
         ? getSessionDiff(port, chatId ?? '', file).then((d) => ({ ...d, fellBackToGit: d.source === 'git' }))
-        : getWorkingDiff(port, projectId, file, { chatId, base, oldPath }).then((d) => ({
+        : getWorkingDiff(port, projectId, file, { chatId, folder: draftFolder, base, oldPath }).then((d) => ({
             ...d,
             fellBackToGit: false,
           }));
     request
       .then((d) => {
-        if (!cancelled) setDiff(d);
+        if (cancelled) return;
+        setDiff(d);
+        setError(null);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           console.warn('[ReviewDiffView] Failed to load diff', file, err);
-          setError('Failed to load diff. Please try again.');
+          setDiff(null);
+          setError(errorMessage(err));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, file, chatId, sourceKind, base, oldPath]);
-
-  const handleLineSelect = useCallback((sel: LineSelection) => {
-    setSelectedLine(sel);
-  }, []);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedLine || !comment.trim()) return;
-    const body = `Diff of \`${file}\`\n\n${formatLineComment({
-      startLine: selectedLine.line,
-      endLine: selectedLine.line,
-      lineContent: selectedLine.text,
-      comment: comment.trim(),
-    })}`;
-    onAppend(body);
-    setComment('');
-    setSelectedLine(null);
-  }
-
-  const language = inferLanguage(file);
-  const canSubmit = selectedLine !== null && comment.trim().length > 0;
-
-  // Truncate long lines in the snippet so the UI stays compact.
-  const snippetText = selectedLine
-    ? selectedLine.text.length > 60
-      ? `${selectedLine.text.slice(0, 60)}…`
-      : selectedLine.text
-    : null;
+  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath, files, again]);
 
   return (
     <div className="flex flex-col h-full">
-      {error && <div className="px-4 py-3 text-xs text-fail">{error}</div>}
+      {error && (
+        <CenteredState
+          state="failed"
+          message="Couldn’t load the changes"
+          reason={error}
+          onRetry={retry}
+          testId="review-diff-retry"
+        />
+      )}
 
       {diff?.fellBackToGit && (
         <div data-testid="review-session-diff-fallback" className="px-4 py-2 text-xs text-muted-foreground">
@@ -133,47 +112,14 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, onAppend
       )}
 
       {diff && (
-        <div className="flex-1 min-h-0">
-          <CmDiffEditor
-            original={diff.original}
-            modified={diff.modified}
-            language={language}
-            path={file}
-            readOnly
-            onLineSelect={handleLineSelect}
-          />
+        <div className="min-h-0 flex-1 @max-[1000px]/review:[&_.cm-mergeViewEditors:has([data-note-editor])>.cm-mergeViewEditor:first-child]:flex-[0_0_0px]!">
+          <NotedDiff file={file} diff={diff} fromGit={sourceKind === 'git' || diff.fellBackToGit} />
         </div>
       )}
 
-      {!error && !diff && <div className="px-4 py-4 text-xs text-muted-foreground">Loading diff…</div>}
-
-      {/* Inline comment authoring */}
-      <form onSubmit={handleSubmit} className="shrink-0 border-t px-4 py-3 flex flex-col gap-2">
-        {selectedLine ? (
-          <div
-            data-testid="review-comment-selected-line"
-            className="flex items-baseline gap-1.5 text-xs text-muted-foreground"
-          >
-            <span className="font-medium text-foreground">Line {selectedLine.line}</span>
-            {snippetText && <span className="font-mono truncate text-muted-foreground">— {snippetText}</span>}
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">Click a line in the diff to anchor your comment.</p>
-        )}
-        <Textarea
-          data-testid="review-comment-input"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder="Add a comment…"
-          rows={3}
-          className="resize-none"
-        />
-        <div className="flex justify-end">
-          <Button size="sm" type="submit" data-testid="review-comment-submit" disabled={!canSubmit}>
-            Comment
-          </Button>
-        </div>
-      </form>
+      {!error && !diff && (
+        <CenteredState state="loading" message="Loading the changes…" onRetry={retry} testId="review-diff-retry" />
+      )}
     </div>
   );
 }

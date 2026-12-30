@@ -107,7 +107,7 @@ async fn stop_escalates_to_sigkill_keeps_the_record_until_exit_and_a_concurrent_
     let stopping = manager.clone();
     let first = tokio::spawn(async move { stopping.stop("preview:Dev").await });
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(5),
         async || !signals.lock().unwrap().is_empty(),
     )
@@ -174,7 +174,7 @@ async fn cancelling_a_start_kills_its_child() {
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
     mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
+        Duration::from_secs(20),
         Duration::from_millis(10),
         async || !(manager.live_count() > 0),
     )

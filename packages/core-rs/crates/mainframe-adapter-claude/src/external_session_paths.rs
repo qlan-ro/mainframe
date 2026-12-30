@@ -1,9 +1,7 @@
 //! Path helpers for discovering Claude's own external session JSONL files under
-//! `~/.claude/projects/<encoded>/`.
+//! `<Claude folder>/projects/<encoded>/`.
 
-use std::path::Path;
-
-use dirs::home_dir;
+use mainframe_types::paths::{SessionFolders, encode_claude_project_path};
 
 /// basename (minus `.jsonl`) is a UUID — skips progress.jsonl, queue-operation.jsonl, etc.
 pub(crate) fn is_uuid_jsonl(filename: &str) -> bool {
@@ -11,15 +9,6 @@ pub(crate) fn is_uuid_jsonl(filename: &str) -> bool {
         return false;
     };
     mainframe_types::paths::is_uuid(stem)
-}
-
-pub(crate) fn projects_root() -> String {
-    home_dir()
-        .unwrap_or_default()
-        .join(".claude")
-        .join("projects")
-        .to_string_lossy()
-        .to_string()
 }
 
 /// Resolve symlinks before encoding, falling back to the input if realpath fails.
@@ -33,10 +22,10 @@ pub(crate) async fn canonicalize_project_path(p: &str) -> String {
     }
 }
 
-/// Discover every encoded dir under ~/.claude/projects whose prefix matches the project.
-pub(crate) async fn discover_project_dirs(project_path: &str) -> Vec<String> {
-    let root = projects_root();
-    let encoded_prefix = mainframe_types::paths::encode_claude_project_path(project_path);
+/// Discover every encoded dir under the projects root whose prefix matches one of the folders.
+pub(crate) async fn discover_project_dirs(folders: &SessionFolders) -> Vec<String> {
+    let root = crate::transcript::claude_projects_root();
+    let prefixes: Vec<String> = folders.all().map(encode_claude_project_path).collect();
     let mut entries = match tokio::fs::read_dir(&root).await {
         Ok(e) => e,
         Err(_) => return Vec::new(), // no Claude session dir for this project
@@ -44,8 +33,12 @@ pub(crate) async fn discover_project_dirs(project_path: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == encoded_prefix || name.starts_with(&format!("{encoded_prefix}-")) {
-            out.push(Path::new(&root).join(&name).to_string_lossy().to_string());
+        let own = |prefix: &String| {
+            let rest = name.strip_prefix(prefix.as_str());
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+        };
+        if prefixes.iter().any(own) {
+            out.push(root.join(&name).to_string_lossy().to_string());
         }
     }
     out

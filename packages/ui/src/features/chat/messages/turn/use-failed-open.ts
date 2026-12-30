@@ -7,7 +7,10 @@ import { useTurnSelector } from './turn-context';
 
 export const NestedFailedOpen = createContext<{ model: TurnModel; children: LiveChildren } | null>(null);
 
-/** The turn's last step that failed when nothing after it made it good: the step that opens on its error. */
+/**
+ * The turn's last step that failed when nothing after it made it good: the step that opens on its error.
+ * Any later success makes a step good, except failed tests: those have to pass.
+ */
 export function lastFailure(turn: Turn, children: LiveChildren): string | undefined {
   const state = workState(turn, children);
   if (children.unplacedAgents || state === 'going' || state === 'needs-you') return undefined;
@@ -18,10 +21,13 @@ export function lastFailure(turn: Turn, children: LiveChildren): string | undefi
     })
   )
     return undefined;
-  for (const { id, succeeded, failed } of turn.settledSteps) {
+  let recovered = false;
+  for (const { id, succeeded, failed, stands } of turn.settledSteps) {
+    if (stands) return id;
+    if (recovered) continue;
     const outcome = children.outcomes.get(id);
     if (outcome === 'failed' || children.failed.has(id) || failed) return id;
-    if (outcome === 'completed' || (outcome === undefined && succeeded)) return undefined;
+    if (outcome === 'completed' || (outcome === undefined && succeeded)) recovered = true;
   }
   return undefined;
 }

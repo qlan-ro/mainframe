@@ -4,14 +4,12 @@
 //! An unsent fork's pin becomes a borrowed view of its parent first.
 use super::*;
 use mainframe_services::settings::read_setting;
+use mainframe_types::stopped::StoppedBy;
 use mainframe_types::sync::LockExt as _;
 
-use mainframe_types::segment::{
-    BorrowConversion, SegmentLayout, SwitchCommit, SwitchProviderRequest,
-};
+use mainframe_types::segment::{SegmentLayout, SwitchCommit, SwitchProviderRequest};
 
 use crate::segments::divider::{divider_for, divider_id};
-use crate::segments::fork_borrow::{BorrowInput, apply_to_layout, borrow_conversion};
 use crate::segments::switch_plan::{SwitchPlanInput, plan_switch};
 use crate::segments::switch_rules::{SwitchCheck, SwitchError, check_switch_allowed};
 
@@ -19,7 +17,7 @@ enum SwitchOutcome {
     Done(Box<Chat>),
     /// No native session has started yet: an ordinary config edit. Carries
     /// the plan mode to write, already narrowed to the target's capability
-    /// (see `plan_switch`'s own `plan_mode: chat.plan_mode && target_plan_mode`,
+    /// (see `plan_switch`'s own `plan_mode: chat.plan_mode && target.plan_mode`,
     /// which this path must match: spec "Plan mode: kept when
     /// `capabilities.planMode`, else `false`").
     BeforeFirstMessage {
@@ -50,7 +48,7 @@ impl ChatManager {
         // before the claim: a history read waits out the claim.
         let fork_history = match self.shared.deps.get_pending_fork(chat_id)? {
             Some(_) => self.get_messages(chat_id).await,
-            None => Vec::new(),
+            None => Arc::default(),
         };
         let outcome = {
             let _config = self.config.lock_changes(chat_id).await;
@@ -67,21 +65,45 @@ impl ChatManager {
         match outcome {
             SwitchOutcome::Done(chat) => Ok(*chat),
             SwitchOutcome::BeforeFirstMessage { plan_mode } => {
-                self.update_chat_config_checked(
-                    chat_id,
-                    crate::config_manager::ConfigUpdate {
-                        adapter_id: Some(req.adapter_id.clone()),
-                        model: req.model.clone(),
-                        permission_mode: None,
-                        plan_mode: Some(plan_mode),
-                    },
-                    guard,
-                )
-                .await?;
-                self.get_chat(chat_id)
-                    .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))
+                self.switch_before_first_message(chat_id, req, plan_mode, guard)
+                    .await
             }
         }
+    }
+
+    async fn switch_before_first_message<F>(
+        &self,
+        chat_id: &str,
+        req: &SwitchProviderRequest,
+        plan_mode: bool,
+        guard: &F,
+    ) -> Result<Chat, SwitchError>
+    where
+        F: Fn(&Chat) -> Result<(), ConfigError> + Send + Sync,
+    {
+        self.update_chat_config_checked(
+            chat_id,
+            crate::config_manager::ConfigUpdate {
+                adapter_id: Some(req.adapter_id.clone()),
+                model: req.model.clone(),
+                permission_mode: None,
+                plan_mode: Some(plan_mode),
+            },
+            guard,
+        )
+        .await?;
+        self.forget_stop(chat_id);
+        if let Some(tuning) = &req.tuning {
+            let patch = ChatPatch {
+                tuning: tuning.clone(),
+                ..Default::default()
+            };
+            self.shared.deps.chats_update(chat_id, &patch)?;
+            self.sync_chat_fields(chat_id, patch);
+            self.apply_tuning(chat_id).await;
+        }
+        self.get_chat(chat_id)
+            .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))
     }
 
     /// The refusal table, on fresh (enriched) state.
@@ -95,7 +117,13 @@ impl ChatManager {
             .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))?;
         let target = self.shared.deps.adapter_info(&req.adapter_id);
         let from_name = self.shared.deps.adapter_fork_info(&chat.adapter_id).name;
-        let queued = self.shared.queued_for_chat(chat_id).len();
+        // Mainframe holds what waits behind a limit, so it can go out on any provider.
+        let held = matches!(chat.stopped_by, Some(StoppedBy::Limit { .. }));
+        let rows = self.shared.queued_for_chat(chat_id);
+        let queued = rows
+            .iter()
+            .filter(|row| !held || row.delivery.is_some())
+            .count();
         check_switch_allowed(&SwitchCheck {
             chat: &chat,
             target_id: &req.adapter_id,
@@ -123,19 +151,20 @@ impl ChatManager {
             .deps
             .segment_store()
             .ok_or(SwitchError::Unavailable)?;
-        let unsent_fork = self.shared.deps.get_pending_fork(chat_id)?.is_some();
-        if !unsent_fork && !store.has_native_id(chat_id) {
-            let target_plan_mode = self
-                .shared
-                .deps
-                .adapter_info(&req.adapter_id)
-                .is_some_and(|a| a.capabilities.plan_mode);
-            let plan_mode = chat.plan_mode.unwrap_or(false) && target_plan_mode;
-            return Ok(SwitchOutcome::BeforeFirstMessage { plan_mode });
-        }
+        let unsent_fork = self.settle_pending_fork(&chat).await?;
         let mut layout = store
             .layout(chat_id)
             .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))?;
+        // A fork that switched before its first message has earlier segments to keep.
+        if !unsent_fork && !layout.is_multi_segment() && !store.has_native_id(chat_id) {
+            let target_plan_mode = self
+                .shared
+                .deps
+                .adapter_capabilities(&req.adapter_id)
+                .plan_mode;
+            let plan_mode = chat.plan_mode.unwrap_or(false) && target_plan_mode;
+            return Ok(SwitchOutcome::BeforeFirstMessage { plan_mode });
+        }
         let borrow = self.unsent_fork_borrow(&chat, &mut layout, fork_history);
         if unsent_fork && borrow.is_none() {
             return Err(SwitchError::UnsentFork);
@@ -150,6 +179,7 @@ impl ChatManager {
         commit.borrow_pinned = borrow;
         self.detach_session(chat_id).await;
         let layout = store.commit_switch(&commit)?;
+        self.forget_stop(chat_id);
         let chat = self.apply_switch(chat_id, &commit, &layout)?;
         Ok(SwitchOutcome::Done(Box::new(chat)))
     }
@@ -161,11 +191,6 @@ impl ChatManager {
         req: &SwitchProviderRequest,
         default_model: Option<String>,
     ) -> Result<SwitchCommit, SwitchError> {
-        let caps = self
-            .shared
-            .deps
-            .adapter_info(&req.adapter_id)
-            .map(|a| a.capabilities);
         let now = now_iso8601();
         let new_segment_id = format!("seg_{}", nanoid::nanoid!());
         let new_native_id = format!("ns_{}", nanoid::nanoid!());
@@ -176,43 +201,12 @@ impl ChatManager {
             requested_model: req.model.as_deref(),
             requested_tuning: req.tuning.as_ref(),
             default_model: default_model.as_deref(),
-            target_auto_mode: caps.is_some_and(|c| c.auto_mode),
-            target_plan_mode: caps.is_some_and(|c| c.plan_mode),
+            target_capabilities: self.shared.deps.adapter_capabilities(&req.adapter_id),
             now: &now,
             new_segment_id: &new_segment_id,
             new_native_id: &new_native_id,
         })
         .ok_or_else(|| SwitchError::NoActiveSegment(chat.id.clone()))
-    }
-
-    /// An unsent fork's pinned row as a borrowed view of its parent's source
-    /// session, applied to `layout` so planning never resumes it (see
-    /// `segments::fork_borrow`). `None` for a chat with no pending fork.
-    fn unsent_fork_borrow(
-        &self,
-        chat: &Chat,
-        layout: &mut SegmentLayout,
-        messages: &[ChatMessage],
-    ) -> Option<BorrowConversion> {
-        let pending = storage_event!(
-            self.shared,
-            self.shared.deps.get_pending_fork(&chat.id),
-            None
-        )?;
-        let parent_layout = chat
-            .parent_chat_id
-            .clone()
-            .flatten()
-            .and_then(|parent| self.shared.deps.segment_store()?.layout(&parent));
-        let conversion = borrow_conversion(&BorrowInput {
-            chat,
-            layout,
-            pending: &pending,
-            parent_layout: parent_layout.as_ref(),
-            messages,
-        })?;
-        apply_to_layout(layout, &conversion);
-        Some(conversion)
     }
 
     /// Kills the CLI if one is spawned; the next send spawns the target.

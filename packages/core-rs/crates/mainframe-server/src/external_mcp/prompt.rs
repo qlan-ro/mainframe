@@ -2,9 +2,11 @@
 //! aloud and to answer it through `chat_answer`.
 
 use mainframe_acp::gates::offered_options;
+use mainframe_chat::is_restored;
 use mainframe_orchestration::{errors::cap_chars, ports::ChatView};
 use mainframe_types::{
-    acp::permission::PermissionOptionKind, adapter::ControlRequest, external_mcp::ExternalMcpClient,
+    acp::permission::PermissionOptionKind, adapter::ControlRequest, computer::input_for_others,
+    external_mcp::ExternalMcpClient,
 };
 use serde_json::{Value, json};
 
@@ -82,17 +84,29 @@ pub fn allow_offered(request: &ControlRequest) -> bool {
             .any(|option| option.kind == PermissionOptionKind::AllowOnce)
 }
 
-/// A prompt restored from the transcript after a daemon restart has no
-/// request id to answer against.
-pub fn answerable(client: &ExternalMcpClient, chat: &ChatView, request: &ControlRequest) -> bool {
+/// A prompt restored from the transcript after a daemon restart is answered in
+/// Mainframe.
+fn answerable(
+    client: &ExternalMcpClient,
+    chat: &ChatView,
+    request: &ControlRequest,
+    bot: bool,
+) -> bool {
     client.answer_prompts
-        && !request.request_id.is_empty()
+        && !bot
+        && !is_restored(&request.request_id)
         && ceiling(client, &chat.adapter_id, chat.permission_mode).is_ok()
 }
 
-pub fn view(client: &ExternalMcpClient, chat: &ChatView, request: &ControlRequest) -> Value {
+/// `bot`: the chat is a bot's conversation, whose prompts only the user answers.
+pub fn view(
+    client: &ExternalMcpClient,
+    chat: &ChatView,
+    request: &ControlRequest,
+    bot: bool,
+) -> Value {
     let kind = Kind::of(request);
-    let input = serde_json::to_string(&request.input).unwrap_or_default();
+    let input = input_for_others(&request.tool_name, &request.input);
     let questions: Vec<Value> = questions(request)
         .into_iter()
         .map(|q| json!({"question": q.text, "options": q.options, "multiSelect": q.multi_select}))
@@ -104,6 +118,6 @@ pub fn view(client: &ExternalMcpClient, chat: &ChatView, request: &ControlReques
         "summary": cap_chars(&input, SUMMARY_CHARS),
         "questions": if kind == Kind::Question { json!(questions) } else { Value::Null },
         "canAllow": allow_offered(request),
-        "answerable": answerable(client, chat, request),
+        "answerable": answerable(client, chat, request, bot),
     })
 }

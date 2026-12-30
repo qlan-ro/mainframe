@@ -1,17 +1,23 @@
 import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import {
   EMBED_VERSION,
+  embedBotAnswer,
   embedFindState,
   embedLinkActions,
   embedMessageActions,
   embedOpenSession,
+  embedPageState,
   embedHeldRows,
   embedQueueRows,
+  embedRulesRequest,
+  embedSends,
+  embedTakeBack,
   embedSessionCommands,
   embedSessionConfig,
   httpUrl,
   type EmbedResultCode,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { embedUnsettledSend, type EmbedUnsettledSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 
 const RESULT_CODES: readonly unknown[] = [
   'queued_message_gone',
@@ -46,19 +52,25 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 }
 
 export type BridgeEvent =
+  | ReturnType<typeof embedBotAnswer.parse>
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedLinkActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
   | ReturnType<typeof embedSessionCommands.parse>
   | ReturnType<typeof embedSessionConfig.parse>
   | ReturnType<typeof embedFindState.parse>
+  | ReturnType<typeof embedPageState.parse>
+  | ReturnType<typeof embedRulesRequest.parse>
+  | ReturnType<typeof embedSends.parse>
+  | ReturnType<typeof embedTakeBack.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode; unsettled?: EmbedUnsettledSend }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
       type: 'chat-state';
       chatId: string;
+      gatePending?: boolean;
       canSend: boolean;
       load: string;
       runState: string;
@@ -81,14 +93,24 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedMessageActions.safeParse(event).data;
       case 'link-actions':
         return embedLinkActions.safeParse(event).data;
+      case 'bot-answer':
+        return embedBotAnswer.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
       case 'commands':
         return embedSessionCommands.safeParse(event).data;
       case 'config':
         return embedSessionConfig.safeParse(event).data;
+      case 'project-rules':
+        return embedRulesRequest.safeParse(event).data;
+      case 'sends':
+        return embedSends.safeParse(event).data;
+      case 'take-back':
+        return embedTakeBack.safeParse(event).data;
       case 'find-state':
         return embedFindState.safeParse(event).data;
+      case 'page':
+        return embedPageState.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
@@ -96,7 +118,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'result':
         return typeof event.requestId === 'string' &&
           typeof event.ok === 'boolean' &&
-          (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code)))
+          (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code))) &&
+          (event.unsettled === undefined || embedUnsettledSend.safeParse(event.unsettled).success)
           ? event
           : undefined;
       case 'chat-state':
@@ -105,6 +128,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         }
         return typeof event.chatId === 'string' &&
           typeof event.canSend === 'boolean' &&
+          (event.gatePending === undefined || typeof event.gatePending === 'boolean') &&
           typeof event.hasMessages === 'boolean' &&
           ['idle', 'loading', 'ready', 'error'].includes(event.load) &&
           ['idle', 'running', 'cancelling', 'error'].includes(event.runState) &&
@@ -160,6 +184,7 @@ export const emptyTranscriptState = {
   load: 'idle',
   canSend: false,
   running: false,
+  gatePending: false,
   queuedCount: 0,
   hasMessages: false,
   stopping: false,

@@ -32,6 +32,13 @@ pub enum ErrorCode {
     TaskLimitExceeded,
     RateLimited,
     PreviewLimitExceeded,
+    StaleDraftRevision,
+    ComputerUnavailable,
+    CredentialNotFound,
+    CredentialRefused,
+    ApprovalExpired,
+    CredentialUnavailable,
+    RequestFailed,
     OrchestrationError,
 }
 
@@ -58,6 +65,13 @@ impl ErrorCode {
             Self::TaskLimitExceeded => "task_limit_exceeded",
             Self::RateLimited => "rate_limited",
             Self::PreviewLimitExceeded => "preview_limit_exceeded",
+            Self::StaleDraftRevision => "stale_draft_revision",
+            Self::ComputerUnavailable => "computer_unavailable",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialRefused => "credential_refused",
+            Self::ApprovalExpired => "approval_expired",
+            Self::CredentialUnavailable => "credential_unavailable",
+            Self::RequestFailed => "request_failed",
             Self::OrchestrationError => "orchestration_error",
         }
     }

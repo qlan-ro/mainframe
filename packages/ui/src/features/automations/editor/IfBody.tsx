@@ -4,20 +4,24 @@
  *
  * The contract's `IfBlock.otherwise` is always an array — there is no
  * ts153-style `else: null` "not added yet" state. Whether the Otherwise
- * section is showing is therefore local UI state (`showOtherwise`), seeded
+ * section is showing is therefore local UI state (`opened`), seeded
  * from `otherwise.length > 0`: opening it never patches the step (an empty
  * array is already valid data), and the "×" next to "Otherwise" both
- * collapses the section and clears any steps it held — the closest honest
+ * collapses the section and clears any steps it held, with Undo — the closest honest
  * analogue of ts153's `else: null` the contract's shape allows.
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, ConditionRow as ConditionRowModel, IfBlock } from '../contract';
 import { comparatorsFor } from '../domain/comparators';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { AddButton } from '../parts/AddButton';
 import { ConditionRow } from './ConditionRow';
+import { gap } from './issue-focus';
 import { Recipe } from './Recipe';
+import { useBranchRemoved } from './remove-branch';
 
 export interface IfBodyProps {
   step: IfBlock;
@@ -26,11 +30,14 @@ export interface IfBodyProps {
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth: number;
+  inLoop: boolean;
 }
 
-export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBodyProps) {
+export function IfBody({ step, onChange, tokens, catalog, issues, depth, inLoop }: IfBodyProps) {
   const conditions = step.conditions;
-  const [showOtherwise, setShowOtherwise] = useState(step.otherwise.length > 0);
+  const [opened, setOpened] = useState(step.otherwise.length > 0);
+  const showOtherwise = opened || step.otherwise.length > 0;
+  const branchRemoved = useBranchRemoved();
 
   function setCondition(index: number, next: ConditionRowModel) {
     const arr = conditions.slice();
@@ -40,6 +47,16 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
 
   function removeCondition(index: number) {
     onChange({ conditions: conditions.filter((_, i) => i !== index) });
+  }
+
+  function removeOtherwise() {
+    const { otherwise } = step;
+    onChange({ otherwise: [] });
+    setOpened(false);
+    if (otherwise.length === 0) return;
+    branchRemoved('Otherwise', step.id, (now) =>
+      now.kind === 'if' ? { ...now, otherwise: [...otherwise, ...now.otherwise] } : now,
+    );
   }
 
   function addCondition() {
@@ -71,7 +88,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
               <button
                 type="button"
                 data-testid={`automations-condition-remove-${step.id}-${i}`}
-                onClick={() => removeCondition(i)}
+                onClick={onFirstClick(() => removeCondition(i))}
                 aria-label="Remove condition"
                 className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
               >
@@ -81,14 +98,13 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
           </div>
         ))}
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
+          <AddButton
             data-testid={`automations-if-add-condition-${step.id}`}
             onClick={addCondition}
-            className="text-xs font-semibold text-accent-ink"
+            {...gap(conditions.length === 0)}
           >
-            + Add condition
-          </button>
+            Add condition
+          </AddButton>
           {conditions.length > 1 && (
             <div className="inline-flex gap-0.5 rounded-md bg-muted p-0.5">
               <button
@@ -120,6 +136,8 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
           catalog={catalog}
           issues={issues}
           depth={depth + 1}
+          inLoop={inLoop}
+          needsStep={step.otherwise.length === 0}
           testId={`automations-recipe-${step.id}-then`}
         />
       </div>
@@ -130,10 +148,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
             <button
               type="button"
               data-testid={`automations-if-remove-otherwise-${step.id}`}
-              onClick={() => {
-                onChange({ otherwise: [] });
-                setShowOtherwise(false);
-              }}
+              onClick={onFirstClick(removeOtherwise)}
               aria-label="Remove otherwise"
               className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
             >
@@ -147,18 +162,14 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
             catalog={catalog}
             issues={issues}
             depth={depth + 1}
+            inLoop={inLoop}
             testId={`automations-recipe-${step.id}-otherwise`}
           />
         </div>
       ) : (
-        <button
-          type="button"
-          data-testid={`automations-if-add-otherwise-${step.id}`}
-          onClick={() => setShowOtherwise(true)}
-          className="self-start text-xs font-semibold text-accent-ink"
-        >
-          + Add “otherwise”
-        </button>
+        <AddButton data-testid={`automations-if-add-otherwise-${step.id}`} onClick={() => setOpened(true)}>
+          Add “otherwise”
+        </AddButton>
       )}
     </div>
   );

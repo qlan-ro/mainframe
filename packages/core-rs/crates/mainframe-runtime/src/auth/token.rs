@@ -21,6 +21,14 @@ pub struct TokenPayload {
     pub epoch: Option<i64>,
 }
 
+impl TokenPayload {
+    /// The device's `auth_epoch` this token was minted for. One without an epoch only matches `-1`.
+    #[must_use]
+    pub fn pairing_epoch(&self) -> i64 {
+        self.epoch.unwrap_or(-1)
+    }
+}
+
 /// Mints a device token for `device_id`, stamped with the current time in ms.
 pub fn generate_token(secret: &str, device_id: &str, epoch: Option<i64>) -> String {
     let payload = TokenPayload {

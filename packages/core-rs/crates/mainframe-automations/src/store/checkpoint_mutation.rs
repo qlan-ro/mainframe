@@ -49,6 +49,12 @@ impl AutomationCheckpoint {
                 existing.and_then(|entry| entry.outputs.clone())
             },
             error,
+            sent: existing
+                .filter(|_| terminal)
+                .map_or_else(Vec::new, |entry| entry.sent.clone()),
+            masked_outputs: existing
+                .filter(|_| terminal)
+                .and_then(|entry| entry.masked_outputs.clone()),
             started_at: existing.and_then(|entry| entry.started_at).or(Some(now)),
             finished_at: terminal.then_some(now),
             chat_id: existing.and_then(|entry| entry.chat_id.clone()),
@@ -84,7 +90,7 @@ impl AutomationCheckpoint {
             step_ref,
             step_id,
             kind,
-            StepTransition {
+            crate::store::StepTransition {
                 status: StepStatus::Waiting,
                 outputs: None,
                 error: None,
@@ -141,6 +147,15 @@ impl AutomationCheckpoint {
         entry.wake_at = None;
         self.recompute_wake_at();
         true
+    }
+
+    /// Once the run is over no step reads the outputs, so the stored credential values in them go.
+    pub(crate) fn drop_secrets(&mut self) {
+        for entry in self.steps.values_mut() {
+            if let Some(masked) = entry.masked_outputs.take() {
+                entry.outputs = Some(masked);
+            }
+        }
     }
 
     /// The failure twin of `succeed_waiting_step`, with the same guard.

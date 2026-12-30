@@ -23,6 +23,8 @@ pub enum Invocation {
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
+    #[error("Mainframe is restarting to finish an update. Send the message again in a moment.")]
+    Restarting,
     #[error("Queued message is gone")]
     QueuedMessageGone,
     /// Send now named a row that is no longer the queue head waiting for
@@ -45,6 +47,29 @@ pub enum SendError {
         "This message is too large to send with {0}'s context handoff. Shorten it or remove attachments."
     )]
     HandoffTooLarge(String),
+    /// Mainframe's own queue stores what it holds, and a referenced file is
+    /// never stored, so such a prompt is refused instead of held.
+    #[error(
+        "A message with a file reference can’t wait in the queue. Send it again once the session is idle."
+    )]
+    ReferenceNotHeld,
+    /// The prompt may only start a turn at once, and the session is busy.
+    #[error("This session is still working. Send the message again once it has finished.")]
+    NotIdle,
+    /// Teammates read a shared session, so a referenced file never reaches it.
+    #[error(
+        "A file reference can’t be sent to a shared session, where teammates can read it. Remove the file and send again."
+    )]
+    ReferenceNotShared,
+    /// The session's instructions could not be read, and a prompt that carries
+    /// the sender's context or a file is refused rather than sent without them.
+    #[error(
+        "This session’s instructions couldn’t be read, so the message was not sent. Try again."
+    )]
+    ContextUnavailable,
+    /// A project workspace queues a prompt only under a confirmed worker grant.
+    #[error("Access to this project worker could not be confirmed, so the message was not queued.")]
+    QueueAccessUnconfirmed,
     #[error(transparent)]
     Adapter(#[from] AdapterError),
     #[error(transparent)]
@@ -60,13 +85,19 @@ impl SendError {
     /// unknown.
     pub fn never_delivered(&self) -> bool {
         match self {
-            Self::QueuedMessageGone
+            Self::Restarting
+            | Self::QueuedMessageGone
             | Self::SendNowStale
             | Self::NotRunning(_)
             | Self::SteerUnsupported(_)
             | Self::NoActiveTurn(_)
             | Self::CommandNotSteerable
-            | Self::HandoffTooLarge(_) => true,
+            | Self::HandoffTooLarge(_)
+            | Self::ReferenceNotHeld
+            | Self::NotIdle
+            | Self::ReferenceNotShared
+            | Self::ContextUnavailable
+            | Self::QueueAccessUnconfirmed => true,
             Self::Adapter(error) => matches!(
                 error,
                 AdapterError::DeliveryRejected(_)
@@ -95,7 +126,7 @@ impl SendError {
 /// Error surfaced by `trust_workspace` (its message crosses the wire).
 #[derive(Debug, thiserror::Error)]
 pub enum TrustWorkspaceError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     ChatNotFound(String),
     #[error("Project {0} not found")]
     ProjectNotFound(String),
@@ -141,7 +172,7 @@ pub enum DiscardError {
     #[error(transparent)]
     ScratchDir(#[from] SeamError),
     /// The chat's session did not stop, so its state and row were kept.
-    #[error("The session of this chat did not stop, so it was not discarded. Try again. ({0})")]
+    #[error("The session did not stop, so it was not discarded. Try again. ({0})")]
     SessionWouldNotStop(#[source] AdapterError),
 }
 
@@ -159,9 +190,17 @@ impl HttpStatus for DiscardError {
 /// session keeps its handle so a retry or a worktree delete still sees it.
 #[derive(Debug, thiserror::Error)]
 pub enum ArchiveError {
+    #[error("The session changed. It wasn’t archived.")]
+    Changed,
+    #[error("The session isn’t idle ({0}). It wasn’t archived.")]
+    Busy(&'static str),
+    #[error("The side chat isn’t idle ({0}). The session wasn’t archived.")]
+    SideChatBusy(&'static str),
+    #[error("Mainframe couldn’t check that the session is idle, so it wasn’t archived.")]
+    Unchecked(#[source] mainframe_types::seam_error::SeamError),
     /// Its background tasks were already stopped, and stay stopped.
     #[error(
-        "The session of chat {chat_id} did not stop, so nothing was archived. Its background tasks were stopped. Try again. ({source})"
+        "The session did not stop, so nothing was archived. Its background work was stopped. Try again. ({source})"
     )]
     SessionWouldNotStop {
         chat_id: String,
@@ -207,7 +246,7 @@ pub enum DeleteError {
     SideChat,
     /// Its background tasks were stopped, and stay stopped.
     #[error(
-        "The session of chat {chat_id} did not stop, so it was not deleted. Its background tasks were stopped. Try again. ({source})"
+        "The session did not stop, so it was not deleted. Its background work was stopped. Try again. ({source})"
     )]
     SessionWouldNotStop {
         chat_id: String,
@@ -237,7 +276,7 @@ pub enum RemoveProjectError {
     ScratchProject,
     /// Nothing was removed; chats stopped before it stay stopped.
     #[error(
-        "The session of chat {chat_id} did not stop, so the project was not removed. Try again. ({source})"
+        "One of its sessions did not stop, so the project was not removed. Try again. ({source})"
     )]
     SessionWouldNotStop {
         chat_id: String,

@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { connectFacade } from './acp-session';
 import { useChatsStore } from '../store/chats';
@@ -5,7 +6,8 @@ import { getActiveServerEpoch, useServersStore } from '../store/servers';
 
 /**
  * Rename a chat over `session/set_title` with an optimistic store update. The
- * title the daemon stored replaces the optimistic one; a failure rolls it back.
+ * title the daemon stored replaces the optimistic one; a failure rolls it back and offers
+ * the typed title again.
  */
 export function renameSession(chat: Chat, title: string): void {
   const trimmed = title.trim();
@@ -20,6 +22,10 @@ export function renameSession(chat: Chat, title: string): void {
     (err: unknown) => {
       console.warn('[sessions] rename failed', err);
       updateChat({ id: chat.id, title: previousTitle });
+      Alert.alert('Could not rename session', err instanceof Error ? err.message : undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Try again', onPress: () => renameSession(chat, trimmed) },
+      ]);
     },
   );
 }

@@ -9,16 +9,16 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn(), removeItem: vi.fn() },
 }));
-vi.mock('../../../lib/auth', () => ({ removePairedServer: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../lib/switch-server', () => ({ removeWorker: vi.fn().mockResolvedValue(true) }));
 
-import { removePairedServer } from '../../../lib/auth';
+import { removeWorker } from '../../../lib/switch-server';
 import { confirmRemoveServer } from '../RemoveConfirm';
 
 const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
 
 describe('confirmRemoveServer', () => {
   beforeEach(() => {
-    vi.mocked(removePairedServer).mockClear();
+    vi.clearAllMocks();
     vi.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       const remove = buttons?.find((b) => b.text === 'Remove');
       remove?.onPress?.();
@@ -30,12 +30,25 @@ describe('confirmRemoveServer', () => {
     confirmRemoveServer(SERVER, onRemoved);
 
     expect(Alert.alert).toHaveBeenCalledWith(
-      'Remove Studio?',
-      expect.stringContaining('erases its token from the keychain'),
+      'Remove worker?',
+      expect.stringMatching(/^Studio\n.*The worker keeps running/s),
       expect.any(Array),
     );
-    expect(removePairedServer).toHaveBeenCalledWith('s1');
-    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    expect(removeWorker).toHaveBeenCalledWith('s1');
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledExactlyOnceWith(true));
+  });
+
+  it('offers another attempt when this phone cannot forget a worker', async () => {
+    vi.mocked(removeWorker).mockRejectedValueOnce(new Error('OSStatus -50'));
+    const done = vi.fn();
+    confirmRemoveServer(SERVER, done);
+    await vi.waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(2));
+    const [title, reason, buttons] = vi.mocked(Alert.alert).mock.calls[1]!;
+    expect(title).toContain('remove');
+    expect(reason).toContain('Studio');
+    expect(reason).not.toContain('OSStatus');
+    buttons?.find((b) => b.text === 'Try again')?.onPress?.();
+    await vi.waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith(true));
   });
 
   it('does not remove the server when Cancel is pressed', () => {
@@ -43,6 +56,6 @@ describe('confirmRemoveServer', () => {
       /* simulate Cancel: no button pressed */
     });
     confirmRemoveServer(SERVER);
-    expect(removePairedServer).not.toHaveBeenCalled();
+    expect(removeWorker).not.toHaveBeenCalled();
   });
 });

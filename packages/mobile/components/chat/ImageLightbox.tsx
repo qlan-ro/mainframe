@@ -18,7 +18,16 @@ interface ImageItem {
 function LightboxPicture({ image, width, height }: { image: ImageItem; width: number; height: number }) {
   const view = useToolImage(image);
   if (view.status === 'ready') {
-    return <Image source={{ uri: view.src }} style={{ width, height }} resizeMode="contain" />;
+    return (
+      <Image
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel="Image"
+        source={{ uri: view.src }}
+        style={{ width, height }}
+        resizeMode="contain"
+      />
+    );
   }
   if (view.status === 'loading') {
     return (
@@ -30,6 +39,7 @@ function LightboxPicture({ image, width, height }: { image: ImageItem; width: nu
   return (
     <Pressable
       testID="mf-lightbox-retry"
+      accessibilityRole="button"
       accessibilityLabel="Retry image"
       onPress={view.retry}
       style={{ width, height, justifyContent: 'center', alignItems: 'center', gap: 12 }}
@@ -81,6 +91,9 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
       >
         {/* Close button */}
         <Pressable
+          testID="mf-lightbox-close"
+          accessibilityRole="button"
+          accessibilityLabel="Close"
           onPress={onClose}
           style={{ position: 'absolute', top: 60, right: 20, zIndex: 10, padding: 8 }}
           hitSlop={16}
@@ -96,6 +109,8 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
           <>
             {hasPrev && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Previous image"
                 onPress={() => setIndex(index - 1)}
                 style={{ position: 'absolute', left: 12, padding: 12 }}
                 hitSlop={16}
@@ -105,6 +120,8 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
             )}
             {hasNext && (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next image"
                 onPress={() => setIndex(index + 1)}
                 style={{ position: 'absolute', right: 12, padding: 12 }}
                 hitSlop={16}

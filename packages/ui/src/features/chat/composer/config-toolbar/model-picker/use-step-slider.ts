@@ -6,8 +6,8 @@
  */
 import { useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react';
 
-/** The track's ends sit half a thumb (12.5 px) and a 1.5 px inset in from its edges. */
-const INSET = 14;
+/** The knob's own inset in the track. */
+const KNOB_INSET = 1.5;
 
 const STEP_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
 
@@ -16,21 +16,23 @@ export interface StepSliderInput {
   /** The applied stop, or -1 while unknown. */
   index: number;
   disabled: boolean;
+  /** From the track's ends to the first and last stop. */
+  edge: number;
   /** Re-picking the applied stop still sends (an inherited level becomes the chat's own). */
   resendsSame: boolean;
   commit: (index: number) => void;
 }
 
-function trackPlace(box: DOMRect | undefined, clientX: number) {
-  if (!box || box.width <= INSET * 2) return 0;
-  return Math.min(Math.max((clientX - box.left - INSET) / (box.width - INSET * 2), 0), 1);
+function trackPlace(box: DOMRect | undefined, clientX: number, inset: number) {
+  if (!box || box.width <= inset * 2) return 0;
+  return Math.min(Math.max((clientX - box.left - inset) / (box.width - inset * 2), 0), 1);
 }
 
-export function useStepSlider({ count, index, disabled, resendsSame, commit }: StepSliderInput) {
+export function useStepSlider({ count, index, disabled, edge, resendsSame, commit }: StepSliderInput) {
   const [drag, setDrag] = useState<number | null>(null);
   const [asked, setAsked] = useState<number | null>(null);
   const track = useRef<HTMLDivElement>(null);
-  const place = (clientX: number) => trackPlace(track.current?.getBoundingClientRect(), clientX);
+  const place = (clientX: number) => trackPlace(track.current?.getBoundingClientRect(), clientX, edge + KNOB_INSET);
   const stopAt = (p: number) => Math.round(p * (count - 1));
   const send = (at: number) => {
     setAsked(null);

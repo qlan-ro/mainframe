@@ -30,11 +30,13 @@ export interface MVTheme {
   termCyan: string;
   termAmber: string;
   red: string;
+  fail: string;
   amber: string;
   green: string;
   codeBg: string;
   statusLight: boolean;
   scrim: string;
+  findTint: string;
 }
 
 export const MV_LIGHT: MVTheme = {
@@ -109,6 +111,8 @@ export function serverTint(id: string): string {
 }
 
 export const HEX_BLACK = '#000000';
+/** The app icon's colours, the same in light and dark. */
+export const BRAND = { tile: '#111113', mark: '#FF5400' };
 export const MV_TOGGLE_TRACK = 'rgba(120,120,128,0.32)';
 
 /** NativeWind drops `/opacity` modifiers on function-based Tailwind colors in some slots; tint from a hex token manually. */

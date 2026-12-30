@@ -37,8 +37,8 @@ beforeEach(() => {
 it.each([
   ['every teardown works', undefined],
   ['the socket fails to close', daemonWs.disconnect],
-  ['the terminals fail to die', killAndDisposeCachedTerminals],
-])('closes the socket, the chats and the terminals when %s', (_name, broken) => {
+  ['the chats fail to close', chatControllerRegistry.disposeAll],
+])('closes the socket and the chats, and no terminal, when %s', (_name, broken) => {
   if (broken) {
     vi.mocked(broken).mockImplementation(() => {
       throw new Error('already gone');
@@ -53,7 +53,8 @@ it.each([
   disposeDaemonSession();
   expect(daemonWs.disconnect).toHaveBeenCalledTimes(1);
   expect(chatControllerRegistry.disposeAll).toHaveBeenCalledTimes(1);
-  expect(killAndDisposeCachedTerminals).toHaveBeenCalledExactlyOnceWith(['term-1']);
+  expect(killAndDisposeCachedTerminals).not.toHaveBeenCalled();
+  expect(useLayoutStore.getState().run?.panes[0]?.tabs).toEqual(tabs);
 });
 
 it('leaves neither the old daemon’s adapters, nor a late seed of them, nor its ACP clients', async () => {

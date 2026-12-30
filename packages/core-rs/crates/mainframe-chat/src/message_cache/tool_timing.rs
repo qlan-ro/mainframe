@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use mainframe_types::chat::MessageContentNode;
 use mainframe_types::tool_call_timing::MAX_EPOCH_MS;
 
@@ -21,6 +19,7 @@ impl MessageCache {
             next_generation: 0,
             order: Vec::new(),
             pinned: HashSet::new(),
+            unpinned_bytes: HashMap::new(),
             tool_timings: HashMap::new(),
             projections: HashMap::new(),
             release: Default::default(),
@@ -34,14 +33,15 @@ impl MessageCache {
         let store = self.tool_timings.entry(chat_id.to_owned()).or_default();
         store.observe(session, &message.content, now);
         self.track_key(chat_id);
-        let messages = self.cache.entry(chat_id.to_owned()).or_default();
+        self.weigh_appended(chat_id, &message);
+        let messages = Arc::make_mut(self.cache.entry(chat_id.to_owned()).or_default());
         messages.push(message);
         let changed = self.tool_timings[chat_id].apply(messages);
         self.record_change(chat_id, mainframe_display::RawChange::Appended);
         for (id, timing) in changed {
             self.record_change(chat_id, mainframe_display::RawChange::Timing(id, timing));
         }
-        self.evict_if_needed();
+        self.evict_if_needed(chat_id);
     }
 
     pub(crate) fn append_nested_live(
@@ -52,7 +52,7 @@ impl MessageCache {
         blocks: Vec<MessageContent>,
         record: Option<(&str, bool)>,
     ) -> bool {
-        let Some(messages) = self.cache.get_mut(chat_id) else {
+        let Some(messages) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let Some(index) = messages.iter().rposition(|m| {
@@ -93,7 +93,7 @@ impl MessageCache {
         let timing_changes = self
             .cache
             .get_mut(chat_id)
-            .map(|messages| store.apply(messages));
+            .map(|messages| store.apply(Arc::<Vec<_>>::make_mut(messages)));
         if let Some(timing_changes) = timing_changes {
             for (id, timing) in timing_changes {
                 self.record_change(chat_id, mainframe_display::RawChange::Timing(id, timing));

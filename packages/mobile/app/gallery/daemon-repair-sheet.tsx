@@ -7,7 +7,7 @@ import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 const PROJECT_FILTERS = ['All', 'mainframe', 'mainframe-mobile', 'dotfiles'];
 
-/** Re-pair sheet with the 6-char code boxes, on the needs-repair server ("Old laptop"). */
+/** Pair again sheet with the 6-char code boxes, on the needs-repair server ("Old laptop"). */
 export default function GalleryDaemonRepairSheet() {
   useForceColorScheme('light');
   useSeedServers();

@@ -3,15 +3,17 @@
 
 use std::sync::Arc;
 
-use mainframe_adapter_api::SessionSink;
+use mainframe_adapter_api::{ControlRequest, SessionSink};
 use mainframe_types::adapter::{ContextUsage, MessageUsage, SessionResult};
+use nanoid::nanoid;
+use serde_json::json;
 
 use crate::collab_activity::end_all_activity;
 use crate::collab_card;
 use crate::context_window::known_context_window;
 use crate::event_mapper::{Owner, resolve_owner};
 use crate::session_state::{CodexSessionState, CurrentTurnPlan, LastUsage};
-use crate::turn_error::explain_turn_error;
+use crate::turn_error::{cut_off, explain_turn_error};
 use crate::types::{
     PlanDeltaParams, TokenUsageUpdatedParams, TurnCompleted, TurnCompletedParams, TurnStartedParams,
 };
@@ -135,8 +137,12 @@ fn finish_parent(
         .or(state.thread_id.as_deref())
         .unwrap_or_default();
     state.command_state.end_parent_turn(thread, &params.turn.id);
-    state.current_turn_plan = None;
+    let plan = state
+        .current_turn_plan
+        .take()
+        .filter(|plan| params.turn.status == "completed" && !plan.text.trim().is_empty());
     state.current_turn_id = None;
+    state.settle_steers(sink.as_ref());
     state.turn_start_pending = false;
     state.running_tools.clear();
     // Any status (completed/failed/interrupted) ends the turn's
@@ -144,6 +150,34 @@ fn finish_parent(
     // must find no current_turn_id to match against afterward.
     state.agent_message_partial.clear();
     emit_parent_turn_result(params.turn, sink, state);
+    if let Some(plan) = plan {
+        ask_to_approve(plan, sink, state);
+    }
+}
+
+/// Codex ends its turn with the plan and leaves asking about it to the client.
+/// Asked after the turn's result, which settles every card still open.
+fn ask_to_approve(
+    plan: CurrentTurnPlan,
+    sink: &Arc<dyn SessionSink>,
+    state: &mut CodexSessionState,
+) {
+    let request_id = nanoid!();
+    state.finished_plan = Some(request_id.clone());
+    sink.on_permission(ControlRequest {
+        // No tool call asked, so the card names none.
+        tool_use_id: request_id.clone(),
+        request_id,
+        tool_name: "ExitPlanMode".to_owned(),
+        input: [
+            ("plan".to_owned(), json!(plan.text)),
+            ("allowedPrompts".to_owned(), json!([])),
+        ]
+        .into(),
+        suggestions: Vec::new(),
+        decision_reason: None,
+        options: None,
+    });
 }
 
 fn settle_presentation(
@@ -171,7 +205,6 @@ fn emit_parent_turn_result(
     state: &mut CodexSessionState,
 ) {
     let is_error = turn.status == "failed" || turn.status == "interrupted";
-
     if is_error {
         tracing::warn!(
             turn_id = %turn.id,
@@ -188,6 +221,7 @@ fn emit_parent_turn_result(
         cache_read_input_tokens: lu.cache_read_input_tokens,
     });
     sink.on_result(SessionResult {
+        cut_off: turn.error.as_ref().and_then(cut_off),
         total_cost_usd: Some(0.0),
         usage,
         // Codex has no distinct per-turn context total (#423 is Claude-only), so the
@@ -237,7 +271,7 @@ pub(crate) fn handle_token_usage(
         total_tokens: usage.input_tokens,
         max_tokens,
         // app-server reports token types, not what fills the window.
-        breakdown: None,
+        ..Default::default()
     });
 }
 

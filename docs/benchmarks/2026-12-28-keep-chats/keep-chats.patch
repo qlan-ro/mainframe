@@ -1,0 +1,1418 @@
+diff --git a/packages/e2e/fixtures/app-tauri.ts b/packages/e2e/fixtures/app-tauri.ts
+index 40740cfd1..bd3871b33 100644
+--- a/packages/e2e/fixtures/app-tauri.ts
++++ b/packages/e2e/fixtures/app-tauri.ts
+@@ -2,6 +2,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from '@playwri
+ import { startDaemon, stopDaemon, type DaemonHandle } from './daemon.js';
+ import { PREVIEW_BASE, assertOwnPreview } from './global-setup.js';
+ import { waitConnected } from '../helpers/tauri/wait.js';
++import { findOnScreen } from './on-screen.js';
+ 
+ export interface TauriAppFixture {
+   browser: Browser;
+@@ -76,6 +77,7 @@ export async function launchTauriApp(opts?: {
+       await context.addInitScript((value: string) => localStorage.setItem('mf:tutorial', value), TOUR_SUPPRESS);
+     }
+     const page = await context.newPage();
++    findOnScreen(page);
+     // Echo the app's warnings/errors to stdout, where the CI job log keeps them.
+     // Without this the renderer's side of a failure is invisible on CI — every
+     // client-side theory this suite has produced was inferred from the DOM alone.
+diff --git a/packages/e2e/fixtures/harness.test.mjs b/packages/e2e/fixtures/harness.test.mjs
+index 38d0f02fa..7df9560c4 100644
+--- a/packages/e2e/fixtures/harness.test.mjs
++++ b/packages/e2e/fixtures/harness.test.mjs
+@@ -430,8 +430,8 @@ test('a page is never loaded from a server that took the preview’s port', asyn
+     const { chromium } = await import('@playwright/test');
+     const { PREVIEW_BASE } = await import('./fixtures/global-setup.ts');
+     // Loads the page as a browser would, and nothing else.
+-    const page = { on() {}, goto: async () => { await fetch(PREVIEW_BASE); throw new Error('loaded'); } };
+-    const context = { addInitScript: async () => {}, newPage: async () => page, close: async () => {} };
++    const page = { on() {}, locator() {}, goto: async () => { await fetch(PREVIEW_BASE); throw new Error('loaded'); } };
++    const context = { addInitScript: async () => {}, newPage: async () => ({ ...page }), close: async () => {} };
+     chromium.launch = async () => ({ isConnected: () => true, newContext: async () => context, close: async () => {} });
+     const { launchTauriApp } = await import('./fixtures/app-tauri.ts');
+     const launch = () => launchTauriApp().catch((e) => console.log(e.message));
+diff --git a/packages/e2e/fixtures/on-screen.ts b/packages/e2e/fixtures/on-screen.ts
+new file mode 100644
+index 000000000..e1367adce
+--- /dev/null
++++ b/packages/e2e/fixtures/on-screen.ts
+@@ -0,0 +1,20 @@
++import type { Locator, Page } from '@playwright/test';
++
++/** The app keeps the last two chats in the page, hidden, behind the open one. */
++const NOT_KEPT = ':not([data-kept-chat="hidden"] *)';
++
++/** Makes lookups from the page, and from what they find, skip those chats: their rows match like the open chat's. */
++export function findOnScreen(page: Page): void {
++  const onScreen = page.locator(NOT_KEPT);
++  const skipKept = <T extends Page | Locator>(within: T): T => {
++    const { locator, getByTestId, getByText, getByLabel } = within;
++    const shown = (found: Locator) => skipKept(found.and(onScreen));
++    return Object.assign(within, {
++      locator: (...args: Parameters<Page['locator']>) => shown(locator.apply(within, args)),
++      getByTestId: (...args: Parameters<Page['getByTestId']>) => shown(getByTestId.apply(within, args)),
++      getByText: (...args: Parameters<Page['getByText']>) => shown(getByText.apply(within, args)),
++      getByLabel: (...args: Parameters<Page['getByLabel']>) => shown(getByLabel.apply(within, args)),
++    });
++  };
++  skipKept(page);
++}
+diff --git a/packages/e2e/helpers/tauri/history-paint.ts b/packages/e2e/helpers/tauri/history-paint.ts
+index c3e704f3f..90d99a191 100644
+--- a/packages/e2e/helpers/tauri/history-paint.ts
++++ b/packages/e2e/helpers/tauri/history-paint.ts
+@@ -24,20 +24,21 @@ export async function installHistoryPaintProbe(page: Page): Promise<void> {
+       replays: {},
+       ready(kind, chatId, replays, edited) {
+         if (kind === 'key') return edited;
++        const column = document.querySelector('[data-kept-chat="open"]');
+         if (kind === 'page')
+           return (
+-            document.querySelector('[data-testid="chat-message-list"]')?.getAttribute('data-loaded-count') === count &&
+-            document.querySelector('[data-testid="chat-history-boundary"]')?.getAttribute('aria-busy') === 'false' &&
+-            Boolean(document.querySelector('[data-testid="chat-message-list"] [data-message-id]'))
++            column?.querySelector('[data-testid="chat-message-list"]')?.getAttribute('data-loaded-count') === count &&
++            column?.querySelector('[data-testid="chat-history-boundary"]')?.getAttribute('aria-busy') === 'false' &&
++            Boolean(column?.querySelector('[data-testid="chat-message-list"] [data-message-id]'))
+           );
+-        const tail = Array.from(document.querySelectorAll('[data-testid="chat-user-message"]')).find((node) =>
++        const tail = Array.from(column?.querySelectorAll('[data-testid="chat-user-message"]') ?? []).find((node) =>
+           node.textContent?.includes('Needle turn 249'),
+         );
+         const rect = tail?.getBoundingClientRect();
+-        const viewport = document.querySelector('[data-testid="chat-thread-viewport"]')?.getBoundingClientRect();
++        const viewport = column?.querySelector('[data-testid="chat-thread-viewport"]')?.getBoundingClientRect();
+         return Boolean(
+           (window.historyPaintProbe.replays[chatId] ?? 0) > replays &&
+-          !document.querySelector('[data-testid="chat-thread-loading"]') &&
++          !column?.querySelector('[data-testid="chat-thread-loading"]') &&
+           tail &&
+           getComputedStyle(tail).visibility === 'visible' &&
+           rect &&
+diff --git a/packages/e2e/tests-tauri/composer-advanced.spec.ts b/packages/e2e/tests-tauri/composer-advanced.spec.ts
+index be69d07ed..336c27a9f 100644
+--- a/packages/e2e/tests-tauri/composer-advanced.spec.ts
++++ b/packages/e2e/tests-tauri/composer-advanced.spec.ts
+@@ -268,7 +268,7 @@ test.describe('§composer quote + worktree mid-session warning', () => {
+     // toolbar — which is what made this test look like a product bug. The assertion below the
+     // evaluate pins the non-empty selection so a regression here can't be misread again.
+     const selected = await page.evaluate(() => {
+-      const messages = document.querySelectorAll('[data-testid="chat-assistant-message"]');
++      const messages = document.querySelectorAll('[data-kept-chat="open"] [data-testid="chat-assistant-message"]');
+       const last = messages[messages.length - 1];
+       if (!last) throw new Error('no assistant message found');
+       const markdown = last.querySelector('.aui-md');
+diff --git a/packages/e2e/tests-tauri/new-session-prefill.spec.ts b/packages/e2e/tests-tauri/new-session-prefill.spec.ts
+index 2ac3f4e0f..1c9d11f0f 100644
+--- a/packages/e2e/tests-tauri/new-session-prefill.spec.ts
++++ b/packages/e2e/tests-tauri/new-session-prefill.spec.ts
+@@ -120,7 +120,7 @@ function lastReplyMarkdown(page: Page): Locator {
+  */
+ async function selectTextInLastAssistantMessage(page: Page, needle: string): Promise<string> {
+   return page.evaluate((target) => {
+-    const messages = document.querySelectorAll('[data-testid="chat-assistant-message"]');
++    const messages = document.querySelectorAll('[data-kept-chat="open"] [data-testid="chat-assistant-message"]');
+     const last = messages[messages.length - 1];
+     if (!last) throw new Error('no assistant message found');
+     const markdown = last.querySelector('.aui-md');
+diff --git a/packages/ui/AGENTS.md b/packages/ui/AGENTS.md
+index 5c09ac976..024719a04 100644
+--- a/packages/ui/AGENTS.md
++++ b/packages/ui/AGENTS.md
+@@ -15,7 +15,7 @@ Do not look for an assistant-ui answer to transcript code.
+   - The check, which must list only `aui-bridge.ts`: `grep -rnE "\b(ThreadMessage|ThreadMessageLike|MessagePartState|ToolCallMessagePart|ExportedMessageRepository|ToolCallTiming)\b|core/internal" src --include='*.ts*' | grep -vE '__tests__|\.test\.|features/chat/composer/'`.
+ - **shadcn owns presentation** for rows, gates, code, the composer's card, tiles and buttons. "shadcn" means its core components and its AI Elements at ui.shadcn.com, never the deprecated `vercel/ai-elements`. Adopt shadcn's component unless it lacks something we need, and say what that is.
+ - **One writer per scroller.** All of assistant-ui's viewport scrolling stays off: `autoScroll`, `scrollToBottomOnThreadSwitch`, `scrollToBottomOnRunStart`, `scrollToBottomOnInitialize` and `unstable_focusOnThreadSwitched`. `features/chat/thread/use-scroll-owner.ts` is the one writer of the scroll position on the plain list, which is the default. `features/chat/thread/use-thread-bottom-pin.ts` is the one follower on the old list. Do not add another.
+-- Bump assistant-ui only for a fix we need. Pin every `@assistant-ui/*` package to an exact version and move them together. Never use `^` ranges. The `INTERNAL` import (the composer's input-plugin registry) breaks first on a bump.
++- Bump assistant-ui only for a fix we need. Pin every `@assistant-ui/*` package to an exact version and move them together. Never use `^` ranges. The `INTERNAL` import (the composer's input-plugin registry) and the `core/store/internal` one (`kept-chats/chat-scope.tsx`) break first on a bump.
+ 
+ ## Runtime and data
+ 
+@@ -39,6 +39,7 @@ Do not look for an assistant-ui answer to transcript code.
+ - There are two surfaces, `chat` and `workspace` (`SurfaceId`). Files and Run are not surfaces. Their tabs live in the workspace's one pane model (`store/run-pane.ts`, `store/run-pane-file-tabs.ts`). Read a file tab with `activeFileTab(run)`, never by reaching into panes at a call site.
+ - Every tab is stamped with the active scope when it is created, and the surface renders only the tabs of the active scope. `chat` and `agent` tabs are the exception (`isConversationTab`): they belong to the session and show in every scope.
+ - Chat tabs never lose an unsent message. Closing a tab, hiding the workspace or switching session only takes the composer off screen. Exactly one composer owns a chat at a time.
++- The last two chats stay in the page behind the open one (`sessions/new-thread/kept-chats/`), so `document.querySelector` can find a hidden chat's rows. Look inside your own chat, by `data-mf-chat-id`, or skip `[data-kept-chat="hidden"]`. A view that must not wait there, such as an open menu, renders `ClosesWithChat` (`lib/ui/put-away.tsx`).
+ - Hiding is not closing. `toggleSurface('workspace')` keeps the panes and kills nothing. Kill-before-remove (`store/terminal-cleanup.ts`) and tunnel release belong to the real close paths: `closeRunTab` and `releaseRunScope`.
+ - The floor is whichever surface is the last one showing, not chat. Either surface can be hidden until it is the last.
+ - One chat surface. Its header names the open conversation, and the name opens search to switch. There is no row of session tabs. ⌘W and ⌃⇥ go back through the chats opened in this run (`features/recent-chats/`) and never close one. While the focus is in the workspace, ⌘W closes its open tab instead (`store/workspace-tab-actions.ts`), and a terminal asks first. A second chat column was rejected: a session opens beside the conversation as a workspace tab. Surfaces never exchange tabs.
+diff --git a/packages/ui/src/components/ui/alert-dialog.tsx b/packages/ui/src/components/ui/alert-dialog.tsx
+index da9867833..0f7db45fd 100644
+--- a/packages/ui/src/components/ui/alert-dialog.tsx
++++ b/packages/ui/src/components/ui/alert-dialog.tsx
+@@ -1,5 +1,6 @@
+ import * as React from 'react';
+ import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
+ import { buttonVariants } from '@/components/ui/button';
+@@ -38,6 +39,7 @@ function AlertDialogContent({
+   className,
+   onCloseAutoFocus,
+   ref,
++  children,
+   ...props
+ }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+   const returnFocus = useFocusReturn(onCloseAutoFocus);
+@@ -54,7 +56,10 @@ function AlertDialogContent({
+         )}
+         onCloseAutoFocus={returnFocus}
+         {...props}
+-      />
++      >
++        {children}
++        <ClosesWithChat />
++      </AlertDialogPrimitive.Content>
+     </AlertDialogPortal>
+   );
+ }
+diff --git a/packages/ui/src/components/ui/context-menu.tsx b/packages/ui/src/components/ui/context-menu.tsx
+index d32a04b64..fa2bb3f48 100644
+--- a/packages/ui/src/components/ui/context-menu.tsx
++++ b/packages/ui/src/components/ui/context-menu.tsx
+@@ -1,6 +1,7 @@
+ import { useMenuReason } from './menu-reason';
+ import * as React from 'react';
+ import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { holdForQuestion } from './use-dialog-anchor';
+ import { ChevronRightIcon, CheckIcon } from 'lucide-react';
+@@ -30,6 +31,7 @@ function ContextMenuRadioGroup({ ...props }: React.ComponentProps<typeof Context
+ }
+ function ContextMenuContent({
+   className,
++  children,
+   ...props
+ }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
+   side?: 'top' | 'right' | 'bottom' | 'left';
+@@ -44,7 +46,10 @@ function ContextMenuContent({
+         )}
+         {...props}
+         onFocusOutside={holdForQuestion(props.onFocusOutside)}
+-      />
++      >
++        {children}
++        <ClosesWithChat />
++      </ContextMenuPrimitive.Content>
+     </ContextMenuPrimitive.Portal>
+   );
+ }
+diff --git a/packages/ui/src/components/ui/dialog.tsx b/packages/ui/src/components/ui/dialog.tsx
+index d7b20691f..ec6495ea9 100644
+--- a/packages/ui/src/components/ui/dialog.tsx
++++ b/packages/ui/src/components/ui/dialog.tsx
+@@ -1,5 +1,6 @@
+ import * as React from 'react';
+ import { Dialog as DialogPrimitive } from 'radix-ui';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
+ import { Button } from '@/components/ui/button';
+@@ -88,6 +89,7 @@ function DialogContent({
+             </Button>
+           </DialogPrimitive.Close>
+         )}
++        <ClosesWithChat />
+       </DialogPrimitive.Content>
+     </DialogPortal>
+   );
+diff --git a/packages/ui/src/components/ui/dropdown-menu.tsx b/packages/ui/src/components/ui/dropdown-menu.tsx
+index a1cb8d15c..43f933883 100644
+--- a/packages/ui/src/components/ui/dropdown-menu.tsx
++++ b/packages/ui/src/components/ui/dropdown-menu.tsx
+@@ -1,6 +1,7 @@
+ import { useMenuReason } from './menu-reason';
+ import * as React from 'react';
+ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { holdForQuestion } from './use-dialog-anchor';
+ import { CheckIcon, ChevronRightIcon } from 'lucide-react';
+@@ -17,6 +18,7 @@ function DropdownMenuContent({
+   className,
+   align = 'start',
+   sideOffset = 6,
++  children,
+   ...props
+ }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+   return (
+@@ -31,7 +33,10 @@ function DropdownMenuContent({
+         )}
+         {...props}
+         onFocusOutside={holdForQuestion(props.onFocusOutside)}
+-      />
++      >
++        {children}
++        <ClosesWithChat />
++      </DropdownMenuPrimitive.Content>
+     </DropdownMenuPrimitive.Portal>
+   );
+ }
+diff --git a/packages/ui/src/components/ui/hover-card.tsx b/packages/ui/src/components/ui/hover-card.tsx
+index d3f18038f..47a18427c 100644
+--- a/packages/ui/src/components/ui/hover-card.tsx
++++ b/packages/ui/src/components/ui/hover-card.tsx
+@@ -1,5 +1,6 @@
+ import * as React from 'react';
+ import { HoverCard as HoverCardPrimitive } from 'radix-ui';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { useHoverDelay, useInstantCard } from './hover-delay';
+ function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
+@@ -22,6 +23,7 @@ function HoverCardContent({
+   className,
+   align = 'center',
+   sideOffset = 4,
++  children,
+   ...props
+ }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+   return (
+@@ -35,7 +37,10 @@ function HoverCardContent({
+           className,
+         )}
+         {...props}
+-      />
++      >
++        {children}
++        <ClosesWithChat />
++      </HoverCardPrimitive.Content>
+     </HoverCardPrimitive.Portal>
+   );
+ }
+diff --git a/packages/ui/src/components/ui/popover.tsx b/packages/ui/src/components/ui/popover.tsx
+index 1b23f9807..110762f30 100644
+--- a/packages/ui/src/components/ui/popover.tsx
++++ b/packages/ui/src/components/ui/popover.tsx
+@@ -1,5 +1,6 @@
+ import * as React from 'react';
+ import { Popover as PopoverPrimitive } from 'radix-ui';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { holdForQuestion } from './use-dialog-anchor';
+ function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
+@@ -15,6 +16,7 @@ function PopoverContent({
+   className,
+   align = 'center',
+   sideOffset = 4,
++  children,
+   ...props
+ }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+   return (
+@@ -29,7 +31,10 @@ function PopoverContent({
+         )}
+         {...props}
+         onFocusOutside={holdForQuestion(props.onFocusOutside)}
+-      />
++      >
++        {children}
++        <ClosesWithChat />
++      </PopoverPrimitive.Content>
+     </PopoverPrimitive.Portal>
+   );
+ }
+diff --git a/packages/ui/src/components/ui/select.tsx b/packages/ui/src/components/ui/select.tsx
+index e70cb1d31..f089c6034 100644
+--- a/packages/ui/src/components/ui/select.tsx
++++ b/packages/ui/src/components/ui/select.tsx
+@@ -3,6 +3,7 @@ import { FadeLabel } from './fade-label';
+ import * as React from 'react';
+ import { Select as SelectPrimitive } from 'radix-ui';
+ 
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
+ 
+@@ -70,6 +71,7 @@ function SelectContent({
+         <SelectScrollUpButton />
+         <SelectOptions>{children}</SelectOptions>
+         <SelectScrollDownButton />
++        <ClosesWithChat />
+       </SelectPrimitive.Content>
+     </SelectPrimitive.Portal>
+   );
+diff --git a/packages/ui/src/components/ui/tooltip.tsx b/packages/ui/src/components/ui/tooltip.tsx
+index 59bcbb906..88f4ea496 100644
+--- a/packages/ui/src/components/ui/tooltip.tsx
++++ b/packages/ui/src/components/ui/tooltip.tsx
+@@ -2,6 +2,7 @@ import * as React from 'react';
+ import { useComposedRefs } from 'radix-ui/internal';
+ import { Slot, Tooltip as TooltipPrimitive } from 'radix-ui';
+ 
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ 
+ import { HoverDelayGroup } from './hover-delay';
+@@ -78,6 +79,7 @@ function TooltipPopup({ className, sideOffset = 0, container, children, ...props
+       >
+         {children}
+         <TooltipPrimitive.Arrow className="pointer-events-none z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-tooltip fill-tooltip" />
++        <ClosesWithChat />
+       </TooltipPrimitive.Content>
+     </TooltipPrimitive.Portal>
+   );
+diff --git a/packages/ui/src/features/chat/composer/__tests__/composer-shortcuts.test.tsx b/packages/ui/src/features/chat/composer/__tests__/composer-shortcuts.test.tsx
+index c5a835008..a3a246925 100644
+--- a/packages/ui/src/features/chat/composer/__tests__/composer-shortcuts.test.tsx
++++ b/packages/ui/src/features/chat/composer/__tests__/composer-shortcuts.test.tsx
+@@ -53,6 +53,12 @@ const chatTab = (state: 'active' | 'hidden') =>
+ 
+ it.each([
+   ['the conversation, from elsewhere on the page', composer('conversation'), 'outside', 'conversation'],
++  [
++    'the conversation, while the chat before it still has its box',
++    `<div data-kept-chat="hidden">${composer('left')}</div>${composer('conversation')}`,
++    'outside',
++    'conversation',
++  ],
+   [
+     'the conversation, whatever chat tabs the workspace shows',
+     chatTab('hidden') + chatTab('active') + composer('conversation'),
+diff --git a/packages/ui/src/features/chat/composer/composer-field.tsx b/packages/ui/src/features/chat/composer/composer-field.tsx
+index 77a0804ea..427bee0f9 100644
+--- a/packages/ui/src/features/chat/composer/composer-field.tsx
++++ b/packages/ui/src/features/chat/composer/composer-field.tsx
+@@ -23,6 +23,7 @@ import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
+ import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+ import { useBotMentions } from './bot-mentions';
+ import { composerCame, leavesFocus } from '@/features/sessions/navigation-turn';
++import { VisitContext } from '@/lib/ui/put-away';
+ import { useUiPrefs } from '@/store/ui-prefs';
+ import { useActiveThreadId } from '../runtime/use-active-thread-id';
+ import { ComposerAutofocus } from './composer-autofocus';
+@@ -130,8 +131,10 @@ function ComposerInputField({
+ 
+ function useMountsUnfocused(): boolean {
+   const threadId = useActiveThreadId();
+-  const [unfocused] = useState(() => leavesFocus(threadId));
++  const visit = useContext(VisitContext);
++  const [unfocused] = useState(() => leavesFocus(threadId) || visit?.leavesKeyboard() === true);
+   useEffect(() => composerCame(threadId), [threadId]);
++  useEffect(() => visit?.composerCame(), [visit]);
+   return unfocused;
+ }
+ 
+diff --git a/packages/ui/src/features/chat/composer/focus-composer.ts b/packages/ui/src/features/chat/composer/focus-composer.ts
+index b9a10be10..eaf5c2941 100644
+--- a/packages/ui/src/features/chat/composer/focus-composer.ts
++++ b/packages/ui/src/features/chat/composer/focus-composer.ts
+@@ -1,9 +1,15 @@
+ const COMPOSER = '[data-mf-composer-input]';
+ 
++/** Whether the keyboard is in the main column's composer. */
++export function composerHasKeyboard(): boolean {
++  const at = document.activeElement;
++  return at !== null && at.matches(COMPOSER) && at.closest('[data-conversation-tab]') === null;
++}
++
+ /** The composer of what the main column shows: not a workspace tab's, and not that of a session behind something else. */
+ function conversationComposer(): HTMLElement | undefined {
+   return [...document.querySelectorAll<HTMLElement>(COMPOSER)].find(
+-    (el) => el.closest('[data-conversation-tab], [inert]') == null,
++    (el) => el.closest('[data-conversation-tab], [inert], [data-kept-chat="hidden"]') == null,
+   );
+ }
+ 
+diff --git a/packages/ui/src/features/chat/messages/MessageActionBar.tsx b/packages/ui/src/features/chat/messages/MessageActionBar.tsx
+index 72067133a..2a7e6d5ca 100644
+--- a/packages/ui/src/features/chat/messages/MessageActionBar.tsx
++++ b/packages/ui/src/features/chat/messages/MessageActionBar.tsx
+@@ -1,4 +1,4 @@
+-import { useContext, useEffect, useRef, useState, type FC } from 'react';
++import { useContext, useEffect, useState, type FC } from 'react';
+ import { ActionBarPrimitive } from '@assistant-ui/react';
+ import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
+ import {
+@@ -39,20 +39,22 @@ const COPIED_MS = 3000;
+ /** Copies the whole reply, which the primitive can't: it knows one message. */
+ const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
+   const replyText = useReplyText();
+-  const [status, setStatus] = useState('');
++  const [note, setNote] = useState({ status: '' });
++  const { status } = note;
+   const copied = status === 'Copied';
+-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+-  useEffect(() => () => clearTimeout(timer.current), []);
++  useEffect(() => {
++    if (!note.status) return undefined;
++    const timer = setTimeout(() => setNote({ status: '' }), COPIED_MS);
++    return () => clearTimeout(timer);
++  }, [note]);
+   const copy = async () => {
+     try {
+       const text = replyText();
+       await navigator.clipboard.writeText(text);
+-      setStatus('Copied');
++      setNote({ status: 'Copied' });
+     } catch {
+-      setStatus('Copy failed');
++      setNote({ status: 'Copy failed' });
+     }
+-    clearTimeout(timer.current);
+-    timer.current = setTimeout(() => setStatus(''), COPIED_MS);
+   };
+   const hasText = useMessageSelector((message) =>
+     message.content.some((part) => part.type === 'text' && part.text.length > 0),
+diff --git a/packages/ui/src/features/chat/messages/turn/__tests__/turn-footer.test.tsx b/packages/ui/src/features/chat/messages/turn/__tests__/turn-footer.test.tsx
+index 192fee48d..d994d441b 100644
+--- a/packages/ui/src/features/chat/messages/turn/__tests__/turn-footer.test.tsx
++++ b/packages/ui/src/features/chat/messages/turn/__tests__/turn-footer.test.tsx
+@@ -1,9 +1,10 @@
+ /** The footer sits on the message with the answer; what it offers is the turn's: Copy, Fork, its time (T1b). */
+-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
++import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
++import { Activity } from 'react';
+ import { beforeEach, expect, it, vi } from 'vitest';
+ import { useUiPrefs } from '@/store/ui-prefs';
+ import { useAdaptersStore } from '@/store/adapters';
+-import { assistant, bash, prompt, stamp, stamps, system, text, user } from './fixtures';
++import { assistant, bash, prompt, stamp, stamps, system, text, TurnFixture, user } from './fixtures';
+ import { show } from './transcript-harness';
+ 
+ const { fork, session, item } = vi.hoisted(() => ({
+@@ -146,3 +147,28 @@ it('announces a clipboard failure instead of leaving a stale success', async ()
+   fireEvent.click(copy);
+   await waitFor(() => expect(footerOf('a1').getByRole('status')).toHaveTextContent('Copy failed'));
+ });
++
++it('stops saying Copied in a chat that was left right after the copy and opened again', async () => {
++  Object.defineProperty(navigator, 'clipboard', {
++    configurable: true,
++    value: { writeText: vi.fn().mockResolvedValue(undefined) },
++  });
++  const chat = (mode: 'visible' | 'hidden') => (
++    <Activity mode={mode}>
++      <TurnFixture rootId="left-after-copy" messages={ended} />
++    </Activity>
++  );
++  const view = render(chat('visible'));
++  const status = () => footerOf('a1').getAllByRole('status', { hidden: true })[0];
++  fireEvent.click(footerOf('a1').getByTestId('chat-message-copy'));
++  await waitFor(() => expect(status()).toHaveTextContent('Copied'));
++  vi.useFakeTimers();
++  try {
++    view.rerender(chat('hidden'));
++    view.rerender(chat('visible'));
++    act(() => void vi.advanceTimersByTime(3000));
++    expect(status()).toBeEmptyDOMElement();
++  } finally {
++    vi.useRealTimers();
++  }
++});
+diff --git a/packages/ui/src/features/chat/thread/ChatThreadViewport.tsx b/packages/ui/src/features/chat/thread/ChatThreadViewport.tsx
+index bfc164ba6..c3256fe62 100644
+--- a/packages/ui/src/features/chat/thread/ChatThreadViewport.tsx
++++ b/packages/ui/src/features/chat/thread/ChatThreadViewport.tsx
+@@ -1,4 +1,5 @@
+ import { EarlierMessages } from './EarlierMessages';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+ import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
+ import { useThreadMessagesSelector } from '../view-model/message-data';
+@@ -58,6 +59,7 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
+   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);
+   return (
+     <TranscriptScrollProvider value={scroll}>
++      <ClosesWithChat />
+       {/* WebKit loses scroll offsets when size containment is on the viewport itself. */}
+       <div
+         ref={rootRef}
+diff --git a/packages/ui/src/features/chat/thread/ThreadFooter.tsx b/packages/ui/src/features/chat/thread/ThreadFooter.tsx
+index dce28370a..e3e0bf3bd 100644
+--- a/packages/ui/src/features/chat/thread/ThreadFooter.tsx
++++ b/packages/ui/src/features/chat/thread/ThreadFooter.tsx
+@@ -1,5 +1,6 @@
+ import { useContext, type RefCallback } from 'react';
+ import { ReadingBar } from '@/features/voice/ReadingBar';
++import { VisitContext } from '@/lib/ui/put-away';
+ import { ChatGateMount } from '../gates/ChatGateMount';
+ import { useActiveThreadId } from '../runtime/use-active-thread-id';
+ import { ThreadComposerContext } from './thread-composer-context';
+@@ -19,11 +20,15 @@ export function ThreadFooter({
+ }) {
+   const ThreadComposer = useContext(ThreadComposerContext);
+   const threadId = useActiveThreadId();
++  const visit = useContext(VisitContext);
++  if (!visit) return null;
+   // A plain div, not `ThreadPrimitive.ViewportFooter`: from 0.15.38 aui counts a
+   // registered footer's height as "at bottom", which hid the scroll-to-bottom
+   // button until the reader was a whole composer-height up.
+   return (
+     <div
++      // The message box, its menus and a pending question start fresh each time the chat comes back.
++      key={visit.count}
+       ref={footerRef}
+       // The footer leaves a strip of transcript above it; a pending question may take that
+       // strip too, so a short window still shows it whole (ChatGateMount).
+diff --git a/packages/ui/src/features/chat/thread/TranscriptThread.tsx b/packages/ui/src/features/chat/thread/TranscriptThread.tsx
+index a4d999092..4cc5552b5 100644
+--- a/packages/ui/src/features/chat/thread/TranscriptThread.tsx
++++ b/packages/ui/src/features/chat/thread/TranscriptThread.tsx
+@@ -1,10 +1,11 @@
+-import { useRef, type ComponentType, type ReactNode, type RefObject } from 'react';
++import { useContext, useRef, type ComponentType, type ReactNode, type RefObject } from 'react';
+ import { ThreadPrimitive } from '@assistant-ui/react';
+ import { ThreadComposerProvider } from '../composer/thread-composer';
+ import { SkillsProvider } from '@/features/skills/use-chat-skills';
+ import { RootTranscriptScope } from '../messages/turn/transcript-scope';
+ import { ChatThreadViewport } from './ChatThreadViewport';
+ import { ThreadComposerContext, type ThreadComposer } from './thread-composer-context';
++import { VisitContext } from '@/lib/ui/put-away';
+ import '../transcript.css';
+ 
+ export type ChatThreadVariant = 'main' | 'side';
+@@ -27,6 +28,7 @@ export function TranscriptThread({
+   SelectionToolbar?: ComponentType<{ scopeRef: RefObject<HTMLDivElement | null> }>;
+ }) {
+   const rootRef = useRef<HTMLDivElement>(null);
++  const visit = useContext(VisitContext);
+   return (
+     <ThreadComposerProvider>
+       <SkillsProvider>
+@@ -40,7 +42,7 @@ export function TranscriptThread({
+             <ThreadComposerContext.Provider value={composer}>
+               <ChatThreadViewport emptyState={emptyState} variant={variant} />
+             </ThreadComposerContext.Provider>
+-            {SelectionToolbar && <SelectionToolbar scopeRef={rootRef} />}
++            {SelectionToolbar && visit && <SelectionToolbar key={visit.count} scopeRef={rootRef} />}
+           </ThreadPrimitive.Root>
+         </RootTranscriptScope>
+       </SkillsProvider>
+diff --git a/packages/ui/src/features/chat/thread/__tests__/scroll-owner-fixture.tsx b/packages/ui/src/features/chat/thread/__tests__/scroll-owner-fixture.tsx
+index f8357dfed..18a33a96b 100644
+--- a/packages/ui/src/features/chat/thread/__tests__/scroll-owner-fixture.tsx
++++ b/packages/ui/src/features/chat/thread/__tests__/scroll-owner-fixture.tsx
+@@ -1,5 +1,5 @@
+ /** The scroll owner over a layout the test drives: jsdom lays nothing out. */
+-import { useLayoutEffect, type ReactNode } from 'react';
++import { Activity, useLayoutEffect, type ReactNode } from 'react';
+ import { act, fireEvent, render } from '@testing-library/react';
+ import { afterEach, beforeEach, vi } from 'vitest';
+ import { useScrollOwner } from '../use-scroll-owner';
+@@ -110,8 +110,17 @@ function Harness({ thread = 'thread', away, openAt, children }: HarnessProps) {
+   );
+ }
+ 
++const stage = (props: HarnessProps, mode: 'visible' | 'hidden' = 'visible') => (
++  <Activity mode={mode}>
++    <Harness {...props} />
++  </Activity>
++);
++/** Another chat opens and this one is kept behind it, then it comes back. */
++export const putAway = () => view.rerender(stage({}, 'hidden'));
++export const comeBack = () => view.rerender(stage({}));
++
+ export function mountOwner(props: HarnessProps = {}) {
+-  view = render(<Harness {...props} />);
++  view = render(stage(props));
+   viewport = view.getByTestId('viewport');
+   const row = viewport.querySelector('p')!;
+   scrolledBy = [];
+@@ -122,10 +131,11 @@ export function mountOwner(props: HarnessProps = {}) {
+   viewport.getBoundingClientRect = () => ({ top: 0, left: 0, width: 800, height: layout.client }) as DOMRect;
+   view.getByTestId('content').getBoundingClientRect = () => ({ top: -layout.top }) as DOMRect;
+   row.getBoundingClientRect = () => ({ top: layout.row - layout.top }) as DOMRect;
++  view.getByTestId('footer').querySelector('p')!.getBoundingClientRect = () => ({ top: layout.client }) as DOMRect;
+   document.elementFromPoint = () => row;
+   return view;
+ }
+-export const rerenderOwner = (props: HarnessProps) => view.rerender(<Harness {...props} />);
++export const rerenderOwner = (props: HarnessProps) => view.rerender(stage(props));
+ 
+ export const following = () => owner.controller.isFollowing();
+ export const wheel = (deltaY: number) => fireEvent.wheel(viewport, { deltaY });
+diff --git a/packages/ui/src/features/chat/thread/__tests__/use-scroll-owner.test.tsx b/packages/ui/src/features/chat/thread/__tests__/use-scroll-owner.test.tsx
+index d16411415..2e1c16096 100644
+--- a/packages/ui/src/features/chat/thread/__tests__/use-scroll-owner.test.tsx
++++ b/packages/ui/src/features/chat/thread/__tests__/use-scroll-owner.test.tsx
+@@ -5,12 +5,14 @@ import { emitUserSent } from '../../controller/user-sent';
+ import { DOWN_INTENT_MS } from '../use-scroll-owner';
+ import {
+   clamp,
++  comeBack,
+   driveLayout,
+   following,
+   grow,
+   layout,
+   mountOwner,
+   owner,
++  putAway,
+   rerenderOwner,
+   scrollTo,
+   viewport,
+@@ -42,6 +44,27 @@ it('opens at the tail, follows growth in the resize callback, and opens another
+   expect(layout.top).toBe(2500);
+ });
+ 
++it('comes back to the block the reader was on, though the content around it changed height', () => {
++  mountOwner();
++  wheel(-40);
++  scrollTo(900);
++  putAway();
++  Object.assign(layout, { height: 2600, top: 0, row: layout.row + 250 });
++  comeBack();
++  expect(following()).toBe(false);
++  expect(layout.top).toBe(1150);
++});
++
++it('comes back at the bottom when it was there, past what arrived meanwhile, and goes on following', () => {
++  mountOwner();
++  putAway();
++  Object.assign(layout, { height: 3000, top: 0 });
++  comeBack();
++  expect(layout.top).toBe(2500);
++  grow(100);
++  expect(layout.top).toBe(2600);
++});
++
+ it.each<[string, () => void]>([
+   ['wheels up', () => wheel(-40)],
+   ['drags the content down', () => drag({ x: 10, y: 300 }, { x: 10, y: 380 })],
+diff --git a/packages/ui/src/features/chat/thread/reading-place.ts b/packages/ui/src/features/chat/thread/reading-place.ts
+new file mode 100644
+index 000000000..563645595
+--- /dev/null
++++ b/packages/ui/src/features/chat/thread/reading-place.ts
+@@ -0,0 +1,26 @@
++import { BLOCKS } from './scroll-owner-state';
++
++/** Where a reader is: the position, and the block they read, which finds the spot again after the column changed width. */
++export interface ReadingPlace {
++  top: number;
++  block: { element: HTMLElement; offset: number } | null;
++}
++
++const offsetIn = (viewport: HTMLElement, element: HTMLElement) =>
++  element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
++
++/** Reads rects, not `elementFromPoint`: a dialog or a guest can lie over the transcript as its chat is left. */
++export function readingPlace(viewport: HTMLElement): ReadingPlace {
++  const line = viewport.clientHeight / 3;
++  const element = [...viewport.querySelectorAll<HTMLElement>(BLOCKS)]
++    .reverse()
++    .find((block) => offsetIn(viewport, block) <= line);
++  return { top: viewport.scrollTop, block: element ? { element, offset: offsetIn(viewport, element) } : null };
++}
++
++export function returnToPlace(viewport: HTMLElement, { top, block }: ReadingPlace): void {
++  viewport.scrollTop = top;
++  if (!block || !viewport.contains(block.element)) return;
++  const moved = offsetIn(viewport, block.element) - block.offset;
++  if (Math.abs(moved) >= 1) viewport.scrollTop += moved;
++}
+diff --git a/packages/ui/src/features/chat/thread/scroll-owner-state.ts b/packages/ui/src/features/chat/thread/scroll-owner-state.ts
+index 6dbe03968..0855826ce 100644
+--- a/packages/ui/src/features/chat/thread/scroll-owner-state.ts
++++ b/packages/ui/src/features/chat/thread/scroll-owner-state.ts
+@@ -2,7 +2,8 @@
+ import { AT_BOTTOM_PX } from './bottom-pin';
+ import type { ScrollTrace } from './scroll-owner-trace';
+ 
+-const BLOCKS = 'p, pre, table, li, h2, h3, img, [data-message-id], [data-history-item-id]';
++/** What a reader's place is measured by. */
++export const BLOCKS = 'p, pre, table, li, h2, h3, img, [data-message-id], [data-history-item-id]';
+ /** How long the reader's downward input may take to bring the position to the bottom (a flick's momentum sends wheel events throughout). */
+ export const DOWN_INTENT_MS = 1000;
+ 
+diff --git a/packages/ui/src/features/chat/thread/use-scroll-owner.ts b/packages/ui/src/features/chat/thread/use-scroll-owner.ts
+index 9c543d57f..56451c8a4 100644
+--- a/packages/ui/src/features/chat/thread/use-scroll-owner.ts
++++ b/packages/ui/src/features/chat/thread/use-scroll-owner.ts
+@@ -51,6 +51,7 @@ import { ACTIVITY_JUMP_EVENT, type ActivityJump } from '@/features/session-panel
+ import { onUserSent } from '../controller/user-sent';
+ import { isAtBottom } from './bottom-pin';
+ import { HISTORY_PREPEND_EVENT } from './history-prepend-event';
++import { readingPlace, returnToPlace, type ReadingPlace } from './reading-place';
+ import { anchoringSupported } from './scroll-anchoring';
+ import { observeScrollOwner } from './scroll-owner-observe';
+ import { cancelRecovery, createFlag, createOwnerState, readerAnchor, seen } from './scroll-owner-state';
+@@ -77,15 +78,18 @@ export function useScrollOwner(
+   const viewportElement = useRef<HTMLDivElement | null>(null);
+   const contentElement = useRef<HTMLDivElement | null>(null);
+   // Set when the element attaches, so layout effects of this component already see it.
++  // A kept chat that leaves the screen lets go of its refs and gets the same elements back: its rows must not see that.
+   const setViewport = useCallback((element: HTMLDivElement | null) => {
+     viewportElement.current = element;
+-    setViewportState(element);
++    if (element) setViewportState(element);
+   }, []);
+   const setContent = useCallback((element: HTMLDivElement | null) => {
+     contentElement.current = element;
+-    setContentState(element);
++    if (element) setContentState(element);
+   }, []);
+   const state = useRef(createOwnerState(atTail && !away, away));
++  /** Where the reader was when this chat left the screen; null for one who followed the bottom. */
++  const place = useRef<(ReadingPlace & { threadId: string | null }) | null>(null);
+   const publish = useCallback(() => {
+     const current = state.current;
+     const el = viewportElement.current;
+@@ -155,10 +159,22 @@ export function useScrollOwner(
+     seen(state.current, el);
+   }, []);
+   useLayoutEffect(() => {
+-    state.current.near = null;
+-    state.current.restore = null;
+-    cancelAnimationFrame(state.current.staleFrame);
+-    if (atTail && !state.current.away) pin('open');
++    const current = state.current;
++    current.near = null;
++    current.restore = null;
++    cancelAnimationFrame(current.staleFrame);
++    const left = place.current;
++    place.current = null;
++    const el = viewportElement.current;
++    if (el && left && left.threadId === threadId) {
++      returnToPlace(el, left);
++      seen(current, el);
++    } else if (atTail && !current.away) pin('open');
++    // Runs as the chat leaves the screen, while its rows are still laid out.
++    return () => {
++      const leaving = viewportElement.current;
++      place.current = leaving && !current.following ? { threadId, ...readingPlace(leaving) } : null;
++    };
+   }, [threadId, pin, atTail]);
+   const wasAway = useRef(away);
+   useLayoutEffect(() => {
+diff --git a/packages/ui/src/features/projects/BotWorkspace.tsx b/packages/ui/src/features/projects/BotWorkspace.tsx
+index 5862d185b..8dce4a28f 100644
+--- a/packages/ui/src/features/projects/BotWorkspace.tsx
++++ b/packages/ui/src/features/projects/BotWorkspace.tsx
+@@ -12,6 +12,7 @@ import { ConsultScope } from './consults/ConsultScope';
+ import { PageFrame } from './page/PageFrame';
+ import { ProjectOverview } from './ProjectOverview';
+ import { WithProjectSettings } from './settings/WithProjectSettings';
++import { ClosesWithChat } from '@/lib/ui/put-away';
+ 
+ interface Props {
+   children: ReactNode;
+@@ -26,6 +27,7 @@ function BotThread({ name, testId, children }: { name: string; testId?: string;
+       data-bot-thread
+       className="flex min-h-0 min-w-0 flex-1 flex-col"
+     >
++      <ClosesWithChat />
+       <BotThreadName value={name}>{children}</BotThreadName>
+     </section>
+   );
+diff --git a/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx b/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
+index ef4655b30..3b11d4555 100644
+--- a/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
++++ b/packages/ui/src/features/sessions/new-thread/ChatSurface.tsx
+@@ -1,6 +1,6 @@
+ import { CenteredState } from '@/features/shared/CenteredState';
+ import { errorMessage } from '@/lib/error-message';
+-import { useEffect } from 'react';
++import { useContext, useEffect } from 'react';
+ import { useAui, useAuiState } from '@assistant-ui/react';
+ import { SessionPanel } from '@/features/session-panel/SessionPanel';
+ import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
+@@ -19,11 +19,13 @@ import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
+ import { useFollowedShare } from '@/features/branch-view/navigation';
+ import { OpenedBot, SharedBotMain } from '@/features/shared-bots';
+ import { usePreload } from '@/lib/load-on-open';
++import { VisitContext } from '@/lib/ui/put-away';
+ import { cn } from '@/lib/utils';
+ import { useAwaySession } from './away-session';
+ import { AwaySession } from './AwaySession';
+ import { useColumnGuest } from './column-guest';
+ import { BotWorkspace } from '../../projects/BotWorkspace';
++import { KeptChats } from './kept-chats/KeptChats';
+ import { ChatThread } from '../../chat/thread/ChatThread';
+ 
+ import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
+@@ -119,6 +121,31 @@ export function ChatSurface() {
+   );
+ }
+ 
++function SessionView() {
++  const onScreen = useContext(VisitContext) !== null;
++  const itemId = useAuiState((s) => s.threadListItem?.id);
++  const conversation = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
++  const { firstRun, isNewLocal } = useDraftSurface(itemId);
++  const empty = isNewLocal ? <ChatEmptyState variant={firstRun ? 'firstrun' : 'welcome'} /> : <BotEmptyState />;
++  return (
++    <MfErrorBoundary part="the chat" resetKey={conversation}>
++      <BotWorkspace conversation={conversation}>
++        <ChatThread
++          emptyState={empty}
++          header={
++            onScreen && (
++              <>
++                <FindBar />
++                <DaemonFind />
++              </>
++            )
++          }
++        />
++      </BotWorkspace>
++    </MfErrorBoundary>
++  );
++}
++
+ function OpenSession() {
+   const panelState = useSessionPanelState('main');
+ 
+@@ -130,41 +157,25 @@ function OpenSession() {
+   useEffect(() => {
+     useFindInChatStore.getState().close();
+   }, [mainThreadId]);
+-  const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
+-
+-  if (waiting) return <DraftInitializationView initialization={initialization} />;
+-  const empty = isNewLocal ? (
+-    <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
+-  ) : (
+-    <BotEmptyState />
+-  );
++  const { firstRun, waiting, initialization } = useDraftSurface(mainThreadId);
+ 
+   return (
+     <div className="flex min-h-0 flex-1 flex-col">
+       <div
+-        ref={firstRun ? undefined : panelState.hostRef}
++        ref={firstRun || waiting ? undefined : panelState.hostRef}
+         data-chat-column
+         {...conversationProps(conversation)}
+         className="relative flex min-h-0 flex-1 overflow-hidden"
+       >
+         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
++          {waiting && <DraftInitializationView initialization={initialization} />}
+           <PanelColumnContext.Provider value="main">
+-            <MfErrorBoundary part="the chat" resetKey={conversation}>
+-              <BotWorkspace conversation={conversation}>
+-                <ChatThread
+-                  emptyState={empty}
+-                  header={
+-                    <>
+-                      <FindBar />
+-                      <DaemonFind />
+-                    </>
+-                  }
+-                />
+-              </BotWorkspace>
+-            </MfErrorBoundary>
++            <KeptChats open={waiting ? null : (mainThreadId ?? null)}>
++              <SessionView />
++            </KeptChats>
+           </PanelColumnContext.Provider>
+         </div>
+-        {!firstRun && (
++        {!firstRun && !waiting && (
+           <MfErrorBoundary part="the session panel" resetKey={conversation}>
+             <SessionPanel state={panelState} />
+           </MfErrorBoundary>
+diff --git a/packages/ui/src/features/sessions/new-thread/__tests__/ChatSurface.test.tsx b/packages/ui/src/features/sessions/new-thread/__tests__/ChatSurface.test.tsx
+index f1b4915e3..f8e2969e7 100644
+--- a/packages/ui/src/features/sessions/new-thread/__tests__/ChatSurface.test.tsx
++++ b/packages/ui/src/features/sessions/new-thread/__tests__/ChatSurface.test.tsx
+@@ -45,6 +45,8 @@ vi.mock('../../../chat/thread/ChatThread', () => ({
+     );
+   },
+ }));
++// What a view reads is bound to its own chat; `kept-chats.test.tsx` covers that over the real runtime.
++vi.mock('../kept-chats/chat-scope', () => ({ ChatScope: ({ children }: { children: ReactNode }) => children }));
+ vi.mock('../../../projects/BotWorkspace', () => ({
+   BotWorkspace: ({ children }: { children: ReactNode }) => children,
+ }));
+diff --git a/packages/ui/src/features/sessions/new-thread/__tests__/kept-chats.test.tsx b/packages/ui/src/features/sessions/new-thread/__tests__/kept-chats.test.tsx
+new file mode 100644
+index 000000000..482948d1c
+--- /dev/null
++++ b/packages/ui/src/features/sessions/new-thread/__tests__/kept-chats.test.tsx
+@@ -0,0 +1,195 @@
++/** Which chats stay ready behind the open one, and what they may do there, over the real runtime. */
++import { aui, facade, flush, mount, switchTo } from '../../runtime/__tests__/sessions-runtime-fixture';
++import { act, fireEvent, screen } from '@testing-library/react';
++import { useEffect, useRef } from 'react';
++import { useAuiState } from '@assistant-ui/react';
++import { beforeEach, expect, it, vi } from 'vitest';
++import type { Chat } from '@qlan-ro/mainframe-types';
++import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
++import { makeFakeAcpClient } from '@/features/chat/controller/__tests__/acp-test-kit';
++import { ChatThread } from '@/features/chat/thread/ChatThread';
++import * as chatsApi from '@/lib/api/chats';
++import { useUiPrefs } from '@/store/ui-prefs';
++import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
++import { KeptChats } from '../kept-chats/KeptChats';
++
++const probe = { running: new Set<string>(), rendered: [] as string[] };
++
++function View() {
++  const id = useAuiState((s) => s.threadListItem?.id)!;
++  const draft = useAuiState((s) => s.composer.text);
++  const words = useAuiState((s) => JSON.stringify(s.thread.messages.map((message) => message.content)));
++  const width = useUiPrefs((s) => s.transcriptWidth);
++  const renders = useRef(probe.rendered);
++  useEffect(() => void renders.current.push(id));
++  useEffect(() => {
++    probe.running.add(id);
++    return () => void probe.running.delete(id);
++  }, [id]);
++  return (
++    <section aria-label={id} data-words={words} data-draft={draft} data-width={width}>
++      <DropdownMenu modal={false}>
++        <DropdownMenuTrigger>Menu of {id}</DropdownMenuTrigger>
++        <DropdownMenuContent>Open menu</DropdownMenuContent>
++      </DropdownMenu>
++      <ChatThread />
++    </section>
++  );
++}
++
++function Column() {
++  const open = useAuiState((s) => s.threads.mainThreadId);
++  return (
++    <KeptChats open={open}>
++      <View />
++    </KeptChats>
++  );
++}
++
++const frames = (state: string) =>
++  [...document.querySelectorAll(`[data-kept-chat="${state}"] section[aria-label]`)].map((el) => el.ariaLabel);
++const view = (id: string) => document.querySelector(`section[aria-label="${id}"]`);
++const composer = () => screen.getByTestId<HTMLTextAreaElement>('chat-composer-input');
++const listed = (...ids: string[]) =>
++  vi
++    .mocked(chatsApi.listChats)
++    .mockResolvedValue(ids.map((id) => ({ id, projectId: 'p1', title: id, status: 'active' }) as unknown as Chat));
++
++async function visit(...ids: string[]) {
++  for (const id of ids) await switchTo(id);
++}
++
++const nativeFocus = HTMLElement.prototype.focus;
++
++beforeEach(async () => {
++  // jsdom focuses an inert field; browsers do not.
++  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
++    if (!this.closest('[inert]')) nativeFocus.call(this, options);
++  });
++  useUiPrefs.setState({ transcriptScroller: 'plain' });
++  probe.running.clear();
++  probe.rendered.length = 0;
++  listed('a', 'b', 'c', 'd');
++  mount(<Column />);
++  await flush();
++});
++
++it('keeps the last two chats behind the open one, and gives each back as it was', async () => {
++  await visit('a', 'b');
++  const kept = view('a');
++  expect(kept).not.toBeNull();
++  await visit('c');
++  expect(frames('hidden').sort()).toEqual(['a', 'b']);
++  await visit('a');
++  expect(view('a')).toBe(kept);
++  await visit('d');
++  expect(frames('open')).toEqual(['d']);
++  expect(frames('hidden').sort()).toEqual(['a', 'c']);
++});
++
++it('stops a hidden chat: no effects, no renders, no message box', async () => {
++  await visit('a', 'b');
++  expect([...probe.running]).toEqual(['b']);
++  probe.rendered.length = 0;
++  act(() => useUiPrefs.setState({ transcriptWidth: 901 }));
++  await flush();
++  expect(new Set(probe.rendered)).toEqual(new Set(['b']));
++  expect(view('a')!.querySelector('[data-testid="chat-thread-footer"]')).toBeNull();
++  await visit('a');
++  expect([...probe.running]).toEqual(['a']);
++  expect(view('a')).toHaveAttribute('data-width', '901');
++});
++
++it('draws nothing of a reply that streams into a hidden chat, and shows all of it on return', async () => {
++  const daemon = makeFakeAcpClient();
++  facade.current = Object.assign(daemon, { commands: undefined, config: undefined });
++  const say = (text: string) =>
++    act(async () =>
++      daemon.emitUpdate('a', {
++        sessionUpdate: 'agent_message_chunk',
++        messageId: 'm1',
++        content: { type: 'text', text },
++      }),
++    );
++  await visit('a');
++  await say('one ');
++  await flush();
++  expect(view('a')!.getAttribute('data-words')).toContain('one ');
++  // A workspace tab with the same chat keeps its stream open.
++  const release = chatControllerRegistry.get('a')!.holdActive();
++  await visit('b');
++  probe.rendered.length = 0;
++  for (const word of ['two ', 'three ', 'four']) await say(word);
++  await flush();
++  expect(probe.rendered).not.toContain('a');
++  await visit('a');
++  expect(view('a')!.getAttribute('data-words')).toContain('one two three four');
++  release();
++});
++
++it('keeps what was typed in each chat', async () => {
++  await visit('a');
++  fireEvent.change(composer(), { target: { value: 'for a' } });
++  await visit('b');
++  expect(composer()).toHaveValue('');
++  fireEvent.change(composer(), { target: { value: 'for b' } });
++  await visit('a');
++  expect(composer()).toHaveValue('for a');
++  expect(aui().composer.getState().text).toBe('for a');
++  await visit('b');
++  expect(composer()).toHaveValue('for b');
++});
++
++it('takes the keyboard to the next chat only from the message box', async () => {
++  await visit('a');
++  act(() => composer().focus());
++  await visit('b');
++  expect(composer()).toHaveFocus();
++  expect(view('b')).toContainElement(composer());
++
++  const elsewhere = document.body.appendChild(document.createElement('button'));
++  act(() => elsewhere.focus());
++  await visit('a');
++  expect(elsewhere).toHaveFocus();
++  act(() => elsewhere.blur());
++  await visit('b');
++  expect(document.body).toHaveFocus();
++  elsewhere.remove();
++});
++
++it('takes the keyboard from anything else in a chat that leaves', async () => {
++  await visit('a');
++  act(() => screen.getByRole('button', { name: 'Menu of a' }).focus());
++  await visit('b');
++  expect(document.body).toHaveFocus();
++});
++
++it('keeps no chat drawn by the virtualized list', async () => {
++  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
++  await visit('a', 'b');
++  expect(view('a')).toBeNull();
++});
++
++it('lets go of a chat left with a menu open', async () => {
++  await visit('a');
++  fireEvent.keyDown(screen.getByRole('button', { name: 'Menu of a' }), { key: 'Enter' });
++  expect(screen.getByRole('menu')).toBeInTheDocument();
++  await visit('b');
++  expect(view('a')).toBeNull();
++  await visit('a');
++  expect(screen.queryByRole('menu')).toBeNull();
++});
++
++it.each<[string, () => unknown]>([
++  ['archived', () => aui().threads.item({ id: 'a' }).archive()],
++  ['deleted', () => aui().threads.item({ id: 'a' }).delete()],
++  ['released by the daemon', () => chatControllerRegistry.dispose('a')],
++  ['on a worker the app leaves', () => chatControllerRegistry.disposeAll()],
++])('drops a hidden chat that is %s', async (_, leave) => {
++  await visit('a', 'b');
++  expect(view('a')).not.toBeNull();
++  await act(async () => void (await leave()));
++  await flush();
++  expect(view('a')).toBeNull();
++  expect(frames('open')).toEqual(['b']);
++});
+diff --git a/packages/ui/src/features/sessions/new-thread/kept-chats/KeptChats.tsx b/packages/ui/src/features/sessions/new-thread/kept-chats/KeptChats.tsx
+new file mode 100644
+index 000000000..7a4b4afab
+--- /dev/null
++++ b/packages/ui/src/features/sessions/new-thread/kept-chats/KeptChats.tsx
+@@ -0,0 +1,74 @@
++import { Activity, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
++import { PutAwayContext, startVisit, VisitContext } from '@/lib/ui/put-away';
++import { cn } from '@/lib/utils';
++import { composerHasKeyboard } from '@/features/chat/composer/focus-composer';
++import { ChatScope } from './chat-scope';
++import { useKeptChats } from './use-kept-chats';
++
++/**
++ * `Activity` stops a hidden chat's effects, which is wanted, and sets `display: none` on it, which is not: the engine
++ * then drops its layout and builds it again on return, 30 ms for a long chat. The frame hides it with a style that
++ * keeps the layout, so the element does not take React's.
++ */
++function keepLayout(element: HTMLElement | null) {
++  if (element) Object.defineProperty(element, 'style', { configurable: true, value: { setProperty() {} } });
++}
++
++interface ViewProps {
++  id: string;
++  active: boolean;
++  /** Whether the chat's message box takes the keyboard when it comes on screen. */
++  takesKeyboard: boolean;
++  drop: (id: string) => void;
++  children: ReactNode;
++}
++
++function KeptChat({ id, active, takesKeyboard, drop, children }: ViewProps) {
++  const frame = useRef<HTMLDivElement>(null);
++  const [stay, setStay] = useState(() => ({ active, visit: startVisit(0, !takesKeyboard) }));
++  if (stay.active !== active)
++    setStay({ active, visit: active ? startVisit(stay.visit.count + 1, !takesKeyboard) : stay.visit });
++  const putAway = useCallback(() => drop(id), [drop, id]);
++  useLayoutEffect(() => {
++    const at = document.activeElement;
++    if (!active && at instanceof HTMLElement && frame.current?.contains(at)) at.blur();
++  }, [active]);
++  return (
++    <div
++      ref={frame}
++      data-kept-chat={active ? 'open' : 'hidden'}
++      className={cn(
++        'absolute inset-0 flex flex-col',
++        !active && '-z-10 [content-visibility:hidden] not-supports-[content-visibility:hidden]:invisible',
++      )}
++    >
++      <Activity mode={active ? 'visible' : 'hidden'}>
++        <div ref={keepLayout} className="flex min-h-0 flex-1 flex-col">
++          <PutAwayContext.Provider value={putAway}>
++            <VisitContext.Provider value={active ? stay.visit : null}>
++              <ChatScope id={id}>{children}</ChatScope>
++            </VisitContext.Provider>
++          </PutAwayContext.Provider>
++        </div>
++      </Activity>
++    </div>
++  );
++}
++
++/**
++ * Draws the open chat, and keeps the last ones built so that going back to one is quick. A kept chat stays in the
++ * page with its rows laid out, but React has stopped its effects, its message box is gone, and nothing can see,
++ * reach or focus it: to the rest of the app it is closed.
++ */
++export function KeptChats({ open, children }: { open: string | null; children: ReactNode }) {
++  const { chats, drop } = useKeptChats(open);
++  // The keyboard moves to the next chat's message box only from the last one's, or when no chat was on screen.
++  const [shown, setShown] = useState({ open, takesKeyboard: true });
++  if (shown.open !== open) setShown({ open, takesKeyboard: shown.open === null || composerHasKeyboard() });
++  // A fixed order, so React never moves a chat's element: that would lose its scroll position.
++  return [...chats].sort().map((id) => (
++    <KeptChat key={id} id={id} active={id === open} takesKeyboard={shown.takesKeyboard} drop={drop}>
++      {children}
++    </KeptChat>
++  ));
++}
+diff --git a/packages/ui/src/features/sessions/new-thread/kept-chats/chat-scope.tsx b/packages/ui/src/features/sessions/new-thread/kept-chats/chat-scope.tsx
+new file mode 100644
+index 000000000..6d676975b
+--- /dev/null
++++ b/packages/ui/src/features/sessions/new-thread/kept-chats/chat-scope.tsx
+@@ -0,0 +1,32 @@
++import { useMemo, useState, type ReactNode } from 'react';
++import { AuiConfig, AuiProvider, useAui } from '@assistant-ui/react';
++import { ThreadClient } from '@assistant-ui/core/store/internal';
++import { Derived } from '@assistant-ui/store';
++
++/**
++ * Binds everything inside to one chat, whichever chat is open. It reads the runtime assistant-ui keeps for that chat,
++ * so there is still one message box, one draft and one stream per chat.
++ */
++export function ChatScope({ id, children }: { id: string; children: ReactNode }) {
++  const aui = useAui();
++  // assistant-ui builds a new client each time another chat opens. Following it would render every kept row again, and
++  // all that differs is the open chat, which this scope replaces.
++  const [parent, setParent] = useState(aui);
++  if (parent.threads !== aui.threads) setParent(aui);
++  const { threads } = parent;
++  const runtime = useMemo(() => threads.__internal_getAssistantRuntime!()!.threads.getById(id), [threads, id]);
++  const config = AuiConfig({
++    thread: ThreadClient({ runtime }),
++    threadListItem: Derived({
++      source: 'threads',
++      query: { type: 'id', id },
++      get: (client) => client.threads.item({ id }),
++    }),
++    composer: Derived({ source: 'thread', query: {}, get: (client) => client.thread.composer() }),
++  });
++  return (
++    <AuiProvider extends={parent} config={config}>
++      {children}
++    </AuiProvider>
++  );
++}
+diff --git a/packages/ui/src/features/sessions/new-thread/kept-chats/use-kept-chats.ts b/packages/ui/src/features/sessions/new-thread/kept-chats/use-kept-chats.ts
+new file mode 100644
+index 000000000..f4c0c5f16
+--- /dev/null
++++ b/packages/ui/src/features/sessions/new-thread/kept-chats/use-kept-chats.ts
+@@ -0,0 +1,38 @@
++import { useCallback, useEffect, useState } from 'react';
++import { useAuiState } from '@assistant-ui/react';
++import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
++
++/** How many chats stay ready behind the open one. */
++const KEPT = 2;
++
++/**
++ * The open chat and the last ones before it, newest first. A chat that was archived, deleted, released or never sent
++ * leaves as soon as it is out of sight.
++ */
++export function useKeptChats(main: string | null) {
++  const [opened, setOpened] = useState<readonly string[]>([]);
++  const listed = useAuiState((s) =>
++    opened
++      .filter((id) => id === main || s.threads.threadItems.some((item) => item.id === id && item.status === 'regular'))
++      .join('\0'),
++  );
++  const alive = listed ? listed.split('\0') : [];
++  const chats = main == null ? alive : [main, ...alive.filter((id) => id !== main)].slice(0, KEPT + 1);
++  if (chats.join('\0') !== opened.join('\0')) setOpened(chats);
++
++  /** Leaves the open chat alone: a view may report itself while it is still the one on screen. */
++  const drop = useCallback((id: string) => {
++    setOpened((current) => (current[0] === id ? current : current.filter((other) => other !== id)));
++  }, []);
++  useEffect(
++    () =>
++      chatControllerRegistry.subscribe(() =>
++        setOpened((current) => {
++          const left = current.filter((id, index) => index === 0 || chatControllerRegistry.get(id));
++          return left.length === current.length ? current : left;
++        }),
++      ),
++    [],
++  );
++  return { chats, drop };
++}
+diff --git a/packages/ui/src/features/sessions/runtime/__tests__/boot-restore.test.ts b/packages/ui/src/features/sessions/runtime/__tests__/boot-restore.test.ts
+index d8e5ce371..51aa8ab94 100644
+--- a/packages/ui/src/features/sessions/runtime/__tests__/boot-restore.test.ts
++++ b/packages/ui/src/features/sessions/runtime/__tests__/boot-restore.test.ts
+@@ -116,6 +116,15 @@ it.each<[string, () => void]>([
+     'its newest rows overflow the viewport, older ones still to mount',
+     () => withList(40, 12, { 'data-rows-pending': '' }).scroll(2000, 1900),
+   ],
++  [
++    'a chat kept behind it is away from its tail',
++    () => {
++      const kept = withList(40, 12);
++      kept.scroll(3000, 0);
++      add(kept.host, { 'data-kept-chat': 'hidden' }).append(kept.el);
++      withList(1, 1);
++    },
++  ],
+   [
+     'a side chat in a tab is still loading, away from its tail',
+     () => {
+diff --git a/packages/ui/src/features/sessions/runtime/boot-restore.ts b/packages/ui/src/features/sessions/runtime/boot-restore.ts
+index 428063d6a..67a515019 100644
+--- a/packages/ui/src/features/sessions/runtime/boot-restore.ts
++++ b/packages/ui/src/features/sessions/runtime/boot-restore.ts
+@@ -88,7 +88,11 @@ function chatLoaded(chatId: string): boolean {
+ 
+ /** Every transcript in the chat column (the conversation's own, never a workspace tab's side chat). */
+ function mainTranscripts(): HTMLElement[] {
+-  return [...document.querySelectorAll<HTMLElement>('[data-surface="chat"] [data-mf-chat-thread]')];
++  return [
++    ...document.querySelectorAll<HTMLElement>(
++      '[data-surface="chat"] [data-mf-chat-thread]:not([data-kept-chat="hidden"] *)',
++    ),
++  ];
+ }
+ 
+ /** No chat column at all: nothing on screen to settle. A mounted column with no transcript (initializing, the first-run hero) is not that. */
+diff --git a/packages/ui/src/lib/__tests__/highlighter.test.tsx b/packages/ui/src/lib/__tests__/highlighter.test.tsx
+index 325d83888..75811656d 100644
+--- a/packages/ui/src/lib/__tests__/highlighter.test.tsx
++++ b/packages/ui/src/lib/__tests__/highlighter.test.tsx
+@@ -1,5 +1,8 @@
++import { Activity } from 'react';
++import { act, render, screen, waitFor } from '@testing-library/react';
+ import { expect, it, vi } from 'vitest';
+ import { isLargeCode, languageOfPath, loadHighlighter, PLAIN_CODE_MAX_LINES } from '../highlighter';
++import { useHighlightedCode } from '../use-highlighted-code';
+ 
+ it.each([
+   ['src/a.tsx', 'tsx'],
+@@ -46,3 +49,20 @@ it('still colours code with the JavaScript engine when WebAssembly may not run',
+     warn.mockRestore();
+   }
+ });
++
++it('does not colour a block again when its kept chat comes back', async () => {
++  let renders = 0;
++  function Block() {
++    renders++;
++    return <code data-testid="block">{useHighlightedCode('const a = 1;', 'ts')}</code>;
++  }
++  const chat = (mode: 'visible' | 'hidden') => <Activity mode={mode}>{block}</Activity>;
++  const block = <Block />;
++  const view = render(chat('visible'));
++  await waitFor(() => expect(screen.getByTestId('block').innerHTML).toContain('--mf-code-kw'));
++  view.rerender(chat('hidden'));
++  const before = renders;
++  view.rerender(chat('visible'));
++  await act(async () => void (await loadHighlighter('ts')));
++  expect(renders).toBe(before);
++});
+diff --git a/packages/ui/src/lib/ui/put-away.tsx b/packages/ui/src/lib/ui/put-away.tsx
+new file mode 100644
+index 000000000..736bf6cf6
+--- /dev/null
++++ b/packages/ui/src/lib/ui/put-away.tsx
+@@ -0,0 +1,34 @@
++import { createContext, useContext, useLayoutEffect } from 'react';
++
++/** One stay of a chat on screen. A new one each time the chat comes back. */
++export interface Visit {
++  count: number;
++  /** Whether a message box that mounts now leaves the keyboard where it is, as switching chats does. */
++  leavesKeyboard: () => boolean;
++  /** The visit has its message box. One that mounts later takes the keyboard. */
++  composerCame: () => void;
++}
++
++export function startVisit(count: number, leavesKeyboard: boolean): Visit {
++  let leaves = leavesKeyboard;
++  return {
++    count,
++    leavesKeyboard: () => leaves,
++    composerCame: () => {
++      leaves = false;
++    },
++  };
++}
++
++/** The current stay of the chat around a component; null while the chat is kept out of sight. */
++export const VisitContext = createContext<Visit | null>(startVisit(0, false));
++
++/** Tells the chat around a component not to stay ready once it leaves the screen. */
++export const PutAwayContext = createContext<(() => void) | null>(null);
++
++/** For what must be gone when its chat comes back, such as an open menu. */
++export function ClosesWithChat() {
++  const putAway = useContext(PutAwayContext);
++  useLayoutEffect(() => (putAway ? () => putAway() : undefined), [putAway]);
++  return null;
++}
+diff --git a/packages/ui/src/lib/use-highlighted-code.ts b/packages/ui/src/lib/use-highlighted-code.ts
+index ebc159870..db7cb4ce7 100644
+--- a/packages/ui/src/lib/use-highlighted-code.ts
++++ b/packages/ui/src/lib/use-highlighted-code.ts
+@@ -1,7 +1,8 @@
+ /**
+  * shadcn Code Block's `useHighlightedCode` (`hooks/use-highlighted-code.ts` from the
+- * registry), unchanged but for the import path, the highlighter's type, and its loading
+- * step lifted out as `useHighlighter` so a diff can highlight each side on its own.
++ * registry), unchanged but for the import path, the highlighter's type, its loading
++ * step lifted out as `useHighlighter` so a diff can highlight each side on its own, and
++ * keeping a highlighter it already has.
+  */
+ import * as React from 'react';
+ 
+@@ -21,7 +22,8 @@ export function useHighlighter(language: string) {
+     loadHighlighter(language)
+       .then((next) => {
+         if (!cancelled) {
+-          setLoaded({ language, highlighter: next });
++          // A kept chat runs this again when it comes back. A new highlighter would tokenize every block anew.
++          setLoaded((current) => (current?.language === language ? current : { language, highlighter: next }));
+         }
+       })
+       .catch(() => {});

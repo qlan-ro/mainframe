@@ -2,6 +2,7 @@
 //!
 //! Scoped to the HTTP router in `http.rs`, never the WS upgrade routes.
 
+use crate::routes::session_moves::MOVE_CONTENT_TYPE;
 use tower_http::compression::predicate::{And, NotForContentType, Predicate, SizeAbove};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 
@@ -16,14 +17,18 @@ const COMPRESSION_QUALITY: i32 = 4;
 
 /// `DefaultPredicate` with a larger floor — it takes no configuration, so the
 /// same three content-type exclusions are recomposed here by hand.
-type ApiCompressionPredicate =
-    And<And<And<SizeAbove, NotForContentType>, NotForContentType>, NotForContentType>;
+type ApiCompressionPredicate = And<
+    And<And<And<SizeAbove, NotForContentType>, NotForContentType>, NotForContentType>,
+    NotForContentType,
+>;
 
 fn api_compression_predicate() -> ApiCompressionPredicate {
     SizeAbove::new(MIN_COMPRESS_BYTES)
         .and(NotForContentType::GRPC)
         .and(NotForContentType::IMAGES)
         .and(NotForContentType::SSE)
+        // Git already compressed a moved session's bundle.
+        .and(NotForContentType::const_new(MOVE_CONTENT_TYPE))
 }
 
 /// gzip + brotli, chosen by the client's `Accept-Encoding` preference.

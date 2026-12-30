@@ -7,6 +7,7 @@ withLocalDaemon();
 const ID = 'proj-abc';
 const G = `/api/projects/${ID}/git`;
 const post = (body: object) => send('POST', body);
+const TREE = { files: [{ path: 'a.ts', status: 'M' }], treeState: 'tree-1', activeOperation: 'rebase' };
 const WORKTREES = [{ path: '/repo/.git/worktrees/feat', branch: 'feat/my-feature' }];
 
 describe('git routes', () => {
@@ -70,10 +71,44 @@ describe('git routes', () => {
       init: post({ branch: 'main', remote: 'origin', chatId: 'chat-7' }),
     },
     {
+      name: 'getGitWorkingTree keeps the state and the operation beside the files',
+      call: () => git.getGitWorkingTree(PORT, ID, 'chat-1'),
+      url: `${G}/status?chatId=chat-1`,
+      init: GET,
+      data: TREE,
+      result: TREE,
+    },
+    {
+      name: 'getGitStatus extracts the files',
+      call: () => git.getGitStatus(PORT, ID),
+      url: `${G}/status`,
+      init: GET,
+      data: TREE,
+      result: TREE.files,
+    },
+    {
+      name: 'gitCommit names the tree it was asked to commit',
+      call: () => git.gitCommit(PORT, ID, 'fix: x', 'tree-1', 'chat-1'),
+      url: `${G}/commit?chatId=chat-1`,
+      init: post({ message: 'fix: x', treeState: 'tree-1' }),
+    },
+    {
+      name: 'gitContinueRebase in a selected folder',
+      call: () => git.gitContinueRebase(PORT, ID, 'tree-1', { folder: '/wt/x' }),
+      url: `${G}/continue-rebase?folder=%2Fwt%2Fx`,
+      init: post({ treeState: 'tree-1' }),
+    },
+    {
       name: 'gitMerge',
       call: () => git.gitMerge(PORT, ID, 'feat/x'),
       url: `${G}/merge`,
       init: post({ branch: 'feat/x' }),
+    },
+    {
+      name: 'gitPreviewMerge in a chat',
+      call: () => git.gitPreviewMerge(PORT, ID, 'main', 'chat-8'),
+      url: `${G}/preview-merge`,
+      init: post({ branch: 'main', chatId: 'chat-8' }),
     },
     {
       name: 'gitMerge in a chat',
@@ -118,13 +153,6 @@ describe('git routes', () => {
       url: `${G}/delete-branch`,
       init: post({ name: 'feat/done', force: true, remote: true, chatId: 'chat-11' }),
     },
-    { name: 'gitUpdateAll', call: () => git.gitUpdateAll(PORT, ID), url: `${G}/update-all`, init: post({}) },
-    {
-      name: 'gitUpdateAll in a chat',
-      call: () => git.gitUpdateAll(PORT, ID, 'chat-12'),
-      url: `${G}/update-all`,
-      init: post({ chatId: 'chat-12' }),
-    },
     {
       name: 'getProjectWorktrees extracts the worktrees',
       call: () => git.getProjectWorktrees(PORT, ID),
@@ -150,6 +178,46 @@ describe('git routes', () => {
       call: () => git.enableWorktree(PORT, 'chat/has spaces', 'main', 'feat/x'),
       url: '/api/chats/chat%2Fhas%20spaces/enable-worktree',
       init: post({ baseBranch: 'main', branchName: 'feat/x' }),
+    },
+    {
+      name: 'getGitBranch scopes to a selected folder',
+      call: () => git.getGitBranch(PORT, ID, { folder: '/src/layout-print' }),
+      url: `${G}/branch?folder=%2Fsrc%2Flayout-print`,
+      init: GET,
+    },
+    {
+      name: 'getGitBranches scopes to a selected folder',
+      call: () => git.getGitBranches(PORT, ID, { folder: '/src/layout-print' }),
+      url: `${G}/branches?folder=%2Fsrc%2Flayout-print`,
+      init: GET,
+    },
+    {
+      name: 'getGitCheckoutStatus scopes to a selected folder and worktree',
+      call: () =>
+        git.getGitCheckoutStatus(PORT, ID, { folder: '/src/layout-print', worktreePath: '/src/layout-print/wt' }),
+      url: `${G}/checkout?folder=%2Fsrc%2Flayout-print&worktreePath=%2Fsrc%2Flayout-print%2Fwt`,
+      init: GET,
+    },
+    {
+      name: 'gitCheckout in a selected folder',
+      call: () => git.gitCheckout(PORT, ID, 'layout-print', { folder: '/src/layout-print' }),
+      url: `${G}/checkout`,
+      init: post({ branch: 'layout-print', folder: '/src/layout-print' }),
+    },
+    {
+      name: 'getProjectWorktrees scopes to a selected folder',
+      call: () => git.getProjectWorktrees(PORT, ID, { folder: '/src/layout-print' }),
+      url: `${G}/worktrees?folder=%2Fsrc%2Flayout-print`,
+      init: GET,
+      data: { worktrees: WORKTREES },
+      result: WORKTREES,
+    },
+    {
+      name: 'deleteWorktree in a selected folder',
+      call: () =>
+        git.deleteWorktree(PORT, ID, '/wt/feat', 'feat/my-feature', undefined, { folder: '/src/layout-print' }),
+      url: `${G}/delete-worktree`,
+      init: post({ worktreePath: '/wt/feat', branchName: 'feat/my-feature', folder: '/src/layout-print' }),
     },
     {
       name: 'attachWorktree encodes the chat id',

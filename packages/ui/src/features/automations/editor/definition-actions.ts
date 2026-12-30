@@ -2,14 +2,16 @@
  * Definition-level patch helpers — edits whose effect reaches beyond the step
  * being edited, applied where the editor owns the whole definition.
  *
- * Renaming a set-value step is the only such edit: every later `$oldname` has
- * to follow it or the automation breaks. It is derived from the patch (old
+ * There are two: renaming a set-value step, and any edit that changes which
+ * name a later step's output holds. Every `$name` written for the value has to
+ * follow it or the automation breaks. Both are derived from the patch (old
  * definition vs new) rather than dispatched from the pane, because the pane
  * sits behind Recipe → BlockCard → Recipe → StepCard, and a callback threaded
  * through those would fail silently on any nesting path that forgot to pass it.
  */
 import { renameVariableInDefinition } from '@qlan-ro/mainframe-types';
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep } from '../contract';
+import { keepRefTargets } from '../domain/chip-text-convert';
 import { mintOutputNames, variableNamesInDefinition } from '../domain/output-name';
 
 /** Set-value names by step id, at any depth — a rename inside a block is still a rename. */
@@ -59,14 +61,16 @@ export function applyVariableRenames(
 
 /**
  * A recipe edit applied to the whole definition: the renames it carries, then
- * an `outputName` for every producer that still lacks one. Minting here rather
- * than in `Recipe` covers every insertion path at once — a nested `Recipe`'s
- * `onChange` bubbles up through its `BlockCard` to this one call.
+ * an `outputName` for every producer that still lacks one, then the refs whose
+ * value the edit moved to another name. Doing it here rather than in `Recipe`
+ * covers every edit path at once — a nested `Recipe`'s `onChange` bubbles up
+ * through its `BlockCard` to this one call.
  */
 export function applyStepsEdit(
   previous: AutomationDefinition,
   steps: AutomationStep[],
   catalog: ActionCatalogEntry[],
 ): AutomationDefinition {
-  return mintOutputNames(applyVariableRenames(previous, { ...previous, steps }, catalog), catalog);
+  const next = mintOutputNames(applyVariableRenames(previous, { ...previous, steps }, catalog), catalog);
+  return keepRefTargets(previous, next, catalog);
 }

@@ -16,7 +16,7 @@ use mainframe_types::setup_advisor::{ProjectFingerprint, SetupAdvisorReport};
 
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
-use crate::routes::files::resolve_base;
+use crate::routes::git_scope::resolve_work_scope;
 use crate::setup_advisor;
 
 /// How long the fingerprint gets before the request gives up on it. The scan
@@ -26,8 +26,8 @@ use crate::setup_advisor;
 const FINGERPRINT_BUDGET: Duration = Duration::from_secs(15);
 
 async fn handle_automation_recommendations(ctx: &AppCtx, id: &str) -> Response {
-    let base_path = match resolve_base(ctx, id, None).await {
-        Ok(b) => b,
+    let base_path = match resolve_work_scope(ctx, id, None, None).await {
+        Ok(scope) => scope.path,
         Err(resp) => return resp.into_response(),
     };
 
@@ -56,7 +56,8 @@ async fn build_report(
     base_path: &str,
     budget: Duration,
 ) -> Option<SetupAdvisorReport> {
-    let fingerprint = match tokio::time::timeout(budget, scan).await {
+    let deadline = tokio::time::Instant::now() + budget;
+    let fingerprint = match tokio::time::timeout_at(deadline, scan).await {
         Ok(fingerprint) => fingerprint,
         Err(_) => {
             tracing::warn!(
@@ -67,7 +68,9 @@ async fn build_report(
             return None;
         }
     };
-    let recommendations = setup_advisor::recommend(&fingerprint);
+    let mut recommendations = setup_advisor::recommend(&fingerprint);
+    let inspect = setup_advisor::configured::inspect(Path::new(base_path), &mut recommendations);
+    tokio::time::timeout_at(deadline, inspect).await.ok()?;
     Some(SetupAdvisorReport {
         fingerprint,
         recommendations,

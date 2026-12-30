@@ -1,26 +1,37 @@
-/**
- * BranchRow — one branch as a native DropdownMenuSub: the SubTrigger row shows
- * checkmark gutter (current marker), status dot, name, ahead/behind divergence
- * (the primitive appends the chevron); the flyout is BranchSubmenu.
- */
+import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
+
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateWord } from '@/features/shared/StateWord';
+import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
+import type { SessionCustom } from '../sessions/view-model/chat-to-thread-custom';
 import { cn } from '@/lib/utils';
-import { DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
+import { formatCompactTime } from '../sessions/compact-time';
 import { BranchSubmenu, type BranchRowActions } from './BranchSubmenu';
 
 export interface BranchRowProps {
   branch: BranchInfo;
   isCurrent: boolean;
   isRemote?: boolean;
-  grouped?: boolean;
+  /** Enter in the search takes this one. */
+  picked?: boolean;
+  now: number;
   actions: BranchRowActions;
 }
 
-function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }) {
-  if (!ahead && !behind) {
-    return <span className="shrink-0 text-xs text-muted-foreground">up to date</span>;
-  }
+export const PICKED = { 'data-picked': '', className: 'bg-accent' };
+
+const working = ({ hasPending, displayStatus }: SessionCustom) => !hasPending && displayStatus === 'working';
+
+function SessionState({ custom }: { custom: SessionCustom }) {
+  if (custom.hasPending) return <StateWord state={custom.waitingReason ?? 'needs-you'} />;
+  return working(custom) ? <StateWord state="working" /> : null;
+}
+
+function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'tracking' | 'ahead' | 'behind'>) {
+  if (!tracking) return <span className="shrink-0 text-xs text-muted-foreground">not pushed</span>;
+  if (!ahead && !behind) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs text-foreground">
       {(ahead ?? 0) > 0 && (
@@ -31,8 +42,7 @@ function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }
       )}
       {(behind ?? 0) > 0 && (
         <span className="inline-flex items-center gap-px">
-          {/* Amber, not red: divergence is caution, not the v2 wrong-but-not-broken warning. */}
-          <ArrowDown className="size-3 text-warning" />
+          <ArrowDown className="size-3 text-muted-foreground" />
           {behind}
         </span>
       )}
@@ -40,34 +50,74 @@ function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }
   );
 }
 
-export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false, actions }: BranchRowProps) {
-  const { name, ahead, behind } = branch;
-  const displayName = grouped && name.includes('/') ? name.slice(name.indexOf('/') + 1) : name;
-
+export function BranchRow({ branch, isCurrent, isRemote = false, picked = false, now, actions }: BranchRowProps) {
+  const { name, worktree, worktreePath } = branch;
+  const [more, setMore] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const session = worktreePath ? actions.sessions.latestIn(worktreePath, name) : undefined;
+  const openSession = session ? () => actions.sessions.openSession(session.id) : undefined;
+  const busy = session && (session.custom.hasPending || working(session.custom));
+  function select() {
+    if (openSession) openSession();
+    else if (worktreePath) actions.onNewSession?.(worktreePath, name);
+    else if (!isCurrent) actions.onCheckout(name);
+  }
+  // The question takes the place of the actions, beside the branch it is about.
+  function ask(question: (anchor: HTMLElement) => void) {
+    setMore(false);
+    row.current!.focus();
+    question(row.current!.parentElement!);
+  }
   return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger data-testid={`git-branch-row-${name}`} className={cn(grouped && 'pl-4')}>
-        {/* Checkmark gutter — fixed width so names align across rows */}
-        <span className="inline-flex w-3.5 shrink-0 items-center justify-center">
-          {isCurrent && <Check className="size-3 text-accent-ink" />}
+    <div
+      className={cn('group/branch relative flex rounded-md items-center', picked && PICKED.className)}
+      data-testid={worktree ? `git-worktree-row-${worktree}` : undefined}
+    >
+      <DropdownMenuItem
+        data-testid={`git-branch-row-${name}`}
+        data-picked={picked ? '' : undefined}
+        ref={row}
+        disabled={actions.busy}
+        className="min-w-0 flex-1 py-1"
+        onSelect={select}
+      >
+        <span className="w-4 shrink-0">{isCurrent && <Check className="size-4 text-primary" />}</span>
+        <span className="min-w-0 flex-1">
+          {session && <FadeLabel className="block text-sm">{session.title || 'Untitled session'}</FadeLabel>}
+          {!session && <FadeLabel className="block text-sm">{name}</FadeLabel>}
+          {worktree && (
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <FadeLabel>{session ? name : 'No session'}</FadeLabel>
+              {!branch.tracking && <span aria-hidden>·</span>}
+              <BranchDivergence {...branch} />
+            </span>
+          )}
         </span>
-        {/* Status dot — 6px */}
-        <span className={cn('size-1.5 shrink-0 rounded-full', isCurrent ? 'bg-success' : 'bg-muted-foreground/40')} />
-        <span
-          className={cn('min-w-0 flex-1 truncate text-sm text-foreground', isCurrent ? 'font-semibold' : 'font-medium')}
-        >
-          {displayName}
+        {session && <SessionState custom={session.custom} />}
+        {!worktree && !isRemote && <BranchDivergence {...branch} />}
+      </DropdownMenuItem>
+      {branch.lastCommitAt !== undefined && !busy && (
+        <span className="pointer-events-none absolute right-2.5 text-xs text-muted-foreground group-focus-within/branch:opacity-0 group-hover/branch:opacity-0 group-has-data-open/branch:opacity-0">
+          {formatCompactTime(branch.lastCommitAt * 1000, now)}
         </span>
-        {!isRemote && <BranchDivergence ahead={ahead} behind={behind} />}
-      </DropdownMenuSubTrigger>
-      <BranchSubmenu
-        branch={name}
-        isCurrent={isCurrent}
-        isRemote={isRemote}
-        worktree={branch.worktree}
-        worktreePath={branch.worktreePath}
-        actions={actions}
-      />
-    </DropdownMenuSub>
+      )}
+      <DropdownMenuSub open={more} onOpenChange={setMore}>
+        <DropdownMenuSubTrigger
+          aria-label={`Actions for ${name}`}
+          data-testid={`git-branch-actions-${name}`}
+          className="shrink-0 opacity-0 group-hover/branch:opacity-100 group-focus-within/branch:opacity-100 data-[state=open]:opacity-100"
+        />
+        <BranchSubmenu
+          branch={name}
+          isCurrent={isCurrent}
+          isRemote={isRemote}
+          worktree={worktree}
+          worktreePath={worktreePath}
+          actions={actions}
+          openSession={openSession}
+          ask={ask}
+        />
+      </DropdownMenuSub>
+    </div>
   );
 }

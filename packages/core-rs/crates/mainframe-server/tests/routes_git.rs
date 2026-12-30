@@ -90,6 +90,35 @@ async fn status_lists_new_files_inside_an_untracked_directory() {
 }
 
 #[tokio::test]
+async fn status_lists_a_rename_in_the_working_tree_as_one_entry() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "status_lists_a_rename_in_the_working_tree_as_one_entry",
+    ) {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    std::fs::write(repo.path().join("tracked.txt"), "one\n").unwrap();
+    run_git(repo.path(), &["add", "-A"]);
+    run_git(repo.path(), &["commit", "-qm", "tracked"]);
+    std::fs::write(repo.path().join("tracked.txt"), "two\n").unwrap();
+    std::fs::rename(repo.path().join("README.md"), repo.path().join("intro.md")).unwrap();
+    run_git(repo.path(), &["add", "-N", "intro.md"]);
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+
+    let (_, body) = get_json(&server, &format!("/api/projects/{id}/git/status")).await;
+    let files = &body["data"]["files"];
+    assert_eq!(
+        *files,
+        serde_json::json!([
+            { "status": "R", "path": "intro.md", "oldPath": "README.md", "version": files[0]["version"] },
+            { "status": "M", "path": "tracked.txt", "version": files[1]["version"] },
+        ])
+    );
+}
+
+#[tokio::test]
 async fn status_soft_errors_for_a_non_git_directory() {
     if git_fixture::ran_in_git_fixture(module_path!(), "status_soft_errors_for_a_non_git_directory")
     {
@@ -167,103 +196,4 @@ async fn branch_diffs_lists_committed_changes_vs_base() {
     assert_eq!(body["data"]["baseBranch"], "main");
     let files = body["data"]["files"].as_array().unwrap();
     assert!(files.iter().any(|f| f["path"] == "feature.txt"));
-}
-
-// ── diff ─────────────────────────────────────────────────────────────────────
-
-#[tokio::test]
-async fn diff_returns_original_and_modified_for_a_changed_file() {
-    if git_fixture::ran_in_git_fixture(
-        module_path!(),
-        "diff_returns_original_and_modified_for_a_changed_file",
-    ) {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    std::fs::write(repo.path().join("README.md"), "hello\nchanged\n").unwrap();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let (status, body) = get_json(
-        &server,
-        &format!("/api/projects/{id}/git/diff?file=README.md"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["success"], true);
-    assert_eq!(body["data"]["source"], "git");
-    assert_eq!(body["data"]["original"], "hello\n");
-    assert_eq!(body["data"]["modified"], "hello\nchanged\n");
-    assert!(body["data"]["diff"].as_str().unwrap().contains("README.md"));
-}
-
-#[tokio::test]
-async fn diff_returns_403_for_a_path_outside_the_project() {
-    if git_fixture::ran_in_git_fixture(
-        module_path!(),
-        "diff_returns_403_for_a_path_outside_the_project",
-    ) {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo(); // ghost.txt does not exist → resolve_and_validate_path → None → 403
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let (status, body) = get_json(
-        &server,
-        &format!("/api/projects/{id}/git/diff?file=ghost.txt"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(
-        body,
-        serde_json::json!({ "success": false, "error": "Path outside project" })
-    );
-}
-
-#[tokio::test]
-async fn diff_rejects_a_non_git_source() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "diff_rejects_a_non_git_source") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let (status, body) =
-        get_json(&server, &format!("/api/projects/{id}/git/diff?source=svn")).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["success"], false);
-}
-
-#[tokio::test]
-async fn diff_rejects_invalid_bases() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "diff_rejects_invalid_bases") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    for base in ["--unknown-option", "", "missing-commit"] {
-        let path = format!("/api/projects/{id}/git/diff?base={base}");
-        let (status, _) = get_json(&server, &path).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-    }
-}
-
-#[tokio::test]
-async fn diff_rejects_working_files_above_the_text_limit() {
-    if git_fixture::ran_in_git_fixture(
-        module_path!(),
-        "diff_rejects_working_files_above_the_text_limit",
-    ) {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    std::fs::File::create(repo.path().join("README.md"))
-        .unwrap()
-        .set_len(2 * 1024 * 1024 + 1)
-        .unwrap();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let path = format!("/api/projects/{id}/git/diff?file=README.md");
-    let (status, _) = get_json(&server, &path).await;
-    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 }

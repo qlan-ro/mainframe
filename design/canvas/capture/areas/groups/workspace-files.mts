@@ -1,6 +1,7 @@
+import { hideRightColumn, showFiles } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import {
   escape,
-  openTab,
+  openSession,
   openWorkspaceFiles,
   parkPointer,
   seedWorkbench,
@@ -9,65 +10,26 @@ import {
   WORKSPACE_FILES,
 } from '../../seed.mts';
 import { htmlFiles, htmlStates } from './workspace-html.mts';
-import { TAB_FILES, VIEWER_FILES, talkedSession, fileBesideTree } from './workspace-seed.mts';
+import { TAB_FILES, VIEWER_FILES, fileBesideTree } from './workspace-seed.mts';
 import type { CaptureArea } from '../../types.mts';
 
 export const groups: CaptureArea['groups'] = [
-  {
-    board: 'Chat-SideChat',
-    launch: { recordingKey: 'messaging' },
-    before: stubUsage,
-    seed: async (ctx) => {
-      await talkedSession(ctx, 'What is 2 + 2? Reply with just the number.', 'Where is greeting defined?');
-    },
-    states: [
-      {
-        id: 'side-chat-tab',
-        caption:
-          '**Side chat, in its tab.** The header’s side-chat button opens it, and takes the tab away again while it is in front.',
-        setup: async ({ page, vars }) => {
-          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
-          await page.locator('[data-testid^="side-chat-header-"]').waitFor();
-          await parkPointer(page);
-        },
-        wait: 900,
-      },
-      { id: 'side-chat-dark', caption: '**Dark.**', crop: [860, 0, 580, 900], theme: 'dark' },
-      {
-        id: 'side-chat-discard',
-        caption: '**Discard asks first.** It is the only action that deletes the side chat.',
-        setup: async ({ page }) => {
-          await page.locator('[data-testid^="side-chat-discard-"]').click();
-          await page.getByTestId('side-chat-discard-dialog').waitFor();
-        },
-        wait: 600,
-      },
-      {
-        id: 'side-chat-hidden',
-        caption: '**Tab closed.** The side chat, and a message typed but not sent, are kept; the button stays blue.',
-        crop: [317, 48, 1123, 180],
-        setup: async ({ page, vars }) => {
-          await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Cancel' }).click();
-          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
-          await page.getByTestId('workspace-surface').waitFor({ state: 'detached' });
-          await parkPointer(page);
-        },
-        wait: 900,
-      },
-    ],
-  },
   {
     board: 'Workspace-Files',
     before: stubUsage,
     seed: async ({ page }) => {
       const { chats } = await seedWorkbench(page, VIEWER_FILES);
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
       await fileBesideTree(page, 'UsageCapsule.tsx');
-      await page.getByTestId('workspace-files-open').click();
+      await showFiles(page);
       await parkPointer(page);
     },
     states: [
-      { id: 'file-tree', caption: '**A file and the docked tree** (W3). The tree pushes the content.', wait: 1_200 },
+      {
+        id: 'file-tree',
+        caption: '**A file and the tree.** Without room for both, the right column slides over the file (W3).',
+        wait: 1_200,
+      },
       { id: 'file-tree-dark', caption: '**Dark.**', theme: 'dark' },
     ],
   },
@@ -76,7 +38,7 @@ export const groups: CaptureArea['groups'] = [
     before: stubUsage,
     seed: async ({ page }) => {
       const { chats } = await seedWorkbench(page, { ...VIEWER_FILES, ...htmlFiles });
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {
@@ -99,10 +61,11 @@ export const groups: CaptureArea['groups'] = [
         crop: [860, 0, 580, 640],
         // Project search leaves images out, so the tree opens it.
         setup: async ({ page }) => {
-          await page.getByTestId('workspace-files-open').click();
+          await showFiles(page);
+          await page.getByTestId('files-all').click();
           await page.getByTestId('file-tree-row-logo.svg').dblclick();
           await page.getByTestId('viewer-svg').waitFor();
-          await page.getByTestId('workspace-files-collapse').click();
+          await hideRightColumn(page);
           await parkPointer(page);
         },
         wait: 1_200,
@@ -124,7 +87,7 @@ export const groups: CaptureArea['groups'] = [
           ],
         }),
       });
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {
@@ -150,12 +113,12 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'run-url-entry',
-        caption: '**URL…** The entry takes the tabs’ place: a native webview would cover a floating one (W7).',
-        crop: [780, 0, 660, 120],
+        caption: '**URL…** The address field opens in its own tab.',
+        crop: [780, 0, 660, 300],
         setup: async ({ page }) => {
           await page.locator('[data-testid^="workspace-tab-strip-add-"]').click();
           await page.locator('[data-testid^="workspace-pane-open-url-"]').click();
-          await page.getByTestId('workspace-url-entry-input').waitFor();
+          await page.getByTestId('preview-url-input').waitFor();
         },
         wait: 600,
       },
@@ -175,12 +138,12 @@ export const groups: CaptureArea['groups'] = [
           ],
         }),
       });
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {
         id: 'workspace-empty',
-        caption: '**Nothing open.** `+` and Files stay in the title bar; the panel is the empty state.',
+        caption: '**Nothing open.** The panel lists files, terminals, pages and launches.',
         crop: [780, 0, 660, 640],
         setup: async ({ page }) => {
           await page.getByTestId('surface-rail-workspace').click();
@@ -193,8 +156,9 @@ export const groups: CaptureArea['groups'] = [
         caption: '**The `+` menu.** Browse the connected machine or search the active project by name.',
         crop: [780, 0, 660, 640],
         setup: async ({ page }) => {
-          await page.getByTestId('workspace-tab-strip-add-empty').click();
-          await page.getByTestId('workspace-add-menu-empty').waitFor();
+          await openWorkspaceFiles(page, [TAB_FILES[0]!]);
+          await page.locator('[data-testid^="workspace-tab-strip-add-"]').click();
+          await page.locator('[data-testid^="workspace-add-menu-"]').waitFor();
         },
       },
       {
@@ -204,6 +168,7 @@ export const groups: CaptureArea['groups'] = [
         crop: [390, 130, 660, 640],
         setup: async ({ page }) => {
           await stub(page, /\/api\/filesystem\/browse\?/, {
+            path: '/studio',
             entries: [
               { name: 'Code', path: '/studio/Code', type: 'directory' },
               { name: 'Documents', path: '/studio/Documents', type: 'directory' },
@@ -212,18 +177,18 @@ export const groups: CaptureArea['groups'] = [
               { name: 'latency.png', path: '/studio/latency.png', type: 'file' },
             ],
           });
-          await page.getByTestId('workspace-pane-open-file-empty').click();
+          await page.locator('[data-testid^="workspace-pane-open-file-"]').click();
           await page.getByTestId('directory-picker-row-/studio/checkout-notes.txt').click();
           await parkPointer(page);
         },
       },
       {
         id: 'workspace-tabs',
-        caption: '**Four tabs.** The selected one keeps its whole title; the others shrink to 60 px.',
+        caption: '**Four tabs.** File names come first.',
         crop: [780, 0, 660, 260],
         setup: async ({ page }) => {
           await escape(page);
-          await openWorkspaceFiles(page, TAB_FILES);
+          await openWorkspaceFiles(page, TAB_FILES.slice(1));
           await parkPointer(page);
         },
       },
@@ -235,25 +200,35 @@ export const groups: CaptureArea['groups'] = [
         wait: 800,
       },
       {
+        id: 'workspace-tab-menu',
+        caption: '**Right-click.** Close one tab, the others or every file.',
+        crop: [780, 0, 660, 200],
+        setup: async ({ page }) =>
+          page.locator('[data-testid^="workspace-tab-"][role="tab"][aria-selected="true"]').click({ button: 'right' }),
+      },
+      {
         id: 'workspace-tabs-overflow',
-        caption: '**Overflow.** In a narrow panel the row scrolls, and the selected tab stays in view.',
-        crop: [780, 0, 660, 120],
+        caption: '**Overflow.** More lists the remaining tabs and keeps the selected tab in view.',
+        crop: [780, 0, 660, 300],
         setup: async ({ page }) => {
+          await escape(page);
           await page.locator('[data-testid^="workspace-tab-"][role="tab"]').first().click();
           const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
           await page.mouse.move(divider.x, 500);
           await page.mouse.down();
           await page.mouse.move(1010, 500, { steps: 4 });
           await page.mouse.up();
+          await page.getByTestId('workspace-more').click();
           await parkPointer(page);
         },
         wait: 800,
       },
       {
         id: 'workspace-narrow',
-        caption: '**320 px panel.** A selected title longer than the row fades at its end; its close button stays.',
+        caption: '**320 px panel.** The selected tab stays in view. The others go under More.',
         crop: [780, 0, 660, 120],
         setup: async ({ page }) => {
+          await escape(page);
           await page.locator('[data-testid^="workspace-tab-"][role="tab"]').last().click();
           const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
           await page.mouse.move(divider.x, 500);
@@ -266,7 +241,7 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'workspace-files',
-        caption: '**Files on.** The toggle keeps a soft fill while the tree is docked.',
+        caption: '**Files on**, in the right column.',
         crop: [780, 0, 660, 360],
         setup: async ({ page }) => {
           const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
@@ -274,8 +249,18 @@ export const groups: CaptureArea['groups'] = [
           await page.mouse.down();
           await page.mouse.move(800, 500, { steps: 4 });
           await page.mouse.up();
-          await page.getByTestId('workspace-files-open').click();
+          await showFiles(page);
           await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'workspace-files-search',
+        caption: '**Search in Files.** File names first, then the lines that contain the word.',
+        crop: [780, 0, 660, 360],
+        setup: async ({ page }) => {
+          await page.getByTestId('files-find').fill('quota');
+          await page.locator('[data-testid^="files-line-"]').first().waitFor();
         },
         wait: 800,
       },

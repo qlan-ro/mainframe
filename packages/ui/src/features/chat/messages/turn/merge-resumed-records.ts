@@ -1,4 +1,5 @@
 import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
+import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { mergeOrderedRecords } from '@qlan-ro/mainframe-client-core/transcript/view-model/merge-ordered-records';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
@@ -71,6 +72,46 @@ function withParts(base: TranscriptMessage, entries: readonly Entry[]): Transcri
     content: entries.map(({ part }) => part),
     metadata: { ...base.metadata, custom: { ...base.metadata.custom, mainframe } },
   } as TranscriptMessage;
+}
+
+/** The part of `part` that one source wrote, a text named as that source's own page names it. */
+function sourcePart(part: Part, { sourceMessageId, startUtf16, endUtf16 }: NativePartSource): Part {
+  if (part.type !== 'text' && part.type !== 'reasoning') return part;
+  const text = part.text.slice(startUtf16, endUtf16);
+  if (part.type === 'reasoning') return { ...part, text };
+  return { ...part, text, providerMetadata: { mainframe: { itemId: userMessageWireId(sourceMessageId) } } };
+}
+
+function splitBySource(message: TranscriptMessage): TranscriptMessage[] | null {
+  const meta = metaOf(message);
+  const steps = new Map<string, Entry[]>();
+  for (const [index, part] of (message.content as readonly Part[]).entries()) {
+    const sources = meta?.partSources?.[index];
+    if (!sources?.length || sources.some(({ sourceMessageId }) => sourceMessageId === message.id)) return null;
+    for (const source of sources) {
+      const { sourceMessageId: key, startUtf16: start, endUtf16: end } = source;
+      const range = start !== undefined && end !== undefined && { startUtf16: 0, endUtf16: end - start };
+      const entry = {
+        key,
+        part: sourcePart(part, source),
+        partKey: meta?.partKeys?.[index],
+        sources: [{ ...source, ...range }],
+        turn: meta?.partTurns?.[index],
+      };
+      steps.set(key, [...(steps.get(key) ?? []), entry]);
+    }
+  }
+  return [...steps].map(([id, entries]) => withParts({ ...message, id }, entries));
+}
+
+/**
+ * A Codex card's live steps share one message where its saved pages give each step its own: the live steps under
+ * their pages' ids, without the prompt (no page repeats it). Any other card's steps come back as they are.
+ */
+export function stepsBySource(live: readonly TranscriptMessage[]): readonly TranscriptMessage[] {
+  const split = live.map((message) => (message.role === 'assistant' ? splitBySource(message) : null));
+  if (!split.some(Boolean)) return live;
+  return live.flatMap((message, index) => split[index] ?? (message.role === 'user' ? [] : [message]));
 }
 
 /**

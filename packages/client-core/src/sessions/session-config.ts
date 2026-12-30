@@ -9,7 +9,10 @@ import {
   SET_CONFIG_OPTION_METHOD,
   SessionConfigOptionsSchema,
   SetSessionConfigOptionResponseSchema,
+  clampEffortToSupported,
+  type AdapterModel,
   type Chat,
+  type EffortLevel,
   type PermissionMode,
   type SessionConfigOption,
   type SessionConfigValue,
@@ -129,13 +132,23 @@ export async function applyConfigValues(
   return list;
 }
 
-/** The values a draft chose, in the list's order; an unset field keeps the session's own. */
-export function draftConfigValues(settings: ChatSettings): ConfigValues {
+type ModelEfforts = Pick<AdapterModel, 'supportedEfforts' | 'defaultEffort'>;
+
+function effortOn(model: ModelEfforts | null | undefined, effort: EffortLevel | null | undefined) {
+  if (!effort || !model?.supportedEfforts?.length) return effort;
+  return clampEffortToSupported(effort, model.supportedEfforts, model.defaultEffort);
+}
+
+/**
+ * The values a draft chose, in the list's order; an unset field keeps the session's own. An effort
+ * `model` lacks goes out as the level the picker shows for it, since the daemon refuses the other.
+ */
+export function draftConfigValues(settings: ChatSettings, model?: ModelEfforts | null): ConfigValues {
   const ids = SESSION_CONFIG_IDS;
   const planning = settings.permissionMode === 'plan';
   const values: Array<readonly [string, SessionConfigValue | null | undefined]> = [
     [ids.model, settings.model],
-    [ids.effort, settings.effort],
+    [ids.effort, effortOn(model, settings.effort)],
     [ids.fast, settings.fast],
     [ids.ultracode, settings.ultracode],
     [ids.adaptiveThinking, settings.adaptiveThinking],

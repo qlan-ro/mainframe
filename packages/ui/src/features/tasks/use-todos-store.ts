@@ -9,7 +9,9 @@
  * 2026-10 redesign — there is no `view` field any more.)
  *
  * Mutations call lib/api/todos then refresh (refetch-on-mutation;
- * single-window, no WS event for todos).
+ * single-window, no WS event for todos). A task the daemon starts with a
+ * chat's first message is read again on that chat's `chat.updated`
+ * (task-start-subscriber.ts).
  *
  * The `port` and `projectId` are passed into load/mutation actions —
  * not held as store state — so the caller threads them from its own scope.
@@ -25,24 +27,28 @@ import {
   createTodo,
   updateTodo,
   moveTodo,
-  deleteTodo,
   type Todo,
   type CreateTodoInput,
   type UpdateTodoInput,
   type TodoStatus,
 } from '@/lib/api/todos';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import type { TodoFilters, TodoSort } from './todos-filters';
+import { isDeleted, useDeletes } from '../undo-delete/pending';
+import { NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 
-const DEFAULT_FILTERS: TodoFilters = { types: [], priorities: [], labels: [], search: '' };
 // Newest-first on open: the highest task number leads.
 const DEFAULT_SORT: TodoSort = { key: 'number', dir: 'desc' };
 
 /** One project's server state. */
 export interface TodosEntry {
+  /** Without those deleted a moment ago. */
   todos: Todo[];
+  /** As the daemon listed them. */
+  all?: Todo[];
   loading: boolean;
   error: string | null;
+  /** A load has succeeded, so an empty list means no tasks. */
+  loaded?: boolean;
 }
 
 // One shared instance for every unloaded project: a fresh object per read would
@@ -55,6 +61,30 @@ const _loadSeq = new Map<string, number>();
 export const projectTodosKey = (projectId: string, daemonId = getActiveDaemon().id): string =>
   JSON.stringify([daemonId, projectId]);
 
+function withoutDeleted(key: string, entry: TodosEntry): TodosEntry {
+  const [worker] = JSON.parse(key) as [string];
+  const all = entry.all ?? entry.todos;
+  const todos = all.filter(({ id }) => !isDeleted({ kind: 'task', worker, key: id }));
+  if (todos.length === entry.todos.length && todos.every((todo, i) => todo === entry.todos[i])) return entry;
+  // `all` is there only while something is left out of it.
+  const { all: _, ...rest } = entry;
+  return todos.length === all.length ? { ...rest, todos } : { ...rest, all, todos };
+}
+
+/** A field left blank is sent as `undefined`, which an update reads as "leave it as it is". */
+const orBlank = (value: unknown) => value ?? '';
+
+/** A repeated request gets the task its first attempt made, so what was edited since is saved on it. */
+async function createAsSent(port: number, input: CreateTodoInput): Promise<Todo> {
+  const todo = await createTodo(port, input);
+  const { requestId, projectId: _, ...fields } = input;
+  const sent = Object.entries(fields).map(([key, value]) => [key, orBlank(value)] as const);
+  const saved = sent.every(
+    ([key, value]) => JSON.stringify(orBlank(todo[key as keyof Todo])) === JSON.stringify(value),
+  );
+  return !requestId || saved ? todo : updateTodo(port, todo.id, Object.fromEntries(sent));
+}
+
 interface TodosState {
   entries: Record<string, TodosEntry>;
   filters: TodoFilters;
@@ -63,7 +93,6 @@ interface TodosState {
   create: (port: number, input: CreateTodoInput, projectId: string) => Promise<Todo>;
   update: (port: number, id: string, input: UpdateTodoInput, projectId: string) => Promise<void>;
   move: (port: number, id: string, status: TodoStatus, projectId: string) => Promise<void>;
-  remove: (port: number, id: string, projectId: string) => Promise<void>;
   setFilters: (f: TodoFilters) => void;
   setSort: (s: TodoSort) => void;
   resetFilters: () => void;
@@ -76,7 +105,7 @@ export function selectProjectTodos(projectId: string | null): (state: TodosState
 
 /**
  * Merges one or more projects' buckets — the multi-project Tasks read seam.
- * Concatenates in the CALLER's order (scope-strip order, per
+ * Concatenates in the CALLER's order (project-list order, per
  * `useTasksProjects`), which is what gives the merged list its project-order
  * tie-break once a status/priority/etc. sort is layered on top (stable sort
  * preserves this relative order for equal keys).
@@ -95,9 +124,11 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
     let error: string | null = null;
     const todos: Todo[] = [];
     for (const id of projectIds) {
-      const entry = entries[projectTodosKey(id, daemonId)] ?? EMPTY_ENTRY;
+      const entry = entries[projectTodosKey(id, daemonId)];
+      // A project nobody asked for yet may have tasks: an empty list is no answer.
+      if (!entry || entry.loading) loading = true;
+      if (!entry) continue;
       todos.push(...entry.todos);
-      if (entry.loading) loading = true;
       if (entry.error != null && error === null) error = entry.error;
     }
     return { todos, loading, error };
@@ -106,7 +137,7 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
 
 export const useTodosStore = create<TodosState>((set, get) => ({
   entries: {},
-  filters: DEFAULT_FILTERS,
+  filters: NO_FILTERS,
   sort: DEFAULT_SORT,
 
   load: async (port, projectId) => {
@@ -121,20 +152,20 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       const todos = await listTodos(port, projectId);
       // Drop stale result if a newer load for this bucket has started.
       if (seq !== _loadSeq.get(key)) return;
-      patch({ todos, loading: false, error: null });
+      patch(withoutDeleted(key, { todos, loading: false, error: null, loaded: true }));
     } catch (err) {
       if (seq !== _loadSeq.get(key)) return;
       patch({
         ...current(),
         loading: false,
-        error: err instanceof Error ? err.message : 'Failed to load tasks',
+        error: err instanceof Error ? err.message : 'Couldn’t load tasks',
       });
     }
   },
 
   create: async (port, input, projectId) => {
     const key = projectTodosKey(projectId);
-    const todo = await createTodo(port, { ...input, projectId });
+    const todo = await createAsSent(port, { ...input, projectId });
     if (key === projectTodosKey(projectId)) await get().load(port, projectId);
     return todo;
   },
@@ -151,13 +182,13 @@ export const useTodosStore = create<TodosState>((set, get) => ({
     if (key === projectTodosKey(projectId)) await get().load(port, projectId);
   },
 
-  remove: async (port, id, projectId) => {
-    const key = projectTodosKey(projectId);
-    await deleteTodo(port, id);
-    if (key === projectTodosKey(projectId)) await get().load(port, projectId);
-  },
-
   setFilters: (filters) => set({ filters }),
   setSort: (sort) => set({ sort }),
-  resetFilters: () => set({ filters: DEFAULT_FILTERS, sort: DEFAULT_SORT }),
+  resetFilters: () => set({ filters: NO_FILTERS, sort: DEFAULT_SORT }),
 }));
+
+useDeletes.subscribe(() =>
+  useTodosStore.setState(({ entries }) => ({
+    entries: Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key, withoutDeleted(key, entry)])),
+  })),
+);

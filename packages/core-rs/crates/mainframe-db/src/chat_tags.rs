@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use mainframe_types::tags::TagColor;
 use mainframe_types::time::now_iso8601;
 use rusqlite::Connection;
 
@@ -77,16 +78,28 @@ impl ChatTagsRepository {
             "DELETE FROM chat_tags WHERE chat_id = ? AND source = 'user'",
             [chat_id],
         )?;
-        let now = now_iso8601();
         for raw in &unique {
             // An invalid name fails here and the dropped transaction rolls back.
-            let tag = registry.upsert(raw, None)?;
-            tx.execute(
-                "INSERT OR IGNORE INTO chat_tags (chat_id, tag, source, created_at) VALUES (?, ?, 'user', ?)",
-                rusqlite::params![chat_id, tag.name, now],
-            )?;
+            self.add(chat_id, raw, None, registry)?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Tags a chat in the caller's transaction. `color` is for a tag this worker
+    /// doesn't have yet.
+    pub(crate) fn add(
+        &self,
+        chat_id: &str,
+        name: &str,
+        color: Option<TagColor>,
+        registry: &TagsRepository,
+    ) -> Result<(), DbError> {
+        let tag = registry.upsert(name, color)?;
+        self.db.execute(
+            "INSERT OR IGNORE INTO chat_tags (chat_id, tag, source, created_at) VALUES (?, ?, 'user', ?)",
+            rusqlite::params![chat_id, tag.name, now_iso8601()],
+        )?;
         Ok(())
     }
 

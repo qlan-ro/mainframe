@@ -20,7 +20,7 @@ use crate::types::ActiveChat;
 
 /// User-facing message when a chat's transcripts could not be moved into its
 /// worktree; the chat keeps running on its previous binding.
-const TRANSCRIPT_MOVE_FAILED: &str = "Moving the session's history into the worktree failed. The chat kept its previous binding; some history files may have moved.";
+const TRANSCRIPT_MOVE_FAILED: &str = "Moving the session's history into the worktree failed. The session stays in its previous folder; some history files may have moved.";
 
 use mainframe_runtime::sync::KeyedMutex;
 
@@ -37,7 +37,9 @@ pub enum ConfigError {
     #[error("{0}")]
     Refused(String),
     /// Rebinding stops and restarts the CLI, which would cut a turn off mid-answer.
-    #[error("Finish or stop the current response before switching worktrees")]
+    #[error(
+        "Finish or stop the current response and answer any open request before switching worktrees"
+    )]
     ChatBusy,
     /// `git worktree add` failed (a taken branch name, a bad base).
     #[error(transparent)]
@@ -47,7 +49,7 @@ pub enum ConfigError {
     #[error("{TRANSCRIPT_MOVE_FAILED}")]
     TranscriptMoveFailed(#[source] RelocateError),
     #[error(
-        "The worktree was created at {worktree_path}, but moving the session's history failed. The chat kept its previous binding; some history files may have moved."
+        "The worktree was created at {worktree_path}, but moving the session's history failed. The session stays in its previous folder; some history files may have moved."
     )]
     WorktreeCreated {
         worktree_path: String,
@@ -117,6 +119,8 @@ mod live;
 mod rebind;
 mod update;
 mod worktree;
+
+pub use enable::NewWorktree;
 
 #[cfg(test)]
 #[path = "config_manager_tests.rs"]

@@ -94,16 +94,20 @@ test.describe('§tool-cards — Skill (chat-status)', () => {
 
     await waitForIdle(page, 60_000);
     await readEarlierTools(page);
-    const pill = page.getByTestId('chat-marker-skill').first();
+    const work = page.locator('[data-testid^="chat-work-toggle-"]').last();
+    if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
+    const pill = page.getByTestId('chat-marker-skill-toggle').first();
     await pill.waitFor({ timeout: 60_000 });
     await expect(pill).toContainText('Used skill /writing-clearly-and-concisely');
     await expect(page.getByTestId('chat-skill-loaded-pill')).toHaveCount(0);
 
     const body = page.getByTestId('chat-marker-skill-body');
-    await expect(body).toHaveCount(0);
+    await expect(pill).toHaveAttribute('aria-expanded', 'false');
+    await expect(body).toBeHidden();
     await pill.click();
     await expect(body).toContainText('Writing Clearly and Concisely');
     await pill.click();
-    await expect(body).toHaveCount(0);
+    await expect(pill).toHaveAttribute('aria-expanded', 'false');
+    await expect(body).toBeHidden();
   });
 });

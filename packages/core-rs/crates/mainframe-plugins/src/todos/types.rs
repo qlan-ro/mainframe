@@ -3,6 +3,7 @@
 //! the Kanban UI reads, and the enum strings double as the stored values.
 
 use mainframe_db::sql_types::FromRow;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -59,7 +60,20 @@ wire_enum!(TodoType {
     Duplicate => "duplicate",
     Invalid => "invalid",
 });
+// Why a done todo was not completed. These three were types once, and an open
+// todo may still carry one as its type until it closes (migration 93).
+wire_enum!(TodoResolution { WontFix => "wont_fix", Duplicate => "duplicate", Invalid => "invalid" });
 wire_enum!(TodoPriority { Medium => "medium", Low => "low", High => "high", Critical => "critical" });
+
+/// Drops a reason stored as the type. Without it, migration 93 closes the todo with that reason.
+pub(crate) const DROP_OLD_REASON: &str =
+    "type = CASE WHEN type IN ('wont_fix', 'duplicate', 'invalid') THEN 'feature' ELSE type END";
+
+impl TodoType {
+    pub(crate) fn is_old_reason(&self) -> bool {
+        matches!(self, Self::WontFix | Self::Duplicate | Self::Invalid)
+    }
+}
 
 impl TodoStatus {
     /// The column label used by the "Moved to …" notification; an unknown
@@ -71,6 +85,42 @@ impl TodoStatus {
             Self::Done => "Done",
             Self::Other(raw) => raw,
         }
+    }
+}
+
+/// Where in a session the task's words were. It stays on this worker: a task
+/// published to GitHub leaves it out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TodoSource {
+    pub chat_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    /// What the session was called then.
+    pub title: String,
+}
+
+impl TodoSource {
+    /// `From [Its title](mainframe://…)`, which both an agent and a person can read.
+    pub fn line(&self) -> String {
+        const KEPT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.');
+        let part = |text| utf8_percent_encode(text, KEPT);
+        let mut name = String::new();
+        for c in self.title.chars() {
+            if r"\`*_[]<>&~|".contains(c) {
+                name.push('\\');
+            }
+            name.push(c);
+        }
+        let message = self
+            .message_id
+            .as_deref()
+            .map(|id| format!("?message={}", part(id)))
+            .unwrap_or_default();
+        format!(
+            "From [{name}](mainframe://sessions/{}{message})",
+            part(&self.chat_id)
+        )
     }
 }
 
@@ -86,6 +136,8 @@ pub(crate) struct Todo {
     pub status: TodoStatus,
     #[serde(rename = "type")]
     pub type_field: TodoType,
+    /// Set only on a done todo that was not completed.
+    pub resolution: Option<TodoResolution>,
     pub priority: TodoPriority,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
@@ -94,6 +146,8 @@ pub(crate) struct Todo {
     pub order_index: f64,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<TodoSource>,
 }
 
 impl FromRow for Todo {
@@ -111,6 +165,9 @@ impl FromRow for Todo {
             body: row.get("body")?,
             status: stored_enum(&id, "status", row.get("status")?),
             type_field: stored_enum(&id, "type", row.get("type")?),
+            resolution: row
+                .get::<_, Option<String>>("resolution")?
+                .map(|raw| stored_enum(&id, "resolution", raw)),
             priority: stored_enum(&id, "priority", row.get("priority")?),
             labels: stored_string_array(&id, "labels", row.get("labels")?),
             assignees: stored_string_array(&id, "assignees", row.get("assignees")?),
@@ -119,6 +176,9 @@ impl FromRow for Todo {
             order_index: row.get("order_index")?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,
+            source: row
+                .get::<_, Option<String>>("source")?
+                .and_then(|raw| serde_json::from_str(&raw).ok()),
             id,
         })
     }

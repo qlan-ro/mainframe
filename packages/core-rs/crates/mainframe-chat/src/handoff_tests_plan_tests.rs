@@ -26,6 +26,7 @@ fn layout() -> SegmentLayout {
         ..Default::default()
     };
     SegmentLayout {
+        moved: None,
         segments: vec![
             segment(0, "ns_c", SegmentKind::Initial),
             segment(1, "ns_x", SegmentKind::ProviderSwitch),

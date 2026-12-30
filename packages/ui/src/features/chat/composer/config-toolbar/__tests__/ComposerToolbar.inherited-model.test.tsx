@@ -20,7 +20,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
     seedCatalog(codex);
     api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'xhigh' });
     renderToolbar(open);
-    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Use CLI setting · Big Extra-high'));
+    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Use Codex’s setting · Big Extra-high'));
   });
 
   it('keeps what its session runs at when the settings change, until it stops', async () => {
@@ -58,7 +58,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
     ['codex', 'its thread still reports the last turn’s model', 'small', '. Codex last reported: Small'],
     ['claude', 'its CLI reports the model it switched to', 'big', ''],
   ])(
-    'after "Use CLI setting" a live %s chat tunes its next-turn model when %s',
+    'after "Use the provider’s setting" a live %s chat tunes its next-turn model when %s',
     async (adapterId, _case, observed, note) => {
       seedCatalog({ ...codex, id: adapterId });
       api.getEffectiveModel.mockResolvedValue(observed);

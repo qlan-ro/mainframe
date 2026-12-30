@@ -64,6 +64,8 @@ mod acp_ws_resource_links;
 mod acp_ws_session_commands;
 #[path = "acp_ws_session_config.rs"]
 mod acp_ws_session_config;
+#[path = "acp_ws_session_config_defaults.rs"]
+mod acp_ws_session_config_defaults;
 #[path = "acp_ws_session_config_effort.rs"]
 mod acp_ws_session_config_effort;
 #[path = "acp_ws_session_config_refusal.rs"]
@@ -72,6 +74,10 @@ mod acp_ws_session_config_refusal;
 mod acp_ws_session_delete;
 #[path = "acp_ws_session_detach.rs"]
 mod acp_ws_session_detach;
+#[path = "acp_ws_session_folders.rs"]
+mod acp_ws_session_folders;
+#[path = "acp_ws_session_inputs.rs"]
+mod acp_ws_session_inputs;
 #[path = "acp_ws_session_lifecycle.rs"]
 mod acp_ws_session_lifecycle;
 #[path = "acp_ws_session_setup.rs"]
@@ -113,6 +119,8 @@ mod deleted_worktree_launch;
 mod display_projection_scaling;
 #[path = "edit_contents_sharing.rs"]
 mod edit_contents_sharing;
+#[path = "gateway_key.rs"]
+mod gateway_key;
 #[path = "handoff_marker_roundtrip.rs"]
 mod handoff_marker_roundtrip;
 #[path = "hidden_tool_paragraph_boundary.rs"]
@@ -127,10 +135,18 @@ mod http_integration;
 mod image_payload_sharing;
 #[path = "image_wire_golden.rs"]
 mod image_wire_golden;
+#[path = "launch_detected.rs"]
+mod launch_detected;
+#[path = "launch_port_in_use.rs"]
+mod launch_port_in_use;
 #[path = "live_vs_cold_reload_golden.rs"]
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
+#[path = "removed_project_launch.rs"]
+mod removed_project_launch;
+mod routes_artifact_drafts;
+mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]
 mod routes_attachments;
 #[path = "routes_auth.rs"]
@@ -147,16 +163,39 @@ mod routes_commands;
 mod routes_device;
 #[path = "routes_files.rs"]
 mod routes_files;
+#[path = "routes_files_external.rs"]
+mod routes_files_external;
+#[path = "routes_folder_scope.rs"]
+mod routes_folder_scope;
 #[path = "routes_git.rs"]
 mod routes_git;
 #[path = "routes_git_chat.rs"]
 mod routes_git_chat;
+#[path = "routes_git_checkout.rs"]
+mod routes_git_checkout;
+#[path = "routes_git_commit.rs"]
+mod routes_git_commit;
+#[path = "routes_git_diff.rs"]
+mod routes_git_diff;
+#[path = "routes_git_diff_submodule.rs"]
+mod routes_git_diff_submodule;
+#[path = "routes_git_folders.rs"]
+mod routes_git_folders;
 #[path = "routes_git_remotes.rs"]
 mod routes_git_remotes;
+mod routes_git_undo_commit;
 #[path = "routes_git_write.rs"]
 mod routes_git_write;
+#[path = "routes_own_files.rs"]
+mod routes_own_files;
 #[path = "routes_projects.rs"]
 mod routes_projects;
+#[path = "routes_projects_linked.rs"]
+mod routes_projects_linked;
+#[path = "routes_projects_named.rs"]
+mod routes_projects_named;
+#[path = "routes_request_source.rs"]
+mod routes_request_source;
 #[path = "routes_search.rs"]
 mod routes_search;
 #[path = "routes_settings.rs"]
@@ -177,6 +216,7 @@ mod routes_skills_registry;
 mod routes_suggestions;
 #[path = "routes_tags.rs"]
 mod routes_tags;
+mod routes_tags_loaded;
 #[path = "routes_tunnel_port_consumers.rs"]
 mod routes_tunnel_port_consumers;
 #[path = "routes_tunnel_port_dns.rs"]
@@ -185,6 +225,14 @@ mod routes_tunnel_port_dns;
 mod routes_tunnel_port_scheme;
 #[path = "routes_tunnel_ports.rs"]
 mod routes_tunnel_ports;
+#[path = "routes_voice.rs"]
+mod routes_voice;
+#[path = "routes_voice_ending.rs"]
+mod routes_voice_ending;
+#[path = "routes_voice_key.rs"]
+mod routes_voice_key;
+#[path = "routes_voice_recordings.rs"]
+mod routes_voice_recordings;
 mod routes_workspace_html;
 #[path = "scope_routes.rs"]
 mod scope_routes;
@@ -194,6 +242,8 @@ mod side_chat_lifecycle;
 mod skills_cli_catalog;
 #[path = "skills_cli_unit.rs"]
 mod skills_cli_unit;
+#[path = "strict_auth.rs"]
+mod strict_auth;
 #[path = "temporary_chat_lifecycle.rs"]
 mod temporary_chat_lifecycle;
 #[path = "transcript_presence_wiring.rs"]
@@ -210,13 +260,19 @@ mod turn_parity_claude_wake;
 mod turn_parity_codex;
 #[path = "turn_parity_codex_rounds.rs"]
 mod turn_parity_codex_rounds;
+#[path = "unsent_session_launch.rs"]
+mod unsent_session_launch;
 #[path = "workflow_agent_files_route.rs"]
 mod workflow_agent_files_route;
 #[path = "workflow_runs_history.rs"]
 mod workflow_runs_history;
 #[path = "worktree_delete_order.rs"]
 mod worktree_delete_order;
+#[path = "worktree_setup.rs"]
+mod worktree_setup;
 #[path = "worktree_teardown_shared_port_tunnel.rs"]
 mod worktree_teardown_shared_port_tunnel;
 #[path = "ws_integration.rs"]
 mod ws_integration;
+#[path = "ws_request_source.rs"]
+mod ws_request_source;

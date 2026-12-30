@@ -49,7 +49,7 @@ impl Resources {
         );
         let services = Services {
             attachments: Arc::new(AttachmentStore::new(data_dir.join("attachments"))),
-            push: Arc::new(push_service(&bound.db).await),
+            push: Arc::new(push_service(&bound.db, PushService::new()).await),
             watcher: Arc::new(watcher),
         };
 
@@ -70,9 +70,9 @@ impl Resources {
 
 /// The push service with the tokens paired phones registered before the last
 /// exit. A token Expo stops accepting is cleared from its device row too.
-async fn push_service(db: &Db) -> PushService {
+async fn push_service(db: &Db, push: PushService) -> PushService {
     let forget = db.clone();
-    let push = PushService::new().with_dropped_handler(Box::new(move |device_id, token| {
+    let push = push.with_dropped_handler(Box::new(move |device_id, token| {
         let db = forget.clone();
         tokio::spawn(async move {
             let cleared = db
@@ -83,9 +83,28 @@ async fn push_service(db: &Db) -> PushService {
             }
         });
     }));
-    match db.call(|db| db.devices.push_tokens()).await {
+    let worker_id = db.call(|db| db.project_bots.consult_origin()).await;
+    let push = push.with_worker_id(
+        worker_id
+            .inspect_err(|err| tracing::warn!(error = %err, "pushes will not name this worker"))
+            .ok(),
+    );
+    match db
+        .call(|db| {
+            db.devices
+                .push_tokens()?
+                .into_iter()
+                .map(|(id, token)| {
+                    let enabled = db.devices.request_previews(&id, None)?.unwrap_or(false);
+                    Ok((id, token, enabled))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .await
+    {
         Ok(tokens) => {
-            for (device_id, push_token) in tokens {
+            for (device_id, push_token, enabled) in tokens {
+                push.set_previews(&device_id, enabled);
                 push.register_device(&device_id, &push_token);
             }
         }
@@ -137,10 +156,10 @@ fn adapters(
         )
         .with_history_cache_dir(bound.input.paths.data_dir.join("cache/history-sources")),
     ));
-    adapters.register(Arc::new(CodexAdapter::new(
-        Arc::clone(background_tasks),
-        resolved_path.clone(),
-    )));
+    adapters.register(Arc::new(
+        CodexAdapter::new(Arc::clone(background_tasks), resolved_path.clone())
+            .with_settings(Arc::new(db.clone())),
+    ));
     if std::env::var("E2E_MODE").as_deref() == Ok("mock") {
         tracing::warn!("E2E mock mode enabled; registering the native replay adapters");
         for mock in e2e_mock::mock_adapters(background_tasks, claude_workflows, |name| {

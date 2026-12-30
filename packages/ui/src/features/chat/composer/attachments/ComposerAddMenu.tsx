@@ -1,9 +1,9 @@
 'use client';
 
-/** The composer's `+` (C4): attach files, or mention a file or agent. */
+/** The composer's `+` (C4): attach files, mention a file or agent, or pick a command or skill. */
 import { useRef, useState, type RefObject } from 'react';
-import { AtSignIcon, PlusIcon } from 'lucide-react';
-import { PaperclipIcon } from '@/components/ui/glyphs';
+import { AtSignIcon, CornerDownRightIcon, FileTextIcon, PlusIcon, WrenchIcon } from 'lucide-react';
+import { ChatsIcon, PaperclipIcon } from '@/components/ui/glyphs';
 import { ComposerPrimitive, useAui } from '@assistant-ui/react';
 import {
   DropdownMenu,
@@ -13,10 +13,20 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { InputGroupButton } from '@/components/ui/input-group';
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
+import { asideIn } from '../../outbox/aside';
+import { useShownRecords } from '../../outbox/use-bring-back';
+import { focusVisibleComposer } from '../focus-composer';
+import { isMacPlatform } from '@/features/shortcuts/platform';
+import { ASK_SIDE, askSideKeys } from '../send/delivery-hint';
+import { useCanAskSide } from '../send/use-can-ask-side';
+import { useHasDraft } from '../send/use-submit-composition';
 import { ComposerHint } from '../composer-card-context';
 import { toolbarButton } from '../config-toolbar/toolbar-button';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { mentionDraft, writeComposerDraft } from '../triggers/open-mention-trigger';
+import { useFileReferencePicker } from '../../file-reference/use-file-reference-picker';
 
 /**
  * Opens the same mention popover typing "@" does. The "@" is written into the
@@ -24,23 +34,54 @@ import { mentionDraft, writeComposerDraft } from '../triggers/open-mention-trigg
  * programmatic write fires no DOM event, so the trigger engine's tracked
  * cursor never moves and detection finds nothing.
  */
-function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): () => void {
+function useOpenMention(textareaRef: RefObject<HTMLTextAreaElement | null>): (marker?: string) => void {
   const aui = useAui();
-  return () => {
-    const next = mentionDraft(readLiveComposerState(aui.composer).text);
+  return (marker) => {
+    const next = mentionDraft(readLiveComposerState(aui.composer).text, marker);
     const el = textareaRef.current;
     if (el) writeComposerDraft(el, next);
     else aui.composer.setText(next);
   };
 }
 
+/** Only with something to set aside, and only one at a time. */
+function SetAsideItem({ onSelect }: { onSelect: () => void }) {
+  const hasDraft = useHasDraft();
+  const aside = asideIn(useShownRecords());
+  const chord = useKeybindingsStore(() => chordHint('chat.set-aside'));
+  if (!hasDraft || aside) return null;
+  return (
+    <DropdownMenuItem data-testid="composer-add-aside" onSelect={onSelect}>
+      <CornerDownRightIcon />
+      Set aside, answer first
+      {chord && <DropdownMenuShortcut>{chord}</DropdownMenuShortcut>}
+    </DropdownMenuItem>
+  );
+}
+
+function AskSideItem({ onSelect }: { onSelect: () => void }) {
+  const canAsk = useCanAskSide();
+  if (!useHasDraft() || !canAsk) return null;
+  return (
+    <DropdownMenuItem data-testid="composer-add-ask-side" onSelect={onSelect}>
+      <ChatsIcon />
+      {ASK_SIDE}
+      <DropdownMenuShortcut>{askSideKeys(isMacPlatform())}</DropdownMenuShortcut>
+    </DropdownMenuItem>
+  );
+}
+
 export function ComposerAddMenu({
   textareaRef,
   onOpenMention,
+  onSetAside,
+  onAskSide,
 }: {
+  onSetAside?: () => void;
+  onAskSide?: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   /** The chip field opens the menu through its editor instead (`lexical-bridge.ts`). */
-  onOpenMention?: () => void;
+  onOpenMention?: (marker?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const openTextareaMention = useOpenMention(textareaRef);
@@ -49,6 +90,7 @@ export function ComposerAddMenu({
   // field, or the file dialog, runs after that.
   const afterClose = useRef<(() => void) | null>(null);
   const addFiles = useRef<HTMLButtonElement>(null);
+  const reference = useFileReferencePicker();
 
   return (
     <>
@@ -56,6 +98,7 @@ export function ComposerAddMenu({
       <ComposerPrimitive.AddAttachment asChild>
         <button ref={addFiles} type="button" tabIndex={-1} aria-hidden className="hidden" />
       </ComposerPrimitive.AddAttachment>
+      {reference.input}
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <ComposerHint label="Attach or mention">
           <DropdownMenuTrigger asChild>
@@ -94,6 +137,17 @@ export function ComposerAddMenu({
             <PaperclipIcon />
             Attach files…
           </DropdownMenuItem>
+          {reference.eligible && (
+            <DropdownMenuItem
+              data-testid="composer-reference-file"
+              onSelect={() => {
+                afterClose.current = reference.open;
+              }}
+            >
+              <FileTextIcon />
+              Reference a Mac file…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             data-testid="composer-add-mention"
             onSelect={() => {
@@ -104,6 +158,36 @@ export function ComposerAddMenu({
             Mention a file or agent…
             <DropdownMenuShortcut>@</DropdownMenuShortcut>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="composer-add-command"
+            onSelect={() => {
+              afterClose.current = () => openMention('/');
+            }}
+          >
+            <WrenchIcon />
+            Run a command or skill…
+            <DropdownMenuShortcut>/</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          {onAskSide && (
+            <AskSideItem
+              onSelect={() => {
+                afterClose.current = () => {
+                  onAskSide();
+                  focusVisibleComposer();
+                };
+              }}
+            />
+          )}
+          {onSetAside && (
+            <SetAsideItem
+              onSelect={() => {
+                afterClose.current = () => {
+                  onSetAside();
+                  focusVisibleComposer();
+                };
+              }}
+            />
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

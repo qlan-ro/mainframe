@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use mainframe_chat::is_restored;
 use mainframe_orchestration::errors::{ErrorCode, ToolError};
 use mainframe_types::{
     adapter::{ControlBehavior, ControlRequest, ControlResponse},
@@ -32,7 +33,7 @@ pub async fn answer(
     let request = chats
         .pending_permissions(&chat.id)
         .into_iter()
-        .find(|r| !r.request_id.is_empty() && r.request_id == input.request_id)
+        .find(|r| !is_restored(&r.request_id) && r.request_id == input.request_id)
         .ok_or_else(|| {
             ToolError::new(
                 ErrorCode::ChatNotSendable,

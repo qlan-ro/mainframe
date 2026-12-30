@@ -11,10 +11,10 @@
  *   sessions-row                  — each session row (data-chat-id attr)
  *   sidebar-action-new-thread     — the sidebar header's "New session" row (the shell
  *                                   redesign retired the standalone sessions-new-button pill)
- *   sessions-more-button          — ⋯ overflow menu trigger
- *   sessions-more-archived        — dropdown item: Archived sessions
- *   sessions-more-import          — dropdown item: Import external sessions
- *   sessions-row-action-pin/-tags/-archive — hover actions, mounted on row hover
+ *   sidebar-view                  — the View menu's trigger, on the Projects line
+ *   sessions-more-archived        — View menu row: Archived sessions
+ *   sessions-more-import          — View menu row: Import external sessions
+ *   sessions-row-action-pin/-archive — hover actions, mounted on row hover
  *                                   (SessionRowHoverActions.tsx). There is no
  *                                   `sessions-row-action-rename`: Rename is
  *                                   context-menu-only.
@@ -22,18 +22,17 @@
  *   sessions-rename-input         — inline rename input (replaces the row's title)
  *   sessions-row-title            — the title span
  *   sessions-archive-confirm-dialog — dialog root (worktree-backed chats only)
- *   sessions-archived-dialog      — archived sessions dialog
- *   archived-session-item         — row inside archived dialog
- *   restore-session-btn           — restore button in archived dialog
+ *   search-palette               — search scoped to the archive
+ *   search-palette-session-row-* — archived session
+ *   restore-session-btn           — restore button in the transcript
  *   sessions-import-dialog        — import dialog root
  *   sessions-import-project-<id>  — project picker button in import dialog
  *   external-session-item         — row in session list inside import dialog
  *   import-session-btn            — Import button on each external-session row
  *   sessions-welcome / welcome-project — the projectless draft's welcome screen and
  *                                   its project picker (see the note below)
- *   shell-rail-daemon             — nav rail daemon status (used for readiness waits)
- *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Keep worktree" button
- *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Delete worktree" button
+ *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Archive" button
+ *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Archive and delete worktree" button
  *   sessions-import-load-more     — ImportSessionList paging sentinel (IntersectionObserver),
  *                                   hung on the windowed list's FOOTER — see the pagination
  *                                   describe: it only mounts once the list end is scrolled
@@ -59,6 +58,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus, waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
+import { openViewMenu, unfoldProject } from '../helpers/tauri/projects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 
@@ -107,7 +107,7 @@ function uuidForIndex(n: number): string {
  *
  * With no project filter active `ImportSessionsDialog` always renders the project
  * picker first, so the pick is unconditional. The two waits before it are the
- * layers that otherwise eat these clicks: a ⋯ menu still mounted through its exit
+ * layers that otherwise eat these clicks: a View menu still mounted through its exit
  * animation swallows the trigger click that reopens it, and a dialog's overlay
  * outlives its content's unmount, so a dialog reopened under the previous one's
  * fading scrim has every click inside it intercepted.
@@ -147,35 +147,19 @@ test.describe('§45 Sessions panel', () => {
     await closeTauriApp(app);
   });
 
-  // SP1: new-session button behaviour.
-  //
-  // The anchored "NEW SESSION IN…" popover is gone: the "+" is ONE CLICK, and
-  // its WELCOME SCREEN owns the project choice (`welcome-project` →
-  // `welcome-project-<id>`) whenever neither an active filter pill nor the
-  // session active at click time resolves one. Here `beforeAll` seeds and
-  // selects a chat in `project`, so that session IS the signal: the resolver
-  // inherits its project directly, and the draft row + composer are live
-  // immediately — no choose-project dead-end. The D3 invariant this test
-  // really guards still holds regardless: no chat and no new `sessions-row`
-  // exists until the first send.
-  test("SP1: new-session button inherits the active session's project (no filter pill)", async () => {
+  // SP1: nothing is created until the first send.
+  test('SP1: New session asks for a project and creates nothing', async () => {
     const { page } = app;
-    const sidebar = sessionsSidebar(page);
-    const rowsBefore = await page.getByTestId('sessions-row').count();
+    const rows = page.getByTestId('sessions-row');
+    const rowsBefore = await rows.count();
+    await sessionsSidebar(page).newButton().click();
 
-    await sidebar.newButton().click();
-
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText(path.basename(project.projectPath), {
-      timeout: 10_000,
-    });
-    // The resolved project makes the composer and the draft row live right away.
-    await expect(page.getByTestId('chat-composer-input')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
-
-    // Still no new session: the chat itself is created on first send only.
-    const rowsAfter = await page.getByTestId('sessions-row').count();
-    expect(rowsAfter).toBe(rowsBefore);
+    await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
+    await page.getByTestId('welcome-project').click();
+    await page.getByTestId(`welcome-project-${project.projectId}`).click();
+    await expect(page.getByTestId('chat-composer-input')).toBeVisible();
+    await expect(page.getByTestId('sessions-draft-row')).toBeVisible();
+    await expect(rows).toHaveCount(rowsBefore);
   });
 
   // SP6: rename a session.
@@ -186,7 +170,7 @@ test.describe('§45 Sessions panel', () => {
     await firstRow.waitFor({ timeout: 10_000 });
 
     // The inline rename hover action was removed (SessionRowHoverActions.tsx —
-    // hover keeps pin/tags/archive only); Rename lives in the right-click
+    // hover keeps pin/archive only); Rename lives in the right-click
     // context menu (SessionContextMenu, D11).
     await firstRow.click({ button: 'right' });
     await page.getByTestId('sessions-ctx-rename').click();
@@ -207,16 +191,21 @@ test.describe('§45 Sessions panel', () => {
     const rows = page.getByTestId('sessions-row');
     const countBefore = await rows.count();
 
-    // Hover the first row and click the archive action.
+    const archived = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/archive-idle'),
+    );
     await rows.first().hover();
     await page
       .getByTestId('sessions-row-action-archive')
       .first()
       .evaluate((el) => (el as HTMLElement).click());
 
-    // A chat with NO worktree has nothing to decide, so it archives with no prompt.
+    const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'Session archived' });
+    await expect(notice.getByRole('button', { name: 'Undo' })).toBeVisible();
     await expect(rows).toHaveCount(countBefore - 1, { timeout: 10_000 });
     await expect(page.getByTestId('sessions-archive-confirm-dialog')).toHaveCount(0);
+    expect((await archived).ok()).toBe(true);
   });
 
   // SP9: view and restore an archived session.
@@ -224,20 +213,14 @@ test.describe('§45 Sessions panel', () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
-    // Reload so the ArchivedSessionsDialog's runtime-backed list includes the
-    // just-archived chat (the native thread list reloads from the daemon on reconnect).
     await page.reload();
     await waitConnected(page);
 
-    // Open archived sessions via the ⋯ more menu.
+    // Open archived sessions via the View menu.
     await sidebar.openArchived();
 
-    const archivedDialog = page.getByTestId('sessions-archived-dialog');
-    await archivedDialog.waitFor({ timeout: 5_000 });
-
-    const archivedItems = page.getByTestId('archived-session-item');
-    await expect(archivedItems.first()).toBeVisible({ timeout: 5_000 });
-
+    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Archived');
+    await page.locator('[data-testid^="search-palette-session-row-"]').first().click();
     await page.getByTestId('restore-session-btn').first().click();
 
     // After restore the thread list reloads; the restored row should appear in
@@ -310,7 +293,7 @@ test.describe('§45 Sessions panel — archive dialog worktree branch', () => {
     const confirmDialog = page.getByTestId('sessions-archive-confirm-dialog');
     await confirmDialog.waitFor({ timeout: 5_000 });
     await expect(page.getByTestId('sessions-archive-keep-worktree')).toBeVisible();
-    await expect(page.getByTestId('sessions-archive-delete-worktree')).toBeVisible();
+    await expect(page.getByTestId('sessions-archive-delete-check')).not.toBeChecked();
     // The row is still in the list: nothing is archived until the question is answered.
     await expect(row).toHaveCount(1);
 
@@ -334,6 +317,7 @@ test.describe('§45 Sessions panel — archive dialog worktree branch', () => {
     // The row leaves optimistically and the directory goes first; `git branch -D`
     // still rewrites the project's .git/config after that. Only the response says
     // git is done — cleaning up before it fails with ENOTEMPTY.
+    await page.getByTestId('sessions-archive-delete-check').click();
     const archived = page.waitForResponse((res) => res.url().includes(`/api/chats/${chatDelete}/archive`));
     await page.getByTestId('sessions-archive-delete-worktree').click();
     await expect(row).toHaveCount(0, { timeout: 10_000 });
@@ -392,14 +376,10 @@ test.describe('§35 External session import', () => {
 
   test('import button is enabled when external sessions exist', async () => {
     const { page } = app;
-    const sidebar = sessionsSidebar(page);
-    // The more button must be visible and enabled first.
-    await expect(page.getByTestId('sessions-more-button')).toBeVisible({ timeout: 10_000 });
-    // Open the more menu to verify the import item is not disabled.
-    await sidebar.openMore();
+    await openViewMenu(page);
     const importItem = page.getByTestId('sessions-more-import');
     await expect(importItem).toBeVisible({ timeout: 5_000 });
-    await expect(importItem).not.toHaveAttribute('data-disabled', 'true');
+    await expect(importItem).toBeEnabled();
     await closeMenus(page);
   });
 
@@ -424,7 +404,7 @@ test.describe('§35 External session import', () => {
     const items = page.getByTestId('external-session-item');
     await expect(items.first()).toBeVisible({ timeout: 10_000 });
 
-    const rowsBefore = await page.getByTestId('sessions-row').count();
+    await expect(page.getByTestId('sessions-row')).toHaveCount(0);
 
     await items.first().getByTestId('import-session-btn').click();
 
@@ -432,7 +412,8 @@ test.describe('§35 External session import', () => {
     await expect(page.getByTestId('sessions-import-dialog')).toHaveCount(0, { timeout: 10_000 });
 
     // Sessions list gains one row.
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 10_000 });
+    await unfoldProject(page, project.projectId);
+    await expect(page.getByTestId('sessions-row')).toHaveCount(1, { timeout: 10_000 });
   });
 
   test('imported session has a title', async () => {
@@ -630,7 +611,7 @@ test.describe('§35 External session import — retry on error', () => {
     await expect(retryButton).toBeVisible({ timeout: 10_000 });
     // "Please try again" moved out of the message and into the Retry button asserted
     // above (use-external-sessions.ts sets the bare sentence).
-    await expect(page.getByText('Failed to load sessions.')).toBeVisible();
+    await expect(page.getByText('Couldn’t load the sessions')).toBeVisible();
 
     await retryButton.click();
 

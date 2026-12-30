@@ -1,26 +1,67 @@
 /**
- * draft-stash — composer draft continuity across an offload release's
- * detach/remount cycle (#178, AC14: "the draft survives a release").
+ * draft-stash — a message that is not sent yet, while no composer holds it:
+ * between an offload release and the next mount (#178), on its way between the
+ * chat column and a workspace tab, or while another worker is active.
  *
  * Marking is explicit and consumed by the first capture: `OffloadRelease`
  * marks only the threads it is about to detach, so an unrelated unmount
  * (delete, archive — a subtree that never remounts) never stashes a draft
- * nobody will read. `use-chat-thread-runtime.ts` calls `captureIfMarked` from
- * its unmount cleanup and `takeStash` from its mount effect for the same
- * thread id — a fresh controller for a reopened offloaded chat is keyed by
- * the SAME id (no id-flip), so the stash re-attaches automatically.
+ * nobody will read. `use-composer-draft.ts` calls `captureIfMarked` from its
+ * unmount cleanup and `takeStash` from its mount effect for the same thread id.
  */
+import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { createShelf } from '@/lib/unsent-shelf';
+import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
 
 export interface DraftStash {
+  readonly boxId?: string;
+  readonly parked?: { temporary?: boolean; title?: string; workerLabel: string };
+  readonly setup?: DraftCfg;
+  readonly incomplete?: boolean;
   readonly text: string;
   readonly attachments: readonly File[];
+  /** Only while another worker is active: the composer's own stores are emptied then. */
+  readonly rest?: DraftRest;
 }
 
 const pending = new Set<string>();
-const stash = new Map<string, DraftStash>();
+const stash = createShelf<DraftStash>();
+export const parkedDrafts = stash.entries;
 const waiters = new Map<string, Set<() => void>>();
+const workerId = () => getActiveDaemon().id;
+const watchers = new Set<() => void>();
+export function onStash(watcher: () => void) {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+}
+const changed = () => watchers.forEach((watcher) => watcher());
 
-function notifyWaiters(chatId: string): void {
+export function isEmptyDraft({ text, attachments, rest, setup, incomplete }: DraftStash): boolean {
+  return (
+    !incomplete && !setup?.task && !setup?.taskKey && !text.trim() && attachments.length === 0 && isEmptyRest(rest)
+  );
+}
+
+export function composerOnly(draft: DraftStash): DraftStash {
+  const { rest } = draft;
+  return rest ? { ...draft, rest: { ...rest, bound: { ...rest.bound, pending: undefined } } } : draft;
+}
+
+export function joinDrafts(first: DraftStash, second: DraftStash): DraftStash {
+  return {
+    ...joinProse(first, second),
+    boxId: first.boxId ?? second.boxId,
+    parked: second.parked ?? first.parked,
+    setup: first.setup ?? second.setup,
+    incomplete: first.incomplete || second.incomplete,
+    attachments: [...first.attachments, ...second.attachments],
+  };
+}
+
+function keep(chatId: string, draft: DraftStash): void {
+  stash.keep(workerId(), chatId, draft);
+  changed();
   const set = waiters.get(chatId);
   if (set == null) return;
   waiters.delete(chatId);
@@ -30,10 +71,6 @@ function notifyWaiters(chatId: string): void {
 /** Call BEFORE detaching a thread whose composer draft should survive the unmount. */
 export function markForStash(chatId: string): void {
   pending.add(chatId);
-}
-
-function isEmptyDraft(draft: DraftStash): boolean {
-  return draft.text === '' && draft.attachments.length === 0;
 }
 
 /**
@@ -49,18 +86,30 @@ function isEmptyDraft(draft: DraftStash): boolean {
  */
 export function captureIfMarked(chatId: string, draft: DraftStash): void {
   if (!pending.delete(chatId)) return;
-  const existing = stash.get(chatId);
+  const existing = stash.peek(workerId(), chatId);
   if (isEmptyDraft(draft) && existing != null && !isEmptyDraft(existing)) return;
-  stash.set(chatId, draft);
-  notifyWaiters(chatId);
+  keep(chatId, draft);
 }
 
 /** Call from the runtime hook's mount effect. One-shot: consumes the stash. */
-export function takeStash(chatId: string): DraftStash | undefined {
-  const draft = stash.get(chatId);
-  stash.delete(chatId);
-  return draft;
+export function takeStash(chatId: string, worker = workerId()): DraftStash | undefined {
+  const taken = stash.take(worker, chatId);
+  if (taken) changed();
+  return taken;
 }
+
+/** The active worker's chats with a stashed message. */
+export function stashedChats(): string[] {
+  return stash.ids(workerId());
+}
+
+/** Without taking it. Undefined when nothing was written in it. */
+export function peekStash(chatId: string): DraftStash | undefined {
+  const stashed = stash.peek(workerId(), chatId);
+  return stashed && !isEmptyDraft(stashed) ? stashed : undefined;
+}
+
+export const hasStash = (chatId: string): boolean => peekStash(chatId) !== undefined;
 
 /**
  * Pass a draft from the composer that stops showing a chat to the one that
@@ -69,8 +118,32 @@ export function takeStash(chatId: string): DraftStash | undefined {
  * latest state.
  */
 export function handoffDraft(chatId: string, draft: DraftStash): void {
-  stash.set(chatId, draft);
-  notifyWaiters(chatId);
+  keep(chatId, draft);
+}
+
+function park(worker: string, chatId: string, draft: DraftStash): void {
+  const earlier = stash.take(worker, chatId);
+  const merged = earlier ? joinDrafts(earlier, draft) : draft;
+  stash.keep(worker, chatId, { ...merged, boxId: merged.boxId ?? crypto.randomUUID() });
+  changed();
+}
+
+/** Keeps a draft for the next time its chat is opened on this worker. Silent: the composers still mounted are on their way out. */
+export function parkDraft(chatId: string, draft: DraftStash): void {
+  park(workerId(), chatId, draft);
+}
+
+export interface ParkedAt {
+  workerId: string;
+  chatId: string;
+}
+
+/** Gives the chat that stands for another one now what waits for it. What was bound to the old checkout is dropped. */
+export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
+  const parked = stash.take(from.workerId, from.chatId);
+  if (!parked) return;
+  const draft = { ...parked, parked: undefined, setup: undefined, rest: proseOnly(parked.rest?.own) };
+  if (!isEmptyDraft(draft)) park(to.workerId, to.chatId, draft);
 }
 
 /**

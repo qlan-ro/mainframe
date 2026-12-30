@@ -4,6 +4,7 @@
 //! keeps only the user's text; the turn result marks the handoff delivered.
 
 use mainframe_types::adapter::{AdapterInfo, SessionResult};
+use mainframe_types::chat::{TodoItem, TodoStatus};
 use mainframe_types::segment::{
     HandoffStatus, OpenNative, SegmentKind, SegmentLayout, SwitchProviderRequest,
 };
@@ -44,7 +45,10 @@ pub(super) fn text_message(id: &str, kind: ChatMessageType, text: &str) -> ChatM
     }
 }
 
-fn setup(layout: SegmentLayout, adapter: &str) -> (Arc<FakeDeps>, Arc<FakeStore>, ChatManager) {
+pub(super) fn setup(
+    layout: SegmentLayout,
+    adapter: &str,
+) -> (Arc<FakeDeps>, Arc<FakeStore>, ChatManager) {
     let mut chat = test_chat("c1");
     chat.adapter_id = adapter.into();
     chat.vendor_session_id = (adapter == "claude").then(|| "c-1".to_string());
@@ -69,6 +73,7 @@ fn setup(layout: SegmentLayout, adapter: &str) -> (Arc<FakeDeps>, Arc<FakeStore>
 #[tokio::test]
 async fn switching_kills_the_cli_spawns_nothing_and_appends_the_divider() {
     let mut layout = SegmentLayout {
+        moved: None,
         segments: vec![segment("s0", 0, "ns_c", SegmentKind::Initial)],
         natives: vec![native("ns_c", "claude", Some("c-1"))],
         handoffs: vec![],
@@ -116,6 +121,7 @@ async fn switching_kills_the_cli_spawns_nothing_and_appends_the_divider() {
 #[tokio::test]
 async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     let mut layout = SegmentLayout {
+        moved: None,
         segments: vec![
             segment("s0", 0, "ns_c", SegmentKind::Initial),
             segment("s1", 1, "ns_x", SegmentKind::ProviderSwitch),
@@ -133,6 +139,14 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     mgr.shared.messages.lock().unwrap().append("c1", divider);
     let session = RecSession::new("codex", false, true);
     seed_active(&mgr, "c1", mgr.get_chat("c1").unwrap(), session.clone());
+    mgr.event_handler
+        .build_sink("c1", None)
+        .on_todo_update(vec![TodoItem {
+            content: "wire it".into(),
+            status: TodoStatus::Pending,
+            active_form: "Wiring it".into(),
+            priority: None,
+        }]);
 
     mgr.send_message("c1", "next step", None, None)
         .await
@@ -144,7 +158,9 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
         "{sent}"
     );
     assert!(sent.contains("[user · turn 1 · claude]\nfirst question"));
-    assert!(sent.ends_with("</mainframe-context-handoff>\n\nnext step"));
+    assert!(sent.ends_with(
+        "[todos · turn 1 · claude]\n- [ ] wire it\n</mainframe-context-handoff>\n\nnext step"
+    ));
     let cached = mgr
         .shared
         .messages
@@ -164,11 +180,12 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     let pending = store.layout.lock().unwrap().handoffs[0].clone();
     assert_eq!(
         (pending.status, pending.item_count, pending.omitted_count),
-        (HandoffStatus::Pending, 2, 0)
+        (HandoffStatus::Pending, 3, 0)
     );
 
     let sink = mgr.event_handler.build_sink("c1", None);
     sink.on_result(SessionResult {
+        cut_off: None,
         total_cost_usd: Some(0.0),
         usage: None,
         context_tokens: None,
@@ -201,6 +218,44 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     );
 }
 
+/// Codex starts on its old session as soon as the chat is opened. When that
+/// session has no room for the handoff, the fresh one gets the prompt.
+#[tokio::test]
+async fn a_full_session_started_on_open_gives_way_to_a_fresh_one() {
+    let mut full = native("ns_x", "codex", Some("x-1"));
+    full.last_context_total_tokens = Some(100_000);
+    full.last_context_max_tokens = Some(128_000);
+    let mut layout = SegmentLayout {
+        moved: None,
+        segments: vec![
+            segment("s0", 0, "ns_x", SegmentKind::Initial),
+            segment("s1", 1, "ns_c", SegmentKind::ProviderSwitch),
+            segment("s2", 2, "ns_x", SegmentKind::ProviderSwitch),
+        ],
+        natives: vec![full, native("ns_c", "claude", Some("c-1"))],
+        handoffs: vec![],
+    };
+    layout.segments[2].closed_at = None;
+    let (deps, store, mgr) = setup(layout, "codex");
+    let opened = RecSession::new("opened", false, true);
+    let mut chat = mgr.get_chat("c1").unwrap();
+    chat.vendor_session_id = Some("x-1".into());
+    seed_active(&mgr, "c1", chat, opened.clone());
+    deps.set_session_to_return(Arc::new(crate::test_support::FakeSession {
+        spawn_ok: true,
+        ..Default::default()
+    }));
+
+    mgr.send_message("c1", "next step", None, None)
+        .await
+        .unwrap();
+
+    assert_eq!(opened.kills.load(Ordering::SeqCst), 1);
+    assert!(opened.send_message_calls.lock().unwrap().is_empty());
+    assert_eq!(deps.created_sessions().last().unwrap().chat_id, None);
+    assert!(store.layout.lock().unwrap().handoffs[0].fell_back_to_fresh);
+}
+
 /// A switch before the first message is sent bypasses `plan_switch` (no
 /// native session exists yet to plan against) and writes the config
 /// directly. It must still apply the same narrowing rule `plan_switch` uses
@@ -209,6 +264,7 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
 #[tokio::test]
 async fn a_switch_before_the_first_message_clears_plan_mode_the_target_cannot_support() {
     let layout = SegmentLayout {
+        moved: None,
         segments: vec![segment("s0", 0, "ns_c", SegmentKind::Initial)],
         natives: vec![native("ns_c", "claude", None)],
         handoffs: vec![],

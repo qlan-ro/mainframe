@@ -12,6 +12,7 @@ use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptFailure, PromptRemedy};
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
 use mainframe_types::adapter::InterruptOutcome;
+use mainframe_types::time::now_iso8601;
 
 use super::super::hub::FacadeHub;
 use super::super::turn_end::TurnEnd;
@@ -19,6 +20,10 @@ use super::super::turn_end::TurnEnd;
 pub trait PromptPort: Send + Sync {
     /// Whether `session` names a chat.
     fn knows(&self, session: &str) -> bool;
+
+    /// Resolves once the session's new worktree is set up, or nobody waits
+    /// for it; `None` when its prompts can go out now.
+    fn held(&self, session: &str) -> Option<BoxFuture<'static, ()>>;
 
     fn submit<'a>(
         &'a self,
@@ -55,7 +60,7 @@ pub trait PromptPort: Send + Sync {
 /// is admitted.
 pub trait SlashResolver: Send + Sync {
     fn invocation<'a>(
-        &'a self,
+        self: Arc<Self>,
         session: &'a str,
         slash: &'a SlashInvocation,
     ) -> BoxFuture<'a, Option<Invocation>>;
@@ -68,7 +73,7 @@ pub(crate) struct NoCommands;
 #[cfg(test)]
 impl SlashResolver for NoCommands {
     fn invocation<'a>(
-        &'a self,
+        self: Arc<Self>,
         _: &'a str,
         _: &'a SlashInvocation,
     ) -> BoxFuture<'a, Option<Invocation>> {
@@ -87,12 +92,21 @@ impl PromptPort for ChatPort {
         self.manager.get_chat(session).is_some()
     }
 
+    fn held(&self, session: &str) -> Option<BoxFuture<'static, ()>> {
+        self.manager.worktree_setups().held(session)
+    }
+
     fn submit<'a>(
         &'a self,
         session: &'a str,
         submission: PromptSubmission,
     ) -> BoxFuture<'a, Result<PromptAdmission, SendError>> {
-        Box::pin(self.manager.submit_prompt(session, submission))
+        Box::pin(async move {
+            let wrote_at = now_iso8601();
+            let admitted = self.manager.submit_prompt(session, submission).await?;
+            self.manager.person_wrote(session, &wrote_at);
+            Ok(admitted)
+        })
     }
 
     fn status<'a>(
@@ -168,7 +182,7 @@ pub(super) fn refusal(error: &SendError) -> JsonRpcErrorObject {
         error.to_string()
     } else {
         format!(
-            "Could not confirm that the agent received this message ({error}). Check the conversation before sending it again."
+            "Could not confirm that the agent received this message ({error}). Check the chat before sending it again."
         )
     };
     let archived = matches!(
@@ -216,7 +230,7 @@ mod tests {
             mainframe_types::acp::prompt::PROMPT_REFUSED
         );
         assert!(
-            unanswered.message.contains("Check the conversation"),
+            unanswered.message.contains("Check the chat"),
             "{}",
             unanswered.message
         );

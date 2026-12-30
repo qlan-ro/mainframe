@@ -1,7 +1,12 @@
 import { createRemoteAccessApi } from '@qlan-ro/mainframe-client-core/api/remote-access';
+import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import type { DaemonTarget } from '@qlan-ro/mainframe-types';
+import { browserFetch } from './browser-fetch';
 import * as http from './http';
 export type {
+  TunnelStartOptions,
   TunnelStatus,
+  TunnelStopOptions,
   TunnelSaveOutcome,
   TunnelStartResult,
   TunnelConfig,
@@ -14,6 +19,13 @@ export const {
   stopTunnel,
   getTunnelConfig,
   generatePairingCode,
+  pairingComplete,
   getDevices,
   removeDevice,
 } = createRemoteAccessApi(http);
+
+/** Asks the worker the pairing began on, also after another one became active. */
+export function closePairingAddress({ baseUrl, token }: DaemonTarget) {
+  const fixed = createHttpClient({ getBaseUrl: () => baseUrl, getToken: () => token }, browserFetch);
+  return createRemoteAccessApi(fixed).stopTunnel(0, { pairing: true });
+}

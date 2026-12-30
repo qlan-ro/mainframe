@@ -102,6 +102,7 @@ A Mainframe-aware client can choose the chat's home with `_meta["_mainframe.dev"
 |---|---|
 | `projectId` | The project, when several share `cwd`. `cwd` must still be its root, or `worktreePath` when given. |
 | `worktreePath`, `branchName` | An existing worktree of `projectId`. Send both or neither. |
+| `boundProjectPath` | The linked folder of `projectId` that `worktreePath` belongs to. Send it only with a worktree. |
 | `noProject: true` | A chat with no project. `cwd` must be the advertised `scratchRoot`; the chat runs in a new directory below it, returned as `cwd` in the reply's `_meta["_mainframe.dev"]`. |
 | `model`, `permissionMode`, `temporary` | As on `POST /api/chats`. |
 
@@ -127,7 +128,7 @@ The list holds this adapter's chats, newest activity first, 50 to a page. Archiv
 { "jsonrpc": "2.0", "id": 4, "method": "session/close", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
 
-The session stops being active at once, so your later prompts for it are refused. Like `session/cancel`, the close withdraws every prompt the session holds that is not inserted yet, from every device: yours get `-32800` with `withdrawn: "closed"`, other devices' get `withdrawn: "session_cancel"`. A prompt whose sender has disconnected is parked instead, as with `session/cancel` (see [Send a prompt](#send-a-prompt)), and stays in the chat's queue. The close then waits for your earlier requests on the session and for prompts already being admitted, stops its turn, delegated children and background tasks, withdraws each permission request or form this connection still holds for it with `$/cancel_request { requestId }`, and replies `{}` after the turn's last updates. A withdrawn prompt's `-32800` can arrive before or after the close's reply. Nothing else arrives for the session after the reply. Prompts other devices send after the close wait for the stopped turn to end, then run. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds. It then stays active on this connection with the requests it still holds, so you can close it again; the prompts the close withdrew stay withdrawn.
+The session stops being active at once, so your later prompts for it are refused. Like `session/cancel`, the close withdraws every prompt the session holds that is not inserted yet, from every device: yours get `-32800` with `withdrawn: "closed"`, other devices' get `withdrawn: "session_cancel"`. A prompt whose sender has disconnected is parked instead, as with `session/cancel` (see [Send a prompt](#send-a-prompt)), and stays in the chat's queue. The close then waits for your earlier requests on the session and for prompts already being admitted, stops its turn, delegated children and background tasks, withdraws each permission request or form this connection still holds for it with `$/cancel_request { requestId }`, and replies `{}` after the turn's last updates. A withdrawn prompt's `-32800` can arrive before or after the close's reply. Nothing else arrives for the session after the reply. Prompts other devices send after the close wait for the stopped turn to end, then run. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within fifteen seconds. It then stays active on this connection with the requests it still holds, so you can close it again; the prompts the close withdrew stay withdrawn.
 
 `_mainframe.dev/session_detach` is the lighter step: it ends the session's membership and stream on this connection and leaves the turn running (see [Several sessions on one connection](#several-sessions-on-one-connection)).
 
@@ -156,7 +157,7 @@ Any connection can delete a session of its adapter, whether the session is activ
 
 The delete is soft. The chat stays in the database, marked deleted, and its worktree, branch, attachments and the provider's own transcript stay where they are. Nothing in Mainframe shows it again, and its provider session is not offered for import again. If the session will not stop, the reply is `-32603` and nothing is deleted: the session stays listed, and every connection that had it active keeps it active. The prompts the delete withdrew stay withdrawn, but a permission request is withdrawn only once its turn has stopped. Retry the delete.
 
-`session/delete` is neither archive nor discard. Archiving (`POST /api/chats/{id}/archive`) can be undone and can remove the worktree. Discarding a temporary chat (`POST /api/chats/{id}/discard`) erases its record, its scratch directory and its attachments. The apps archive and discard over REST, and no app action sends `session/delete`.
+`session/delete` is neither archive nor discard. Archiving (`POST /api/chats/{id}/archive`) can be undone and can remove the worktree. Discarding a temporary chat (`POST /api/chats/{id}/discard`) erases its record, its scratch directory and its attachments. The directory stays when a chat its agent launched still runs there. The apps archive and discard over REST, and no app action sends `session/delete`.
 
 ## Session settings
 
@@ -217,10 +218,10 @@ The agent reads the blocks as one text, in order. Adjacent `text` blocks join wi
   "delivery": "hold" } }
 ```
 
-`delivery` says what happens while a turn runs:
+`delivery` says what happens while a turn or background agents run:
 
-- `hold`, the default, waits for the running turn to end and starts the next one.
-- `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
+- `hold`, the default, waits for the running turn and its background agents to end and starts the next turn.
+- `steer` hands the prompt to the agent at once, past the prompts `hold` queued. It folds into the running turn. With no turn running it starts one, and background agents go on working. While Mainframe compacts the session the prompt waits, and goes out first when that ends. An agent that cannot be steered gets it as `hold` does.
 - `steer_only` folds the prompt into the running turn or refuses it.
 
 A prompt that runs a built-in, or a skill the daemon selects for Codex (see [Slash commands](#slash-commands)), starts a turn of its own and never joins a running one: `steer` holds it as `hold` does, and `steer_only` refuses it with `-31001` and `neverDelivered: true`, whether or not a turn is running. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. A steer Claude has not read yet keeps its reply waiting, and `queue_state` lists it with `"steered": true`. If Claude's process ends before reading it, the steer may be lost with the process: the prompt gets `-31001` without `neverDelivered`, or `-32800` when a cancel or close withdrew it first, and its message leaves the conversation. The daemon never sends it again by itself. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
@@ -293,7 +294,7 @@ The list draws on three sources, in this order:
 
 Once the agent has reported a list, that list decides which skills appear: a skill it lacks is left out, and a reported name that matches a skill is listed as that skill. Before the first report, and for an agent that never reports, every loaded skill is listed. When the agent's process exits, its report is dropped, and the list falls back to built-ins and skills until the next process reports.
 
-Each name appears once, from the first source that has it. A name that is empty or contains whitespace or `/` is left out. `_meta["_mainframe.dev"]` says where a command comes from: `source` (`mainframe`, `provider` or `skill`), `adapterId`, and for a skill its `displayName` and `scope`. A plain client can ignore it.
+Each name appears once, from the first source that has it. A name that is empty or contains whitespace or `/` is left out. `_meta["_mainframe.dev"]` says where a command comes from: `source` (`mainframe`, `provider` or `skill`), `adapterId`, and for a skill its `displayName` and `scope`. `argumentHint` is there only when the command or skill declares one; `input.hint` falls back to a general text. A plain client can ignore it.
 
 To run a command, start the prompt's first text block with `/name`, followed by whitespace or the end of the block. The rest of the prompt, resource links included, is the command's input: `/launch-config for the api package` runs `launch-config` with `for the api package`. `/launch-configx`, `run /launch-config` and any name the list lacks are ordinary prompts. The prompt follows the usual lifecycle: the reply names the inserted user message, which holds the blocks as typed, and a retry with the same `idempotencyKey` runs the command once. The new text of an edited queued prompt is read the same way (see [Queued prompts](#queued-prompts)).
 
@@ -424,7 +425,7 @@ When the agent needs approval, the daemon sends you a request:
     "options": [
       { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
       { "optionId": "allow-always", "name": "Always allow", "kind": "allow_always" },
-      { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" } ],
+      { "optionId": "reject-once", "name": "Deny", "kind": "reject_once" } ],
     "_meta": { "_mainframe.dev": { "controlRequest": { "requestId": "req_001", "toolUseId": "toolu_01A",
       "toolName": "Bash", "input": { "command": "pwd" },
       "suggestions": [ { "type": "addRules", "behavior": "allow", "destination": "localSettings",
@@ -499,11 +500,11 @@ Prompts that wait for a running turn sit in a queue the daemon owns, whichever c
       "content": "Continue with the fix", "timestamp": "2026-07-08T10:15:30.000Z" } ] } }
 ```
 
-Replace your local queue with `refs` each time. A prompt parked after a Stop carries `pauseReason: "Stopped"` on its own ref. Later prompts can still run. The queue's Resume action (`POST /api/chats/{id}/queue/resume`) releases parked prompts. Resuming the ACP session does not release them.
+Replace your local queue with `refs` each time. A steered ref with a `pauseReason` is still with the daemon: the reason says what it waits for, and it can be taken back. A prompt parked after a Stop carries `pauseReason: "Stopped"` on its own ref. Later prompts can still run. The queue's Resume action (`POST /api/chats/{id}/queue/resume`) releases parked prompts. Resuming the ACP session does not release them.
 
 A ref with `"steered": true` means the agent has yet to acknowledge a steer. When it does, the transcript item carries `messageMeta.steered` until the daemon rebuilds history from the provider's transcript. If the process exits first, the ref disappears and no item follows.
 
-To edit or remove a queued message, use `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. Editing keeps the message id, so the daemon answers the waiting `session/prompt` request when it inserts the edited message. The new text replaces the whole prompt, links included, and runs what it names as a new prompt of that text would: a built-in with its new input, a selected skill, or the text alone. Nothing the old text named runs. Deletion returns `-32800` and `withdrawn: "removed"` without a draft.
+To edit or remove a queued message, use `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. Editing keeps the message id, so the daemon answers the waiting `session/prompt` request when it inserts the edited message. The new text replaces the whole prompt, links included, and runs what it names as a new prompt of that text would: a built-in with its new input, a selected skill, or the text alone. Nothing the old text named runs. Deletion returns `-32800` and `withdrawn: "removed"` without a draft; the `DELETE` reply itself carries the removed message. `GET` on the same path tells whether a message is still queued, delivered or neither.
 
 ## Stay in sync
 

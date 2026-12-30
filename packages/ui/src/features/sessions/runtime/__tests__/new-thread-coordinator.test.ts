@@ -1,11 +1,13 @@
 /** A draft's first send: one daemon chat per draft, kept for a retry, cleaned up when the draft is abandoned. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
+import { getEffectiveModel } from '../../../../lib/api/adapters';
 import { archiveChat, discardChat } from '../../../../lib/api/chats';
 import { createAcpSession } from '../../../../lib/daemon/acp-sessions';
 import { applySetupConfig } from '../../../../lib/daemon/acp-session-config';
 import { enableWorktree } from '../../../../lib/api/git';
 import { mfToast } from '../../../../lib/toast';
+import { useAdaptersStore } from '../../../../store/adapters';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
 import { getDraftConfig, setDraftConfig, type DraftCfg } from '../draft-config';
@@ -13,6 +15,7 @@ import { clearDiscardedChatId, getDiscardedChatIds } from '../ghost-chat-queue';
 import { createForLocal, isCreateInFlight, isCreatePending, subscribeCreateLifecycle } from '../new-thread-coordinator';
 import { useNewThreadReady } from '../new-thread-ready-store';
 
+vi.mock('../../../../lib/api/adapters');
 vi.mock('../../../../lib/api/chats');
 vi.mock('../../../../lib/daemon/acp-sessions');
 vi.mock('../../../../lib/daemon/acp-session-config');
@@ -71,11 +74,21 @@ beforeEach(() => {
   vi.mocked(archiveChat).mockResolvedValue({ worktree: null });
   vi.mocked(discardChat).mockResolvedValue(undefined);
   useDraftReturnTarget.getState().setReturnTarget('chat-T');
+  useAdaptersStore.setState({ byId: {} });
 });
 afterEach(() => resetNewThreadDraft(ID));
 
-it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
-  ['a project draft', {}, ['claude', DRAFT], []],
+it.each<[string, Partial<DraftCfg>, unknown[]]>([
+  [
+    'a task’s draft',
+    { taskKey: 'todo:t1', requestId: 'start-1' },
+    ['claude', { ...DRAFT, taskKey: 'todo:t1', requestId: 'start-1' }],
+  ],
+  [
+    'a mapped input on the worker’s default checkout',
+    { inputFolders: ['/srv/stock'] },
+    ['claude', { ...DRAFT, inputFolders: ['/srv/stock'] }],
+  ],
   [
     'an existing worktree',
     { projectId: 'p2', adapterId: 'codex', model: 'gpt-5', permissionMode: 'plan', ...WORKTREE },
@@ -83,31 +96,22 @@ it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
       'codex',
       { projectId: 'p2', worktree: { path: '/wt/feat', branchName: 'feat/x' }, model: 'gpt-5', permissionMode: 'plan' },
     ],
-    [],
-  ],
-  [
-    'a new worktree, made once the chat exists',
-    PENDING_WORKTREE,
-    ['claude', DRAFT],
-    [[PORT, 'chat-1', 'main', 'feat/new']],
   ],
   [
     'no project, whatever worktree it still holds',
     { projectId: null, ...WORKTREE, ...PENDING_WORKTREE },
     ['claude', { model: 'snapshot-model', permissionMode: 'default' }],
-    [],
   ],
   [
     'a temporary session, whatever worktree it still holds',
     { temporary: true, ...WORKTREE, ...PENDING_WORKTREE },
     ['claude', { ...DRAFT, temporary: true }],
-    [],
   ],
-])('creates the chat for %s and retires the draft', async (_what, cfg, create, worktrees) => {
+])('creates the chat for %s and retires the draft', async (_what, cfg, create) => {
   stash(cfg);
   await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
   expect(vi.mocked(createAcpSession).mock.calls).toStrictEqual([[PORT, ...create]]);
-  expect(vi.mocked(enableWorktree).mock.calls).toEqual(worktrees);
+  expect(enableWorktree).not.toHaveBeenCalled();
   expect(draftState()).toEqual(COMMITTED);
 });
 
@@ -134,6 +138,23 @@ it.each<[string, DraftCfg | undefined, RegExp]>([
   if (cfg) setDraftConfig(ID, cfg);
   await expect(send()).rejects.toThrow(message);
   expect(createAcpSession).not.toHaveBeenCalled();
+});
+
+it.each<[string, Partial<DraftCfg>, string]>([
+  ['a model picked without it', { model: 'older' }, 'medium'],
+  ['the CLI’s own model without it', { model: 'default', cliModel: 'older' }, 'medium'],
+  ['the CLI’s own model, looked up when the draft does not hold it', { model: 'default' }, 'medium'],
+  ['a model that has it', { model: 'newer' }, 'xhigh'],
+])('sends the effort the picker shows for %s', async (_what, picked, effort) => {
+  const models: AdapterInfo['models'] = [
+    { id: 'older', label: 'Older', supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'medium' },
+    { id: 'newer', label: 'Newer', supportedEfforts: ['low', 'medium', 'high', 'xhigh'] },
+  ];
+  useAdaptersStore.setState({ byId: { claude: { id: 'claude', name: 'Claude', models } as AdapterInfo } });
+  vi.mocked(getEffectiveModel).mockResolvedValue('older');
+  stash({ effort: 'xhigh', ...picked });
+  await send();
+  expect(vi.mocked(applySetupConfig).mock.lastCall?.[3]).toContainEqual(['effort', effort]);
 });
 
 describe('a stage that fails', () => {
@@ -237,19 +258,22 @@ describe('an abandoned draft', () => {
   it.each<[string, (d: ReturnType<typeof deferred<void>>) => void]>([
     ['succeeds', (d) => d.resolve(undefined)],
     ['fails', (d) => d.reject(new Error('git failed'))],
-  ])('waits for an in-flight worktree creation that %s before archiving, without blocking abandon', async (_what, settle) => {
-    const worktree = deferred<void>();
-    vi.mocked(enableWorktree).mockReturnValueOnce(worktree.promise);
-    stash(PENDING_WORKTREE);
-    const abandoned = send();
-    await vi.waitFor(() => expect(enableWorktree).toHaveBeenCalledTimes(1));
+  ])(
+    'waits for an in-flight worktree creation that %s before archiving, without blocking abandon',
+    async (_what, settle) => {
+      const worktree = deferred<void>();
+      vi.mocked(enableWorktree).mockReturnValueOnce(worktree.promise);
+      stash(PENDING_WORKTREE);
+      const abandoned = send();
+      await vi.waitFor(() => expect(enableWorktree).toHaveBeenCalledTimes(1));
 
-    resetNewThreadDraft(ID);
-    expect(isCreateInFlight(ID)).toBe(false);
-    expect(archiveChat).not.toHaveBeenCalled();
+      resetNewThreadDraft(ID);
+      expect(isCreateInFlight(ID)).toBe(false);
+      expect(archiveChat).not.toHaveBeenCalled();
 
-    settle(worktree);
-    await expect(abandoned).rejects.toThrow();
-    expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-1', true]]);
-  });
+      settle(worktree);
+      await expect(abandoned).rejects.toThrow();
+      expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-1', true]]);
+    },
+  );
 });

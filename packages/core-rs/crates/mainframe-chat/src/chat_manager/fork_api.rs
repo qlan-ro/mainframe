@@ -128,7 +128,7 @@ impl ChatManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&chat.project_id)
+            .chat_project_path(chat)
             .ok_or_else(|| ForkChatError::NotFound(chat.id.clone()))?;
         let cwd = chat.worktree_path.clone().unwrap_or(project_path);
         let dest_dir = std::path::Path::new(&self.shared.deps.fork_snapshots_dir())

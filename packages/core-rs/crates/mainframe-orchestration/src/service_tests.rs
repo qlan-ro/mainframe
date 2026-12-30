@@ -105,11 +105,32 @@ async fn late_offload_keeps_the_resumed_session_credential() {
     port.add_chat("caller");
     let (svc, _) = service_with(port, "caller");
     svc.revoke("caller");
-    let launch = svc.issue_launch("caller", "resumed");
+    let launch = svc.issue_launch("caller", "resumed").await;
     svc.on_event(&mainframe_types::events::DaemonEvent::ChatOffloaded {
         chat_id: "caller".into(),
     })
     .await;
     let caller = svc.credentials().resolve(launch.token.expose()).unwrap();
     assert_eq!(caller.session_id, "resumed");
+}
+
+#[tokio::test]
+async fn a_launch_carries_the_prompt_of_its_own_catalogue() {
+    use crate::ports::BotKind::{Private, Shared};
+    let port = FakePort::new();
+    let (svc, _) = service_with(port.clone(), "caller");
+    for (chat, kind) in [("private", Private), ("shared", Shared)] {
+        port.lock().bots.insert(chat.into(), kind);
+    }
+    for (chat, bot) in [
+        ("caller", None),
+        ("private", Some(Private)),
+        ("shared", Some(Shared)),
+    ] {
+        let launch = svc.issue_launch(chat, "s").await;
+        assert_eq!(launch.system_prompt, crate::system_prompt(bot), "{chat}");
+    }
+    port.lock().bot_reads_fail = true;
+    let unread = svc.issue_launch("caller", "s").await;
+    assert_eq!(unread.system_prompt, crate::system_prompt(Some(Shared)));
 }

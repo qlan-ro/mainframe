@@ -5,8 +5,7 @@
 //! every such prompt the session holds, from every connection, and stop its
 //! work. A withdrawn prompt nobody waits on any more (its sender's socket
 //! closed) is parked in the queue instead, for the user, and a retry of its
-//! key takes it back. Attempts that share an idempotency key share one
-//! submission, from any connection.
+//! key, from any connection, takes it back: one key makes one submission.
 
 use std::sync::{Arc, Mutex};
 
@@ -21,6 +20,7 @@ use mainframe_types::acp::extensions::{PromptDraft, PromptWithdrawal};
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest, RequestId};
 use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
+use tokio::sync::Notify;
 
 use super::facade_conn::{FacadeConnection, SessionLockWait};
 use super::hub::FacadeHub;
@@ -28,6 +28,7 @@ use super::hub::FacadeHub;
 mod admit;
 mod port;
 mod stop;
+pub(crate) use admit::keyed_message_id;
 #[cfg(test)]
 pub(crate) use port::NoCommands;
 pub use port::{PromptPort, SlashResolver};
@@ -38,6 +39,8 @@ pub struct PromptDesk {
     ledger: Mutex<PromptLedger<Waiter>>,
     /// Per session: admissions and Stops take it one at a time.
     gates: KeyedMutex,
+    /// Told after the ledger records a withdrawal.
+    withdrawn: Notify,
     port: Arc<dyn PromptPort>,
 }
 
@@ -90,6 +93,7 @@ impl PromptDesk {
         Self {
             ledger: Mutex::default(),
             gates: KeyedMutex::default(),
+            withdrawn: Notify::new(),
             port,
         }
     }
@@ -161,6 +165,7 @@ impl PromptDesk {
             waiter.on(connection) && waiter.request_id.as_ref() == Some(&request_id)
         };
         let found = self.ledger.lock_recover().withdraw_request(named);
+        self.withdrawn.notify_waiters();
         if let Some((session, Some(message_id))) = found {
             let desk = Arc::clone(self);
             tokio::spawn(async move { desk.carry_out(&session, &message_id).await });
@@ -281,6 +286,10 @@ mod stop_tests;
 #[cfg(test)]
 #[path = "prompts_tests_codex_stop.rs"]
 mod codex_stop_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_tasks.rs"]
+mod task_tests;
 
 #[cfg(test)]
 #[path = "prompts_tests_steer.rs"]

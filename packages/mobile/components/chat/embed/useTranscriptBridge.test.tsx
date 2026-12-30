@@ -1,27 +1,20 @@
+import { attachPage, chatState, DOCUMENT, renderTranscriptPage } from './transcript-page.test-utils';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { useTranscriptBridge } from './useTranscriptBridge';
-import { attachPage, chatState, DOCUMENT, renderTranscriptPage } from './transcript-page.test-utils';
 
+vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 
-vi.mock('expo-secure-store', () => {
-  const values = new Map<string, string>();
-  return {
-    getItemAsync: async (key: string) => values.get(key) ?? null,
-    setItemAsync: async (key: string, value: string) => {
-      values.set(key, value);
-    },
-  };
-});
-
 vi.mock('../../../lib/auth', () => ({
-  getActiveBaseUrl: async () => 'https://daemon.example',
-  getActiveToken: async () => (await getToken('paired-daemon')) ?? 'fixture-token',
+  getActiveDaemonTarget: async () => ({
+    baseUrl: 'https://daemon.example',
+    token: (await getToken('paired-daemon')) ?? 'fixture-token',
+  }),
 }));
 
 it('replays the same send after an ACK timeout and accepts a late result', async () => {
@@ -35,7 +28,7 @@ it('replays the same send after an ACK timeout and accepts a late result', async
       page.receive({ type: 'result', requestId: '1', ok: true });
     });
 
-    const delivery = page.result.current.chatRequest('first', { type: 'send', text: 'Add a lantern path.' });
+    const delivery = page.result.current.chatRequest('first', { type: 'send', key: 'k1', text: 'Add a lantern path.' });
     await act(async () => vi.advanceTimersByTimeAsync(34_999));
     expect(vi.getTimerCount()).toBe(1);
     await act(async () => vi.advanceTimersByTimeAsync(1));
@@ -94,7 +87,7 @@ it('initializes the same chat with the replacement token and sends through the n
   expect(page.scripts()[1]).toContain('"token":"replacement-fixture-token"');
   await page.emit({ type: 'result', requestId: '2', ok: true });
 
-  const delivery = hook.result.current.chatRequest('first', { type: 'send', text: 'Add a lantern path.' });
+  const delivery = hook.result.current.chatRequest('first', { type: 'send', key: 'k1', text: 'Add a lantern path.' });
   expect(page.scripts()[2]).toContain('"type":"send"');
   await page.emit({ type: 'result', requestId: '3', ok: true });
   expect(await delivery).toBe(true);
@@ -108,7 +101,7 @@ it.each([
   await page.emit({ type: 'ready' });
   await page.emit({ type: 'result', requestId: '1', ok: true });
 
-  const delivery = page.result.current.chatRequest('first', { type: 'send', text: 'Check the rain plan' });
+  const delivery = page.result.current.chatRequest('first', { type: 'send', key: 'k1', text: 'Check the rain plan' });
   expect(page.scripts().at(-1)).toContain('"type":"send"');
   await page.emit({ type: 'result', requestId: '2', ok: false, code });
   expect(await delivery).toBe(handled);
@@ -121,7 +114,7 @@ it('gives up on a send the page reloaded under as unconfirmed, and never writes 
     await page.emit({ type: 'ready' });
     await page.emit({ type: 'result', requestId: '1', ok: true });
 
-    const delivery = page.result.current.chatRequest('first', { type: 'send', text: 'Check the rain plan' });
+    const delivery = page.result.current.chatRequest('first', { type: 'send', key: 'k1', text: 'Check the rain plan' });
     const unconfirmed = expect(delivery).rejects.toBeInstanceOf(UnconfirmedSend);
     await page.change({ generation: 'reloaded' });
     await unconfirmed;

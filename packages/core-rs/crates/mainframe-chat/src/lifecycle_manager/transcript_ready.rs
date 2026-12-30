@@ -30,7 +30,7 @@ impl Drop for RestorationClaim {
                 .active_chats
                 .remove_if(&self.chat_id, |_, current| Arc::ptr_eq(current, cell));
             if removed.is_some() {
-                self.shared.messages.lock_recover().unpin(&self.chat_id);
+                crate::message_cache::unpin(&self.shared.messages, &self.chat_id);
             }
         }
     }

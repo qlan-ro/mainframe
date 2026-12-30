@@ -15,13 +15,17 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   list: ['listing', 'listings'],
   fetch: ['fetch', 'fetches'],
   'web-search': ['web search', 'web searches'],
+  computer: ['step', 'steps'],
+  imported: ['tool call', 'tool calls'],
   mcp: ['tool call', 'tool calls'],
   unknown: ['tool call', 'tool calls'],
-  subagent: ['agent', 'agents'],
-  delegate: ['task', 'tasks'],
+  subagent: ['sub-agent', 'sub-agents'],
+  delegate: ['sub-agent', 'sub-agents'],
   workflow: ['workflow', 'workflows'],
   artifact: ['artifact', 'artifacts'],
   'html-preview': ['tool call', 'tool calls'],
+  'artifact-draft': ['draft', 'drafts'],
+  'move-request': ['hand-off', 'hand-offs'],
 };
 
 export function failureText(failed: readonly ToolKind[], retried: number): string {

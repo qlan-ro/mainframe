@@ -3,13 +3,12 @@ import type { Chat, CliDefaults } from '@qlan-ro/mainframe-types';
 import { getCliDefaults } from '../../../lib/api';
 import type { TuningDefaults } from '../../../lib/model-tuning';
 import { useProviderSettingsStore } from '../../../store/provider-settings';
+import { inheritsModel as inherits } from './config-data';
 
 export type InheritedTuning = TuningDefaults & {
   /** The model a chat that names none runs: null while it is unknown, absent when the settings decide it. */
   configuredModel?: string | null;
 };
-
-const inherits = (model: string | undefined) => !model || model === 'default';
 
 /**
  * What a chat inherits when it chose nothing: its provider settings, the model its

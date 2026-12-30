@@ -1,15 +1,13 @@
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import { subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { getHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { normalizeMessage } from '../view-model/aui-bridge';
 
-export function downloadMarkdown(content: string, name: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${name}-${Date.now()}.md`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 40_000);
+export async function downloadMarkdown(content: string, name: string): Promise<void> {
+  await getHost().fs.saveDownload(`${name}-${Date.now()}.md`, content);
+  mfToast.success('Saved to your Downloads folder');
 }
 
 export async function transcriptMarkdown(
@@ -33,18 +31,21 @@ export async function transcriptMarkdown(
   return sections.filter(Boolean).join('\n\n');
 }
 
-export async function exportConversation(controller: AcpChatController): Promise<string> {
+export async function loadConversation(controller: AcpChatController) {
   await controller.load();
-  if (controller.getState().loadState.type !== 'ready') throw new Error('Chat history is unavailable');
+  if (controller.getState().loadState.type !== 'ready') throw new Error('The session’s history is unavailable');
   // The live window, even while the reader is in a window around a jump target.
   let history = controller.liveHistory;
   while (history.hasMore) {
-    if (!(await controller.loadEarlierLive())) throw new Error('Could not load earlier messages');
+    if (!(await controller.loadEarlierLive())) throw new Error('Couldn’t load the earlier messages');
     const next = controller.liveHistory;
     if (next.hasMore && next.floorItemId === history.floorItemId) throw new Error('History did not advance');
     history = next;
   }
-  return transcriptMarkdown(controller.getState().messages.map(normalizeMessage), (id) =>
-    controller.subagentHistory.export(id),
-  );
+  return controller.getState();
+}
+
+export async function exportConversation(controller: AcpChatController): Promise<string> {
+  const state = await loadConversation(controller);
+  return transcriptMarkdown(state.messages.map(normalizeMessage), (id) => controller.subagentHistory.export(id));
 }

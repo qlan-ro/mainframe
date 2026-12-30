@@ -1,6 +1,5 @@
-use super::test_support::{connected, handlers, next_line};
+use super::test_support::{connected, handlers, next_line, open_child_card};
 use super::*;
-use crate::session_state::SubAgentCard;
 use InputQuiescence::{Busy, Quiet};
 use mainframe_adapter_api::adapter::{FirstWrite, InputQuiescence, QueuedWriteGuard};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
@@ -14,18 +13,6 @@ async fn send_queued(session: &CodexSession) -> Result<(), AdapterError> {
             Some("queued".into()),
         )
         .await
-}
-
-fn open_child_card(session: &CodexSession) {
-    let card = SubAgentCard {
-        card_id: "call_1".into(),
-        title: "Helper".into(),
-        open: true,
-        resolved: false,
-        last_message: None,
-    };
-    let mut state = session.state.lock().unwrap();
-    state.sub_agent_cards.insert("child".into(), card);
 }
 
 fn turn_started(handlers: &JsonRpcHandlers, thread: &str) {
@@ -116,6 +103,24 @@ async fn prompt_rpc_preserves_rejected_versus_unconfirmed_acceptance() {
         }
         let error = start.await.unwrap_err();
         assert_eq!(matches!(error, AdapterError::DeliveryRejected(_)), rejected);
+    }
+}
+
+#[tokio::test]
+async fn turning_fast_off_clears_the_tier_the_thread_keeps() {
+    let (session, _client, mut lines) = connected();
+    for (fast, tier) in [(true, json!("fast")), (false, Value::Null)] {
+        let tuning = ResolvedTuning {
+            effort: None,
+            fast,
+            ultracode: false,
+            adaptive_thinking: false,
+        };
+        session.apply_tuning(tuning).await.unwrap();
+        let start = send_queued(&session);
+        tokio::pin!(start);
+        let (_, rpc) = next_line(start.as_mut(), &mut lines).await;
+        assert_eq!(rpc["params"].get("serviceTier"), Some(&tier));
     }
 }
 

@@ -8,11 +8,14 @@ use std::ops::Range;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::display::ToolCategories;
+use mainframe_types::transcript_presentation::{
+    DisplayPresentationSource, PRESENTATION_SOURCES_KEY,
+};
 use serde_json::Value;
 
 use super::group::FrozenTracker;
 use crate::display_helpers::is_internal_user_message;
-use crate::display_pipeline::convert_grouped_to_display;
+use crate::display_pipeline::{convert_grouped_to_display, convert_run_to_display};
 use crate::message_grouping::{GroupedMessage, GroupingDecision, classify_message};
 use crate::presentation_grouping;
 
@@ -34,7 +37,7 @@ pub(crate) fn fold_merge_group(
 ) {
     let mut local_seen: HashSet<String> = HashSet::new();
     let mut tool_results: HashMap<String, MessageContent> = HashMap::new();
-    let mut base: Option<ChatMessage> = None;
+    let mut run: Option<MergedRun> = None;
     // Indices (into the un-deduped merged content) the tool-id dedup keeps —
     // the same list `group_messages`'s dedupe pass hands
     // `presentation_grouping::retain`.
@@ -49,9 +52,7 @@ pub(crate) fn fold_merge_group(
         match classify_message(msg, true) {
             GroupingDecision::AttachResult => collect_tool_results(msg, &mut tool_results),
             GroupingDecision::Merge => {
-                let mut msg = msg.clone();
-                presentation_grouping::initialize(&mut msg);
-                let offset = base.as_ref().map_or(0, |b| b.content.len());
+                let offset = run.as_ref().map_or(0, |run| run.base.content.len());
                 extend_deduped(
                     &mut retained,
                     offset,
@@ -59,23 +60,19 @@ pub(crate) fn fold_merge_group(
                     frozen_tool_ids,
                     &mut local_seen,
                 );
-                match base.as_mut() {
-                    None => base = Some(msg),
-                    Some(prev) => {
-                        presentation_grouping::append(prev, &msg);
-                        prev.content.extend(msg.content);
-                    }
+                match &mut run {
+                    None => run = Some(MergedRun::start(msg)),
+                    Some(run) => run.absorb(msg),
                 }
             }
             GroupingDecision::DurationMarker(_) | GroupingDecision::NewGroup => {}
         }
     }
 
-    let Some(mut base) = base else {
+    let Some(run) = run else {
         return (None, Vec::new());
     };
-    keep_indices(&mut base.content, &retained);
-    presentation_grouping::retain(&mut base, &retained);
+    let (mut base, sources) = run.keep(&retained);
     base.metadata = merge_duration(base.metadata.take(), duration_override);
     for id in &local_seen {
         if let Some(&(index, block)) = results.get(id.as_str())
@@ -85,8 +82,52 @@ pub(crate) fn fold_merge_group(
         }
     }
     let grouped = GroupedMessage { base, tool_results };
-    let display = convert_grouped_to_display(&grouped, categories, decoders);
+    let display = convert_run_to_display(&grouped, sources, categories, decoders);
     (display, local_seen.into_iter().collect())
+}
+
+/// The merged message of a run, its presentation sources held apart from the
+/// metadata until the run is converted.
+struct MergedRun {
+    base: ChatMessage,
+    /// `None` when the first message's own sources do not read.
+    sources: Option<Vec<DisplayPresentationSource>>,
+}
+
+impl MergedRun {
+    fn start(first: &ChatMessage) -> Self {
+        Self {
+            base: first.clone(),
+            sources: presentation_grouping::read(first),
+        }
+    }
+
+    fn absorb(&mut self, next: &ChatMessage) {
+        presentation_grouping::append_facts(&mut self.base, next);
+        let offset = self.base.content.len();
+        if let Some(sources) = &mut self.sources
+            && let Some(own) = presentation_grouping::read(next)
+        {
+            sources.extend(own.into_iter().map(|mut source| {
+                source.path[0] += offset;
+                source
+            }));
+        }
+        self.base.content.extend_from_slice(&next.content);
+    }
+
+    /// The run reduced to the `retained` blocks, and the sources they have.
+    fn keep(mut self, retained: &[usize]) -> (ChatMessage, Vec<DisplayPresentationSource>) {
+        keep_indices(&mut self.base.content, retained);
+        let Some(mut sources) = self.sources else {
+            return (self.base, Vec::new());
+        };
+        presentation_grouping::reindex(&mut sources, retained);
+        if let Some(meta) = &mut self.base.metadata {
+            meta.remove(PRESENTATION_SOURCES_KEY);
+        }
+        (self.base, sources)
+    }
 }
 
 fn collect_tool_results(msg: &ChatMessage, tool_results: &mut HashMap<String, MessageContent>) {

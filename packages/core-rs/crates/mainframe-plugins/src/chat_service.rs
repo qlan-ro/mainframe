@@ -1,6 +1,6 @@
-//! Chat creation for plugins that declare `chat:create`: fills the model and
-//! permission mode from the adapter's provider defaults, writes the chat row
-//! and emits `chat.created`.
+//! Chat creation for plugins that declare `chat:create`: fills the provider,
+//! model, permission mode and plan mode from the saved defaults, writes the
+//! chat row and emits `chat.created`.
 
 use std::sync::Arc;
 
@@ -11,9 +11,6 @@ use mainframe_types::events::DaemonEvent;
 use crate::PluginError;
 use crate::context::{EmitSink, PluginHostDb};
 
-/// The adapter a plugin chat runs on when the caller names none.
-const DEFAULT_ADAPTER: &str = "claude";
-
 /// What a plugin asks for when it creates a chat; unset fields fall back to
 /// the provider defaults.
 #[derive(Debug, Clone, Default)]
@@ -22,6 +19,10 @@ pub struct CreateChatArgs {
     pub adapter_id: Option<String>,
     pub model: Option<String>,
     pub permission_mode: Option<String>,
+    /// The task the chat is for.
+    pub task_key: Option<String>,
+    /// Names the request, so its repeat returns the chat it made.
+    pub request_id: Option<String>,
 }
 
 pub struct ChatService {
@@ -50,9 +51,10 @@ impl ChatService {
         if !self.can_create {
             return Err(PluginError::CapabilityRequired("chat:create".to_string()));
         }
-        let adapter_id = args
-            .adapter_id
-            .unwrap_or_else(|| DEFAULT_ADAPTER.to_string());
+        let adapter_id = match args.adapter_id {
+            Some(id) => id,
+            None => self.host_db.default_adapter().await?,
+        };
         let model = match args.model {
             Some(model) => Some(model),
             None => self.provider_default(&adapter_id, "defaultModel").await,
@@ -61,18 +63,24 @@ impl ChatService {
             Some(mode) => Some(mode),
             None => self.provider_default(&adapter_id, "defaultMode").await,
         };
-        let chat = self
+        let plan_mode = self.provider_default(&adapter_id, "defaultPlanMode").await;
+        let new_chat = NewChat {
+            project_id: args.project_id,
+            adapter_id,
+            model,
+            permission_mode,
+            task_key: args.task_key,
+            request_id: args.request_id,
+            ..Default::default()
+        };
+        let (chat, created) = self
             .host_db
-            .create_chat(NewChat {
-                project_id: args.project_id,
-                adapter_id,
-                model,
-                permission_mode,
-                ..Default::default()
-            })
+            .create_chat(new_chat, plan_mode.as_deref() == Some("true"))
             .await?;
         let chat_id = chat.id.clone();
-        (self.emit)(DaemonEvent::ChatCreated { chat, source: None });
+        if created {
+            (self.emit)(DaemonEvent::ChatCreated { chat, source: None });
+        }
         Ok(chat_id)
     }
 

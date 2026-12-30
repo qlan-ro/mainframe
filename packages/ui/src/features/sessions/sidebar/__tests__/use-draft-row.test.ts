@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { abandonCreateForLocal, createForLocal } from '../../runtime/new-thread-coordinator';
 import { isDraftDiscarded } from '../../new-thread/discarded-drafts';
@@ -70,7 +71,7 @@ async function send() {
   return { sent };
 }
 function mount() {
-  const { rerender, result } = renderHook(() => useDraftRow([], new Set()));
+  const { rerender, result } = renderHook(() => useDraftRow([]));
   return {
     row: result,
     select: (mainThreadId: string, newThreadId = aui.state.newThreadId) => {
@@ -188,7 +189,10 @@ it.each([
   const { row } = mount();
   const { resolve } = hold('create');
   const { sent } = await send();
+  const reference = { name: 'brief.md', text: 'the brief' };
+  useFileReferences.getState().choose(DRAFT, { reference, workerId: 'studio' });
   act(() => row.current.onDiscard());
+  expect(chosenFileFor(DRAFT)).toBeUndefined();
   expect(getDraftConfig(DRAFT)).toBeUndefined();
   expect(isDraftDiscarded(DRAFT)).toBe(true);
   expect(aui.client.threads.switchToThread).toHaveBeenCalledExactlyOnceWith('chat-before');
@@ -219,7 +223,7 @@ it('leaves a draft alone that another effect commits in the render that leaves i
     useEffect(() => {
       if (mainThreadId === 'chat-created') useDraftConfigStore.getState().clearDraft(DRAFT);
     }, [mainThreadId]);
-    return useDraftRow([], new Set());
+    return useDraftRow([]);
   });
   aui.state = { ...aui.state, mainThreadId: 'chat-created' };
   rerender();

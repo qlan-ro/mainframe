@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { guardedStorage } from '@/lib/guarded-storage';
 import type { GateKind } from './request-model';
 
 interface RequestToastPreferences {
@@ -23,6 +24,7 @@ export const useRequestToastPreferences = create<RequestToastPreferences>()(
     }),
     {
       name: 'mf:request-toasts',
+      storage: guardedStorage(),
       partialize: ({ enabled, worktreeOffers, delegatedChatResults }) => ({
         enabled,
         worktreeOffers,

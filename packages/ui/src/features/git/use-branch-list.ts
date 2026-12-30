@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { BranchListResult } from '@qlan-ro/mainframe-types';
+import { failureDetails } from '@/lib/toast-failure';
 import { mfToast } from '@/lib/toast';
 import { getGitBranches, getGitStatus } from '@/lib/api/git';
 import type { GitStatusFile } from '@/lib/api/git';
@@ -22,10 +23,12 @@ export function useBranchList({
   port,
   projectId,
   chatId,
+  folder,
 }: {
   port: number;
   projectId: string;
   chatId?: string;
+  folder?: string;
 }): BranchList {
   const [branches, setBranches] = useState<BranchListResult | null>(null);
   const [conflictFiles, setConflictFiles] = useState<GitStatusFile[]>([]);
@@ -39,10 +42,11 @@ export function useBranchList({
     async (options?: { quiet?: boolean }) => {
       const requestId = ++requestIdRef.current;
       const isStale = () => requestIdRef.current !== requestId;
+      const scope = folder ? { folder } : chatId;
       try {
         const [branchData, statusData] = await Promise.all([
-          getGitBranches(port, projectId, chatId),
-          getGitStatus(port, projectId, chatId),
+          getGitBranches(port, projectId, scope),
+          getGitStatus(port, projectId, scope),
         ]);
         if (isStale()) return;
         setBranches(branchData);
@@ -50,10 +54,11 @@ export function useBranchList({
       } catch (err) {
         if (isStale()) return;
         console.warn('[useBranchActions] loadBranches failed', err);
-        if (!options?.quiet) mfToast.error('Failed to load branches');
+        if (!options?.quiet)
+          mfToast.error('Couldn’t load the branches', failureDetails(err, 'Git couldn’t read the branch list.'));
       }
     },
-    [port, projectId, chatId],
+    [port, projectId, chatId, folder],
   );
 
   return { branches, conflictFiles, loadBranches };

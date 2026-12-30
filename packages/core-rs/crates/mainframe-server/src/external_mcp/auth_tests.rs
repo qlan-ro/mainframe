@@ -32,6 +32,9 @@ async fn external_client_initializes_without_a_running_parent_chat() {
             "chat_configure"
         ]
     );
+    let args = json!({"name":"computer_request_app","arguments":{"app":"com.apple.Notes"}});
+    let refused = s.rpc(token, "tools/call", args).await;
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
     let list: Value = reqwest::get(format!("{}/api/external-mcp/clients", s.base))
         .await
         .unwrap()
@@ -52,7 +55,8 @@ async fn internal_tokens_do_not_cross_endpoints() {
         .ctx
         .chat
         .orchestration
-        .issue_launch(&s.chat, "session-test");
+        .issue_launch(&s.chat, "session-test")
+        .await;
     assert_eq!(
         s.post(internal.token.expose())
             .json(&json!({}))

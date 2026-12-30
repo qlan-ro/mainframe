@@ -1,13 +1,24 @@
-import { useCallback, useState } from 'react';
-import { RotateCw } from 'lucide-react';
-import type { CliInstallMethod } from '@qlan-ro/mainframe-types';
+import { Copy, FolderOpen, RefreshCw } from 'lucide-react';
+import { RowMenu } from '../shared/SettingRow';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import type { CliInstallMethod, ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useProviderCliStatus, applyProviderCliStatus, applyProviderCliUpdateStarted } from '@/store/cli-update';
 import { checkProviderCliUpdate, updateProviderCli } from '@/lib/api/cli-update';
+import { mfToast } from '@/lib/toast';
 import { ProviderCliOutput } from './ProviderCliOutput';
 import { ProviderCliManualCommand } from './ProviderCliManualCommand';
 
 interface ProviderCliVersionProps {
+  header?: (version: ReactNode) => ReactNode;
+  /** Stands after the row's buttons. */
+  trailing?: ReactNode;
+  edit?: () => void;
+  /** Runs once the menu that called `edit` is gone, so its field can take the focus. */
+  focusEdited?: () => void;
+  /** The program that runs. */
+  path?: string;
   port: number;
   adapterId: string;
 }
@@ -21,27 +32,17 @@ const INSTALL_METHOD_LABEL: Record<CliInstallMethod, string> = {
   unknown: 'unknown install',
 };
 
-/**
- * Settings → Providers version/update row (todo #405). Rendered by `ProvidersPane`
- * only when the daemon reports a `ProviderCliStatus` for this adapter — an adapter
- * the daemon doesn't know how to update shows no version section at all.
- *
- * The update itself runs on the daemon host; this component only starts it (POST
- * cli/update) and renders `update.state`/`update.output` as the always-on
- * `provider.cli.updated` subscriber (store/cli-update.ts) replays them.
- */
-export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps) {
+function useUpdate(port: number, adapterId: string) {
   const status = useProviderCliStatus(adapterId);
   const [checking, setChecking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showOutput, setShowOutput] = useState(false);
 
   const handleCheck = useCallback(() => {
     setChecking(true);
     setActionError(null);
     checkProviderCliUpdate(adapterId, port)
       .then(applyProviderCliStatus)
-      .catch((err: unknown) => console.warn('[settings/ProviderCliVersion] check failed', err))
+      .catch(() => setActionError('Couldn’t check for updates. Try again.'))
       .finally(() => setChecking(false));
   }, [adapterId, port]);
 
@@ -51,89 +52,120 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
       .then(applyProviderCliUpdateStarted)
       .catch((err: unknown) => {
         console.warn('[settings/ProviderCliVersion] update failed to start', err);
-        setActionError(err instanceof Error ? err.message : 'Could not start the update');
+        setActionError(err instanceof Error ? err.message : 'Couldn’t start the update');
       });
   }, [adapterId, port]);
 
-  if (!status) return null;
+  return { status, checking, actionError, handleCheck, handleUpdate };
+}
 
-  const running = status.update?.state === 'running';
-  const succeeded = status.update?.state === 'succeeded';
-  const failed = status.update?.state === 'failed';
+async function copyPath(path: string) {
+  try {
+    await navigator.clipboard.writeText(path);
+    mfToast.success('Path copied');
+  } catch {
+    mfToast.error('Couldn’t copy the path. Try again.');
+  }
+}
 
+type MenuProps = Pick<ProviderCliVersionProps, 'adapterId' | 'edit' | 'focusEdited' | 'path'> & {
+  /** Absent while nothing is known about its version. */
+  check?: () => void;
+  busy: boolean;
+};
+
+function ProgramMenu({ adapterId, edit, focusEdited, path, check, busy }: MenuProps) {
+  const editing = useRef(false);
   return (
-    <div
-      data-testid={`settings-${adapterId}-cli-version`}
-      className="flex flex-col gap-2 rounded-md border border-border bg-card p-3"
+    <RowMenu
+      label="Program options"
+      testId={'settings-' + adapterId + '-program'}
+      onCloseAutoFocus={(event) => {
+        if (!editing.current) return;
+        editing.current = false;
+        event.preventDefault();
+        focusEdited?.();
+      }}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-2 text-sm">
-            <span data-testid={`settings-${adapterId}-cli-installed`} className="text-foreground">
-              Installed {status.installedVersion ?? '—'}
-            </span>
-            <span data-testid={`settings-${adapterId}-cli-latest`} className="text-muted-foreground">
-              {status.updateAvailable && status.latestVersion
-                ? `Latest ${status.latestVersion}`
-                : status.latestVersion
-                  ? 'Up to date'
-                  : 'Latest unknown'}
-            </span>
-          </div>
-          <span className="text-xs text-muted-foreground">{INSTALL_METHOD_LABEL[status.installMethod]}</span>
-          {status.checkFailed && (
-            <span className="text-xs text-muted-foreground">Couldn&rsquo;t check for updates</span>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          data-testid={`settings-${adapterId}-cli-check-button`}
-          onClick={handleCheck}
-          disabled={checking || running}
+      {check && (
+        <DropdownMenuItem
+          disabledReason={busy ? 'Mainframe is checking or updating now' : undefined}
+          data-testid={'settings-' + adapterId + '-cli-check-button'}
+          onSelect={check}
         >
-          {checking ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" size={14} />
-              Checking…
-            </span>
-          ) : (
-            'Check for updates'
-          )}
-        </Button>
-      </div>
-
-      {status.updateAvailable && status.canUpdate && (
-        <Button
-          size="sm"
-          className="self-start"
-          data-testid={`settings-${adapterId}-cli-update-button`}
-          onClick={handleUpdate}
-          disabled={running}
-        >
-          {running ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" size={14} />
-              Updating…
-            </span>
-          ) : (
-            `Update to ${status.latestVersion}`
-          )}
-        </Button>
+          <RefreshCw /> Check for updates
+        </DropdownMenuItem>
       )}
+      {edit && (
+        <DropdownMenuItem
+          data-testid={'settings-' + adapterId + '-change-program'}
+          onSelect={() => {
+            editing.current = true;
+            edit();
+          }}
+        >
+          <FolderOpen /> Use another program…
+        </DropdownMenuItem>
+      )}
+      {path && (
+        <DropdownMenuItem data-testid={'settings-' + adapterId + '-copy-path'} onSelect={() => void copyPath(path)}>
+          <Copy /> Copy path
+        </DropdownMenuItem>
+      )}
+    </RowMenu>
+  );
+}
 
+export function ProviderCliVersion({ port, adapterId, header, trailing, ...program }: ProviderCliVersionProps) {
+  const { status, checking, actionError, handleCheck, handleUpdate } = useUpdate(port, adapterId);
+  if (!status && !header) return null;
+  const version = status && <VersionDetails status={status} adapterId={adapterId} />;
+  return (
+    <div data-testid={status && `settings-${adapterId}-cli-version`} className="group/row flex flex-col gap-2">
+      <div className="relative flex flex-wrap items-center gap-2">
+        {header ? header(version) : version}
+        {checking && <span role="status">Checking…</span>}
+        {status && <UpdateAction adapterId={adapterId} status={status} handleUpdate={handleUpdate} />}
+        <ProgramMenu
+          adapterId={adapterId}
+          check={status && handleCheck}
+          busy={checking || status?.update?.state === 'running'}
+          {...program}
+        />
+        {trailing}
+      </div>
+      {status && <UpdateDetails status={status} adapterId={adapterId} actionError={actionError} />}
+    </div>
+  );
+}
+
+function UpdateDetails({ status, adapterId, actionError }: VersionProps & { actionError: string | null }) {
+  return (
+    <>
       {status.updateAvailable && !status.canUpdate && (
         <ProviderCliManualCommand
           adapterId={adapterId}
-          lead="Mainframe can't tell how this CLI was installed. Run this in a terminal:"
+          lead="Mainframe can't tell how this program was installed. Run this in a terminal:"
           command={status.updateCommand}
         />
       )}
 
       {actionError && <p className="text-xs text-fail">{actionError}</p>}
 
-      {running && status.update && <ProviderCliOutput adapterId={adapterId} output={status.update.output} />}
+      <UpdateResult status={status} adapterId={adapterId} />
+    </>
+  );
+}
 
+type VersionProps = { status: ProviderCliStatus; adapterId: string };
+function UpdateResult({ status, adapterId }: VersionProps) {
+  const [showOutput, setShowOutput] = useState(false);
+  const running = status.update?.state === 'running';
+  const succeeded = status.update?.state === 'succeeded';
+  const failed = status.update?.state === 'failed';
+  return (
+    <>
+      {running && status.update && <ProviderCliOutput adapterId={adapterId} output={status.update.output} />}
       {succeeded && status.update && (
         <div data-testid={`settings-${adapterId}-cli-update-result`} className="flex flex-col gap-1">
           <p className="text-xs text-success">Updated to {status.update.versionAfter ?? status.latestVersion}</p>
@@ -143,6 +175,7 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
           {status.update.output && (
             <button
               type="button"
+              data-testid={'settings-' + adapterId + '-show-output'}
               onClick={() => setShowOutput((v) => !v)}
               className="self-start text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -152,7 +185,6 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
           {showOutput && <ProviderCliOutput adapterId={adapterId} output={status.update.output} />}
         </div>
       )}
-
       {failed && status.update && (
         <div data-testid={`settings-${adapterId}-cli-update-result`} className="flex flex-col gap-2">
           <p className="text-xs text-fail">{status.update.error ?? 'The update failed.'}</p>
@@ -166,6 +198,48 @@ export function ProviderCliVersion({ port, adapterId }: ProviderCliVersionProps)
           )}
         </div>
       )}
-    </div>
+    </>
+  );
+}
+
+/** Nothing while the update button already names the new version. */
+function latestText({ updateAvailable, canUpdate, latestVersion, checkFailed }: ProviderCliStatus) {
+  if (updateAvailable && latestVersion) return canUpdate ? undefined : `${latestVersion} is out`;
+  if (checkFailed) return 'Couldn’t check for updates';
+  return latestVersion ? 'Up to date' : 'Latest unknown';
+}
+
+function VersionDetails({ status, adapterId }: VersionProps) {
+  const latest = latestText(status);
+  return (
+    <span className="text-meta">
+      <span data-testid={`settings-${adapterId}-cli-installed`}>{status.installedVersion ?? 'Version unknown'}</span>
+      {' · '}
+      {INSTALL_METHOD_LABEL[status.installMethod]}
+      {latest && (
+        <>
+          {' · '}
+          <span data-testid={`settings-${adapterId}-cli-latest`}>{latest}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+function UpdateAction({ status, adapterId, handleUpdate }: VersionProps & { handleUpdate: () => void }) {
+  const running = status.update?.state === 'running';
+  return (
+    <>
+      {status.updateAvailable && status.canUpdate && (
+        <Button
+          data-testid={`settings-${adapterId}-cli-update-button`}
+          className="relative"
+          onClick={handleUpdate}
+          busy={running}
+        >
+          Update to {status.latestVersion}
+        </Button>
+      )}
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { EffortLevel } from './adapter.js';
+import { EFFORT_LEVELS, type EffortLevel } from './adapter.js';
 
 export const EXECUTION_MODES = ['default', 'acceptEdits', 'auto', 'yolo'] as const;
 export type ExecutionMode = (typeof EXECUTION_MODES)[number];
@@ -28,6 +28,8 @@ export interface ProviderConfig {
   /** Model the CLI uses for its own background calls on a CLIProxyAPI session,
    *  whose catalog has no Haiku to fall back on. Empty = pick from the catalog. */
   cliproxySmallFastModel?: string;
+  /** Set by the daemon once CLIProxyAPI offered models on this worker. */
+  cliproxyEverRan?: 'true';
 }
 
 /**
@@ -38,7 +40,13 @@ export interface ProviderConfig {
  */
 export type ProviderConfigUpdate = Omit<
   Partial<ProviderConfig>,
-  'defaultEffort' | 'defaultFast' | 'defaultUltracode' | 'defaultAdaptiveThinking' | 'personality' | 'reasoningSummary'
+  | 'cliproxyEverRan'
+  | 'defaultEffort'
+  | 'defaultFast'
+  | 'defaultUltracode'
+  | 'defaultAdaptiveThinking'
+  | 'personality'
+  | 'reasoningSummary'
 > & {
   defaultEffort?: EffortLevel | '';
   defaultFast?: 'true' | 'false' | '';
@@ -71,7 +79,23 @@ export interface HistoryReleaseConfig {
   idleMinutes: number | null;
 }
 
+/** What uses the apps for every chat. Without an effort the model has its provider's default. */
+export interface ComputerModel {
+  adapterId: string;
+  model: string;
+  effort?: EffortLevel;
+  fast?: boolean;
+}
+
+export interface ComputerUseConfig {
+  /** Whether chats may ask to see and control a Mac app. Each app still needs approval. */
+  enabled: boolean;
+  /** Absent: each chat uses the apps with its own model. */
+  model?: ComputerModel;
+}
+
 export interface GeneralConfig {
+  computerUse: ComputerUseConfig;
   idleCompaction: { enabled: boolean };
   historyRelease: HistoryReleaseConfig;
   worktreeDir: string;
@@ -88,6 +112,7 @@ export const NOTIFICATION_DEFAULTS: NotificationConfig = {
 };
 
 export const GENERAL_DEFAULTS: GeneralConfig = {
+  computerUse: { enabled: false },
   idleCompaction: { enabled: false },
   historyRelease: { idleMinutes: HISTORY_RELEASE_DEFAULT_MINUTES },
   worktreeDir: '.worktrees',
@@ -114,6 +139,18 @@ const notificationPatchSchema = z.object({
   other: z.object({ plugin: z.boolean().optional() }).optional(),
 });
 export const IdleCompactionConfigSchema = z.object({ enabled: z.boolean() });
+const ComputerModelSchema = z.object({
+  adapterId: z.string(),
+  model: z.string(),
+  effort: z.enum(EFFORT_LEVELS).optional(),
+  fast: z.boolean().optional(),
+});
+export const ComputerUseConfigSchema = z.object({ enabled: z.boolean(), model: ComputerModelSchema.optional() });
+/** `model: null` is each chat's own model again; a key left out stays as it is. */
+const ComputerUsePatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  model: ComputerModelSchema.nullable().optional(),
+});
 export const HistoryReleaseConfigSchema = z
   .object({
     idleMinutes: z.number().int().min(1).max(HISTORY_RELEASE_MAX_MINUTES).nullable(),
@@ -129,6 +166,7 @@ export const GeneralConfigSchema = z
     }),
     updateChannel: z.enum(UPDATE_CHANNELS),
     defaultAdapterId: z.string().nullable(),
+    computerUse: ComputerUseConfigSchema.default({ enabled: false }),
     idleCompaction: IdleCompactionConfigSchema.default({ enabled: false }),
     historyRelease: HistoryReleaseConfigSchema.default({ idleMinutes: HISTORY_RELEASE_DEFAULT_MINUTES }),
   })
@@ -142,6 +180,7 @@ export const GeneralConfigPatchSchema = z.object({
   notifications: notificationPatchSchema.optional(),
   updateChannel: z.enum(UPDATE_CHANNELS).optional(),
   defaultAdapterId: z.string().nullable().optional(),
+  computerUse: ComputerUsePatchSchema.optional(),
   idleCompaction: IdleCompactionConfigSchema.optional(),
   historyRelease: HistoryReleaseConfigSchema.optional(),
 });

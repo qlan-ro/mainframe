@@ -19,6 +19,7 @@ pub use crate::web_search_action::{WebSearchAction, WebSearchItem};
 )]
 pub enum ThreadItem {
     AgentMessage(AgentMessageItem),
+    Plan(crate::session_state::CurrentTurnPlan),
     Reasoning(ReasoningItem),
     CommandExecution(CommandExecutionItem),
     FileChange(FileChangeItem),

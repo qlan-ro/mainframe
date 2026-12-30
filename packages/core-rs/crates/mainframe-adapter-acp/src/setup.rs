@@ -1,7 +1,9 @@
 use crate::{AdapterError, Provider, Result, connection::Wire};
 use mainframe_types::{
-    adapter::{AdapterModel, EffortLevel, SessionOptions, SessionSpawnOptions},
-    model_choice::SessionEffort,
+    adapter::{
+        AdapterModel, EffortLevel, SessionOptions, SessionSpawnOptions, clamp_effort_to_supported,
+    },
+    model_choice::{SessionEffort, inherits_model},
     settings::ExecutionMode,
     sync::LockExt,
 };
@@ -108,14 +110,14 @@ impl Config {
             .unwrap_or(ExecutionMode::Default);
         let plan = spawn.and_then(|s| s.plan_mode).unwrap_or(false);
         let requested = spawn.and_then(|s| s.model.as_deref());
-        if let Some(model) =
-            requested.filter(|m| !mainframe_types::model_choice::inherits_model(Some(m)))
-        {
+        let mut effort = spawn.and_then(|s| s.tuning.as_ref()?.effort);
+        if let Some(model) = requested.filter(|m| !inherits_model(Some(m))) {
             self.set_model(wire, models, model).await?;
         } else {
             self.model = self.current("model").map(String::from);
+            effort = effort.and_then(|wanted| self.offered_effort(wanted));
         }
-        if let Some(effort) = spawn.and_then(|s| s.tuning.as_ref()?.effort) {
+        if let Some(effort) = effort {
             self.set_effort(wire, effort).await?;
         }
         self.set_mode(wire, provider, mode, plan).await
@@ -167,10 +169,20 @@ impl Config {
         self.option(key)?["currentValue"].as_str()
     }
 
+    /// `wanted`, or the level closest to it that the session's own model offers.
+    fn offered_effort(&self, wanted: EffortLevel) -> Option<EffortLevel> {
+        let option = self.option("thought_level")?;
+        let offered: Vec<_> = entries(&option["options"])?
+            .into_iter()
+            .filter_map(|o| level(&o["value"]))
+            .collect();
+        clamp_effort_to_supported(wanted, &offered, level(&option["currentValue"]))
+    }
+
     pub fn effort(&self) -> SessionEffort {
         let level = self
-            .current("thought_level")
-            .and_then(|v| serde_json::from_value(json!(v)).ok());
+            .option("thought_level")
+            .and_then(|o| level(&o["currentValue"]));
         SessionEffort {
             model: self.model.clone(),
             applied: Some(level),
@@ -238,16 +250,22 @@ impl Config {
     }
 }
 
+fn level(value: &Value) -> Option<EffortLevel> {
+    serde_json::from_value(value.clone()).ok()
+}
+
+/// A select's choices, with its groups flattened.
+fn entries(options: &Value) -> Option<Vec<&Value>> {
+    let choices = options.as_array()?.iter().flat_map(|o| {
+        o["options"]
+            .as_array()
+            .map_or_else(|| std::slice::from_ref(o), Vec::as_slice)
+    });
+    Some(choices.collect())
+}
+
 fn option_value(options: &Value, id: &str, label: Option<&str>) -> Option<String> {
-    let entries: Vec<_> = options
-        .as_array()?
-        .iter()
-        .flat_map(|o| {
-            o["options"]
-                .as_array()
-                .map_or_else(|| std::slice::from_ref(o), Vec::as_slice)
-        })
-        .collect();
+    let entries = entries(options)?;
     let item = entries
         .iter()
         .find(|o| o["value"] == id)

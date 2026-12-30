@@ -1,6 +1,9 @@
 //! Creating a delegated task: every check, the child chat, the task row, and
 //! the prompt.
 
+use std::sync::Arc;
+
+use mainframe_types::BoxFuture;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
 use super::Input;
@@ -25,7 +28,7 @@ pub(super) enum Created {
 /// both pass every check before either has inserted. The lock is released
 /// before a `wait` call blocks, so it never holds up a sibling delegation.
 pub(super) async fn create(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     input: &Input,
     caller: &ChatView,
@@ -35,6 +38,9 @@ pub(super) async fn create(
     svc.active_caller(ctx).await?;
     if let Some(existing) = find_existing(svc, input, caller).await? {
         return Ok(Created::Existing(existing));
+    }
+    if input.goal.is_some() {
+        svc.refuse_second_goal(caller).await?;
     }
     let request = build_request(svc, input, caller).await?;
     svc.check_task_limits(&caller.id).await?;
@@ -49,15 +55,59 @@ pub(super) async fn create(
     };
     // A Stop during record can finish its sweep before the task is visible.
     check_caller(svc, ctx, &task).await?;
-    let sent = svc
-        .port
-        .send(&child.id, &task_prompt(caller, &input.task))
-        .await;
+    lend(svc, input, &task).await?;
+    let prompt = task_prompt(caller, &input.task);
+    if let Some(setup) = svc.port.awaits_setup(&child.id) {
+        tokio::spawn(start_after(setup, Arc::clone(svc), task.clone(), prompt));
+        return Ok(Created::New(task));
+    }
+    let sent = svc.port.send(&child.id, &prompt).await;
     let settled = svc.settle_start(&task, sent).await;
     let active = check_caller(svc, ctx, &task).await;
     let task = settled?;
     active?;
     Ok(Created::New(task))
+}
+
+/// Starts a task whose worktree is still being set up. That can take minutes,
+/// which neither the call nor the tree's lock can wait for.
+async fn start_after(
+    setup: BoxFuture<'static, ()>,
+    svc: Arc<OrchestrationService>,
+    task: DelegatedTask,
+    prompt: String,
+) {
+    setup.await;
+    let started = async {
+        if svc.find_task(&task.id).await?.status.is_terminal() {
+            return Ok(());
+        }
+        let sent = svc.port.send(&task.child_chat_id, &prompt).await;
+        svc.settle_start(&task, sent).await.map(|_| ())
+    };
+    let started: Result<(), ToolError> = started.await;
+    if let Err(err) = started {
+        tracing::warn!(chat_id = task.child_chat_id, task_id = task.id, error = %err, "a delegated task did not start after its setup");
+    }
+}
+
+/// Before the prompt, so the child has the approval from its first call on.
+async fn lend(
+    svc: &OrchestrationService,
+    input: &Input,
+    task: &DelegatedTask,
+) -> Result<(), ToolError> {
+    let (Some(goal), Some(computer)) = (&input.goal, svc.computer()) else {
+        return Ok(());
+    };
+    let lent = computer.lend(&goal.lends, &task.child_chat_id);
+    if let Err(err) = lent {
+        let reason = "the approval for the app ended while this task was starting";
+        svc.cancel_task(task.clone(), Some(reason.to_string()))
+            .await;
+        return Err(err.into());
+    }
+    Ok(())
 }
 
 async fn check_caller(
@@ -121,12 +171,13 @@ async fn build_request(
     let title = input
         .title
         .clone()
-        .unwrap_or_else(|| default_title(&input.task));
+        .unwrap_or_else(|| titled("Task", &input.task));
     Ok(LaunchRequest {
         project_id: caller.project_id.clone(),
         adapter_id: target.adapter.id,
         model: target.model,
         effort,
+        fast: input.goal.as_ref().and_then(|goal| goal.fast),
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: Some(title),
@@ -136,13 +187,13 @@ async fn build_request(
     })
 }
 
-fn default_title(task: &str) -> String {
+pub(super) fn titled(kind: &str, task: &str) -> String {
     let first = task
         .lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or(task)
         .trim();
-    format!("Task: {}", cap_chars(first, 60))
+    format!("{kind}: {}", cap_chars(first, 60))
 }
 
 async fn record(

@@ -167,7 +167,7 @@ impl ChatManager {
         composed: bool,
         probed: &Probed,
     ) -> Option<Vec<DisplayMessage>> {
-        let raw = remap_history_for(messages, chat_id);
+        let raw = Arc::new(remap_history_for(messages, chat_id));
         let raw = if composed {
             raw
         } else {
@@ -181,7 +181,7 @@ impl ChatManager {
         let reused = probed
             .lock_recover()
             .take()
-            .filter(|(seen, _)| *seen == raw)
+            .filter(|(seen, _)| *seen == *raw)
             .map(|(_, display)| display);
         Some(reused.unwrap_or_else(|| {
             let categories = self.shared.deps.get_tool_categories(chat_id);

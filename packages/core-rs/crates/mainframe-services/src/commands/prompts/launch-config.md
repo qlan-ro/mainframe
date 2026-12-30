@@ -77,8 +77,10 @@ These decide whether a configuration works. Most broken configs violate one of t
   `cargo run -p <crate>`, `docker compose -f <path> up`. A `cwd` key is ignored.
 - **`port` injects `PORT` into the process and gates readiness.** The daemon polls a TCP
   connect to localhost:port every second and reports "running" only once it connects. A
-  port the process does not listen on leaves it "starting" for 60 seconds. If you cannot
-  determine a port with certainty, use null rather than guessing.
+  port the process does not listen on leaves it "starting" for 60 seconds. A start
+  is refused while something else listens on its port, except for `docker`,
+  `docker-compose`, `podman` and `podman-compose`, which attach to containers that are
+  already up. If you cannot determine a port with certainty, use null rather than guessing.
 - **`preview: true` plus a port produces the shareable preview URL.** Preview without a
   port gets no tunnel.
 - **Variable expansion** applies to every string: `${VAR}` and `${VAR:-default}` resolve

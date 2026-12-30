@@ -12,6 +12,7 @@
  *  - Exit travels on a typed `Channel<ExitEvent>` (JSON is fine for one small payload).
  */
 import { invoke, Channel } from '@tauri-apps/api/core';
+import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 
 function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -39,7 +40,31 @@ export interface TerminalHandlers {
   onExit: (code: number | null) => void;
 }
 
-export async function createTerminal(opts: CreateTerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle> {
+export function createTerminal(opts: CreateTerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle> {
+  return openPty('terminal_create', opts.id, { cwd: opts.cwd, cols: opts.cols, rows: opts.rows }, handlers);
+}
+
+/** The CLI's own sign-in on a personal worker; the native side fixes the command. */
+export function createWorkerSignIn(
+  workerId: string,
+  provider: WorkerProvider,
+  opts: Omit<CreateTerminalOpts, 'cwd'>,
+  handlers: TerminalHandlers,
+): Promise<TerminalHandle> {
+  return openPty(
+    'personal_worker_sign_in',
+    opts.id,
+    { workerId, provider, cols: opts.cols, rows: opts.rows },
+    handlers,
+  );
+}
+
+async function openPty(
+  command: string,
+  id: string,
+  args: Record<string, unknown>,
+  handlers: TerminalHandlers,
+): Promise<TerminalHandle> {
   if (!isTauri()) {
     throw new Error('createTerminal requires the Tauri runtime (terminals need a real PTY)');
   }
@@ -51,18 +76,11 @@ export async function createTerminal(opts: CreateTerminalOpts, handlers: Termina
   const exitChannel = new Channel<ExitEvent>();
   exitChannel.onmessage = (evt) => handlers.onExit(evt.code);
 
-  await invoke('terminal_create', {
-    id: opts.id,
-    cwd: opts.cwd,
-    cols: opts.cols,
-    rows: opts.rows,
-    onData: dataChannel,
-    onExit: exitChannel,
-  });
+  await invoke(command, { ...args, id, onData: dataChannel, onExit: exitChannel });
 
   return {
-    write: (data) => invoke('terminal_write', { id: opts.id, data }),
-    resize: (cols, rows) => invoke('terminal_resize', { id: opts.id, cols, rows }),
-    kill: () => invoke('terminal_kill', { id: opts.id }),
+    write: (data) => invoke('terminal_write', { id, data }),
+    resize: (cols, rows) => invoke('terminal_resize', { id, cols, rows }),
+    kill: () => invoke('terminal_kill', { id }),
   };
 }

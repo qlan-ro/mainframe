@@ -28,6 +28,9 @@ export function SegmentedControl({ options, value, onChange, testID = 'segmented
           <Pressable
             key={option}
             testID={`${testID}-${option}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            hitSlop={{ top: 7, bottom: 7 }}
             onPress={() => onChange(option)}
             className="flex-1 rounded-[7px] py-[7px]"
             style={

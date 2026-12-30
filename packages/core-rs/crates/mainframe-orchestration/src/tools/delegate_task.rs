@@ -2,8 +2,10 @@
 //! child gets only the prompt; its result comes back as a tool result (wait
 //! mode) or as one message once the parent is idle (async mode).
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use mainframe_computer::AppRequest;
 use mainframe_types::orchestration::{DelegatedTask, TaskRole};
 use mainframe_types::settings::ExecutionMode;
 use serde::Deserialize;
@@ -12,6 +14,7 @@ use serde_json::{Value, json};
 use super::ToolDef;
 use super::effort::{check_length, effort_schema};
 use crate::calls::CallCtx;
+use crate::computer_goal::Driver;
 use crate::errors::ToolError;
 use crate::input::{
     Validate, WorkspaceInput, WorkspaceMode, check_opt_id, check_opt_len, check_text,
@@ -19,6 +22,7 @@ use crate::input::{
     text_schema, timeout_schema, workspace_schema,
 };
 use crate::policy::{DEFAULT_WAIT_MS, MAX_SINGLE_WAIT_MS, TITLE_MAX};
+use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 
 mod create;
@@ -39,7 +43,8 @@ pub(super) fn definition() -> ToolDef {
             of polling. mode wait blocks until the task finishes, the child needs a permission \
             answer, or timeoutMs passes, but each call actually blocks for well under a \
             minute: waitReturned timeout before timeoutMs has elapsed does not cancel the \
-            task, call task_status with the returned taskId to keep waiting. Reuse \
+            task, call task_status with the returned taskId to keep waiting. Status queued means \
+            its new worktree is still being set up. Reuse \
             clientRequestId when retrying so the task is not started twice.",
         input_schema: object_schema(
             json!({
@@ -90,6 +95,17 @@ struct Input {
     mode: Mode,
     timeout_ms: Option<u64>,
     client_request_id: Option<String>,
+    /// Only `computer_run` sets it.
+    #[serde(skip)]
+    goal: Option<Goal>,
+}
+
+/// What a Computer Use goal needs on top of a task.
+#[derive(Debug)]
+struct Goal {
+    /// What the caller has the approval for, as the child may use it.
+    lends: AppRequest,
+    fast: Option<bool>,
 }
 
 impl Validate for Input {
@@ -101,6 +117,9 @@ impl Validate for Input {
         check_length(self.effort.as_deref())?;
         check_opt_id("clientRequestId", self.client_request_id.as_deref())?;
         check_timeout("timeoutMs", self.timeout_ms)?;
+        if self.role == Some(TaskRole::Computer) {
+            return Err(ToolError::invalid("role computer is only for computer_run"));
+        }
         if let Some(workspace) = &self.workspace {
             workspace.validate()?;
             if !matches!(
@@ -117,7 +136,7 @@ impl Validate for Input {
 }
 
 pub(super) async fn run(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     args: Value,
 ) -> Result<Value, ToolError> {
@@ -146,6 +165,41 @@ pub(super) async fn run(
         .min(Duration::from_millis(MAX_SINGLE_WAIT_MS));
     let (task, returned) = svc.wait_task(ctx, &task.id, timeout).await?;
     svc.task_result(&task, Some(returned)).await
+}
+
+/// Starts the child that works on a Computer Use goal, with the approval the
+/// caller holds.
+pub(super) async fn start_goal(
+    svc: &Arc<OrchestrationService>,
+    ctx: &CallCtx,
+    caller: &ChatView,
+    driver: Driver,
+    (task, lends): (String, AppRequest),
+) -> Result<DelegatedTask, ToolError> {
+    let effort = driver.effort().map(str::to_owned);
+    let chosen = driver.chosen;
+    let input = Input {
+        title: Some(create::titled("Computer Use", &task)),
+        task,
+        role: Some(TaskRole::Computer),
+        goal: Some(Goal {
+            lends,
+            fast: chosen.as_ref().map(|model| model.fast),
+        }),
+        effort,
+        adapter_id: chosen.as_ref().map(|model| model.adapter_id.clone()),
+        model: chosen.map(|model| model.model),
+        // It has nothing to allow: both tools check the approval themselves.
+        permission_mode: Some(ExecutionMode::Default),
+        plan_mode: None,
+        workspace: None,
+        mode: Mode::Async,
+        timeout_ms: None,
+        client_request_id: None,
+    };
+    match create(svc, ctx, &input, caller).await? {
+        Created::New(task) | Created::Existing(task) => Ok(task),
+    }
 }
 
 /// A retry reads the task like `task_status` does: a finished result returned

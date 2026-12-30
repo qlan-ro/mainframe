@@ -15,7 +15,6 @@ use mainframe_types::settings_kv::MemorySettings;
 use super::*;
 use crate::chat_seams::{NoopLaunchStopper, NoopScopeTunnelStopper};
 
-
 fn text_msg(id: &str, r#type: ChatMessageType, text: &str) -> ChatMessage {
     ChatMessage {
         id: id.to_string(),
@@ -236,4 +235,26 @@ fn display_projector_emits_non_full_deltas_on_a_partial() {
         !partial.full,
         "display_projector() must emit incremental deltas on a partial, not fall back to a full rebuild"
     );
+}
+
+#[tokio::test]
+async fn a_file_that_goes_out_with_a_message_can_no_longer_be_removed() {
+    use mainframe_services::attachment::{Removal, StoredAttachment};
+    let deps = test_deps();
+    let chat = nanoid::nanoid!();
+    let file = StoredAttachment {
+        name: "notes.txt".into(),
+        media_type: "text/plain".into(),
+        size_bytes: 2,
+        kind: mainframe_services::attachment::attachment_store::AttachmentKind::File,
+        data: "aGk=".into(),
+        original_path: None,
+        materialized_path: None,
+    };
+    let saved = deps.attachments.save(&chat, vec![file]).await.unwrap();
+    deps.process_attachments(&chat, &[saved[0].id.clone()])
+        .await;
+    let removal = deps.attachments.remove_unsent(&chat, &saved[0].id).await;
+    assert_eq!(removal.unwrap(), Removal::Sent);
+    deps.attachments.delete_chat(&chat).await;
 }

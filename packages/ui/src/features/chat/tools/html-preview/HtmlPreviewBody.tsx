@@ -1,10 +1,13 @@
+import { StateRow } from '@/features/shared/StateRow';
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
 import { getHtmlPreviewUrl } from '@/lib/api/html-previews';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
+import { isTouchTranscript } from '../../transcript-density';
 import { BodyNote } from '../bodies/Surface';
 import { HtmlPreviewFrame } from './HtmlPreviewFrame';
+import { PreviewMenu } from './PreviewMenu';
 import { usePreviewVisibility } from './use-preview-visibility';
 
 interface BodyProps {
@@ -68,7 +71,7 @@ function FetchedPreview({
             error:
               error instanceof ApiRequestError && error.status === 404
                 ? 'This preview is no longer available.'
-                : "The preview couldn't be loaded.",
+                : 'The worker didn’t send it',
           });
         }
       },
@@ -81,24 +84,33 @@ function FetchedPreview({
   if ('error' in result)
     return (
       <div data-testid={`${testId}-unavailable`}>
-        <BodyNote>
-          {result.error}
-          {result.retryable && (
-            <button type="button" className="ml-1.5 underline" onClick={retry}>
-              Retry
-            </button>
-          )}
-        </BodyNote>
+        {result.retryable ? (
+          <StateRow
+            state="failed"
+            message="Couldn’t show the preview"
+            reason={result.error}
+            onRetry={retry}
+            testId={`${testId}-retry`}
+          />
+        ) : (
+          <BodyNote>{result.error}</BodyNote>
+        )}
       </div>
     );
   return (
-    <HtmlPreviewFrame
-      url={result.url}
-      title={title ?? 'HTML preview'}
-      testId={`${testId}-frame`}
-      height={height}
-      onHeight={onHeight}
-      onRetry={retry}
-    />
+    <div className="group/page relative">
+      <HtmlPreviewFrame
+        url={result.url}
+        title={title ?? 'HTML preview'}
+        testId={`${testId}-frame`}
+        height={height}
+        onHeight={onHeight}
+        onRetry={retry}
+      />
+      {/* The phone has no Downloads folder to save to. */}
+      {!isTouchTranscript() && (
+        <PreviewMenu chatId={chatId} toolCallId={toolCallId} reference={reference} testId={testId} />
+      )}
+    </div>
   );
 }

@@ -1,11 +1,12 @@
-import { useRef } from 'react';
-import { mfToast } from '@/lib/toast';
-import { cn } from '@/lib/utils';
+import { useState } from 'react';
+import { typedJustNow, useWrittenIn } from '../composer/writing';
 import { DelegatedGateProbes } from './DelegatedGateProbes';
 import { GateCard } from './GateCard';
-import { GateGuard } from './GateGuard';
-import type { ReplyFn } from './gate-types';
-import { useGateQueue, type PendingGate } from './use-gate-queue';
+import { GateSlot, useReplyOnce } from './GateSlot';
+import type { AnswerListener } from './gate-types';
+import { RequestLine } from './RequestLine';
+import { useBackToMessage } from './use-gate-focus';
+import { useGateQueue, type GateQueue, type PendingGate } from './use-gate-queue';
 
 /**
  * Renders the single pending gate (permission / question / plan) in the thread's
@@ -14,92 +15,87 @@ import { useGateQueue, type PendingGate } from './use-gate-queue';
  * the turn waits on shows first, so a background agent's request never hides
  * it (G5, `useGateQueue`).
  *
- * The slot is pinned so a gate never scrolls out of reach: a user reading back
- * through the transcript still sees what is blocking the run. A permission or
- * plan gate is capped at 45vh. A question has no cap of its own: it may take
- * all the room above the composer that the scrollport-bounded footer allows
- * (`ThreadFooter` lets a question take the transcript strip it leaves for the
- * other gates), so three options and "Other" show whole in a 500 px window.
- * Either way the slot
- * shrinks first inside the footer, so the composer stays usable and the card
- * never sits behind it, and the slot scrolls internally at its cap. A question
- * that still overflows fades at the cut edge (`scroll-fade-y` draws a ramp only
- * where content continues). The other gates keep their answers pinned to the
- * slot's bottom edge, which a fade would cover.
- *
- * `px-1` with a matching `-mx-1` gives the card's accent ring room inside a
- * scroll container (`overflow-y-auto` computes the other axis to `auto` too)
- * while keeping the card's edges on the composer's.
- * Scrollbars are overlay thumbs (S3), so that parity holds while the slot
- * scrolls.
- *
  * An answered gate just unmounts: the daemon drops the answered request, so
  * the delivery re-read finds nothing to restore. An approved plan's durable
  * record is the transcript's PlanBubble, not this card.
- *
- * A newly shown gate takes no input for half a second, and only input that began
- * on it (`GateGuard`): the press that answered the last one can't answer it too.
  *
  * The asking chat's adapter is handed to `GateCard`, which keeps the gate cards
  * prop-driven: the plan gate offers the CLI's `auto` execution mode only when
  * that adapter advertises `capabilities.autoMode`.
  */
-function FrontGate({ gate, more }: { gate: PendingGate; more: number }) {
-  const answered = useRef(false);
-  // One gate, one answer: a second press on the same card must not send again.
-  // A failed answer gives the gate back, and says so.
-  const reply: ReplyFn = async (...args) => {
-    if (answered.current) return;
-    answered.current = true;
-    try {
-      await gate.reply(...args);
-    } catch (error) {
-      answered.current = false;
-      console.warn('[chat/gates] answer not sent', { error });
-      mfToast.error('Could not send your answer', {
-        description: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
+interface FrontGateProps {
+  gate: PendingGate;
+  more: number;
+  onAnswered?: AnswerListener;
+  onSent: () => void;
+}
+
+function FrontGate({ gate, more, onAnswered, onSent }: FrontGateProps) {
+  const reply = useReplyOnce(async (...answer) => {
+    await gate.reply(...answer);
+    onAnswered?.(gate.entry, ...answer);
+    onSent();
+  });
   return (
-    <GateGuard>
-      <GateCard
-        entry={gate.entry}
-        reply={reply}
-        adapterId={gate.adapterId}
-        chatId={gate.chatId}
-        composerMode={gate.mode}
-        context={{ asker: gate.from?.name, title: gate.from?.title, more }}
-      />
-    </GateGuard>
+    <GateCard
+      entry={gate.entry}
+      reply={reply}
+      adapterId={gate.adapterId}
+      chatId={gate.chatId}
+      composerMode={gate.mode}
+      context={{
+        asker: gate.from?.name,
+        title: gate.from?.title,
+        more,
+        elsewhere: gate.elsewhere,
+        goesOnAt: gate.goesOnAt,
+      }}
+    />
   );
 }
 
-export function ChatGateMount() {
-  const { front, more } = useGateQueue();
-  const question = front?.entry.request.toolName === 'AskUserQuestion';
+/** A request that came in the middle of a message is one line, until Answer is pressed or the message is gone. */
+function useOneLine({ front, chatId = '' }: GateQueue, inChat: boolean) {
+  const written = useWrittenIn((chats) => chats.has(chatId));
+  const [seen, setSeen] = useState<{ key?: string; line: boolean }>({ line: false });
+  const key = front?.key;
+  if (seen.key !== key) {
+    setSeen({ key, line: !inChat && key !== undefined && written && typedJustNow(chatId) });
+  } else if (seen.line && !written) setSeen({ key, line: false });
+  return { line: seen.key === key && seen.line && written, open: () => setSeen({ key, line: false }) };
+}
+
+/** `onAnswered`: the gate stands in the chat itself, which keeps a line of what was answered. */
+export function ChatGateMount({ onAnswered }: { onAnswered?: AnswerListener }) {
+  const queue = useGateQueue();
+  const { front, more } = queue;
+  const { line, open } = useOneLine(queue, onAnswered !== undefined);
+  const [asked, setAsked] = useState<string>();
+  const backToMessage = useBackToMessage();
   return (
     <>
       <DelegatedGateProbes />
-      {front && (
-        <div
-          // Keyed by request: the next one starts at its top, with nothing chosen, and arms itself.
+      {front && line && (
+        <RequestLine
+          gate={front}
+          more={more}
+          onAnswer={() => {
+            setAsked(front.key);
+            open();
+          }}
+        />
+      )}
+      {front && !line && (
+        // Keyed by request: the next one starts at its top, with nothing chosen, and arms itself.
+        <GateSlot
           key={front.key}
-          data-testid="chat-thread-gate-slot"
-          // Where an Activity row that needs you moves focus (`session-panel/activity-source`).
-          data-chat-gate
-          role="group"
-          aria-label="Pending request"
-          // `ThreadFooter` gives a pending question more room.
-          data-gate-kind={question ? 'question' : undefined}
-          className={cn(
-            '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
-            // A 40 px ramp, at full depth until the first 16 px of scroll: a short overflow still reads as cut.
-            question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]',
-          )}
+          takesFocus={asked === front.key}
+          question={front.entry.request.toolName === 'AskUserQuestion'}
+          inChat={onAnswered !== undefined}
+          wide={front.entry.request.toolName === 'ExitPlanMode'}
         >
-          <FrontGate gate={front} more={more} />
-        </div>
+          <FrontGate gate={front} more={more} onAnswered={onAnswered} onSent={backToMessage} />
+        </GateSlot>
       )}
     </>
   );

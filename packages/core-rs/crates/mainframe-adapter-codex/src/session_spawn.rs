@@ -11,7 +11,8 @@ impl CodexSession {
             return Err(AdapterError::ProjectDirMissing(self.project_path.clone()));
         }
 
-        let child = self.spawn_process(&options)?;
+        let others = self.servers_to_switch_off(&options).await?;
+        let child = self.spawn_process(&options, &others)?;
         let approval = Arc::new(ApprovalHandler::new(sink.clone()));
         *self.approval_handler.lock_recover() = Some(approval.clone());
 
@@ -77,6 +78,7 @@ impl CodexSession {
             default_model: None,
             no_persistence: None,
             orchestration_mcp: None,
+            read_only: false,
         });
         let sink = sink.unwrap_or_else(null_sink);
         *self.sink.lock_recover() = sink.clone();
@@ -84,10 +86,13 @@ impl CodexSession {
             let mut cfg = self.config.lock_recover();
             cfg.model = model::explicit_model(options.model.as_deref());
             cfg.permission_mode = options.permission_mode.unwrap_or(ExecutionMode::Default);
-            cfg.plan_mode = options.plan_mode.unwrap_or(false);
+            cfg.plan_mode = options.plan_mode.unwrap_or(false) && !options.read_only;
             cfg.tuning = options.tuning.clone();
             cfg.no_persistence = options.no_persistence.unwrap_or(false);
-            cfg.orchestration_enabled = options.orchestration_mcp.is_some();
+            let launch = options.orchestration_mcp.as_ref();
+            cfg.orchestration_prompt = launch.map(|l| l.system_prompt.clone());
+            cfg.read_only = options.read_only;
+            cfg.only_these_tools = launch.is_some_and(|l| l.only_these_tools);
         }
 
         (options, sink)
@@ -126,32 +131,59 @@ impl CodexSession {
         client.close();
         Err(error)
     }
+
+    /// Empty for a session that keeps the person's MCP servers.
+    async fn servers_to_switch_off(
+        &self,
+        options: &SessionSpawnOptions,
+    ) -> Result<Vec<String>, AdapterError> {
+        let launch = options.orchestration_mcp.as_ref();
+        if !options.read_only && !launch.is_some_and(|launch| launch.only_these_tools) {
+            return Ok(Vec::new());
+        }
+        crate::only_these_tools::other_servers(
+            executable(options),
+            Path::new(&self.project_path),
+            self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
+        )
+        .await
+    }
+
     fn spawn_process(
         &self,
         options: &SessionSpawnOptions,
+        other_servers: &[String],
     ) -> Result<tokio::process::Child, AdapterError> {
-        let executable = options
-            .executable_path
-            .clone()
-            .unwrap_or_else(|| "codex".to_string());
-        *self.history_executable.lock_recover() = executable.clone();
+        let executable = executable(options);
+        *self.history_executable.lock_recover() = Some(executable.to_owned());
         let mut cmd = build_app_server_command(
-            &executable,
+            executable,
             Some(Path::new(&self.project_path)),
             self.resolved_path.as_str(),
             self.codex_home.as_deref(),
         );
+        if options.read_only {
+            crate::only_these_tools::keep_to_reading(&mut cmd, other_servers);
+        }
         crate::orchestration_args::apply_orchestration(
             &mut cmd,
             options.orchestration_mcp.as_ref(),
+            other_servers,
         );
-        let child = cmd.spawn()?;
+        let child = cmd
+            .spawn()
+            .map_err(|error| AdapterError::cli_spawn("Codex", error))?;
         self.pid
             .store(child.id().map(|p| p as i64).unwrap_or(0), Ordering::SeqCst);
         *self.status.lock_recover() = AdapterProcessStatus::Starting;
 
         Ok(child)
     }
+}
+
+fn executable(options: &SessionSpawnOptions) -> &str {
+    options.executable_path.as_deref().unwrap_or("codex")
 }
 
 pub(super) fn initialize_params(with_capabilities: bool) -> Value {

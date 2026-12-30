@@ -18,7 +18,12 @@ impl DaemonEvent {
             | Self::BackgroundTaskUpdated { chat_id, .. }
             | Self::BackgroundTaskEnded { chat_id, .. }
             | Self::ClaudeWorkflowRunUpdated { chat_id, .. } => Some(chat_id),
+            Self::WorktreeSetup(update) => Some(&update.chat_id),
             Self::Error { chat_id, .. } => chat_id.as_deref(),
+            Self::ComputerUpdated(update) => update.chat_id.as_deref(),
+            Self::LaunchPortTimeout(_) | Self::LaunchPage(_) | Self::ProjectChanged { .. } => None,
+            Self::LaunchTunnel { .. } | Self::LaunchTunnelFailed { .. } => None,
+            Self::ProviderCliUpdated { .. } | Self::ProviderSetupUpdated { .. } => None,
             Self::ConnectionReady { .. }
             | Self::ChatCreated { .. }
             | Self::ChatUpdated { .. }
@@ -32,18 +37,14 @@ impl DaemonEvent {
             | Self::PluginNotification { .. }
             | Self::LaunchOutput { .. }
             | Self::LaunchStatus { .. }
-            | Self::LaunchTunnel { .. }
-            | Self::LaunchTunnelFailed { .. }
-            | Self::LaunchPortTimeout { .. }
             | Self::LaunchScopeReleased { .. }
             | Self::SessionsExternalCount { .. }
             | Self::AdapterModelsUpdated { .. }
             | Self::ProviderQuotaUpdated { .. }
             | Self::ArtifactPublished { .. }
-            | Self::ProviderCliUpdated { .. }
             | Self::TunnelStatus { .. }
             | Self::FileChanged { .. }
-            | Self::SubscribeFileAck { .. }
+            | Self::SubscribeFileAck(_)
             | Self::AutomationRunUpdated { .. }
             | Self::AutomationInteractionCreated { .. }
             | Self::AutomationInteractionResolved { .. }
@@ -56,6 +57,7 @@ impl DaemonEvent {
         matches!(
             self,
             Self::ChatNotification { .. }
+                | Self::WorktreeSetup(_)
                 | Self::AutomationNotification { .. }
                 | Self::ChatEnded { .. }
                 | Self::ChatOffloaded { .. }

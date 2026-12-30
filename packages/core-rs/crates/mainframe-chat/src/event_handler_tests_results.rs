@@ -1,3 +1,20 @@
+#[test]
+fn the_completed_session_carries_the_last_answer() {
+    let h = Harness::new(cell(ProcessState::Working, None));
+    let sink = h.sink("c1");
+    for text in ["Starting", "All checks passed"] {
+        let leaf = LeafContent::Text {
+            text: text.into(),
+            parent_tool_use_id: None,
+        };
+        sink.on_message(vec![MessageContent::Leaf(leaf)], None);
+    }
+    sink.on_result(result("success", Some(false)));
+    assert!(h.deps.events().iter().any(|event| matches!(event,
+        DaemonEvent::ChatUpdated { chat, .. } if chat.last_answer.as_deref() == Some("All checks passed")
+    )));
+}
+
 #[tokio::test]
 async fn on_result_retires_a_pending_fork_and_removes_its_snapshot_dir() {
     let snapshot = tempfile::tempdir().unwrap();
@@ -85,7 +102,9 @@ fn a_usage_limit_ends_the_turn_in_error_and_keeps_its_evidence() {
         assert_eq!(state, Some(Some(ProcessState::Idle)), "{case}");
         let errored = h.deps.events().iter().any(|event| {
             let error = Some(ChatUpdatedReason::Error);
-            matches!(event, DaemonEvent::ChatUpdated { reason, .. } if *reason == error)
+            matches!(event, DaemonEvent::ChatUpdated { reason, chat }
+                if *reason == error && chat.failed_at.is_some()
+                    && chat.failure_reason.as_deref() == Some("Usage limit reached"))
         });
         assert!(errored, "{case}");
         let messages = h.messages();
@@ -100,6 +119,48 @@ fn a_usage_limit_ends_the_turn_in_error_and_keeps_its_evidence() {
         let types: Vec<_> = display.iter().map(|m| m.r#type).collect();
         assert_eq!(types, [shown], "{case}");
     }
+}
+
+#[test]
+fn a_failure_keeps_its_reason_until_the_next_turn() {
+    let active = cell(ProcessState::Working, None);
+    let h = Harness::new(active.clone());
+    let sink = h.sink("c1");
+    let reason = || active.lock().unwrap().chat.failure_reason.clone();
+    let stored = || {
+        let updates = h.deps.store.updates.lock().unwrap();
+        updates
+            .iter()
+            .rev()
+            .find_map(|(_, patch)| patch.failure_reason.clone())
+    };
+    let mut failed = result("success", Some(true));
+    failed.result = Some("Can't reach OpenAI.\n\nOpenAI: raw text".into());
+    sink.on_result(failed);
+    let expected = Some("Can't reach OpenAI.".to_owned());
+    assert_eq!((reason(), stored()), (expected.clone(), Some(expected)));
+
+    let leaf = LeafContent::Text {
+        text: "Working again".into(),
+        parent_tool_use_id: None,
+    };
+    sink.on_message(vec![MessageContent::Leaf(leaf)], None);
+    assert_eq!((reason(), stored()), (None, Some(None)));
+
+    sink.on_exit(Some(137));
+    let expected = Some("The provider process exited before the turn finished.".to_owned());
+    assert_eq!((reason(), stored()), (expected.clone(), Some(expected)));
+}
+
+#[test]
+fn a_temporary_chat_stores_no_failure_text() {
+    let active = cell(ProcessState::Working, None);
+    active.lock().unwrap().chat.temporary = true;
+    let h = Harness::new(active.clone());
+    h.sink("c1").on_result(result("success", Some(true)));
+    let chat = active.lock().unwrap().chat.clone();
+    assert!(chat.failed_at.is_some());
+    assert_eq!(chat.failure_reason, None);
 }
 
 #[test]
@@ -126,6 +187,7 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         let active = cell(ProcessState::Working, None);
         active.lock().unwrap().expected_exit = expected_exit;
         let h = Harness::new(active.clone());
+        *h.deps.push.session_error.lock().unwrap() = true;
         let sink = h.handler.build_sink("c1", session.map(str::to_string));
         sink.on_permission(mainframe_types::adapter::ControlRequest {
             request_id: "approval".into(),
@@ -154,5 +216,30 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
             })
             .collect();
         assert_eq!(updated, updates, "{case}");
+        let pushes = h.deps.push.pushes();
+        let alerts = pushes.iter().filter(|push| push.push_type == "error");
+        assert_eq!(alerts.count(), usize::from(case == "killed"), "{case}");
+    }
+}
+
+#[test]
+fn the_phone_hears_of_an_automations_agent_only_once_no_step_waits_for_it() {
+    for (subtype, failed, push) in [
+        ("success", false, "task_complete"),
+        ("error_during_execution", true, "error"),
+    ] {
+        for in_step in [true, false] {
+            let h = Harness::new(cell(ProcessState::Working, None));
+            *h.deps.push.task_complete.lock().unwrap() = true;
+            *h.deps.push.session_error.lock().unwrap() = true;
+            if in_step {
+                h.shared.automation_steps.insert("c1".into(), ());
+            }
+            h.sink("c1").on_result(result(subtype, Some(failed)));
+            let pushes = h.deps.push.pushes().into_iter();
+            let told: Vec<_> = pushes.map(|push| push.push_type).collect();
+            let expected: &[&str] = if in_step { &[] } else { &[push] };
+            assert_eq!(told, expected, "{subtype}, in a step: {in_step}");
+        }
     }
 }

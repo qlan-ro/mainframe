@@ -6,8 +6,14 @@ use std::time::Duration;
 use mainframe_runtime::test_support::poll_until;
 use serde_json::{Value, json};
 
-use super::output_preview;
 use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
+
+#[path = "folder_tests.rs"]
+mod folder;
+#[path = "news_tests.rs"]
+mod news;
+#[path = "timeline_tests.rs"]
+mod timeline;
 
 /// Starts a run and waits until the run view reports `status`.
 async fn run_until(h: &AutomationsHarness, automation_id: &str, status: &str) -> String {
@@ -71,12 +77,25 @@ async fn the_list_scopes_to_a_project_plus_the_automations_every_project_may_run
 }
 
 #[tokio::test]
+async fn a_schedule_preview_gives_the_next_two_runs() {
+    let h = automations_ctx().await;
+    let every = r#"{"type":"every_n_hours","n":4}"#;
+    let route = "POST /api/automation-schedule/preview";
+    let runs = &h.client.data(route, every).await["nextRuns"];
+    assert!(runs[0].as_i64() < runs[1].as_i64(), "{runs}");
+    let never = json!({ "type": "daily", "at": "25:00" });
+    let (status, refused) = h.client.send(route, never).await;
+    assert_eq!(status, 400, "{refused}");
+}
+
+#[tokio::test]
 async fn a_request_that_cannot_be_served_names_the_reason() {
     let h = automations_ctx().await;
     let mut broken = notify_body("Broken", json!([]));
     let body = broken.to_string();
     let malformed = r#"
         POST /api/automations | {nope | invalid automation body
+        POST /api/automation-schedule/preview | {nope | Invalid request body
         PATCH /api/automations/ghost/enabled | {"enabled":"yes"} | body must be { enabled: boolean }
         POST /api/automation-interactions/ghost/respond | {"nope":true} | body must be { response: object }
         # Webhook secrets are stored under labels the credential routes refuse.
@@ -100,6 +119,19 @@ async fn a_request_that_cannot_be_served_names_the_reason() {
     assert_eq!(refused["success"], false);
     let error = json!({ "level": "error", "stepId": null, "message": "Add at least one step." });
     assert_eq!(refused["errors"], json!([error]));
+
+    let once = json!({ "id": "t1", "kind": "schedule", "onMissed": "skip",
+        "schedule": { "type": "once", "at": "" } });
+    let mut empty = notify_body("Empty", json!([once]));
+    empty["definition"]["steps"][0]["message"] = json!([]);
+    let (status, refused) = h.client.send("POST /api/automations", empty).await;
+    assert_eq!(status, 400);
+    let errors = json!([
+        { "level": "error", "stepId": null, "triggerId": "t1",
+          "message": "Pick a date and time for the one-off run." },
+        { "level": "error", "stepId": "n1", "message": "Write the message to send." },
+    ]);
+    assert_eq!(refused["errors"], errors);
 }
 
 #[tokio::test]
@@ -118,6 +150,36 @@ async fn a_manual_run_is_accepted_and_its_view_has_the_step_timeline() {
     assert_eq!(timeline[0]["stepRef"], "n1");
     assert_eq!(timeline[0]["kind"], "notify");
     assert_eq!(timeline[0]["status"], "succeeded");
+}
+
+#[tokio::test]
+async fn a_run_leaves_mainframes_own_files_alone() {
+    let h = automations_ctx().await;
+    let data_dir = &h.client.ctx.core.data_dir;
+    std::fs::create_dir_all(data_dir).unwrap();
+    let own = data_dir.join("config.json");
+    std::fs::write(&own, "kept to itself").unwrap();
+    for (action, params) in [
+        ("files.read", json!({ "path": [own] })),
+        ("files.write", json!({ "path": [own], "content": ["x"] })),
+        ("files.append", json!({ "path": [own], "content": ["x"] })),
+    ] {
+        let mut body = notify_body(action, json!([]));
+        body["definition"]["steps"] = json!([
+            { "id": "f1", "kind": "run_action", "actionId": action, "params": params }
+        ]);
+        let id = h.create(body).await;
+        let run = run_until(&h, &id, "failed").await;
+        let view = format!("GET /api/automation-runs/{run}");
+        let view = h.client.data(&view, "").await.to_string();
+        assert!(
+            view.contains("cannot use Mainframe's own folders"),
+            "{view}"
+        );
+        assert!(!view.contains("kept to itself"), "{view}");
+    }
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "kept to itself");
+    std::fs::remove_dir_all(data_dir).unwrap();
 }
 
 #[tokio::test]
@@ -156,15 +218,6 @@ async fn a_waiting_run_is_answered_once_or_cancelled_or_deleted_with_its_automat
         GET /api/automation-runs/{deleted} | | run not found"
     );
     h.client.assert_refused(404, &gone).await;
-}
-
-#[test]
-fn an_output_preview_over_32k_is_a_marker_instead_of_partial_json() {
-    let preview = |text: &str| output_preview(json!({ "out": text }).as_object());
-    assert_eq!(output_preview(None), None);
-    assert_eq!(preview("x").unwrap(), r#"{"out":"x"}"#);
-    let blob = "y".repeat(40 * 1024);
-    assert_eq!(preview(&blob).unwrap(), "[truncated — 40970 bytes]");
 }
 
 #[tokio::test]

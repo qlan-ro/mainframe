@@ -6,20 +6,22 @@
  * states: load-error, empty (loaded, zero children), and Loading… (expanding,
  * children not yet arrived).
  */
+import { FadeLabel } from '@/components/ui/fade-label';
+import { StateRow } from '@/features/shared/StateRow';
 import { ChevronDownIcon, ChevronRightIcon, FileIcon, FolderIcon } from 'lucide-react';
 import type { FlatNode, FlatTree } from '@/components/overlays/directory-picker/picker-tree-model';
 
 export { buildTree, EMPTY_TREE } from '@/components/overlays/directory-picker/picker-tree-model';
 export type { FlatNode, FlatTree } from '@/components/overlays/directory-picker/picker-tree-model';
 
-/** Indent formula carried from the v1 picker: depth level × 16px + row inset. */
+/** Indent formula carried from the v1 picker: depth level × 18px + row inset. */
 function rowIndent(depth: number): number {
-  return depth * 16 + 10;
+  return depth * 18 + 8;
 }
 
 /** Per-node inline state rows (Empty/Loading/error) sit one level deeper. */
 function nodeStateIndent(depth: number): number {
-  return (depth + 1) * 16 + 30;
+  return (depth + 1) * 18 + 30;
 }
 
 interface PickerRowProps {
@@ -33,7 +35,6 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
   const { entry, expanded, depth } = node;
   const isDirectory = entry.type === 'directory';
   const isSelected = selectedPath === entry.path;
-  const folderState = isSelected || expanded;
 
   return (
     <button
@@ -43,10 +44,8 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
         if (isDirectory) onToggle(node);
         onSelect(node);
       }}
-      className={`flex w-full items-center gap-1.5 rounded-sm px-2.5 py-1 text-left focus-visible:focus-line-inset ${
-        isSelected
-          ? 'bg-primary/10 font-semibold text-foreground'
-          : 'font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+      className={`flex w-full items-center gap-1.5 h-6.5 rounded-md px-2.5 text-left focus-visible:focus-line-inset ${
+        isSelected ? 'bg-chrome-selected font-medium' : 'hover:bg-accent'
       }`}
       style={{ paddingLeft: `${rowIndent(depth)}px` }}
     >
@@ -60,17 +59,11 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
         <span className="size-3 shrink-0" />
       )}
       {isDirectory ? (
-        <FolderIcon
-          className="size-3.5 shrink-0 text-accent-ink"
-          fill={folderState ? 'currentColor' : 'none'}
-          // lucide has no filled FolderIcon variant; 0.2 approximates the solid
-          // glyph without swallowing the outline.
-          fillOpacity={folderState ? 0.2 : undefined}
-        />
+        <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
       ) : (
-        <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <FileIcon className="size-4 shrink-0 text-muted-foreground" />
       )}
-      <span className="truncate">{entry.name}</span>
+      <FadeLabel>{entry.name}</FadeLabel>
     </button>
   );
 }
@@ -82,6 +75,8 @@ interface FlatTreeViewProps {
   emptyLabel: string;
   onSelect: (node: FlatNode) => void;
   onToggle: (node: FlatNode) => void;
+  /** Reads a folder that failed to open again. */
+  onRetry: (node: FlatNode) => void;
 }
 
 interface RenderRow {
@@ -114,40 +109,51 @@ function collectRows(tree: FlatTree): RenderRow[] {
   return rows;
 }
 
-export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggle }: FlatTreeViewProps) {
+export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggle, onRetry }: FlatTreeViewProps) {
   const rows = collectRows(tree);
 
   return (
-    <div className="py-1.5">
+    <div>
       {rows.map(({ node, isLoadingChildren, isEmpty }) => (
         <div key={node.entry.path}>
           <PickerRow node={node} selectedPath={selectedPath} onSelect={onSelect} onToggle={onToggle} />
           {node.expanded && node.loadError && (
-            <p
+            <div
               data-testid={`directory-picker-load-error-${node.entry.path}`}
-              className="px-3 py-0.5 text-xs text-fail"
+              className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              Failed to load
-            </p>
+              <StateRow
+                state="failed"
+                message="Couldn’t open this folder"
+                reason="The worker didn’t answer"
+                onRetry={() => onRetry(node)}
+                testId={`directory-picker-retry-${node.entry.path}`}
+              />
+            </div>
           )}
           {isLoadingChildren && (
-            <p
+            <div
               data-testid={`directory-picker-node-loading-${node.entry.path}`}
-              className="animate-pulse px-2.5 py-1 text-xs text-muted-foreground/70"
+              className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              Loading…
-            </p>
+              <StateRow
+                state="loading"
+                onRetry={() => onRetry(node)}
+                testId={`directory-picker-retry-${node.entry.path}`}
+                message="Loading…"
+              />
+            </div>
           )}
           {isEmpty && (
-            <p
+            <div
               data-testid={`directory-picker-node-empty-${node.entry.path}`}
-              className="px-2.5 py-1 text-xs text-muted-foreground/70"
+              className="px-2.5"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              {emptyLabel}
-            </p>
+              <StateRow state="empty" message={emptyLabel} />
+            </div>
           )}
         </div>
       ))}

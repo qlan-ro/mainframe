@@ -1,8 +1,9 @@
 use super::transcript_ready::RestorationClaim;
 use super::*;
+use crate::message_cache::SharedHistory;
 
 struct RestoredHistory {
-    canonical: Option<Vec<ChatMessage>>,
+    canonical: Option<SharedHistory>,
     changed: bool,
     files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
 }
@@ -17,7 +18,11 @@ impl ChatLifecycleManager {
         };
         self.shared
             .deps
-            .scan_loaded_history(chat_id, restored.canonical.as_deref(), restored.files)
+            .scan_loaded_history(
+                chat_id,
+                restored.canonical.as_deref().map(Vec::as_slice),
+                restored.files,
+            )
             .await;
         restored.changed
     }
@@ -31,7 +36,7 @@ impl ChatLifecycleManager {
         if chat.status != ChatStatus::Active {
             return;
         }
-        if let Some(project) = self.shared.deps.projects_get_path(&chat.project_id) {
+        if let Some(project) = self.shared.deps.chat_project_path(&chat) {
             self.worktree_offers.seed_baseline(chat_id, &project).await;
         }
     }
@@ -50,7 +55,7 @@ impl ChatLifecycleManager {
             .compose_and_pin(chat_id)
             .await
             .map(|result| match result {
-                Ok(history) => Some((history.messages, history.active_from)),
+                Ok(history) => Some((Arc::new(history.messages), history.active_from)),
                 Err(error) => {
                     warn!(chat_id, %error, "failed to compose chat history");
                     None
@@ -106,7 +111,7 @@ impl ChatLifecycleManager {
     fn restore_snapshot(
         &self,
         chat_id: &str,
-        history: Option<(Vec<ChatMessage>, usize)>,
+        history: Option<(SharedHistory, usize)>,
         canonical: bool,
     ) -> RestoredHistory {
         let cold = self.shared.messages.lock_recover().get(chat_id).is_none();
@@ -161,18 +166,16 @@ impl ChatLifecycleManager {
     fn restore_loaded_history(
         &self,
         chat_id: &str,
-        messages: Vec<ChatMessage>,
+        messages: SharedHistory,
         active_from: usize,
-    ) -> (Vec<ChatMessage>, bool) {
+    ) -> (SharedHistory, bool) {
         if messages.is_empty() {
             return (messages, false);
         }
         let (messages, changed) =
             history::restore_history(&mut self.shared.messages.lock_recover(), chat_id, messages);
         self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, &messages[active_from.min(messages.len())..]);
+            .restore_request(chat_id, &messages[active_from.min(messages.len())..]);
         self.shared.mark_history_restored(chat_id);
         (messages, changed)
     }
@@ -197,12 +200,8 @@ impl ChatLifecycleManager {
         // return just past it fires and no session is created).
         self.mark_context_lost_if_needed(chat_id, &mut chat);
 
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
-        let effective_path = chat_cwd(
-            chat.worktree_path.as_deref(),
-            chat.scratch_path.as_deref(),
-            project_path.clone(),
-        )?;
+        let project_path = self.shared.deps.chat_project_path(&chat);
+        let effective_path = chat_cwd(&chat, project_path)?;
         if let Some(wt) = &chat.worktree_path
             && !self.shared.deps.path_exists(wt)
         {

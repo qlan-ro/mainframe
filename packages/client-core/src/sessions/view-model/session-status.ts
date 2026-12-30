@@ -13,6 +13,7 @@ import type { SessionCustom } from './chat-to-thread-custom';
 export type SessionStatus = 'needs-you' | 'running' | 'idle';
 
 export function sessionStatus(custom: SessionCustom): SessionStatus {
-  if (custom.hasPending || custom.sideChatWaiting || custom.delegatedWaiting) return 'needs-you';
-  return custom.displayStatus === 'working' ? 'running' : 'idle';
+  if (custom.hasPending || custom.sideChatWaiting || custom.delegatedWaiting || custom.computerWaiting)
+    return 'needs-you';
+  return custom.displayStatus === 'working' || custom.sideChatRunning ? 'running' : 'idle';
 }

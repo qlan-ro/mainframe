@@ -7,7 +7,7 @@ use std::sync::Arc;
 /// every waiter joining an in-flight start sees the same outcome.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum TunnelStartError {
-    #[error("Daemon is shutting down")]
+    #[error("Mainframe is shutting down")]
     ShuttingDown,
     #[error(
         "cloudflared not found. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn texts_are_the_broadcast_and_route_strings() {
         let cases = [
-            (TunnelStartError::ShuttingDown, "Daemon is shutting down"),
+            (TunnelStartError::ShuttingDown, "Mainframe is shutting down"),
             (
                 TunnelStartError::spawn(std::io::Error::from(std::io::ErrorKind::NotFound)),
                 "cloudflared not found. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/",

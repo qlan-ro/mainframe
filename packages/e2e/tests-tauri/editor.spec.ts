@@ -1,48 +1,3 @@
-/**
- * §editor — workspace-surface editor specs (spec #16 of docs/plans/2026-07-03-tauri-e2e-test-plan.md).
- *
- * UI-only: no recording needed (no agent turn). One project + one chat created
- * in `beforeAll`; fixture files are written directly to the project's temp dir
- * (via node `fs`) BEFORE the file tree first mounts, so the daemon's tree fetch
- * picks them up without a reload.
- *
- * Files are opened via the file tree (`file-tree-row-${path}`) after revealing
- * the floating Files panel (`showFilesTree`). Opening a file
- * lights the workspace surface itself (`layout.openFileTab` places it), so no
- * separate `surface-rail-workspace` toggle is needed.
- *
- * Testid reference (verified against packages/ui/src):
- *   file-tree                — tree root
- *   file-tree-row-${path}    — a tree row (file or folder), path is repo-relative
- *   WORKSPACE.strip            — a pane's tab-strip row (pane-id-keyed; see testids.ts)
- *   workspace-tab-${id}        — a tab pill (role=tab, aria-selected); id is NOT
- *                                stable across runs — locate by visible title text
- *   workspace-tab-close-${id}  — a tab's close button
- *   editor-tab                — EditorTab root
- *   editor-code                — CmEditor host (CM6 mounts here)
- *   editor-save-status         — "unsaved" / "saved" chip. v2 `Badge variant="secondary"`
- *                                since the tab-body chrome pass (SaveStatusChip.tsx): the
- *                                hue rides an empty dot `<span>`, so the chip's TEXT is the
- *                                bare word — the old "● saved" glyph is gone. Only mounted
- *                                for a non-markdown, writable buffer.
- *   editor-tab-save-error      — save-failed banner ("Save failed: {message}")
- *   editor-tab-disk-conflict   — disk-conflict banner
- *   editor-tab-reload          — disk-conflict "Reload" button
- *   editor-tab-keep-mine       — disk-conflict "Keep mine" button
- *   editor-tab-readonly        — read-only banner (NOT reachable today — see skipped test)
- *   viewer-shell-status         — footer status string ("Ln x, Col y" for code files)
- *   markdown-mode-preview / markdown-mode-edit — MarkdownEditorTab Segmented toggle.
- *                                `Segmented` is the Radix Tabs List+Trigger recipe now
- *                                (features/viewers/Segmented.tsx), so a segment is a
- *                                `role="tab"` carrying `aria-selected` + `data-state`
- *                                ("active"/"inactive") — NOT the `aria-pressed` button pair
- *                                it was before. Its per-option tooltip was dropped
- *                                deliberately (every segment has a visible label).
- *   markdown-preview            — rendered markdown body
- *
- * CM6 find panel has no testids by design (per plan) — target `.cm-search` /
- * `.cm-searchMatch` classes directly.
- */
 import { test, expect, type Page } from '@playwright/test';
 import { chmodSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
@@ -150,14 +105,14 @@ test.describe('§editor', () => {
     const { page } = app;
     // utils.ts is the active (permanent) tab left over from the previous test.
     await expect(tabByTitle(page, 'utils.ts')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('editor-save-status')).toHaveText('saved');
+    await expect(page.getByTestId('editor-save-status')).toHaveCount(0);
 
     await page.getByTestId('editor-code').click();
     await page.keyboard.type('// dirty-edit\n');
     await expect(page.getByTestId('editor-save-status')).toHaveText('unsaved', { timeout: 5_000 });
 
     await page.keyboard.press('ControlOrMeta+s');
-    await expect(page.getByTestId('editor-save-status')).toHaveText('saved', { timeout: 10_000 });
+    await expect(page.getByTestId('editor-save-status')).toHaveCount(0, { timeout: 10_000 });
 
     const saved = readFileSync(path.join(project.projectPath, 'utils.ts'), 'utf8');
     expect(saved).toContain('dirty-edit');
@@ -179,19 +134,10 @@ test.describe('§editor', () => {
 
       const banner = page.getByTestId('editor-tab-save-error');
       await expect(banner).toBeVisible({ timeout: 10_000 });
-      await expect(banner).toContainText('Save failed');
+      await expect(banner).toContainText('Couldn’t save');
     } finally {
       chmodSync(filePath, 0o644);
     }
-  });
-
-  // TODO(app-tauri): EditorTab.readOnly is never passed `true` by any call site
-  // today (EditorTabBody always renders `<EditorTab tabId path />` with the
-  // default `readOnly=false`) — the "Read-only" banner (`editor-tab-readonly`)
-  // is currently unreachable via the file-tree open flow. Unskip once a
-  // read-only entry point (e.g. remote/browser-mode files) is wired.
-  test.skip('read-only banner appears when a file is opened read-only', async () => {
-    // Not reachable today — see TODO above.
   });
 
   test('disk-conflict banner: Reload takes the disk content when the buffer is dirty', async () => {
@@ -221,7 +167,7 @@ test.describe('§editor', () => {
     await expect(banner).toBeVisible();
     await page.getByTestId('editor-tab-reload').click();
     await expect(banner).toBeHidden();
-    await expect(page.getByTestId('editor-save-status')).toHaveText('saved');
+    await expect(page.getByTestId('editor-save-status')).toHaveCount(0);
     await expect(page.getByTestId('editor-code')).toContainText('changed on disk');
   });
 
@@ -287,7 +233,7 @@ test.describe('§editor', () => {
     await page.getByTestId('file-tree-row-search.ts').click();
     await expect(tabByTitle(page, 'search.ts')).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 });
 
-    const status = page.getByTestId('viewer-shell-status');
+    const status = page.getByTestId('tab-facts');
     await page.getByTestId('editor-code').click();
     await page.keyboard.press('ControlOrMeta+Home'); // cursorDocStart — deterministic anchor
     await expect(status).toHaveText('Ln 1, Col 1', { timeout: 5_000 });
@@ -305,16 +251,15 @@ test.describe('§editor', () => {
     await page.getByTestId('file-tree-row-notes.md').click();
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
 
-    // `Segmented` is the Radix Tabs recipe now (features/viewers/Segmented.tsx), so the
-    // selected segment is marked by `data-state="active"` instead of `aria-pressed`.
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'inactive');
+    // `Segmented` is a radio group: `aria-checked` marks the chosen option.
+    await expect(page.getByTestId('markdown-preview-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-source-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('markdown-preview')).toContainText('Notes');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);
 
-    await page.getByTestId('markdown-mode-edit').click();
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'inactive');
+    await page.getByTestId('markdown-source-toggle').click();
+    await expect(page.getByTestId('markdown-source-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-preview-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('editor-code')).toBeVisible();
   });
 
@@ -325,13 +270,13 @@ test.describe('§editor', () => {
   test('edits typed in Source mode reflect back in Preview mode', async () => {
     const { page } = app;
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'active');
+    await expect(page.getByTestId('markdown-source-toggle')).toHaveAttribute('aria-checked', 'true');
 
     await page.getByTestId('editor-code').click();
     await page.keyboard.press('ControlOrMeta+End'); // cursorDocEnd — deterministic anchor
     await page.keyboard.type('\n\nAppended paragraph.');
 
-    await page.getByTestId('markdown-mode-preview').click();
+    await page.getByTestId('markdown-preview-toggle').click();
     await expect(page.getByTestId('markdown-preview')).toContainText('Appended paragraph.');
   });
 });

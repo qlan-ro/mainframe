@@ -8,6 +8,7 @@ const TEXT_SIZES = [
   'tile',
   'row',
   'meta',
+  'command',
   'title',
   'transcript',
   'composer-input',

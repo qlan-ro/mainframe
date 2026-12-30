@@ -3,7 +3,7 @@
 //! titles (#430).
 
 use crate::events::{StderrLine, classify_stderr};
-use mainframe_adapter_api::{AdapterError, finalize_title};
+use mainframe_adapter_api::{AdapterError, finalize_title, title_prompt};
 use tokio::process::Command;
 
 /// One-shot Haiku call over the Claude CLI that turns a first message into a short title.
@@ -12,16 +12,32 @@ pub async fn generate_claude_title(
     binary: &str,
     path: &str,
 ) -> Result<Option<String>, AdapterError> {
-    let message: String = content.chars().take(500).collect();
-    let prompt = format!(
-        "Generate a short title (2-5 words) for a coding chat that starts with this message.\nRules: Title case. No quotes. No punctuation. Be specific about the task.\nExamples: Auth Refactor, Fix Login Bug, Add Dark Mode Toggle, Optimize DB Queries\n\nMessage: {message}\n\nTitle:"
-    );
+    let output = run_small_model(&title_prompt(content), &[], binary, path).await?;
+    interpret_output(output, binary)
+}
 
+/// The same call for any other short text. It gets no tools: the prompt can quote a whole chat.
+pub async fn write_claude_text(
+    prompt: &str,
+    binary: &str,
+    path: &str,
+) -> Result<Option<String>, AdapterError> {
+    let output = run_small_model(prompt, &["--tools", ""], binary, path).await?;
+    let text = stdout_of(output)?.trim().to_owned();
+    Ok((!text.is_empty()).then_some(text))
+}
+
+async fn run_small_model(
+    prompt: &str,
+    extra: &[&str],
+    binary: &str,
+    path: &str,
+) -> Result<std::process::Output, AdapterError> {
     let mut command = Command::new(binary);
     command
         .args([
             "-p",
-            &prompt,
+            prompt,
             // Don't persist this throwaway prompt as a resumable session on disk —
             // otherwise it pollutes the CLI's session list (and our external-sessions
             // scan) as a "Generate a short title…" ghost. The CLI's own title gen
@@ -34,6 +50,7 @@ pub async fn generate_claude_title(
             "--max-turns",
             "1",
         ])
+        .args(extra)
         // PATH is threaded explicitly (edition-2024 forbids mutating process env)
         // so packaged builds find `claude`.
         .env("PATH", path)
@@ -43,29 +60,23 @@ pub async fn generate_claude_title(
         )
         .env("NO_COLOR", "1");
 
-    let output =
-        mainframe_runtime::process::run_captured(command, Some(crate::constants::ONE_SHOT_TIMEOUT))
-            .await
-            .map_err(|error| match error {
-                mainframe_runtime::process::ExecError::Timeout => {
-                    AdapterError::Timeout("claude title generation timed out")
-                }
-                mainframe_runtime::process::ExecError::Spawn(error)
-                | mainframe_runtime::process::ExecError::Io(error) => AdapterError::Spawn {
-                    what: "title binary",
-                    binary: binary.to_string(),
-                    source: error,
-                },
-                error => AdapterError::Exec(error),
-            })?;
-
-    interpret_output(output, binary)
+    mainframe_runtime::process::run_captured(command, Some(crate::constants::ONE_SHOT_TIMEOUT))
+        .await
+        .map_err(|error| match error {
+            mainframe_runtime::process::ExecError::Timeout => {
+                AdapterError::Timeout("claude title generation timed out")
+            }
+            mainframe_runtime::process::ExecError::Spawn(error)
+            | mainframe_runtime::process::ExecError::Io(error) => AdapterError::Spawn {
+                what: "title binary",
+                binary: binary.to_string(),
+                source: error,
+            },
+            error => AdapterError::Exec(error),
+        })
 }
 
-pub(crate) fn interpret_output(
-    output: std::process::Output,
-    binary: &str,
-) -> Result<Option<String>, AdapterError> {
+fn stdout_of(output: std::process::Output) -> Result<String, AdapterError> {
     if !output.status.success() {
         let status = output
             .status
@@ -90,7 +101,14 @@ pub(crate) fn interpret_output(
         });
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+pub(crate) fn interpret_output(
+    output: std::process::Output,
+    binary: &str,
+) -> Result<Option<String>, AdapterError> {
+    let stdout = stdout_of(output)?;
     let stdout = stdout.trim();
     let candidate_chars = stdout.chars().count();
     let title = finalize_title(stdout);

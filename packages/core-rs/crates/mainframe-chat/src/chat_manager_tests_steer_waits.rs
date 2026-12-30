@@ -1,9 +1,9 @@
-//! What a steer waits for before it may join a turn (`chat_manager/steer.rs`).
+//! What a steer waits for before it reaches the agent (`chat_manager/steer.rs`).
 //! A child module of `tests`, so it sees its fakes.
 
 use super::*;
 
-/// Stop is ending the CLI's process: a steer waits for that, then has no turn to join.
+/// Stop is ending the CLI's process: a steer waits for that, and never reaches it.
 #[tokio::test(start_paused = true)]
 async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
     let mgr = ChatManager::new(FakeDeps::arc());
@@ -26,7 +26,7 @@ async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
         .exited
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let err = steer.await.unwrap_err();
-    assert!(err.never_delivered(), "the caller may queue it instead");
+    assert!(err.never_delivered(), "the sender may send it again");
     assert!(session.steer_calls.lock().unwrap().is_empty());
 }
 

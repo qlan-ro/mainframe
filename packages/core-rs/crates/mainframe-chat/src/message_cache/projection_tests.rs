@@ -7,6 +7,7 @@ use mainframe_display::{
 use mainframe_types::chat::MessageContentNode;
 use mainframe_types::content::LeafContent;
 
+use super::super::eviction::MAX_CHATS;
 use super::super::tests::msg;
 use super::*;
 

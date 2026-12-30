@@ -81,19 +81,18 @@ impl FromRow for ReportRow {
 }
 
 /// Records a finished run: stamps the link's `last_synced_at`, writes the run
-/// with its report rows and prunes the project's history to the most recent
-/// `keep` runs, in one transaction. When the link was deleted while the run
-/// was in flight nothing is written, so neither the link nor a report of the
-/// unlinked repo comes back, and this returns `false`.
+/// over what [`save_report_rows_in`] stored of it and prunes the project's
+/// history to the most recent `keep` runs, in one transaction. When the link
+/// was deleted while the run was in flight nothing is written, so neither the
+/// link nor a report of the unlinked repo comes back, and this returns `false`.
 pub(crate) async fn finish_run(
     ctx: &PluginContext,
     instance_id: &str,
     run: &Run,
-    report_rows: &[ReportRow],
     keep: i64,
 ) -> Result<bool, PluginError> {
     let instance_id = instance_id.to_owned();
-    let (run, report_rows) = (run.clone(), report_rows.to_vec());
+    let run = run.clone();
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
@@ -104,10 +103,7 @@ pub(crate) async fn finish_run(
             if linked == 0 {
                 return Ok(false);
             }
-            insert_run(&transaction, &run)?;
-            for row in &report_rows {
-                insert_report_row(&transaction, row)?;
-            }
+            save_run(&transaction, &run)?;
             prune_runs_in(&transaction, &run.project_id, keep)?;
             transaction.commit()?;
             Ok(true)
@@ -115,9 +111,27 @@ pub(crate) async fn finish_run(
         .await
 }
 
-fn insert_run(db: &Connection, run: &Run) -> rusqlite::Result<()> {
+/// Stores what a run in progress just overwrote, with the run as it stands, so
+/// the replaced values outlive an interruption. A pair without overwrites
+/// stores nothing.
+pub(crate) fn save_report_rows_in(
+    db: &Connection,
+    run: &Run,
+    report_rows: &[ReportRow],
+) -> rusqlite::Result<()> {
+    if report_rows.is_empty() {
+        return Ok(());
+    }
+    save_run(db, run)?;
+    for row in report_rows {
+        insert_report_row(db, row)?;
+    }
+    Ok(())
+}
+
+fn save_run(db: &Connection, run: &Run) -> rusqlite::Result<()> {
     db.execute(
-        "INSERT INTO github_runs
+        "INSERT OR REPLACE INTO github_runs
            (id, project_id, started_at, finished_at, pairs_reconciled, reached, total, failure_kind, failure_message)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![

@@ -167,7 +167,7 @@ fn subset(
     }
     let title = kept
         .iter()
-        .map(|m| m.title.as_deref().unwrap_or("Delegated task"))
+        .map(|m| m.title.as_deref().unwrap_or("Sub-agent"))
         .collect::<Vec<_>>()
         .join(", ");
     rest.message

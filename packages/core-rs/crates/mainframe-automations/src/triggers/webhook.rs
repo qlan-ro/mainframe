@@ -4,11 +4,9 @@
 //! (webhook_ingest.rs) sequences these and the route maps its decisions onto
 //! HTTP statuses.
 
-use std::sync::Arc;
-
 use serde_json::Value;
 
-use crate::credentials::{CredentialError, Credentials, RefreshingCredentialStore};
+use crate::credentials::{CredentialError, CredentialStore, Credentials};
 use crate::domain::WebhookPreset;
 
 /// Deliveries older than this are dropped when a timestamp is
@@ -17,7 +15,7 @@ use crate::domain::WebhookPreset;
 const STALE_WINDOW_MS: i64 = 10 * 60 * 1000;
 
 /// Timing-safe HMAC-SHA256 check over the RAW request body. The signature encoding is fixed as
-/// `sha256=<lowercase-hex>` (the string forms are compared, so uppercase hex must not verify
+/// `sha256=<lowercase-hex>` (Node compares the string forms, so uppercase hex must not verify here
 /// either); the caller passes whichever of `X-Signature`/`X-Hub-Signature-256` it found — this is
 /// header-name agnostic.
 pub(crate) fn verify_signature(secret: &str, raw_body: &[u8], header: Option<&str>) -> bool {
@@ -171,16 +169,18 @@ pub(crate) fn is_stale_delivery(timestamp_ms: i64, now_ms: i64) -> bool {
 /// (that route's label rule forbids the colon), so a secret nobody returns
 /// is a secret nobody can sign with.
 pub(crate) async fn ensure_webhook_secret(
-    credentials: &Arc<RefreshingCredentialStore>,
+    credentials: &dyn CredentialStore,
     hook_id: &str,
 ) -> Result<String, CredentialError> {
+    let label = format!("webhook:{hook_id}");
+    if let Some(existing) = credentials.get(&label).await? {
+        return Ok(existing.token);
+    }
     let mut bytes = [0u8; 32];
     rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
-    let fresh = Credentials::token(hex::encode(bytes));
-    let label = secret_label(hook_id);
-    Ok(credentials.get_or_insert(&label, fresh).await?.token)
-}
-
-pub(crate) fn secret_label(hook_id: &str) -> String {
-    format!("webhook:{hook_id}")
+    let token = hex::encode(bytes);
+    credentials
+        .set(&label, Credentials::token(token.clone()))
+        .await?;
+    Ok(token)
 }

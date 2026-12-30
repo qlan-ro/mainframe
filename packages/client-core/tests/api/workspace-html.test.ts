@@ -40,7 +40,7 @@ it('redeems once on the original daemon without returning the ticket', async () 
 it('reads external source verbatim without a grant', async () => {
   const source = { ...location, access: 'external', content: '<script>ok</script>' };
   const api = createWorkspaceHtmlApi(endpoint, async (_, init) => {
-    expect(JSON.parse(init.body!)).toEqual({ purpose: 'source', path: location.absolutePath });
+    expect(JSON.parse(init.body as string)).toEqual({ purpose: 'source', path: location.absolutePath });
     return ok(source);
   });
   expect(await api.getWorkspaceHtmlSource({ path: location.absolutePath })).toEqual(source);

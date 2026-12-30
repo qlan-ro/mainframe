@@ -62,7 +62,10 @@ impl MessageCache {
         categories: Option<&ToolCategories>,
         make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
     ) -> DisplayDelta {
-        let cached: &[ChatMessage] = self.cache.get(chat_id).map(Vec::as_slice).unwrap_or(&[]);
+        let cached: &[ChatMessage] = self
+            .cache
+            .get(chat_id)
+            .map_or(&[], |messages| messages.as_slice());
         let raw = raw_override.unwrap_or(cached);
         let slot = self
             .projections

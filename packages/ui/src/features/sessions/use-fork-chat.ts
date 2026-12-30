@@ -2,16 +2,17 @@
  * useForkChat — the Fork action's single daemon call + hand-off (todo #343),
  * also used by "Fork from here" on an assistant turn.
  *
- * On success the fork opens as a workspace tab beside the conversation on
- * screen, which stays where it is (W9). It is a session like any other, so the
- * sidebar lists it and its tab can move it into the chat column. With no
- * conversation to stand beside (a draft), it opens in the column instead.
+ * On success the fork opens as a workspace tab beside the conversation that was
+ * on screen when it was asked for, which stays where it is (W9). It is a session
+ * like any other, so the sidebar lists it and its tab can move it into the chat
+ * column. With no conversation to stand beside (a draft), it opens in the column
+ * instead, unless the user has left the draft since.
  *
- * `threads.reload()` runs at once so the list picks the fork up promptly; until
+ * The fork is read at once so the list picks it up promptly; until
  * it does, the tab says it is opening.
  *
- * On failure the daemon's own message is shown verbatim (spec: "an error
- * toast shows the daemon's failure message") and nothing else happens.
+ * On failure a toast gives the daemon's own message as the reason, and nothing
+ * else happens.
  *
  * Returns a Promise so callers (and tests) can await settlement; menu
  * `onSelect` handlers ignore it under TypeScript's void-return compatibility.
@@ -20,9 +21,13 @@ import { NativeSessionNavigation } from '@/features/chat/thread/native-session-n
 import { useCallback, useContext } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { forkChat } from '@/lib/api/chats';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { isDraftThread } from '@/features/workspace-chat/open-session';
+import { openLateChat } from '@/features/workspace-chat/late-chat';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
+import { useLayoutStore } from '@/store/layout';
+import { refreshChats } from './ws/refresh-chats';
 import { useDaemonPort } from './runtime/daemon-port-context';
 
 /** Fork immediately before one sent user message. */
@@ -40,20 +45,23 @@ export function useForkChat(): ForkChatFn {
   return useCallback(
     async (chatId: string, from?: ForkFromMessage) => {
       try {
-        const chat = await (from == null
-          ? forkChat(port, chatId)
-          : forkChat(port, chatId, { fromMessageId: from.fromMessageId }));
+        const { mainThreadId, threadItems } = aui.threads.getState();
+        const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
+        const sessionId = useLayoutStore.getState().activeSessionId;
+        const request =
+          from == null ? forkChat(port, chatId) : forkChat(port, chatId, { fromMessageId: from.fromMessageId });
+        const { chat, takesFocus } = await openLateChat(aui.threads, mainThreadId, request);
         if (openNative) {
           openNative(chat.id, 'fork');
           return;
         }
-        const { mainThreadId, threadItems } = aui.threads.getState();
-        const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
-        if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' });
-        else aui.threads.switchToThread(chat.id);
-        void aui.threads.reload();
+        if (beside) {
+          const fork = { chatId: chat.id, role: 'fork' as const, title: chat.title ?? 'Fork' };
+          openChatTab(fork, sessionId, takesFocus ? undefined : { suppressComposerAutofocus: true });
+        } else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
+        void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
-        mfToast.error(err instanceof Error ? err.message : 'Fork failed');
+        mfToast.error('Couldn’t fork the session', { description: errorMessage(err) });
       }
     },
     [port, aui, openNative],

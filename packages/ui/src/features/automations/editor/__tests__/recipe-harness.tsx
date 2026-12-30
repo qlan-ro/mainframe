@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { ActionCatalogEntry, AutomationStep } from '../../contract';
@@ -50,7 +50,27 @@ export function renderRecipe(initial: AutomationStep[], options: RecipeOptions =
     );
   }
   render(<Host />);
+  for (const step of initial) expand(step);
+  function expand(step: AutomationStep) {
+    const nested =
+      step.kind === 'if'
+        ? [...step.then, ...step.otherwise]
+        : step.kind === 'parallel'
+          ? step.branches.flat()
+          : 'steps' in step
+            ? step.steps
+            : null;
+    if (!nested) return;
+    fireEvent.click(screen.getByTestId('automations-step-setup-' + step.id));
+    nested.forEach(expand);
+  }
   return () => current;
 }
 
-export const click = (testId: string) => userEvent.click(screen.getByTestId(testId));
+export async function click(testId: string) {
+  if (testId.startsWith('automations-step-delete-'))
+    await userEvent.click(screen.getByTestId(testId.replace('delete', 'menu')));
+  if (testId.startsWith('automations-editor-project-'))
+    await userEvent.click(screen.getByTestId('automations-editor-project'));
+  await userEvent.click(screen.getByTestId(testId));
+}

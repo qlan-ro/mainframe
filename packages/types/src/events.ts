@@ -3,6 +3,7 @@ import type { AdapterProcess } from './adapter.js';
 import type { UIZone } from './plugin.js';
 import type { LaunchProcessStatus } from './launch.js';
 import type { AutomationRunSummary, AutomationInteractionSummary } from './automation.js';
+import type { WorktreeSetup } from './worktree-setup.js';
 import type { WorktreeSwitchOffer, WorktreeOfferOutcome } from './worktree-offer.js';
 import type { DelegatedTask } from './orchestration.js';
 
@@ -13,6 +14,10 @@ export type DaemonEvent =
   | { type: 'chat.created'; chat: Chat; source?: 'import' }
   | { type: 'chat.updated'; chat: Chat; reason?: 'completed' | 'error' | 'interrupted' }
   | { type: 'chat.bookmarks_changed'; chatId: string }
+  | { type: 'project.changed'; projectId: string }
+  // Read `GET /api/chats/:chatId/computer` again: for this chat, or without a
+  // chatId for every chat (the setting, the helper or its permissions changed).
+  | { type: 'computer.updated'; chatId?: string }
   // The chat left the session lists: archived, deleted, discarded, or its
   // project removed. Reaches every connection, subscribed to the chat or not.
   | { type: 'chat.ended'; chatId: string }
@@ -59,6 +64,8 @@ export type DaemonEvent =
   | { type: 'launch.tunnel'; projectId: string; effectivePath: string; name: string; url: string }
   | { type: 'launch.tunnel.failed'; projectId: string; effectivePath: string; name: string; error: string }
   | { type: 'launch.port.timeout'; projectId: string; effectivePath: string; name: string; port: number }
+  /** The run printed the address of its page. */
+  | { type: 'launch.page'; projectId: string; effectivePath: string; name: string; port: number }
   | { type: 'launch.scopeReleased'; projectId: string; effectivePath: string }
   | { type: 'sessions.external.count'; projectId: string; count: number }
   | {
@@ -97,7 +104,10 @@ export type DaemonEvent =
   /** An artifact was published from some session; open previews of it are stale. */
   | { type: 'artifact.published'; url: string }
   | { type: 'provider.cli.updated'; status: import('./cli-update.js').ProviderCliStatus }
+  | { type: 'provider.setup.updated'; status: import('./provider-setup.js').LocalProviderStatus }
   | { type: 'chat.prDetected'; chatId: string; pr: import('./adapter.js').DetectedPr }
+  /** `null` once nothing waits for it. */
+  | { type: 'worktree.setup'; chatId: string; setup: WorktreeSetup | null }
   | { type: 'worktree.offer.raised'; chatId: string; offer: WorktreeSwitchOffer }
   | { type: 'worktree.offer.resolved'; chatId: string; worktreePath: string; outcome: WorktreeOfferOutcome }
   | { type: 'worktree.offer.snapshot'; chatId: string; offers: WorktreeSwitchOffer[] }

@@ -14,10 +14,10 @@ export default function GallerySbConsole() {
   useEffect(() => {
     useSandboxStore.getState().setProcessStatuses(MV_SANDBOX_PROJECT_ID, { web: 'running', api: 'running' });
     for (const entry of MV_SANDBOX_LOGS) {
-      useSandboxStore.getState().appendLog(MV_SANDBOX_PROJECT_ID, 'api', entry);
+      useSandboxStore.getState().appendLog(MV_SANDBOX_PROJECT_ID, 'api', { ...entry, text: entry.text + '\n' });
     }
     return () => {
-      useSandboxStore.getState().clearLogs(MV_SANDBOX_PROJECT_ID, 'api');
+      useSandboxStore.getState().beginRun(MV_SANDBOX_PROJECT_ID, 'api');
     };
   }, []);
 
@@ -40,7 +40,7 @@ export default function GallerySbConsole() {
         onStop={() => {}}
         onRestart={() => {}}
       />
-      <ConsolePage projectId={MV_SANDBOX_PROJECT_ID} configName="api" />
+      <ConsolePage scope={MV_SANDBOX_PROJECT_ID} configName="api" />
       <View style={{ height: 64 }} />
       <SandboxTabBar runFocused={false} consoleFocused onOpenRun={() => {}} onOpenConsole={() => {}} />
     </View>

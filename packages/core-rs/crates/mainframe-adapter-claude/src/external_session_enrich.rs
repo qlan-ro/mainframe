@@ -5,11 +5,12 @@ use std::io::SeekFrom;
 
 use chrono::{DateTime, Utc};
 use mainframe_types::adapter::ExternalSession;
+use mainframe_types::project_bots::strip_instructions;
 use mainframe_types::time::{now_iso8601, to_iso8601};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-use mainframe_types::paths::cwd_belongs_to_project;
+use mainframe_types::paths::SessionFolders;
 
 pub const SYNTHETIC_TITLE: &str = "(session)";
 const READ_BYTES: u64 = 64 * 1024;
@@ -86,6 +87,7 @@ fn raw_text(content: Option<&Value>, limit: usize) -> Option<String> {
             for block in arr {
                 if block.get("type").and_then(Value::as_str) == Some("text")
                     && let Some(text) = block.get("text").and_then(Value::as_str)
+                    && let text = strip_instructions(text)
                     && !text.is_empty()
                 {
                     return Some(text.chars().take(limit).collect());
@@ -93,7 +95,7 @@ fn raw_text(content: Option<&Value>, limit: usize) -> Option<String> {
             }
             None
         }
-        Some(Value::String(s)) => Some(s.chars().take(limit).collect()),
+        Some(Value::String(s)) => Some(strip_instructions(s).chars().take(limit).collect()),
         _ => None,
     }
 }
@@ -201,7 +203,7 @@ fn fallback_from_ms(ms: f64) -> String {
 /// `ExternalSession` (or `None` to drop).
 pub(crate) async fn enrich_session(
     candidate: &Candidate,
-    project_path: &str,
+    folders: &SessionFolders,
 ) -> Option<ExternalSession> {
     let (head, tail) = match read_head_tail(&candidate.file_path).await {
         Ok(ht) => ht,
@@ -226,7 +228,7 @@ pub(crate) async fn enrich_session(
     all.extend(tail_entries);
 
     let cwd = pick_string(&all, "cwd");
-    if !cwd_belongs_to_project(cwd.as_deref().filter(|cwd| !cwd.is_empty()), project_path) {
+    if !folders.hold(cwd.as_deref()) {
         return None;
     }
 
@@ -235,10 +237,11 @@ pub(crate) async fn enrich_session(
 
     let first_prompt = first_prompt(&head_entries);
 
-    // Title precedence: customTitle > aiTitle > summary > firstPrompt > synthetic.
-    let title = pick_string(all.iter().rev(), "customTitle")
+    let name = pick_string(all.iter().rev(), "customTitle")
         .or_else(|| pick_string(all.iter().rev(), "aiTitle"))
-        .or_else(|| pick_string(all.iter().rev(), "summary"))
+        .or_else(|| pick_string(all.iter().rev(), "summary"));
+    let title = name
+        .clone()
         .or_else(|| first_prompt.clone())
         .unwrap_or_else(|| SYNTHETIC_TITLE.to_string());
 
@@ -247,16 +250,16 @@ pub(crate) async fn enrich_session(
     Some(ExternalSession {
         session_id: candidate.session_id.clone(),
         adapter_id: "claude".to_string(),
-        project_path: project_path.to_string(),
+        project_path: folders.project.clone(),
         cwd,
         first_prompt,
         title: Some(title),
-        summary: None,
+        name,
         message_count: None,
         created_at: created_at.unwrap_or_else(|| modified_at.clone()),
         modified_at,
         git_branch,
-        model: None,
+        model: last_model(&all),
     })
 }
 
@@ -272,6 +275,15 @@ async fn modification_time(candidate: &Candidate) -> String {
         },
         Err(_) => fallback_from_ms(candidate.mtime_ms),
     }
+}
+
+/// The CLI names its own notices `<synthetic>`.
+fn last_model(entries: &[Value]) -> Option<String> {
+    let messages = entries.iter().rev().filter_map(|e| e.get("message"));
+    let mut models = messages.filter_map(|m| m.get("model").and_then(Value::as_str));
+    models
+        .find(|model| !model.is_empty() && !model.starts_with('<'))
+        .map(str::to_owned)
 }
 
 fn first_prompt(head_entries: &[Value]) -> Option<String> {

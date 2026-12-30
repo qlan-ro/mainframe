@@ -6,19 +6,24 @@ use serde::{Deserialize, Serialize};
 use crate::git_exec::GitExecError;
 
 mod branch;
+mod push_config;
 mod remote;
 mod status;
 mod summary;
 mod worktree;
 
 pub use branch::{BranchList, parse_branch_list};
-pub(crate) use branch::{BranchTracking, TRACKING_FORMAT, parse_branch_tracking};
+pub(crate) use branch::{
+    BranchTracking, COMMIT_TIME_FORMAT, TRACKING_FORMAT, parse_branch_tracking, parse_commit_times,
+};
+pub(crate) use push_config::PushConfig;
+pub(crate) use remote::without_url_credentials;
 pub use remote::{
     GitHubRepoRef, RemoteUrl, github_repo_from_url, is_valid_repo_segment, parse_remote_urls,
     parse_remotes,
 };
-pub(crate) use status::porcelain_z_entries;
 pub use status::{StatusBuckets, parse_status_buckets, parse_status_lines};
+pub(crate) use status::{listed_entries, porcelain_z_entries};
 pub(crate) use summary::parse_numstat_z;
 pub(crate) use summary::{count_auto_merges, parse_diff_stat_summary};
 pub use worktree::{WorktreeEntry, parse_worktree_list};
@@ -35,7 +40,9 @@ pub struct DiffEntry {
 /// Whether git failed because `cwd` is not inside a repository. Callers use it
 /// to skip warnings for that expected case.
 pub fn is_not_git_repo(err: &GitExecError) -> bool {
-    err.stderr().contains("not a git repository")
+    err.stderr()
+        .to_ascii_lowercase()
+        .contains("not a git repository")
 }
 
 /// Parses `git diff --name-status -z` output: `status\0path\0` per entry, or

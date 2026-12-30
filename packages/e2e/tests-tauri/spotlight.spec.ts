@@ -26,7 +26,7 @@
  *   search-palette-input                    — text field
  *   search-palette-mode-chip                — mode chip, only rendered for `>`/`@`/`#`
  *   search-palette-empty / -loading         — CommandEmpty, keyed by load state
- *   search-palette-footer                   — ↑↓/⏎/esc hint row
+ *   search-palette-footer                   — mode buttons
  *   search-palette-file-row-<path>          — default-mode file result
  *   search-palette-session-row-<remoteId>   — default-mode session result
  *   search-palette-command-row-<id>         — `>` command result (ids:
@@ -41,6 +41,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { writeFileSync } from 'fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { workspace } from '../helpers/tauri/page-objects.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
@@ -184,24 +185,25 @@ test.describe('§spotlight', () => {
   // animating its width to 0 with `overflow-hidden` and keeps the full-width content
   // mounted inside the clip, so `sidebar-action-new-thread` still has a bounding box
   // and Playwright would never call it hidden.
-  test('`>` command mode runs a command (Toggle Sidebar)', async () => {
+  test('`>` command mode runs a command (Show or hide the sidebar)', async () => {
     const { page } = app;
     await openPalette(page);
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Commands');
 
     const commandRow = page.getByTestId('search-palette-command-row-sidebar');
-    await expect(commandRow).toContainText('Toggle Sidebar');
+    await expect(commandRow).toContainText('Show or hide the sidebar');
     await commandRow.click();
 
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('show-sidebar-button')).toBeVisible({ timeout: 5_000 });
     await expect(page.locator('[data-slot="sidebar"]')).toHaveAttribute('data-state', 'collapsed');
 
-    // Restore sidebar visibility for the remaining tests in this describe.
-    await openPalette(page);
+    // Its search button went with the sidebar, so the shortcut is the way back in.
+    await page.keyboard.press('ControlOrMeta+k');
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await page.getByTestId('search-palette-command-row-sidebar').click();
+    await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('show-sidebar-button')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('sidebar-action-new-thread')).toBeVisible({ timeout: 5_000 });
   });
@@ -215,20 +217,11 @@ test.describe('§spotlight', () => {
     await closePaletteIfOpen(page);
   });
 
-  // TODO(recording/lsp): `@` results come from use-workspace-symbols.ts, which calls
-  // lspClientManager.ensureClient/getWorkspaceSymbols over the daemon's `/lsp/:projectId/:language`
-  // WS proxy — a real typescript-language-server process. Whether that server starts
-  // reliably (and fast enough) under the e2e daemon is unverified; per the shared brief,
-  // documenting + skipping rather than asserting against a maybe-flaky LSP boot. See report.
-  test('`@` symbol row opens the file at the symbol line (needs a running LSP server)', async () => {
-    test.skip(true, 'TODO(app-tauri): needs a verified LSP server under the e2e daemon; see spotlight-report.md');
-  });
-
   test('`#` changes mode row opens the file diff', async () => {
     const { page } = app;
     await openPalette(page);
     await page.getByTestId('search-palette-input').fill('#notes');
-    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Changes');
+    await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Files');
 
     const row = page.getByTestId(`search-palette-change-row-${DIRTY_FILE}`);
     await expect(row).toBeVisible({ timeout: 10_000 });
@@ -237,7 +230,7 @@ test.describe('§spotlight', () => {
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toBeVisible({ timeout: 10_000 });
-    await expect(diffTab).toContainText(DIRTY_FILE);
+    await expect(workspace(page).activeTab()).toContainText(DIRTY_FILE);
   });
 
   test('↑↓ moves the active row and Enter opens the selected file', async () => {

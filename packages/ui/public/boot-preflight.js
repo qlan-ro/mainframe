@@ -139,20 +139,12 @@
   var lastId = readLastSessionId();
   var bag = {
     port: port,
-    healthOk: false,
     fetches: fetches,
     sockets: sockets,
   };
   window.__MF_BOOT_PREFLIGHT__ = bag;
 
-  var healthEntry = trackFetch('GET', base + '/health');
-  healthEntry.promise.then(
-    function (res) {
-      if (res.ok) bag.healthOk = true;
-    },
-    function () {},
-  );
-
+  trackFetch('GET', base + '/health');
   openSideBandSocket();
   trackFetch('GET', base + '/api/projects');
 

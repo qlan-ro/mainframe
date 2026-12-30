@@ -16,6 +16,8 @@ export interface ChatLiveSubscriptionHost {
   getPort(): number;
   getWs(): DaemonWsClient;
   dispatch(event: ChatStateEvent): void;
+  /** Full side-band updates start here, for the first time or again; those sent in between are lost. */
+  onLive(): void;
   /** Is the ACP facade plane currently attached to this chat? (D7, finding 9/10) */
   isFacadeAttached(): boolean;
 }
@@ -55,6 +57,7 @@ export class ChatLiveSubscription {
             dispatch: (e) => this.host.dispatch(e),
             isFacadeAttached: () => this.host.isFacadeAttached(),
           }),
+        onLive: () => this.host.onLive(),
         isDisposed: () => this.host.isDisposed(),
       });
       this.wsSub.attach(warmTranscript);

@@ -8,7 +8,7 @@ use mainframe_types::adapter::{
 };
 
 use crate::assistant_event::handle_assistant_event;
-use crate::quota_rate_limit::normalize_rate_limit_event;
+use crate::quota_rate_limit::{normalize_rate_limit_event, rejected_limit};
 use crate::session::ClaudeSession;
 use crate::task_events::{
     TaskNotificationPayload, TaskNotificationUsage, TaskStartedCtx, TaskStartedPayload,
@@ -46,7 +46,12 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
                     "stream-json line"
                 );
             }
-            if !session.compaction_suppressing() && !session.is_retired_maintenance_event(&event) {
+            // Mainframe also measures an idle chat, which must not keep its process alive.
+            let measured = event.pointer("/response/response/totalTokens").is_some();
+            if !measured
+                && !session.compaction_suppressing()
+                && !session.is_retired_maintenance_event(&event)
+            {
                 session.bump_last_activity();
             }
             handle_event(session, &event, sink);
@@ -147,12 +152,14 @@ fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn Se
     }
     let info = event.get("rate_limit_info");
     let now = mainframe_types::time::now_ms();
+    session.state.lock_recover().limit_reached = info.and_then(rejected_limit);
     if let Some(quota) = normalize_rate_limit_event(info, now) {
         sink.on_provider_quota("claude", quota);
     }
 }
 
 fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    let event = &*session.state.lock_recover().calls.screen(event);
     dispatch_event(session, event, sink);
     crate::live_agent_facts::observe(session, event, sink);
     crate::quiescence::observe(session, event, sink);
@@ -179,7 +186,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
         Some("system") => handle_system_event(session, event, sink),
         Some("assistant") => handle_assistant_event(session, event, sink),
         Some("user") => handle_user_event(session, event, sink),
-        Some("control_request") => handle_control_request_event(event, sink),
+        Some("control_request") => handle_control_request_event(session, event, sink),
         Some("control_cancel_request") => handle_control_cancel_request_event(event, sink),
         Some("control_response") => handle_control_response_event(session, event, sink),
         Some("rate_limit_event") => handle_rate_limit_event(session, event, sink),

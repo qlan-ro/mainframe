@@ -1,3 +1,4 @@
+mod catch_up;
 mod unpersisted;
 use std::collections::HashMap;
 
@@ -56,6 +57,21 @@ pub struct NewChat {
     /// id under. Only meaningful when `project_id == NO_PROJECT_ID`; ignored
     /// otherwise.
     pub scratch_root: Option<String>,
+    /// Another non-project chat's directory to share, instead of a new one
+    /// under `scratch_root`.
+    pub scratch_path: Option<String>,
+    /// Selected linked working folder for a named project, validated at
+    /// creation against `project_folders` and persisted into `bound_project_path`.
+    pub bound_project_path: Option<String>,
+    /// Additional linked folders, validated with `bound_project_path`.
+    pub input_folders: Vec<String>,
+    /// An existing worktree the chat runs in, with its branch.
+    pub worktree_path: Option<String>,
+    pub branch_name: Option<String>,
+    /// See `Chat::task_key`.
+    pub task_key: Option<String>,
+    /// Names the request, so its repeat finds the chat it made.
+    pub request_id: Option<String>,
 }
 
 /// Per-chat / per-session tuning override. Tri-state per field:
@@ -127,28 +143,11 @@ pub enum DisplayStatus {
     Waiting,
 }
 
+pub use catch_up::CatchUp;
 pub use wire::Chat;
 mod wire;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Project {
-    pub id: String,
-    pub name: String,
-    pub path: String,
-    pub created_at: String,
-    pub last_opened_at: String,
-    #[serde(
-        default,
-        deserialize_with = "crate::serde_util::double_option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub parent_project_id: Option<Option<String>>,
-    /// Derived on read by stat-ing `path`; never persisted, absent on responses that
-    /// do not derive it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub available: Option<bool>,
-}
+pub use crate::project::{Project, ProjectKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

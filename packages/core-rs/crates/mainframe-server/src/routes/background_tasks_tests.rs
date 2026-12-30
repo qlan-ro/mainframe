@@ -20,9 +20,34 @@ async fn a_recovered_task_is_listed_but_has_no_output_and_cannot_be_stopped() {
     assert_eq!(listed["tasks"][0]["id"], "task-1");
     let refusals = format!(
         "GET {tasks}/task-1/output | | no_output
-        POST {tasks}/task-1/kill | | recovered background tasks cannot be stopped"
+        POST {tasks}/task-1/kill | | this work started before a restart, so it can’t be stopped here"
     );
     client.assert_refused(409, &refusals).await;
+}
+
+#[tokio::test]
+async fn a_server_left_running_is_named_on_its_chat_but_is_no_work() {
+    let (client, _, chat) = RouteClient::with_chat().await;
+    let route = format!("GET /api/chats/{}", chat.id);
+    let run = |id: &str, command: &str, port: Option<u16>| {
+        let task: BackgroundTask = serde_json::from_value(json!({
+            "id": id, "kind": "bash", "toolName": "Bash", "toolUseId": id,
+            "command": command, "description": "d", "startedAt": 0,
+            "status": "running", "port": port
+        }))
+        .unwrap();
+        client.ctx.core.background_tasks.adopt(&chat.id, task);
+    };
+    run("server", "cd web && pnpm preview", Some(4173));
+    let shown = client.data(&route, "").await;
+    assert_eq!(shown["displayStatus"], "idle");
+    assert_eq!(
+        shown["backgroundActivity"]["tasks"][0]["server"],
+        json!({ "command": "pnpm preview", "port": 4173 })
+    );
+    run("build", "pnpm build", None);
+    let shown = client.data(&route, "").await;
+    assert_eq!(shown["displayStatus"], "working");
 }
 
 #[tokio::test]

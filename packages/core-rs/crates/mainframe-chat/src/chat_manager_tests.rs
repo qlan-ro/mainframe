@@ -11,6 +11,9 @@ include!("chat_manager_tests_part_7.rs");
 include!("chat_manager_tests_part_8.rs");
 include!("chat_manager_tests_steer_attachments.rs");
 
+#[path = "chat_manager_tests_asked_calls.rs"]
+mod asked_calls;
+
 // Moved out of the include!-ed part 1 for its line cap. rustfmt never reached
 // this module tree there; skip it so its files stay as they were.
 #[rustfmt::skip]

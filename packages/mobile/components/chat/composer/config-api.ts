@@ -3,6 +3,7 @@ import { createChatsApi, type ChatConfigPatch } from '@qlan-ro/mainframe-client-
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 import { withDaemon } from '../../../lib/daemon-http';
 import { applyChatSettings } from '../../../lib/acp-session-config';
+import { useAdaptersStore } from '../../../store/adapters';
 
 const query = () => new URLSearchParams();
 
@@ -10,7 +11,9 @@ const query = () => new URLSearchParams();
 export const patchChatConfig = (chatId: string, body: ChatConfigPatch, assertActiveServer?: () => void) =>
   withDaemon((http) => createChatsApi(http, query, (url) => url).setChatConfig(0, chatId, body), assertActiveServer);
 
-/** Seeds a freshly created chat with what was chosen while it was a draft; its provider is set at creation. */
+/** Seeds a freshly created chat with the settings its draft showed; its provider is set at creation. */
 export function persistDraftConfig(chat: Chat, config: Partial<Chat>, assertActiveServer?: () => void): Promise<void> {
-  return applyChatSettings(chat, draftConfigValues(config), assertActiveServer);
+  const adapter = useAdaptersStore.getState().adapters.find((a) => a.id === chat.adapterId);
+  const model = adapter?.models?.find((m) => m.id === config.model);
+  return applyChatSettings(chat, draftConfigValues(config, model), assertActiveServer);
 }

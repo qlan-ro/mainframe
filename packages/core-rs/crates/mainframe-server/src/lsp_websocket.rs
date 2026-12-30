@@ -1,4 +1,8 @@
-use crate::{ctx::AppCtx, websocket::authenticate_ws_upgrade};
+use crate::{
+    ctx::AppCtx,
+    routes::git_scope::resolve_work_scope,
+    websocket::{SocketAccess, authenticate_ws_upgrade},
+};
 use axum::{
     extract::{
         ConnectInfo, Path, Query, State,
@@ -12,18 +16,19 @@ use mainframe_types::http_status::StatusKind;
 use serde::Deserialize;
 use std::{net::SocketAddr, sync::Arc};
 
-/// `?token=`/`?chatId=` on the LSP upgrade URL.
+/// `?token=`/`?chatId=`/`?folder=` on the LSP upgrade URL.
 #[derive(Debug, Deserialize)]
 pub(crate) struct LspWsQuery {
     token: Option<String>,
     #[serde(rename = "chatId")]
     chat_id: Option<String>,
+    folder: Option<String>,
 }
 
 /// The `/lsp/:projectId/:language` WS route handler. Self-authenticates (token
-/// query param unless loopback), resolves the chat's scope, starts or reuses
-/// the language server for that root, then pumps the accepted socket through an
-/// [`LspClient`].
+/// query param unless loopback), resolves the chat's or the picked folder's
+/// scope, starts or reuses the language server for that root, then pumps the
+/// accepted socket through an [`LspClient`].
 pub(crate) async fn lsp_ws_handler(
     State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -32,20 +37,15 @@ pub(crate) async fn lsp_ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return response;
-    }
+    let access = match authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
 
-    let scope = match ctx
-        .resolve_scope(&project_id, query.chat_id.as_deref())
-        .await
-    {
+    let (chat_id, folder) = (query.chat_id.as_deref(), query.folder.as_deref());
+    let scope = match resolve_work_scope(&ctx, &project_id, chat_id, folder).await {
         Ok(scope) => scope,
-        Err(mainframe_services::workspace::ScopeError::Database(error)) => {
-            tracing::error!(%error, "LSP scope resolution failed");
-            return reject_response(StatusKind::Internal);
-        }
-        Err(_) => return reject_response(StatusKind::NotFound),
+        Err(error) => return error.into_response(),
     };
     let manager = Arc::clone(&ctx.infra.lsp_manager);
     match manager
@@ -60,7 +60,7 @@ pub(crate) async fn lsp_ws_handler(
                 reattach = client.is_reattach(),
                 "LSP WebSocket client connected"
             );
-            pump_lsp_socket(socket, client).await;
+            pump_lsp_socket(socket, client, access).await;
             tracing::info!(project_id, language, "LSP WebSocket client disconnected");
         }),
         Err(error) => {
@@ -84,11 +84,12 @@ fn reject_response(kind: StatusKind) -> Response {
     crate::respond::status_code(kind).into_response()
 }
 
-/// Relays frames both ways until either side ends. Dropping the client
-/// detaches it and re-arms the server's idle reaper.
-async fn pump_lsp_socket(mut socket: WebSocket, mut client: LspClient) {
+/// Relays frames both ways until either side ends or the device is removed.
+/// Dropping the client detaches it and re-arms the server's idle reaper.
+async fn pump_lsp_socket(mut socket: WebSocket, mut client: LspClient, mut access: SocketAccess) {
     loop {
         tokio::select! {
+            () = access.revoked() => break,
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => client.forward(text.to_string()).await,
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,

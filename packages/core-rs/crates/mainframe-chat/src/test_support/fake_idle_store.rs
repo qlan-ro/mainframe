@@ -1,5 +1,12 @@
 macro_rules! idle_store_methods {
     () => {
+        fn turn_instructions(
+            &self,
+            _chat_id: &str,
+        ) -> Result<Option<mainframe_types::project_bots::TurnInstructions>, SeamError> {
+            let bot = self.store.bot.lock_recover().clone();
+            bot.transpose().map_err(SeamError::msg)
+        }
         fn idle_queue_pause(
             &self,
             chat_id: &str,
@@ -56,6 +63,37 @@ macro_rules! idle_store_methods {
             self.idle_call(move |d| {
                 mainframe_db::idle_compaction::commands(d.connection(), &chat_id)
             })
+        }
+        fn session_move(
+            &self,
+            chat_id: &str,
+        ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
+            crate::test_support::storage_call("session_move");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| mainframe_db::session_moves::get(d.connection(), &chat_id))
+        }
+        fn handing_over(&self, chat_id: &str) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("handing_over");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| {
+                mainframe_db::person_handoffs::is_prepared(d.connection(), &chat_id)
+            })
+        }
+        fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+            crate::test_support::storage_call("removed_bot");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| d.project_bots.removed_bot(&chat_id))
+        }
+        fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("withdraw_move_request");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| {
+                mainframe_db::session_move_requests::withdraw(d.connection(), &chat_id)
+            })
+        }
+        fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
+            crate::test_support::storage_call("chats_awaiting_decision");
+            self.idle_call(|d| mainframe_db::orchestration::chats_awaiting_decision(d.connection()))
         }
         fn idle_queue_put(
             &self,

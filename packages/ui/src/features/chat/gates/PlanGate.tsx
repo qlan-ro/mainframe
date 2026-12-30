@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { SquareCheckIcon } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -7,11 +7,21 @@ import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { planDrafts, type PlanDraft } from './gate-drafts';
 import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
 import { cn } from '@/lib/utils';
 import { UnattendedConfirmDialog } from '../composer/config-toolbar/UnattendedConfirmDialog';
 import { useUnattendedGuard } from '../composer/config-toolbar/use-unattended-confirm';
-import { GateActions, GateCardShell, GateHead, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import {
+  GATE_BODY_INSET,
+  GateActions,
+  GateCardShell,
+  GateHead,
+  GATE_BUTTON,
+  GATE_OUTLINE,
+  GATE_PINNED,
+  GATE_PRIMARY,
+} from './shared/GateShell';
 import { markdownComponents } from '../parts/markdown-text';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { buildPlanResponse } from './build-control-response';
@@ -43,7 +53,10 @@ function PlanBody({ plan }: { plan: string }) {
   return (
     <div
       data-gate-plan-body
-      className="aui-md max-h-[300px] overflow-auto border-t border-border px-4 py-3 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-5!"
+      className={cn(
+        GATE_BODY_INSET,
+        'aui-md scroll-fade-y max-h-[clamp(5rem,calc(45vh_-_12rem),19rem)] overflow-auto pr-4 pb-2 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-4!',
+      )}
     >
       <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={markdownComponents}>
         {plan}
@@ -70,9 +83,8 @@ function ControlsPanel({
   autoAllowed?: boolean;
 }) {
   return (
-    <div className="mx-4 my-3 flex flex-wrap items-center gap-3 rounded-md border border-border bg-queue-well px-3 py-2.5">
+    <div className={cn('flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-1 pr-4 pb-2', GATE_BODY_INSET)}>
       <PlanExecModeControl value={execMode} onChange={setExecMode} autoAllowed={autoAllowed} />
-      <div className="flex-1" />
       <PlanClearContextCheck checked={clearContext} onChange={setClearContext} />
     </div>
   );
@@ -96,21 +108,19 @@ function ActionRow({
   const touch = document.documentElement.dataset.transcriptDensity === 'touch';
   const approve = (
     <Button
-      size="sm"
       ref={approveRef}
       data-testid="chat-plan-approve"
       onClick={onApprove}
-      className={cn('flex-1', GATE_BUTTON, GATE_PRIMARY)}
+      className={cn(GATE_BUTTON, GATE_PRIMARY)}
     >
       Approve &amp; run
     </Button>
   );
   return (
-    <GateActions className="flex-nowrap">
+    <GateActions className={GATE_PINNED}>
       {!touch && approve}
       <Button
         variant="outline"
-        size="sm"
         className={cn(GATE_BUTTON, GATE_OUTLINE)}
         data-testid="chat-plan-keep-planning"
         onClick={onKeepPlanning}
@@ -119,7 +129,6 @@ function ActionRow({
       </Button>
       <Button
         variant="outline"
-        size="sm"
         className={cn(GATE_BUTTON, GATE_OUTLINE)}
         data-testid="chat-plan-reject"
         onClick={onReject}
@@ -147,7 +156,13 @@ function ReviseRow({
   onCancel: () => void;
 }) {
   return (
-    <div className="flex animate-in flex-col gap-2 px-4 pb-3 duration-150 fade-in-0 slide-in-from-top-1">
+    <div
+      className={cn(
+        'flex animate-in flex-col gap-2 bg-card pt-1 pr-4 pb-3 duration-150 fade-in-0 slide-in-from-top-1',
+        GATE_BODY_INSET,
+        GATE_PINNED,
+      )}
+    >
       <Textarea
         data-testid="chat-plan-feedback-input"
         rows={3}
@@ -159,7 +174,6 @@ function ReviseRow({
       <div className="flex items-center justify-end gap-2">
         <Button
           variant="outline"
-          size="sm"
           className={cn(GATE_BUTTON, GATE_OUTLINE)}
           data-testid="chat-plan-revise-cancel"
           onClick={onCancel}
@@ -167,10 +181,9 @@ function ReviseRow({
           Cancel
         </Button>
         <Button
-          size="sm"
           className={cn(GATE_BUTTON, GATE_PRIMARY)}
           data-testid="chat-plan-send-feedback"
-          disabled={feedback.trim() === ''}
+          disabledReason={feedback.trim() ? undefined : 'Write what to change first'}
           onClick={onSend}
         >
           Send feedback
@@ -180,19 +193,48 @@ function ReviseRow({
   );
 }
 
+/** The owner's choices, kept when the card goes away unanswered. */
+function usePlanDraft({ entry, chatId, composerMode, autoAllowed }: PlanGateProps) {
+  const { request } = entry;
+  const offered = composerMode !== 'auto' || autoAllowed === true;
+  const [draft, setDraft] = useState<PlanDraft>(
+    () =>
+      planDrafts.read(chatId, request) ?? {
+        clearContext: false,
+        revising: false,
+        feedback: '',
+      },
+  );
+  const change = (part: Partial<PlanDraft>) => setDraft((previous) => ({ ...previous, ...part }));
+  useEffect(() => planDrafts.keep(chatId, request, draft), [chatId, request, draft]);
+  return { ...draft, execMode: draft.execMode ?? ((offered && composerMode) || 'default'), change };
+}
+
 // ---------------------------------------------------------------------------
 // PlanGate
 // ---------------------------------------------------------------------------
 
-export function PlanGate({ entry, reply, autoAllowed, chatId, composerMode, context }: PlanGateProps) {
-  const offered = composerMode !== 'auto' || autoAllowed === true;
-  const [execMode, setExecMode] = useState<ExecutionMode>((offered && composerMode) || 'default');
-  const [clearContext, setClearContext] = useState(false);
-  const [revising, setRevising] = useState(false);
-  const [feedback, setFeedback] = useState('');
+/** The plan's first `# ` heading outside a code block, taken out of the text only when it opens the plan. */
+export function planTitle(plan: string): { title?: string; body: string } {
+  let fenced = false;
+  const lines = plan.split('\n');
+  for (const [index, line] of lines.entries()) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const title = fenced ? undefined : /^#\s+(.*\S)\s*$/.exec(line)?.[1];
+    if (!title) continue;
+    const opens = lines.slice(0, index).every((before) => before.trim() === '');
+    return { title, body: opens ? lines.slice(index + 1).join('\n') : plan };
+  }
+  return { body: plan };
+}
+
+export function PlanGate(props: PlanGateProps) {
+  const { entry, reply, autoAllowed, chatId, composerMode, context } = props;
+  const { execMode, clearContext, revising, feedback, change } = usePlanDraft(props);
 
   const plan = (entry.request.input.plan as string | undefined) ?? '';
 
+  const { title, body } = planTitle(plan);
   const unattended = useUnattendedGuard(chatId ?? null);
   const approveButton = useRef<HTMLButtonElement>(null);
 
@@ -217,29 +259,30 @@ export function PlanGate({ entry, reply, autoAllowed, chatId, composerMode, cont
         <GateHead
           icon={<SquareCheckIcon className="size-3.5" />}
           tileClassName="bg-primary/12 text-accent-ink"
-          eyebrow={gateEyebrow('Plan', context, { withTitle: true })}
-          title="Ready to implement"
+          eyebrow={gateEyebrow(title ? 'Plan · ready to implement' : 'Plan', context, { withTitle: true })}
+          title={title || 'Ready to implement'}
+          titleFades={!!title}
         />
-        {plan && <PlanBody plan={plan} />}
+        {body && <PlanBody plan={body} />}
         <ControlsPanel
           execMode={execMode}
-          setExecMode={setExecMode}
+          setExecMode={(mode) => change({ execMode: mode })}
           clearContext={clearContext}
-          setClearContext={setClearContext}
+          setClearContext={(clear) => change({ clearContext: clear })}
           autoAllowed={autoAllowed}
         />
         {revising ? (
           <ReviseRow
             feedback={feedback}
-            setFeedback={setFeedback}
+            setFeedback={(text) => change({ feedback: text })}
             onSend={handleSendFeedback}
-            onCancel={() => setRevising(false)}
+            onCancel={() => change({ revising: false })}
           />
         ) : (
           <ActionRow
             approveRef={approveButton}
             onApprove={handleApprove}
-            onKeepPlanning={() => setRevising(true)}
+            onKeepPlanning={() => change({ revising: true })}
             onReject={handleReject}
           />
         )}

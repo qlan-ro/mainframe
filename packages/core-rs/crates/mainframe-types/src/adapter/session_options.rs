@@ -58,4 +58,7 @@ pub struct SessionSpawnOptions {
     /// serialized: the token lives only here and in the child's environment.
     #[serde(skip)]
     pub orchestration_mcp: Option<crate::orchestration::OrchestrationMcpLaunch>,
+    /// Only tools that read, whatever the permission mode allows.
+    #[serde(skip)]
+    pub read_only: bool,
 }

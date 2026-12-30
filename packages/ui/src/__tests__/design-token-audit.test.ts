@@ -20,8 +20,6 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
     // Brand hues: a theme change must not re-tint them.
     'features/shared/provider-avatar.ts': 5,
     // The graphite sidebar's translucent material, one per mode.
-    'styles/graphite.css: rgba(226,228,233,.82)': 1,
-    'styles/graphite.css: rgba(40,42,46,.82)': 1,
   },
   'CSS named colours in styles': {
     // An SVG mask reads luminance only.
@@ -34,15 +32,13 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
     'components/ui/dialog.tsx: bg-black': 1,
   },
   'arbitrary or off-scale typography': {
-    // The prototype uses an 11px mono selector and 19px welcome text.
-    'features/chat/composer/draft-content/DraftTile.tsx: text-[11px]': 1,
-    'features/sessions/new-thread/NewSessionState.tsx: text-[19px]': 1,
-    'features/sessions/new-thread/NewSessionState.tsx: tracking-[-0.01em]': 1,
-    'features/chat/composer/config-toolbar/WorktreePopover.tsx: text-[11.04px]': 3,
-    // A 10px initial: text-xs overflows the 15px provider dot.
-    'features/settings/SettingsSidebar.tsx: text-[10px]': 1,
+    // The prototype uses 19px welcome text.
+    'features/sessions/new-thread/welcome-parts.tsx: text-[19px]': 1,
+    'features/sessions/new-thread/welcome-parts.tsx: tracking-[-0.01em]': 1,
     // The stock shortcut treatment of the registry primitive.
     'components/ui/command.tsx: tracking-widest': 1,
+    // A pairing code is read off the screen letter by letter.
+    'features/settings/panes/remote-access/PairingSection.tsx: tracking-widest': 1,
   },
 };
 

@@ -8,17 +8,22 @@
  * `syncedAgo` is minute-granular on purpose — `TaskCard`'s `relativeTime` is
  * day-granular and answers a different question.
  */
-import type { TodoStatus } from '@/lib/api/todos';
+import { STATUS_NAMES, RESOLUTION_NAMES } from '../task-names';
 import type { ReportRow } from '@/lib/api/todos-github';
 
-const STATUS_LABELS: Record<TodoStatus, 'Open' | 'In progress' | 'Done'> = {
-  open: 'Open',
-  in_progress: 'In progress',
-  done: 'Done',
-};
-
-export function statusLabel(status: TodoStatus): 'Open' | 'In progress' | 'Done' {
-  return STATUS_LABELS[status];
+const reportStates = new Map(
+  Object.entries({
+    ...STATUS_NAMES,
+    'done (wont_fix)': RESOLUTION_NAMES.wont_fix,
+    'done (duplicate)': RESOLUTION_NAMES.duplicate,
+    'done (invalid)': RESOLUTION_NAMES.invalid,
+    closed: 'Closed',
+    'closed as duplicate': 'Closed as duplicate',
+    'closed as not planned': 'Closed as not planned',
+  }),
+);
+export function statusLabel(status: string): string {
+  return reportStates.get(status) ?? status;
 }
 
 export function syncedAgo(iso: string | null, now: number = Date.now()): string {

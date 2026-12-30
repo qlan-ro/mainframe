@@ -1,6 +1,6 @@
 /**
  * AdvancedSection — the Agent card's rarely-touched fields (todo #234 T15):
- * attachments, timeout, on-failure and expected results.
+ * timeout, on-failure and expected results.
  *
  * The toggle lives in the card's toolbar row and the panel below it, so the
  * two ship as separate exports; the card owns the open state.
@@ -13,24 +13,27 @@ import { Input } from '@/components/ui/input';
 import { SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AskAgentStep } from '../../contract';
-import { AttachmentsField } from '../AttachmentsField';
+import { gap } from '../../editor/issue-focus';
 import { ExpectResultsBuilder } from '../ExpectResultsBuilder';
 import { FailureToggle } from '../FailureToggle';
 import { FieldRow } from '../FieldRow';
 
 export interface AdvancedToggleProps {
   open: boolean;
+  /** Something inside the closed panel is not filled in. */
+  missing: boolean;
   onToggle: () => void;
   testId: string;
 }
 
-export function AdvancedToggle({ open, onToggle, testId }: AdvancedToggleProps) {
+export function AdvancedToggle({ open, missing, onToggle, testId }: AdvancedToggleProps) {
   return (
     <button
       type="button"
       data-testid={`${testId}-advanced-toggle`}
       onClick={onToggle}
       aria-expanded={open}
+      {...gap(missing)}
       aria-label="More options"
       className={cn(
         'flex size-[26px] shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors',
@@ -51,15 +54,7 @@ export interface AdvancedSectionProps {
 
 export function AdvancedSection({ step, onChange, testId }: AdvancedSectionProps) {
   return (
-    <div className="flex flex-col gap-2.5 border-t-[0.5px] border-border px-3 py-2.5">
-      <FieldRow label="Attachments" top>
-        <AttachmentsField
-          value={step.attachments ?? []}
-          onChange={(attachments) => onChange({ attachments })}
-          testId={`${testId}-attachments`}
-        />
-      </FieldRow>
-
+    <div className="flex flex-col gap-3 px-2 pt-1 pb-2">
       <FieldRow label="Timeout">
         <Input
           data-testid={`${testId}-timeout`}
@@ -71,7 +66,7 @@ export function AdvancedSection({ step, onChange, testId }: AdvancedSectionProps
             onChange({ timeoutMinutes: raw === '' ? undefined : Number(raw) });
           }}
           placeholder="minutes"
-          className="h-7 w-[110px] text-xs"
+          className="h-7 w-[110px]"
         />
       </FieldRow>
 
@@ -81,7 +76,7 @@ export function AdvancedSection({ step, onChange, testId }: AdvancedSectionProps
         testId={`${testId}-keepgoing`}
       />
 
-      <FieldRow label="Expect" top>
+      <FieldRow label="Expect">
         <ExpectResultsBuilder
           expects={step.expects ?? []}
           onChange={(expects) => onChange({ expects })}

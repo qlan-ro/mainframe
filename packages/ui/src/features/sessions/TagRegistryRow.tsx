@@ -5,7 +5,8 @@
  * name is edited where it is read. The input stops its own keys from reaching
  * cmdk, which would otherwise read typing as list navigation.
  */
-import { useState } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { useState, useRef } from 'react';
 import type { Tag } from '@qlan-ro/mainframe-types';
 import { CommandItem } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
@@ -15,10 +16,9 @@ import { TagRegistryItemMenu } from './TagRegistryItemMenu';
 interface RenameInputProps {
   initial: string;
   onCommit: (to: string) => void;
-  onCancel: () => void;
 }
 
-function RenameInput({ initial, onCommit, onCancel }: RenameInputProps) {
+function RenameInput({ initial, onCommit }: RenameInputProps) {
   const [value, setValue] = useState(initial);
 
   return (
@@ -34,9 +34,6 @@ function RenameInput({ initial, onCommit, onCancel }: RenameInputProps) {
         if (e.key === 'Enter') {
           e.preventDefault();
           onCommit(value.trim().toLowerCase());
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
         }
       }}
     />
@@ -51,9 +48,8 @@ interface TagRegistryRowProps {
   onToggle: () => void;
   onStartRename: () => void;
   onRecolor: () => void;
-  onDelete: () => void;
+  onDelete: (row: HTMLElement) => void;
   onCommitRename: (to: string) => void;
-  onCancelRename: () => void;
 }
 
 export function TagRegistryRow({
@@ -65,22 +61,28 @@ export function TagRegistryRow({
   onRecolor,
   onDelete,
   onCommitRename,
-  onCancelRename,
 }: TagRegistryRowProps) {
+  const row = useRef<HTMLDivElement>(null);
   if (renaming) {
-    return <RenameInput initial={tag.name} onCommit={onCommitRename} onCancel={onCancelRename} />;
+    return <RenameInput initial={tag.name} onCommit={onCommitRename} />;
   }
 
   return (
-    <TagRegistryItemMenu tagName={tag.name} onRename={onStartRename} onRecolor={onRecolor} onDelete={onDelete}>
+    <TagRegistryItemMenu
+      tagName={tag.name}
+      onRename={onStartRename}
+      onRecolor={onRecolor}
+      onDelete={() => onDelete(row.current!)}
+    >
       <CommandItem
+        ref={row}
         data-testid={`sessions-tag-toggle-${tag.name}`}
         data-checked={checked}
         value={tag.name}
         onSelect={onToggle}
       >
         <span aria-hidden className="size-2 shrink-0 rounded-full" style={TAG_DOT_STYLE(tag.color)} />
-        <span data-testid={`sessions-tag-registry-row-${tag.name}`}>{tag.name}</span>
+        <FadeLabel data-testid={`sessions-tag-registry-row-${tag.name}`}>{tag.name}</FadeLabel>
       </CommandItem>
     </TagRegistryItemMenu>
   );

@@ -20,18 +20,15 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from '@/components/ui/code-block';
+import { PutInTerminal } from './PutInTerminal';
 import { REPLY_PATHS } from './reply-paths';
 import { ReplyPaths } from './ReplyPaths';
+import { textOf } from './text-of';
+import { isDrawing, TextDrawing } from './TextDrawing';
 import { isTouchTranscript } from '../transcript-density';
 import { WrapToggle } from '../tools/bodies/code-frame';
 import { InstructionChip } from '../smart-actions/InstructionChip';
 import { useInstructionChipForLine } from '../smart-actions/use-instruction-chip';
-
-function textOf(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join('');
-  return '';
-}
 
 function languageOf(className: unknown): string | undefined {
   return typeof className === 'string' ? /language-(\S+)/.exec(className)?.[1] : undefined;
@@ -49,26 +46,52 @@ function displayLanguage(language: string | undefined): string {
  * only its new lines are tokenized. Past the size limits (`isLargeCode`) it is one plain
  * text node: no numbers, no per-line elements, no tokenizing.
  */
-export function MarkdownCodeBlock({ code, language }: { code: string; language?: string }) {
+export function MarkdownCodeBlock(props: MarkdownCodeBlockProps) {
+  if (isTouchTranscript() && isDrawing(props.code, props.language)) return <TextDrawing drawing={props.code} />;
+  return <Fence {...props} />;
+}
+
+interface MarkdownCodeBlockProps {
+  code: string;
+  language?: string;
+  compact?: boolean;
+}
+
+function Fence({ code, language, compact }: MarkdownCodeBlockProps) {
   const large = isLargeCode(code);
   // No language for a large block: the hook then never loads or runs Shiki.
   const lines = useHighlightedCode(code, large ? '' : (language ?? ''));
   const [wrap, setWrap] = useState(isTouchTranscript);
+  const short = compact && code.split('\n', 4).length <= 3;
+  const actions = (
+    <>
+      {compact && <PutInTerminal code={code} language={language} />}
+      <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />
+    </>
+  );
   return (
-    <CodeBlock size="sm" className="my-3" data-testid="chat-code-block">
-      <CodeBlockHeader>
-        <CodeBlockTitle>{displayLanguage(language)}</CodeBlockTitle>
-        <CodeBlockActions>
-          <WrapToggle wrap={wrap} onToggle={() => setWrap(!wrap)} testId="chat-code-wrap" />
-          <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />
-        </CodeBlockActions>
-      </CodeBlockHeader>
+    <CodeBlock
+      size="sm"
+      className="mf-tr-fence my-3 rounded-[16px] border-0 bg-bubble-tinted"
+      data-testid="chat-code-block"
+    >
+      {short ? (
+        <CodeBlockActions>{actions}</CodeBlockActions>
+      ) : (
+        <CodeBlockHeader>
+          <CodeBlockTitle>{displayLanguage(language)}</CodeBlockTitle>
+          <CodeBlockActions>
+            <WrapToggle wrap={wrap} onToggle={() => setWrap(!wrap)} testId="chat-code-wrap" />
+            {actions}
+          </CodeBlockActions>
+        </CodeBlockHeader>
+      )}
       {large ? (
-        <CodeBlockContent wrap={wrap} data-plain>
+        <CodeBlockContent className={short ? 'pe-17!' : undefined} wrap={short || wrap} data-plain>
           {code}
         </CodeBlockContent>
       ) : (
-        <CodeBlockContent wrap={wrap} lineNumbers>
+        <CodeBlockContent className={short ? 'pe-17!' : undefined} wrap={short || wrap} lineNumbers={!short}>
           {lines.map((line, i) => (
             <CodeBlockLine key={i}>{line}</CodeBlockLine>
           ))}
@@ -95,7 +118,7 @@ export function MarkdownPre({ children }: ComponentProps<'pre'>) {
   const chip = useInstructionChipForLine(fence?.code ?? '');
   if (!fence) return <pre>{children}</pre>;
   if (chip) return <InstructionChip target={chip} variant="block" />;
-  return <MarkdownCodeBlock code={fence.code} language={fence.language} />;
+  return <MarkdownCodeBlock compact code={fence.code} language={fence.language} />;
 }
 
 export function MarkdownInlineCode({

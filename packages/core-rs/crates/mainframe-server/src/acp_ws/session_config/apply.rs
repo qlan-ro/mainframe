@@ -83,12 +83,16 @@ async fn tune(
 fn refusal(chat_id: &str, error: &ConfigError) -> JsonRpcErrorObject {
     // The CLI's own refusal, such as a model it cannot run.
     let cli_reason = match error {
-        ConfigError::Adapter(AdapterError::ControlFailed { reason, .. }) => Some(reason.as_str()),
-        ConfigError::Adapter(AdapterError::Unavailable(reason)) => Some(*reason),
+        ConfigError::Adapter(AdapterError::ControlFailed { reason, .. }) => Some(reason.clone()),
+        ConfigError::Adapter(
+            error @ (AdapterError::Message(_)
+            | AdapterError::Unavailable(_)
+            | AdapterError::Unsupported(_)),
+        ) => Some(error.to_string()),
         _ => None,
     };
     if let Some(reason) = cli_reason {
-        return refused(reason);
+        return refused(&reason);
     }
     match error.status_kind() {
         StatusKind::BadRequest | StatusKind::Conflict => refused(&error.to_string()),
@@ -103,4 +107,48 @@ fn refusal(chat_id: &str, error: &ConfigError) -> JsonRpcErrorObject {
 /// A valid request the chat refused: `-32602` with the bare reason as the message a client shows.
 fn refused(reason: &str) -> JsonRpcErrorObject {
     rpc::error(error_codes::INVALID_PARAMS, reason)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_names_its_reason_and_a_fault_keeps_its_details_back() {
+        let refused = error_codes::INVALID_PARAMS;
+        let io = std::io::Error::other("/Users/ada/.claude/secret");
+        for (error, code, shown) in [
+            (
+                AdapterError::ControlFailed {
+                    subtype: "set_model".into(),
+                    reason: "Model unavailable".into(),
+                },
+                refused,
+                "Model unavailable",
+            ),
+            (
+                AdapterError::Message("Thread is busy".into()),
+                refused,
+                "Thread is busy",
+            ),
+            (
+                AdapterError::Unsupported("change its mode"),
+                refused,
+                "this adapter cannot change its mode",
+            ),
+            (
+                AdapterError::Io(io),
+                error_codes::INTERNAL_ERROR,
+                "the change could not be applied",
+            ),
+        ] {
+            let reply = refusal("chat", &ConfigError::Adapter(error));
+            assert_eq!(
+                (reply.code, reply.message.contains(shown)),
+                (code, true),
+                "{reply:?}"
+            );
+            assert!(!reply.message.contains("secret"), "{reply:?}");
+        }
+    }
 }

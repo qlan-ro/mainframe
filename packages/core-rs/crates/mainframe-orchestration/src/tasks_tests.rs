@@ -81,7 +81,8 @@ async fn a_task_cancelled_while_its_prompt_is_sent_stays_cancelled() {
         let (svc, tasks) = (Arc::clone(&svc), tasks.clone());
         Box::pin(async move {
             let id = tasks.all()[0].id.clone();
-            assert!(svc.cancel_task_for_parent("parent", &id).await.unwrap());
+            let stopped = svc.cancel_task_for_parent("parent", &id, false).await;
+            assert!(stopped.unwrap());
         })
     }));
     let out = delegate(&f, &f.ctx, "t").await;
@@ -102,7 +103,13 @@ async fn a_prompt_that_cannot_be_sent_fails_the_task() {
     f.port.lock().send_fails.insert("launched1".into());
     let out = delegate(&f, &f.ctx, "t").await;
     assert_eq!(out["status"], "failed");
+    assert_eq!(out["error"], "The task prompt could not be delivered.");
     assert_eq!(f.tasks.all()[0].delivery, TaskDelivery::Owed);
+
+    f.port.lock().send_fails.insert("launched2".into());
+    f.port.lock().send_refusal = Some(ToolError::invalid("Codex can't start."));
+    let out = delegate(&f, &f.ctx, "t").await;
+    assert_eq!(out["error"], "Codex can't start.");
 }
 
 #[tokio::test]
@@ -173,13 +180,14 @@ async fn owed_results_survive_a_restart_and_flush_when_the_parent_spawns() {
         Arc::new(port.clone()),
         Arc::new(f.tasks.clone()),
         Arc::new(crate::test_support::FakePreviews::default()),
+        Arc::new(crate::test_support::FakeDrafts::default()),
         "test",
         1,
     ));
     restarted.reconcile_boot().await;
     announce(&restarted, "parent").await;
     assert_eq!(port.lock().sent.len(), sent);
-    let _launch = restarted.issue_launch("parent", "session");
+    let _launch = restarted.issue_launch("parent", "session").await;
     announce(&restarted, "parent").await;
     assert_eq!(port.lock().sent.len(), sent + 1);
 }

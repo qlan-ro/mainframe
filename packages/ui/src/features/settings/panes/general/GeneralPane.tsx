@@ -1,65 +1,38 @@
-import { useState } from 'react';
-import { HistoryCleanup } from './HistoryCleanup';
-import type { UpdateChannel } from '@qlan-ro/mainframe-types';
-import { useSettingsStore } from '../../../../store/settings';
-import { updateGeneralSettings } from '../../../../lib/api/settings';
-import { HistoryReleaseSettings } from './HistoryReleaseSettings';
-import { IdleCompactionSettings } from './IdleCompactionSettings';
+import { useEffect, useState } from 'react';
+import { useHost } from '@/lib/host';
 import { AppearanceControls } from './AppearanceControls';
-import { LinkSettings } from './LinkSettings';
-import { PickerRow } from '../shared/PickerRow';
-import { saveErrorMessage } from '../shared/SaveError';
-import { WorktreeDirectorySettings } from './WorktreeDirectorySettings';
+import { SettingRow } from '../shared/SettingRow';
+import { UpdateChannelRow } from './UpdateChannelRow';
 
-const UPDATE_CHANNEL_OPTIONS: { id: UpdateChannel; label: string }[] = [
-  { id: 'stable', label: 'Stable' },
-  { id: 'prerelease', label: 'Pre-release (RC)' },
-];
+function Version() {
+  const host = useHost();
+  const [version, set] = useState('');
+  useEffect(() => {
+    void host.app
+      .getInfo()
+      .then((info) => set(info.version))
+      .catch(() => set('Unavailable'));
+  }, [host]);
+  return (
+    <SettingRow label="Version" keywords="updates about">
+      <span className="text-body text-muted-foreground">{version}</span>
+    </SettingRow>
+  );
+}
 
-export function GeneralPane({ port }: { port: number }) {
-  const general = useSettingsStore((s) => s.general);
-  const patchGeneral = useSettingsStore((s) => s.patchGeneral);
-  const [channelError, setChannelError] = useState<string | null>(null);
-
-  function handleUpdateChannelSelect(updateChannel: UpdateChannel) {
-    setChannelError(null);
-    updateGeneralSettings(port, { updateChannel })
-      .then(() => patchGeneral({ updateChannel }))
-      .catch((err: unknown) => {
-        console.warn('[settings/GeneralPane]', err);
-        setChannelError(saveErrorMessage(err));
-      });
-  }
-
+/** Everything here belongs to this computer, so it works while the active worker is offline. */
+export function GeneralPane() {
   return (
     <div data-testid="settings-pane-general" className="flex flex-col">
-      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0">
-        <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+      <section className="flex flex-col gap-1 pb-5 [section:has([data-setting-row])~&]:pt-5 [&:not(:has([data-setting-row]))]:hidden">
+        <h3 className="text-label font-medium text-muted-foreground">Appearance</h3>
         <AppearanceControls />
       </section>
 
-      <LinkSettings />
-
-      <WorktreeDirectorySettings port={port} />
-
-      <section className="flex flex-col gap-1 border-t border-border py-5">
-        <h3 className="text-sm font-semibold text-foreground">Chats</h3>
-        <IdleCompactionSettings port={port} />
-        <HistoryReleaseSettings port={port} />
-      </section>
-      <HistoryCleanup port={port} />
-
-      <section className="flex flex-col gap-1 border-t border-border py-5 first:border-t-0 first:pt-0">
-        <h3 className="text-sm font-semibold text-foreground">Updates</h3>
-        <PickerRow
-          label="Channel"
-          description="Pre-release gets new versions earlier, before they are fully tested."
-          error={channelError}
-          options={UPDATE_CHANNEL_OPTIONS}
-          current={general.updateChannel}
-          prefix="settings-updates-channel"
-          onSelect={handleUpdateChannelSelect}
-        />
+      <section className="flex flex-col gap-1 pb-5 [section:has([data-setting-row])~&]:pt-5 [&:not(:has([data-setting-row]))]:hidden">
+        <h3 className="text-label font-medium text-muted-foreground">Updates</h3>
+        <Version />
+        <UpdateChannelRow />
       </section>
     </div>
   );

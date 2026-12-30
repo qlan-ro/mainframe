@@ -26,11 +26,12 @@ impl SessionSinkImpl {
             .shared
             .queued_for_chat(&self.chat_id)
             .iter()
-            .any(|r| r.uuid == uuid && r.steered == Some(true));
+            .any(|r| r.uuid == uuid && r.steered == Some(true))
+            && !self.shared.queue_stores(&self.chat_id, uuid);
         let held = !steered && self.holds_turn_queue();
         if held {
             match self.shared.deps.idle_queue_remove(&self.chat_id, uuid) {
-                Ok(true) => {}
+                Ok(true) => self.shared.queued_contexts.forget(&self.chat_id, uuid),
                 Ok(false) => return,
                 Err(_) => {
                     warn!(
@@ -90,6 +91,7 @@ impl SessionSinkImpl {
                 messages.strip_queued_and_move_to_end(&self.chat_id, &id);
             }
         }
+        self.shared.message_inserted(&self.chat_id);
         self.emit_display();
         if starts_turn {
             if self.shared.deps.idle_run_begin(&self.chat_id, uuid).is_ok() {
@@ -154,6 +156,7 @@ impl SessionSinkImpl {
         }
 
         if display_changed {
+            self.shared.message_inserted(&self.chat_id);
             self.emit_display();
         }
 

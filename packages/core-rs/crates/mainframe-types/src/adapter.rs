@@ -2,13 +2,17 @@
 use serde::{Deserialize, Serialize};
 
 use crate::settings::ExecutionMode;
+mod capabilities;
 mod context_usage;
 mod control_update;
+mod detected_pr;
 mod interrupt_outcome;
 mod message_metadata;
 mod session_options;
+pub use capabilities::AdapterCapabilities;
 pub use context_usage::{ContextBreakdown, ContextCategory, ContextCategoryKind, ContextUsage};
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
+pub use detected_pr::{DetectedPr, DetectedPrSource};
 pub use interrupt_outcome::InterruptOutcome;
 pub use message_metadata::{MessageMetadata, MessageUsage};
 pub use session_options::{SessionOptions, SessionSpawnOptions};
@@ -38,6 +42,9 @@ pub struct SessionResult {
     pub result: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_error: Option<bool>,
+    /// What ended the turn, when the person can send it on once that is over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_off: Option<crate::stopped::CutOff>,
 }
 
 /// What a fork's first spawn resumes from: the parent's provider session id
@@ -187,46 +194,10 @@ pub struct ProviderQuota {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DetectedPrSource {
-    Created,
-    Mentioned,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DetectedPr {
-    pub url: String,
-    pub owner: String,
-    pub repo: String,
-    pub number: i64,
-    pub source: DetectedPrSource,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CatalogSource {
     Probed,
     Fallback,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdapterCapabilities {
-    pub plan_mode: bool,
-    /// Whether this adapter supports the CLI's native `auto` permission mode.
-    pub auto_mode: bool,
-    /// Can run a session without writing a vendor transcript (Claude
-    /// `--no-session-persistence`, Codex `thread/start.ephemeral`).
-    #[serde(default)]
-    pub no_persistence: bool,
-    /// Whether this adapter can branch a chat's conversation into a new chat.
-    /// Absent on the wire (older daemon) deserializes to `false`.
-    #[serde(default)]
-    pub fork: bool,
-    /// Can fold a message into a running turn (`AdapterSession::steer`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub steer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -388,7 +359,7 @@ pub struct ExternalSession {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub summary: Option<String>,
+    pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_count: Option<i64>,
     pub created_at: String,

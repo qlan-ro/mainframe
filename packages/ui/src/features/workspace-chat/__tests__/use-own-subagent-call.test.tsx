@@ -39,10 +39,10 @@ it('keeps the held call through a failed compaction and reads it again after a c
     await act(async () => acpClient.emitUpdate(CHAT_ID, compactionUpdate(id, status)));
   };
   await compaction('cmp_1', 'in_progress');
-  expect(view.result.current.kind).toBe('call');
+  expect(view.result.current.own.kind).toBe('call');
   await compaction('cmp_1', 'failed');
-  expect(view.result.current.kind).toBe('call');
+  expect(view.result.current.own.kind).toBe('call');
   await compaction('cmp_2', 'completed');
-  expect(view.result.current.kind).toBe('missing');
+  expect(view.result.current.own.kind).toBe('missing');
   ctrl.dispose();
 });

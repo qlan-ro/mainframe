@@ -5,17 +5,16 @@
 
 use std::sync::Arc;
 
+use mainframe_runtime::sync::WorkHold;
 use serde_json::{Map, Value};
 
 use crate::domain::Step;
 use crate::error::StoreError;
 use crate::ports::{AutomationEvent, Clock, EventSink, to_run_summary};
-use crate::store::{
-    AutomationCheckpoint, RunRecord, RunStore, StepKind, StepStatus, StepTransition, epoch_ms_now,
-};
+use crate::store::{AutomationCheckpoint, RunRecord, RunStore, StepKind, StepStatus, epoch_ms_now};
 use crate::tokens::{NameIndex, NameMap, render};
 
-use super::checkpoint::{WalkFrame, build_scope, resume_step};
+use super::checkpoint::{WalkFrame, build_scope};
 use super::{BoxFuture, StepOutcome, VerbContext, VerbPorts, WalkResult, blocks, blocks_parallel};
 
 pub(crate) struct WalkCtx<'a> {
@@ -25,21 +24,12 @@ pub(crate) struct WalkCtx<'a> {
     pub clock: Arc<dyn Clock>,
     pub events: &'a dyn EventSink,
     pub names: &'a NameIndex,
+    pub hold: &'a WorkHold,
 }
 
 pub(crate) struct StepsResult {
     pub result: WalkResult,
     pub checkpoint: AutomationCheckpoint,
-}
-
-impl StepsResult {
-    pub(crate) fn new(result: WalkResult, checkpoint: AutomationCheckpoint) -> Self {
-        Self { result, checkpoint }
-    }
-
-    pub(crate) fn failed(error: String, checkpoint: AutomationCheckpoint) -> Self {
-        Self::new(WalkResult::Failed { error }, checkpoint)
-    }
 }
 
 pub(crate) async fn walk_steps(
@@ -60,8 +50,7 @@ pub(crate) fn walk_frame<'a>(
 ) -> BoxFuture<'a, Result<StepsResult, StoreError>> {
     Box::pin(async move {
         let mut current = checkpoint;
-        let resume_at = resume_step(&current, steps, &frame.ref_suffix);
-        for step in &steps[resume_at..] {
+        for step in steps {
             let step_ref = format!("{}{}", step.id(), frame.ref_suffix);
             let entry = current.steps.get(&step_ref);
             match entry.map(|e| e.status) {
@@ -71,11 +60,17 @@ pub(crate) fn walk_frame<'a>(
                 // that wrote it — including a failure settled out of band.
                 Some(StepStatus::Failed) if !step.keep_going() => {
                     let error = entry.and_then(|e| e.error.clone()).unwrap_or_default();
-                    return Ok(StepsResult::failed(error, current));
+                    return Ok(StepsResult {
+                        result: WalkResult::Failed { error },
+                        checkpoint: current,
+                    });
                 }
                 Some(StepStatus::Succeeded | StepStatus::Skipped | StepStatus::Failed) => continue,
                 Some(StepStatus::Waiting) => {
-                    return Ok(StepsResult::new(WalkResult::Parked, current));
+                    return Ok(StepsResult {
+                        result: WalkResult::Parked,
+                        checkpoint: current,
+                    });
                 }
                 Some(StepStatus::Running) | None => {}
             }
@@ -86,10 +81,16 @@ pub(crate) fn walk_frame<'a>(
             // `Broke` unwinds to the nearest enclosing loop, so it stops this
             // frame the same way a park does.
             if matches!(result, WalkResult::Parked | WalkResult::Broke) || fatal {
-                return Ok(StepsResult::new(result, current));
+                return Ok(StepsResult {
+                    result,
+                    checkpoint: current,
+                });
             }
         }
-        Ok(StepsResult::new(WalkResult::Done, current))
+        Ok(StepsResult {
+            result: WalkResult::Done,
+            checkpoint: current,
+        })
     })
 }
 
@@ -108,7 +109,10 @@ async fn run_step(
         Step::Parallel(block) => blocks_parallel::run_parallel(block, checkpoint, ctx, frame).await,
         // Not a leaf: it writes no checkpoint entry and produces no outputs,
         // it only redirects the walk.
-        Step::Break(_) => Ok(StepsResult::new(WalkResult::Broke, checkpoint)),
+        Step::Break(_) => Ok(StepsResult {
+            result: WalkResult::Broke,
+            checkpoint,
+        }),
         _ => run_leaf(step, step_ref, checkpoint, ctx, frame).await,
     }
 }
@@ -120,13 +124,15 @@ async fn run_leaf(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
+    ctx.hold.ended().await;
     // Restart-mid-action policy: commit a pre-effect `running` marker for verbs
     // whose side effects cannot be blindly re-run after a crash.
     let non_idempotent = matches!(step, Step::RunAction(_) | Step::AskAgent(_));
     let current = if non_idempotent {
-        commit(ctx, step, step_ref, StepStatus::Running, None, None)
-            .await?
-            .checkpoint
+        let started = commit(ctx, step, step_ref, StepStatus::Running, None, None).await?;
+        // Until a step settles, nothing else says that an answered run works again.
+        emit_run(ctx, &started);
+        started.checkpoint
     } else {
         checkpoint
     };
@@ -149,11 +155,11 @@ async fn run_leaf(
     };
     let outcome = dispatch(step, ctx.ports, verb_ctx).await;
 
-    settle_leaf(outcome, ctx, step, step_ref).await
+    settle_leaf(outcome, ctx, step, step_ref, frame).await
 }
 
-/// Every leaf-step terminal transition streams to the run view.
-fn emit_settled(ctx: &WalkCtx<'_>, record: &RunRecord) {
+/// Every start of a slow leaf step, and every terminal transition, streams to the run view.
+fn emit_run(ctx: &WalkCtx<'_>, record: &RunRecord) {
     ctx.events.emit(AutomationEvent::RunUpdated {
         run: to_run_summary(record),
     });
@@ -171,6 +177,13 @@ async fn commit(
     outputs: Option<Map<String, Value>>,
     error: Option<String>,
 ) -> Result<RunRecord, StoreError> {
+    let masked = match (step, &outputs) {
+        // An action masks its own, with the token it used.
+        (Step::SetVariable(_), Some(outputs)) => {
+            ctx.ports.masked_outputs(ctx.run_id, outputs).await
+        }
+        _ => None,
+    };
     let (step_ref, step_id, kind) = commit_keys(step, step_ref);
     ctx.store
         .patch_checkpoint(ctx.run_id, move |cp| {
@@ -178,13 +191,18 @@ async fn commit(
                 &step_ref,
                 &step_id,
                 kind,
-                StepTransition {
+                crate::store::StepTransition {
                     status,
                     outputs,
                     error,
                     wake_at: None,
                 },
             );
+            if let Some(entry) = cp.steps.get_mut(&step_ref)
+                && masked.is_some()
+            {
+                entry.masked_outputs = masked;
+            }
         })
         .await
 }
@@ -224,43 +242,43 @@ async fn settle_leaf(
     ctx: &WalkCtx<'_>,
     step: &Step,
     step_ref: &str,
+    frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
-    match outcome {
+    let (status, outputs, error, result) = match outcome {
         StepOutcome::Completed { outputs } => {
-            let record = commit(
-                ctx,
-                step,
-                step_ref,
-                StepStatus::Succeeded,
-                Some(outputs),
-                None,
-            )
-            .await?;
-            emit_settled(ctx, &record);
-            Ok(StepsResult::new(WalkResult::Done, record.checkpoint))
-        }
-        StepOutcome::Wait { wake_at } => {
-            let (step_ref_owned, step_id, kind) = commit_keys(step, step_ref);
-            let record = ctx
-                .store
-                .patch_checkpoint(ctx.run_id, move |cp| {
-                    cp.park_step(&step_ref_owned, &step_id, kind, wake_at);
-                })
-                .await?;
-            Ok(StepsResult::new(WalkResult::Parked, record.checkpoint))
+            (StepStatus::Succeeded, Some(outputs), None, WalkResult::Done)
         }
         StepOutcome::Failed { error } => {
-            let record = commit(
-                ctx,
-                step,
-                step_ref,
-                StepStatus::Failed,
-                None,
-                Some(error.clone()),
-            )
-            .await?;
-            emit_settled(ctx, &record);
-            Ok(StepsResult::failed(error, record.checkpoint))
+            let failed = WalkResult::Failed {
+                error: error.clone(),
+            };
+            (StepStatus::Failed, None, Some(error), failed)
         }
-    }
+        StepOutcome::Wait { wake_at } => {
+            let (step_ref, step_id, kind) = commit_keys(step, step_ref);
+            let park = move |cp: &mut AutomationCheckpoint| {
+                cp.park_step(&step_ref, &step_id, kind, wake_at);
+            };
+            let record = ctx.store.patch_checkpoint(ctx.run_id, park).await?;
+            return Ok(StepsResult {
+                result: WalkResult::Parked,
+                checkpoint: record.checkpoint,
+            });
+        }
+        StepOutcome::Held => {
+            // Without its `running` marker, the next process starts the step instead of failing it.
+            let marker = step_ref.to_string();
+            let unmark = move |cp: &mut AutomationCheckpoint| {
+                cp.steps.remove(&marker);
+            };
+            let record = ctx.store.patch_checkpoint(ctx.run_id, unmark).await?;
+            return Box::pin(run_leaf(step, step_ref, record.checkpoint, ctx, frame)).await;
+        }
+    };
+    let record = commit(ctx, step, step_ref, status, outputs, error).await?;
+    emit_run(ctx, &record);
+    Ok(StepsResult {
+        result,
+        checkpoint: record.checkpoint,
+    })
 }

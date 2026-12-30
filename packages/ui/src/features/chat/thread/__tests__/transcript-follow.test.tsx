@@ -11,7 +11,10 @@ import { ChatThreadViewport } from '../ChatThreadViewport';
 import { bottom, clamp, driveLayout, layout, resized, runFrame } from './scroll-owner-fixture';
 
 vi.mock('../../messages/AssistantForkAction', () => ({ AssistantForkAction: () => null }));
-vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => 'thread' }));
+vi.mock('@/features/side-chat/side-chat-scope', () => ({
+  useSideAwareThreadId: () => 'thread',
+  useSideChatScope: () => null,
+}));
 vi.mock('../ThreadFooter', () => ({
   ThreadFooter: ({ footerRef }: { footerRef: RefCallback<HTMLDivElement> }) => (
     <div ref={footerRef} data-testid="footer">

@@ -9,6 +9,7 @@
  * the same dialog with the "nothing was overwritten" state — the report is the
  * only place a replaced value survives, so it always answers the question.
  */
+import { StateRow } from '@/features/shared/StateRow';
 import { AlertTriangle } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Report } from '@/lib/api/todos-github';
@@ -51,7 +52,8 @@ function ReportBody({ report }: { report: Report }) {
 }
 
 export function SyncReportDialog() {
-  const { dialog, report, closeDialog } = useGitHubSyncStore();
+  const { dialog, report, error, loadReport, closeDialog } = useGitHubSyncStore();
+  const retry = { onRetry: () => loadReport(), testId: 'tasks-github-report-retry' };
   const open = dialog?.kind === 'report';
 
   return (
@@ -67,11 +69,19 @@ export function SyncReportDialog() {
       >
         <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-10">
           <DialogTitle className="text-base font-bold">Last sync report</DialogTitle>
-          <DialogDescription className="text-xs">{report ? headline(report) : 'Loading the report…'}</DialogDescription>
+          <DialogDescription className="text-xs">
+            {report ? headline(report) : 'What the last sync changed'}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-4 py-3">
-          {report ? <ReportBody report={report} /> : null}
+          {report ? (
+            <ReportBody report={report} />
+          ) : error ? (
+            <StateRow state="failed" message="Couldn’t load the sync report" reason={error} {...retry} />
+          ) : (
+            <StateRow state="loading" message="Loading the report…" {...retry} />
+          )}
         </div>
       </DialogContent>
     </Dialog>

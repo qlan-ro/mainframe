@@ -1,3 +1,4 @@
+import { unseenFailure, useReadMarks } from './read-marks';
 /**
  * One session in the sidebar list.
  *
@@ -21,15 +22,19 @@ import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-
 import { isSessionUnread } from '@/features/sessions/view-model/session-unread';
 import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
-import { isSideChat } from '@/features/side-chat/side-chat-ids';
-import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
+import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
+import { SessionActions } from '@/features/session-actions/SessionActions';
 import { SessionContextMenu } from './SessionContextMenu';
+import { SessionActivity } from './SessionActivity';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { useIsDeleted } from '../undo-delete/pending';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
 import { SessionRowRename } from './SessionRowRename';
 import { useSessionMetaCard } from './use-session-meta-card';
 import { useForkLineageRow } from './sidebar/use-fork-lineage-row';
+import { useIsUnsent } from './sidebar/unsent-chats';
 import { useRowActions } from './sidebar/use-row-actions';
 import { forkCount } from './view-model/fork-lineage';
 import { startedByTitle } from './view-model/agent-provenance';
@@ -38,16 +43,29 @@ import { useSessionLineage } from './SessionLineageContext';
 /** Rows rendered outside the sidebar's tag registry still paint their dots. */
 const DEFAULT_COLOR_OF = (): TagColor => 'blue';
 
-interface SessionRowInnerProps {
+interface SessionRowProps {
   item: SessionItem;
-  colorOf: (name: string) => TagColor;
+  colorOf?: (name: string) => TagColor;
   projectName?: string;
+  /** Shown in place of the chat's own title. */
+  title?: string;
+  /** Its worker can't be reached. */
+  offline?: boolean;
   /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
-  depth: 0 | 1 | 2;
+  depth?: 0 | 1 | 2;
 }
 
-function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerProps) {
+function SessionRowInner({
+  item,
+  colorOf = DEFAULT_COLOR_OF,
+  projectName,
+  title: name,
+  offline = false,
+  depth = 0,
+}: SessionRowProps) {
   const { custom } = item;
+  const tagDeleted = useIsDeleted('tag');
+  const worker = useActiveWorkerId();
   const aui = useAui();
   const lineage = useForkLineageRow(item, depth);
   const { allItems } = useSessionLineage();
@@ -58,19 +76,21 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
-  const unread = useUnreadStore((s) => isSessionUnread(item, s.unread));
+  const failed = useReadMarks((marks) => unseenFailure(marks, item));
+  const unread = useUnreadStore(
+    (s) => failed || isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
+  );
+  const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
+  const unsent = useIsUnsent(item.remoteId ?? item.id) && !inWorkspace;
   const [isRenaming, setIsRenaming] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const actions = useRowActions(item);
-  const openSideChat = useOpenSideChat();
-  // A draft has no chat id, an archived row 409s the daemon open route, and a
-  // side chat can't get a side chat of its own (todo #344).
-  const canOpenSideChat = item.status === 'regular' && !isSideChat(custom);
   // Captured on right-click so the menu's Tags action anchors the popover at the
   // cursor rather than at the host's default (0,0).
   const menuPoint = useRef<{ x: number; y: number } | null>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
-  const meta = useSessionMetaCard(rowRef);
+  const meta = useSessionMetaCard(rowRef, isRenaming);
   const { onOpenParent } = lineage;
   const openParent =
     onOpenParent &&
@@ -79,7 +99,7 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
       onOpenParent();
     });
 
-  const title = item.title ?? 'Untitled session';
+  const title = name ?? item.title ?? 'Untitled session';
 
   // Rename opens from the menu's close auto-focus, not from onSelect. The modal
   // menu traps focus until its FocusScope unmounts (after the ~100 ms exit
@@ -110,8 +130,9 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
     }, 0);
   }
 
-  const row = (
+  return (
     <SessionContextMenu
+      extra={<SessionActions menu />}
       pinned={custom.pinned}
       temporary={custom.temporary}
       onOpenChange={meta.onMenuOpenChange}
@@ -122,22 +143,29 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
       onTags={openTagsFromMenu}
       onArchive={actions.onArchive}
       onOpenBeside={() => {
-        if (!openSessionBeside(aui.threads, item.id)) aui.threads.switchToThread(item.id);
+        if (openSessionBeside(aui.threads, item.id)) return;
+        takeTurn();
+        aui.threads.switchToThread(item.id);
       }}
       forkAvailability={actions.forkAvailability}
       onFork={actions.onFork}
-      canOpenSideChat={canOpenSideChat}
-      onOpenSideChat={() => void openSideChat(item.id)}
-      vendorSessionId={custom.vendorSessionId}
     >
-      <ThreadListItemPrimitive.Root asChild data-testid="sessions-row" data-chat-id={item.id}>
+      <ThreadListItemPrimitive.Root
+        asChild
+        data-testid="sessions-row"
+        data-chat-id={item.id}
+        data-depth={lineage.depth || undefined}
+        {...(elsewhere && { 'data-active': undefined, 'aria-current': undefined })}
+      >
         <SidebarMenuItem
           ref={rowRef}
-          // Named so the row's own width, not the panel's, decides what fits: a
-          // nested fork is narrower than its neighbours.
-          className="@container/row"
+          className="@container/row rounded-md data-[state=open]:bg-sidebar-accent"
           onContextMenu={(e) => {
             menuPoint.current = { x: e.clientX, y: e.clientY };
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
           }}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
@@ -153,32 +181,37 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
                   // ⌘-click opens it in the workspace; capture so the native
                   // trigger's switchToThread never fires for the absorbed case.
                   onClickCapture={(e) => {
-                    if (!e.metaKey) return;
-                    if (openSessionBeside(aui.threads, item.id)) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
+                    if (!e.metaKey || !openSessionBeside(aui.threads, item.id)) return void takeTurn();
+                    e.preventDefault();
+                    e.stopPropagation();
                   }}
                   // pr-2!: the variants reserve a gutter for an overlaid
                   // SidebarMenuAction, but the actions render inline now.
                   // Selection is neutral (L1) and a step darker than hover.
                   className={cn(
-                    'py-0 pr-2! pl-1.5 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    'overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    lineage.depth > 0 && 'h-6',
+                    lineage.depth === 1 && 'pl-6',
+                    lineage.depth === 2 && 'pl-10',
                     inWorkspace && 'bg-sidebar-accent/50',
                   )}
                 >
                   <RowBody
                     item={item}
+                    title={title}
+                    fork={lineage.depth > 0}
                     unread={unread}
+                    unsent={unsent}
+                    failed={failed}
+                    offline={offline}
                     projectName={projectName}
                     actionsSlot={
-                      hovered ? (
+                      hovered || focused ? (
                         <RowHoverActions
                           pinned={custom.pinned}
                           temporary={custom.temporary}
                           onPin={actions.onPin}
                           onUnpin={actions.onUnpin}
-                          onTags={actions.onTags}
                           onArchive={actions.onArchive}
                         />
                       ) : null
@@ -201,18 +234,19 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
             </HoverCardTrigger>
             <HoverCardContent ref={meta.cardRef} {...meta.cardProps} side="right" align="start">
               <SessionMetaCard
+                activity={<SessionActivity custom={custom} unread={unread} />}
                 title={title}
-                projectId={custom.projectId}
                 projectName={projectName}
                 noProject={custom.noProject}
                 adapterId={custom.adapterId}
+                servers={custom.servers}
                 temporary={custom.temporary}
                 worktreePath={custom.worktreePath}
                 branchName={custom.branchName}
                 worktreeMissing={custom.worktreeMissing}
                 transcriptMissing={custom.transcriptMissing}
                 detectedPrs={custom.detectedPrs}
-                tags={custom.tags}
+                tags={custom.tags.filter((name) => !tagDeleted(worker, name))}
                 colorOf={colorOf}
                 parentState={lineage.parentState}
                 onOpenParent={openParent}
@@ -226,32 +260,6 @@ function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerP
       </ThreadListItemPrimitive.Root>
     </SessionContextMenu>
   );
-
-  // Variant D: the indented wrapper (left rule) only exists for a nested row —
-  // everything else (the hover card's lineage line) renders on the plain row.
-  // Indentation goes one step per level and stops at two: a depth-2 row (a
-  // fork of a fork) gets a second nested wrapper so it reads as a child of
-  // its own (already-indented) parent rather than a sibling of it.
-  if (!lineage.nested) return row;
-  const nestedOnce = (
-    <div data-testid="sessions-row-fork-nest" className="ml-3.5 border-l-2 border-sidebar-border pl-2">
-      {row}
-    </div>
-  );
-  if (lineage.depth < 2) return nestedOnce;
-  return (
-    <div data-testid="sessions-row-fork-nest-2" className="ml-3.5 border-l-2 border-sidebar-border pl-2">
-      {nestedOnce}
-    </div>
-  );
-}
-
-interface SessionRowProps {
-  item: SessionItem;
-  colorOf?: (name: string) => TagColor;
-  projectName?: string;
-  /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
-  depth?: 0 | 1 | 2;
 }
 
 /**
@@ -262,13 +270,13 @@ interface SessionRowProps {
  * change. `threadItems` holds regular and archived entries alike, so an archive
  * does not trip this guard; a delete does.
  */
-function SessionRowResolver({ item, colorOf = DEFAULT_COLOR_OF, projectName, depth = 0 }: SessionRowProps) {
-  const present = useAuiState((s) => threadIndex(s.threads.threadItems).byId.has(item.id));
+function SessionRowResolver(props: SessionRowProps) {
+  const present = useAuiState((s) => threadIndex(s.threads.threadItems).byId.has(props.item.id));
   if (!present) return null;
 
   return (
-    <SessionRowItemScope id={item.id}>
-      <SessionRowInner item={item} colorOf={colorOf} projectName={projectName} depth={depth} />
+    <SessionRowItemScope id={props.item.id}>
+      <SessionRowInner {...props} />
     </SessionRowItemScope>
   );
 }

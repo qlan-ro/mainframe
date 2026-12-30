@@ -108,6 +108,21 @@ impl CredentialRegistry {
         self.lock().by_hash.get(&hash(raw)).cloned()
     }
 
+    /// The chat's live caller, or a new one with `session_id`.
+    #[cfg(test)]
+    pub(crate) fn caller_for_test(&self, chat_id: &str, session_id: &str) -> Caller {
+        let live = {
+            let inner = self.lock();
+            let digest = inner.by_chat.get(chat_id);
+            digest.and_then(|digest| inner.by_hash.get(digest)).cloned()
+        };
+        live.unwrap_or_else(|| {
+            let token = self.issue(chat_id, session_id);
+            self.resolve(token.expose())
+                .unwrap_or_else(|| panic!("caller"))
+        })
+    }
+
     /// Revokes `chat_id`'s credential and cancels its in-flight calls.
     pub(crate) fn revoke_chat(&self, chat_id: &str) {
         if self.lock().revoke(chat_id) {

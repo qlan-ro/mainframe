@@ -1,16 +1,9 @@
-/**
- * AskMeConfig — title + field list + add-field (ts153 wf2-stepconfig.jsx
- * `WfAskMeConfig`, ported onto `AskMeStep`). Rows have no domain id besides
- * their own transiently-editable `key`, so — like `ConditionRow` —
- * `FormFieldRow`s are index-keyed via `testId`.
- */
-import { Input } from '@/components/ui/input';
-import { Plus } from 'lucide-react';
+/** What an Ask me step asks: its title and the fields of the answer. Fields have no lasting id, so their place names them. */
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import type { AskMeStep, AutomationFormField } from '../contract';
-import { FailureToggle } from './FailureToggle';
-import { FieldRow } from './FieldRow';
+import { AddButton } from '../parts/AddButton';
+import { gap } from '../editor/issue-focus';
 import { FormFieldRow } from './FormFieldRow';
-import { MoreOptions } from './MoreOptions';
 
 export interface AskMeConfigProps {
   step: AskMeStep;
@@ -28,27 +21,37 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
   }
 
   function addField() {
-    const field: AutomationFormField = { key: `field_${step.fields.length + 1}`, label: '', type: 'text' };
+    const taken = new Set(step.fields.map((field) => field.key));
+    let n = step.fields.length + 1;
+    while (taken.has(`field_${n}`)) n += 1;
+    const field: AutomationFormField = { key: `field_${n}`, label: '', type: 'text' };
     onChange({ ...step, fields: [...step.fields, field] });
   }
 
   function removeField(index: number) {
-    onChange({ ...step, fields: step.fields.filter((_, i) => i !== index) });
+    const rest = step.fields.filter((_, i) => i !== index);
+    const keys = new Set(rest.map((field) => field.key));
+    const fields = rest.map((field) =>
+      field.showWhen && !keys.has(field.showWhen.key) ? { ...field, showWhen: undefined } : field,
+    );
+    onChange({ ...step, fields });
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <FieldRow label="Title">
-        <Input
+    <div className="flex flex-col gap-2">
+      <InputGroup className="h-8">
+        <InputGroupAddon>Title</InputGroupAddon>
+        <InputGroupInput
           data-testid={`${testId}-title`}
+          aria-label="Title"
+          aria-required
           value={step.title}
           onChange={(e) => onChange({ ...step, title: e.target.value })}
           placeholder="What am I answering?"
-          className="h-8"
         />
-      </FieldRow>
+      </InputGroup>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         {step.fields.map((field, i) => (
           <FormFieldRow
             key={i}
@@ -59,24 +62,15 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
             testId={`${testId}-field-${i}`}
           />
         ))}
-        <button
-          type="button"
+        <AddButton
           data-testid={`${testId}-add`}
           onClick={addField}
-          className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-dashed border-input px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+          {...gap(step.fields.length === 0)}
+          className="-ml-7 gap-3"
         >
-          <Plus size={10} aria-hidden />
           Add a field
-        </button>
+        </AddButton>
       </div>
-
-      <MoreOptions testId={`${testId}-more`}>
-        <FailureToggle
-          keepGoing={!!step.keepGoing}
-          onChange={(keepGoing) => onChange({ ...step, keepGoing })}
-          testId={`${testId}-keepgoing`}
-        />
-      </MoreOptions>
     </div>
   );
 }

@@ -26,7 +26,6 @@ const savedPreferences = {
   historyTurns: 10,
   transcriptScroller: 'plain' as const,
   activityStripCollapsed: false,
-  sessionPanelOpen: true,
   sessionPanelSections: { plan: true, context: false },
   sessionPanelHiddenSections: ['launch' as const],
   dialogSizes: { settings: { width: 920, height: 720 } },
@@ -35,7 +34,7 @@ const savedPreferences = {
 
 beforeEach(() => localStorage.clear());
 
-it('v4 → v5 turns the Activity/Launch section bits and the card collapse into the panel bit', async () => {
+it('v4 → v5 drops the Activity and Launch section bits and the card collapse', async () => {
   seed(
     {
       sidebarWidth: 300,
@@ -47,8 +46,7 @@ it('v4 → v5 turns the Activity/Launch section bits and the card collapse into 
   );
   const fresh = await reloadStore();
   expect(fresh.getState()).toMatchObject({
-    sidebarWidth: 300,
-    sessionPanelOpen: true,
+    sidebarWidth: 356,
     sidebarView: 'chats',
     finishedWork: 'open',
   });
@@ -56,41 +54,25 @@ it('v4 → v5 turns the Activity/Launch section bits and the card collapse into 
   expect(fresh.getState()).not.toHaveProperty('sessionPanelCollapsed');
   fresh.getState().setSidebarWidth(320);
   expect(written().state).not.toHaveProperty('sessionPanelCollapsed');
-  expect(written().state.sessionPanelOpen).toBe(true);
-});
-
-it.each([
-  ['an empty map, where session defaulted open', {}, true, 256, 260],
-  ['session closed with nothing else open', { session: false }, false, 260, 260],
-  ['a non-session card open with session closed', { session: false, tasks: true }, true, 340, 340],
-  ['a bit that is already one boolean', false, false, 340, 340],
-])('v7 → v8 collapses the card map to one panel bit: %s', async (_name, sessionPanelOpen, expected, width, kept) => {
-  seed({ sidebarWidth: width, sessionPanelOpen, sidebarView: 'automations' }, 7);
-  const fresh = await reloadStore();
-  expect(fresh.getState()).toMatchObject({ sidebarWidth: kept, sidebarView: 'automations' });
-  expect(fresh.getState().sessionPanelOpen).toBe(expected);
 });
 
 it.each([
   [4, { sessionPanelSections: { context: false }, sessionPanelCollapsed: false }],
   [5, { sessionPanelOpen: { tasks: true, session: false }, sessionPanelSections: {} }],
   [1, { sessionPanelSections: { launch: true }, sessionPanelCollapsed: true }],
-])('a v%i payload with a card left open collapses through to an open panel', async (version, state) => {
+])('a v%i payload loses the open bits of the old panels', async (version, state) => {
   seed({ sidebarWidth: 300, ...state }, version);
-  expect((await reloadStore()).getState()).toMatchObject({
-    sidebarWidth: 300,
-    sessionPanelOpen: true,
-    dontWarnOnTuningChange: false,
-  });
+  const { getState } = await reloadStore();
+  expect(getState()).toMatchObject({ sidebarWidth: 356, dontWarnOnTuningChange: false });
+  expect(getState()).not.toHaveProperty('sessionPanelOpen');
 });
 
-it('leaves an already-v8 payload untouched', async () => {
-  seed({ sidebarWidth: 300, sidebarView: 'tasks', sessionPanelOpen: false, sessionPanelSections: {} }, 8);
-  expect((await reloadStore()).getState()).toMatchObject({
-    sidebarWidth: 300,
-    sidebarView: 'tasks',
-    sessionPanelOpen: false,
-  });
+it('v10 → v11 gives the sidebar the rail’s column, once, and leaves the rest alone', async () => {
+  const rest = { sidebarView: 'tasks', sessionPanelSections: {} };
+  seed({ sidebarWidth: 300, ...rest }, 10);
+  expect((await reloadStore()).getState()).toMatchObject({ sidebarWidth: 356, ...rest });
+  seed({ sidebarWidth: 356, ...rest }, 11);
+  expect((await reloadStore()).getState()).toMatchObject({ sidebarWidth: 356, ...rest });
 });
 
 it('keeps a v1 tuning-warning opt-out and a v8 dragged transcript width', async () => {
@@ -108,7 +90,7 @@ it.each([
 ])('stores the migrated running-steps choice as it loads: %s', async (_what, stored, shown) => {
   seed(stored, 9);
   expect((await reloadStore()).getState().showRunningSteps).toBe(shown);
-  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
+  expect(written()).toMatchObject({ version: 11, state: { showRunningSteps: shown } });
 });
 
 it.each([
@@ -120,7 +102,7 @@ it.each([
   const store = await reloadStore();
   expect(store.getState().showRunningSteps).toBe(shown);
   store.getState().setSidebarWidth(330);
-  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
+  expect(written()).toMatchObject({ version: 11, state: { showRunningSteps: shown } });
 });
 
 it.each([
@@ -132,7 +114,12 @@ it.each([
 ])('carries the retired transcript mode over: %o starts on %s', async (stored, finishedWork) => {
   seed({ ...savedPreferences, ...stored }, 7);
   const store = await reloadStore();
-  expect(store.getState()).toMatchObject({ ...savedPreferences, finishedWork, openLinksIn: 'workspace' });
+  expect(store.getState()).toMatchObject({
+    ...savedPreferences,
+    sidebarWidth: 376,
+    finishedWork,
+    openLinksIn: 'workspace',
+  });
   expect(store.getState()).not.toHaveProperty('transcriptMode');
   store.getState().setSidebarWidth(330);
   expect(written().state).toMatchObject({ finishedWork });

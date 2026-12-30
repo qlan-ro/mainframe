@@ -6,6 +6,11 @@ on:
       - 'v*'
 
 jobs:
+  cloud-release-guard:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cloud-release-guard.yml
+
   # Exactly one job creates the release object. Previously tauri-action and the
   # `release` job each created their own, and because a draft is invisible to
   # GET /releases/tags/{tag} they could not find each other — v2.3.0 ended up with
@@ -13,6 +18,7 @@ jobs:
   # another, and the daemon-only one got published. Everything downstream now
   # targets this id.
   create-release:
+    needs: cloud-release-guard
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -56,6 +62,7 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build-daemon:
+    needs: cloud-release-guard
     strategy:
       fail-fast: false
       matrix:
@@ -68,37 +75,44 @@ jobs:
           - os: ubuntu-latest
             target_os: linux
             target_arch: x64
+            container: ubuntu:20.04
           - os: ubuntu-24.04-arm
             target_os: linux
             target_arch: arm64
+            container: ubuntu:20.04
 
     runs-on: ${{ matrix.os }}
+    # The Linux daemon needs the glibc it was linked against, or a newer one. The old
+    # container keeps it running on older servers (glibc 2.31). macOS uses no container.
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VITE_MAINFRAME_CLOUD_URL: ${{ vars.VITE_MAINFRAME_CLOUD_URL }}
+      VITE_MAINFRAME_WORKER_DOMAIN: ${{ vars.VITE_MAINFRAME_WORKER_DOMAIN }}
     steps:
-      - uses: actions/checkout@v7
-
-      # The daemon links libdbus through keyring's secret-service backend, so
-      # the Linux legs of this matrix need the dev package or cargo dies in
-      # libdbus-sys' build.rs. macOS uses its own keychain and needs nothing.
+      # The container is bare, and checkout needs git. libdbus is built in, by keyring's
+      # `vendored` feature.
       - name: Linux system dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+        run: apt-get update && apt-get install -y build-essential ca-certificates curl git perl pkg-config
 
-      - uses: pnpm/action-setup@v6
+      - name: Warn about missing Cloud addresses
+        run: |
+          for name in VITE_MAINFRAME_CLOUD_URL VITE_MAINFRAME_WORKER_DOMAIN; do
+            [ -n "${!name}" ] || echo "::warning::The repository variable $name is empty, so this build can't use that part of Mainframe Cloud."
+          done
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/core-rs
-
-      - run: pnpm install --frozen-lockfile
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Build scripts cached on a newer Linux don't start in the container.
+          key: ${{ matrix.container }}
 
       # `[workspace.package] version` stays pinned at "0.0.0" in the repo (see
       # packages/core-rs/Cargo.toml) — it feeds `mainframe --version`, /health's
@@ -145,7 +159,16 @@ jobs:
         include:
           - os: macos-15 # Apple Silicon (arm64)
     runs-on: ${{ matrix.os }}
+    env:
+      VITE_MAINFRAME_CLOUD_URL: ${{ vars.VITE_MAINFRAME_CLOUD_URL }}
+      VITE_MAINFRAME_WORKER_DOMAIN: ${{ vars.VITE_MAINFRAME_WORKER_DOMAIN }}
     steps:
+      - name: Warn about missing Cloud addresses
+        run: |
+          for name in VITE_MAINFRAME_CLOUD_URL VITE_MAINFRAME_WORKER_DOMAIN; do
+            [ -n "${!name}" ] || echo "::warning::The repository variable $name is empty, so this build can't use that part of Mainframe Cloud."
+          done
+
       - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
@@ -210,11 +233,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Build the workspace TS the Tauri bundle depends on (types → core → ui).
-      # tauri-action's beforeBuildCommand re-runs the ui build and provisions the
-      # Rust daemon binary before `cargo tauri build`.
+      # Tauri's beforeBuildCommand builds the UI after its dependencies are ready.
       - name: Build workspace dependencies
-        run: pnpm --filter "@qlan-ro/mainframe-ui..." build
+        run: pnpm --filter "@qlan-ro/mainframe-ui^..." build
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
@@ -229,6 +250,29 @@ jobs:
         with:
           p12-file-base64: ${{ secrets.CSC_LINK }}
           p12-password: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      # Signed here with its own entitlements. Tauri then copies it into Contents/Helpers before it
+      # signs the outer app, and leaves this signature alone. COMPUTER_USE_HELPER_PROFILE is
+      # optional: docs/guides/signing-and-distribution.md.
+      - name: Build the Computer Use helper
+        if: runner.os == 'macOS'
+        env:
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          PROFILE_BASE64: ${{ secrets.COMPUTER_USE_HELPER_PROFILE }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PROFILE_BASE64" ]; then
+            export PROFILE="$RUNNER_TEMP/computer-use-helper.provisionprofile"
+            base64 --decode <<<"$PROFILE_BASE64" > "$PROFILE"
+          else
+            echo "::warning::The secret COMPUTER_USE_HELPER_PROFILE is empty, so Computer Use won't offer \"Always allow this app\"."
+          fi
+          # A bundle's version has no pre-release part.
+          version="${GITHUB_REF_NAME#v}"
+          VERSION="${version%%-*}" packages/computer-use-helper/scripts/build-app.sh --release
+          cd packages/app-tauri/src-tauri
+          jq -s '.[0] * .[1]' tauri.conf.json tauri.computer-helper.conf.json > tauri.conf.json.tmp
+          mv tauri.conf.json.tmp tauri.conf.json
 
       - uses: tauri-apps/tauri-action@v1
         env:
@@ -253,6 +297,11 @@ jobs:
           # release `create-release` already made. The draft/prerelease flags live
           # there too, since only the creating job can set them.
           releaseId: ${{ needs.create-release.outputs.id }}
+
+      # The upload is still a draft here, and `publish-release` waits for this job.
+      - name: Check the Computer Use helper in the app
+        if: runner.os == 'macOS'
+        run: node .github/scripts/check-release-app.mjs packages/app-tauri/src-tauri/target/release/bundle/macos/Mainframe.app
 
       # tauri-action uploads the installer as `Mainframe_<ver>_<arch>.dmg` (arch =
       # aarch64|x64) — a name that says neither "tauri" nor a consistent arch. Rename
@@ -294,6 +343,7 @@ jobs:
   # flips that draft to published. A failed/flaky/cancelled e2e run leaves the draft for a manual
   # publish, exactly as before this suite was wired in.
   e2e:
+    needs: cloud-release-guard
     uses: ./.github/workflows/e2e-mock.yml
 
   release:
@@ -301,8 +351,7 @@ jobs:
     # Assemble the release as a DRAFT as long as the daemon built — the daemon tarballs back
     # `mainframe update` and must never be blocked by a Tauri build failure. `always()` overrides
     # the default "skip if any need failed". build-app-tauri uploads its own dmg/updater assets
-    # straight to this tag's draft release via tauri-action, so download-artifact below only ever
-    # picks up the daemon tarballs. It stays a draft here regardless of e2e; `publish-release`
+    # straight to this tag's draft release via tauri-action. The draft stays private until `publish-release`
     # promotes it to published only when the e2e gate is green.
     if: ${{ always() && needs.build-daemon.result == 'success' }}
     runs-on: ubuntu-latest
@@ -311,6 +360,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: daemon-*
           path: artifacts
           merge-multiple: true
 

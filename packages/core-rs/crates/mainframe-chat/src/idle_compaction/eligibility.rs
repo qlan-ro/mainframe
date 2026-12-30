@@ -13,6 +13,11 @@ impl IdleCompactor {
         self.eligible_for_claim(chat_id, now, None)
     }
 
+    fn read_only(&self, chat_id: &str) -> bool {
+        self.shared.maintenance.moving(chat_id)
+            || !matches!(self.shared.deps.read_only(chat_id), Ok(None))
+    }
+
     pub(super) fn eligible_for_claim(
         &self,
         chat_id: &str,
@@ -22,6 +27,9 @@ impl IdleCompactor {
         Arc<dyn AdapterSession>,
         mainframe_db::idle_compaction::RealRun,
     )> {
+        if self.read_only(chat_id) {
+            return None;
+        }
         let run = self
             .shared
             .deps
@@ -77,7 +85,7 @@ impl IdleCompactor {
                 .is_empty()
                 && !self.shared.permissions.lock_recover().has_pending(chat_id)
                 && self.shared.queued_for_chat(chat_id).is_empty()
-                && self.shared.deps.tracker_list_live(chat_id).is_empty(),
+                && !self.shared.has_live_tasks(chat_id),
         )
     }
 

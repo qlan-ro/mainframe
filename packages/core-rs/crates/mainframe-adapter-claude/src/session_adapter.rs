@@ -44,6 +44,9 @@ impl AdapterSession for ClaudeSession {
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         self.permission_report.lock_recover().effective
     }
+    fn auto_turned_down(&self) -> bool {
+        self.auto_is_turned_down()
+    }
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }
@@ -69,6 +72,7 @@ impl AdapterSession for ClaudeSession {
             default_model: None,
             no_persistence: None,
             orchestration_mcp: None,
+            read_only: false,
         });
         Box::pin((ClaudeSession::spawn(self, options, sink)).instrument(self.span.clone()))
     }
@@ -141,8 +145,14 @@ impl AdapterSession for ClaudeSession {
     fn set_permission_mode(&self, mode: ExecutionMode) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_permission_mode(self, mode)).instrument(self.span.clone()))
     }
+    fn permission_mode_refusal(&self, mode: ExecutionMode) -> Option<AdapterError> {
+        self.mode_refusal(mode)
+    }
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_plan_mode(self, on)).instrument(self.span.clone()))
+    }
+    fn reads_slash_commands(&self) -> bool {
+        true
     }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         true
@@ -273,5 +283,8 @@ impl AdapterSession for ClaudeSession {
     }
     fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::apply_tuning(self, tuning)).instrument(self.span.clone()))
+    }
+    fn refresh_context_usage(&self) {
+        self.request_context_usage();
     }
 }

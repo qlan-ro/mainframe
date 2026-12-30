@@ -45,6 +45,7 @@ async fn unanswered_permissions_cannot_be_mislabeled_after_the_gate_is_cleared()
     ]))
     .unwrap();
     *deps.adapters.history.lock().unwrap() = Some(vec![message]);
+    deps.set_asked_calls("c1", &["tool-1".into()]).unwrap();
     manager.load_chat("c1").await;
     assert!(manager.shared.permissions.lock().unwrap().has_pending("c1"));
     assert!(manager.history_validation("c1").is_none());

@@ -215,6 +215,7 @@ mod tests {
     #[test]
     fn a_provider_switch_reads_as_a_one_line_marker() {
         let marker = mainframe_types::segment::ProviderSwitchMarker {
+            moved: None,
             segment_id: "seg-2".into(),
             kind: mainframe_types::segment::SegmentKind::ProviderSwitch,
             from_adapter_id: "claude".into(),

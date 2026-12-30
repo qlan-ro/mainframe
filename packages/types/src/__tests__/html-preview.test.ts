@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseHtmlPreviewRef } from '../html-preview.js';
 
-// The two result texts the adapters' history tests pin
+// The result text both adapters' history tests pin
 // (mainframe-adapter-claude history_tool_result_tests.rs,
-// mainframe-adapter-codex tests/history.rs).
-const CLAUDE = '{"previewId":"hp_0123","title":"Chart","bytes":42}';
-const CODEX = '[{"text":"{\\"previewId\\":\\"hp_0123\\",\\"title\\":\\"Chart\\",\\"bytes\\":42}","type":"text"}]';
+// mainframe-adapter-codex tests/history_html_render.rs).
+const RESULT = '{"previewId":"hp_0123","title":"Chart","bytes":42}';
 
 describe('parseHtmlPreviewRef', () => {
-  it('reads the reference from a Claude result', () => {
-    expect(parseHtmlPreviewRef(CLAUDE)).toEqual({ previewId: 'hp_0123', title: 'Chart', bytes: 42 });
-  });
-
-  it('reads the reference from a Codex result', () => {
-    expect(parseHtmlPreviewRef(CODEX)).toEqual({ previewId: 'hp_0123', title: 'Chart', bytes: 42 });
+  it('reads the reference from a result', () => {
+    expect(parseHtmlPreviewRef(RESULT)).toEqual({ previewId: 'hp_0123', title: 'Chart', bytes: 42 });
   });
 
   it('accepts a preview without a title', () => {

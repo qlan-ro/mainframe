@@ -1,12 +1,12 @@
 //! Pure switch planning: which segment closes (or is deleted), which native
 //! session the target runs on, and the settings that carry over.
 
+use mainframe_types::adapter::AdapterCapabilities;
 use mainframe_types::chat::{Chat, SessionTuning};
 use mainframe_types::segment::{
     ClosedSnapshot, NativeSessionRecord, OpenNative, OpenSegment, PendingDeletion, SegmentKind,
     SegmentLayout, SegmentRecord, SwitchCommit, SwitchSettings,
 };
-use mainframe_types::settings::ExecutionMode;
 
 use super::switch_rules::is_default_model;
 
@@ -18,8 +18,7 @@ pub struct SwitchPlanInput<'a> {
     pub requested_tuning: Option<&'a SessionTuning>,
     /// `provider.<target>.defaultModel`.
     pub default_model: Option<&'a str>,
-    pub target_auto_mode: bool,
-    pub target_plan_mode: bool,
+    pub target_capabilities: AdapterCapabilities,
     pub now: &'a str,
     /// Fresh ids (injected so plans are deterministic in tests).
     pub new_segment_id: &'a str,
@@ -151,15 +150,13 @@ fn settings(i: &SwitchPlanInput<'_>, returning: Option<&NativeSessionRecord>) ->
         i.requested_tuning,
         returning.and_then(|n| n.tuning.as_ref()),
     );
-    let permission_mode = match i.chat.permission_mode {
-        Some(ExecutionMode::Auto) if !i.target_auto_mode => Some(ExecutionMode::Default),
-        other => other,
-    };
+    let target = i.target_capabilities;
+    let permission_mode = i.chat.permission_mode;
     SwitchSettings {
         adapter_id: i.target_adapter.to_string(),
         model,
-        permission_mode,
-        plan_mode: i.chat.plan_mode.unwrap_or(false) && i.target_plan_mode,
+        permission_mode: permission_mode.map(|mode| target.mode_or_interactive(mode)),
+        plan_mode: i.chat.plan_mode.unwrap_or(false) && target.plan_mode,
         effort: tuning.effort.flatten(),
         fast: tuning.fast.flatten(),
         ultracode: tuning.ultracode.flatten(),

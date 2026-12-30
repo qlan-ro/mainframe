@@ -16,6 +16,8 @@ import { UnsupportedViewer } from '../UnsupportedViewer';
 let daemonIsLocal = true;
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemonIsLocal }));
 
+vi.mock('@/features/workspace-tab/CommentsButton', () => ({ CommentsButton: () => null }));
+
 const openPath = vi.fn();
 const showItemInFolder = vi.fn();
 
@@ -52,24 +54,25 @@ it.each([
     ['viewer-unsupported-open', openPath],
     ['viewer-shell-reveal-finder', showItemInFolder],
   ] as const) {
+    if (testId === 'viewer-shell-reveal-finder') await userEvent.click(screen.getByTestId('viewer-menu'));
     const button = screen.getByTestId(testId);
-    expect(button.hasAttribute('disabled'), testId).toBe(absolute === null);
+    expect(button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true', testId).toBe(
+      absolute === null,
+    );
     await userEvent.click(button);
     expect(action.mock.calls, testId).toEqual(absolute === null ? [] : [[absolute]]);
   }
 });
 
-it('names the file it cannot preview, and reveals it in the tree from the card and from the header', async () => {
+it('names the file it cannot preview, and reveals it in the tree', async () => {
   const intents = vi.fn();
   const unsubscribe = onSurfaceIntent(intents);
   render('/a/archive.zip');
   expect(screen.getByText('No preview available')).toBeInTheDocument();
   expect(screen.getByText(/can't render/i)).toHaveTextContent('archive.zip');
-  expect(screen.getByTestId('viewer-shell-status')).toHaveTextContent('ZIP · No preview');
 
   await userEvent.click(screen.getByTestId('viewer-unsupported-reveal'));
-  await userEvent.click(screen.getByTestId('viewer-shell-reveal'));
   unsubscribe();
   const reveal = { type: 'reveal-file', resolved: true, path: '/a/archive.zip' };
-  expect(intents.mock.calls).toEqual([[reveal], [reveal]]);
+  expect(intents.mock.calls).toEqual([[reveal]]);
 });

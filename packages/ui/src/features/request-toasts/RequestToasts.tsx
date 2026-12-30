@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRequestToastSync } from './request-queue';
+import { useVisibleRequests } from './visible-requests';
+import { RestartNotice } from './RestartNotice';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { sessionFolder } from '@/features/sessions/session-folder';
+import { confirmLeavingFolder } from '@/features/shared/confirm-unsaved-files';
+import { useProjectsStore } from '@/store/projects';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
-import { RequestGroupBody, RequestToastBody, describeGate, type RequestToast } from './RequestToastBody';
-import { gateKind, groupRequests, type GateKind } from './request-model';
+import { describeGate, type RequestToast } from './describe-gate';
+import { gateKind, type GateKind } from './request-model';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { mfToast, type MfRequestToast } from '@/lib/toast';
+import { mfToast } from '@/lib/toast';
 import type { ReplyFn } from '../chat/gates/gate-types';
 
 type Report = (chatId: string, requests: RequestToast[]) => void;
@@ -18,6 +24,7 @@ interface ObserveProps {
   session: string;
   port: number;
   busy: boolean;
+  place: SessionItem['custom'];
   showGates: boolean;
   showOffers: boolean;
   enabled: Partial<Record<GateKind, boolean>>;
@@ -48,12 +55,13 @@ interface WorktreeToastContext {
   session: string;
   busy: boolean;
   restarting: string | null;
+  folder?: string;
   controller: Pick<AcpChatController, 'acceptWorktreeOffer' | 'dismissWorktreeOffer'>;
 }
 
 export function worktreeToasts(
   offers: ReturnType<AcpChatController['getState']>['worktreeOffers'],
-  { chatId, session, busy, restarting, controller }: WorktreeToastContext,
+  { chatId, session, busy, restarting, folder, controller }: WorktreeToastContext,
 ): RequestToast[] {
   const requests: RequestToast[] = Object.values(offers).map((offer) => ({
     chatId,
@@ -62,19 +70,23 @@ export function worktreeToasts(
     time: offer.detectedAt,
     title: offer.worktreePath === restarting ? 'Switching worktree' : 'New worktree',
     kind: 'worktree' as const,
+    asks: 'worktree' as const,
     description: `${offer.branchName || offer.worktreePath.split('/').pop()}. ${
       offer.worktreePath === restarting
         ? 'Restarting the agent…'
         : busy
           ? 'Available after the current response finishes.'
-          : 'Switching restarts the agent. History carries over.'
+          : 'Moving restarts the agent. History carries over.'
     }`,
     actions: [
       {
         id: 'switch-session',
-        label: 'Switch session',
+        label: 'Move to worktree',
+        main: true,
         disabled: busy || restarting !== null,
-        run: () => controller.acceptWorktreeOffer(offer.worktreePath),
+        run: async () => {
+          if (await confirmLeavingFolder(folder)) await controller.acceptWorktreeOffer(offer.worktreePath);
+        },
       },
       {
         id: 'stay-here',
@@ -92,6 +104,7 @@ export function worktreeToasts(
       time: Date.now(),
       title: 'Switching worktree',
       kind: 'worktree',
+      asks: 'worktree',
       description: `${restarting.split('/').pop()}. Restarting the agent…`,
       actions: [],
     });
@@ -100,7 +113,8 @@ export function worktreeToasts(
 }
 
 function RequestProbe(props: ObserveProps) {
-  const { chatId, port, session, showGates, showOffers, report, busy, enabled } = props;
+  const { chatId, port, session, showGates, showOffers, report, busy, place, enabled } = props;
+  const folder = useProjectsStore((s) => sessionFolder(place, s.projects));
   const registered = useSyncExternalStore(chatControllerRegistry.subscribe, () => chatControllerRegistry.get(chatId));
   const controller = registered ?? chatControllerRegistry.getOrCreate(chatId, port);
   const permissions = useSyncExternalStore(
@@ -141,80 +155,16 @@ function RequestProbe(props: ObserveProps) {
       session,
       busy,
       restarting: switching?.phase === 'restarting' ? switching.worktreePath : null,
+      folder,
       controller,
     });
     report(chatId, [...gates, ...worktrees]);
-  }, [chatId, session, busy, showGates, enabled, permissions, offers, switching, controller, report]);
+  }, [chatId, session, busy, folder, showGates, enabled, permissions, offers, switching, controller, report]);
 
   return null;
 }
 
-const groupToastKey = (chatId: string) => JSON.stringify([chatId, 'group']);
-
-/**
- * Keeps one sonner toast per request (or per session, once grouped) in step
- * with `requests`. A request toast is persistent and owned here: it goes when
- * its request does. When a focused request folds into its session's group,
- * focus moves to that group's summary.
- *
- * Each raise after a dismissal gets a fresh sonner id: sonner merges a toast
- * raised under an id still leaving the screen into the leaving one, which then
- * can never be dismissed.
- */
-export function useRequestToastSync(requests: readonly RequestToast[]) {
-  const shown = useRef(new Map<string, string>());
-  const generation = useRef(0);
-  const pendingFocus = useRef<string | null>(null);
-  const claimFocus = useCallback((key: string) => {
-    if (pendingFocus.current !== key) return false;
-    pendingFocus.current = null;
-    return true;
-  }, []);
-
-  useEffect(() => {
-    const raised = new Map<string, string>();
-    const foldedInto = new Map<string, string>();
-    const raise = (key: string, toast: Omit<MfRequestToast, 'id'>) => {
-      const id = shown.current.get(key) ?? `${key}#${++generation.current}`;
-      raised.set(key, id);
-      mfToast.request({ id, ...toast });
-    };
-    for (const group of groupRequests(requests)) {
-      const first = group[0]!;
-      const tone = group.some((request) => request.kind === 'gate') ? 'warning' : 'info';
-      if (group.length === 1) {
-        raise(first.key, {
-          tone,
-          title: `${first.title} · ${first.session}`,
-          body: <RequestToastBody request={first} />,
-        });
-        continue;
-      }
-      const key = groupToastKey(first.chatId);
-      for (const request of group) foldedInto.set(request.key, key);
-      raise(key, {
-        tone,
-        title: first.session,
-        body: <RequestGroupBody requests={group} claimFocus={() => claimFocus(key)} />,
-      });
-    }
-    const focused = document.activeElement?.closest('[data-request-key]')?.getAttribute('data-request-key');
-    for (const [key, id] of shown.current) {
-      if (raised.has(key)) continue;
-      if (focused === key && foldedInto.has(key)) pendingFocus.current = foldedInto.get(key)!;
-      mfToast.dismiss(id);
-    }
-    shown.current = raised;
-  }, [requests, claimFocus]);
-
-  useEffect(
-    () => () => {
-      for (const id of shown.current.values()) mfToast.dismiss(id);
-      shown.current = new Map();
-    },
-    [],
-  );
-}
+export { useRequestToastSync };
 
 function sessionCandidates(items: SessionItem[], active: string | undefined) {
   const sessions = new Map<string, SessionItem>();
@@ -235,7 +185,7 @@ function sessionCandidates(items: SessionItem[], active: string | undefined) {
 }
 
 export function RequestToasts({ port }: { port: number }) {
-  const active = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
+  const selected = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
   const items = useSessionItems();
   const enabled = useRequestToastPreferences((s) => s.enabled);
   const showOffers = useRequestToastPreferences((s) => s.worktreeOffers);
@@ -250,6 +200,7 @@ export function RequestToasts({ port }: { port: number }) {
       return next;
     });
   }, []);
+  const { active, visible } = useVisibleRequests(selected, hasGateToasts);
   const sessions = sessionCandidates(items, active);
   const probes = Array.from(sessions).filter(([, item]) => item.status === 'regular' && item.custom.status !== 'ended');
 
@@ -258,10 +209,11 @@ export function RequestToasts({ port }: { port: number }) {
       (request) => request.kind === 'worktree' || (hasGateToasts && item.custom.hasPending && id !== active),
     ),
   );
-  useRequestToastSync(requests);
+  useRequestToastSync(requests.filter((request) => !visible(request)));
 
   return (
     <>
+      <RestartNotice port={port} items={items} />
       {probes.map(([id, item]) => (
         <RequestProbe
           key={`${port}:${id}`}
@@ -269,6 +221,7 @@ export function RequestToasts({ port }: { port: number }) {
           session={item.title || 'Untitled session'}
           port={port}
           busy={item.custom.isRunning === true && !item.custom.hasPending}
+          place={item.custom}
           showGates={hasGateToasts && item.custom.hasPending && id !== active}
           showOffers={showOffers}
           enabled={enabled}

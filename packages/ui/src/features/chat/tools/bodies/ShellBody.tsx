@@ -1,7 +1,7 @@
 /** A command and what it printed. On touch, where the row names the command in words, the body keeps it whole. */
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
 import { isTouchTranscript } from '../../transcript-density';
-import { resolveResultText } from '../shared';
+import { printedText, resolveResultText } from '../shared';
 import { argText, runsInBackground } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { BackgroundOutput } from './BackgroundOutput';
@@ -9,10 +9,11 @@ import { ResultText } from './ResultText';
 import { TerminalBody } from './TerminalBody';
 
 export function ShellBody({ part, status }: { part: ToolPart; status: ToolStatus }) {
-  const { text, truncated } = resolveResultText(part.result);
+  const { text, truncated } = resolveResultText(part.result, printedText);
   const background = useBackgroundStart(part.toolCallId) !== undefined || runsInBackground(part);
   const command = argText(part, 'command') || argText(part, 'input');
-  const description = argText(part, 'description');
+  // Every other row is named by the description already.
+  const description = status === 'awaiting-approval' && argText(part, 'description');
   const touch = isTouchTranscript();
   const settled = status === 'success' || status === 'failed';
   return (
@@ -40,7 +41,11 @@ export function ShellBody({ part, status }: { part: ToolPart; status: ToolStatus
           )}
         />
       ) : (
-        <TerminalBody id={part.toolCallId} command={command} output={text || (settled ? '(no output)' : '')} />
+        <TerminalBody
+          id={part.toolCallId}
+          command={command}
+          output={text.trim() ? text : settled ? '(no output)' : ''}
+        />
       )}
     </>
   );

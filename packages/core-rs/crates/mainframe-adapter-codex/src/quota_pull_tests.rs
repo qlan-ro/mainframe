@@ -5,25 +5,33 @@ use serde_json::{Value, json};
 
 const NOW: i64 = 1_752_818_400_000; // 2026-07-18T06:00:00Z
 
-/// Pulls over an app-server whose `account/read` answers with `email`, or fails.
-async fn pull(limits: Value, email: Option<&'static str>) -> Result<ProviderQuota, AdapterError> {
+fn chatgpt(email: &str) -> Account {
+    Account::Chatgpt {
+        email: Some(email.into()),
+        plan_type: Some("plus".into()),
+    }
+}
+
+/// Pulls over an app-server that answers each read, or fails it on `None`,
+/// with no `auth.json` to fall back on.
+async fn pull(
+    limits: Option<Value>,
+    account: Option<Option<Account>>,
+) -> Result<ProviderQuota, AdapterError> {
+    let failed = || AdapterError::Message("app-server read failed".into());
     let run_rate_limits: Box<RunRateLimits> = Box::new(move || {
-        let limits = serde_json::from_value(limits.clone()).unwrap();
-        Box::pin(async { Ok(limits) })
+        let limits = limits.clone().ok_or_else(failed);
+        Box::pin(async move { Ok(serde_json::from_value(limits?)?) })
     });
     let read_account: Box<ReadAccount> = Box::new(move || {
-        let unreachable = || AdapterError::Message("app-server unreachable".into());
-        let account = email.ok_or_else(unreachable).map(|email| {
-            Some(Account::Chatgpt {
-                email: Some(email.into()),
-                plan_type: Some("plus".into()),
-            })
-        });
-        Box::pin(async { account })
+        let account = account.clone().ok_or_else(failed);
+        Box::pin(async move { account })
     });
+    let read_auth_file: Box<ReadAuthFile> = Box::new(|| Box::pin(async { Ok(None) }));
     pull_codex_quota(PullCodexQuotaDeps {
         run_rate_limits: &run_rate_limits,
         read_account: &read_account,
+        read_auth_file: Some(&read_auth_file),
         now: NOW,
     })
     .await
@@ -81,7 +89,7 @@ async fn a_pull_reads_the_plans_windows_by_their_duration() {
             model_windows: Vec::new(),
             account_identity: Some("a@b.com".into()),
         });
-        let quota = pull(limits, Some("a@b.com")).await;
+        let quota = pull(Some(limits), Some(Some(chatgpt("a@b.com")))).await;
         assert_eq!(quota.ok(), expected, "{name}");
     }
 }
@@ -89,9 +97,47 @@ async fn a_pull_reads_the_plans_windows_by_their_duration() {
 #[tokio::test]
 async fn a_failed_account_read_marks_the_identity_transient_without_failing_the_pull() {
     let weekly = json!({"usedPercent":22,"windowDurationMins":10080});
-    let quota = pull(json!({"rateLimits":{"primary":weekly}}), None).await;
+    let quota = pull(Some(json!({"rateLimits":{"primary":weekly}})), None).await;
     assert_eq!(
         quota.unwrap().account_identity.as_deref(),
         Some("transient:identity-read-failed")
     );
+}
+
+/// The empty quota replaces the one stored for the account signed in before.
+#[tokio::test]
+async fn only_an_account_without_a_plan_turns_a_pull_without_windows_into_an_empty_quota() {
+    let no_windows = || Some(json!({"rateLimits":{"primary":null,"secondary":null}}));
+    for (name, limits, account, expected) in [
+        (
+            "api key, limits refused",
+            None,
+            Some(Some(Account::ApiKey)),
+            Some("apiKey"),
+        ),
+        (
+            "api key, no windows",
+            no_windows(),
+            Some(Some(Account::ApiKey)),
+            Some("apiKey"),
+        ),
+        ("signed out", None, Some(None), Some("unknown")),
+        (
+            "plan, limits failed",
+            None,
+            Some(Some(chatgpt("a@b.com"))),
+            None,
+        ),
+        ("account unreadable", None, None, None),
+    ] {
+        let expected = expected.map(|identity| ProviderQuota {
+            status: ProviderQuotaStatus::Unknown,
+            observed_at: NOW,
+            session: None,
+            weekly: None,
+            model_windows: Vec::new(),
+            account_identity: Some(identity.into()),
+        });
+        assert_eq!(pull(limits, account).await.ok(), expected, "{name}");
+    }
 }

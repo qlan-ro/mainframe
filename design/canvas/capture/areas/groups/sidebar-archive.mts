@@ -2,21 +2,46 @@
 import type { Locator, Page } from '../../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { addStaticState } from '../../static-states.mts';
-import { escape, reload } from '../../seed.mts';
+import { escape, reload, stub } from '../../seed.mts';
 import type { CaptureArea, CaptureState } from '../../types.mts';
 
-/** The last states of a group: the second archives the row. */
+/** Nothing in the worktree would be lost, so archiving offers to delete it. */
+export function stubArchiveCheck(page: Page, path: string) {
+  return stub(page, /\/api\/chats\/[^/]+\/archive-check$/, {
+    path,
+    reason: null,
+    keepBranch: false,
+    base: 'main',
+    unmerged: [],
+    unmergedCount: 0,
+    helpers: 0,
+    linkedFiles: [],
+    changedCopies: [],
+  });
+}
+
 export function archiveStates(row: (page: Page, title: string) => Locator): CaptureState[] {
   return [
     {
-      id: 'archive-worktree',
-      caption: '**Archive with a worktree.** Deleting it too keeps a worktree that still holds work.',
-      wait: 400,
+      id: 'archive-undo',
+      caption: '**Session archived.** Undo restores the row.',
       setup: async ({ page }) => {
         await escape(page);
+        await row(page, 'Document the webhook retries').click({ button: 'right' });
+        await page.getByTestId('sessions-ctx-archive').click();
+        await page.getByText('Session archived', { exact: true }).waitFor();
+      },
+    },
+    {
+      id: 'archive-worktree',
+      caption: '**Archive a session.** The question beside the row offers to delete the clean worktree.',
+      wait: 400,
+      setup: async ({ page }) => {
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        await stubArchiveCheck(page, '/studio/ledger-api/.worktrees/refunds');
         await row(page, 'Show refunds in the statement').click({ button: 'right' });
         await page.getByTestId('sessions-ctx-archive').click();
-        await page.getByTestId('sessions-archive-confirm-dialog').waitFor();
+        await page.getByTestId('sessions-archive-delete-check').waitFor();
       },
     },
     {
@@ -32,6 +57,7 @@ export function archiveStates(row: (page: Page, title: string) => Locator): Capt
               })
             : route.fallback(),
         );
+        await page.getByTestId('sessions-archive-delete-check').click();
         await page.getByTestId('sessions-archive-delete-worktree').click();
         await page.getByText('Worktree kept').waitFor();
       },
@@ -40,19 +66,20 @@ export function archiveStates(row: (page: Page, title: string) => Locator): Capt
 }
 
 export function addHistoryBoard(area: CaptureArea) {
-  addStaticState(area, 'Shell-SidebarHistory', 'Load older sessions in a project', async ({ page, vars }) => {
-    await page.route(/\/api\/chats\?.*recent=/, async (route) => {
+  addStaticState(area, 'Shell-SidebarHistory', 'A project with a long history', async ({ page, vars }) => {
+    await page.route(/\/api\/chats(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
       const response = await fetchRoute(route);
       const body = await response.json();
-      const other = body.data.find((chat: { projectId: string }) => chat.projectId !== vars.atlas);
-      while (body.data.length < 100) {
+      const other = body.data.find((chat: { projectId: string }) => chat.projectId === vars.ledger);
+      while (other && body.data.length < 100) {
         const n = body.data.length;
         body.data.push({ ...other, id: 'report-' + n, title: 'Reconcile invoice ' + n });
       }
       await route.fulfill({ response, json: body });
     });
     await reload(page);
-    await page.getByTestId('sessions-scope-avatar-' + vars.atlas).click({ modifiers: ['Alt'] });
-    await page.getByTestId('sessions-load-more').waitFor();
+    await page.getByTestId('sessions-row').filter({ hasText: 'Reconcile invoice 12' }).waitFor();
+    await page.getByTestId('sidebar-scroll').evaluate((el) => el.scrollTo({ top: 900 }));
   });
 }

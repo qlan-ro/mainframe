@@ -4,8 +4,8 @@ use serde_json::Value;
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::adapter::{MessageMetadata, MessageUsage};
 use mainframe_types::chat::{MessageContent, TodoItem};
+use mainframe_types::computer::strip_private_inputs;
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::html_preview::strip_html_render_inputs;
 use mainframe_types::todo_normalize::normalize_task_events;
 
 use crate::session::{ClaudeSession, ClaudeSessionState};
@@ -25,7 +25,7 @@ pub(crate) fn blocks_to_message_content(blocks: &[Value]) -> Vec<MessageContent>
             },
         )
         .collect();
-    strip_html_render_inputs(&mut content);
+    strip_private_inputs(&mut content);
     content
 }
 fn has_representable_content(content: &[Value]) -> bool {

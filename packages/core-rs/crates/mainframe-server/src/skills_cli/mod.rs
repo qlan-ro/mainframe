@@ -139,7 +139,7 @@ pub enum ProbeOutcome {
 
 fn unresolved_cli_error() -> SkillsCliError {
     SkillsCliError::Cli {
-        reason: "Neither the skills executable nor npx resolves on the daemon host".to_string(),
+        reason: "Neither the skills program nor npx was found on the worker".to_string(),
         tail: String::new(),
         exit_code: None,
     }

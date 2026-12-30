@@ -1,7 +1,7 @@
 //! `plan_switch`: new segment, delete-pending-and-reactivate, returning to
 //! the newest owned session, missing transcripts, borrowed rows, settings.
 
-use mainframe_types::adapter::EffortLevel;
+use mainframe_types::adapter::{AdapterCapabilities, EffortLevel};
 use mainframe_types::chat::{Chat, SessionTuning};
 use mainframe_types::segment::{OpenNative, SegmentKind, SegmentLayout};
 use mainframe_types::settings::ExecutionMode;
@@ -26,8 +26,10 @@ fn input<'a>(chat: &'a Chat, layout: &'a SegmentLayout, target: &'a str) -> Swit
         requested_model: None,
         requested_tuning: None,
         default_model: Some("codex-default"),
-        target_auto_mode: false,
-        target_plan_mode: true,
+        target_capabilities: AdapterCapabilities {
+            plan_mode: true,
+            ..Default::default()
+        },
         now: "2026-10-06T10:00:00Z",
         new_segment_id: "seg_new",
         new_native_id: "ns_new",
@@ -149,7 +151,7 @@ fn the_request_overrides_the_returning_snapshot() {
     let mut i = input(&chat, &layout, "codex");
     i.requested_model = Some("codex-pro");
     i.requested_tuning = Some(&tuning);
-    i.target_auto_mode = true;
+    i.target_capabilities.auto_mode = true;
     let commit = plan_switch(&i).unwrap();
     assert_eq!(commit.settings.model.as_deref(), Some("codex-pro"));
     assert_eq!(commit.settings.ultracode, Some(true));

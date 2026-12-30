@@ -1,10 +1,10 @@
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { readPersisted } from '@/features/session-tabs/persisted-tabs';
-import { useSessionTabsStore } from '@/features/session-tabs/store';
-import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
-import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { hasStash, stashedChats } from '@/features/chat/runtime/draft-stash';
+import { writtenNow } from '@/features/chat/outbox/open-composers';
+import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
+import { recentIds } from '@/features/recent-chats/recent-chats';
+import { recordsHere } from '@/features/chat/outbox/outbox';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { ALL_SCOPE } from '@/features/automations/data/library-cache';
@@ -12,11 +12,11 @@ import { projectTodosKey, useTodosStore } from '@/features/tasks/use-todos-store
 import { useProjectsStore } from '@/store/projects';
 
 export const scopes = {
-  ended: 'Ended chats',
-  archived: 'Archived chats',
-  delegated: 'Finished delegated chats',
-  runs: 'Finished automation runs and chats',
-  orphans: 'Automation chats with missing runs',
+  ended: 'Ended sessions',
+  archived: 'Archived sessions',
+  delegated: 'Finished delegated sessions',
+  runs: 'Automation runs and their sessions',
+  orphans: 'Automation sessions without runs',
   todos: 'Completed tasks',
 };
 
@@ -32,19 +32,16 @@ export interface Counts {
 }
 
 function protectedIds() {
-  const tabs = readPersisted();
-  const live = useSessionTabsStore.getState();
-  const ids = new Set([
-    ...tabs.ids,
-    ...tabs.zones,
-    ...live.tabIds,
-    ...Object.keys(useHeldQueue.getState().byChat),
-    ...Object.keys(useComposerSegments.getState().byThread),
-    ...Object.keys(useDraftContent.getState().byThread),
-    ...useUnsentMessages.getState().entries.map((row) => row.threadId),
-  ]);
-  for (const id of [tabs.preview, live.previewId, live.draftId]) if (id) ids.add(id);
-  return [...ids];
+  return [
+    ...new Set([
+      ...recentIds(),
+      ...stashedChats().filter(hasStash),
+      ...writtenNow().map(({ threadId }) => threadId),
+      ...Object.keys(useFileReferences.getState().byThread),
+      ...Object.keys(useDraftContent.getState().byThread),
+      ...recordsHere().map((row) => row.chat),
+    ]),
+  ];
 }
 
 export async function cleanup(port: number, scope: Scope, days: number, preview?: string) {

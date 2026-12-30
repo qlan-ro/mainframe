@@ -18,17 +18,23 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use mainframe_types::transcript::TranscriptLocation;
 
 mod adapter;
 mod app_ctx;
 mod live;
 mod paged;
+mod skills;
 mod stop;
+mod writer;
+mod written;
 pub(crate) use live::LiveStub;
 pub(crate) use paged::StubHistory;
+pub(crate) use skills::StubSkills;
 pub(crate) use stop::CODEX_STOP_WAIT;
+pub(crate) use writer::StubWriter;
+pub(crate) use written::written_chat;
 
 pub(crate) use app_ctx::build_test_context;
 
@@ -57,6 +63,8 @@ pub(crate) struct StubAdapter {
     pub(crate) pager: Option<Arc<StubHistory>>,
     /// The `codex_home` each chat's session was created with.
     pub(crate) codex_homes: Arc<std::sync::Mutex<CodexHomes>>,
+    pub(crate) skills: Option<Arc<StubSkills>>,
+    pub(crate) writer: Arc<StubWriter>,
 }
 
 pub(crate) type CodexHomes = std::collections::HashMap<String, Option<std::path::PathBuf>>;
@@ -75,6 +83,8 @@ impl StubAdapter {
             subagent_rows: None,
             pager: None,
             codex_homes: Arc::default(),
+            skills: None,
+            writer: Arc::default(),
         })
     }
 
@@ -91,6 +101,8 @@ impl StubAdapter {
             subagent_rows: None,
             pager: None,
             codex_homes: Arc::default(),
+            skills: None,
+            writer: Arc::default(),
         })
     }
 }
@@ -121,18 +133,30 @@ impl AdapterSession for StubSession {
     fn project_path(&self) -> &str {
         &self.project_path
     }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        *self.live.as_ref()?.effective.lock().unwrap()
+    }
+    fn auto_turned_down(&self) -> bool {
+        let live = self.live.as_ref();
+        live.is_some_and(|live| live.auto_turned_down.load(Ordering::SeqCst))
+    }
     fn is_spawned(&self) -> bool {
         self.spawned.load(Ordering::SeqCst)
     }
     fn spawn(
         &self,
-        _options: Option<SessionSpawnOptions>,
+        options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn mainframe_adapter_api::SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
         Box::pin(async move {
             if let Some(sink) = sink {
                 sink.on_init(&self.id);
                 if let Some(live) = &self.live {
+                    let mode = options.and_then(|options| options.permission_mode);
+                    live.modes
+                        .lock()
+                        .unwrap()
+                        .push((self.chat_id.clone(), mode));
                     live.sinks
                         .lock()
                         .unwrap()

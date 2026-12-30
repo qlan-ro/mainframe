@@ -54,6 +54,15 @@ describe('task chats', () => {
     expect(withoutTaskChats([orphan])).toEqual([orphan]);
   });
 
+  it.each([
+    ['the session that asked shows it', { delegatedWaiting: true }, 'regular', ['asked']],
+    ['that session is archived', { delegatedWaiting: true }, 'archived', ['asked', 'bot']],
+    ['its worker doesn’t show it there', {}, 'regular', ['asked', 'bot']],
+  ] as const)('lists a bot that waits for the person once: %s', (_when, shows, status, listed) => {
+    const items = [item('asked', shows, status), item('bot', { askedByChatId: 'asked', hasPending: true })];
+    expect(withoutTaskChats(items).map((it) => it.id)).toEqual(listed);
+  });
+
   it('matches the parent by its daemon id when the thread id differs', () => {
     const parent: SessionItem = { ...item('__LOCALID_1'), remoteId: 'chat-p' };
     const ids = loadedChatIds([parent]);
@@ -76,5 +85,31 @@ describe('task chats', () => {
     const items = [ordinary, automation];
     expect(pickInitialSession(items, 'automation')).toBe('regular');
     expect(withoutTaskChats(items)).toEqual([ordinary]);
+  });
+});
+
+describe('the original of a moved chat', () => {
+  it.each([
+    ['finished', { to: 'worker:s', chatId: 'copy' }, []],
+    ['unfinished', { to: 'worker:s' }, ['original']],
+    ['to a person', { to: 'member:m' }, ['original']],
+  ])('is listed only while it is the one entry: a move that is %s', (_, moved, listed) => {
+    expect(withoutTaskChats([item('original', { moved })]).map(({ id }) => id)).toEqual(listed);
+  });
+
+  it.each([
+    ['is nested while the original is listed', { to: 'worker:s' }, ['original']],
+    ['has a row once the original is gone', { to: 'worker:s', chatId: 'copy' }, ['task']],
+  ])('leaves a task chat that %s', (_, moved, listed) => {
+    const task = item('task', { parentChatId: 'original', delegation: TASK });
+    const items = [item('original', { moved }), task];
+    expect(withoutTaskChats(items).map(({ id }) => id)).toEqual(listed);
+    expect(pickInitialSession(items)).toBe(listed[0]);
+  });
+
+  it('is not what the app starts on once another chat stands for it', () => {
+    const original = item('original', { updatedAt: 2, moved: { to: 'worker:s', chatId: 'copy' } });
+    expect(pickInitialSession([original, item('other')], 'original')).toBe('other');
+    expect(pickInitialSession([original], 'original')).toBeNull();
   });
 });

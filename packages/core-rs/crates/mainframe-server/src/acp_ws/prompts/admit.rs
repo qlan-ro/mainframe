@@ -2,7 +2,8 @@
 //! session's gate, both queued for as the prompt arrives, a keyed prompt
 //! first looks for the message its key derives, then the prompt is sent. The
 //! request waits for insertion after both are released, so a long hold never
-//! blocks a Stop, a resume or a later prompt.
+//! blocks a Stop, a resume or a later prompt. A prompt that arrives while the
+//! session's worktree is being set up keeps its place at the gate alone.
 
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use mainframe_chat::chat_manager::{
     Invocation, PromptAdmission, PromptRoute, PromptSubmission, SendError,
 };
 use mainframe_chat::message_cache::PromptPhase;
+use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptDelivery, PromptDraft, PromptWithdrawal};
 use mainframe_types::chat::QueuedMessageRef;
 use mainframe_types::sync::LockExt as _;
@@ -32,13 +34,14 @@ impl PromptDesk {
         // Both queued here, on the socket loop, so a later close or Stop waits behind it.
         let turn = connection.enqueue_prompt_lock(&prompt.session_id);
         let entry = self.enter_gate(&prompt.session_id);
+        let setup = self.port.held(&prompt.session_id);
         let desk = Arc::clone(self);
         tokio::spawn(async move {
             let session = prompt.session_id.clone();
             // Its own task, so a panic still answers every attempt waiting on it.
             let work = tokio::spawn({
                 let desk = Arc::clone(&desk);
-                async move { desk.run(id, prompt, turn, entry, resolver).await }
+                async move { desk.run(id, prompt, (turn, entry, setup), resolver).await }
             });
             if let Err(panic) = work.await {
                 error!(session_id = session, error = %panic, "session/prompt failed");
@@ -52,15 +55,34 @@ impl PromptDesk {
         &self,
         id: SubmissionId,
         prompt: ParsedPrompt,
-        turn: SessionLockWait,
-        entry: SessionLockWait,
+        (turn, entry, setup): (
+            SessionLockWait,
+            SessionLockWait,
+            Option<BoxFuture<'static, ()>>,
+        ),
         resolver: Arc<dyn SlashResolver>,
     ) {
         let session = prompt.session_id.as_str();
         let admission = {
-            let _turn = turn.guard().await;
+            let turn = turn.guard().await;
+            // Given up for a setup, which can last for minutes: a resume of this session needs it.
+            let _turn = setup.is_none().then_some(turn);
             let _entered = entry.guard().await;
-            // Past the gate, so a withdrawal made while it waited still counts.
+            if let Some(setup) = setup {
+                tokio::select! {
+                    () = setup => {}
+                    () = self.until_withdrawn(session, id) => {}
+                }
+            }
+            let invocation = match &prompt.slash {
+                // A withdrawn prompt frees the gate instead of holding the Stop behind it.
+                Some(slash) => tokio::select! {
+                    found = resolver.invocation(session, slash) => found,
+                    () = self.until_withdrawn(session, id) => None,
+                },
+                None => None,
+            };
+            // Past the gate and the lookup, so a withdrawal made while it waited still counts.
             let withdrawn = self.ledger.lock_recover().withdrawal(session, id);
             if let Some(reason) = withdrawn {
                 return self.finish(session, id, Outcome::Withdrawn(reason, None));
@@ -69,10 +91,6 @@ impl PromptDesk {
                 let missing = rpc::session_not_found(session);
                 return self.finish(session, id, Outcome::Failed(missing));
             }
-            let invocation = match &prompt.slash {
-                Some(slash) => resolver.invocation(session, slash).await,
-                None => None,
-            };
             let entered = self.enter(&prompt, invocation).await;
             if let Ok((PromptAdmission::Held(message_id, _), found)) = &entered {
                 self.held(session, id, message_id, *found).await;
@@ -85,6 +103,16 @@ impl PromptDesk {
             Err(error) => Outcome::Failed(super::port::refusal(&error)),
         };
         self.finish(session, id, outcome);
+    }
+
+    async fn until_withdrawn(&self, session: &str, id: SubmissionId) {
+        loop {
+            let recorded = self.withdrawn.notified();
+            if self.ledger.lock_recover().withdrawal(session, id).is_some() {
+                return;
+            }
+            recorded.await;
+        }
     }
 
     /// The prompt's admission, and whether it is a message its key found.
@@ -160,12 +188,14 @@ fn submission(
             PromptDelivery::SteerOnly => PromptRoute::SteerOnly,
         },
         message_id,
+        turn_context: send.turn_context.clone(),
+        read_only: send.read_only,
     }
 }
 
 /// The id a keyed prompt's message takes, so a retry finds the message after
 /// a restart. One-way, so the key never shows in the transcript.
-pub(super) fn keyed_message_id(session: &str, key: &str) -> String {
+pub(crate) fn keyed_message_id(session: &str, key: &str) -> String {
     let digest = Sha256::new()
         .chain_update(b"mainframe.acp.prompt\0")
         .chain_update(session.as_bytes())

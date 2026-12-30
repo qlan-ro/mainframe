@@ -26,10 +26,12 @@ pub(super) async fn build(
     let interactions = InteractionStore::new(db.clone());
 
     let registry = action_registry(ports.registry.clone())?;
-    let credentials = Arc::new(RefreshingCredentialStore::new(
-        config.credentials,
-        ports.clock.clone(),
-    ));
+    let credentials = config.credentials;
+    // Only the execution path needs expiry-refresh — the admin/UI accessor
+    // (`AutomationsEngine::credentials()`) and webhook secrets keep reading
+    // `credentials` raw.
+    let clock = ports.clock.clone();
+    let refreshing = RefreshingCredentialStore::new(credentials.clone(), clock);
 
     let (agent_verb, interpreter, completion) = build_interpreter(
         &ports,
@@ -37,10 +39,10 @@ pub(super) async fn build(
         &interactions,
         &automations,
         registry.clone(),
-        credentials.clone(),
+        Arc::new(refreshing),
     );
 
-    let (router, sweeper) = trigger_services(&automations, &interpreter, &completion);
+    let (router, sweeper) = trigger_services(&automations, &interpreter, &agent_verb, &completion);
     let webhook_deliveries = WebhookStateStore::new(db);
     let webhooks = WebhookProcessor::new(
         automations.clone(),
@@ -61,6 +63,7 @@ pub(super) async fn build(
         interpreter,
         registry,
         credentials,
+        unsaved_sign_in: Default::default(),
         webhooks,
         webhook_deliveries,
         sweeper,
@@ -79,7 +82,7 @@ fn build_interpreter(
     interactions: &InteractionStore,
     automations: &AutomationStore,
     registry: Arc<ActionRegistry>,
-    credentials: Arc<RefreshingCredentialStore>,
+    refreshing_credentials: Arc<RefreshingCredentialStore>,
 ) -> (Arc<AgentVerb>, Arc<Interpreter>, Arc<CompletionEmitter>) {
     let agent_verb = AgentVerb::new(ports.agent.clone(), runs.clone());
     let verb_ports = EngineVerbPorts {
@@ -94,14 +97,19 @@ fn build_interpreter(
         notify: NotifyVerb::new(runs.clone(), automations.clone(), ports.notifier.clone()),
         run_action: RunActionVerb::new(
             registry.clone(),
-            credentials,
+            refreshing_credentials,
             ports.projects.clone(),
+            ports.files.clone(),
             runs.clone(),
             automations.clone(),
         ),
     };
 
-    let completion = CompletionEmitter::new(automations.clone(), ports.events.clone());
+    let completion = CompletionEmitter::new(
+        automations.clone(),
+        ports.events.clone(),
+        ports.notifier.clone(),
+    );
     let is_idempotent = {
         let registry = registry.clone();
         move |step: &crate::domain::RunActionStep| registry.is_idempotent(&step.action_id)
@@ -137,11 +145,20 @@ fn action_registry(
 fn trigger_services(
     automations: &AutomationStore,
     interpreter: &Arc<Interpreter>,
+    agent_verb: &Arc<AgentVerb>,
     completion: &Arc<CompletionEmitter>,
 ) -> (Arc<TriggerRouter>, Arc<ScheduleSweeper>) {
     let firer = Arc::new(TriggerFirer::new(automations.clone(), interpreter.clone()));
-    let router = Arc::new(TriggerRouter::new(automations.clone(), firer.clone()));
+    let router = Arc::new(TriggerRouter::new(
+        automations.clone(),
+        firer.clone(),
+        Some(agent_verb.clone()),
+    ));
     completion.bind_router(router.clone());
-    let sweeper = Arc::new(ScheduleSweeper::new(automations.clone(), firer));
+    let sweeper = Arc::new(ScheduleSweeper::new(
+        automations.clone(),
+        firer,
+        chrono::Local,
+    ));
     (router, sweeper)
 }

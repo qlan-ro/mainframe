@@ -10,11 +10,11 @@
 use mainframe_types::chat_patch::ChatPatch;
 use rusqlite::Connection;
 
+use mainframe_db::RecordOutcome;
 use mainframe_db::migrations::run_migrations;
-use mainframe_db::{RecordOutcome, SegmentResultDelta};
 use mainframe_types::segment::{HandoffRecord, HandoffStatus, HandoffStrategy, SegmentKind};
 
-use crate::support::{chat_on, open};
+use crate::support::{chat_on, memory_db, open};
 
 /// (chat_id, adapter_id, native_session_id, last_context_total_tokens, transcript_missing)
 type NativeRow = (String, String, Option<String>, Option<i64>, i64);
@@ -109,6 +109,29 @@ fn every_insert_path_seeds_the_initial_rows() {
 }
 
 #[test]
+fn layout_repairs_only_the_requested_chat_and_reuses_its_native_session() {
+    let (db, pid) = memory_db();
+    let chat = chat_on(&db, &pid, "claude");
+    let other = chat_on(&db, &pid, "codex");
+    let original = db.segments.layout(&chat.id).unwrap();
+    let conn = db.connection();
+    conn.execute("DELETE FROM chat_segments", []).unwrap();
+    conn.execute(
+        "DELETE FROM chat_native_sessions WHERE chat_id = ?1",
+        [&other.id],
+    )
+    .unwrap();
+
+    let before = conn.total_changes();
+    let repaired = db.segments.layout(&chat.id).unwrap();
+    assert_eq!(repaired.natives, original.natives);
+    let active = repaired.active().unwrap();
+    assert_eq!(active.kind, SegmentKind::Initial);
+    assert_eq!(active.native_session_ref, original.natives[0].id);
+    assert_eq!(conn.total_changes() - before, 1, "only the missing segment");
+}
+
+#[test]
 fn record_native_id_sets_ignores_and_resets() {
     let (_dir, db, pid) = open();
     let chat = chat_on(&db, &pid, "claude");
@@ -121,16 +144,11 @@ fn record_native_id_sets_ignores_and_resets() {
         db.segments.record_native_id(&chat.id, "a", path).unwrap(),
         RecordOutcome::Unchanged
     );
-    // A turn must have actually run on "a" for a later, different id to be a
-    // genuine context reset (Claude `/clear` mid-conversation) rather than
-    // the adapter still resolving its own native id for this spawn.
-    db.segments
-        .add_result(&chat.id, &SegmentResultDelta::default())
-        .unwrap();
+    // No turn is counted yet, as in an imported chat whose first message is `/clear`.
     let RecordOutcome::Reset { segment_id } =
         db.segments.record_native_id(&chat.id, "b", None).unwrap()
     else {
-        panic!("a different id after a turn ran must open a context reset");
+        panic!("a different Claude id must open a context reset");
     };
     let layout = db.segments.layout(&chat.id).unwrap();
     assert_eq!(layout.segments.len(), 2);

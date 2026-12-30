@@ -1,12 +1,14 @@
-/**
- * The question gate on shadcn Questionnaire (#472): what it shows of a question,
- * and the answers it sends in both shapes, `updatedInput.answers` (what the CLI
- * reads) and `questionAnswers` (what the daemon saves).
- */
 import { expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { waitForAnswer } from '@/lib/api/chats';
 import type { GateSource } from '../use-gate-queue';
-import { asker, click, gate, reply, show } from './gate-fixture';
+import { arm, asker, click, gate, reply, show } from './gate-fixture';
+
+vi.mock('@/lib/api/chats', () => ({ waitForAnswer: vi.fn(async () => {}) }));
+vi.mock('../../runtime/chat-extras', async (original) => ({
+  ...(await original<object>()),
+  useChatExtrasSelector: (select: (extras: object) => unknown) => select({ port: 1 }),
+}));
 
 const FORMAT = { question: 'Pick a format', options: [{ label: 'MP4' }, { label: 'GIF' }] };
 const TAGS = { question: 'Pick tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] };
@@ -36,7 +38,7 @@ it('asks one question by name, and sends the chosen option', () => {
   expect(screen.queryByTestId('chat-question-skip-one')).toBeNull();
   expect(byId('chat-question-next')).not.toBeVisible();
   expect(byId('chat-question-submit')).toBeVisible();
-  expect(byId('chat-question-submit')).toBeDisabled();
+  expect(byId('chat-question-submit')).toHaveAccessibleDescription('Answer this question first');
 
   click('chat-question-option-0-MP4');
   expect(screen.getByRole('radio', { name: 'MP4' })).toBeChecked();
@@ -114,16 +116,21 @@ it('asks several questions one at a time, and keys the answers by Codex’s ids'
   expect(screen.getByText('1 of 2')).toBeInTheDocument();
   expect(byId('chat-question-submit')).not.toBeVisible();
   expect(byId('chat-question-next')).toBeVisible();
-  expect(byId('chat-question-next')).toBeDisabled();
+  expect(byId('chat-question-next')).toHaveAttribute('aria-disabled', 'true');
 
   click('chat-question-option-0-Prod');
   click('chat-question-next');
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    'Back',
+    'Skip question',
+    'Send 1 answer',
+  ]);
   expect(byId('chat-question-option-0-Prod')).not.toBeVisible();
   expect(byId('chat-question-option-1-Prod')).toBeVisible();
   expect(byId('chat-question-submit')).toBeVisible();
 
   click('chat-question-back');
-  expect(byId('chat-question-next')).toBeEnabled();
+  expect(byId('chat-question-next')).not.toHaveAttribute('aria-disabled');
   click('chat-question-next');
   click('chat-question-option-1-Staging');
   click('chat-question-submit');
@@ -152,7 +159,8 @@ it('leaves out a question skipped on its own', () => {
 
 it.each([
   ['Skip', [FORMAT], ['chat-question-skip']],
-  ['Skip all, whatever was chosen', [TAGS, FORMAT], ['chat-question-option-0-a', 'chat-question-skip']],
+  ['Skip after choosing', [FORMAT], ['chat-question-option-0-GIF', 'chat-question-skip']],
+  ['Skip all before choosing', [TAGS, FORMAT], ['chat-question-skip']],
   ['every question skipped on its own', [TAGS, FORMAT], ['chat-question-skip-one', 'chat-question-skip-one']],
 ])('%s refuses the request', async (_how, questions, clicks) => {
   ask(questions);
@@ -160,6 +168,16 @@ it.each([
   clicks.forEach(click);
 
   await vi.waitFor(() => expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]));
+});
+
+it('keeps the selected tags when skipping the rest', () => {
+  ask([TAGS, FORMAT]);
+  click('chat-question-option-0-a');
+  expect(byId('chat-question-skip')).toHaveTextContent('Skip the rest');
+  click('chat-question-skip');
+  expect(reply.mock.calls).toStrictEqual(
+    answered([TAGS, FORMAT], { 'Pick tags': ['a'] }, { 'Pick tags': { options: ['a'] } }),
+  );
 });
 
 it('a number key picks the option with that shortcut', () => {
@@ -171,4 +189,91 @@ it('a number key picks the option with that shortcut', () => {
 
   expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
   expect(byId('chat-question-option-0-GIF')).toHaveAttribute('data-shortcut', '2');
+});
+
+it('keeps what was chosen and typed when the connection drops and the daemon asks again', () => {
+  const questions = [FORMAT, TAGS];
+  const front = gate({ questions }, { toolName: 'AskUserQuestion', chatId: 'dropped' });
+  const { next } = show(front);
+  const reconnect = (again = front) => {
+    next(undefined);
+    expect(screen.queryByTestId('chat-question-gate')).toBeNull();
+    next(again);
+    arm();
+  };
+  click('chat-question-option-0-MP4');
+  type('or a GIF');
+  reconnect();
+  expect(byId('chat-question-other-input-0')).toHaveValue('or a GIF');
+  expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
+
+  click('chat-question-next');
+  click('chat-question-option-1-b');
+  fireEvent.change(byId('chat-question-other-input-1'), { target: { value: 'matte' } });
+  reconnect();
+  expect(screen.getByText('2 of 2')).toBeInTheDocument();
+  click('chat-question-submit');
+  expect(reply.mock.calls[0]![0].updatedInput).toMatchObject({
+    answers: { 'Pick a format': 'or a GIF', 'Pick tags': ['b', 'matte'] },
+  });
+});
+
+it('starts empty for another question under the same request id', () => {
+  const asking = (question: object) =>
+    gate({ questions: [question] }, { toolName: 'AskUserQuestion', chatId: 'renumbered' });
+  const { next } = show(asking(FORMAT));
+  type('GIF');
+  next(undefined);
+  next(asking({ ...FORMAT, question: 'Pick another format' }));
+  expect(byId('chat-question-other-input-0')).toHaveValue('');
+});
+
+it('takes a number on the card while the message box has text', () => {
+  ask([FORMAT]);
+  const footer = byId('chat-thread');
+  footer.setAttribute('data-chat-footer', '');
+  const input = document.createElement('textarea');
+  input.setAttribute('data-mf-composer-input', '');
+  footer.append(input);
+  const choice = screen.getByRole('radio', { name: 'MP4' });
+  choice.focus();
+  input.value = 'A long answer';
+  fireEvent.keyDown(choice, { key: '2' });
+  expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
+});
+
+const PICKED = { question: 'Pick a size', options: [{ label: 'S (Recommended)' }, { label: 'L' }] };
+it.each([
+  ['it goes on with the recommended one.', [PICKED]],
+  ['the agent decides itself.', [FORMAT]],
+  ['it goes on with the recommended ones and decides the rest.', [PICKED, FORMAT]],
+])('in Unattended says that without an answer %s Wait for me stops it', (what, questions) => {
+  show(gate({ questions }, { toolName: 'AskUserQuestion', goesOnAt: new Date(2027, 0, 4, 14, 14).getTime() }));
+  expect(byId('chat-question-clock').textContent).toMatch(/^No answer by (14:14|2:14.PM): /);
+  expect(byId('chat-question-clock')).toHaveTextContent(what);
+  click('chat-question-wait');
+  expect(waitForAnswer).toHaveBeenLastCalledWith(1, 'chat-1', 'r1');
+});
+
+it('shows no clock for a question that waits', () => {
+  ask([PICKED]);
+  expect(screen.queryByTestId('chat-question-clock')).toBeNull();
+});
+
+it('beginning to answer stops the clock once, and so does an answer kept from before', () => {
+  const front = gate({ questions: [FORMAT] }, { toolName: 'AskUserQuestion', chatId: 'back', goesOnAt: Date.now() });
+  const waits = () => vi.mocked(waitForAnswer).mock.calls.length;
+  const before = waits();
+  const { next } = show(front);
+  screen.getByRole('radio', { name: 'MP4' }).focus();
+  expect(waits()).toBe(before);
+  type('a');
+  type('a GIF');
+  click('chat-question-option-0-MP4');
+  expect(waits()).toBe(before + 1);
+  expect(waitForAnswer).toHaveBeenLastCalledWith(1, 'back', 'r1');
+
+  next(undefined);
+  next(front);
+  expect(waits()).toBe(before + 2);
 });

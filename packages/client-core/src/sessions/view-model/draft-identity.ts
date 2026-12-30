@@ -20,6 +20,7 @@ export interface ActiveScope {
   adapterId?: string;
   branchName?: string;
   worktreePath?: string;
+  boundProjectPath?: string;
   /** Worktree isolation for the branch chip — includes a pending pre-send choice. */
   isWorktree?: boolean;
 }
@@ -41,6 +42,7 @@ export function resolveActiveScope(custom: SessionCustom | undefined, draft: Dra
       adapterId: custom.adapterId,
       branchName: custom.branchName,
       worktreePath: custom.worktreePath,
+      boundProjectPath: custom.boundProjectPath,
       isWorktree: custom.worktreePath != null,
     };
   }
@@ -52,6 +54,7 @@ export function resolveActiveScope(custom: SessionCustom | undefined, draft: Dra
       adapterId: draft.adapterId,
       branchName: draft.branchName ?? draft.pendingWorktree?.branchName,
       worktreePath: draft.worktreePath,
+      boundProjectPath: draft.boundProjectPath,
       isWorktree: draft.worktreePath != null || draft.pendingWorktree != null,
     };
   }

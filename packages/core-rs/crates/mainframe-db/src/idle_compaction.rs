@@ -104,6 +104,23 @@ pub fn record(
     )? == 1)
 }
 
+/// A fork replays its parent's transcript, so it needs the parent's records under its own ids.
+pub(crate) fn inherit(db: &Connection, parent: &str, fork: &str) -> Result<(), DbError> {
+    db.execute(
+        "INSERT INTO idle_compaction_commands(request_id,chat_id,payload)
+        SELECT ?2||':'||request_id,?2,json_set(payload,'$.id',?2||':'||request_id)
+        FROM idle_compaction_commands WHERE chat_id=?1 ORDER BY rowid",
+        [parent, fork],
+    )?;
+    db.execute(
+        "INSERT INTO idle_compaction_provenance(request_id,chat_id,metadata,created_at)
+        SELECT ?2||':'||request_id,?2,json_set(metadata,'$.requestId',?2||':'||request_id),created_at
+        FROM idle_compaction_provenance WHERE chat_id=?1 ORDER BY rowid",
+        [parent, fork],
+    )?;
+    Ok(())
+}
+
 pub fn provenance(db: &Connection, chat_id: &str) -> Result<Vec<CompactionMetadata>, DbError> {
     let mut stmt = db.prepare(
         "SELECT metadata FROM idle_compaction_provenance WHERE chat_id=?1 ORDER BY rowid",
@@ -122,12 +139,16 @@ pub fn commands(db: &Connection, chat_id: &str) -> Result<Vec<NativeCompactionRe
     rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
 }
 
+/// Leaves inherited compactions out: a fork cut before a boundary must not show it.
 pub fn markers(
     db: &Connection,
     chat_id: &str,
 ) -> Result<Vec<mainframe_types::chat::ChatMessage>, DbError> {
     use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
-    let mut stmt = db.prepare("SELECT metadata,created_at FROM idle_compaction_provenance WHERE chat_id=?1 ORDER BY rowid")?;
+    let mut stmt = db.prepare(
+        "SELECT metadata,created_at FROM idle_compaction_provenance
+        WHERE chat_id=?1 AND instr(request_id,?1||':')<>1 ORDER BY rowid",
+    )?;
     let rows = stmt.query_map([chat_id], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
     })?;

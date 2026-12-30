@@ -1,4 +1,7 @@
+import { createContext } from 'react';
 import { create } from 'zustand';
+import type { HistoryMatch } from '@qlan-ro/mainframe-types';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 export interface FindMatch {
   messageId: string;
@@ -7,6 +10,13 @@ export interface FindMatch {
   charEnd: number;
   itemId?: string;
   occurrence?: number;
+  /** Who wrote the message and when, as the daemon's search says it. */
+  role?: HistoryMatch['role'];
+  timestamp?: string;
+  /** The words around a match the page may not draw. */
+  snippet?: string;
+  /** Where in `snippet` the match starts. */
+  snippetAt?: number;
 }
 
 export interface FindInChatState {
@@ -21,8 +31,12 @@ export interface FindInChatState {
   query: string;
   /** All matches in message order. */
   matches: FindMatch[];
+  /** The messages that were loaded when the matches came, for the words around those the page folds away. */
+  loaded: readonly TranscriptMessage[];
   /** Index into matches[] of the currently focused match. */
   activeIndex: number;
+  /** The search counts the active match but it is out of sight, so the first step shows it instead of passing it. */
+  unseen: boolean;
   /** The 1-based position a replayed query lands on once its search answers. */
   pendingPosition: number | null;
 
@@ -68,59 +82,68 @@ function retainActiveMatch(state: FindInChatState, matches: FindMatch[]) {
   return { matches, activeIndex: Math.max(0, index) };
 }
 
-export const useFindInChatStore = create<FindInChatState>((set, get) => ({
-  serverTotal: null,
-  truncated: false,
-  loading: false,
-  error: null,
-  navigation: 0,
-  refresh: 0,
-  daemon: false,
-  isOpen: false,
-  query: '',
-  matches: [],
-  activeIndex: 0,
-  pendingPosition: null,
+function step(state: FindInChatState, offset: 1 | -1) {
+  const { matches, activeIndex, navigation, unseen } = state;
+  if (matches.length === 0) return state;
+  return {
+    activeIndex: unseen ? activeIndex : (activeIndex + offset + matches.length) % matches.length,
+    unseen: false,
+    navigation: navigation + 1,
+    pendingPosition: null,
+  };
+}
 
-  open: () => set({ isOpen: true }),
-  close: () =>
-    set({
-      isOpen: false,
-      query: '',
-      matches: [],
-      activeIndex: 0,
-      serverTotal: null,
-      truncated: false,
-      loading: false,
-      error: null,
-      pendingPosition: null,
-    }),
-  setQuery: (query) =>
-    set({ query, activeIndex: 0, matches: [], serverTotal: null, truncated: false, pendingPosition: null }),
-  replay: (query, position) => {
-    if (get().query !== query) get().setQuery(query);
-    set({ isOpen: true, pendingPosition: position });
-  },
-  setMatches: (matches) => set((state) => retainActiveMatch(state, matches)),
-  setActiveIndex: (activeIndex) => set({ activeIndex }),
+export const createFindStore = () =>
+  create<FindInChatState>((set, get) => ({
+    serverTotal: null,
+    truncated: false,
+    loading: false,
+    error: null,
+    navigation: 0,
+    refresh: 0,
+    daemon: false,
+    isOpen: false,
+    query: '',
+    matches: [],
+    loaded: [],
+    activeIndex: 0,
+    unseen: false,
+    pendingPosition: null,
 
-  next: () => {
-    const { matches, activeIndex } = get();
-    if (matches.length === 0) return;
-    set({
-      activeIndex: (activeIndex + 1) % matches.length,
-      navigation: get().navigation + 1,
-      pendingPosition: null,
-    });
-  },
+    open: () => set({ isOpen: true }),
+    close: () =>
+      set({
+        isOpen: false,
+        query: '',
+        matches: [],
+        activeIndex: 0,
+        unseen: false,
+        serverTotal: null,
+        truncated: false,
+        loading: false,
+        error: get().daemon ? null : get().error,
+        pendingPosition: null,
+      }),
+    setQuery: (query) =>
+      set({
+        query,
+        activeIndex: 0,
+        unseen: false,
+        matches: [],
+        serverTotal: null,
+        truncated: false,
+        pendingPosition: null,
+      }),
+    replay: (query, position) => {
+      if (get().query !== query) get().setQuery(query);
+      set({ isOpen: true, pendingPosition: position });
+    },
+    setMatches: (matches) => set((state) => retainActiveMatch(state, matches)),
+    setActiveIndex: (activeIndex) => set({ activeIndex }),
 
-  prev: () => {
-    const { matches, activeIndex } = get();
-    if (matches.length === 0) return;
-    set({
-      activeIndex: (activeIndex - 1 + matches.length) % matches.length,
-      navigation: get().navigation + 1,
-      pendingPosition: null,
-    });
-  },
-}));
+    next: () => set((state) => step(state, 1)),
+    prev: () => set((state) => step(state, -1)),
+  }));
+
+export const useFindInChatStore = createFindStore();
+export const FindContext = createContext(useFindInChatStore);

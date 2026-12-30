@@ -5,8 +5,8 @@
 
 use serde_json::Value;
 
-pub(crate) const STREAM_HEADLINE: &str = "OpenAI kept dropping the response and Codex gave up retrying. If this keeps happening in this chat, start a new chat or switch provider.";
-pub(crate) const GENERIC_HEADLINE: &str = "Codex hit an error and could not finish this turn. If this keeps happening in this chat, start a new chat or switch provider.";
+pub(crate) const STREAM_HEADLINE: &str = "OpenAI kept dropping the response and Codex gave up retrying. If this keeps happening in this session, start a new session or switch provider.";
+pub(crate) const GENERIC_HEADLINE: &str = "Codex hit an error and could not finish this turn. If this keeps happening in this session, start a new session or switch provider.";
 /// Codex's own text for `serverOverloaded`.
 pub(crate) const CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
 
@@ -43,6 +43,16 @@ pub(crate) fn classify(info: Option<&Value>) -> Option<CodexErrorKind> {
         Value::Object(map) if map.len() == 1 => kind_of(map.keys().next()?),
         _ => None,
     }
+}
+
+/// The plan's usage limit, not a passing rate limit. When it resets comes with
+/// the account's rate-limit snapshot.
+pub(crate) fn is_usage_limit(info: Option<&Value>) -> bool {
+    info.and_then(Value::as_str) == Some("usageLimitExceeded")
+}
+
+pub(crate) fn is_signed_out(info: Option<&Value>) -> bool {
+    info.and_then(Value::as_str) == Some("unauthorized")
 }
 
 fn is_stream_text(raw: &str) -> bool {

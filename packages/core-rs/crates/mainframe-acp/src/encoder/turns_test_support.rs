@@ -51,14 +51,13 @@ pub(crate) fn bash(id: &str, command: &str, failed: bool) -> Value {
 
 /// A `delegate_task` call whose result names `task`: the task's card.
 pub(crate) fn delegate(id: &str, task: &str) -> Value {
-    let result = json!({"taskId": task, "childChatId": "k"}).to_string();
     let input = json!({"title": "Audit"});
-    call(
-        id,
-        "mcp__mainframe__delegate_task",
-        input,
-        Some((&result, false)),
-    )
+    task_card(id, "mcp__mainframe__delegate_task", input, task)
+}
+
+pub(crate) fn task_card(id: &str, tool: &str, input: Value, task: &str) -> Value {
+    let result = json!({"taskId": task, "childChatId": "k"}).to_string();
+    call(id, tool, input, Some((&result, false)))
 }
 
 /// The text a finished task's result is delivered as.

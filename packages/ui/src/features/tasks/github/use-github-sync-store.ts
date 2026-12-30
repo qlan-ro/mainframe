@@ -26,6 +26,7 @@ import {
   publishTask,
   runSync,
   getReport,
+  type ImportResult,
   type Link,
   type LinkInput,
   type Pair,
@@ -71,10 +72,11 @@ interface GitHubSyncState {
   linkRepo: (input: LinkInput) => Promise<void>;
   unlinkRepo: () => Promise<void>;
   loadIssues: () => Promise<void>;
-  importIssues: (issueNumbers: number[]) => Promise<void>;
+  importIssues: (issueNumbers: number[]) => Promise<ImportResult>;
   publish: (todoId: string) => Promise<void>;
   unlinkPair: (todoId: string) => Promise<void>;
   sync: () => Promise<void>;
+  checkRun: () => Promise<void>;
   loadReport: (runId?: string) => Promise<void>;
   dismissBanner: () => void;
 }
@@ -132,7 +134,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
         });
       } catch (err) {
         if (seq !== _loadSeq) return;
-        set({ loading: false, error: messageOf(err, 'Failed to load the GitHub sync state') });
+        set({ loading: false, error: messageOf(err, 'Couldn’t load the GitHub sync state') });
       }
     },
 
@@ -178,7 +180,7 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
         set({
           error: auth
             ? 'GitHub rejected the stored credential — the token is missing, expired, or revoked.'
-            : messageOf(err, 'Failed to load the repository issues'),
+            : messageOf(err, 'Couldn’t load the repository issues'),
           errorAuth: auth,
         });
       }
@@ -186,9 +188,10 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
 
     importIssues: async (issueNumbers) => {
       const { port, projectId } = get();
-      if (port === null || projectId === null) return;
-      await apiImportIssues(port, projectId, issueNumbers);
+      if (port === null || projectId === null) return { imported: [], skipped: [] };
+      const result = await apiImportIssues(port, projectId, issueNumbers);
       await reloadWithTasks();
+      return result;
     },
 
     publish: async (todoId) => {
@@ -220,13 +223,26 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
       }
     },
 
+    /** Refetches both stores once a run has ended. The end of another client's run sends no event. */
+    checkRun: async () => {
+      const { port, projectId } = get();
+      if (port === null || projectId === null) return;
+      try {
+        const { running } = await getLink(port, projectId);
+        if (!running) await reloadWithTasks();
+      } catch {
+        /* expected — the control asks again while it still shows a run */
+      }
+    },
+
     loadReport: async (runId) => {
       const { port, projectId } = get();
       if (port === null || projectId === null) return;
       try {
+        set({ error: null });
         set({ report: await getReport(port, projectId, runId) });
       } catch (err) {
-        set({ error: messageOf(err, 'Failed to load the sync report') });
+        set({ error: messageOf(err, 'The worker didn’t answer') });
       }
     },
 

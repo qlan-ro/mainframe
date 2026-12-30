@@ -88,7 +88,7 @@ it('a refused pick says why and unlocks the menu on the old model', async () => 
 
   await waitFor(() => expect(isLocked('opus')).toBe(false));
   expect(modelRow('sonnet')).toHaveAccessibleName('Sonnet 4.5, selected');
-  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not switch model', {
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Couldn’t switch the model', {
     description: 'Model is not available',
   });
 });
@@ -138,7 +138,7 @@ it.each([true, false])("another provider's model switches the chat in place (dae
 
   fireEvent.click(providerTab('codex'));
   expect(screen.getByTestId('composer-provider-note')).toHaveTextContent(
-    'Picking a model switches this chat to Codex. It gets the history with your next message.',
+    'Picking a model switches this session to Codex. It gets the history with your next message.',
   );
   expect(api.switchChatProvider).not.toHaveBeenCalled();
 

@@ -11,6 +11,8 @@ import { HEX_BLACK, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 
 export interface MenuRow {
   label: string;
+  /** What is set now, before the icon. */
+  value?: string;
   icon?: ReactNode;
   danger?: boolean;
   sep?: boolean;
@@ -18,6 +20,8 @@ export interface MenuRow {
 }
 
 interface MenuProps {
+  /** What the menu is about, above its rows. */
+  card?: ReactNode;
   visible: boolean;
   onClose: () => void;
   rows: MenuRow[];
@@ -34,7 +38,8 @@ interface MenuProps {
 /** Keeps the panel clear of the status bar and the home indicator when it is anchored near an edge. */
 const MENU_EDGE_MARGIN = 60;
 
-export function Menu({ visible, onClose, rows, width = 250, style, testID = 'menu', anchorPageY, overlay }: MenuProps) {
+export function Menu(props: MenuProps) {
+  const { card, visible, onClose, rows, width = 250, style, testID = 'menu', anchorPageY, overlay } = props;
   const { theme: colorScheme } = useUniwind();
   const shadow = MV_SHADOWS[colorScheme === 'dark' ? 'dark' : 'light'];
   const { height: windowHeight } = useWindowDimensions();
@@ -65,7 +70,9 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
   const top = Math.min(Math.max(anchorPageY ?? 0, MENU_EDGE_MARGIN) - rootY, maxTop);
 
   const panel = (
+    // A pressable is one element to a screen reader, which would hide the rows inside it.
     <Pressable
+      accessible={false}
       onLayout={onPanelLayout}
       onPress={(e) => e.stopPropagation()}
       style={[
@@ -95,15 +102,22 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
             <Pressable
               key={row.label}
               testID={`${testID}-row-${row.label}`}
+              accessibilityRole="menuitem"
+              accessibilityLabel={[row.label, row.value].filter(Boolean).join(', ')}
               onPress={() => {
                 onClose();
                 row.onPress?.();
               }}
-              className={`flex-row items-center justify-between px-4 py-[11px] ${
+              className={`min-h-11 flex-row items-center justify-between px-4 py-[11px] ${
                 i > 0 && !prevSep ? 'border-t-hairline border-mv-hairline' : ''
               }`}
             >
               <Text className={`text-mv-17 ${row.danger ? 'text-mv-red' : 'text-mv-text'}`}>{row.label}</Text>
+              {row.value ? (
+                <Text numberOfLines={1} className="ml-3 mr-2 flex-1 text-right text-mv-15 text-mv-text-3">
+                  {row.value}
+                </Text>
+              ) : null}
               {row.icon}
             </Pressable>
           );
@@ -113,11 +127,23 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
   );
 
   const content = (
-    <Pressable testID={`${testID}-backdrop`} onPress={onClose} className="absolute inset-0">
+    <Pressable
+      testID={`${testID}-backdrop`}
+      accessible={false}
+      accessibilityViewIsModal
+      onAccessibilityEscape={onClose}
+      onPress={onClose}
+      className="absolute inset-0"
+    >
       <View className="absolute inset-0" style={{ backgroundColor: hexAlpha(HEX_BLACK, 0.14) }} />
-      <BlurView intensity={6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
+      <BlurView intensity={card ? 24 : 6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
       {anchored ? (
         <View style={{ position: 'absolute', top, left: 24, right: 24, alignItems: 'flex-end' }}>{panel}</View>
+      ) : card ? (
+        <View className="flex-1 justify-center gap-2.5 px-4">
+          {card}
+          <View className="items-end">{panel}</View>
+        </View>
       ) : (
         <View className="flex-1 items-center justify-center">{panel}</View>
       )}

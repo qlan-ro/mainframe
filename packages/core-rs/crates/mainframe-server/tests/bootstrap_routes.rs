@@ -14,9 +14,9 @@
 
 use axum::Router;
 use mainframe_plugins::{PluginContext, PluginError};
-use mainframe_server::{build_app, spawn_broadcast_pump};
+use mainframe_server::{AppCtx, build_app, spawn_broadcast_pump};
 use mainframe_types::plugin::PluginManifest;
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, path::Path, sync::Arc};
 
 async fn demo_plugin(_ctx: Arc<PluginContext>) -> Result<Router<()>, PluginError> {
     Ok(Router::new())
@@ -37,18 +37,16 @@ fn manifest(id: &str) -> PluginManifest {
     }
 }
 
-#[tokio::test]
-async fn boot_serves_launch_plugins_and_lsp_happy_paths() {
-    let data_dir = tempfile::tempdir().unwrap();
+async fn boot(data_dir: &Path, config_dir: &Path) -> Arc<AppCtx> {
     let config = mainframe_runtime::config::MainframeConfig {
         port: 0,
-        data_dir: data_dir.path().to_string_lossy().into_owned(),
+        data_dir: data_dir.to_string_lossy().into_owned(),
         tunnel: None,
         tunnel_url: None,
         tunnel_token: None,
         auth_secret: None,
     };
-    let paths = mainframe_runtime::config::boot_paths(&config, data_dir.path());
+    let paths = mainframe_runtime::config::boot_paths(&config, config_dir);
     let daemon = mainframe_server::bootstrap::Bootstrap::new(
         config,
         paths,
@@ -62,7 +60,34 @@ async fn boot_serves_launch_plugins_and_lsp_happy_paths() {
     .build()
     .await
     .unwrap();
-    let ctx = daemon.ctx.clone();
+    daemon.ctx.clone()
+}
+
+#[tokio::test]
+async fn settings_kept_outside_the_data_folder_are_refused_too() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let config_dir = tempfile::tempdir().unwrap();
+    let ctx = boot(data_dir.path(), config_dir.path()).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = build_app(ctx).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    for folder in [&data_dir, &config_dir] {
+        let settings = folder.path().join("config.json");
+        std::fs::write(&settings, "{}").unwrap();
+        let url = format!(
+            "http://{addr}/api/files/external?path={}",
+            settings.display()
+        );
+        let status = reqwest::get(url).await.unwrap().status();
+        assert_eq!(status, reqwest::StatusCode::FORBIDDEN, "{settings:?}");
+    }
+}
+
+#[tokio::test]
+async fn boot_serves_launch_plugins_and_lsp_happy_paths() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let ctx = boot(data_dir.path(), data_dir.path()).await;
     let project = ctx
         .core
         .db

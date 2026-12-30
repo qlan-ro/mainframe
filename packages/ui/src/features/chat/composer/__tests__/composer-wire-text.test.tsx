@@ -9,8 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Harness } from './composer-field-harness';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { AppendMessage, AssistantRuntime } from '@assistant-ui/react';
-import { useComposerSegments } from '../segments/segment-store';
-import type { Composition } from '../segments/segment-model';
+import { useDraftContent, type DraftQuote } from '../draft-content/draft-content-store';
 import { useSessionReferences } from '../sessions/session-reference-store';
 import { chipsIn, findField, pressKey, setFieldMode, typeInto, type FieldMode } from './composer-field-driver';
 
@@ -46,10 +45,10 @@ const withAttachment: Write = async (field, runtime) => {
 };
 
 /** Writes the draft in one mode, sends it, and returns what was sent plus the chips the field showed. */
-async function send(mode: FieldMode, write: Write, segments: Composition) {
+async function send(mode: FieldMode, write: Write, quotes: DraftQuote[]) {
   setFieldMode(mode);
   useSessionReferences.setState({ byThread: {} });
-  useComposerSegments.setState({ byThread: { 'thread-1': segments } });
+  useDraftContent.setState({ byThread: { 'thread-1': quotes } });
   const onNew = vi.fn();
   let runtime: AssistantRuntime | null = null;
   const { unmount, container } = render(<Harness onNew={onNew} onRuntime={(r) => (runtime = r)} />);
@@ -73,19 +72,16 @@ async function send(mode: FieldMode, write: Write, segments: Composition) {
 }
 
 const PICKED_TEXT = [
+  '/review look at @session[Fix login bug] and @src/app.ts now',
+  '',
   'Referenced session @session[Fix login bug]: /transcripts/chat-9.jsonl',
   '',
   '> the old line',
   '',
   'compare with @lib/old.ts',
-  '',
-  '/review look at @session[Fix login bug] and @src/app.ts now',
 ].join('\n');
-const COMMITTED = {
-  committed: [{ id: 's1', quote: 'the old line', text: 'compare with @lib/old.ts' }],
-  liveQuote: null,
-};
-const LIVE_QUOTE = { committed: [], liveQuote: { id: 'q', text: 'the new line' } };
+const NOTED: DraftQuote[] = [{ kind: 'quote', id: 's1', quote: 'the old line', note: 'compare with @lib/old.ts' }];
+const BARE: DraftQuote[] = [{ kind: 'quote', id: 'q', quote: 'the new line', note: '' }];
 const MULTI_LINE = '/review first\nsee @a.ts\nlast';
 const SECOND_LINE = 'hi\n/review now';
 const EMOJI = '🚀 naïve 你好 @src/a.ts 👍🏽 done';
@@ -97,18 +93,18 @@ beforeEach(() => {
 });
 afterEach(() => setFieldMode('textarea'));
 
-it.each<{ name: string; write: Write; segments?: Composition; text: string; chips: string[]; files?: typeof NOTE }>([
+it.each<{ name: string; write: Write; quotes?: DraftQuote[]; text: string; chips: string[]; files?: typeof NOTE }>([
   {
-    name: 'a committed quote, a / pick, a session pick and a typed path',
+    name: 'a quote with its note under a command, a / pick, a session pick and a typed path',
     write: picked,
-    segments: COMMITTED,
+    quotes: NOTED,
     text: PICKED_TEXT,
-    chips: ['@lib/old.ts', '/review', '@Fix login bug', '@src/app.ts'],
+    chips: ['/review', '@Fix login bug', '@src/app.ts'],
   },
   {
-    name: 'a live quote',
+    name: 'a quote',
     write: typed('why @src/a.ts here'),
-    segments: LIVE_QUOTE,
+    quotes: BARE,
     text: '> the new line\n\nwhy @src/a.ts here',
     chips: ['@src/a.ts'],
   },
@@ -124,8 +120,7 @@ it.each<{ name: string; write: Write; segments?: Composition; text: string; chip
   { name: 'a /command on line 2, restored', write: restored(SECOND_LINE), text: SECOND_LINE, chips: [] },
   { name: 'emoji and multi-byte text around a token', write: typed(EMOJI), text: EMOJI, chips: ['@src/a.ts'] },
   { name: 'an attachment', write: withAttachment, text: 'see @note.txt', chips: ['@note.txt'], files: NOTE },
-])('sends the same text from both fields: $name', async ({ write, segments, text, chips, files = [] }) => {
-  const composition = segments ?? { committed: [], liveQuote: null };
-  expect(await send('textarea', write, composition)).toEqual({ text, chips: [], attachments: files });
-  expect(await send('chips', write, composition)).toEqual({ text, chips, attachments: files });
+])('sends the same text from both fields: $name', async ({ write, quotes = [], text, chips, files = [] }) => {
+  expect(await send('textarea', write, quotes)).toEqual({ text, chips: [], attachments: files });
+  expect(await send('chips', write, quotes)).toEqual({ text, chips, attachments: files });
 });

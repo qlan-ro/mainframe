@@ -10,10 +10,25 @@
 
 use super::*;
 
-pub(crate) type HistoryRead = Result<Vec<ChatMessage>, String>;
+pub(crate) type HistoryRead = Result<crate::message_cache::SharedHistory, String>;
 pub(crate) type HistoryResult = std::sync::OnceLock<HistoryRead>;
 
 impl ChatLifecycleManager {
+    pub(crate) fn chats_in_flight(&self) -> std::collections::HashSet<String> {
+        let guards = self.guards.lock_recover();
+        guards
+            .starting
+            .keys()
+            .into_iter()
+            .chain(guards.sending.keys().cloned())
+            .chain(guards.maintenance.keys())
+            .collect()
+    }
+
+    pub(crate) fn is_starting(&self, chat_id: &str) -> bool {
+        self.guards.lock_recover().starting.contains_key(chat_id)
+    }
+
     pub(crate) async fn claim_start(&self, chat_id: &str) -> StartSlot {
         loop {
             let (blocked, after) = {

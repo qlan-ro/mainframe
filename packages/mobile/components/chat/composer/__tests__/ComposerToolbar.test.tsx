@@ -10,9 +10,6 @@ vi.mock('lucide-react-native', () => {
     ArrowUp: Icon,
     Check: Icon,
     Plus: Icon,
-    Shield: Icon,
-    ClipboardList: Icon,
-    ClipboardCheck: () => React.createElement('span', { 'data-testid': 'plan-check' }),
     Square: Icon,
     ChevronDown: Icon,
   };
@@ -23,6 +20,7 @@ import { MV_LIGHT } from '../../../../theme/tokens';
 import type { ComposerConfig } from '../useComposerConfig';
 
 const CONFIG = {
+  perm: { label: 'Interactive' },
   providerColor: '#d97757',
   modelLabel: 'Sonnet',
   effortLabel: null,
@@ -64,11 +62,16 @@ describe('ComposerToolbar send slot', () => {
     expect(queryByTestId('composer-stop')).toBeNull();
   });
 
-  it('keeps the edit confirm while editing a queued message mid-run', () => {
-    const { getByTestId, queryByTestId } = toolbar({ isWorking: true, isEditing: true });
-
-    expect(getByTestId('composer-send')).toBeTruthy();
-    expect(queryByTestId('composer-stop')).toBeNull();
+  it('saves an edit in place of Send, Stop, Steer and pictures', () => {
+    const { getByRole, queryByRole, onSend } = toolbar({
+      isWorking: true,
+      isEditing: true,
+      hasContent: true,
+      onSteer: vi.fn(),
+    });
+    for (const name of ['Add attachment', 'Steer', 'Stop']) expect(queryByRole('button', { name })).toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Save edit' }));
+    expect(onSend).toHaveBeenCalledOnce();
   });
 
   it('shows a distinct stopping state once Stop was tapped', () => {
@@ -96,7 +99,6 @@ describe('ComposerToolbar send slot', () => {
   ])('while a send with a retained draft is pending, $name and offers no Steer', ({ props, slot, disabled }) => {
     const { getByTestId, queryByRole } = toolbar({ ...props, hasContent: true, isSending: true, onSteer: vi.fn() });
 
-    expect(getByTestId('composer-primary-actions').firstElementChild).toBe(getByTestId(slot));
     expect(getByTestId(slot)).toHaveProperty('disabled', disabled);
     expect(queryByRole('button', { name: 'Steer' })).toBeNull();
   });
@@ -124,7 +126,7 @@ it('shows Auto without a marker when Claude confirms requested Auto', () => {
   expect(queryByTestId('permission-mode-mismatch')).toBeNull();
 });
 
-it.each([false, true])('routes Steer and Queue message separately (disabled: %s)', (sendDisabled) => {
+it.each([false, true])('steers with Send and queues with the button beside it (disabled: %s)', (sendDisabled) => {
   const onSteer = vi.fn();
   const { getByRole, getByTestId, onSend } = toolbar({
     touch: true,
@@ -135,7 +137,7 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   });
   const steer = getByRole('button', { name: 'Steer' });
   const queue = getByRole('button', { name: 'Queue message' });
-  expect(getByTestId('composer-steer')).toBe(steer);
+  expect(getByTestId('composer-send')).toBe(steer);
 
   expect(steer).toHaveProperty('disabled', sendDisabled);
   expect(queue).toHaveProperty('disabled', sendDisabled);
@@ -147,56 +149,36 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   expect(onSteer).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
 });
 
-it('renders a borderless touch toolbar with a disabled send and an accessible gauge', () => {
-  const { getByTestId, container } = toolbar({ touch: true, contextPercent: 28.4 });
-  for (const id of ['composer-attach', 'composer-chip-model', 'composer-chip-permission', 'composer-send']) {
-    const button = getByTestId(id);
-    expect(button.style.backgroundColor).toBe('');
-    expect(button.style.height).toBe('44px');
-  }
-  expect(getByTestId('composer-send')).toBeDisabled();
+it('shows model, effort and effective permission on one button that opens the model sheet', () => {
+  const config = {
+    ...CONFIG,
+    modelLabel: 'Claude Sonnet 4.6 Extended',
+    effortLabel: 'High',
+    effectivePermissionLabel: 'Unattended',
+  };
+  const { getByRole, onOpenSheet, container } = toolbar({ config, touch: true, contextPercent: 28.4 });
+  const button = getByRole('button', { name: 'Claude Sonnet 4.6 Extended · High · Permission mode: Unattended' });
+  expect(button).toHaveTextContent('Unattended');
+  fireEvent.click(button);
+  expect(onOpenSheet).toHaveBeenCalledWith('model');
   expect(container.querySelector('[data-accessibility-label="Context used: 28 percent"] svg')).toBeTruthy();
 });
 
-it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
-  'uses a fixed-width permission icon with an accessible label when Plan and context usage are visible (%s)',
-  (modelLabel) => {
-    const config = {
-      ...CONFIG,
-      modelLabel,
-      effortLabel: 'High',
-      effectivePermissionLabel: 'Unattended',
-      requestedPermissionLabel: 'Auto',
-      planSupported: true,
-    };
-    const { getByRole, getByText, onOpenSheet } = toolbar({ config, touch: true, contextPercent: 28 });
-    const model = getByRole('button', { name: `${modelLabel} · High` });
-    const permission = getByRole('button', { name: 'Permission mode: Unattended · Requested: Auto' });
-
-    expect(model.style.flexShrink).toBe('1');
-    expect(permission.style.width).toBe('44px');
-    expect(permission.textContent).toBe('');
-    fireEvent.click(permission);
-    expect(onOpenSheet).toHaveBeenCalledWith('perm');
-    expect(getByText(modelLabel).textContent).toBe(modelLabel);
-    expect(getByText('High').parentElement).toBe(getByText(modelLabel).parentElement);
-    expect(getByRole('button', { name: 'Plan mode' })).toBeTruthy();
-  },
-);
-
-it('keeps the full model label accessible while freeing toolbar space for Steer', () => {
-  const config = { ...CONFIG, modelLabel: 'Opus 5.5', effortLabel: 'High', planSupported: true, planMode: true };
-  const { getByRole, getByTestId, queryByText } = toolbar({
+it.each([79.9, 80])('shows only mode, voice, Stop and high context while reading at %s percent', (contextPercent) => {
+  const config = { ...CONFIG, planMode: true, planSupported: true };
+  const { getByText, queryByText, queryByTestId, getByTestId, container } = toolbar({
     config,
-    touch: true,
+    compact: true,
     isWorking: true,
-    hasContent: true,
-    onSteer: vi.fn(),
+    voiceButton: <span>Talk</span>,
+    contextPercent,
   });
-
-  expect(getByRole('button', { name: 'Opus 5.5 · High' })).toBeTruthy();
-  expect(queryByText('High')).toBeNull();
-  expect(getByTestId('plan-check')).toBeTruthy();
+  expect(getByText('Planning')).toBeTruthy();
+  expect(queryByText('Sonnet')).toBeNull();
+  expect(getByText('Talk')).toBeTruthy();
+  expect(getByTestId('composer-stop')).toBeEnabled();
+  expect(queryByTestId('composer-send')).toBeNull();
+  expect(Boolean(container.querySelector('svg'))).toBe(contextPercent >= 80);
 });
 
 it.each([
@@ -210,8 +192,30 @@ it.each([
   expect(container.querySelector('svg circle:last-child')).toHaveAttribute('stroke', stroke);
 });
 
+it.each([
+  { name: 'stays in an idle chat', isWorking: false, shown: true },
+  { name: 'makes room for Steer and Queue while work runs', isWorking: true, shown: false },
+])('with text typed, the voice button $name', ({ isWorking, shown }) => {
+  const { queryByText } = toolbar({
+    isWorking,
+    hasContent: true,
+    onSteer: vi.fn(),
+    voiceButton: <span>Talk</span>,
+  });
+  expect(Boolean(queryByText('Talk'))).toBe(shown);
+});
+
 it('offers only Queue while running when the adapter cannot steer', () => {
-  const { getByRole, queryByTestId } = toolbar({ touch: true, isWorking: true, hasContent: true });
+  const { getByRole, queryByRole } = toolbar({ touch: true, isWorking: true, hasContent: true });
   expect(getByRole('button', { name: 'Queue message' })).toBeEnabled();
-  expect(queryByTestId('composer-steer')).toBeNull();
+  expect(queryByRole('button', { name: 'Steer' })).toBeNull();
+});
+
+it('never waits in the queue when only background work is left', () => {
+  const onSteer = vi.fn();
+  const { getByRole, queryByRole, onSend } = toolbar({ touch: true, hasContent: true, onSteer });
+  expect(queryByRole('button', { name: 'Queue message' })).toBeNull();
+  fireEvent.click(getByRole('button', { name: 'Send message' }));
+  expect(onSteer).toHaveBeenCalledOnce();
+  expect(onSend).not.toHaveBeenCalled();
 });

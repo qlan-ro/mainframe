@@ -12,13 +12,35 @@ impl Adapter for ClaudeAdapter {
         new_dir: String,
     ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
         Box::pin(async move {
+            use crate::external_session_paths::canonicalize_project_path;
             use crate::layout::{SessionFilesError, get_claude_project_dir, move_session_files};
+            let old_dir = canonicalize_project_path(&old_dir).await;
+            let new_dir = canonicalize_project_path(&new_dir).await;
             let old = get_claude_project_dir(&old_dir);
             let new = get_claude_project_dir(&new_dir);
             move_session_files(&session, &old.to_string_lossy(), &new.to_string_lossy())
                 .await
                 .map_err(|SessionFilesError::Io(error)| AdapterError::Io(error))?;
             Ok(self.initial_transcript_path(&session, &new_dir))
+        })
+    }
+
+    fn forget_sessions(&self, cwds: Vec<String>, transcripts: Vec<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let Some(index) = &self.history_index else {
+                return;
+            };
+            let files = transcripts.iter().map(std::path::Path::new);
+            let mut folders: std::collections::BTreeSet<_> = files
+                .filter_map(|file| file.parent().map(Into::into))
+                .collect();
+            for cwd in cwds {
+                let cwd = crate::external_session_paths::canonicalize_project_path(&cwd).await;
+                folders.insert(crate::layout::get_claude_project_dir(&cwd));
+            }
+            for folder in folders {
+                index.forget(&folder).await;
+            }
         })
     }
 
@@ -116,14 +138,18 @@ impl Adapter for ClaudeAdapter {
     ) -> BoxFuture<'_, Result<Option<Vec<AdapterModel>>, AdapterError>> {
         let dynamic = self.dynamic_models.clone();
         let proxy = self.proxy_models.clone();
+        let commands = self.reported_commands.clone();
         let path = self.resolved_path.clone();
         Box::pin(async move {
             let exe = executable_path.unwrap_or_else(|| "claude".to_string());
-            crate::partial_stream::invalidate_cli_capabilities(&exe);
+            crate::cli_capabilities::invalidate_cli_capabilities(&exe);
             if let Some(result) = crate::probe_models::probe_models(&exe, path.as_str()).await {
+                *commands.lock_recover() = result.commands;
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
-                *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
+                *dynamic.lock_recover() = Some(merge_older_models(describe_from_catalog(
+                    clamp_fast_to_catalog(enriched),
+                )));
             }
             *proxy.lock_recover() = crate::cliproxy::probe_catalog().await;
 
@@ -160,7 +186,13 @@ impl Adapter for ClaudeAdapter {
                 self.workflow_store.clone(),
                 self.resolved_path.clone(),
             )
-            .with_caches(self.history_index.clone(), self.original_prompts.clone()),
+            .with_caches(
+                self.history_index
+                    .as_ref()
+                    .map(|index| Arc::new(index.reader())),
+                self.original_prompts.clone(),
+                self.reported_commands.clone(),
+            ),
         );
         session.init_weak();
         let id = session.id.clone();
@@ -186,6 +218,12 @@ impl Adapter for ClaudeAdapter {
         self.sessions.lock_recover().clear();
     }
 
+    fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
+        let sessions = self.sessions.lock_recover();
+        let live = sessions.values().cloned();
+        live.map(|s| s as Arc<dyn AdapterSession>).collect()
+    }
+
     fn generate_title(
         &self,
         content: String,
@@ -193,6 +231,15 @@ impl Adapter for ClaudeAdapter {
     ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
         let path = self.resolved_path.clone();
         Box::pin(async move { generate_claude_title(&content, &binary, path.as_str()).await })
+    }
+
+    fn write_short(
+        &self,
+        prompt: String,
+        binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        let path = self.resolved_path.clone();
+        Box::pin(async move { write_claude_text(&prompt, &binary, path.as_str()).await })
     }
 
     fn locate_transcript(

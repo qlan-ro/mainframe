@@ -25,14 +25,27 @@ FRAME_CSS = """
 """
 
 
+# A length in a value, not the same text in an escaped class name such as `.max-h-\[85vh\]`.
+VIEWPORT_LENGTH = re.compile(r"(?<![\w.\[-])(?<!\\.)(\d*\.?\d+)[dsl]?v([hw])\b")
+
+
+def frame_lengths(css):
+    """Sizes to the captured window what the app sizes to the browser's."""
+
+    def length(match):
+        share, axis = float(match[1]), f"var(--dcb-v{match[2]})"
+        return axis if share == 100 else f"calc({axis} * {share / 100:g})"
+
+    return VIEWPORT_LENGTH.sub(length, css)
+
+
 def frame_css(css):
     """Moves the app's page-level rules onto .dcb-frame and lets a frozen frame keep its hover and focus."""
     css = re.sub(r"\bhtml(?=(?:\.dark)?\[data-graphite\])", ".dcb-frame", css)
     css = css.replace(":root:not(.dark)", ".dcb-frame:not(.dark)")
     css = re.sub(r"(?<![\w-]):root\b", ".dcb-frame", css)
     css = re.sub(r"(?<=[{},])\s*(?:html|body)(?=[,{])", ".dcb-frame", css)
-    css = re.sub(r"\b100(?:d|s|l)?vh\b", "var(--dcb-vh)", css)
-    css = re.sub(r"\b100(?:d|s|l)?vw\b", "var(--dcb-vw)", css)
+    css = frame_lengths(css)
     # Not the media feature: Tailwind puts every hover rule under `@media (hover:hover)`.
     css = re.sub(r"(?<!\\)(?<!\(hover):hover\b", ":is(:hover,[data-dcb-hover])", css)
     css = re.sub(r"(?<!\\):focus-visible\b", ":is(:focus-visible,[data-dcb-focus-visible])", css)
@@ -50,8 +63,7 @@ def app_css(runtime):
 
 def viewport_units(markup):
     """Inline styles may size to the window too."""
-    markup = re.sub(r"\b100(?:d|s|l)?vh\b", "var(--dcb-vh)", markup)
-    return re.sub(r"\b100(?:d|s|l)?vw\b", "var(--dcb-vw)", markup)
+    return re.sub(r'(?<= style=")[^"]*', lambda style: frame_lengths(style[0]), markup)
 
 
 def frame(f, x, y, bare):

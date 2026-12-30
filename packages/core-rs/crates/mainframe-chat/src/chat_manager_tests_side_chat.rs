@@ -4,6 +4,12 @@
 use super::*;
 use mainframe_types::http_status::StatusKind;
 
+#[path = "chat_manager_tests_side_chat_worktree.rs"]
+mod worktree;
+
+#[path = "chat_manager_tests_side_chat_on_parent.rs"]
+mod on_parent;
+
 fn parent_chat(id: &str) -> Chat {
     // `enrich_chat`'s directory-missing check stats the real filesystem against
     // FakeDeps's fixed "/tmp/test" project path — make sure it exists so every
@@ -164,6 +170,23 @@ async fn discarding_the_side_chat_deletes_its_row_and_leaves_the_parents_scratch
 }
 
 #[tokio::test]
+async fn discarding_a_temporary_chat_keeps_the_directory_a_delegated_chat_shares() {
+    let mut temporary = parent_chat("c1");
+    temporary.temporary = true;
+    temporary.scratch_path = Some("/tmp/mf-scratch/c1".to_string());
+    let mut child = parent_chat("child");
+    child.scratch_path = temporary.scratch_path.clone();
+    let deps = FakeDeps::with_chats(vec![temporary, child]);
+    let mgr = ChatManager::new(deps.clone());
+
+    mgr.discard_chat("c1").await.unwrap();
+
+    assert!(mgr.get_chat("c1").is_none());
+    let removed = deps.workspace.remove_scratch_dir_calls.lock().unwrap();
+    assert!(removed.is_empty(), "the child's files must stay");
+}
+
+#[tokio::test]
 async fn discarding_the_side_chat_never_sweeps_its_shared_worktree() {
     let (_dir, wt) = fake_worktree();
     let mut chat = parent_chat("c1");
@@ -241,6 +264,14 @@ async fn side_chat_waiting_follows_a_pending_gate_on_the_side_chat_not_the_paren
 
     let idle = mgr.get_chat("c1").unwrap();
     assert_eq!(idle.side_chat_waiting, Some(false));
+    assert_eq!(idle.side_chat_running, Some(false));
+    let mut running = side.clone();
+    running.process_state = Some(Some(ProcessState::Working));
+    mgr.shared.active_chats.insert(
+        side.id.clone(),
+        Arc::new(Mutex::new(ActiveChat::new(running, None))),
+    );
+    assert_eq!(mgr.get_chat("c1").unwrap().side_chat_running, Some(true));
 
     mgr.shared.permissions.lock().unwrap().enqueue(
         &side.id,
