@@ -37,7 +37,7 @@ const unfoldActivity = async () => userEvent.click(await screen.findByTestId('pr
 
 afterEach(() => useUnreadStore.setState({ unread: new Set() }));
 
-async function openProject(answer: Parameters<typeof share>[0]) {
+const show = () =>
   render(
     <DaemonPortProvider port={42231}>
       <TooltipProvider>
@@ -46,6 +46,9 @@ async function openProject(answer: Parameters<typeof share>[0]) {
       </TooltipProvider>
     </DaemonPortProvider>,
   );
+
+async function openProject(answer: Parameters<typeof share>[0]) {
+  show();
   await share(answer);
   bindLocalProject(useCloudAccount.getState().account!, ownerProject, 'desk');
   await update({});
@@ -99,4 +102,14 @@ it('quotes the latest comment on a task in one row', async () => {
   await unfoldActivity();
   const comment = await screen.findByTestId(`project-activity-comment:${sampleComment.id}`);
   expect(comment).toHaveTextContent(/Olivia commented on Finalize launch brief “Looks good to me\.”/);
+});
+
+it.each([
+  ['the conversation beside it asks', 'home', 'Nothing else needs you right now.'],
+  ['nothing asks', 'other', 'Nothing needs you right now.'],
+])('says what is left when %s', async (_when, id, line) => {
+  const asks = id === 'home' && { hasPending: true, waitingReason: 'permission' };
+  fake.threads = [thread(id, 'Atlas', { ...asks })];
+  show();
+  expect(await screen.findByTestId('needs-you')).toHaveTextContent(line);
 });

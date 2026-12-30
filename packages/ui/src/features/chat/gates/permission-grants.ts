@@ -18,12 +18,14 @@ import { visibleLine, visibleName } from './visible-text';
 const GRANTABLE_MODES: readonly string[] = ['default', 'plan', 'acceptEdits'];
 const KNOWN_TYPES = ['addRules', 'replaceRules', 'removeRules', 'setMode', 'addDirectories', 'removeDirectories'];
 
+export const FOR_THIS_SESSION = 'for this session';
+
 const DESTINATION: Record<ControlDestination, string> = {
   userSettings: 'in your settings, for every project',
   projectSettings: 'in this project’s shared settings',
   localSettings: 'in this project’s local settings',
-  session: 'for this session',
-  cliArg: 'for this session',
+  session: FOR_THIS_SESSION,
+  cliArg: FOR_THIS_SESSION,
 };
 
 type Rule = { toolName: string; ruleContent?: string };

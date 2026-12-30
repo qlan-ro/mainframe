@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import type { GrantLine } from './permission-grants';
+import { FOR_THIS_SESSION, type GrantLine } from './permission-grants';
 import { GATE_BODY_INSET } from './shared/GateShell';
 
 const BLOCK = cn('pr-4 pb-2 text-meta/[1.45] text-muted-foreground', GATE_BODY_INSET);
@@ -41,12 +41,15 @@ export function GrantList({ grants }: { grants: readonly GrantLine[] }) {
   const [first] = grants;
   if (!first) return null;
   const groups = grouped(grants);
-  const count = grants.length === 1 ? '' : ` ${grants.length} changes`;
   const plain = groups.length === 1 && first.verb === 'Allow';
+  const saved = plain || grants.some((line) => line.where !== FOR_THIS_SESSION);
+  const one = saved ? '' : ' this change';
+  const count = grants.length === 1 ? one : ` ${grants.length} changes`;
   return (
     <div data-testid="chat-permission-grants" className={BLOCK}>
       <p>
-        Always allow saves{count}
+        Always allow {saved ? 'saves' : 'makes'}
+        {count}
         {plain && ` ${first.where}`}:
       </p>
       <div

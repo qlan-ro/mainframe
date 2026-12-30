@@ -107,7 +107,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
   const work = useSharedWork(project.id);
   const access = useProjectKnowledge(work);
   const page = useProjectPage(project.id, work, directory, conversation);
-  const { needs, artifacts, activity } = page;
+  const { needs, asksBeside, artifacts, activity } = page;
   const openArtifact = useOpenArtifact();
   const openActivity = useOpenActivity(work);
   return (
@@ -115,7 +115,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
       {access?.value && (
         <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
       )}
-      <NeedsYouSection items={needs} />
+      <NeedsYouSection items={needs} asksBeside={asksBeside} />
       <Tasks projectId={project.id} page={page} />
       <ArtifactsSection
         entries={artifacts.entries.slice(0, FIRST_ROWS)}

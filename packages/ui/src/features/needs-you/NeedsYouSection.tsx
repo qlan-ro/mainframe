@@ -46,9 +46,11 @@ interface Props {
   items: readonly NeedsYouItem[];
   /** Names each item's project, for a list that spans several. */
   acrossProjects?: boolean;
+  /** The conversation next to the list asks something itself. */
+  asksBeside?: boolean;
 }
 
-export function NeedsYouSection({ items, acrossProjects = false }: Props) {
+export function NeedsYouSection({ items, acrossProjects = false, asksBeside = false }: Props) {
   const { projects } = useProjects();
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
@@ -75,7 +77,7 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
         )
       }
     >
-      {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
+      {items.length === 0 && <OverviewNote>Nothing {asksBeside && 'else '}needs you right now.</OverviewNote>}
       <OverviewList label={TITLE} testId="needs-you" items={items}>
         {(item) => {
           return (

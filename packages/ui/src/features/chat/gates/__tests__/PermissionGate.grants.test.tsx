@@ -94,6 +94,16 @@ it('does not take a change that forbids for one that allows', () => {
   expect(listed()).toEqual(['Always allow saves:', 'Deny in this project’s local settings:', 'Bash(cargo test *)']);
 });
 
+it('does not call a switch for this session saved', () => {
+  show(gate({}, { suggestions: [mode('acceptEdits')] }));
+
+  expect(listed()).toEqual([
+    'Always allow makes this change:',
+    'Switch permissions for this session to:',
+    'Auto-Edits',
+  ]);
+});
+
 it('does not send a field it does not know', () => {
   const odd = { ...CARGO, everywhere: true, rules: [{ ...CARGO.rules[0], scope: '*' }] };
   show(gate({}, { suggestions: [odd] }));
