@@ -31,7 +31,7 @@ beforeEach(() => {
     row('Fees', 2, '3 files not committed'),
     row('Passkey', 1, 'used this week'),
   ];
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
     if (init?.method !== 'POST') return Response.json({ success: true, data: { measuring: false, worktrees } });
     const { path } = JSON.parse(String(init.body)) as { path: string };
     const error = refused[path];

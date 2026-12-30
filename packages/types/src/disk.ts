@@ -20,3 +20,13 @@ export interface WorktreeSpace {
 export interface DiskSpace {
   freeBytes: number;
 }
+
+/** `GET /api/settings/claude-chats`: Claude's own rule for its chats on this worker. */
+export interface ClaudeChats {
+  /** Days after its last use until Claude deletes a chat. `CLAUDE_CHATS_ALWAYS` stands for never. */
+  keepDays: number;
+  /** What the chats take, when asked for and readable. */
+  bytes: number | null;
+}
+
+export const CLAUDE_CHATS_ALWAYS = 36_500;

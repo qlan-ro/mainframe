@@ -1,4 +1,4 @@
-import type { DiskSpace, WorktreeSpaceReport } from '@qlan-ro/mainframe-types';
+import type { ClaudeChats, DiskSpace, WorktreeSpaceReport } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 export function createDiskApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>) {
@@ -10,5 +10,10 @@ export function createDiskApi(http: Pick<ReturnType<typeof createHttpClient>, 'a
     /** Its branch stays. Fails with the reason when the worktree can't go after all. */
     deleteUnusedWorktree: (port: number, path: string): Promise<void> =>
       http.requestEmpty('POST', `${http.apiBase(port)}/api/worktrees/delete`, { path }),
+    /** `size` also measures them, which takes a moment. */
+    readClaudeChats: (port: number, size = false): Promise<ClaudeChats> =>
+      http.request('GET', `${http.apiBase(port)}/api/settings/claude-chats${size ? '?size=true' : ''}`),
+    keepClaudeChats: (port: number, keepDays: number): Promise<void> =>
+      http.requestEmpty('PUT', `${http.apiBase(port)}/api/settings/claude-chats`, { keepDays }),
   };
 }

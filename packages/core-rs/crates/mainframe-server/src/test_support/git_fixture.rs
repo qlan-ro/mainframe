@@ -22,6 +22,7 @@ pub(crate) fn ran_in_git_fixture(module: &str, name: &str) -> bool {
         .args(["--exact", &test])
         .env(MARKER, &test)
         .env("HOME", home.path())
+        .env_remove("CLAUDE_CONFIG_DIR")
         .env("XDG_CONFIG_HOME", home.path())
         .env("GIT_CONFIG_GLOBAL", home.path().join(".gitconfig"))
         .env("GIT_CONFIG_NOSYSTEM", "1")

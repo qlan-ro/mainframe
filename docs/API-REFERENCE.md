@@ -591,6 +591,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
+| `GET`, `PUT /api/settings/claude-chats` | How many days after its last use Claude deletes a chat: `cleanupPeriodDays` in Claude’s own `settings.json` on this worker, 30 without it. `36500` stands for always. `GET ?size=true` also measures the chats | `{ keepDays }`, 1 to 36500 | `{ keepDays, bytes }`. `409` when the file is not valid JSON, which leaves it as it was |
 | `GET /api/adapters/{adapterId}/config-conflicts` | Detect conflicting settings between Mainframe and the adapter's own config file (e.g. Claude's `settings.json`) | — | Conflict list |
 | `GET /api/providers/{id}/quota` | Read cached account-wide quota for a provider | — | `ProviderQuota`, or `ok_empty` if none observed yet |
 | `POST /api/providers/{id}/quota/refresh` | Force a live quota refresh | — | `ProviderQuota`, `ok_empty`, or `503` if the quota service isn't wired |

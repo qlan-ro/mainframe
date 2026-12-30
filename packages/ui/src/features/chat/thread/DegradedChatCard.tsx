@@ -9,7 +9,7 @@
  * `Alert` per cause, then a single row of `Button variant="outline"` actions.
  * The three banners used to differ in chrome, which read as three features.
  */
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { AlertTriangleIcon } from 'lucide-react';
 import { useAui } from '@assistant-ui/react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -18,6 +18,9 @@ import { Hint } from '@/components/ui/hint';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { stageDiscard, takeDiscard } from '@/features/sessions/runtime/archive-confirm-bridge';
+import { readClaudeChats } from '@/lib/api/disk';
+import { openSettings } from '@/features/settings/open-settings';
+import { keptAlways, keptFor } from '@/features/settings/panes/general/claude-chats';
 import { archiveChat, continueChatHere, continueChatInProjectRoot, recreateChatWorktree } from '@/lib/api/chats';
 import { confirmDiscardSession } from '@/features/sessions/sidebar/confirm-discard-session';
 import { chatToSessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -42,6 +45,37 @@ function Cause({ title, body }: { title: string; body: ReactNode }) {
   );
 }
 
+/** What Claude's own rule is now, for a chat it deleted. */
+function useClaudeRule(port: number, active: boolean) {
+  const [days, set] = useState<number>();
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void readClaudeChats(port).then(
+      ({ keepDays }) => live && set(keepDays),
+      (error: unknown) => console.warn('[DegradedChatCard]', error),
+    );
+    return () => {
+      live = false;
+    };
+  }, [port, active]);
+  return days;
+}
+
+function whyGone(adapterId: string, kept: number | undefined) {
+  if (adapterId !== 'claude') return 'This session’s transcript was deleted from disk by the CLI’s cleanup.';
+  if (kept === undefined) return 'Claude deletes a chat some time after its last use.';
+  if (keptAlways(kept)) return 'Claude deleted this chat before it was told to keep them.';
+  return `Claude deletes a chat ${keptFor(kept)} after its last use.`;
+}
+
+function whatNow(worktreeMissing: boolean, canKeep: boolean) {
+  if (worktreeMissing)
+    return 'This one can’t come back. Pick a folder below, and your next message starts afresh there.';
+  const others = canKeep ? ', and keep other chats longer' : '';
+  return `This one can’t come back, but you can continue here with a fresh session${others}.`;
+}
+
 type Remedy = 'continue' | 'recreate' | 'root' | 'delete';
 
 export function DegradedChatCard() {
@@ -62,6 +96,9 @@ export function DegradedChatCard() {
   const worktreeMissing = chat?.worktreeMissing ?? false;
   const transcriptMissing = chat?.transcriptMissing ?? false;
   const directoryMissing = chat?.directoryMissing ?? false;
+  const byClaude = transcriptMissing && chat?.adapterId === 'claude';
+  const kept = useClaudeRule(port, byClaude);
+  const canKeep = byClaude && !(kept !== undefined && keptAlways(kept));
   if (!chat || (!worktreeMissing && !transcriptMissing && !directoryMissing)) return null;
   const chatId = chat.id;
 
@@ -81,11 +118,7 @@ export function DegradedChatCard() {
       {transcriptMissing && (
         <Cause
           title="Transcript deleted"
-          body={
-            worktreeMissing
-              ? 'This session’s transcript was deleted from disk by the CLI’s cleanup. Its history can’t be recovered — recover the working directory below and the next message starts a fresh session there.'
-              : 'This session’s transcript was deleted from disk by the CLI’s cleanup. Its history can’t be recovered, but you can continue in this chat with a fresh session.'
-          }
+          body={`${whyGone(chat.adapterId, kept)} ${whatNow(worktreeMissing, canKeep)}`}
         />
       )}
       {worktreeMissing && (
@@ -159,6 +192,11 @@ export function DegradedChatCard() {
               Continue in project root
             </Button>
           </Hint>
+        )}
+        {canKeep && (
+          <Button data-testid="chat-degraded-keep-longer" variant="outline" onClick={() => openSettings('history')}>
+            Keep chats longer
+          </Button>
         )}
         <Button
           data-testid="chat-degraded-delete"

@@ -6,6 +6,10 @@ import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { SettingsSurface } from '../SettingsSurface';
 
 const getGeneralSettings = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/disk', () => ({
+  readClaudeChats: async () => ({ keepDays: 30, bytes: null }),
+  readWorktreeSpace: async () => ({ measuring: false, worktrees: [] }),
+}));
 vi.mock('@/lib/api/settings', () => ({ getGeneralSettings, getProviderSettings: () => Promise.resolve({}) }));
 vi.mock('@/lib/api/update-channel', () => ({ getUpdateChannel: async () => 'stable' }));
 vi.mock('@/store/adapters-seed', () => ({ refreshAdapters: () => {} }));

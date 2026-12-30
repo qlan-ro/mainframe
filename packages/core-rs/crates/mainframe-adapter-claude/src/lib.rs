@@ -87,6 +87,7 @@ mod presentation_tests;
 mod skills_provider;
 
 mod config_conflicts;
+pub mod retention;
 
 mod quota_source;
 
