@@ -39,7 +39,8 @@ export function openLaunchPage(scopeKey: string, name: string, port: number) {
 /** A new run shows its console until it prints an address of its own. */
 export function closeLaunchPage(scopeKey: string, name: string) {
   const { pages } = useLaunchPages.getState();
-  const { [name]: _closed, ...others } = pages[scopeKey] ?? {};
+  const others = { ...pages[scopeKey] };
+  delete others[name];
   useLaunchPages.setState({ pages: { ...pages, [scopeKey]: others } });
   changeTab(scopeKey, name, { kind: 'console', port: undefined });
 }

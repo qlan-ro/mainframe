@@ -28,7 +28,7 @@ interface LineProps {
 function ContentsLine({ testId, checked, onCheckedChange, empty, label, detail, ...props }: LineProps) {
   const id = useId();
   return (
-    <div className="flex items-start gap-2">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2">
       <Checkbox
         id={id}
         className="mt-0.5"
@@ -38,16 +38,9 @@ function ContentsLine({ testId, checked, onCheckedChange, empty, label, detail, 
         aria-describedby={detail ? `${id}-detail` : undefined}
         onCheckedChange={(on) => onCheckedChange(on === true)}
       />
-      <div className="flex min-w-0 flex-1 flex-col text-body">
-        <label htmlFor={id} className="flex min-w-0">
-          <FadeLabel>{label}</FadeLabel>
-        </label>
-        {detail && (
-          <span id={`${id}-detail`} className="flex min-w-0">
-            <FadeLabel className={DETAIL}>{detail}</FadeLabel>
-          </span>
-        )}
-      </div>
+      <label htmlFor={id} className="flex min-w-0 text-body">
+        <FadeLabel>{label}</FadeLabel>
+      </label>
       <Popover onOpenChange={(open) => !open && props.onPanelClosed?.()}>
         <PopoverTrigger asChild>
           <Button
@@ -63,6 +56,11 @@ function ContentsLine({ testId, checked, onCheckedChange, empty, label, detail, 
           {props.panel}
         </PopoverContent>
       </Popover>
+      {detail && (
+        <span id={`${id}-detail`} className="col-span-2 col-start-2 flex min-w-0">
+          <FadeLabel className={DETAIL}>{detail}</FadeLabel>
+        </span>
+      )}
     </div>
   );
 }

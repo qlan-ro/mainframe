@@ -15,7 +15,7 @@ import type { WaitingSetup } from './use-worktree-setup';
 
 function OutputBox({ output, exit }: { output: string; exit?: string }) {
   return (
-    <CodeBlock size="sm" variant="terminal" className="ml-6">
+    <CodeBlock size="sm" variant="terminal" className="ml-6 w-auto">
       <CodeBlockContent role="region" aria-label="Setup output" data-testid="chat-worktree-setup-output" wrap>
         <div className="flex max-h-48 flex-col-reverse overflow-y-auto">
           <div>

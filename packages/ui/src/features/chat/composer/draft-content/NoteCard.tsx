@@ -104,6 +104,8 @@ export interface NoteCardProps extends NoteOpen {
   title: string;
   /** Size, path and source, for the tooltip. */
   where?: string;
+  /** Under the title until there is a note, in place of asking for one. */
+  says?: string;
   /** Names it to a screen reader where the title alone would not. */
   subject?: string;
   /** In place of the note while the content is not ready. */
@@ -115,7 +117,7 @@ export interface NoteCardProps extends NoteOpen {
 }
 
 export function NoteCard(props: NoteCardProps) {
-  const { testId, lead, title, where, subject = title, status, note, setNote, preview, remove } = props;
+  const { testId, lead, title, where, says, subject = title, status, note, setNote, preview, remove } = props;
   const shown = oneLine(note);
   return (
     <CardPopover
@@ -127,8 +129,8 @@ export function NoteCard(props: NoteCardProps) {
           lead={lead}
           title={title}
           state={status?.state}
-          detail={status?.text ?? (shown || 'Add a note')}
-          invites={!status && !shown}
+          detail={status?.text ?? (shown || says || 'Add a note')}
+          invites={!status && !shown && !says}
           full={[where ?? title, note.trim()].filter(Boolean).join(' · ')}
           remove={remove}
         >

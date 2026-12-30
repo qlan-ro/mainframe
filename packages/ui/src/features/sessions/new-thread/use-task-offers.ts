@@ -19,6 +19,7 @@ function ownTask(todo: Todo, amongTeamTasks: boolean, issue: Pair | undefined) {
     id: String(todo.number),
     label: amongTeamTasks ? 'Only you' : `#${todo.number}`,
     detail,
+    ...(issue && { issue: true }),
     title: todo.title,
     prompt: [heading, todo.body?.trim()].filter(Boolean).join('\n'),
   };

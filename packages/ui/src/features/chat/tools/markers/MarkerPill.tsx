@@ -73,7 +73,7 @@ function PillLine(props: MarkerPillProps) {
           </>
         )}
       </TraceTitle>
-      {props.reason && <TraceDescription className="truncate">{props.reason}</TraceDescription>}
+      {props.reason && <TraceDescription className="-ml-1 truncate">{props.reason}</TraceDescription>}
       {(receipt || state === 'running') && (
         <TraceDescription className="inline-flex items-center gap-1 text-inherit">
           <span aria-hidden className="mr-0.5">

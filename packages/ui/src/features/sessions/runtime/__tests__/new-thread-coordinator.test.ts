@@ -78,6 +78,7 @@ beforeEach(() => {
 });
 afterEach(() => resetNewThreadDraft(ID));
 
+const SHOWN = { projectId: DRAFT.projectId, files: ['.env'], copy: true, commands: ['pnpm install'], run: false };
 it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
   [
     'a task’s draft',
@@ -108,28 +109,13 @@ it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
   ],
   [
     'a new worktree with what its form showed, less what was left unticked',
-    {
-      ...PENDING_WORKTREE,
-      worktreeContents: {
-        projectId: DRAFT.projectId,
-        files: ['.env'],
-        copy: true,
-        commands: ['pnpm install'],
-        run: false,
-      },
-    },
+    { ...PENDING_WORKTREE, worktreeContents: SHOWN },
     ['claude', DRAFT],
     [[PORT, 'chat-1', 'main', 'feat/new', { copyFiles: ['.env'], commands: [] }]],
   ],
   [
     'a new worktree, not with what the form showed for another folder',
-    {
-      ...PENDING_WORKTREE,
-      worktreeContents: {
-        ...{ projectId: DRAFT.projectId, files: ['.env'], copy: true, commands: ['pnpm install'], run: false },
-        folder: '/srv/other',
-      },
-    },
+    { ...PENDING_WORKTREE, worktreeContents: { ...SHOWN, folder: '/srv/other' } },
     ['claude', DRAFT],
     [[PORT, 'chat-1', 'main', 'feat/new', undefined]],
   ],

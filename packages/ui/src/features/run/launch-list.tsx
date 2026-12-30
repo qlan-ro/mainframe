@@ -32,7 +32,7 @@ export function LaunchName({ config }: { config: LaunchConfiguration }) {
   return (
     <>
       {source.title}
-      {place && <span className="text-muted-foreground">{place}</span>}
+      {place && <span className="ml-1 text-muted-foreground">{place}</span>}
     </>
   );
 }

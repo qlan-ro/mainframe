@@ -24,15 +24,16 @@ interface Place {
  */
 export function useWorktreeContents({ port, projectId, folder, localId }: Place) {
   const draft = useDraftConfig(localId)?.worktreeContents;
-  const [offered, setOffered] = useState<{ files: string[]; lockFile: string | null }>();
+  const place = JSON.stringify([port, projectId, folder]);
+  const [read, setRead] = useState<{ place: string; files: string[]; lockFile: string | null }>();
+  const offered = read?.place === place ? read : undefined;
 
   useEffect(() => {
     let gone = false;
-    setOffered(undefined);
     readWorktreeContents(port, projectId, folder).then(
       ({ files, commands, lockFile }) => {
         if (gone) return;
-        setOffered({ files: files.map((file) => file.path), lockFile });
+        setRead({ place, files: files.map((file) => file.path), lockFile });
         const before = getDraftConfig(localId)?.worktreeContents;
         patchDraftConfig(localId, {
           worktreeContents: {
@@ -50,7 +51,7 @@ export function useWorktreeContents({ port, projectId, folder, localId }: Place)
     return () => {
       gone = true;
     };
-  }, [port, projectId, folder, localId]);
+  }, [place, port, projectId, folder, localId]);
 
   const change = useCallback(
     (part: Partial<WorktreeContentsDraft>) => {

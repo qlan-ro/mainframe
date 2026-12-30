@@ -75,6 +75,10 @@ it('keeps the task tile after visiting another worker then choosing New in the s
   const id = await openDraft(<New />);
   act(() => patchDraftConfig(id, { taskKey: 'todo:1', task: { title: 'Water plants', prompt: 'Water the ferns' } }));
   expect(screen.getByText('Water plants')).toBeVisible();
+  expect(screen.getByTestId('composer-task-tile')).toHaveTextContent('Add a note');
+  const issue = { title: 'Water plants', prompt: 'Water the ferns', detail: 'GitHub issue #412', issue: true };
+  act(() => patchDraftConfig(id, { task: issue }));
+  expect(screen.getByTestId('composer-task-tile')).toHaveTextContent('GitHub issue #412');
   await openSession();
   await visit(REMOTE);
   await act(async () => void (await client.threads.switchToNewThread()));

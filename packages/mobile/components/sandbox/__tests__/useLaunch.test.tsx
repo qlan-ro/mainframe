@@ -51,7 +51,7 @@ it('says a failed load failed, and loads the configs again on request', async ()
 it('says when a project has no launch configs, instead of loading for good', async () => {
   api.getLaunchConfigs.mockResolvedValueOnce([]);
   render(<Screen />);
-  expect((await screen.findByTestId('sandbox-ready')).textContent).toContain('No launch configs found');
+  expect((await screen.findByTestId('sandbox-ready')).textContent).toContain('Nothing to launch');
 });
 
 it('still lists and stops a server whose worktree, and its configs with it, was deleted', async () => {
