@@ -81,7 +81,7 @@ export const SHORTCUTS = [
   {
     id: 'chat.focus-composer',
     chord: { code: 'KeyL', mod: true },
-    label: 'Go to the message box',
+    label: 'Go to the message box, then the request above it',
     group: 'Chat',
     editorYielding: true,
   },

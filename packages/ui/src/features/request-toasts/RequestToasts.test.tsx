@@ -2,6 +2,8 @@ import { session, request, makeControllerFixture } from './request-fixture';
 import { ready } from './test-ready';
 import { useLayoutStore } from '@/store/layout';
 import { useDelegatedGates } from '../chat/gates/delegated-gates-store';
+import { endWriting, noteTyping } from '../chat/composer/writing';
+import { holdFailure } from './held-failures';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestToastPreferences } from './request-toast-preferences';
@@ -175,9 +177,33 @@ describe('request toast sync', () => {
     controller('background', entry);
     render(app());
     expect(await ready('Allow once')).toBeEnabled();
-    const text = await screen.findByText(`Bash · ${command}`, { normalizer: (value) => value });
+    const text = await screen.findByText(command, { normalizer: (value) => value });
     expect(text).toHaveAttribute('dir', 'ltr');
     expect(text).toHaveClass('stored-order', 'whitespace-pre-wrap');
+  });
+
+  it('waits while a message is written, then says in one notice who waits and what failed', async () => {
+    noteTyping('foreground');
+    source.items = [session('background'), session('other')];
+    controller('other', request('tool'));
+    render(app());
+    act(() => holdFailure({ chatId: 'broken', session: 'Export statements' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expectToasts(0);
+    act(endWriting);
+    await expectToasts(1);
+    fireEvent.click(await screen.findByRole('button', { name: '1 more waiting, 1 failed' }));
+    expect(await screen.findByRole('button', { name: /Export statements\s*Failed/ })).toBeVisible();
+  });
+
+  it('tells a failure alone when nothing waits', async () => {
+    source.items = [];
+    noteTyping('foreground');
+    render(app());
+    act(() => holdFailure({ chatId: 'broken', session: 'Export statements' }));
+    expect(screen.queryByText('Export statements')).toBeNull();
+    act(endWriting);
+    expect(await screen.findByText('Export statements')).toBeVisible();
   });
 
   it('shows only the oldest request, lets me pick another and put it aside without answering', async () => {

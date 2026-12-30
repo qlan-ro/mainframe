@@ -1,3 +1,5 @@
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { pathWithin } from '@/lib/files/file-ref';
 import { useWorkingFolder } from '../tools/chat-file-bases';
 import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
@@ -88,6 +90,21 @@ function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void
       Details
       <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
     </button>
+  );
+}
+
+/** The key that leads here from the message box; on the request, its answers show their own. */
+function RequestKey() {
+  const chord = useKeybindingsStore(() => chordHint('chat.focus-composer'));
+  if (!chord || document.documentElement.dataset.transcriptDensity === 'touch') return null;
+  return (
+    <kbd
+      aria-hidden
+      data-testid="chat-gate-key"
+      className="rounded-sm border border-input px-1 font-sans text-meta/[18px] text-muted-foreground group-focus-within/gate:hidden"
+    >
+      {chord}
+    </kbd>
   );
 }
 
@@ -208,9 +225,12 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           titleSpelledOut={action != null}
           titleNote={command ? <CommandLines command={command} /> : edits && <EditStats edits={edits} />}
           right={
-            hasHiddenDetails(details, { command, edits }) && (
-              <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
-            )
+            <>
+              {hasHiddenDetails(details, { command, edits }) && (
+                <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+              )}
+              <RequestKey />
+            </>
           }
           titleClassName={action == null && context?.title == null ? 'gate-default-permission-title' : undefined}
         />

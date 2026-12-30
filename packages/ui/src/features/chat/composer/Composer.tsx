@@ -34,6 +34,7 @@ import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
 import { BotMentionNotice } from './BotMentionNotice';
+import { useNotesTyping } from './use-notes-typing';
 import { useRecipientAsk } from './use-recipient';
 import { useBotLook } from '../messages/bot/bot-look';
 import { useSubmitBotMention } from './use-submit-bot-mention';
@@ -114,6 +115,7 @@ function ComposerCard({
   const canSend = useIsConnected() && !needsProject;
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
+  const typing = useNotesTyping();
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
   const words = useVoiceField();
@@ -183,6 +185,7 @@ function ComposerCard({
       >
         <ComposerPrimitive.AttachmentDropzone asChild>
           <InputGroup
+            {...typing}
             data-testid="composer-dropzone"
             showControlFocus={false}
             className={cn(

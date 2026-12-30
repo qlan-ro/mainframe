@@ -60,7 +60,7 @@ it('is empty without a chat runtime, and while nothing waits', () => {
 
   mockMessages = [message(call('agent-1', {}, call('tu-r1')))];
   setOwn();
-  expect(queue().current).toEqual(empty);
+  expect(queue().current).toEqual({ ...empty, chatId: 'chat-1' });
 });
 
 it('fronts the session’s oldest request, with its adapter, mode and reply', () => {

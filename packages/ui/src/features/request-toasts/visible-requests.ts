@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useLayoutStore } from '@/store/layout';
 import { useDelegatedGates } from '../chat/gates/delegated-gates-store';
-import type { RequestToast } from './RequestToastBody';
+import type { RequestToast } from './describe-gate';
 
 function subscribe(listener: () => void) {
   const observer = new MutationObserver(listener);

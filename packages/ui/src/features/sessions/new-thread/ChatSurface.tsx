@@ -6,7 +6,7 @@ import { MainColumnContext } from '@/features/session-panel/main-column';
 import { useConversationShortcuts } from '@/features/workspace-chat/use-conversation-shortcuts';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { conversationProps } from '@/lib/conversation-focus';
-import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
+import { focusMessageOrRequest } from '@/features/chat/composer/focus-composer';
 import { flushSync } from 'react-dom';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
@@ -43,7 +43,7 @@ function useChatBindings() {
     useFindInChatStore.getState().open();
     document.querySelector<HTMLElement>('[data-chat-column] [data-testid="thread-find-input"]')?.focus();
   });
-  useShortcutAction('chat.focus-composer', focusVisibleComposer);
+  useShortcutAction('chat.focus-composer', focusMessageOrRequest);
   // The daemon's id for the conversation, which is also its workspace's key. Absent for a draft.
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatConfig?.id ?? null);
   useSideChatTab({ parentChatId: chatId, sessionId: chatId });

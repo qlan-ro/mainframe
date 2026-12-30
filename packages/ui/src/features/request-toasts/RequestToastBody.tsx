@@ -5,144 +5,47 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
-import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { answerKey } from '../chat/gates/answers';
-import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates/build-control-response';
-import type { ReplyFn } from '../chat/gates/gate-types';
-import { grantLines, readSuggestions } from '../chat/gates/permission-grants';
-import { visibleLine, visibleName, visibleText } from '../chat/gates/visible-text';
-import { gateKind, gateKinds, gateWords, requestSummary, simpleQuestion, type RequestKind } from './request-model';
+import { STATE_WORDS } from '@/features/shared/StateWord';
+import { forgetFailures, type HeldFailure } from './held-failures';
+import type { Action, RequestToast } from './describe-gate';
+import { gateWords, requestSummary } from './request-model';
 
-interface Action {
-  id: string;
-  label: string;
-  run: () => void | Promise<void>;
-  /** The answer to lead with, told by what it does and never by its place. */
-  main?: boolean;
-  disabled?: boolean;
-}
-
-export interface RequestToast {
-  key: string;
-  kind: 'gate' | 'worktree';
-  asks: RequestKind;
-  chatId: string;
-  time: number;
-  session: string;
-  title: string;
-  description: string;
-  storedOrder?: boolean;
-  actions: Action[];
-}
-
-const optionLabels: Record<string, string> = {
-  allow_once: 'Allow once',
-  allow_always: 'Always allow',
-  reject_once: 'Reject',
-};
-
-interface GateBody extends Pick<RequestToast, 'description' | 'storedOrder' | 'actions'> {
-  /** The toast cannot show all that is asked. */
-  hidden: boolean;
-}
-
-const PATHS = ['cwd', 'file_path', 'path'];
-
-function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
-  const { input, suggestions } = entry.request;
-  const args = Object.entries(input);
-  const target = args
-    .map(([key, value]) => {
-      const spellOut = PATHS.includes(key) ? visibleName : visibleText;
-      const shown = typeof value === 'string' ? spellOut(value) : '';
-      return args.length > 1 ? `${key}: ${shown}` : shown;
-    })
-    .join(' · ');
-  const name = visibleName(entry.request.toolName);
-  const canShowTarget =
-    !entry.synthesizedRequest &&
-    args.length > 0 &&
-    args.length <= 2 &&
-    args.every(
-      ([key, value]) =>
-        ['command', 'cwd', 'file_path', 'path', 'url'].includes(key) &&
-        typeof value === 'string' &&
-        value.trim() !== '' &&
-        !/[\r\n\t]/.test(value),
-    ) &&
-    target.length <= 190;
-  const { updates, omitted } = readSuggestions(suggestions);
-  const grants = grantLines(updates).map(({ verb, subject, where }) => `${verb} ${subject} ${where}`);
-  const grantText = grants.join(', ');
-  const canShowGrants = omitted.length === 0 && grantText.length <= 130;
-  const actions = entry.options.flatMap((option) => {
-    const label = option.kind === 'allow_always' && !grantText ? option.name : optionLabels[option.kind];
-    if (!label || (!canShowTarget && option.kind !== 'reject_once')) return [];
-    if (option.kind === 'allow_always' && !canShowGrants) return [];
-    return [
-      {
-        id: option.optionId,
-        label,
-        main: option.kind === 'allow_once',
-        run: () => reply(buildOptionResponse(entry, option), option.optionId),
-      },
-    ];
-  });
-  const description = [name, canShowTarget ? target : 'Open the session for details.'];
-  if (canShowTarget && canShowGrants && grantText) description.push(`Always allow saves ${grantText}.`);
-  return { description: description.join(' · '), storedOrder: canShowTarget, hidden: !canShowTarget, actions };
-}
-
-export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId: string) {
-  const kind = gateKind(entry);
-  const question = kind === 'question' ? simpleQuestion(entry.request.input.questions) : undefined;
-  const { hidden, ...body }: GateBody =
-    kind === 'tool'
-      ? toolActions(entry, reply)
-      : {
-          hidden: !question,
-          description:
-            question?.question ?? (kind === 'plan' ? 'Review the plan in its session.' : 'Answer in the session.'),
-          actions:
-            question?.options.map(({ label }) => ({
-              id: label,
-              label: visibleLine(label),
-              run: () =>
-                reply(
-                  buildAskUserQuestionResponse(
-                    entry,
-                    { [answerKey(question)]: label },
-                    { [answerKey(question)]: { options: [label] } },
-                  ),
-                ),
-            })) ?? [],
-        };
-  const open: Action = {
-    id: 'open-session',
-    label: 'Open session',
-    main: hidden,
-    run: () => {
-      openSessionById(chatId);
-    },
-  };
-  return {
-    ...body,
-    asks: kind,
-    title: gateKinds[kind],
-    actions: hidden ? [open, ...body.actions] : [...body.actions, open],
-  };
+function CommandText({ text, note, saves }: NonNullable<RequestToast['command']>) {
+  return (
+    <>
+      <p
+        data-testid="request-toast-command"
+        dir="ltr"
+        className="stored-order font-mono text-command wrap-anywhere whitespace-pre-wrap"
+      >
+        {text}
+      </p>
+      {[note, saves].map(
+        (line) =>
+          line && (
+            <p key={line} className="text-xs wrap-anywhere opacity-75">
+              {line}
+            </p>
+          ),
+      )}
+    </>
+  );
 }
 
 /** A request's text and buttons, drawn in the description slot of its sonner toast. */
 export function RequestToastBody({ request, queued = false }: { request: RequestToast; queued?: boolean }) {
   return (
     <div data-request-key={request.key} className="flex flex-col gap-1.5">
-      <p
-        className={cn('wrap-anywhere', request.storedOrder && 'stored-order font-mono text-xs whitespace-pre-wrap')}
-        dir={request.storedOrder ? 'ltr' : 'auto'}
-      >
-        {request.description}
-      </p>
+      {request.command ? (
+        <CommandText {...request.command} />
+      ) : (
+        <p
+          className={cn('wrap-anywhere', request.storedOrder && 'stored-order font-mono text-xs whitespace-pre-wrap')}
+          dir={request.storedOrder ? 'ltr' : 'auto'}
+        >
+          {request.description}
+        </p>
+      )}
       <RequestToastActions request={request} queued={queued} />
     </div>
   );
@@ -153,16 +56,22 @@ interface QueueProps {
   expanded: boolean;
   toggle: () => void;
   requests: readonly RequestToast[];
+  failed?: readonly HeldFailure[];
   select: (key: string) => void;
 }
 
-export function RequestGroupBody({ requests, select, current, expanded, toggle }: QueueProps) {
+export function RequestGroupBody({ requests, failed = [], select, current, expanded, toggle }: QueueProps) {
   const open = current.actions.find((item) => item.id === 'open-session');
-  if (!requests.length) return null;
+  if (!requests.length && !failed.length) return null;
+  const counts = [
+    requests.length > 0 && `${requests.length} more waiting`,
+    failed.length > 0 && `${failed.length} failed`,
+  ];
+  const kinds = [requestSummary(requests.map((item) => item.asks)), failed.length > 0 && `${failed.length} failed`];
   return (
     <div className="mt-2 border-t border-current/20 pt-1.5">
       <div className="flex items-center justify-between" data-request-actions="">
-        <Hint label={requestSummary(requests.map((item) => item.asks))}>
+        <Hint label={kinds.filter(Boolean).join(', ')}>
           <button
             type="button"
             aria-expanded={expanded}
@@ -170,7 +79,7 @@ export function RequestGroupBody({ requests, select, current, expanded, toggle }
             className="flex items-center gap-1 py-1 focus-visible:focus-line"
             onClick={toggle}
           >
-            {requests.length} more waiting
+            {counts.filter(Boolean).join(', ')}
             <ChevronDown aria-hidden className={cn('size-3', !expanded && '-rotate-90')} />
           </button>
         </Hint>
@@ -186,7 +95,7 @@ export function RequestGroupBody({ requests, select, current, expanded, toggle }
           </button>
         )}
       </div>
-      {expanded && <WaitingList requests={requests} select={select} />}
+      {expanded && <WaitingList requests={requests} failed={failed} select={select} />}
     </div>
   );
 }
@@ -258,24 +167,48 @@ function RequestToastActions({ request, queued }: { request: RequestToast; queue
   );
 }
 
-function WaitingList({ requests, select }: Pick<QueueProps, 'requests' | 'select'>) {
+const WAITING_ROW =
+  'flex w-full items-center gap-2 rounded-md p-1 text-start hover:bg-sidebar-accent focus-visible:focus-line-inset';
+
+function WaitingRow({
+  session,
+  word,
+  testId,
+  onClick,
+}: Record<'session' | 'word' | 'testId', string> & { onClick: () => void }) {
+  return (
+    <button type="button" data-testid={testId} className={WAITING_ROW} onClick={onClick}>
+      <span className="min-w-0 flex-1">
+        <FadeLabel>{session}</FadeLabel>
+      </span>
+      <span className="text-meta text-muted-foreground">{word}</span>
+    </button>
+  );
+}
+
+function WaitingList({ requests, failed = [], select }: Pick<QueueProps, 'requests' | 'failed' | 'select'>) {
   return (
     <div className="max-h-[32vh] overflow-auto">
       {requests.map((item) => (
-        <button
+        <WaitingRow
           key={item.key}
-          type="button"
-          data-testid={`request-toast-pick-${item.key}`}
-          className="flex w-full items-center gap-2 rounded-md p-1 text-start hover:bg-sidebar-accent focus-visible:focus-line-inset"
+          testId={`request-toast-pick-${item.key}`}
+          session={item.session}
+          word={item.asks === 'worktree' ? item.title : gateWords[item.asks]}
           onClick={() => select(item.key)}
-        >
-          <span className="min-w-0 flex-1">
-            <FadeLabel>{item.session}</FadeLabel>
-          </span>
-          <span className="text-meta text-muted-foreground">
-            {item.asks === 'worktree' ? item.title : gateWords[item.asks]}
-          </span>
-        </button>
+        />
+      ))}
+      {failed.map(({ chatId, session }) => (
+        <WaitingRow
+          key={chatId}
+          testId={`request-toast-failed-${chatId}`}
+          session={session}
+          word={STATE_WORDS.failed}
+          onClick={() => {
+            openSessionById(chatId);
+            forgetFailures();
+          }}
+        />
       ))}
     </div>
   );

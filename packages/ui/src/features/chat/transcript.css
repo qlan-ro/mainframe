@@ -379,3 +379,23 @@ sup > [data-footnote-ref] {
     background: var(--mf-tr-bubble);
   }
 }
+
+/* The number that presses an answer, while the request has the keyboard. */
+html:not([data-transcript-density='touch']) [data-chat-gate]:focus-within [data-gate-actions] {
+  counter-reset: gate-answer;
+
+  & > button:not([data-gate-show-rest]) {
+    counter-increment: gate-answer;
+  }
+
+  & > button:not([data-gate-show-rest])::after {
+    content: counter(gate-answer) / '';
+    min-width: 1.125rem;
+    border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+    border-radius: 4px;
+    font-size: var(--text-meta, 12px);
+    line-height: 1rem;
+    font-weight: 400;
+    text-align: center;
+  }
+}

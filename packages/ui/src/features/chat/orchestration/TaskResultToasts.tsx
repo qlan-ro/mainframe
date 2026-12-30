@@ -3,6 +3,8 @@ import { useAuiState } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { retryAgentOutboxEntry } from '@/lib/api/chats';
+import { useIsWriting } from '@/features/chat/composer/writing';
+import { holdFailure } from '@/features/request-toasts/held-failures';
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
 import { sessionListEpoch, useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -160,6 +162,11 @@ export function TaskResultToasts({ port }: { port: number }) {
       if (!notify) continue;
       if (task.status === 'cancelled' && wasStoppedHere(delegatedStopKey(child.custom.parentChatId, task.taskId)))
         continue;
+      if (useIsWriting.getState()) {
+        // Its mark in the sidebar is enough for one that is done.
+        if (task.status === 'failed') holdFailure({ chatId, session: child.title ?? 'Delegated task' });
+        continue;
+      }
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
         type: task.status === 'completed' ? 'success' : 'warning',
