@@ -21,6 +21,7 @@ export type QueuedMessageStatus =
 
 /** Tracks a message that was sent to stdin while the CLI was busy. */
 export interface QueuedMessageRef {
+  /** Why the daemon still holds it. On a steered one: what it waits for. */
   pauseReason?: string;
   /** The pause is the provider's work outlasting the queue's wait: the row offers Send now, not Resume. */
   heldByWork?: boolean;

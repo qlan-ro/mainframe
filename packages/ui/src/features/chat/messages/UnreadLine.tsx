@@ -52,16 +52,18 @@ export function UnreadLine({ messageId }: { messageId: string }) {
   const message = useChatExtrasSelector((extras) =>
     Object.values(extras?.queued ?? {}).find((ref) => ref.messageId === messageId),
   );
-  // Codex takes nothing back once it has the message.
-  const keeps = useChatExtrasSelector((extras) => extras?.state.chatConfig?.adapterId === 'codex');
+  // Codex gives nothing back once it has the message.
+  const codex = useChatExtrasSelector((extras) => extras?.state.chatConfig?.adapterId === 'codex');
   const waitedLong = useWaitedLong(sentAt);
   if (!waitedLong || !message) return null;
+  // Mainframe still has it.
+  const held = message.pauseReason;
   return (
     <div className="-mt-2 flex flex-wrap items-center justify-end text-xs text-muted-foreground">
       <span role="status" data-testid="chat-user-message-unread">
-        Not read yet. The agent reads it when this step ends.
+        Not read yet. {held ?? 'The agent reads it when this step ends'}.
       </span>
-      {!keeps && <TakeBack message={message} />}
+      {(held || !codex) && <TakeBack message={message} />}
     </div>
   );
 }

@@ -250,8 +250,12 @@ pub trait OrchestrationPort: Send + Sync {
         matches: &'a mut (dyn FnMut(&str) -> bool + Send),
     ) -> BoxFuture<'a, Result<bool, PortError>>;
 
-    fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
-    -> BoxFuture<'a, Result<(), PortError>>;
+    /// `true` when the message had to be queued.
+    fn steer<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BoxFuture<'a, Result<bool, PortError>>;
     fn interrupt<'a>(
         &'a self,
         chat_id: &'a str,

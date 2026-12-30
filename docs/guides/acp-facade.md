@@ -500,7 +500,7 @@ Prompts that wait for a running turn sit in a queue the daemon owns, whichever c
       "content": "Continue with the fix", "timestamp": "2026-07-08T10:15:30.000Z" } ] } }
 ```
 
-Replace your local queue with `refs` each time. A prompt parked after a Stop carries `pauseReason: "Stopped"` on its own ref. Later prompts can still run. The queue's Resume action (`POST /api/chats/{id}/queue/resume`) releases parked prompts. Resuming the ACP session does not release them.
+Replace your local queue with `refs` each time. A steered ref with a `pauseReason` is still with the daemon: the reason says what it waits for, and it can be taken back. A prompt parked after a Stop carries `pauseReason: "Stopped"` on its own ref. Later prompts can still run. The queue's Resume action (`POST /api/chats/{id}/queue/resume`) releases parked prompts. Resuming the ACP session does not release them.
 
 A ref with `"steered": true` means the agent has yet to acknowledge a steer. When it does, the transcript item carries `messageMeta.steered` until the daemon rebuilds history from the provider's transcript. If the process exits first, the ref disappears and no item follows.
 

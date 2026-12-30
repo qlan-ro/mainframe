@@ -6,7 +6,6 @@ import {
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { backgroundAgentsWork } from '@qlan-ro/mainframe-client-core/controller/background-agents';
 import { queuePause } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { ApiRequestError } from '@/lib/api/http';
@@ -63,7 +62,6 @@ function observe(controller: Controller): () => void {
       chatId: state.chatId,
       load: state.loadState.type,
       runState: state.runState.type,
-      agentsWork: backgroundAgentsWork(state),
       contextPercent: state.contextUsage?.percentage,
       hasMessages: state.messages.length > 0,
       queuedCount: Object.keys(state.interactions.queued).length,

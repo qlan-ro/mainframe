@@ -17,7 +17,7 @@ const { request, adapter, run, voice } = vi.hoisted(() => ({
     pause: {} as object,
     gatePending: false,
     running: true,
-    agentsWork: false,
+    hasMessages: true,
     stopping: false,
     heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }>,
   },
@@ -49,7 +49,7 @@ vi.mock('./TranscriptHost', () => ({
       heldRows: run.heldRows,
       queuedCount: 2,
       running: run.running,
-      agentsWork: run.agentsWork,
+      hasMessages: run.hasMessages,
       stopping: run.stopping,
     },
   }),
@@ -85,7 +85,7 @@ beforeEach(() => {
   run.pause = {};
   useChatsStore.setState({ chats: [] });
   run.gatePending = false;
-  Object.assign(run, { stopping: false, running: true, agentsWork: false });
+  Object.assign(run, { stopping: false, running: true, hasMessages: true });
   run.heldRows = [];
 });
 
@@ -159,11 +159,8 @@ it('lists what a Stop or a lost reply gave back before the queue, and sends it a
   alert.mockRestore();
 });
 
-it.each([
-  { name: 'a running turn', running: true, agentsWork: false },
-  { name: 'background agents alone', running: false, agentsWork: true },
-])('sends an explicit steer past $name', ({ running, agentsWork }) => {
-  Object.assign(run, { running, agentsWork });
+it.each([true, false])('sends an explicit steer, with a turn known to run: %s', (running) => {
+  run.running = running;
   const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as Chat} />);
   fireEvent.click(getByRole('button', { name: 'Steer' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
@@ -178,9 +175,9 @@ it.each([
 it.each([
   { adapterId: 'other', stopping: false },
   { adapterId: 'codex', stopping: true },
-  { adapterId: 'codex', stopping: false, running: false },
-])('hides Steer for %j', ({ adapterId, stopping, running = true }) => {
-  Object.assign(run, { stopping, running });
+  { adapterId: 'codex', stopping: false, running: false, hasMessages: false },
+])('hides Steer for %j', ({ adapterId, ...state }) => {
+  Object.assign(run, state);
   const { queryByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId } as Chat} />);
   expect(queryByRole('button', { name: 'Steer' })).toBeNull();
 });

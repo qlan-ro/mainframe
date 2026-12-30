@@ -232,23 +232,25 @@ it('is not claimed for a send still pending, which has no footer: the queue owns
 });
 
 it.each([
-  ['claude', 1],
-  ['codex', 0],
-])('says a steered message to %s is unread once that takes over a second, until it is read', (adapterId, takeBacks) => {
-  vi.useFakeTimers({ now: new Date('2027-01-04T10:00:00Z') });
-  state.adapterId = adapterId;
-  state.queued = { 'msg-test': { messageId: 'msg-test' } };
-  show('Skip the old browsers', { queued: true, steered: true });
-  act(() => vi.advanceTimersByTime(900));
-  expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
-  act(() => vi.advanceTimersByTime(200));
-  expect(screen.getByTestId('chat-user-message-unread')).toHaveTextContent(
-    'Not read yet. The agent reads it when this step ends.',
-  );
-  expect(screen.queryAllByRole('button', { name: 'Take back' })).toHaveLength(takeBacks);
-  cleanup();
-  show('Skip the old browsers', { steered: true });
-  act(() => vi.advanceTimersByTime(2000));
-  expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
-  vi.useRealTimers();
-});
+  ['claude', undefined, 'The agent reads it when this step ends.', 1],
+  ['codex', undefined, 'The agent reads it when this step ends.', 0],
+  ['codex', 'Waiting for compaction to finish', 'Waiting for compaction to finish.', 1],
+])(
+  'says a steered message to %s (held: %s) is unread after a second, until read',
+  (adapterId, held, why, takeBacks) => {
+    vi.useFakeTimers({ now: new Date('2027-01-04T10:00:00Z') });
+    state.adapterId = adapterId;
+    state.queued = { 'msg-test': { messageId: 'msg-test', pauseReason: held } };
+    show('Skip the old browsers', { queued: true, steered: true });
+    act(() => vi.advanceTimersByTime(900));
+    expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByTestId('chat-user-message-unread')).toHaveTextContent(`Not read yet. ${why}`);
+    expect(screen.queryAllByRole('button', { name: 'Take back' })).toHaveLength(takeBacks);
+    cleanup();
+    show('Skip the old browsers', { steered: true });
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
+    vi.useRealTimers();
+  },
+);

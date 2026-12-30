@@ -15,7 +15,8 @@ impl ChatShared {
     /// The chat's queued refs, oldest-first (enqueue order): `queue_state`
     /// snapshots render in this order, so it is part of the wire contract. A
     /// parked row keeps its own reason. A steer the queue cannot send on is
-    /// shown as an ordinary row, with what the user can do about it.
+    /// shown as an ordinary row, with what the user can do about it; one it
+    /// only holds back says what it waits for.
     pub(crate) fn queued_for_chat(&self, chat_id: &str) -> Vec<QueuedMessageRef> {
         let pause = self
             .queue_pauses
@@ -23,11 +24,6 @@ impl ChatShared {
             .map(|reason| (reason.value().clone(), None))
             .or_else(|| Some((self.surfaced_hold(chat_id)?, Some(true))));
         let (pause, held_by_work) = pause.unzip();
-        let stuck = |row: &QueuedMessageRef| {
-            row.delivery.is_some()
-                || row.pause_reason.is_some()
-                || (pause.is_some() && self.queue_stores(chat_id, &row.uuid))
-        };
         let mut rows: Vec<_> = self
             .queued_refs
             .lock_recover()
@@ -36,15 +32,31 @@ impl ChatShared {
             .cloned()
             .collect();
         for row in &mut rows {
-            if row.steered.is_some() && stuck(row) {
-                row.steered = None;
+            if row.steered.is_some() {
+                let stored = self.queue_stores(chat_id, &row.uuid);
+                if row.delivery.is_some()
+                    || row.pause_reason.is_some()
+                    || (stored && pause.is_some())
+                {
+                    row.steered = None;
+                } else if stored {
+                    row.pause_reason = Some(self.steer_waits_for(chat_id).to_owned());
+                }
             }
-            if row.pause_reason.is_none() {
+            if row.steered.is_none() && row.pause_reason.is_none() {
                 row.pause_reason = pause.clone();
                 row.held_by_work = held_by_work.flatten();
             }
         }
         rows
+    }
+
+    fn steer_waits_for(&self, chat_id: &str) -> &'static str {
+        if self.maintenance.active(chat_id) {
+            "Waiting for compaction to finish"
+        } else {
+            "Waiting for the agent to finish"
+        }
     }
 
     /// Whether Mainframe's own queue holds `uuid`, rather than the provider.

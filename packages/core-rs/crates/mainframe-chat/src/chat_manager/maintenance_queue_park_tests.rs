@@ -7,6 +7,7 @@ use super::super::maintenance_queue_quiescence::tests::{
 };
 use super::*;
 use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_db::idle_compaction_queue::DeliveryState;
 use std::time::Duration;
 
 fn reasons(manager: &ChatManager) -> Vec<Option<String>> {
@@ -97,4 +98,27 @@ async fn a_restart_keeps_a_parked_prompt_stopped() {
         expected.extend(behind.map(|_| paused("Session ended")));
         assert_eq!(reasons(&reloaded), expected, "{behind:?}");
     }
+}
+
+/// The write before it may have gone out, so the queue stands still: the steer
+/// behind it has to show as a row, with its Resume.
+#[tokio::test]
+async fn a_restart_shows_a_steer_held_behind_an_unconfirmed_prompt() {
+    let (manager, deps, _) = fixture(IdleTestSession::new()).await;
+    for text in ["sent", "steer"] {
+        let queued = manager.enqueue_maintenance_input("c", text, None, None);
+        queued.await.unwrap();
+    }
+    let mut rows = deps.idle_queue_list("c").unwrap();
+    rows[0].set_delivery(DeliveryState::Unconfirmed);
+    rows[1].steered = true;
+    for row in &rows {
+        deps.idle_queue_replace("c", &row.uuid, row).unwrap();
+    }
+
+    let reloaded = ChatManager::new(deps);
+    reloaded.shared.merge_idle_history("c", Vec::new()).unwrap();
+    let steer = &reloaded.get_queued_for_chat("c")[1];
+    assert_eq!(steer.steered, None);
+    assert_eq!(steer.pause_reason, paused("Session ended"));
 }

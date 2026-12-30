@@ -40,6 +40,11 @@ fn shown(manager: &ChatManager) -> Vec<(String, bool)> {
         .collect()
 }
 
+fn waits_for(manager: &ChatManager, text: &str) -> Option<String> {
+    let mut rows = manager.get_queued_for_chat("c").into_iter();
+    rows.find(|row| row.content == text)?.pause_reason
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_steer_with_no_turn_running_starts_one_past_agents_and_queued_messages() {
     for (name, fake, older) in [
@@ -88,7 +93,7 @@ async fn a_steer_joins_the_running_turn_past_an_older_queued_message() {
 async fn an_agents_steer_starts_a_turn_when_only_agents_run() {
     let (manager, _deps, session) = rig(claude()).await;
     set(&session, InputQuiescence::Busy);
-    manager.steer_message("c", "now").await.unwrap();
+    assert!(!manager.steer_message("c", "now").await.unwrap());
     assert_eq!(sent(&session), ["now"]);
 }
 
@@ -104,6 +109,10 @@ async fn a_steer_held_by_compaction_goes_out_first_and_waits_for_no_agent() {
     assert!(sent(&session).is_empty());
     let rows = [("older".to_owned(), false), ("now".to_owned(), true)];
     assert_eq!(shown(&manager), rows);
+    assert_eq!(
+        waits_for(&manager, "now").as_deref(),
+        Some("Waiting for compaction to finish")
+    );
 
     set(&session, InputQuiescence::Busy);
     drop(compaction);
@@ -163,6 +172,10 @@ async fn a_steer_that_meets_the_turns_end_goes_out_once_with_the_turns_result() 
     *session.steer_failure.lock_recover() = Some(ended);
     submit(&manager, "now", PromptRoute::Steer).await;
     assert_eq!(sent(&session), ["work"]);
+    assert_eq!(
+        waits_for(&manager, "now").as_deref(),
+        Some("Waiting for the agent to finish")
+    );
 
     *session.turn_quiescence.lock_recover() = InputQuiescence::Quiet;
     finish_turn(&session, false);
@@ -210,6 +223,7 @@ async fn a_provider_that_cannot_steer_keeps_the_queue() {
     assert!(sent(&session).is_empty());
     assert_eq!(queued(&deps), ["now"]);
     assert_eq!(shown(&manager), [("now".to_owned(), false)]);
+    assert!(manager.steer_message("c", "again").await.unwrap(), "queued");
 }
 
 /// A steer the queue cannot send on is an ordinary row, with its Resume.

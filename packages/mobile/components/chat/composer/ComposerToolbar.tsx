@@ -148,7 +148,6 @@ function PrimaryAction({
   hasContent,
   isEditing,
   onSend,
-  onSteer,
   sendDisabled,
   isWorking,
   isStopping,
@@ -168,7 +167,7 @@ function PrimaryAction({
     <Pressable
       testID="composer-send"
       accessibilityRole="button"
-      accessibilityLabel={isEditing ? 'Save edit' : isWorking || onSteer ? 'Queue message' : 'Send message'}
+      accessibilityLabel={isEditing ? 'Save edit' : isWorking ? 'Queue message' : 'Send message'}
       hitSlop={touch ? 0 : 6}
       onPress={onSend}
       disabled={disabled}

@@ -172,7 +172,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
       sendDisabled={!current || !state.canSend || lost}
       isWorking={current && (state.running || state.stopping)}
       isStopping={current && state.stopping}
-      canSteer={current && (state.running || state.agentsWork) && !state.stopping && supportsSteer}
+      canSteer={current && (state.running || state.hasMessages) && !state.stopping && supportsSteer}
       isEditing={editing !== null}
       copiedDraft={copies.draft}
       onCopiedDraftConsumed={copies.consumed}

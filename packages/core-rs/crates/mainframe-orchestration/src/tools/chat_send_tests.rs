@@ -83,6 +83,17 @@ async fn busy_targets_queue_in_the_outbox_or_steer() {
 }
 
 #[tokio::test]
+async fn a_steer_the_chat_had_to_queue_says_so() {
+    for working in [false, true] {
+        let (svc, ctx, port) = setup(|c| c.working = working);
+        port.lock().steer_queues = true;
+        let args = json!({ "chatId": "target", "message": "hi", "mode": "steer" });
+        let result = run(&svc, &ctx, args).await;
+        assert_eq!(result.unwrap()["delivery"], "queued", "{working}");
+    }
+}
+
+#[tokio::test]
 async fn steer_on_an_adapter_without_steer_is_refused() {
     let (svc, ctx, port) = setup(|c| c.working = true);
     port.lock().adapters[0].steer = false;

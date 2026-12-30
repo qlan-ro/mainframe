@@ -434,7 +434,7 @@ its queue (`supports_replay_ack`, `send_queue.rs`). Codex has no queue.
 
 | Target state | `auto` | `queue` | `steer` |
 |---|---|---|---|
-| idle (live or offloaded), with or without background agents | send now → `started` | same | send now, past queued messages → `started` |
+| idle (live or offloaded), with or without background agents | send now → `started` | same | send now, past queued messages → `started`; `queued` when the chat had to hold it |
 | working / waiting_for_permission | same as `queue` | hold in the target's Mainframe outbox; flush when idle → `queued` | Claude: existing busy-send path with explicit `priority:"next"` (folds at the next tool boundary; never `"now"`) → `steered`. Codex: `turn/steer` → `steered`. Adapter without steer: `not_steerable` |
 | ended / archived / side chat / temporary / automation | `chat_not_sendable` | same | same |
 

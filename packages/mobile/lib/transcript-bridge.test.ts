@@ -101,7 +101,6 @@ it('validates queue rows and context usage on chat state events', () => {
   };
   expect(decode({ ...state, gatePending: true })).toMatchObject({ ...state, gatePending: true });
   expect(decode({ ...state, gatePending: 'false' })).toBeUndefined();
-  expect(decode({ ...state, agentsWork: 'true' })).toBeUndefined();
   expect(decode({ ...state, hasMessages: undefined })).toMatchObject({ type: 'archive-outdated' });
   expect(decode({ ...state, queueRows: {} })).toBeUndefined();
   expect(decode({ ...state, queueRows: [{ messageId: 'message-1' }] })).toBeUndefined();

@@ -26,6 +26,7 @@ pub struct FakeState {
     pub bot_reads_fail: bool,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
+    pub steer_queues: bool,
     pub steer_attempts: usize,
     /// Every accepted steer, as `(chat, text)`.
     pub steered: Vec<(String, String)>,
@@ -105,13 +106,13 @@ impl FakeState {
     }
 
     /// Takes `(chat, task)` out of `unsent_results`; `true` when it was there.
-    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<(), PortError> {
+    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<bool, PortError> {
         self.steer_attempts += 1;
         if self.steer_fails {
             return Err(PortError::Internal("steer refused".into()));
         }
         self.steered.push((chat_id.into(), text.into()));
-        Ok(())
+        Ok(self.steer_queues)
     }
 
     /// The task is acknowledged with it, as the daemon's single write does.

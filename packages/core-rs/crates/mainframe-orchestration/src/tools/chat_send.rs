@@ -148,8 +148,8 @@ async fn steer(
     body: &str,
 ) -> Result<&'static str, ToolError> {
     if derive_state(target, false) == ChatState::Idle {
-        svc.port.steer(&target.id, body).await?;
-        return Ok("started");
+        let queued = svc.port.steer(&target.id, body).await?;
+        return Ok(if queued { "queued" } else { "started" });
     }
     let steerable = svc
         .port
@@ -166,8 +166,8 @@ async fn steer(
             ),
         ));
     }
-    svc.port.steer(&target.id, body).await?;
-    Ok("steered")
+    let queued = svc.port.steer(&target.id, body).await?;
+    Ok(if queued { "queued" } else { "steered" })
 }
 
 #[cfg(test)]

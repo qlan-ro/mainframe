@@ -5,14 +5,16 @@ use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
     /// Hands `content` to the agent at once: into the running turn, or as a
-    /// turn of its own when there is none.
-    pub async fn steer_message(&self, chat_id: &str, content: &str) -> Result<(), SendError> {
+    /// turn of its own when there is none. `true` when it had to be queued.
+    pub async fn steer_message(&self, chat_id: &str, content: &str) -> Result<bool, SendError> {
         let message = NewMessage::default();
-        if let Some(message) = self.join_turn(chat_id, content, None, message).await? {
-            self.send_turn(chat_id, content, None, None, false, message)
-                .await?;
-        }
-        Ok(())
+        let Some(message) = self.join_turn(chat_id, content, None, message).await? else {
+            return Ok(false);
+        };
+        let queued = self
+            .send_turn(chat_id, content, None, None, false, message)
+            .await?;
+        Ok(queued.is_some())
     }
 
     /// Steers `message` into the running turn. When it could not join one and
