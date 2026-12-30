@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use mainframe_types::BoxFuture;
 use tempfile::TempDir;
 
-use crate::credentials::FileCredentialStore;
+use crate::credentials::{CredentialStore, FileCredentialStore};
 use crate::domain::{
     AskMeStep, AutomationCreateInput, AutomationFormField, AutomationScope, FormFieldType, Step,
 };
@@ -45,8 +45,19 @@ async fn build_engine(
     agent: Arc<dyn AgentPort>,
     sink: Arc<CollectingSink>,
 ) -> Arc<AutomationsEngine> {
-    let root = db_path.parent().unwrap();
     let credentials = Arc::new(FileCredentialStore::load(credentials_path.to_path_buf()).await);
+    let notifier = Arc::new(FakeNotifier::default());
+    build_engine_with(db_path, credentials, agent, sink, notifier).await
+}
+
+pub(super) async fn build_engine_with(
+    db_path: &Path,
+    credentials: Arc<dyn CredentialStore>,
+    agent: Arc<dyn AgentPort>,
+    sink: Arc<CollectingSink>,
+    notifier: Arc<FakeNotifier>,
+) -> Arc<AutomationsEngine> {
+    let root = db_path.parent().unwrap();
     AutomationsEngine::new(
         AutomationsConfig {
             db_path: db_path.to_path_buf(),
@@ -54,7 +65,7 @@ async fn build_engine(
         },
         AutomationsPorts {
             agent,
-            notifier: Arc::new(FakeNotifier::default()),
+            notifier,
             events: sink,
             projects: Arc::new(FixedProjects(root.to_string_lossy().into_owned())),
             files: Arc::new(AnyFile),

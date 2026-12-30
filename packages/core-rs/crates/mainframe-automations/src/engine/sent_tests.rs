@@ -71,7 +71,7 @@ fn a_long_field_is_cut() {
 }
 
 /// Holds the step's own token, and one more that the keychain doesn't give out.
-struct HalfLocked;
+pub(crate) struct HalfLocked;
 
 impl CredentialStore for HalfLocked {
     fn get<'a>(

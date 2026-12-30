@@ -17,6 +17,8 @@ use super::VerbContext;
 use super::run_action_verb::RunActionVerb;
 
 const FIELD_MAX_BYTES: usize = 16 * 1024;
+const NOT_KEPT: &str =
+    "This result was not kept. A stored credential could not be read, so it could not be checked.";
 
 impl RunActionVerb {
     /// Keeps what a failed action sent, and returns its error without stored values. When a stored
@@ -41,17 +43,21 @@ impl RunActionVerb {
         mask.text(error)
     }
 
-    /// `None` when `outputs` hold no stored value.
+    /// `None` when `outputs` hold no stored value. When one cannot be read, nobody can tell, so a
+    /// sentence takes their place.
     pub(crate) async fn masked_outputs(
         &self,
         outputs: &Map<String, Value>,
         used: Option<&Credentials>,
         run_id: &str,
     ) -> Option<Map<String, Value>> {
-        let stored = self.credentials.all().await.unwrap_or_else(|err| {
-            tracing::warn!(run_id, error = %err, "a step's result is searched only for its own token");
-            Vec::new()
-        });
+        let stored = match self.credentials.all().await {
+            Ok(stored) => stored,
+            Err(err) => {
+                tracing::warn!(run_id, error = %err, "a step's result is not kept");
+                return Some(Map::from_iter([("result".to_string(), NOT_KEPT.into())]));
+            }
+        };
         let mask = SecretMask::new(stored.iter().chain(used));
         let Value::Object(masked) = mask.json(&Value::Object(outputs.clone())) else {
             return None;
@@ -181,4 +187,4 @@ impl Parts {
 
 #[cfg(test)]
 #[path = "sent_tests.rs"]
-mod tests;
+pub(super) mod tests;

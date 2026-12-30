@@ -131,7 +131,7 @@ pub trait VerbPorts: Send + Sync {
         step: &'a NotifyStep,
         ctx: VerbContext<'a>,
     ) -> BoxFuture<'a, StepOutcome>;
-    /// `outputs` with stored credential values masked, or `None` when they hold none.
+    /// What a person may see of `outputs`, or `None` when they hold no stored credential value.
     fn masked_outputs<'a>(
         &'a self,
         _run_id: &'a str,
@@ -143,6 +143,9 @@ pub trait VerbPorts: Send + Sync {
 
 #[cfg(test)]
 pub(crate) mod test_support;
+
+#[cfg(test)]
+pub(crate) use sent::tests::HalfLocked;
 
 #[cfg(test)]
 mod agent_test_support;
