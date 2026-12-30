@@ -10,7 +10,7 @@
     "platforms": ["ios", "android"],
     "ios": {
       "bundleIdentifier": "ro.qlan.mainframe.app",
-      "buildNumber": "23",
+      "buildNumber": "24",
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Mainframe connects to the workers on your network",
