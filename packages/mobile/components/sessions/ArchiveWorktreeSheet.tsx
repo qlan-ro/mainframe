@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   linkedFilesTitle,
   lostFilesTitle,
@@ -53,19 +53,17 @@ function DeleteCheckbox({ checked, onChange }: { checked: boolean; onChange: (ch
   );
 }
 
-/** `lost` ones are gone for good. The list scrolls by itself inside the sheet. */
+/** `lost` ones are gone for good. */
 function Files({ title, paths, lost = false }: { title: string; paths: string[]; lost?: boolean }) {
   if (paths.length === 0) return null;
   return (
     <View className="gap-1 rounded-mv-md border border-mv-border px-3 py-2">
       <Text className={`text-mv-14 ${lost ? 'text-mv-amber' : 'text-mv-text'}`}>{title}</Text>
-      <ScrollView nestedScrollEnabled style={{ maxHeight: 132, flexGrow: 0 }} contentContainerStyle={{ gap: 4 }}>
-        {paths.map((path) => (
-          <Text key={path} numberOfLines={1} ellipsizeMode="middle" className="text-mv-13 text-mv-text-2">
-            {path}
-          </Text>
-        ))}
-      </ScrollView>
+      {paths.map((path) => (
+        <Text key={path} numberOfLines={1} ellipsizeMode="middle" className="text-mv-13 text-mv-text-2">
+          {path}
+        </Text>
+      ))}
     </View>
   );
 }
