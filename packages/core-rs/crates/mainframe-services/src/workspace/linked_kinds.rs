@@ -6,6 +6,10 @@ use super::ignored::is_env;
 
 /// What builds fill. Most of it can be made again, but a report there is as good as one elsewhere.
 const BUILT: &str = "target";
+/// What a build makes besides programs without an ending.
+const PROGRAMS: [&str; 12] = [
+    "a", "class", "d", "dll", "dylib", "exe", "jar", "o", "rlib", "rmeta", "so", "wasm",
+];
 /// Anyone can install them again.
 const PACKAGES: &str = "node_modules";
 
@@ -38,9 +42,13 @@ pub(super) enum Fate {
     Goes,
 }
 
-/// A program or another product of a build, which can be made again.
+/// A program or a part of one, which can be made again. Anything else in a build folder can be a
+/// result that nobody can.
 pub(super) fn is_built(path: &Path) -> bool {
-    within(path, BUILT) && !is_secret(path)
+    let kind = kind_of(path);
+    within(path, BUILT)
+        && !is_secret(path)
+        && (kind.is_empty() || PROGRAMS.contains(&kind.as_str()))
 }
 
 fn within(path: &Path, folder: &str) -> bool {

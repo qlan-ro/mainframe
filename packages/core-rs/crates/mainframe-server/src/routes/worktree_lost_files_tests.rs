@@ -151,14 +151,19 @@ async fn a_linked_page_in_a_build_folder_stays_and_what_else_is_linked_there_is_
     ctx.chat.chat_manager.unarchive_chat(&chat);
 
     // "Free up space" names nothing before it deletes, but a program can be built again.
-    write(&worktree, "target/prod.env", "KEY=2");
-    super::space::age(&worktree);
-    let text = "See target/report/index.html and target/prod.env, then start target/release/app.";
-    every_session_says(&ctx, text).await;
-    assert_eq!(listed(&ctx).await["bench"], "target/prod.env changed here");
-    let (status, _) = free_up(&ctx, worktree.to_str().unwrap()).await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    std::fs::remove_file(worktree.join("target/prod.env")).unwrap();
+    write(&worktree, "target/release/plot.wasm", "binary");
+    for file in ["target/prod.env", "target/bench/results.csv"] {
+        write(&worktree, file, "only here");
+        super::space::age(&worktree);
+        let programs = "target/release/app and target/release/plot.wasm";
+        let text = format!("See target/report/index.html and {file}, then start {programs}.");
+        every_session_says(&ctx, &text).await;
+        let reason = format!("{file} changed here");
+        assert_eq!(listed(&ctx).await["bench"], reason);
+        let (status, _) = free_up(&ctx, worktree.to_str().unwrap()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        std::fs::remove_file(worktree.join(file)).unwrap();
+    }
     assert_eq!(listed(&ctx).await["bench"], serde_json::Value::Null);
     let (status, body) = free_up(&ctx, worktree.to_str().unwrap()).await;
     assert_eq!(status, StatusCode::OK, "{body}");

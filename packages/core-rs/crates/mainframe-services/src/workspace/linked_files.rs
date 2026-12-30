@@ -42,7 +42,7 @@ impl LinkedFiles {
         self.lost.retain(|path| !kept.contains(path));
     }
 
-    /// Without the lost files that a build makes again. Secrets stay named.
+    /// Without the lost programs, which a build makes again.
     pub fn without_built(mut self) -> Self {
         self.lost.retain(|path| !is_built(Path::new(path)));
         self
