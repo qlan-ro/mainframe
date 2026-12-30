@@ -393,8 +393,8 @@ html:not([data-transcript-density='touch']) [data-chat-gate]:focus-within [data-
     min-width: 1.125rem;
     border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
     border-radius: 4px;
-    font-size: var(--text-meta, 12px);
-    line-height: 1rem;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
     font-weight: 400;
     text-align: center;
   }
