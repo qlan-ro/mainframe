@@ -13,6 +13,53 @@ async function hoverAction(page: CaptureContext['page'], prefix: string) {
 
 export const groups: CaptureArea['groups'] = [
   {
+    board: 'Chat-SideChat',
+    launch: { recordingKey: 'messaging' },
+    before: stubUsage,
+    seed: async (ctx) => {
+      await talkedSession(ctx, 'What is 2 + 2? Reply with just the number.', 'Where is greeting defined?');
+    },
+    states: [
+      {
+        id: 'side-chat-tab',
+        caption:
+          '**Side chat, in its tab.** The header’s side-chat button opens it, and takes the tab away again while it is in front.',
+        setup: async ({ page, vars }) => {
+          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
+          await page.locator('[data-testid^="workspace-actions-chat-"]').waitFor();
+          await parkPointer(page);
+        },
+        wait: 900,
+      },
+      { id: 'side-chat-dark', caption: '**Dark.**', crop: [860, 0, 580, 900], theme: 'dark' },
+      {
+        id: 'side-chat-hidden',
+        caption:
+          '**Tab closed.** The side chat, and a message typed but not sent, are kept. The button opens it again.',
+        crop: [317, 0, 1123, 180],
+        setup: async ({ page, vars }) => {
+          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
+          await page.getByTestId('workspace-surface').waitFor({ state: 'detached' });
+          await parkPointer(page);
+        },
+        wait: 900,
+      },
+      {
+        id: 'side-chat-undo',
+        caption: '**Discarded.** Nothing is asked. Undo brings the side chat back for ten seconds, then it is deleted.',
+        crop: [317, 0, 1123, 180],
+        setup: async ({ page, vars }) => {
+          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
+          await page.locator('[data-testid^="workspace-actions-chat-"]').click();
+          await page.locator('[data-testid^="side-chat-discard-"]').click();
+          await page.getByRole('button', { name: 'Undo', exact: true }).waitFor();
+          await parkPointer(page);
+        },
+        wait: 900,
+      },
+    ],
+  },
+  {
     board: 'Workspace-Chats',
     launch: { recordingKey: 'messaging', mockFork: true },
     before: stubUsage,
@@ -23,7 +70,7 @@ export const groups: CaptureArea['groups'] = [
       {
         id: 'fork-tab',
         caption:
-          '**A fork, beside its parent.** “Fork from here” opens it as a tab; the parent stays the conversation and the session panel parks (W6). The header moves it to the chat column, or opens its side chat.',
+          '**A fork, beside its parent.** “Fork from here” opens it as a tab. The parent stays the conversation, and the session column leaves its room (W6).',
         setup: async ({ page }) => {
           await page.getByTestId('chat-assistant-message').first().hover();
           await page.getByTestId('chat-assistant-message-fork').first().click();
@@ -139,7 +186,7 @@ export const groups: CaptureArea['groups'] = [
       {
         id: 'task-running',
         caption:
-          '**A delegated task, running.** Its robot is filled, its kind line names the provider (T1c), and Stop is immediate (K4).',
+          '**A delegated task, running.** The line at the bottom names its provider and has Stop, which acts at once (K4).',
         setup: async ({ page }) => {
           await openWork(page, 0);
           await (await hoverAction(page, 'chat-tool-delegate-task-open-')).click();

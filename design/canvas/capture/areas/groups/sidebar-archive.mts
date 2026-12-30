@@ -27,6 +27,12 @@ export function archiveStates(row: (page: Page, title: string) => Locator): Capt
           path: '/studio/ledger-api/.worktrees/refunds',
           reason: null,
           keepBranch: false,
+          base: 'main',
+          unmerged: [],
+          unmergedCount: 0,
+          helpers: 0,
+          linkedFiles: [],
+          changedCopies: [],
         });
         await row(page, 'Show refunds in the statement').click({ button: 'right' });
         await page.getByTestId('sessions-ctx-archive').click();

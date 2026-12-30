@@ -13,6 +13,11 @@ export function addFlow(
   area.groups.push({ board: file, before: stubUsage, seed, states });
 }
 
+/** The Worktrees and history page shows before the worktrees on disk are counted. */
+export async function worktreesRead(page: CaptureContext['page']) {
+  await page.getByText('Reading the worktrees…').waitFor({ state: 'detached' });
+}
+
 export function addSettingsFlow(area: CaptureArea) {
   const panes = [
     'general',
@@ -44,6 +49,7 @@ export function addSettingsFlow(area: CaptureArea) {
       setup: async ({ page }) => {
         await page.getByTestId('settings-nav-' + p).click();
         await page.getByTestId('settings-pane-' + p).waitFor();
+        await worktreesRead(page);
         await parkPointer(page);
       },
     })),
@@ -89,7 +95,10 @@ export function addShellFlow(area: CaptureArea) {
     chat('chatB'),
     view('tasks', (page) => openView(page, 'tasks')),
     more,
-    view('automations', (page) => page.getByTestId('title-bar-more-automations').click()),
+    view('automations', async (page) => {
+      await page.getByTestId('title-bar-more-automations').click();
+      await page.getByTestId('automations-editor').waitFor();
+    }),
     view('settings', (page) => openView(page, 'settings')),
   ];
   addFlow(

@@ -1,5 +1,5 @@
 import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
-import { addEditor } from './groups/automation-editor.mts';
+import { addEditor, step } from './groups/automation-editor.mts';
 import { addRuns } from './groups/automation-runs.mts';
 import { createTauriAutomation } from '../../../../packages/e2e/helpers/tauri/setup.js';
 import { addStaticState } from '../static-states.mts';
@@ -26,11 +26,12 @@ const area: CaptureArea = {
       states: [
         {
           id: 'editor-issues',
-          caption: '**Editor, steps to fix.** Marks on the cards and the count at the bottom.',
+          caption:
+            '**Editor, steps to fix.** What is missing stands beside each step’s name. The bar below counts the steps and names them.',
           setup: async ({ page }) => {
             await page.getByTestId('automations-sidebar-new').click();
+            await step(page, 'verb-notify');
             await page.getByTestId('automations-editor-issues').waitFor();
-            await parkPointer(page);
           },
           wait: 800,
         },

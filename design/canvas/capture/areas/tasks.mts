@@ -1,5 +1,5 @@
 import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
-import { addTasks } from './groups/tasks.mts';
+import { addTasks, reopen } from './groups/tasks.mts';
 import { escape, fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
 
@@ -40,8 +40,8 @@ const area: CaptureArea = {
           caption: '**Remotes not readable.** The reason is muted rose (`fail`, S6).',
           setup: async ({ page, vars }) => {
             await page.keyboard.press('Escape');
-            await page.getByRole('button', { name: 'Discard' }).click();
-            await escape(page);
+            await page.getByTestId('tasks-edit-title').waitFor({ state: 'detached' });
+            await reopen(page);
             await page.getByTestId('tasks-filter-project').click();
             await page.getByTestId(`tasks-filter-opt-${vars['atlas']}`).click();
             await escape(page);

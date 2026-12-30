@@ -24,19 +24,20 @@ const area: CaptureArea = {
     {
       file: 'Chat-SideChat',
       title: 'Workspace — side chat',
-      subtitle: 'The side chat is a workspace tab (W9). Closing the tab keeps it; Discard deletes it, and asks first.',
+      subtitle:
+        'The side chat is a workspace tab (W9). Closing the tab keeps it. Discard deletes it, with ten seconds to undo.',
       width: 3100,
     },
     {
       file: 'Workspace-Tabs',
       title: 'Workspace — tabs in the title bar',
-      subtitle: 'The title bar’s workspace segment: tabs, `+`, Files (W2, W3).',
+      subtitle: 'Tabs and `+` stand over the workspace. Files is a side of the right column (W2, W3).',
       width: 2300,
     },
     {
       file: 'Workspace-Files',
       title: 'Workspace — files and editor',
-      subtitle: 'A file beside the docked tree (W2, W3).',
+      subtitle: 'A file, and the tree in the right column (W2, W3).',
       width: 3100,
     },
     {

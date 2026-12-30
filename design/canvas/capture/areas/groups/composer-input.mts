@@ -102,7 +102,7 @@ export const groups: CaptureGroup[] = [
     states: [
       {
         id: 'draft-files',
-        caption: '**Files and images**, one tile each: extension or thumbnail, name, dimensions and size (C14).',
+        caption: '**Files and images**, one card each: extension or thumbnail, name and “Add a note” (C14).',
         crop: around(24),
         setup: async ({ page }) => {
           const chooser = page.waitForEvent('filechooser');
@@ -121,16 +121,17 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'draft-code',
-        caption:
-          '**A code annotation** from the editor: its numbered lines stay open while the note is written, then fold to one (C14).',
+        caption: '**A code annotation** from the editor: a card with the file, its lines and the note (C14).',
         crop: around(24),
         setup: async ({ page }) => {
           await openWorkspaceFiles(page, ['index.ts']);
           await page.getByTestId('editor-code').locator('.cm-line').first().click();
           await page.getByTestId('editor-code').locator('.cm-line').first().click({ button: 'right' });
           await page.getByTestId('editor-context-menu-add-context').click();
-          await page.getByTestId('surface-rail-workspace').click();
           await page.getByTestId('composer-note-input').fill('Keep the greeting');
+          await page.getByTestId('composer-note-input').press('Enter');
+          await page.getByTestId('composer-note-input').waitFor({ state: 'detached' });
+          await page.getByTestId('surface-rail-workspace').click();
           await parkPointer(page);
         },
         wait: 600,
@@ -207,7 +208,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'context-details',
-        caption: '**Context usage.** Click the percentage to see what fills the conversation.',
+        caption: '**Context usage.** Click the percentage to see how many tokens the conversation takes.',
         crop: around(420),
         setup: async ({ page }) => {
           await page.getByTestId('composer-context-percent').click();

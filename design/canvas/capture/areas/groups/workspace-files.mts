@@ -1,4 +1,4 @@
-import { showFiles } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
+import { hideRightColumn, showFiles } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import {
   escape,
   openSession,
@@ -10,54 +10,10 @@ import {
   WORKSPACE_FILES,
 } from '../../seed.mts';
 import { htmlFiles, htmlStates } from './workspace-html.mts';
-import { TAB_FILES, VIEWER_FILES, talkedSession, fileBesideTree } from './workspace-seed.mts';
+import { TAB_FILES, VIEWER_FILES, fileBesideTree } from './workspace-seed.mts';
 import type { CaptureArea } from '../../types.mts';
 
 export const groups: CaptureArea['groups'] = [
-  {
-    board: 'Chat-SideChat',
-    launch: { recordingKey: 'messaging' },
-    before: stubUsage,
-    seed: async (ctx) => {
-      await talkedSession(ctx, 'What is 2 + 2? Reply with just the number.', 'Where is greeting defined?');
-    },
-    states: [
-      {
-        id: 'side-chat-tab',
-        caption:
-          '**Side chat, in its tab.** The header’s side-chat button opens it, and takes the tab away again while it is in front.',
-        setup: async ({ page, vars }) => {
-          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
-          await page.locator('[data-testid^="workspace-actions-chat-"]').waitFor();
-          await parkPointer(page);
-        },
-        wait: 900,
-      },
-      { id: 'side-chat-dark', caption: '**Dark.**', crop: [860, 0, 580, 900], theme: 'dark' },
-      {
-        id: 'side-chat-discard',
-        caption: '**Discard asks first.** It is the only action that deletes the side chat.',
-        setup: async ({ page }) => {
-          await page.locator('[data-testid^="workspace-actions-chat-"]').click();
-          await page.locator('[data-testid^="side-chat-discard-"]').click();
-          await page.getByTestId('side-chat-discard-dialog').waitFor();
-        },
-        wait: 600,
-      },
-      {
-        id: 'side-chat-hidden',
-        caption: '**Tab closed.** The side chat, and a message typed but not sent, are kept; the button stays blue.',
-        crop: [317, 48, 1123, 180],
-        setup: async ({ page, vars }) => {
-          await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Cancel' }).click();
-          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
-          await page.getByTestId('workspace-surface').waitFor({ state: 'detached' });
-          await parkPointer(page);
-        },
-        wait: 900,
-      },
-    ],
-  },
   {
     board: 'Workspace-Files',
     before: stubUsage,
@@ -69,7 +25,11 @@ export const groups: CaptureArea['groups'] = [
       await parkPointer(page);
     },
     states: [
-      { id: 'file-tree', caption: '**A file and the tree** in the right column (W3).', wait: 1_200 },
+      {
+        id: 'file-tree',
+        caption: '**A file and the tree.** Without room for both, the right column slides over the file (W3).',
+        wait: 1_200,
+      },
       { id: 'file-tree-dark', caption: '**Dark.**', theme: 'dark' },
     ],
   },
@@ -105,7 +65,7 @@ export const groups: CaptureArea['groups'] = [
           await page.getByTestId('files-all').click();
           await page.getByTestId('file-tree-row-logo.svg').dblclick();
           await page.getByTestId('viewer-svg').waitFor();
-          await page.getByTestId('right-column-toggle').click();
+          await hideRightColumn(page);
           await parkPointer(page);
         },
         wait: 1_200,
@@ -265,7 +225,7 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'workspace-narrow',
-        caption: '**320 px panel.** A selected title longer than the row fades at its end; its close button stays.',
+        caption: '**320 px panel.** The selected tab stays in view. The others go under More.',
         crop: [780, 0, 660, 120],
         setup: async ({ page }) => {
           await escape(page);

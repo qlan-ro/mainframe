@@ -1,5 +1,5 @@
 import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
-import { addSettingsFlow } from './groups/navigation.mts';
+import { addSettingsFlow, worktreesRead } from './groups/navigation.mts';
 import { addDialogs } from './groups/settings-dialogs.mts';
 import { addStaticState } from '../static-states.mts';
 import { fail, openSession, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
@@ -76,6 +76,7 @@ const area: CaptureArea = {
         await seedWorkbench(page);
         await openView(page, 'settings');
         await page.getByTestId('settings-nav-history').click();
+        await worktreesRead(page);
       },
       states: [
         {
@@ -153,7 +154,7 @@ area.groups.push({
     await parkPointer(page);
   },
   states: [
-    { id: 'window', caption: '**Search.** Type a name to find sessions and project files.' },
+    { id: 'window', caption: '**Search.** Type a name to find a session, project, bot, file or command.' },
     {
       id: 'open-file',
       caption: '**Commands.** Search for Open file by name.',

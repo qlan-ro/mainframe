@@ -66,7 +66,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'permission-left-out',
-        caption: '**What is left out** is said at the end of the list: a wider mode is never saved from a prompt.',
+        caption: '**What is left out** is named under the list: a wider mode is never saved from a prompt.',
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-thread-gate-slot').evaluate((slot) => slot.scrollTo(0, slot.scrollHeight));

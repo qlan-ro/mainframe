@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { showFiles } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { WORK_DIR } from '../../isolation.mts';
 import { openSession, openWorkspaceFiles, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
@@ -11,9 +12,10 @@ type Page = CaptureContext['page'];
 const root = join(WORK_DIR, 'projects', 'atlas-web');
 const tabs = '[data-testid^="workspace-tab-"][role=tab]';
 const links = {
-  '[data-testid=workspace-files-open][aria-pressed=false]': 'files',
-  '[data-testid=workspace-files-open][aria-pressed=true]': 'editor',
-  '[data-testid=right-column-toggle]': 'panel',
+  '[data-testid=right-column-toggle][aria-pressed=false]': 'files',
+  '[data-testid=right-column-toggle][aria-pressed=true]': 'editor',
+  '[data-testid=right-column-files]': 'files',
+  '[data-testid=right-column-session]': 'panel',
   '[data-testid=composer-changes]': 'review',
   '[data-testid=review-close]': 'editor',
   [' :nth-child(1 of ' + tabs + ')']: 'console',
@@ -69,17 +71,12 @@ const views = [
   ),
   state('files', async (p) => {
     await p.locator(tabs).nth(2).click();
-    await p.getByTestId('workspace-files-open').click();
+    await showFiles(p);
   }),
-  state(
-    'panel',
-    async (p) => {
-      await p.getByTestId('workspace-files-open').click();
-      await p.getByTestId('right-column-toggle').click();
-      await p.getByTestId('right-column').waitFor();
-    },
-    { ...links, '[data-testid=right-column-toggle]': 'editor' },
-  ),
+  state('panel', async (p) => {
+    await p.getByTestId('right-column-session').click();
+    await p.getByTestId('session-panel-sections').waitFor();
+  }),
   state('review', async (p) => {
     await p.keyboard.press('Escape');
     await review(p);

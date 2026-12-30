@@ -1,5 +1,5 @@
 import { openChats, openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
-import { choosePageTab, openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
+import { openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
 import { useMockByDefault } from '../../../../../packages/e2e/helpers/tauri/setup.js';
 import { signInWithSharedProject } from '../../cloud-seed.mts';
 import { parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
@@ -30,7 +30,6 @@ export function addShared(area: CaptureArea) {
           await page.getByTestId('cloud-sign-out').waitFor();
           await openChats(page);
           await openProjectPage(page, vars.ledger!);
-          await choosePageTab(page, 'overview');
           await page.getByText('Agree on the refund wording').first().waitFor();
           await parkPointer(page);
         },

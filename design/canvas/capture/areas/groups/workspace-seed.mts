@@ -52,7 +52,7 @@ export async function talkedSession(ctx: CaptureContext, prompt: string, title: 
   return id;
 }
 
-/** One file open with the docked tree. */
+/** One file open in the workspace. */
 export async function fileBesideTree(page: CaptureContext['page'], file: string): Promise<void> {
   await openWorkspaceFiles(page, [file]);
   await parkPointer(page);

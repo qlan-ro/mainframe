@@ -1,4 +1,4 @@
-import { choosePageTab, openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
+import { openProjectPage } from '../../../../../packages/e2e/helpers/tauri/pages.js';
 import { useMockByDefault } from '../../../../../packages/e2e/helpers/tauri/setup.js';
 import { seedTask } from '../../../../../packages/e2e/helpers/tauri/todos.js';
 import { escape, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
@@ -8,6 +8,12 @@ async function seed({ page, vars }: CaptureContext) {
   await useMockByDefault();
   const { atlas, ledger } = await seedWorkbench(page, { 'AGENTS.md': 'Run the checkout tests before committing.' });
   Object.assign(vars, { atlas, ledger });
+}
+
+async function seedWithTasks(ctx: CaptureContext) {
+  await seed(ctx);
+  for (const title of ['Trim the bundle below 300 kB', 'Fix the login redirect', 'Write the upgrade guide'])
+    await seedTask(ctx.vars.atlas!, title);
 }
 
 async function openSettings(page: CaptureContext['page'], tab: string) {
@@ -20,33 +26,21 @@ export function addProjectPage(area: CaptureArea) {
   area.boards.push({
     file: 'Projects-Page',
     title: 'A project’s page',
-    subtitle: 'Overview and Chat for one project, its settings, and how a project is made.',
+    subtitle: 'A project’s overview beside its chat, its settings, and how a project is made.',
     width: 3072,
   });
   area.groups.push({
     board: 'Projects-Page',
     before: stubUsage,
-    seed: async (ctx) => {
-      await seed(ctx);
-      for (const title of ['Trim the bundle below 300 kB', 'Fix the login redirect', 'Write the upgrade guide'])
-        await seedTask(ctx.vars.atlas!, title);
-    },
+    seed: seedWithTasks,
     states: [
       {
         id: 'overview',
-        caption: '**Overview.** What needs you, open tasks, artifacts and recent activity.',
+        caption:
+          '**Overview and chat.** What needs you and the open tasks stand beside your private chat with the coordinator.',
         setup: async ({ page, vars }) => {
           await openProjectPage(page, vars.atlas!);
-          await choosePageTab(page, 'overview');
           await page.getByTestId('project-tasks').waitFor();
-          await parkPointer(page);
-        },
-      },
-      {
-        id: 'chat',
-        caption: '**Chat.** Your private conversation with the project’s coordinator.',
-        setup: async ({ page }) => {
-          await choosePageTab(page, 'chat');
           await parkPointer(page);
         },
       },
@@ -113,11 +107,43 @@ export function addProjectPage(area: CaptureArea) {
   });
 }
 
+/** Where the overview and the chat don't fit side by side. */
+export function addNarrowPage(area: CaptureArea) {
+  const viewport = { width: 1000, height: 720 };
+  area.groups.push({
+    board: 'Projects-Page',
+    viewport,
+    before: stubUsage,
+    seed: async (ctx) => {
+      const { page, vars } = ctx;
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await seedWithTasks(ctx);
+      await openProjectPage(page, vars.atlas!);
+      await page.setViewportSize(viewport);
+      await page.getByTestId('page-overview-toggle').waitFor();
+      await parkPointer(page);
+    },
+    states: [
+      { id: 'narrow', caption: '**Narrow window.** The chat keeps the page. Overview has a button.' },
+      {
+        id: 'narrow-overview',
+        caption: '**Overview over the chat.** The button slides it in. Esc, or a press outside, sends it away.',
+        setup: async ({ page }) => {
+          await page.getByTestId('page-overview-toggle').click();
+          await page.getByTestId('project-tasks').waitFor();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+    ],
+  });
+}
+
 export function addBots(area: CaptureArea) {
   area.boards.push({
     file: 'Projects-Bots',
     title: 'Bots',
-    subtitle: 'From the list in the sidebar to a new bot, its conversation, and the coordinator’s settings.',
+    subtitle: 'From the list in the sidebar to a new bot, its chat, and the coordinator’s settings.',
     width: 3072,
   });
   area.groups.push({
@@ -127,7 +153,7 @@ export function addBots(area: CaptureArea) {
     states: [
       {
         id: 'new',
-        caption: '**New bot.** It starts private, and Create waits for a name.',
+        caption: '**New bot.** It asks for a name and instructions, and only you can see it.',
         setup: async ({ page, vars }) => {
           await page.getByTestId('project-home-' + vars.atlas).hover();
           await page.getByTestId('project-bots-' + vars.atlas).click();
@@ -150,10 +176,10 @@ export function addBots(area: CaptureArea) {
       },
       {
         id: 'conversation',
-        caption: '**A bot’s conversation.** One per person, and private.',
+        caption: '**A bot’s chat.** One per person, and private.',
         setup: async ({ page }) => {
           await page.getByTestId('project-bots').getByText('Librarian').click();
-          await page.getByRole('region', { name: 'Conversation with Librarian' }).waitFor();
+          await page.getByRole('region', { name: 'Chat with Librarian' }).waitFor();
           await parkPointer(page);
         },
         wait: 800,

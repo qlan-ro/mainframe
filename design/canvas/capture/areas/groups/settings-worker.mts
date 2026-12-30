@@ -86,12 +86,12 @@ export function addWorkers(area: CaptureArea) {
     seed: async ({ page }) => {
       await seedWorkbench(page);
       await openPane(page, 'remote-access');
-      await page.getByTestId('pairing-generate-code').click();
+      await page.getByTestId('pairing-start').click();
       await page.getByTestId('pairing-code-copy').waitFor();
       await parkPointer(page);
     },
     states: [
-      { id: 'pair-device', caption: 'Scan the code to pair a phone with this worker.' },
+      { id: 'pair-device', caption: 'Scan the code with the phone’s camera, or enter the address and the code.' },
       {
         id: 'paired',
         caption: 'The worker confirms the phone paired.',
