@@ -20,6 +20,7 @@ import type { WorktreeCheck } from '../sessions/worktree-removal';
 import { CANNOT_CHECK_IDLE } from '../sessions/view-model/archive-decision';
 import { ApiRequestError } from './http';
 import type { createHttpClient } from './http';
+import { chatReading } from './chat-reading';
 import { stoppedChats } from './stopped-chats';
 
 export interface ChatConfigPatch {
@@ -36,6 +37,7 @@ export function createChatsApi(http: ChatHttp, createQuery: CreateQuery, normali
     ...workflowRequests(http),
     ...worktreeRequests(http),
     ...stoppedChats(http),
+    ...chatReading(http),
     ...chatLookup(http, createQuery, normalizeUrl),
     ...chatControls(http),
     ...chatDetails(http),

@@ -15,9 +15,8 @@ type Props = {
   threadId: string;
   session: BotRun | undefined;
   footer: ThreadComposer;
-
-  /** Questions and answers only, with what waits on the reader as the last card. The phone leaves it out. */
-  request?: ReactNode;
+  /** What waits on the reader, as the last card. */
+  request: ReactNode;
 };
 
 /** A shared bot's rows in the app's own transcript. */
@@ -33,7 +32,7 @@ export function BotRows({ name, threadId, session, footer, request }: Props) {
     <AssistantRuntimeProvider runtime={runtime}>
       <BotThreadName value={name}>
         <FromAnotherWorker value={true}>
-          <BotLookProvider chatId={request ? threadId : undefined} name={name} request={request}>
+          <BotLookProvider chatId={threadId} name={name} request={request}>
             <TranscriptThread header={<StepsBar />} composer={footer} />
           </BotLookProvider>
         </FromAnotherWorker>

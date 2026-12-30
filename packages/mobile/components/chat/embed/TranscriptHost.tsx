@@ -20,9 +20,10 @@ const TranscriptWebView = lazy(() =>
   })),
 );
 
-type Target = { connectionKey: string; chatId: string; activatedAt: number; hostName: string };
+type Target = { connectionKey: string; chatId: string; bot?: string; activatedAt: number; hostName: string };
 type Host = {
-  activate: (chatId: string, hostName: string) => () => void;
+  /** `bot`: whose chat it is, which the page shows as questions and answers. */
+  activate: (chatId: string, hostName: string, bot?: string) => () => void;
   state: ReturnType<typeof useTranscriptBridge>['state'];
   failure: ReturnType<typeof useTranscriptBridge>['failure'] | 'assets' | 'document';
   retry: () => void;
@@ -75,8 +76,8 @@ function TranscriptHost({
   const [attempt, setAttempt] = useState(0);
   const [selection, setTarget] = useState<Target | null>(null);
   const activate = useCallback<Host['activate']>(
-    (chatId, hostName) => {
-      const current = { connectionKey, chatId, hostName, activatedAt: Date.now() };
+    (chatId, hostName, bot) => {
+      const current = { connectionKey, chatId, bot, hostName, activatedAt: Date.now() };
       setTarget(current);
       return () => setTarget((active) => (active === current ? null : active));
     },
@@ -112,7 +113,7 @@ function TranscriptPage({ children, attempt, target, display, activate, retry, r
   const { theme, fontScale } = display;
   const { document, failed } = useTranscriptDocument(attempt);
   const generation = JSON.stringify([attempt, connectionKey]);
-  const bridge = useTranscriptBridge(document, target?.chatId, display, generation);
+  const bridge = useTranscriptBridge(document, target?.chatId, display, generation, target?.bot);
   const find = useTranscriptFind(bridge.web, document, generation);
   const pages = useTranscriptPages(bridge.web, document, generation);
   useEffect(() => {

@@ -160,8 +160,8 @@ interface BarHandlers {
 
 type Session = {
   controller: () => Controller | undefined;
-  start: (config: z.output<typeof embedConfig>, earlier?: EmbedEarlierSend[]) => void;
-  open: (chatId: string, earlier?: EmbedEarlierSend[]) => void;
+  start: (config: z.output<typeof embedConfig>, earlier?: EmbedEarlierSend[], bot?: string) => void;
+  open: (chatId: string, earlier?: EmbedEarlierSend[], bot?: string) => void;
   removed: (messageId: string) => void;
   rules?: (answer: RulesAnswer) => void;
   showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
@@ -169,8 +169,8 @@ type Session = {
 
 interface BridgeOptions extends BarHandlers {
   initialConfig?: z.output<typeof embedConfig>;
-  init: (config: z.output<typeof embedConfig>) => Controller;
-  openChat: (chatId: string) => Controller;
+  init: (config: z.output<typeof embedConfig>, bot?: string) => Controller;
+  openChat: (chatId: string, bot?: string) => Controller;
   rules?: Session['rules'];
   showBot?: Session['showBot'];
 }
@@ -192,11 +192,11 @@ export function installBridge({ init, initialConfig, openChat, find, page, rules
   const session: Session = {
     controller: () => controller,
     removed: (messageId) => sends?.removed(messageId),
-    start: (config, earlier) => {
+    start: (config, earlier, bot) => {
       applyPreferences(config);
-      attach(init(config), earlier);
+      attach(init(config, bot), earlier);
     },
-    open: (chatId, earlier) => attach(openChat(chatId), earlier),
+    open: (chatId, earlier, bot) => attach(openChat(chatId, bot), earlier),
     rules,
     showBot,
   };
@@ -252,10 +252,10 @@ async function execute(session: Session, command: Command | undefined): Promise<
         session.showBot(command.chat, command.display);
         ok = true;
       } else if (command.type === 'init' && !controller) {
-        session.start(command.config, command.sends);
+        session.start(command.config, command.sends, command.bot);
         ok = true;
       } else if (command.type === 'open-chat' && controller) {
-        session.open(command.chatId, command.sends);
+        session.open(command.chatId, command.sends, command.bot);
         ok = true;
       } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
         const outcome = await act(controller, command);

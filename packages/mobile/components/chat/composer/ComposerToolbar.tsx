@@ -15,6 +15,8 @@ interface ComposerToolbarProps {
   config: ComposerConfig;
   touch?: boolean;
   compact?: boolean;
+  /** A bot's one-line box: its model and permissions stand behind its name instead. */
+  line?: boolean;
   hasContent: boolean;
   isEditing: boolean;
   onAttach: () => void;
@@ -37,6 +39,15 @@ interface ComposerToolbarProps {
 export function ComposerToolbar(props: ComposerToolbarProps) {
   const { contextPercent, isWorking } = props;
 
+  if (props.line)
+    return (
+      <View className="flex-row items-center">
+        <SteerAction {...props} />
+        {!props.isEditing && props.voiceButton}
+        {(props.hasContent || isWorking) && <PrimaryAction {...props} touch />}
+      </View>
+    );
+
   if (props.compact)
     return (
       <View className="flex-row items-center">
@@ -49,8 +60,27 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   return <ExpandedToolbar {...props} />;
 }
 
+const canSteer = ({ onSteer, isEditing, isWorking, hasContent, isSending }: ComposerToolbarProps) =>
+  Boolean(onSteer && !isEditing && isWorking && hasContent && !isSending);
+
+function SteerAction(props: ComposerToolbarProps) {
+  if (!canSteer(props)) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      testID="composer-steer"
+      onPress={props.onSteer}
+      disabled={props.sendDisabled}
+      className="min-h-11 min-w-11 items-center justify-center"
+    >
+      <Text className="text-mv-text">Steer</Text>
+    </Pressable>
+  );
+}
+
 function ExpandedToolbar(props: ComposerToolbarProps) {
-  const { touch = false, contextPercent, onSteer, isWorking, hasContent, isEditing, sendDisabled, isSending } = props;
+  const { touch = false, contextPercent, isEditing } = props;
+  const steer = canSteer(props);
   const contextUsage =
     contextPercent !== undefined ? (
       <Text
@@ -61,17 +91,6 @@ function ExpandedToolbar(props: ComposerToolbarProps) {
         {Math.round(contextPercent)}%
       </Text>
     ) : null;
-  const steer = onSteer && !isEditing && isWorking && hasContent && !isSending && (
-    <Pressable
-      accessibilityRole="button"
-      testID="composer-steer"
-      onPress={onSteer}
-      disabled={sendDisabled}
-      className="min-h-11 min-w-11 items-center justify-center"
-    >
-      <Text className="text-mv-text">Steer</Text>
-    </Pressable>
-  );
 
   return (
     <View
@@ -82,7 +101,7 @@ function ExpandedToolbar(props: ComposerToolbarProps) {
       <View className="flex-1 flex-row items-center">
         <ComposerChip config={props.config} onPress={() => props.onOpenSheet('model')} />
       </View>
-      {steer}
+      <SteerAction {...props} />
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
       {!steer && !isEditing && props.voiceButton}
       <View testID="composer-primary-actions">
@@ -163,13 +182,15 @@ function PrimaryAction({
   );
 }
 
-function StopAction({ touch, isStopping, onStop }: Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'>) {
+type StopProps = Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'> & { testID?: string };
+
+export function StopAction({ touch, isStopping, onStop, testID }: StopProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const size = touch ? 44 : 32;
   return (
     <Pressable
-      testID={isStopping ? 'composer-stopping' : 'composer-stop'}
+      testID={testID ?? (isStopping ? 'composer-stopping' : 'composer-stop')}
       accessibilityRole="button"
       accessibilityLabel={isStopping ? 'Stopping' : 'Stop'}
       onPress={onStop}

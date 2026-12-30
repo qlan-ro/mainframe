@@ -33,7 +33,8 @@ export const desktopPalette = {
     "amber": "#8a4b00",
     "green": "#1d7a46",
     "codeBg": "rgba(0,0,0,0.06)",
-    "scrim": "rgba(0,0,0,0.4)"
+    "scrim": "rgba(0,0,0,0.4)",
+    "findTint": "rgba(251,191,36,0.32)"
   },
   "dark": {
     "accent": "#0a84ff",
@@ -67,6 +68,7 @@ export const desktopPalette = {
     "amber": "#f0b35a",
     "green": "#4cc38a",
     "codeBg": "rgba(255,255,255,0.09)",
-    "scrim": "rgba(0,0,0,0.55)"
+    "scrim": "rgba(0,0,0,0.55)",
+    "findTint": "rgba(251,191,36,0.32)"
   }
 };

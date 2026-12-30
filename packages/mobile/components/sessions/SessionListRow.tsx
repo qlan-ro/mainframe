@@ -10,7 +10,7 @@ interface Props {
   last: boolean;
   groupTestID: string;
   onPress: (id: string) => void;
-  onLongPress: (id: string, pageY: number, temporary?: boolean) => void;
+  onLongPress: (id: string) => void;
   onAnswer?: (id: string) => void;
   onArchive: (id: string, close: () => void) => void;
 }
@@ -36,7 +36,7 @@ export const SessionListRow = memo(
             session={session}
             last={last}
             onPress={() => onPress(session.id)}
-            onLongPress={(pageY) => onLongPress(session.id, pageY, session.temporary)}
+            onLongPress={() => onLongPress(session.id)}
             onAnswer={() => onAnswer?.(session.id)}
             onArchive={(close) => onArchive(session.id, close)}
           />
@@ -44,5 +44,6 @@ export const SessionListRow = memo(
       </View>
     );
   },
-  ({ session: before, ...previous }, { session: after, ...next }) => shallow(previous, next) && shallow(before, after),
+  ({ session: { unsent: was, ...before }, ...previous }, { session: { unsent, ...after }, ...next }) =>
+    shallow(previous, next) && shallow(before, after) && shallow(was, unsent),
 );

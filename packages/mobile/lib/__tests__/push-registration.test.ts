@@ -82,13 +82,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('asks once a paired worker has connected, and registers the phone there without a restart', async () => {
-  const { pair } = await start();
-  expect(phone.asked).toBe(0);
-  await pair('north');
-  await settle();
-  expect(phone.asked).toBe(0);
+it('never asks by itself, and registers the phone where it is paired as soon as the person allows it', async () => {
+  await start('north');
   await connect();
+  expect(phone.asked).toBe(0);
+  expect(posts).toEqual([]);
+  const { askForPush } = await import('../push-registration');
+  expect(await askForPush()).toBe('granted');
+  await settle();
   expect(phone.asked).toBe(1);
   expect(posts).toEqual(['north']);
 });
@@ -125,11 +126,11 @@ it('leaves a disconnected worker alone until it is connected again', async () =>
   expect(posts).toEqual(['north', 'south']);
 });
 
-it('does not ask again after a refusal', async () => {
+it('registers nowhere after a refusal', async () => {
   phone.answer = 'denied';
   await start('north');
+  const { askForPush } = await import('../push-registration');
+  expect(await askForPush()).toBe('denied');
   await connect();
-  await connect();
-  expect(phone.asked).toBe(1);
   expect(posts).toEqual([]);
 });

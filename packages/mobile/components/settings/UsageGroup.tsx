@@ -1,26 +1,23 @@
 import { QUOTA_PROVIDERS, visibleQuotaProviders } from '@qlan-ro/mainframe-client-core/side-band/quota';
-import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useUniwind } from 'uniwind';
 import type { ProviderQuota } from '@qlan-ro/mainframe-types';
 import { Text } from '../ui/text';
-import { Btn } from '../ui/btn';
+import { Spin } from '../ui/spin';
 import { Group, Divider } from '../ui/group';
 import { MV_DARK, MV_LIGHT, hexAlpha, type MVTheme } from '../../theme/tokens';
 import { useNow } from '../../hooks/useNow';
-import { refreshProviderQuota } from '../../lib/api';
+import { useFreshness } from '../../lib/fresh-provider-info';
 import {
+  ageLabel,
   deriveWindowList,
   formatRelativeReset,
   formatUsedPercent,
-  isProviderStale,
-  minutesAgo,
   trustedWindows,
   type QuotaSeverity,
   type QuotaWindowVm,
 } from '../../lib/quota-format';
-import { showToast } from '../../store/toast';
-import { applyProviderQuota, useQuotaStore } from '../../store/quota';
+import { useQuotaStore } from '../../store/quota';
 
 function severityColor(t: MVTheme, severity: QuotaSeverity): string {
   if (severity === 'red') return t.red;
@@ -63,22 +60,26 @@ function ProviderSection({
   label,
   quota,
   now,
+  refreshing,
 }: {
   id: string;
   label: string;
   quota: ProviderQuota | undefined;
   now: number;
+  refreshing: boolean;
 }) {
   const known = quota != null && trustedWindows(quota, now).length > 0;
-  const stale = quota != null && isProviderStale(quota, now);
   return (
     <View testID={`settings-usage-provider-${id}`} className="px-4 py-3">
       <View className="flex-row items-center justify-between">
         <Text className="text-mv-16 font-semibold text-mv-text">{label}</Text>
         {quota ? (
-          <Text testID={`settings-usage-freshness-${id}`} className="text-mv-12 text-mv-text-3">
-            {`${stale ? 'stale · ' : ''}${minutesAgo(quota.observedAt, now)}m ago`}
-          </Text>
+          <View className="flex-row items-center gap-1.5">
+            {refreshing && <Spin size={11} testID={`settings-usage-spin-${id}`} />}
+            <Text testID={`settings-usage-freshness-${id}`} className="text-mv-12 text-mv-text-3">
+              {ageLabel(quota.observedAt, now)}
+            </Text>
+          </View>
         ) : null}
       </View>
       {known && quota ? (
@@ -100,47 +101,25 @@ function ProviderSection({
 export function UsageGroup() {
   const byId = useQuotaStore((s) => s.byId);
   const now = useNow();
-  const [refreshing, setRefreshing] = useState(false);
-
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    const pulls = QUOTA_PROVIDERS.map(({ id }) =>
-      refreshProviderQuota(id)
-        .then((quota) => {
-          if (quota) applyProviderQuota(id, quota);
-          return true;
-        })
-        .catch((err: unknown) => {
-          console.warn(`[settings] quota refresh failed for ${id}`, err);
-          return false;
-        }),
-    );
-    // One provider may have nothing to report; none answering means the worker didn't.
-    void Promise.all(pulls).then((answered) => {
-      setRefreshing(false);
-      if (!answered.includes(true)) showToast('Couldn’t refresh usage');
-    });
-  }, []);
+  const { busy, failed } = useFreshness();
 
   if (!QUOTA_PROVIDERS.some(({ id }) => byId[id])) return null;
 
   return (
     <Group
       testID="settings-usage-group"
-      footer="Plan limits reported by each provider; they refresh as the agents run."
+      footer={
+        QUOTA_PROVIDERS.some(({ id }) => byId[id] && failed.has(id))
+          ? 'Couldn’t get new numbers. These are the last ones.'
+          : 'Plan limits reported by each provider.'
+      }
     >
       {visibleQuotaProviders(byId).map(({ id, label }, i) => (
         <View key={id}>
           {i > 0 ? <Divider /> : null}
-          <ProviderSection id={id} label={label} quota={byId[id]} now={now} />
+          <ProviderSection id={id} label={label} quota={byId[id]} now={now} refreshing={busy.has(id)} />
         </View>
       ))}
-      <Divider />
-      <View className="p-2">
-        <Btn small testID="settings-usage-refresh" disabled={refreshing} onPress={handleRefresh}>
-          {refreshing ? 'Refreshing…' : 'Refresh'}
-        </Btn>
-      </View>
     </Group>
   );
 }

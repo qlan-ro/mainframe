@@ -10,12 +10,25 @@ interface Props {
   placeholder: string;
   shared?: boolean;
   compact: boolean;
+  /** One line beside the buttons, which grows. */
+  line?: boolean;
   onPaste: ComponentProps<typeof PasteInputWrapper>['onPaste'];
   onFocusChange: (focused: boolean) => void;
 }
 
-export function MessageField({ ref, text, setText, placeholder, shared, compact, onPaste, onFocusChange }: Props) {
+export function MessageField({
+  ref,
+  text,
+  setText,
+  placeholder,
+  shared,
+  compact,
+  line,
+  onPaste,
+  onFocusChange,
+}: Props) {
   const t = useTrayTheme();
+  const beside = compact || line;
   return (
     <PasteInputWrapper onPaste={onPaste}>
       <TextInput
@@ -26,10 +39,10 @@ export function MessageField({ ref, text, setText, placeholder, shared, compact,
         style={{
           fontSize: shared ? 17 : 16,
           lineHeight: 22,
-          minHeight: compact ? 44 : 22,
-          maxHeight: compact ? 44 : shared ? 132 : 110,
-          paddingTop: compact ? 11 : shared ? 0 : 3,
-          paddingBottom: compact ? 11 : shared ? 0 : 5,
+          minHeight: beside ? 44 : 22,
+          maxHeight: compact && !line ? 44 : shared ? 132 : 110,
+          paddingTop: beside ? 11 : shared ? 0 : 3,
+          paddingBottom: beside ? 11 : shared ? 0 : 5,
           color: t.text,
           textAlignVertical: 'top',
         }}

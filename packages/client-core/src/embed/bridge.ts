@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
 import { SHOW_RUNNING_STEPS_DEFAULT } from '../transcript/running-steps';
 import { EMBED_VERSION, chatId, version, type embedFindState, type embedPageState } from './bars';
+import { embedBotChat, type embedBotAnswer } from './bot-chat';
 import { embedEarlierSends, embedSendKey, embedUnsettledSend, type EmbedUnsettledSend } from './unsettled-send';
 
 export * from './bars';
+export * from './bot-chat';
 export const embedRequestId = z.string().min(1).max(128);
 
 export function httpUrl(value: string): URL | undefined {
@@ -42,24 +44,6 @@ export const embedConfig = z.object({
   showMentionedFiles: z.boolean().default(false),
 });
 
-/** The chat a shared bot's events name. Its own ids belong to another worker. */
-export const EMBED_BOT_CHAT = 'shared-bot';
-
-/** A shared bot's conversation, in the rows the host read through Cloud. */
-export const embedBotChat = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  running: z.boolean(),
-  rows: z.array(
-    z.object({
-      id: z.string().min(1),
-      role: z.enum(['user', 'assistant', 'tool']),
-      text: z.string(),
-      complete: z.boolean(),
-      stopped: z.boolean().optional(),
-    }),
-  ),
-});
 export const embedBotDisplay = embedConfig.pick({ theme: true, fontScale: true, showRunningSteps: true });
 
 /** The host's viewer preferences, applied to the open page without reloading it. */
@@ -117,6 +101,9 @@ export const embedHeldRows = z.array(
   }),
 );
 
+/** The bot whose chat it is, as the app knows it before the page has read the project's bots. */
+const botName = z.string().min(1).optional();
+
 export const embedCommand = z
   .discriminatedUnion('type', [
     send,
@@ -124,8 +111,15 @@ export const embedCommand = z
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
     z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
-    z.object({ version, requestId, type: z.literal('init'), config: embedConfig, sends: embedEarlierSends }),
-    z.object({ version, requestId, type: z.literal('open-chat'), chatId, sends: embedEarlierSends }),
+    z.object({
+      version,
+      requestId,
+      type: z.literal('init'),
+      config: embedConfig,
+      bot: botName,
+      sends: embedEarlierSends,
+    }),
+    z.object({ version, requestId, type: z.literal('open-chat'), chatId, bot: botName, sends: embedEarlierSends }),
     z.object({
       version,
       requestId,
@@ -243,6 +237,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedLinkActions>
+  | z.output<typeof embedBotAnswer>
   | z.output<typeof embedOpenSession>
   | z.output<typeof embedRulesRequest>
   | z.output<typeof embedFindState>

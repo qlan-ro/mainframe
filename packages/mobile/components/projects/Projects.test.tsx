@@ -1,16 +1,19 @@
 import { fetchWorker, session, status, world } from '../conversations/__tests__/worker-fixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import ProjectScreen from '../../app/(tabs)/projects/[project]';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
 import { router } from 'expo-router';
+import { useProjectPlaces } from '../../store/project-places';
 import { useServersStore } from '../../store/servers';
 
 const setSessionTitle = vi.hoisted(() => vi.fn(async (_id: string, title: string) => title));
 vi.mock('../../lib/acp-session', () => ({
   connectFacade: async () => ({ setSessionTitle, disconnect() {} }),
 }));
+
+beforeEach(() => useProjectPlaces.setState({ pinned: [], hidden: [] }));
 
 const rowsIn = (testID: string) =>
   [...screen.getByTestId(testID).querySelectorAll('button')].map((row) => row.getAttribute('aria-label'));
@@ -186,4 +189,31 @@ it('names waiting requests in both lists and gives an unlisted bot an idle state
   view.rerender(<ProjectScreen />);
   expect(screen.getByTestId('conversation-north-ideas')).toHaveTextContent('Permission');
   expect(screen.getByTestId('conversation-north-home')).toHaveTextContent('Idle');
+});
+
+const projects = () =>
+  screen
+    .getAllByTestId(/^project-summary-/)
+    .map((card) => card.querySelector('button')!.getAttribute('aria-label')!.split(',')[0]);
+
+it('puts what was used last first, a pinned project above it and a hidden one behind a row that says it waits', async () => {
+  world.sessions = [
+    (worker) => session('new', 'Newest', worker === 'south' ? 30 : 20)(worker),
+    (worker) => session('ask', 'Pick one', 3, worker === 'north' ? { displayStatus: 'waiting' } : {})(worker),
+  ];
+  world.empty = 'Attic';
+  render(<ProjectsScreen />);
+  await waitFor(() => expect(projects().slice(-3)).toEqual(['Garden south', 'Garden north', 'Attic']));
+  const hold = (name: RegExp, action: string) => {
+    fireEvent.contextMenu(screen.getByRole('button', { name }));
+    fireEvent.click(screen.getByText(action));
+  };
+  hold(/^Attic/, 'Pin');
+  expect(projects().slice(-3)).toEqual(['Attic', 'Garden south', 'Garden north']);
+  hold(/^Garden north$/, 'Hide');
+  expect(projects().slice(-2)).toEqual(['Attic', 'Garden south']);
+  fireEvent.click(screen.getByRole('button', { name: /^Show 1 project, 1 needs you$/ }));
+  hold(/^Garden north$/, 'Show in the list');
+  expect(screen.queryByText('Hidden on this phone')).toBeNull();
+  expect(projects().slice(-3)).toEqual(['Attic', 'Garden south', 'Garden north']);
 });

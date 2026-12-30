@@ -160,7 +160,15 @@ it('names an offline worker in the bar, which has no room for the details', asyn
 
 it('sends what is typed to a shared bot, whether or not voice is ready to', async () => {
   const send = vi.fn(async () => {});
-  const composer = { draft: 'iris', botName: 'Iris', audience: 'Olivia', busy: false, send, voice: subject };
+  const composer = {
+    draft: 'iris',
+    botName: 'Iris',
+    audience: 'Olivia',
+    busy: false,
+    send,
+    stop: { stopping: false, run: vi.fn() },
+    voice: subject,
+  };
   render(<BotComposer {...composer} />);
   const type = async (value: string) => {
     fireEvent.change(screen.getByTestId('shared-bot-input'), { target: { value } });

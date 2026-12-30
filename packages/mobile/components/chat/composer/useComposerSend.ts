@@ -94,7 +94,7 @@ export function useComposerSend(options: Options) {
     } catch (error) {
       // The text that comes back holds the quote and the references.
       over();
-      failSend(draftKey);
+      failSend(draftKey, error instanceof UnconfirmedSend);
       say(error, 'Send failed');
     }
   };

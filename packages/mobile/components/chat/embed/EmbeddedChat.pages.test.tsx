@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   leave: undefined as Leave | undefined,
 }));
 
+vi.mock('./PushedRequestCard', () => ({ PushedRequestCard: () => null }));
+vi.mock('../NotifyCard', () => ({ NotifyCard: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

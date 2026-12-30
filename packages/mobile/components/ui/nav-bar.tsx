@@ -10,6 +10,8 @@ import { MV_LIGHT, MV_DARK } from '../../theme/tokens';
 interface NavBarProps {
   title?: string;
   large?: boolean;
+  /** The page under a large title is scrolled down: the title is small and in the middle. */
+  compact?: boolean;
   back?: boolean | string;
   onBackPress?: () => void;
   trailing?: ReactNode;
@@ -17,7 +19,8 @@ interface NavBarProps {
   testID?: string;
 }
 
-function NavBarChrome({ children, insetTop }: { children: ReactNode; insetTop: number }) {
+export function NavBarChrome({ children }: { children: ReactNode }) {
+  const { top: insetTop } = useSafeAreaInsets();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const tinted = (
@@ -54,11 +57,9 @@ function BackButton({ label, onPress, testID }: { label: string; onPress?: () =>
   );
 }
 
-export function NavBar({ title, large, back, onBackPress, trailing, sub, testID = 'nav-bar' }: NavBarProps) {
-  const insets = useSafeAreaInsets();
-
+export function NavBar({ title, large, compact, back, onBackPress, trailing, sub, testID = 'nav-bar' }: NavBarProps) {
   return (
-    <NavBarChrome insetTop={insets.top}>
+    <NavBarChrome>
       {back || trailing ? (
         <View className="min-h-11 flex-row items-center justify-between px-2.5">
           {back ? (
@@ -82,7 +83,13 @@ export function NavBar({ title, large, back, onBackPress, trailing, sub, testID 
           <View className="flex-row items-center gap-2 pr-1.5">{trailing}</View>
         </View>
       ) : null}
-      {large ? (
+      {large && compact ? (
+        <View className="h-11 items-center justify-center">
+          <Text testID={`${testID}-title`} accessibilityRole="header" className="text-mv-17 font-semibold text-mv-text">
+            {title}
+          </Text>
+        </View>
+      ) : large ? (
         <View className="flex-row items-end justify-between px-5 pb-2 pt-0.5">
           <Text
             testID={`${testID}-title`}

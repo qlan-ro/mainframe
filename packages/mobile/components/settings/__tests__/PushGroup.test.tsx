@@ -4,7 +4,14 @@ import { GENERAL_DEFAULTS, type GeneralConfigPatch } from '@qlan-ro/mainframe-ty
 import { useServersStore, type ServerStatus } from '../../../store/servers';
 import { AppState, Linking } from 'react-native';
 const permission = vi.hoisted(() => vi.fn(async () => ({ status: 'granted' })));
-vi.mock('expo-notifications', () => ({ getPermissionsAsync: permission }));
+const request = vi.hoisted(() => vi.fn(async () => ({ status: 'granted' })));
+vi.mock('expo-notifications', () => ({
+  getPermissionsAsync: permission,
+  requestPermissionsAsync: request,
+  getExpoPushTokenAsync: async () => ({ data: 'expo-token' }),
+}));
+vi.mock('expo-device', () => ({ isDevice: true }));
+vi.mock('expo-constants', () => ({ default: { expoConfig: { extra: { eas: { projectId: 'eas' } } } } }));
 import { PhonePermission, PushGroup } from '../PushGroup';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -180,6 +187,16 @@ it('keeps a saved choice when a read from before it answers late', async () => {
   await waitFor(() => expect(push('An agent needs you')).toBeEnabled());
   await act(async () => answer());
   expect(push('An agent needs you')).not.toBeChecked();
+});
+
+it('offers notifications that were put off, and opens the system question only then', async () => {
+  permission.mockResolvedValueOnce({ status: 'undetermined' });
+  render(<PhonePermission />);
+  const on = await screen.findByText('Turn on');
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(on);
+  await waitFor(() => expect(screen.queryByText('Turn on')).toBeNull());
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('opens phone settings when blocked and checks again on return', async () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
 import { useSandboxStore } from '../store/sandbox';
+import { useServersStore } from '../store/servers';
 import { noteReconnect } from '../lib/chat-window';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
@@ -39,6 +40,8 @@ export function useAppInit() {
         daemonClient.pause();
         return;
       }
+      const { activeId, restartLoss } = useServersStore.getState();
+      if (activeId && !daemonClient.connected) restartLoss(activeId);
       daemonClient.wake();
       // A new connection reads them itself.
       if (daemonClient.connected) refreshSettings();

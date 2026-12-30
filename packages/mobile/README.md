@@ -183,6 +183,9 @@ Testers receive an email invite to install via the TestFlight app.
 The app talks to a Mainframe daemon over two channels:
 
 - The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
+- Session search (`lib/session-search.ts`, `components/sessions/useSessionSearch.ts`) loads the whole list, archived sessions included, and asks the worker for words in the chats in batches of 24. The project and filters of the list only decide which matches stand first.
+- A message that came back unsent stays in its draft with `sentAs`. `lib/unsent-message.ts` reads both for the list and for the card in the message box.
+- The main list of each tab passes its scroll events through `useTabPage` (`store/tab-scroll.ts`), which makes the title small and folds the tabs.
 - The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats, where it uploads each picture itself as soon as it is added and tells the page how far the ones of a sent message are. It uses the shared ACP client for a draft's first prompt. Find in chat has a native bar in the composer's place; the WebView searches the daemon's history, highlights matches and reports the count back through the bridge.
 
 ## Phone layout and worker integration
@@ -220,7 +223,13 @@ The refresh token is kept in the device keychain. Access tokens and bot access t
 
 The phone follows these and answers what waits. It has no management screens.
 
+- A lost connection leaves the session list and the chats on screen, also a chat opened from Projects. `hooks/useLostWorker.ts` gives the words above the message box and on the worker's card: nothing for a second, then "Reconnecting…", after ten seconds "Can’t reach" with the page about it a tap away. The count starts again when the app comes back to the front. That page lists the other workers that answer.
+- The phone asks about notifications in the first chat whose agent works, never on connecting. "Not now" is kept in the settings store, and Settings offers it again.
+- `lib/fresh-provider-info.ts` gets usage older than 12 minutes and program versions older than an hour while Settings is open.
+- Tapping a notice about a request shows it at once, from the notice's own words (`lib/pushed-request.ts`). Only what the notice itself could answer has buttons before the chat has loaded: Reject, and Allow once for a short command. The chat's own card then takes its place.
+- **Projects** lists what was used last first. Pinned and hidden projects are kept on the phone (`store/project-places.ts`), because the desktop keeps its own in its window.
 - **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over appears in Needs you and under its project. It can be declined there and taken over in Mainframe on a computer.
+- A bot's chat shows questions and answers only, with its steps behind a held answer. A request stands in the chat, also for a shared bot, whose answer the page hands back as `bot-answer`. Model, permissions and find are in the menu behind the bot's name. Its memory and instructions are changed on a computer.
 - A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
 - The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
 - The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.

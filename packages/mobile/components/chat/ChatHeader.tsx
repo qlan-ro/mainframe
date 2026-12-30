@@ -6,6 +6,8 @@ import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { BackButton, HeaderFrame, ParentLine, useHeaderTheme } from './HeaderFrame';
+import { BotTitle } from './BotTitle';
+import { ChatBot } from './chat-bot';
 import { SessionMenu } from './SessionMenu';
 import { Spin } from '../ui/spin';
 import { ChatWorktreeLine } from './ChatWorktreeLine';
@@ -29,6 +31,7 @@ interface ChatHeaderProps {
 export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const { chat, onSearch, openedTask, fromChat, readOnly } = props;
   const opened = useContext(OpenedConversation);
+  const bot = useContext(ChatBot);
   const t = useHeaderTheme();
   const back = useChatsStore((s) => backHref(chat, s.chats));
   const parent = useChatsStore((s) => chat?.delegation && s.chats.find((c) => c.id === chat.parentChatId)?.title);
@@ -45,9 +48,13 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
           }}
         />
       }
-      right={<SessionMenu key={chat?.id} chat={menuChat} onSearch={onSearch} />}
+      right={!bot && <SessionMenu key={chat?.id} chat={menuChat} onSearch={onSearch} />}
     >
-      {headerTitle(props, parent, opened, session, t)}
+      {bot ? (
+        <BotTitle key={chat?.id} name={bot} subtitle={opened?.subtitle} {...{ chat, readOnly, onSearch }} />
+      ) : (
+        headerTitle(props, parent, opened, session, t)
+      )}
     </HeaderFrame>
   );
 });

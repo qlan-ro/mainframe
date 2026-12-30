@@ -3,6 +3,7 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { Check, X } from 'lucide-react';
 import type { MessageSlice, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { useLongPress } from '@/lib/ui/use-long-press';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useMessageId } from '../../view-model/message-data';
@@ -18,15 +19,18 @@ import { TextUnit } from '../turn/TextUnit';
 import { TranscriptScopeProvider, useTranscriptScope } from '../turn/transcript-scope';
 import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { useAnsweredRequests, type AnsweredRequest } from './answered-requests';
-import { BotFooter, TurnEnd } from './BotFooter';
+import { BotFooter, TurnEnd, useHeldAnswer } from './BotFooter';
 import { botTurns, readsAsAnswer, standsOut, unitsOf } from './bot-turns';
 import { SessionCard } from './SessionCard';
 
 const NONE: readonly AnsweredRequest[] = [];
 
-function Answer({ unit }: { unit: TurnUnit }) {
+function Answer({ unit, turnKey }: { unit: TurnUnit; turnKey: string }) {
+  const hold = useLongPress(() =>
+    useHeldAnswer.setState((held) => ({ turnKey: held.turnKey === turnKey ? undefined : turnKey })),
+  );
   return (
-    <div data-testid="bot-answer" className="-ml-(--mf-tr-outset) flex min-w-0">
+    <div {...hold} data-testid="bot-answer" className="-ml-(--mf-tr-outset) flex min-w-0 not-first:mt-1.5">
       <div className="mf-bot-bubble max-w-[80%] min-w-0 rounded-[16px] px-4 py-2 wrap-anywhere">
         <TextUnit unit={unit} />
       </div>
@@ -79,7 +83,7 @@ function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): 
   const { part, key } = unit;
   if (part.type === 'text') {
     const shown = running ? readsAsAnswer(unit) && answers.has(unit) : answers.has(unit);
-    return (shown || asking.has(key)) && <Answer key={key} unit={unit} />;
+    return (shown || asking.has(key)) && <Answer key={key} unit={unit} turnKey={turnKey} />;
   }
   const kind = standsOut(unit);
   if (kind === 'picture') return <TextUnit key={key} unit={unit} />;

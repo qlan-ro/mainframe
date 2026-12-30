@@ -1,5 +1,6 @@
 import { ChatActivity } from '../activity/ChatActivity';
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { ChatBot } from '../chat-bot';
+import { useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { GateDock } from './GateDock';
 import { Alert } from 'react-native';
 import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
@@ -26,6 +27,8 @@ import { Composer } from '../Composer';
 import { ComposerNotes } from '../composer/ComposerNotes';
 import { useDraftNotice } from '../composer/useDraftNotice';
 import { useTranscriptHost } from './TranscriptHost';
+import { useLostWorker } from '../../../hooks/useLostWorker';
+import { stillAsks, usePushedRequest } from '../../../store/pushed-request';
 import { useChatVoice } from '../../voice/useChatVoice';
 
 interface Props {
@@ -151,6 +154,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
     setEditing,
     stop,
   } = model;
+  const lost = useLostWorker() !== undefined;
   return (
     <Composer
       shared
@@ -165,7 +169,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
       projectId={chat?.projectId}
       projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
       adapterId={chat?.adapterId}
-      sendDisabled={!current || !state.canSend}
+      sendDisabled={!current || !state.canSend || lost}
       isWorking={current && (state.running || state.stopping)}
       isStopping={current && state.stopping}
       canSteer={current && state.running && !state.stopping && supportsSteer}
@@ -238,13 +242,16 @@ export function EmbeddedComposer(props: Props) {
   const model = useComposerState(props);
   useTakeBack(model);
   const { current, voice, focused, state, editing, stop, draftKey } = model;
+  // A bot's request stands in the chat itself, over a message box that stays.
+  const inChat = useContext(ChatBot) !== null;
+  const asked = usePushedRequest((s) => s.request?.chatId === chatId && stillAsks(s.request));
   return (
     <>
       {voice.panel}
       <GateDock
         focused={focused}
-        pending={current && state.gatePending && !editing}
-        stop={stop}
+        pending={!inChat && ((current && state.gatePending) || asked) && !editing}
+        stop={current ? stop : undefined}
         notes={<ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />}
         drawer={
           <ChatActivity chatId={chatId} writable={current}>

@@ -1,4 +1,4 @@
-import { act, cleanup, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -101,4 +101,37 @@ it('keeps Copy and Read aloud beside More when the WebView lacks both APIs', asy
     action: 'read',
     markdown: rows[1]!.text,
   });
+});
+
+it('asks for a permission in the chat, sends the answer once, and gives the card back when it did not arrive', async () => {
+  const ask = { id: 'ask1', toolName: 'Bash', input: { command: 'git push' } };
+  await show({ running: true, request: { ...ask, attempt: 0 } });
+  await act(async () => {});
+  const reject = async () => {
+    // The card takes no press for half a second.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Reject' }));
+  };
+  const answers = () => publish.mock.calls.filter(([event]) => event.type === 'bot-answer');
+  await reject();
+  expect(answers()).toEqual([[{ version: 1, type: 'bot-answer', id: 'ask1', answer: 'deny' }]]);
+  await show({ running: true, request: { ...ask, attempt: 1 } });
+  await act(async () => {});
+  await reject();
+  expect(answers()).toHaveLength(2);
+});
+
+it('keeps the steps away until the answer is held, then leads to them and back', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const step = { id: 't', role: 'tool', text: 'Read', complete: true };
+  await show({ rows: [rows[0], step, { ...rows[1], text: 'It is ready.' }] });
+  const line = () => screen.getByRole('button', { name: 'See 1 step' }).closest('[data-expanded]');
+  expect(line()).toHaveAttribute('data-expanded', 'false');
+  fireEvent.pointerDown(screen.getByText('It is ready.'), { pointerType: 'touch', isPrimary: true });
+  act(() => void vi.advanceTimersByTime(600));
+  expect(line()).toHaveAttribute('data-expanded', 'true');
+  vi.useRealTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'See 1 step' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to the answers' }));
+  expect(screen.queryByRole('button', { name: 'Back to the answers' })).toBeNull();
 });

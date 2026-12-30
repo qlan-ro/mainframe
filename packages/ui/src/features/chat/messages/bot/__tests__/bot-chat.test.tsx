@@ -5,6 +5,7 @@ import type { ThreadMessage } from '@assistant-ui/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { assistant, bash, plainList, prompt, stamps, text, TurnFixture } from '../../turn/__tests__/fixtures';
+import { DelegatedGateSessions } from '../../../gates/delegated-gate-sessions';
 import { GateSlot } from '../../../gates/GateSlot';
 import { TranscriptScrollToBottom } from '../../../thread/TranscriptScrollToBottom';
 import { BotLookProvider, StepsBar, useStepsViews } from '../bot-look';
@@ -71,6 +72,27 @@ it('shows a session the bot started, and one that could not start', () => {
   show([asked, started]);
   expect(screen.getByRole('button', { name: /Write the guide\s*Done/ })).toBeEnabled();
   expect(screen.getByTestId('bot-session-d2')).toHaveTextContent('Couldn’t start');
+});
+
+it('says on the phone how a started session stands, after the turn that started it', () => {
+  const child = { id: 'k', title: 'Write the guide', custom: { isRunning: true, delegation: { status: 'running' } } };
+  const result = JSON.stringify({ taskId: 't', childChatId: 'k', title: 'Write the guide', status: 'running' });
+  const launch = { ...bash('d3', ''), toolName: 'mcp__mainframe__delegate_task', args: { task: 'x' }, result } as never;
+  const ended = stamps('q', ['work', 'answer'], { facts: { end: 'finished' } });
+  render(
+    <DelegatedGateSessions.Provider value={{ chatId: 'c', items: [child as never] }}>
+      <TooltipProvider>
+        <BotLookProvider chatId="c" name="Atlas">
+          <TurnFixture
+            rootId="bot-phone"
+            messages={[asked, assistant([launch, text('Started.')], 'a', { stamps: ended })]}
+            scroll={plainList()}
+          />
+        </BotLookProvider>
+      </TooltipProvider>
+    </DelegatedGateSessions.Provider>,
+  );
+  expect(screen.getByTestId('bot-session-d3')).toHaveTextContent('Working');
 });
 
 it('holds a remark back while the bot works, and does not read it out as it grows', () => {

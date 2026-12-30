@@ -76,6 +76,9 @@
   }
 }
 /* A request in the chat: grey like an answer, its choices as rows. */
+[data-transcript-density='touch'] .mf-bot-request {
+  --mf-bot-choice: 44px;
+}
 .mf-bot-request {
   & [data-slot='item'] {
     border-color: transparent;
@@ -83,7 +86,8 @@
     background: var(--bubble-tinted);
     box-shadow: none;
   }
-  & [data-gate-actions] {
+  /* Named twice to win over the phone's own rules for a request (`touch-gates.css`). */
+  &[data-chat-gate] [data-gate-actions][data-gate-actions] {
     position: static;
     flex-direction: column;
     align-items: stretch;
@@ -92,7 +96,7 @@
     background: none;
     & > button {
       height: auto;
-      min-height: 34px;
+      min-height: var(--mf-bot-choice, 34px);
       justify-content: flex-start;
       border-color: transparent;
       border-radius: 10px;

@@ -71,7 +71,10 @@ afterEach(() => {
 const LABELS: Record<string, string> = { default: 'Interactive', acceptEdits: 'Auto-edits', yolo: 'Unattended' };
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
-const write = (text: string) => fireEvent.change(screen.getByTestId('composer-input'), { target: { value: text } });
+const write = (text: string) => {
+  fireEvent.focus(screen.getByTestId('composer-input'));
+  fireEvent.change(screen.getByTestId('composer-input'), { target: { value: text } });
+};
 /** What the composer says about permissions. */
 const shownMode = () => screen.getByTestId('composer-chip-model').getAttribute('aria-label')?.split(' · ').at(-1);
 /** What the prompts really ran with, in the same words. */
@@ -96,7 +99,7 @@ async function openNewSession() {
   return view;
 }
 async function send() {
-  press('composer-send');
+  press(screen.queryByTestId('composer-unsent') ? 'composer-unsent-Send now' : 'composer-send');
   await pause(100);
 }
 

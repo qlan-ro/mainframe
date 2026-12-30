@@ -22,12 +22,18 @@ interface ServersState {
   disconnected: string[];
   /** Live connection status, never persisted — reset to unknown on cold start. */
   status: Record<string, ServerStatus>;
+  /** When each worker last answered. */
+  answeredAt: Record<string, number>;
+  /** Since when a worker has been asked without an answer, never persisted. */
+  lostAt: Record<string, number>;
   addServer: (input: { label: string; host: string; id?: string }) => string;
   renameServer: (id: string, label: string) => void;
   setWorkerId: (id: string, workerId: string) => void;
   removeServer: (id: string) => void;
   setActive: (id: string | null) => void;
   setStatus: (id: string, status: ServerStatus) => void;
+  /** Counts the wait for a lost worker from now: it is asked again after a pause. */
+  restartLoss: (id: string) => void;
   setDisconnected: (id: string, disconnected: boolean) => void;
 }
 
@@ -35,6 +41,7 @@ interface PersistedServers {
   servers: Server[];
   activeId: string | null;
   disconnected?: string[];
+  answeredAt?: Record<string, number>;
 }
 
 /** Ids seeded by `gallery/fixtures.ts`'s `MV_DAEMONS_SEED` (excluding `studio`, which
@@ -59,6 +66,11 @@ export function setServersSeedGuard(snapshot: PersistedServers | null): void {
   seedGuardSnapshot = snapshot;
 }
 
+function without<T>(record: Record<string, T>, id: string): Record<string, T> {
+  const { [id]: _, ...rest } = record;
+  return rest;
+}
+
 export const useServersStore = create<ServersState>()(
   persist(
     (set) => ({
@@ -66,6 +78,8 @@ export const useServersStore = create<ServersState>()(
       activeId: null,
       disconnected: [],
       status: {},
+      answeredAt: {},
+      lostAt: {},
 
       addServer: ({ label, host, id }) => {
         const newId = id ?? Crypto.randomUUID();
@@ -87,32 +101,49 @@ export const useServersStore = create<ServersState>()(
           /* expected: token wipe is best-effort; a missing key is not an error */
         });
         set((s) => {
-          const status = { ...s.status };
-          delete status[id];
           return {
             servers: s.servers.filter((srv) => srv.id !== id),
             activeId: s.activeId === id ? null : s.activeId,
             disconnected: s.disconnected.filter((item) => item !== id),
-            status,
+            status: without(s.status, id),
+            answeredAt: without(s.answeredAt, id),
+            lostAt: without(s.lostAt, id),
           };
         });
       },
 
-      setActive: (activeId) => set({ activeId }),
+      // A worker picked again gets its ten seconds again.
+      setActive: (activeId) => set((s) => ({ activeId, lostAt: activeId ? without(s.lostAt, activeId) : s.lostAt })),
 
-      setStatus: (id, status) => set((s) => ({ status: { ...s.status, [id]: status } })),
+      setStatus: (id, status) =>
+        set((s) => {
+          const now = Date.now();
+          const answers = status === 'connected';
+          return {
+            status: { ...s.status, [id]: status },
+            answeredAt: answers || s.status[id] === 'connected' ? { ...s.answeredAt, [id]: now } : s.answeredAt,
+            lostAt: answers ? without(s.lostAt, id) : { ...s.lostAt, [id]: s.lostAt[id] ?? now },
+          };
+        }),
+
+      restartLoss: (id) => set((s) => (id in s.lostAt ? { lostAt: { ...s.lostAt, [id]: Date.now() } } : s)),
 
       setDisconnected: (id, disconnected) =>
         set((s) => {
           const others = s.disconnected.filter((item) => item !== id);
-          return { disconnected: disconnected ? [...others, id] : others };
+          return { disconnected: disconnected ? [...others, id] : others, lostAt: without(s.lostAt, id) };
         }),
     }),
     {
       name: 'mainframe-servers',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) =>
-        seedGuardSnapshot ?? { servers: s.servers, activeId: s.activeId, disconnected: s.disconnected },
+        seedGuardSnapshot ?? {
+          servers: s.servers,
+          activeId: s.activeId,
+          disconnected: s.disconnected,
+          answeredAt: s.answeredAt,
+        },
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         const purged = purgeFixtureServers(state);

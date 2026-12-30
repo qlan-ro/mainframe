@@ -4,7 +4,7 @@ import { Text } from './text';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 
-export type BtnKind = 'primary' | 'tinted' | 'secondary' | 'danger';
+export type BtnKind = 'primary' | 'tinted' | 'secondary' | 'outline' | 'danger';
 
 interface BtnProps {
   kind?: BtnKind;
@@ -23,6 +23,8 @@ const BG_CLASSES: Record<BtnKind, string> = {
   primary: 'bg-mv-accent',
   tinted: '',
   secondary: 'bg-mv-chip-bg',
+  // On a grey card, where the grey of `secondary` has no edge.
+  outline: 'border-hairline border-mv-border-h bg-mv-content',
   danger: '',
 };
 
@@ -30,6 +32,7 @@ const TEXT_CLASSES: Record<BtnKind, string> = {
   primary: 'text-mv-on-accent',
   tinted: 'text-mv-accent',
   secondary: 'text-mv-text',
+  outline: 'text-mv-text',
   danger: 'text-mv-red',
 };
 

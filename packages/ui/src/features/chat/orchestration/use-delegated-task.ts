@@ -7,6 +7,7 @@ import {
   parseDelegateResult,
   type DelegateResult,
 } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
+import { DelegatedGateSessions } from '../gates/delegated-gate-sessions';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { useStepDuration } from '../messages/turn/StepClock';
@@ -30,7 +31,9 @@ export function useOpenChild(
 ) {
   const aui = useAui();
   const openNative = useContext(NativeSessionNavigation);
-  const items = useSessionItems();
+  const listed = useSessionItems();
+  // The phone's page has no session list, only the chats below the one it shows.
+  const items = useContext(DelegatedGateSessions)?.items ?? listed;
   const childChatId = parsed?.childChatId;
   const child = childChatId == null ? undefined : findSession(items, childChatId);
   const needsYou = child != null && (child.custom.hasPending || child.custom.delegatedWaiting === true);

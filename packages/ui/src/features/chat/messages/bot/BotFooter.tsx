@@ -1,3 +1,7 @@
+import { useContext } from 'react';
+import { create } from 'zustand';
+import { cn } from '@/lib/utils';
+import { NativeMessageActions } from '../native-message-actions';
 import { turnState } from '../turn/live-children';
 import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { turnDisclosureStore } from '../turn/turn-disclosure-store';
@@ -44,13 +48,23 @@ export function SeeSteps({ turnKey, className }: { turnKey: string; className?: 
   );
 }
 
-/** Time, duration and the way to the steps, under an answer that is pointed at. */
+/** On a phone: the turn whose answer was held, which shows its line. */
+export const useHeldAnswer = create<{ turnKey?: string }>(() => ({}));
+
+/** Time, duration and the way to the steps, under an answer that is pointed at, or held on a phone. */
 export function BotFooter({ turnKey }: { turnKey: string }) {
   const took = useTurnSelector(({ model }) => model.turns.get(turnKey)?.durationMs, undefined);
+  const touch = useContext(NativeMessageActions) !== null;
+  const held = useHeldAnswer((s) => s.turnKey === turnKey);
   return (
     <div
       data-testid="chat-message-footer"
-      className="mf-tr-footer absolute top-full left-0 z-1 flex h-6 min-w-0 items-center gap-1"
+      data-expanded={touch ? held : undefined}
+      className={cn(
+        'flex min-w-0 items-center gap-1',
+        touch ? '[&_button]:min-h-11 [&_button]:min-w-11' : 'mf-tr-footer absolute top-full left-0 z-1 h-6',
+        touch && !held && 'sr-only focus-within:not-sr-only',
+      )}
     >
       <MessageTime />
       {took !== undefined && took > 0 && (

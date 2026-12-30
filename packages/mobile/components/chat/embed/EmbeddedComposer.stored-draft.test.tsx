@@ -63,6 +63,7 @@ it.each([
   click('Send');
   expect(request).toHaveBeenCalledOnce();
   await settle(() => confirmed);
+  if (!confirmed) click('Edit');
   expect(draftField()).toHaveValue(left);
 });
 
@@ -113,8 +114,12 @@ it.each([
   click('Send');
   await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Not confirmed', expect.any(String)));
   voice.send.mockClear().mockReturnValue(true);
-  if (edit) fireEvent.change(draftField(), { target: { value: edit } });
-  click('Send');
+  if (edit) {
+    click('Edit');
+    fireEvent.change(draftField(), { target: { value: edit } });
+    click('Send');
+  } else click('Send now');
+  await waitFor(() => expect(screen.queryByTestId('composer-unsent')).toBeNull());
   await waitFor(() => expect(draftField()).toHaveValue(''));
   expect(voice.send.mock.calls).toEqual(aloud);
   expect(request).toHaveBeenCalledTimes(edit ? 1 : 2);
@@ -165,9 +170,9 @@ it('puts a failed message back with its quote when its composer closed meanwhile
   first.unmount();
   openChat();
   await settle(lost);
-  expect(draftField()).toHaveValue('> The frost came early');
-  click('Send');
-  await waitFor(() => expect(draftField()).toHaveValue(''));
+  expect(screen.getByTestId('composer-unsent')).toHaveTextContent('> The frost came early');
+  click('Send now');
+  await waitFor(() => expect(screen.queryByTestId('composer-unsent')).toBeNull());
   expect(new Set(sentKeys()).size).toBe(1);
 });
 
@@ -181,6 +186,7 @@ it.each([
   quote('The frost came early');
   click('Send');
   await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  click('Edit');
   expect(draftField()).toHaveValue('> The frost came early');
   expect(screen.queryByTestId('composer-quote-pill')).toBeNull();
   if (another) quote('The beds froze');
@@ -199,6 +205,7 @@ it('has a failed message back with the session it names, which a later file ment
   fireEvent.click(await screen.findByTestId('context-picker-row-chat-src'));
   click('Send');
   await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Send failed', 'Offline'));
+  click('Edit');
   expect(draftField()).toHaveValue('Referenced session @session[src]: /t/src-chat.jsonl\n\nSee @session[src]');
   fireEvent.change(draftField(), { target: { value: 'Read @src/main.rs' } });
   click('Send');
@@ -220,4 +227,22 @@ it('says that a message takes five images instead of sending six', () => {
   expect(request).not.toHaveBeenCalled();
   expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('A message takes up to 5 images', expect.any(String));
   expect(draftField()).toHaveValue(text);
+});
+
+it('keeps a message that did not go out above the box until it is removed or written on in', async () => {
+  request.mockRejectedValue(new Error('Offline'));
+  openChat();
+  const fail = async (text: string) => {
+    fireEvent.change(draftField(), { target: { value: text } });
+    click('Send');
+    await waitFor(() => expect(screen.getByTestId('composer-unsent')).toHaveTextContent(`${text}Not sent`));
+  };
+  await fail('Save the seeds');
+  expect(draftField()).toHaveValue('');
+  click('Remove');
+  expect(screen.queryByTestId('composer-unsent')).toBeNull();
+  expect(draftField()).toHaveValue('');
+  await fail('Save the seeds');
+  fireEvent.change(draftField(), { target: { value: 'And water them' } });
+  expect(draftField()).toHaveValue('Save the seeds\n\nAnd water them');
 });

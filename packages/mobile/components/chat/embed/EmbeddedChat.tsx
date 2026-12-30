@@ -1,6 +1,6 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { EmbeddedComposer } from './EmbeddedComposer';
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -9,8 +9,12 @@ import { useUniwind } from 'uniwind';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ComputerStrip } from '../ComputerStrip';
+import { ConnectionLine } from '../ConnectionLine';
+import { NotifyCard } from '../NotifyCard';
 import { StoppedStrip } from '../StoppedStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
+import { ChatBot } from '../chat-bot';
+import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
 import { KeyboardDock } from '../KeyboardDock';
@@ -20,6 +24,8 @@ import { OfferNote, TakeBack } from './OfferNote';
 import { ReadOnlyChat } from './ReadOnlyChat';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
+import { usePushedRequest } from '../../../store/pushed-request';
+import { PushedRequestCard } from './PushedRequestCard';
 import { TranscriptFailure } from './TranscriptFailure';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
@@ -43,6 +49,9 @@ export function EmbeddedChat({
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const { shared, ...standing } = useChatStanding(readOnly ? undefined : chat);
+  const opened = useContext(OpenedConversation)?.name;
+  const bot = opened ?? standing.bots?.bots.find((item) => item.chatId === chatId)?.name;
+  const named = usePushedRequest((s) => (s.request?.chatId === chatId ? s.request.session : undefined));
   const { theme } = useUniwind();
   const content = theme === 'dark' ? MV_DARK.content : MV_LIGHT.content;
   const hostName = useId();
@@ -55,34 +64,42 @@ export function EmbeddedChat({
   useFollowMove(chatId, chat, focused);
   useFocusEffect(
     useCallback(() => {
-      deactivate.current = activate(chatId, hostName);
-    }, [activate, chatId, hostName]),
+      deactivate.current = activate(chatId, hostName, bot);
+    }, [activate, chatId, hostName, bot]),
   );
   // Retain the transcript in the departing native screen until it unmounts.
   useEffect(() => () => deactivate.current?.(), []);
 
   return (
-    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
-      {page ? (
-        <PageBar page={page} chatTitle={chat?.title ?? 'this session'} onBack={back} onClose={close} />
-      ) : (
-        <ChatHeader
-          openedTask={openedTask}
-          readOnly={readOnly || !!standing.readOnly}
-          shared={shared}
-          fromChat={fromChat}
-          chat={chat}
-          isWorking={state.chatId === chatId && state.running}
-          onSearch={search.available && !search.searching ? search.open : undefined}
+    <ChatBot.Provider value={bot ?? null}>
+      <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
+        {page ? (
+          <PageBar page={page} chatTitle={chat?.title ?? 'this session'} onBack={back} onClose={close} />
+        ) : (
+          <ChatHeader
+            openedTask={openedTask}
+            readOnly={readOnly || !!standing.readOnly}
+            shared={shared}
+            fromChat={fromChat}
+            chat={chat}
+            title={chat ? undefined : named}
+            isWorking={state.chatId === chatId && state.running}
+            onSearch={search.available && !search.searching ? search.open : undefined}
+          />
+        )}
+        {!page && <ChatQuotaPill adapterId={chat?.adapterId} />}
+        <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
+        <ChatDock
+          {...{ chatId, chat, readOnly, search, standing }}
+          covered={page !== null}
+          transcript={state}
+          command={find.command}
         />
-      )}
-      {!page && <ChatQuotaPill adapterId={chat?.adapterId} />}
-      <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      <ChatDock {...{ chatId, chat, readOnly, search, standing }} covered={page !== null} command={find.command} />
-      {page?.kind === 'agent' && (
-        <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
-      )}
-    </SafeAreaView>
+        {page?.kind === 'agent' && (
+          <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
+        )}
+      </SafeAreaView>
+    </ChatBot.Provider>
   );
 }
 
@@ -92,14 +109,16 @@ type DockProps = {
   readOnly: boolean;
   /** A page over the transcript has the screen. */
   covered: boolean;
+  transcript: ReturnType<typeof useTranscriptHost>['state'];
   search: ReturnType<typeof useChatFind>;
   standing: Omit<ReturnType<typeof useChatStanding>, 'shared'>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 };
 
-function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, command }: DockProps) {
+function ChatDock({ chatId, chat, readOnly, covered, transcript, search, standing: state, command }: DockProps) {
   const { readOnly: stopped, offer, ...standing } = state;
   const computer = useChatComputer(chatId);
+  const current = transcript.chatId === chatId;
   return (
     <KeyboardDock>
       {search.searching && (
@@ -118,6 +137,12 @@ function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, co
         <ComputerStrip {...computer} />
         {!readOnly && !stopped && <StoppedStrip chat={chat} />}
         <ReadingBar chatId={chatId} />
+        <PushedRequestCard
+          chatId={chatId}
+          loaded={current && transcript.load === 'ready'}
+          pending={transcript.gatePending}
+        />
+        <ConnectionLine />
         {(readOnly || stopped) && <ActiveTasksStrip chatId={chatId} />}
         {readOnly ? (
           <TaskFooter chat={chat} />
@@ -127,6 +152,7 @@ function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, co
           </ReadOnlyChat>
         ) : (
           <>
+            <NotifyCard working={current && transcript.running} />
             {offer && <OfferNote {...offer} />}
             <EmbeddedComposer
               activity={

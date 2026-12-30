@@ -93,8 +93,8 @@ export function finishSend(key: string) {
   });
 }
 
-export function failSend(key: string) {
-  useComposerDrafts.setState((state) => afterFailedSend(state, key));
+export function failSend(key: string, unsure = false) {
+  useComposerDrafts.setState((state) => afterFailedSend(state, key, unsure));
 }
 
 const isAgain = (last: SentAs | undefined, content: string, chatId?: string) =>
@@ -197,7 +197,7 @@ export function moveWorkerDrafts(from: string, to: string) {
     // Completions from the old connection can only settle sends under the old key.
     const settled = Object.keys(state.sending)
       .filter((key) => move(key) !== key)
-      .reduce(afterFailedSend, state);
+      .reduce((all, key) => afterFailedSend(all, key, true), state);
     return {
       drafts: rekey(settled.drafts),
       sending: settled.sending,

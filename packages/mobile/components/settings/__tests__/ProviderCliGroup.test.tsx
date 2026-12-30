@@ -19,10 +19,8 @@ vi.mock('react-native-reanimated', () => ({
   withRepeat: (v: number) => v,
   Easing: { linear: (v: number) => v },
 }));
-const checkProviderCli = vi.fn();
 const updateProviderCli = vi.fn();
 vi.mock('../../../lib/api', () => ({
-  checkProviderCli: (...a: unknown[]) => checkProviderCli(...a),
   updateProviderCli: (...a: unknown[]) => updateProviderCli(...a),
 }));
 
@@ -44,7 +42,6 @@ const status = (overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus =
 
 beforeEach(() => {
   resetProviderCliStatuses();
-  checkProviderCli.mockReset();
   updateProviderCli.mockReset();
 });
 
@@ -54,34 +51,19 @@ describe('ProviderCliGroup', () => {
     expect(queryByTestId('settings-provider-cli-group')).toBeNull();
   });
 
-  it('shows installed and latest versions with an Update action', () => {
+  it('shows the installed version with an Update action', () => {
     applyProviderCliStatus(status());
     const { getByTestId } = render(<ProviderCliGroup />);
-    expect(getByTestId('settings-claude-cli-version').textContent).toBe('Installed 2.1.0 · Latest 2.2.0');
+    expect(getByTestId('settings-claude-cli-version').textContent).toBe('2.1.0');
     expect(getByTestId('settings-claude-cli-update').textContent).toBe('Update to 2.2.0');
   });
 
-  it('offers no Update when already current', () => {
+  it('is one line without a button when already current', () => {
     applyProviderCliStatus(status({ updateAvailable: false, latestVersion: '2.1.0' }));
-    const { getByTestId, queryByTestId } = render(<ProviderCliGroup />);
-    expect(getByTestId('settings-claude-cli-version').textContent).toBe('Installed 2.1.0 · Up to date');
-    expect(queryByTestId('settings-claude-cli-update')).toBeNull();
-  });
-
-  it('notes a failed latest-version check', () => {
-    applyProviderCliStatus(status({ updateAvailable: false, latestVersion: undefined, checkFailed: true }));
-    const { getByTestId } = render(<ProviderCliGroup />);
-    expect(getByTestId('settings-claude-cli-version').textContent).toContain('Latest unknown');
-    expect(getByTestId('settings-claude-cli-method').textContent).toBe('npm · Couldn’t check for updates');
-  });
-
-  it('applies the status returned by Check', async () => {
-    applyProviderCliStatus(status({ updateAvailable: false, latestVersion: '2.1.0' }));
-    checkProviderCli.mockResolvedValue(status({ latestVersion: '2.3.0' }));
-    const { getByTestId } = render(<ProviderCliGroup />);
-    fireEvent.click(getByTestId('settings-claude-cli-check'));
-    await waitFor(() => expect(getByTestId('settings-claude-cli-version').textContent).toContain('Latest 2.3.0'));
-    expect(checkProviderCli).toHaveBeenCalledWith('claude');
+    const { getByTestId, queryByRole } = render(<ProviderCliGroup />);
+    expect(getByTestId('settings-claude-cli').textContent).toBe('Claude2.1.0');
+    expect(getByTestId('settings-provider-cli-group-footer').textContent).toBe('It is up to date.');
+    expect(queryByRole('button')).toBeNull();
   });
 
   it('starts the update, shows progress, then the result as pushes arrive', async () => {

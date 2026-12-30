@@ -1,19 +1,21 @@
-import { togglePin } from '../../lib/archive-session';
 import { lazy, Suspense } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Pressable, FlatList, RefreshControl } from 'react-native';
-import { Text, TextInput } from '../ui/text';
+import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { AddBtn } from '../ui/add-btn';
-import { Search, PlayCircle, Archive, FileText, Pin, PinOff } from 'lucide-react-native';
+import { Search } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
-import { Menu } from '../ui/menu';
 import type { SessionRowVM } from '../SessionRow';
 import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
+import { SessionResults, SessionSearchBar, type ResultsList } from './SessionSearch';
+import type { FoundGroup } from '../../lib/session-search';
+import { useTabPage } from '../../store/tab-scroll';
 import { SessionsEmpty } from './SessionsEmpty';
+import { SessionRowMenu } from './SessionRowMenu';
 import { SessionListRow } from './SessionListRow';
 import { RestartCard } from './RestartCard';
 import { SessionListControls, type SessionListControlProps } from './SessionListControls';
@@ -30,6 +32,8 @@ export interface SessionsHomeProps {
   onFilterChange: (filter: string) => void;
   search: string;
   onSearchChange: (value: string) => void;
+  /** What the words in `search` match, everywhere. */
+  found?: { groups: FoundGroup[]; reading: boolean; partial: boolean };
   loading?: boolean;
   failed?: boolean;
   filtered?: boolean;
@@ -47,8 +51,6 @@ export interface SessionsHomeProps {
   paired?: boolean;
   testID?: string;
 }
-
-const CHROME_BTN = 30;
 
 function groupRows(group: string, sessions: SessionRowVM[]) {
   return sessions.map((session, index) => ({
@@ -72,6 +74,7 @@ export function SessionsHome({
   onFilterChange,
   search,
   onSearchChange,
+  found,
   loading,
   failed,
   filtered,
@@ -93,17 +96,17 @@ export function SessionsHome({
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
-  const toggleSearch = () => {
-    // A closed box that still searched would hide sessions with nothing to say why.
-    if (searchOpen) onSearchChange('');
-    setSearchOpen(!searchOpen);
-  };
+  const list = useRef<FlatList<ListRow>>(null);
+  const results = useRef<ResultsList>(null);
+  const { compact, reset, scroll } = useTabPage('sessions', () => {
+    list.current?.scrollToOffset({ offset: 0 });
+    results.current?.getScrollResponder()?.scrollTo({ y: 0 });
+  });
+  const shown = searchOpen && search.trim() ? found : undefined;
+  const searching = shown !== undefined;
+  useEffect(reset, [searching, reset]);
   const [answer, setAnswer] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
-  const openMenu = useCallback(
-    (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
-    [],
-  );
+  const [held, setHeld] = useState<string | null>(null);
   const rows = useMemo(
     () =>
       (
@@ -115,8 +118,7 @@ export function SessionsHome({
     [groups, activeSessions, recentSessions],
   );
 
-  const menuPinned = rows.some(({ session }) => session.id === menu?.id && session.pinned);
-  const MenuPin = menuPinned ? PinOff : Pin;
+  const heldResult = found?.groups.flatMap((group) => group.rows).find(({ id }) => id === held);
 
   const renderRow = useCallback(
     ({ item }: { item: ListRow }) => (
@@ -126,109 +128,105 @@ export function SessionsHome({
         last={item.last}
         groupTestID={`${testID}-group-${item.group.toLowerCase()}`}
         onPress={onSessionPress}
-        onLongPress={openMenu}
+        onLongPress={setHeld}
         onAnswer={setAnswer}
         onArchive={onArchive}
       />
     ),
-    [testID, onSessionPress, openMenu, onArchive],
+    [testID, onSessionPress, onArchive],
   );
 
   return (
     <View testID={testID} className="flex-1 bg-mv-window-bg">
-      <NavBar large title="Sessions" />
-
-      <View
-        style={{ position: 'absolute', top: insets.top, right: 16, height: 44, zIndex: 12 }}
-        className="flex-row items-center"
-      >
-        <Pressable
-          testID={`${testID}-search-btn`}
-          accessibilityRole="button"
-          accessibilityLabel={searchOpen ? 'Close search' : 'Search sessions'}
-          accessibilityState={{ expanded: searchOpen }}
-          onPress={toggleSearch}
-          hitSlop={7}
-          style={{
-            width: CHROME_BTN,
-            height: CHROME_BTN,
-            borderRadius: CHROME_BTN / 2,
-            backgroundColor: t.chipBg,
-            marginRight: 8,
-          }}
-          className="items-center justify-center"
-        >
-          <Search size={17} color={t.text2} />
-        </Pressable>
-        {canCreate ? <AddBtn testID={`${testID}-new-btn`} label="New session" onPress={onNewSession} /> : null}
-      </View>
-
-      {onOpenDaemonSheet ? (
-        <DaemonSelectorCard testID={`${testID}-daemon-selector`} onPress={onOpenDaemonSheet} />
-      ) : null}
-
       {searchOpen ? (
-        <View className="px-4 pt-2">
+        <SessionSearchBar
+          testID={testID}
+          value={search}
+          onChange={onSearchChange}
+          onCancel={() => {
+            onSearchChange('');
+            setSearchOpen(false);
+          }}
+        />
+      ) : (
+        <>
+          <NavBar large compact={compact} title="Sessions" />
           <View
-            className="flex-row items-center rounded-r11 border-hairline border-mv-border bg-mv-content px-3.5"
-            style={{ minHeight: 40, gap: 8 }}
+            style={{ position: 'absolute', top: insets.top, right: 16, height: 44, zIndex: 12 }}
+            className="flex-row items-center"
           >
-            <Search size={17} color={t.text3} />
-            <TextInput
-              testID={`${testID}-search-input`}
-              autoFocus
-              className="flex-1 text-mv-text"
-              style={{ fontSize: 16, paddingVertical: 9 }}
-              accessibilityLabel="Search sessions"
-              autoCorrect={false}
-              returnKeyType="search"
-              clearButtonMode="while-editing"
-              placeholder="Search sessions…"
-              placeholderTextColor={t.text3}
-              value={search}
-              onChangeText={onSearchChange}
-            />
-          </View>
-        </View>
-      ) : null}
-
-      {listControls ? (
-        <SessionListControls {...listControls} onScope={onFilterChange} />
-      ) : projectFilters.length > 1 ? (
-        <View className="pt-2.5">
-          <FilterPills filters={projectFilters} active={activeFilter} onSelect={onFilterChange} scrollable />
-        </View>
-      ) : null}
-
-      <RestartCard />
-      <FlatList
-        data={rows}
-        keyExtractor={rowKey}
-        renderItem={renderRow}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingTop: 12, paddingBottom: MV_TAB_BAR_CLEARANCE }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.accent} />}
-        ListFooterComponent={
-          onOlder ? (
             <Pressable
+              testID={`${testID}-search-btn`}
               accessibilityRole="button"
-              disabled={refreshing}
-              testID="sessions-load-more"
-              onPress={onOlder}
-              className="min-h-11 items-center py-4"
+              accessibilityLabel="Search sessions"
+              onPress={() => setSearchOpen(true)}
+              hitSlop={7}
+              className="mr-2 size-[30px] items-center justify-center rounded-full bg-mv-chip-bg"
             >
-              <Text className="text-mv-16 text-mv-text">{refreshing ? 'Loading…' : 'Load older sessions'}</Text>
+              <Search size={17} color={t.text2} />
             </Pressable>
-          ) : undefined
-        }
-        ListEmptyComponent={
-          <SessionsEmpty
-            {...{ loading, failed, filtered, canCreate, paired, onClearFilters, testID }}
-            onRetry={onRefresh}
-          />
-        }
-      />
+            {canCreate ? <AddBtn testID={`${testID}-new-btn`} label="New session" onPress={onNewSession} /> : null}
+          </View>
+        </>
+      )}
+      {shown ? (
+        <SessionResults
+          ref={results}
+          testID={testID}
+          query={search}
+          {...shown}
+          onPress={onSessionPress}
+          onLongPress={setHeld}
+        />
+      ) : (
+        <FlatList
+          ref={list}
+          {...scroll}
+          ListHeaderComponent={
+            searchOpen ? undefined : (
+              <View className="pb-3">
+                {onOpenDaemonSheet ? (
+                  <DaemonSelectorCard testID={`${testID}-daemon-selector`} onPress={onOpenDaemonSheet} />
+                ) : null}
+                {listControls ? (
+                  <SessionListControls {...listControls} onScope={onFilterChange} />
+                ) : projectFilters.length > 1 ? (
+                  <View className="pt-2.5">
+                    <FilterPills filters={projectFilters} active={activeFilter} onSelect={onFilterChange} scrollable />
+                  </View>
+                ) : null}
+                <RestartCard />
+              </View>
+            )
+          }
+          data={rows}
+          keyExtractor={rowKey}
+          renderItem={renderRow}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingTop: searchOpen ? 16 : 0, paddingBottom: MV_TAB_BAR_CLEARANCE }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.accent} />}
+          ListFooterComponent={
+            onOlder ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={refreshing}
+                testID="sessions-load-more"
+                onPress={onOlder}
+                className="min-h-11 items-center py-4"
+              >
+                <Text className="text-mv-16 text-mv-text">{refreshing ? 'Loading…' : 'Load older sessions'}</Text>
+              </Pressable>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <SessionsEmpty
+              {...{ loading, failed, filtered, canCreate, paired, onClearFilters, testID }}
+              onRetry={onRefresh}
+            />
+          }
+        />
+      )}
 
       {answer && (
         <Suspense>
@@ -241,49 +239,12 @@ export function SessionsHome({
           />
         </Suspense>
       )}
-      <Menu
+      <SessionRowMenu
         testID={`${testID}-menu`}
-        visible={menu !== null}
-        anchorPageY={menu?.pageY ?? 0}
-        onClose={() => setMenu(null)}
-        rows={[
-          ...(menu && !menu.temporary
-            ? [
-                {
-                  label: menuPinned ? 'Unpin' : 'Pin',
-                  icon: <MenuPin size={18} color={t.text3} />,
-                  onPress: () => togglePin(menu.id),
-                },
-              ]
-            : []),
-          ...(onRename && !menu?.temporary
-            ? [
-                {
-                  label: 'Rename',
-                  icon: <FileText size={18} color={t.text3} />,
-                  onPress: () => {
-                    if (menu) onRename(menu.id);
-                  },
-                },
-              ]
-            : []),
-          {
-            label: 'Open in sandbox',
-            icon: <PlayCircle size={18} color={t.text3} />,
-            onPress: () => {
-              if (menu) onOpenSandbox(menu.id);
-            },
-          },
-          { label: '', sep: true },
-          {
-            label: menu?.temporary ? 'Discard' : 'Archive',
-            danger: menu?.temporary,
-            icon: <Archive size={18} color={menu?.temporary ? t.red : t.text3} />,
-            onPress: () => {
-              if (menu) onArchive(menu.id, () => {});
-            },
-          },
-        ]}
+        session={rows.find(({ session }) => session.id === held)?.session ?? heldResult}
+        onClose={() => setHeld(null)}
+        onOpen={onSessionPress}
+        {...{ onRename, onOpenSandbox, onArchive }}
       />
     </View>
   );
