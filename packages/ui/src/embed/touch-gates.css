@@ -76,7 +76,7 @@
   flex-basis: 100%;
 }
 
-[data-transcript-density='touch'] [data-gate-plan-body] {
+[data-transcript-density='touch'] :is([data-gate-plan-body], [data-part-scrolls]) {
   max-height: none;
   overflow: visible;
 }
@@ -140,4 +140,43 @@
   :is([data-gate-actions] > button, [data-touch-answers] > button, [data-testid^='bot-exchange-'] button) {
   min-height: 44px;
   min-width: 44px;
+}
+
+[data-transcript-density='touch'] [data-chat-gate]:not([data-gate-folded]) [data-testid='chat-gate-card'] {
+  padding-top: 0.625rem;
+}
+
+[data-transcript-density='touch'] [data-chat-gate] [data-slot='questionnaire-progress'] {
+  top: 1.5rem;
+}
+
+/* Put away, a card is its head on one line. */
+[data-gate-folded] [data-testid='chat-gate-card'] {
+  border-radius: 16px;
+}
+
+[data-gate-folded] [data-gate-head] {
+  padding: 0.75rem 3rem 0.75rem 1rem;
+}
+
+[data-gate-folded]
+  [data-testid='chat-gate-card']
+  :not([data-gate-head], [data-gate-head] *, :has([data-gate-head]), [data-slot='questionnaire-progress']),
+[data-gate-folded] [data-gate-head] :is([data-slot='item-actions'], [data-slot='questionnaire-description']) {
+  display: none;
+}
+
+[data-transcript-density='touch'] [data-chat-gate][data-gate-folded] [data-slot='questionnaire-progress'] {
+  top: 0.8125rem;
+  right: 3rem;
+}
+
+[data-gate-folded] :has(> form > [data-slot='questionnaire-progress']) [data-gate-head] {
+  padding-right: 6rem;
+}
+
+[data-gate-folded] [data-gate-head] :is([data-testid='gate-head-title'], [data-testid='gate-head-eyebrow'], h3) {
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
 }

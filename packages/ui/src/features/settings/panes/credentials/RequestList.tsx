@@ -35,21 +35,27 @@ export function RequestList({ workerId, ...row }: Props) {
   const ended = items.filter((item) => item.state !== 'waiting').reverse();
   return (
     <>
-      <Group title="Waiting for your approval" items={waiting} {...row} />
+      <Group title="Waiting for your approval" waiting items={waiting} {...row} />
       <Group title="Recent requests" items={ended} {...row} />
     </>
   );
 }
 
-function Group({ title, items, ...row }: Omit<Props, 'workerId'> & { title: string; items: TrackedRequest[] }) {
+interface GroupProps extends Omit<Props, 'workerId'> {
+  title: string;
+  waiting?: boolean;
+  items: TrackedRequest[];
+}
+
+function Group({ title, waiting, items, ...row }: GroupProps) {
   const id = useId();
   if (!items.length) return null;
   return (
     <section className="grid grid-cols-1 gap-1" aria-labelledby={id}>
-      <h2 id={id} className="text-label font-medium text-muted-foreground">
+      <h2 id={id} className={cn('text-label font-medium', waiting ? 'text-warning' : 'text-muted-foreground')}>
         {title}
       </h2>
-      <ul className="divide-y divide-border">
+      <ul>
         {items.map((item) => (
           <RequestRow key={item.request.id} item={item} {...row} />
         ))}
@@ -95,9 +101,9 @@ function RequestRow({ item, worker, canApprove }: { item: TrackedRequest; worker
           {ended.label}
         </Badge>
       ) : (
-        <div className="flex gap-1">
+        <div className="flex gap-2">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             disabled={busy}
             data-testid={`credentials-decline-${request.id}`}

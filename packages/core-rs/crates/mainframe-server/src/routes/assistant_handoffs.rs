@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::consults::{ask_once, check_project};
-use super::{create_chat, provider};
+use super::{create_chat, in_project, provider};
 use crate::ctx::AppCtx;
 use crate::middleware::private;
 use crate::respond::{ApiError, ok};
@@ -66,7 +66,7 @@ async fn require_assistant(ctx: &AppCtx, home: &str) -> Result<(), ApiError> {
         .await?;
     if !current {
         return Err(ApiError::Conflict(
-            "Reopen the current personal assistant conversation.".into(),
+            "Reopen the current chat with your personal assistant.".into(),
         ));
     }
     Ok(())
@@ -149,9 +149,13 @@ async fn chat_for(ctx: &AppCtx, body: &HandoffBody, bot: &ProjectBot) -> Result<
         } => chat_id,
         ConsultReservation::Reserved { chat_id: None } => {
             let provider = provider(ctx, bot, None, None).await?;
-            let chat_id = create_chat(ctx, &body.project_id, provider, &title(&body.text))
-                .await?
-                .id;
+            let chat_id = create_chat(
+                ctx,
+                in_project(&body.project_id, provider),
+                &title(&body.text),
+            )
+            .await?
+            .id;
             let (request, chat, name) =
                 (body.request_id.clone(), chat_id.clone(), bot.name.clone());
             ctx.core

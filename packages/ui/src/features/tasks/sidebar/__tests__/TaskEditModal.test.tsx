@@ -1,12 +1,15 @@
 import type { ComponentProps } from 'react';
+import { toast } from 'sonner';
+import { KeptForm } from '../../../shared/KeptForm';
+import { storeDeletes, useDeletes } from '../../../undo-delete/pending';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { TaskEditModal } from '../TaskEditModal';
 import { useTodosStore } from '../../use-todos-store';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { Toaster } from '@/components/ui/sonner';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
 
@@ -14,7 +17,6 @@ vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
   createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
   updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
-  deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
   uploadAttachment: vi.fn().mockResolvedValue(undefined),
 }));
@@ -45,24 +47,20 @@ const TODO: Todo = {
 };
 
 function renderModal(props: Partial<ComponentProps<typeof TaskEditModal>> = {}) {
+  const { todo = null, allLabels = [], onClose = vi.fn(), ...rest } = props;
+  const shared = { port: 31415, projectId: 'proj-1', todo, allTodos: todo ? [todo] : [], allLabels, ...rest };
   return render(
     <>
-      <TaskEditModal
-        port={31415}
-        projectId="proj-1"
-        todo={props.todo ?? null}
-        allTodos={props.todo ? [props.todo] : []}
-        allLabels={props.allLabels ?? []}
-        projects={props.projects}
-        onClose={props.onClose ?? vi.fn()}
-        onStartSession={props.onStartSession}
-      />
-      <ConfirmDialogHost />
+      <KeptForm open onOpen={() => {}} onClose={onClose}>
+        {(close) => <TaskEditModal {...shared} onClose={close} />}
+      </KeptForm>
+      <Toaster />
     </>,
   );
 }
 
 beforeEach(() => {
+  toast.dismiss();
   vi.clearAllMocks();
   useTodosStore.setState({ entries: {} });
   useUiPrefs.setState({ dialogSizes: sizes });
@@ -170,34 +168,30 @@ describe('TaskEditModal — pasted images', () => {
 });
 
 describe('TaskEditModal — leaving', () => {
-  it('asks before it deletes the task, by name', async () => {
+  it('deletes the task at once and closes', async () => {
     const onClose = vi.fn();
     renderModal({ todo: TODO, onClose });
     await userEvent.click(screen.getByTestId('tasks-edit-delete'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
-    expect(todosApi.deleteTodo).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByTestId('tasks-edit-delete'));
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete task' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(vi.mocked(todosApi.deleteTodo).mock.calls[0]?.slice(0, 2)).toEqual([31415, 'task-1']);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(useDeletes.getState().items).toMatchObject([{ kind: 'task', key: 'task-1' }]);
+    storeDeletes([]);
   });
 
-  it('closes at once when nothing changed, and asks when something did', async () => {
+  it('closes at once, and says so when something changed', async () => {
     const onClose = vi.fn();
-    renderModal({ todo: TODO, onClose });
+    const first = renderModal({ todo: TODO, onClose });
     await userEvent.type(screen.getByTestId('tasks-edit-body'), '!');
     await userEvent.type(screen.getByTestId('tasks-edit-body'), '{Backspace}');
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
 
+    first.unmount();
+    renderModal({ todo: TODO, onClose });
+
     await userEvent.type(screen.getByTestId('tasks-edit-body'), ' More.');
     await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Discard changes?');
-    expect(onClose).toHaveBeenCalledOnce();
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(onClose).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('“Long task” wasn’t saved')).toBeInTheDocument();
   });
 
   it.each([

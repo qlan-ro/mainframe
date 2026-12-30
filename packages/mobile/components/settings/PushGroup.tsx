@@ -1,8 +1,7 @@
-import { useState, useCallback } from 'react';
-import { useFocusEffect } from 'expo-router';
-import { getPermissionsAsync } from 'expo-notifications';
-import { AppState, Linking, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, View } from 'react-native';
 import { PUSH_CHOICES, usePushSettings } from '../../hooks/usePushSettings';
+import { usePushPermission } from '../../hooks/usePushPermission';
 import { useServersStore, type Server } from '../../store/servers';
 import { useServerStatus } from '../daemon/status';
 import { Btn } from '../ui/btn';
@@ -25,32 +24,23 @@ function Problem({ testID, message, onRetry }: { testID: string; message: string
   );
 }
 
+/** Whether this phone may notify: a way to turn it on, or to the system's settings after a No. */
 export function PhonePermission() {
-  const [blocked, setBlocked] = useState(false);
+  const { permission, ask } = usePushPermission();
   const [failed, setFailed] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      let latest = 0;
-      async function check() {
-        const read = ++latest;
-        try {
-          const permission = await getPermissionsAsync();
-          if (read === latest) setBlocked(permission.status === 'denied');
-        } catch {
-          if (read === latest) setBlocked(false);
-        }
-      }
-      void check();
-      const listener = AppState.addEventListener('change', (state) => {
-        if (state === 'active') void check();
-      });
-      return () => {
-        latest++;
-        listener.remove();
-      };
-    }, []),
-  );
-  if (!blocked) return null;
+  if (permission === 'undetermined')
+    return (
+      <>
+        <View testID="settings-notifications" className="min-h-11 flex-row items-center gap-2 px-4 py-2">
+          <Text className="min-w-0 flex-1 text-mv-16 text-mv-text">Notifications</Text>
+          <Btn small kind="tinted" testID="settings-notifications-on" onPress={() => void ask()}>
+            Turn on
+          </Btn>
+        </View>
+        <Divider />
+      </>
+    );
+  if (permission !== 'denied') return null;
   return (
     <>
       <View className="flex-row items-center gap-2 px-4 py-2">

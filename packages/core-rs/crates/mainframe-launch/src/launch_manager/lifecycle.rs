@@ -68,6 +68,11 @@ impl LaunchManager {
         self.inner.state.get_all_statuses()
     }
 
+    /// The port of the page each running launch printed the address of.
+    pub fn pages(&self) -> HashMap<String, u16> {
+        self.inner.state.pages()
+    }
+
     /// Buffered stdout/stderr for a config, oldest first.
     pub fn get_output_buffer(&self, name: &str) -> Vec<LaunchOutputEntry> {
         self.inner.state.get_output_buffer(name)

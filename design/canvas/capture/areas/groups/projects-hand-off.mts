@@ -61,9 +61,9 @@ let held: Held;
 export function addHandOff(area: CaptureArea) {
   area.boards.push({
     file: 'Projects-HandOff',
-    title: 'Hand off a chat',
+    title: 'Hand off a session',
     subtitle:
-      'To another worker of yours. One dialog says what goes along, then the chat moves while you go on working.',
+      'To another worker of yours. One dialog says what goes along, then the session moves while you go on working.',
     width: 6144,
   });
   area.groups.push({

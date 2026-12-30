@@ -2,11 +2,10 @@ import type { ReactNode } from 'react';
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from '../../ui/text';
 import { View, Pressable } from 'react-native';
-import { ArrowUp, Square } from 'lucide-react-native';
+import { ArrowUp, Check, Square } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
 import { AttachButton } from './AttachButton';
-import { EditingBanner } from './EditingBanner';
 import { ComposerChip } from './ComposerChip';
 import { Spin } from '../../ui/spin';
 import type { ComposerConfig } from './useComposerConfig';
@@ -16,12 +15,14 @@ interface ComposerToolbarProps {
   config: ComposerConfig;
   touch?: boolean;
   compact?: boolean;
-  onCancel?: () => void;
+  /** A bot's one-line box: its model and permissions stand behind its name instead. */
+  line?: boolean;
   hasContent: boolean;
   isEditing: boolean;
   onAttach: () => void;
   onOpenSheet: (view: ComposerSheetView) => void;
   onSend: () => void;
+  /** Given, Send joins the running turn, and Queue beside it waits for the turn to end. */
   onSteer?: () => void;
   sendDisabled?: boolean;
   contextPercent?: number;
@@ -37,16 +38,17 @@ interface ComposerToolbarProps {
 }
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
-  const { contextPercent, isWorking, hasContent, isEditing, sendDisabled, isSending } = props;
+  const { contextPercent, isWorking } = props;
 
-  if (isEditing)
+  if (props.line)
     return (
-      <EditingBanner
-        onSave={props.onSend}
-        onCancel={props.onCancel}
-        disabled={!hasContent || sendDisabled || isSending}
-      />
+      <View className="flex-row items-center">
+        <QueueAction {...props} />
+        {!props.isEditing && props.voiceButton}
+        {(props.hasContent || isWorking) && <PrimaryAction {...props} touch />}
+      </View>
     );
+
   if (props.compact)
     return (
       <View className="flex-row items-center">
@@ -59,8 +61,28 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   return <ExpandedToolbar {...props} />;
 }
 
+const canSteer = ({ onSteer, isEditing, hasContent, isSending }: ComposerToolbarProps) =>
+  Boolean(onSteer && !isEditing && hasContent && !isSending);
+
+function QueueAction(props: ComposerToolbarProps) {
+  if (!canSteer(props) || !props.isWorking) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Queue message"
+      testID="composer-queue"
+      onPress={props.onSend}
+      disabled={props.sendDisabled}
+      className="min-h-11 min-w-11 items-center justify-center"
+    >
+      <Text className="text-mv-text">Queue</Text>
+    </Pressable>
+  );
+}
+
 function ExpandedToolbar(props: ComposerToolbarProps) {
-  const { touch = false, contextPercent, onSteer, isWorking, hasContent, sendDisabled, isSending } = props;
+  const { touch = false, contextPercent, isEditing } = props;
+  const steer = canSteer(props);
   const contextUsage =
     contextPercent !== undefined ? (
       <Text
@@ -71,30 +93,19 @@ function ExpandedToolbar(props: ComposerToolbarProps) {
         {Math.round(contextPercent)}%
       </Text>
     ) : null;
-  const steer = onSteer && isWorking && hasContent && !isSending && (
-    <Pressable
-      accessibilityRole="button"
-      testID="composer-steer"
-      onPress={onSteer}
-      disabled={sendDisabled}
-      className="min-h-11 min-w-11 items-center justify-center"
-    >
-      <Text className="text-mv-text">Steer</Text>
-    </Pressable>
-  );
 
   return (
     <View
       className="flex-row items-center"
-      style={{ gap: touch ? 2 : 7, paddingHorizontal: touch ? 4 : 10, paddingVertical: touch ? 0 : 8 }}
+      style={{ gap: touch ? 2 : 7, paddingLeft: isEditing ? 23 : 15, paddingRight: 13, paddingVertical: touch ? 0 : 8 }}
     >
-      <AttachButton touch={touch} onAttach={props.onAttach} />
+      {!isEditing && <AttachButton touch={touch} onAttach={props.onAttach} />}
       <View className="flex-1 flex-row items-center">
         <ComposerChip config={props.config} onPress={() => props.onOpenSheet('model')} />
       </View>
-      {steer}
+      <QueueAction {...props} />
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
-      {!steer && props.voiceButton}
+      {!(steer && props.isWorking) && !isEditing && props.voiceButton}
       <View testID="composer-primary-actions">
         <PrimaryAction {...props} />
       </View>
@@ -134,19 +145,13 @@ function ContextGauge({ percent }: { percent: number }) {
   );
 }
 
-function PrimaryAction({
-  touch,
-  hasContent,
-  onSend,
-  sendDisabled,
-  isWorking,
-  isStopping,
-  onStop,
-  isSending,
-}: ComposerToolbarProps) {
+function PrimaryAction(props: ComposerToolbarProps) {
+  const { touch, hasContent, isEditing, sendDisabled, isWorking, isStopping, onStop, isSending } = props;
+  const steer = canSteer(props);
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const showStop = isWorking && (!hasContent || isSending);
+  const Glyph = isEditing ? Check : ArrowUp;
+  const showStop = isWorking && !isEditing && (!hasContent || isSending);
   const size = touch ? 44 : 32;
   const style = { width: size, height: size, borderRadius: 16, flexShrink: 0 };
   const disabled = !hasContent || sendDisabled || isSending;
@@ -156,9 +161,9 @@ function PrimaryAction({
     <Pressable
       testID="composer-send"
       accessibilityRole="button"
-      accessibilityLabel={isWorking ? 'Queue message' : 'Send message'}
+      accessibilityLabel={isEditing ? 'Save edit' : isWorking ? (steer ? 'Steer' : 'Queue message') : 'Send message'}
       hitSlop={touch ? 0 : 6}
-      onPress={onSend}
+      onPress={steer ? props.onSteer : props.onSend}
       disabled={disabled}
       className="items-center justify-center"
       style={{
@@ -166,18 +171,20 @@ function PrimaryAction({
         backgroundColor: touch ? undefined : hasContent ? t.accent : t.chipBg,
       }}
     >
-      <ArrowUp size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? t.onAccent : t.text3} />
+      <Glyph size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? t.onAccent : t.text3} />
     </Pressable>
   );
 }
 
-function StopAction({ touch, isStopping, onStop }: Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'>) {
+type StopProps = Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'> & { testID?: string };
+
+export function StopAction({ touch, isStopping, onStop, testID }: StopProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const size = touch ? 44 : 32;
   return (
     <Pressable
-      testID={isStopping ? 'composer-stopping' : 'composer-stop'}
+      testID={testID ?? (isStopping ? 'composer-stopping' : 'composer-stop')}
       accessibilityRole="button"
       accessibilityLabel={isStopping ? 'Stopping' : 'Stop'}
       onPress={onStop}

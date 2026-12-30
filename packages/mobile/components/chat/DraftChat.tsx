@@ -12,6 +12,8 @@ import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { ComposerNotes } from './composer/ComposerNotes';
 import { useDraftNotice } from './composer/useDraftNotice';
+import { ConnectionLine } from './ConnectionLine';
+import { useLostWorker } from '../../hooks/useLostWorker';
 import { useProjectBots } from '../../hooks/useProjectBots';
 import { useNewSessionVoice } from '../voice/useNewSessionVoice';
 
@@ -23,6 +25,7 @@ export function DraftChat() {
   const [draftKey] = useState(() =>
     composerDraftKey(useServersStore.getState().activeId, DRAFT_CHAT_ID, projectId ?? ''),
   );
+  const lost = useLostWorker() !== undefined;
   const bots = useProjectBots(projectId);
   useDraftNotice(draftKey);
   useEffect(refreshSettings, []);
@@ -47,6 +50,7 @@ export function DraftChat() {
     <View className="flex-1 bg-mv-content">
       <ChatHeader chat={undefined} isWorking={false} title="New session" />
       <View className="flex-1" />
+      <ConnectionLine />
       <ComposerNotes chatId={DRAFT_CHAT_ID} draftKey={draftKey} projectId={projectId ?? undefined} bots={bots} />
       <Composer
         shared
@@ -56,6 +60,7 @@ export function DraftChat() {
         projectId={projectId ?? undefined}
         projectPath={project?.path}
         adapterId={adapterId}
+        sendDisabled={lost}
         onSend={async (text, images) => {
           // What voice cannot take, it gives back to this draft.
           if (!images.length && !isSentAgain(draftKey) && voice.send(text)) return;

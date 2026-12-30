@@ -10,6 +10,7 @@ fn recorder() -> (BroadcastFn, Arc<StdMutex<Vec<DaemonEvent>>>) {
 
 fn cfg(name: &str, script: &str, port: Option<i64>) -> LaunchConfiguration {
     LaunchConfiguration {
+        source: None,
         name: name.to_string(),
         runtime_executable: "sh".to_string(),
         runtime_args: vec!["-c".to_string(), script.to_string()],
@@ -103,6 +104,7 @@ fn write_executable(path: &std::path::Path, body: &str) {
 
 fn launch_cfg(name: &str, exe: &str, args: &[&str]) -> LaunchConfiguration {
     LaunchConfiguration {
+        source: None,
         name: name.to_string(),
         runtime_executable: exe.to_string(),
         runtime_args: args.iter().map(|s| s.to_string()).collect(),
@@ -136,6 +138,8 @@ mod clean_env;
 mod events_and_output;
 #[path = "launch_manager_tests_exit_order.rs"]
 mod exit_order;
+#[path = "launch_manager_tests_page.rs"]
+mod page;
 #[path = "launch_manager_tests_preview_tunnel.rs"]
 mod preview_tunnel;
 #[path = "launch_manager_tests_start_stop.rs"]

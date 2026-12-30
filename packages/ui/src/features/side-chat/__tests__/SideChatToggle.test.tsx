@@ -8,7 +8,10 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (sel: (s: unknown) => unknown) => sel({ threadListItem, threads: { threadItems: [] } }),
 }));
 vi.mock('@/features/sessions/view-model/chat-to-thread-custom', () => ({ activeSessionCustom: () => custom }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 
 const openSideChat = vi.fn();
 vi.mock('../use-open-side-chat', () => ({ useOpenSideChat: () => openSideChat }));

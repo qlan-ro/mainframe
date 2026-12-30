@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useDiscardGuard } from '../../shared/use-discard-guard';
+import { useUnsavedForm } from '../../shared/use-unsaved-form';
 import { fitsBudget, TextBudget } from './TextBudget';
 
 interface TextDialogProps {
@@ -54,14 +54,14 @@ function useSave({ save, close, value }: TextDialogProps) {
 export function TextDialog(props: TextDialogProps) {
   const { title, label, description, value, maxBytes = Infinity, testId, close } = props;
   const { text, edit, busy, error, submit } = useSave(props);
-  const { leave, keepOpen } = useDiscardGuard({
+  const { leave, keepOpen, shown } = useUnsavedForm({
     changed: text !== value,
     saving: busy,
-    body: 'What you wrote here is not saved.',
+    notice: `${title} ${title.endsWith('s') ? 'weren’t' : 'wasn’t'} saved`,
     onClose: close,
   });
   return (
-    <Dialog open onOpenChange={(open) => !open && leave()}>
+    <Dialog open={shown} onOpenChange={(open) => !open && leave()}>
       <DialogContent className="sm:max-w-lg" showCloseButton={false} onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

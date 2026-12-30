@@ -28,5 +28,9 @@ pick_python() {
 # violations" and skip with a warning; CI fails on either.
 PYTHON="$(pick_python)" || exit 3
 
-"$PYTHON" -m unittest discover -s "$SCRIPT_DIR" -p "test_verify_gate.py"
-"$PYTHON" "$SCRIPT_DIR/verify_gate.py" "$CRATES_DIR"
+"$PYTHON" -m unittest discover -s "$SCRIPT_DIR" -p "test_verify_gate.py" &
+TESTS=$!
+status=0
+"$PYTHON" "$SCRIPT_DIR/verify_gate.py" "$CRATES_DIR" || status=$?
+wait "$TESTS" || status=$?
+exit "$status"

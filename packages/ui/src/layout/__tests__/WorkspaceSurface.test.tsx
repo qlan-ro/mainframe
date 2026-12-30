@@ -7,7 +7,6 @@ import { useArtifactLabels } from '@/features/artifact-library/tab-context';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
@@ -33,8 +32,8 @@ vi.mock('@/features/workspace-chat/ConversationTabBody', () => ({ ConversationTa
 vi.mock('@/features/files/FileTree', () => ({ FileTree: stub('tree') }));
 vi.mock('@/features/preview/PreviewInstance', () => ({ PreviewInstance: stub('preview') }));
 vi.mock('@/features/url-tab/UrlTabInstance', () => ({ UrlTabInstance: stub('url') }));
-vi.mock('@/features/terminal/TerminalInstance', () => ({ TerminalInstance: stub('terminal') }));
-vi.mock('@/features/run/ConsolePane', () => ({ ConsolePane: stub('console') }));
+vi.mock('@/features/terminal/TerminalTab', () => ({ TerminalTab: stub('terminal') }));
+vi.mock('@/features/run/ConsoleTab', () => ({ ConsoleTab: stub('console') }));
 vi.mock('@/features/editor/EditorTab', () => ({ EditorTab: stub('editor') }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -85,8 +84,8 @@ it("mounts each tab of the session's scope in the body for its kind, and no tab 
   await screen.findByTestId('terminal-body');
   const scope = { scopeKey: SCOPE, projectId: 'proj-A' };
   expect(bodies('preview')).toEqual([{ tabId: 'web', config: 'dev', visible: true, port: null, ...scope }]);
-  expect(bodies('console')).toEqual([{ scopeKey: SCOPE, processName: 'dev', variant: 'full' }]);
-  expect(bodies('terminal')).toEqual([{ terminalId: 'shell', visible: false }]);
+  expect(bodies('console')).toEqual([{ processName: 'dev', ...scope }]);
+  expect(bodies('terminal')).toEqual([{ tab: expect.objectContaining({ id: 'shell' }), visible: false }]);
   expect(bodies('url')).toEqual([{ tabId: 'site', url, visible: false, ...scope }]);
   expect(bodies('editor')).toEqual([]);
 
@@ -161,40 +160,35 @@ it('gives a second pane its own tabs, + and un-split, which asks before it ends 
 });
 
 it.each([
-  { gesture: 'click', filesOpen: true, href: '/work/docs/a.md', path: '/work/docs/a.md' },
-  { gesture: 'menu', filesOpen: false, href: 'file:///work/feat-x/docs/a.md', path: 'docs/a.md' },
-])(
-  'opens a transcript link by $gesture in the visible fork pane with Files open = $filesOpen',
-  async ({ gesture, filesOpen, href, path }) => {
-    useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH, projectPath: '/work' }, SCOPE);
-    useWorkspaceFilesPanel.getState().setOpen(filesOpen);
-    openPanes(
-      [{ id: 'hidden', kind: 'terminal', title: 'shell', scopeKey: 'other' }],
-      [{ id: 'fork', kind: 'chat', title: 'Fork', role: 'fork', chatId: 'fork-id' }],
-    );
-    onTestFinished(subscribeToFileIntents());
-    rtlRender(
-      <TooltipProvider>
-        <SmartLink href={href}>Document</SmartLink>
-        <TitleBarWorkspace />
-        <WorkspaceSurface />
-      </TooltipProvider>,
-    );
-    const pane = within(screen.getByTestId('workspace-pane-pane-2'));
-    expect(pane.getByTestId('conversation-body')).toBeVisible();
-    const link = screen.getByRole('link', { name: 'Document' });
-    if (gesture === 'menu') {
-      fireEvent.contextMenu(link);
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' }));
-    } else {
-      fireEvent.click(link);
-    }
-    expect(await pane.findByTestId('editor-body')).toBeVisible();
-    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('a.md');
-    expect(bodies('editor')).toEqual([expect.objectContaining({ path })]);
-    expect(Boolean(screen.queryByTestId('workspace-files-panel'))).toBe(filesOpen);
-  },
-);
+  { gesture: 'click', href: '/work/docs/a.md', path: '/work/docs/a.md' },
+  { gesture: 'menu', href: 'file:///work/feat-x/docs/a.md', path: 'docs/a.md' },
+])('opens a transcript link by $gesture in the visible fork pane', async ({ gesture, href, path }) => {
+  useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH, projectPath: '/work' }, SCOPE);
+  openPanes(
+    [{ id: 'hidden', kind: 'terminal', title: 'shell', scopeKey: 'other' }],
+    [{ id: 'fork', kind: 'chat', title: 'Fork', role: 'fork', chatId: 'fork-id' }],
+  );
+  onTestFinished(subscribeToFileIntents());
+  rtlRender(
+    <TooltipProvider>
+      <SmartLink href={href}>Document</SmartLink>
+      <TitleBarWorkspace />
+      <WorkspaceSurface />
+    </TooltipProvider>,
+  );
+  const pane = within(screen.getByTestId('workspace-pane-pane-2'));
+  expect(pane.getByTestId('conversation-body')).toBeVisible();
+  const link = screen.getByRole('link', { name: 'Document' });
+  if (gesture === 'menu') {
+    fireEvent.contextMenu(link);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' }));
+  } else {
+    fireEvent.click(link);
+  }
+  expect(await pane.findByTestId('editor-body')).toBeVisible();
+  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('a.md');
+  expect(bodies('editor')).toEqual([expect.objectContaining({ path })]);
+});
 
 const DRAFT = { projectId: 'proj-1', draftId: 'draft-1' };
 it.each<[string, Omit<RunTab, 'id'>, SurfaceIntent]>([

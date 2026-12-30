@@ -62,7 +62,7 @@ impl ApiError {
     }
 
     pub fn chat_not_found() -> Self {
-        Self::NotFound("Chat not found".into())
+        Self::NotFound("Session not found".into())
     }
     pub fn project_not_found() -> Self {
         Self::NotFound("Project not found".into())

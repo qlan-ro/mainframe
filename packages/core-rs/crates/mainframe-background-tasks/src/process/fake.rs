@@ -9,7 +9,9 @@ use mainframe_runtime::process::Signal;
 use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 
-use super::{Inspection, InspectionError, LsofError, ProcessIdentity, ProcessOps, Writers};
+use super::{
+    Inspection, InspectionError, Listeners, LsofError, ProcessIdentity, ProcessOps, Writers,
+};
 use mainframe_runtime::process::identity::{ProcessInfo, StartTime};
 
 /// Passed to [`FakeProcess::writes`] for a process that writes every file.
@@ -29,6 +31,7 @@ pub(crate) struct FakeProcess {
     parent: u32,
     started: u64,
     writes: Vec<String>,
+    ports: Vec<u16>,
     cwd: Option<String>,
     on_term: OnTerm,
     protected: bool,
@@ -41,6 +44,7 @@ impl FakeProcess {
             parent: INIT,
             started: 100,
             writes: Vec::new(),
+            ports: Vec::new(),
             cwd: None,
             on_term: OnTerm::Exit,
             protected: false,
@@ -50,6 +54,11 @@ impl FakeProcess {
 
     pub(crate) fn writes(mut self, file: &str) -> Self {
         self.writes.push(file.to_owned());
+        self
+    }
+
+    pub(crate) fn listens(mut self, port: u16) -> Self {
+        self.ports.push(port);
         self
     }
 
@@ -193,6 +202,16 @@ impl ProcessOps for FakeProcesses {
                 })
                 .collect())
         })
+    }
+
+    fn listeners(&self) -> BoxFuture<'_, Result<Listeners, LsofError>> {
+        let table = self.table();
+        let processes = table.processes.iter();
+        let found = processes
+            .filter(|(_, process)| !process.ports.is_empty())
+            .map(|(&pid, process)| (pid, process.ports.clone()))
+            .collect();
+        Box::pin(async { Ok(found) })
     }
 
     fn inspect(&self, pid: u32) -> Inspection {

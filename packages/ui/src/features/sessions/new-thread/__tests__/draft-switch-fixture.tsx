@@ -60,7 +60,6 @@ import type { UseDaemonRegistryResult } from '@/features/daemon/use-daemon-regis
 import { useWorkerDisconnect } from '@/features/daemon/use-worker-disconnect';
 import type { DaemonSwitch } from '@/features/daemon/switch-options';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
@@ -143,7 +142,9 @@ export const undo = async () => {
 export const prose = () => ({
   text: client.composer.getState().text,
   files: client.composer.getState().attachments.map(({ name }) => name),
-  quote: useComposerSegments.getState().byThread[main()]?.liveQuote?.text,
+  quote: draftItemsOf(main())
+    .flatMap((item) => (item.kind === 'quote' ? [item] : []))
+    .slice(-1)[0]?.quote,
 });
 /** Everything an Undo must leave alone when it is refused. */
 export const state = () => ({
@@ -151,7 +152,7 @@ export const state = () => ({
   main: main(),
   config: getDraftConfig(main()),
   prose: prose(),
-  items: draftItemsOf(main()).map(({ note }) => note),
+  items: draftItemsOf(main()).flatMap((item) => (item.kind === 'quote' ? [] : [item.note])),
 });
 export const NO_PROSE = { text: '', files: [], quote: undefined };
 export const PROSE = { text: 'compare @Prior', files: ['notes.txt'], quote: 'quoted' };
@@ -176,7 +177,7 @@ export const openSession = async (id: unknown = 'chat-9') => {
 export async function fill() {
   const id = main();
   act(() => {
-    useComposerSegments.getState().append(id, { quote: 'quoted', liveText: '' });
+    useDraftContent.getState().add(id, [{ kind: 'quote', quote: 'quoted', note: '' }]);
     useDraftContent.getState().add(id, [codeNote('n')]);
     useSessionReferences.getState().record(id, 'Prior', '/logs/prior.jsonl');
   });
@@ -194,7 +195,6 @@ beforeEach(() => {
   resetOutbox();
   useSessionReferences.setState({ byThread: {} });
   useDraftConfigStore.setState({ drafts: new Map() });
-  useComposerSegments.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });
 });
 afterEach(() => {

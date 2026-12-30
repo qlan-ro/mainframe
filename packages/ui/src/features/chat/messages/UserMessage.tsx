@@ -24,13 +24,14 @@
  * but the text itself starts with `/command`, the formatter will emit a command
  * chip — so both paths produce a chip, just at different levels.
  */
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Wrench, Zap } from 'lucide-react';
 import { Message, MessageContent } from '@/components/ui/message';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { withParseCache } from '../parts/markdown-parse-cache';
@@ -48,9 +49,12 @@ import { ReviewCommentCard } from './ReviewCommentCard';
 import { PlanApprovedMarker } from './PlanApprovedMarker';
 import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
+import { PhoneUploadLine } from './PhoneUploadLine';
 import { SendFailureNotice } from './SendFailureNotice';
+import { UnreadLine } from './UnreadLine';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
+import { useWorkBelow } from './turn/use-work-below';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Remark plugin set (stable reference — never define inline)
@@ -83,11 +87,19 @@ function SlashPill({ kind, name }: SlashPillProps) {
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
 
-function UserText({ text }: { text: string }) {
-  const body = (
+export function UserText({ text, lead }: { text: string; lead?: ReactNode }) {
+  const markdown = (
     <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
       {text}
     </Markdown>
+  );
+  const body = lead ? (
+    <div className="[&>[data-slot=badge]+p]:inline">
+      {lead}
+      {markdown}
+    </div>
+  ) : (
+    markdown
   );
   return /^> /m.test(text) ? (
     <div data-text-part className="aui-md min-w-0">
@@ -101,6 +113,7 @@ function UserText({ text }: { text: string }) {
 function UserMessageImpl() {
   const meta = useMainframeMeta();
   const nested = useIsNestedTranscript();
+  const workBelow = useWorkBelow();
 
   const messageId = useMessageId();
 
@@ -153,10 +166,7 @@ function UserMessageImpl() {
 
   const body =
     planBody || agentText ? null : slashProps ? (
-      <ReadMoreBubble>
-        <SlashPill kind={slashProps.kind} name={slashProps.name} />
-        {slashProps.userText}
-      </ReadMoreBubble>
+      <UserText text={slashProps.userText} lead={<SlashPill kind={slashProps.kind} name={slashProps.name} />} />
     ) : cleanText ? (
       <UserText text={cleanText} />
     ) : null;
@@ -176,7 +186,8 @@ function UserMessageImpl() {
       data-queued={meta.queued ? '' : undefined}
       data-search-item-id={userMessageWireId(messageId)}
       data-tr-message
-      className="pt-1 pb-1"
+      data-tr-user={workBelow ? 'work-below' : ''}
+      className={cn('pt-1 pb-1', !planBody && agentText?.type !== 'task-results' && '-mr-(--mf-tr-outset)')}
     >
       <Message align="end">
         <MessageContent>
@@ -196,6 +207,9 @@ function UserMessageImpl() {
               {extras}
             </>
           )}
+
+          {meta.clientId && <PhoneUploadLine clientId={meta.clientId} />}
+          {meta.queued && meta.steered && !agentText && <UnreadLine messageId={messageId} />}
 
           {meta.error != null && (
             <SendFailureNotice

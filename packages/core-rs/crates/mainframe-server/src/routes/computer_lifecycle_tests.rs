@@ -33,6 +33,7 @@ async fn write(daemon: &Daemon, text: &str) {
         route: PromptRoute::Hold,
         message_id: None,
         turn_context: None,
+        read_only: false,
     };
     let chats = &daemon.client.ctx.chat.chat_manager;
     let sent = chats.submit_prompt(&daemon.chat, submission).await;
@@ -56,8 +57,8 @@ async fn a_process_exit_revokes_its_credential_without_the_event() {
     assert!(!credentials.has_credential(&daemon.chat));
     daemon.assert_released(&daemon.chat).await;
     let state = daemon.computer.state_of(&daemon.chat).await;
-    let reason = StopReason::ProcessEnded;
-    assert_eq!(state, ComputerState::Stopped { reason });
+    let ended = StopReason::ProcessEnded;
+    assert!(matches!(state, ComputerState::Stopped { reason, .. } if reason == ended));
 }
 
 #[tokio::test]

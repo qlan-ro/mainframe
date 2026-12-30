@@ -19,6 +19,7 @@ use crate::engine::test_support::{CollectingSink, FakePorts, fake_clock, run_act
 use crate::engine::{Interpreter, InterpreterDeps, StepOutcome};
 use crate::ports::{AutomationEvent, CompletedStatus, CuratedEvent, EventSource};
 use crate::store::{AutomationDb, AutomationStore, RunStore, RunTriggerContext, RunTriggerKind};
+use crate::testkit::FakeNotifier;
 
 use super::completion::CompletionEmitter;
 use super::fire::TriggerFirer;
@@ -49,7 +50,11 @@ async fn harness(ports: FakePorts, agent_owned: Option<Arc<dyn AgentOwnedChats>>
     let automations = AutomationStore::new(db.clone());
     let runs = RunStore::new(db);
     let sink = Arc::new(CollectingSink::default());
-    let emitter = CompletionEmitter::new(automations.clone(), sink.clone());
+    let emitter = CompletionEmitter::new(
+        automations.clone(),
+        sink.clone(),
+        Arc::new(FakeNotifier::default()),
+    );
     let interpreter = Arc::new(Interpreter::new(InterpreterDeps {
         store: runs.clone(),
         ports: Arc::new(ports),

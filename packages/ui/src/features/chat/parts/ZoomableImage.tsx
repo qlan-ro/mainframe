@@ -10,13 +10,16 @@
  * keep-ours). The dialog shell, image, and click-to-dismiss behavior live in
  * `LightboxSurface`.
  */
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { LightboxSurface } from './LightboxSurface';
+import { tappedSpot, type PictureSpot } from './picture-spot';
 
 interface ZoomableImageProps {
   src: string;
   alt?: string;
+  /** The file's name, for the phone's bar; `alt` without it. */
+  name?: string;
   /** Classes for the thumbnail `<img>` (size/shape/border per call site). */
   className?: string;
   /** Forwarded to the thumbnail `<img>` so callers can detect natural dimensions. */
@@ -25,8 +28,13 @@ interface ZoomableImageProps {
   onError?: React.ReactEventHandler<HTMLImageElement>;
 }
 
-export function ZoomableImage({ src, alt = '', className, onLoad, onError }: ZoomableImageProps) {
+export function ZoomableImage({ src, alt = '', name, className, onLoad, onError }: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
+  const [spot, setSpot] = useState<PictureSpot>();
+  const mark = (event: MouseEvent<HTMLButtonElement>) => {
+    const picture = event.currentTarget.querySelector('img');
+    if (picture) setSpot(tappedSpot(picture, event));
+  };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -36,6 +44,7 @@ export function ZoomableImage({ src, alt = '', className, onLoad, onError }: Zoo
           type="button"
           data-testid="chat-image-zoom-trigger"
           aria-label="View image full size"
+          onClick={mark}
           className="block cursor-zoom-in rounded-[inherit] focus-visible:focus-line"
         >
           <img src={src} alt={alt} className={className} onLoad={onLoad} onError={onError} />
@@ -46,6 +55,8 @@ export function ZoomableImage({ src, alt = '', className, onLoad, onError }: Zoo
         imageTestId="chat-image-zoom-image"
         src={src}
         alt={alt}
+        name={name}
+        spot={spot}
         onDismiss={() => setOpen(false)}
       />
     </Dialog>

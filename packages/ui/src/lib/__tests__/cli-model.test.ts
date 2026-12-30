@@ -3,11 +3,11 @@ import type { AdapterInfo, AdapterModel } from '@qlan-ro/mainframe-types';
 import { modelChoices, resolveModel, selectedModel, withCliModel } from '../cli-model';
 import { resolveDraftDefaults } from '@/features/sessions/new-thread/resolve-draft-defaults';
 
-const claude = (...models: AdapterModel[]) => ({ id: 'claude', models }) as AdapterInfo;
+const claude = (...models: AdapterModel[]) => ({ id: 'claude', name: 'Claude Code', models }) as AdapterInfo;
 const rowsOf = (adapter: AdapterInfo, savedId: string) =>
   modelChoices(adapter, savedId).map(({ id, label }) => [id, label]);
 
-const cliDefault: AdapterModel = { id: 'default', label: 'Use CLI setting', isDefault: true };
+const cliDefault: AdapterModel = { id: 'default', label: 'Use Claude Code’s setting', isDefault: true };
 const opus1M: AdapterModel = {
   id: 'opus[1m]',
   label: 'Opus 5.5',
@@ -63,7 +63,7 @@ it.each<[string, AdapterInfo, string, Partial<AdapterModel>, string[][]]>([
     { label: 'Opus 5.5', supportedEfforts: ['high'], contextWindow: undefined, description: undefined },
     [
       ['opus', 'Opus 5.5'],
-      ['default', 'Use CLI setting'],
+      ['default', 'Use Claude Code’s setting'],
       ['opus[1m]', 'Opus 5.5 · 1M'],
     ],
   ],
@@ -83,7 +83,7 @@ it.each<[string, AdapterInfo, string, Partial<AdapterModel>, string[][]]>([
     'claude-opus-5-5[1m]',
     { label: 'Opus 5.5 · 1M', contextWindow: 1_000_000 },
     [
-      ['default', 'Use CLI setting'],
+      ['default', 'Use Claude Code’s setting'],
       ['claude-opus-5-5[1m]', 'Opus 5.5 · 1M'],
     ],
   ],
@@ -103,7 +103,7 @@ it.each<[string, AdapterInfo, string, Partial<AdapterModel>, string[][]]>([
     savedId,
     { label: 'Opus 5.5 · 1M' },
     [
-      ['default', 'Use CLI setting'],
+      ['default', 'Use Claude Code’s setting'],
       [savedId, 'Opus 5.5 · 1M'],
     ],
   ]),
@@ -126,9 +126,9 @@ it.each<[string, AdapterInfo, string, Partial<AdapterModel>, string[][]]>([
     'an inherited model names its context window once',
     withCliModel(catalog, 'claude-opus-5-5[1m]'),
     'default',
-    { label: 'Use CLI setting · Opus 5.5 · 1M' },
+    { label: 'Use Claude Code’s setting · Opus 5.5 · 1M' },
     [
-      ['default', 'Use CLI setting · Opus 5.5 · 1M'],
+      ['default', 'Use Claude Code’s setting · Opus 5.5 · 1M'],
       ['opus[1m]', 'Opus 5.5 · 1M'],
     ],
   ],
@@ -148,13 +148,13 @@ it('inherits the configured CLI model without pinning it or hiding explicit choi
 
   expect(inherited('claude-fable-5-1')[0]).toMatchObject({
     id: 'default',
-    label: 'Use CLI setting · Fable 5.1',
+    label: 'Use Claude Code’s setting · Fable 5.1',
     resolvedModel: 'claude-fable-5-1',
     supportedEfforts: ['high'],
   });
-  expect(inherited(null)[0]).toMatchObject({ label: 'Use CLI setting', resolvedModel: undefined });
+  expect(inherited(null)[0]).toMatchObject({ label: 'Use Claude Code’s setting', resolvedModel: undefined });
   expect(inherited('private-model').map(({ id, label }) => [id, label])).toEqual([
-    ['default', 'Use CLI setting · private-model'],
+    ['default', 'Use Claude Code’s setting · private-model'],
     ['claude-opus-5', 'Opus 5'],
     ['fable', 'Fable 5.1'],
   ]);

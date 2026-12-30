@@ -10,9 +10,12 @@ import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcrip
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
 import { sessionRuns } from './agent-status';
 import { AgentStatusLabel, ConversationFooter } from './ConversationFooter';
+import { AgentBrief } from './AgentBrief';
 import { OwnFiles } from './OwnFiles';
+import { useAgentPageBar } from '@/features/chat/agent-pages';
 import { SubagentScroller } from './SubagentScroller';
-import { ProseBlock, TextBlock } from './SubagentTextBlocks';
+import { ModelFact } from './ModelFact';
+import { ProseAnswer, TextAnswer } from './SubagentTextBlocks';
 import { useWorkflowAgentFiles, type WorkflowAgentFilesState } from './use-workflow-agent-files';
 import {
   NOTE_TEXT,
@@ -22,7 +25,6 @@ import {
   agentResult,
   isLiveAgent,
   isRunLive,
-  workflowAgentKind,
   workflowAgentStatus,
 } from './workflow-agent-view';
 
@@ -64,16 +66,29 @@ export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active
   const read = useWorkflowAgentFiles(chatId, target, active);
   const status = workflowAgentStatus(run, agent);
   const title = agent.label || 'Workflow agent';
+  const working = status === 'running';
+  useAgentPageBar({ title, working });
   return (
     <>
       <ConversationFooter
         testId={`workspace-agent-footer-${testKey}`}
         title={title}
-        kind={workflowAgentKind(run, agent)}
+        facts={[
+          'Workflow agent',
+          run.workflowName,
+          agent.model && <ModelFact key="model" id={agent.model} adapterId={state.chatConfig?.adapterId} />,
+          'read-only',
+        ]}
       >
-        {status && <AgentStatusLabel status={status} testId={`workspace-agent-status-${testKey}`} />}
+        {status && (
+          <AgentStatusLabel
+            status={status}
+            timing={status === 'completed' ? { startedAt: 0, completedAt: agent.durationMs } : undefined}
+            testId={`workspace-agent-status-${testKey}`}
+          />
+        )}
       </ConversationFooter>
-      <SubagentScroller label={title}>
+      <SubagentScroller label={title} working={working}>
         <Scope chatId={chatId} state={state}>
           <AgentBody chatId={chatId} run={run} agent={agent} testKey={testKey} read={read} />
         </Scope>
@@ -90,16 +105,16 @@ interface AgentBodyProps {
   read: WorkflowAgentFilesState;
 }
 
-/** Prompt, then the steps or why there are none, then the result. */
+/** What it was asked, then the steps or why there are none, then its answer. */
 function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
   const { files, error, retry, shown } = read;
   const history = agentHistory(run, agent, files);
   const result = agentResult(agent, files);
   const prompt = agentPrompt(agent, files);
-  const ResultBlock = result?.verbatim ? TextBlock : ProseBlock;
+  const ResultAnswer = result?.verbatim ? TextAnswer : ProseAnswer;
   return (
     <>
-      <ProseBlock label="Prompt" testId={`workspace-agent-brief-${testKey}`} source={prompt} />
+      <AgentBrief rowKey={testKey} testId={`workspace-agent-brief-${testKey}`} source={prompt} />
       {error && files === undefined && (
         <StateRow
           state="failed"
@@ -131,11 +146,14 @@ function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
         </p>
       )}
       {result && (
-        <ResultBlock
-          label={result.preview ? 'Result (preview)' : result.label}
-          testId={`workspace-agent-result-${testKey}`}
-          source={result.text}
-        />
+        <>
+          <ResultAnswer testId={`workspace-agent-result-${testKey}`} source={result.text} />
+          {result.preview && (
+            <p role="note" className="text-xs text-muted-foreground">
+              This is a preview. The full answer wasn’t saved.
+            </p>
+          )}
+        </>
       )}
     </>
   );

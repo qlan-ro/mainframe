@@ -245,3 +245,24 @@ async fn queued_prompts_do_not_retry_a_failed_result_on_every_update() {
         TaskDelivery::Queued
     );
 }
+
+#[tokio::test]
+async fn a_task_that_asked_for_a_key_ends_with_the_turn_after_the_answer() {
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    let child = &task.child_chat_id;
+    let status = || f.tasks.find(&task.id).unwrap().status;
+    f.port.update(child, |c| c.awaits_key = true);
+    crate::test_fixture::finish(&f, child, "I asked for the key").await;
+    assert_eq!(status(), TaskStatus::Waiting);
+    f.svc.advance(&task.id, None).await.unwrap();
+    assert_eq!(status(), TaskStatus::Waiting);
+
+    f.port.update(child, |c| {
+        (c.awaits_key, c.working) = (false, true);
+    });
+    crate::test_fixture::finish(&f, child, "The tests pass").await;
+    let done = f.tasks.find(&task.id).unwrap();
+    assert_eq!(done.status, TaskStatus::Completed);
+    assert_eq!(done.summary.as_deref(), Some("The tests pass"));
+}

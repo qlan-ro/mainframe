@@ -7,6 +7,13 @@ use mainframe_types::adapter::{ContextBreakdown, SessionSpawnOptions};
 use mainframe_types::chat::{Chat, ResolvedTuning};
 use mainframe_types::command::ProviderCommand;
 
+/// The chat's session while its process runs. A session reports to its chat while it holds its
+/// own lock, so never ask it anything under the chat's lock: each would wait for the other.
+pub(crate) fn running_session(cell: &Mutex<ActiveChat>) -> Option<Arc<dyn AdapterSession>> {
+    let session = cell.lock_recover().session.clone();
+    session.filter(|session| session.is_spawned())
+}
+
 /// In-memory record for a chat the manager is tracking: the per-chat value of
 /// the shared `Registry` map, each behind its own lock.
 #[derive(Clone)]
@@ -47,6 +54,8 @@ pub struct ActiveChat {
     pub(crate) inherited_model: Option<String>,
     /// What the session was started with or last switched to; see `ChatManager::running_tuning`.
     pub(crate) tuning: Option<ResolvedTuning>,
+    /// The live session, or the next one, can read and nothing else.
+    pub(crate) read_only: bool,
 }
 
 /// A runtime's slash commands and the session that reported them.
@@ -75,6 +84,7 @@ impl ActiveChat {
             provider_commands: None,
             inherited_model: None,
             tuning: None,
+            read_only: false,
         }
     }
 

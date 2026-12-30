@@ -14,18 +14,15 @@ import { change, drop, REMOVABLE, useRecordsOf } from '../../outbox/outbox';
 import type { OutboxRecord } from '../../outbox/record';
 import { MISSING_AFTER_MOVE } from '../../outbox/report-unsent';
 import { useShownRecords } from '../../outbox/use-bring-back';
+import { isOwn } from '../draft-content/draft-content-store';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { focusVisibleComposer } from '../focus-composer';
-import { serializeComposition } from '../segments/serialize-composition';
+import { writtenText } from '../draft-content/compose-message';
 
-function textOf({ draft, message }: OutboxRecord): string {
+export function textOf({ draft, message }: OutboxRecord): string {
   const sent = visibleMessageText(message?.text ?? '');
   if (!draft) return sent;
-  const { text, composition } = draft;
-  const typed = serializeComposition(composition?.committed ?? [], {
-    quote: composition?.liveQuote?.text ?? null,
-    text,
-  });
+  const typed = writtenText(draft.text, draft.items.filter(isOwn));
   // Comments alone have no typed text.
   return typed || sent || draft.items.map(({ note }) => note).join('\n\n');
 }
@@ -153,8 +150,8 @@ export function LeftMessages({ chatId }: { chatId: string }) {
 
 export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
   const extras = useChatExtras();
-  const entries = useShownRecords().filter(({ state, queued, lost }) =>
-    state === 'placed' ? !!lost?.length : !queued && (state === 'failed' || state === 'uncertain'),
+  const entries = useShownRecords().filter(({ state, queued, lost, aside }) =>
+    state === 'placed' ? !!lost?.length && !aside : !queued && (state === 'failed' || state === 'uncertain'),
   );
   if (entries.length === 0) return null;
   return (

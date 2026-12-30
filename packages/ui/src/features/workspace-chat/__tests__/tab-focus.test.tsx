@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { __resetSideChatRegistryForTests } from '@/features/side-chat/side-chat-ids';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
-import { selectOverlayOpen, usePanelControl } from '@/features/session-panel/panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 import { useActivityActions } from '@/features/session-panel/use-activity-actions';
 import { useLayoutStore } from '@/store/layout';
 
@@ -54,13 +54,13 @@ const task = entry({ kind: 'delegated', delegated: { itemId: 'kid', taskId: 't' 
 
 function Row({ row }: { row: ActivityEntry }) {
   const jumps = { jump: vi.fn(), cancel: vi.fn() };
-  const { onActivate } = useActivityActions(row, { chatId: 'main', columnId: 'main', jumps });
+  const { onActivate } = useActivityActions(row, { chatId: 'main', jumps });
   return <button onClick={onActivate}>Row</button>;
 }
 
 /** The floating panel over the chat column, a transcript row in it, and the workspace beside. */
 function Window({ row = entry() }: { row?: ActivityEntry }) {
-  const floating = usePanelControl(selectOverlayOpen('main'));
+  const floating = useRightColumn((s) => s.floating);
   const panes = useLayoutStore((s) => s.run?.panes);
   return (
     <>
@@ -86,7 +86,7 @@ function press(name: string) {
 beforeEach(() => {
   composer.takesFocus = false;
   __resetSideChatRegistryForTests();
-  usePanelControl.setState({ overlayOpen: { main: true } });
+  useRightColumn.setState({ floating: true });
   useLayoutStore.setState({
     layout: { top: ['chat'], topFlex: {} },
     run: null,
@@ -104,7 +104,7 @@ it.each([
   ['a sub-agent’s steps', entry(), () => undefined, 'agent'],
   ['a tab that was already in front', entry(), () => openSubagentTab(target), 'agent'],
   ['a tab that was open behind another', entry(), () => (openSubagentTab(target), openOther()), 'agent'],
-  ['a delegated task’s transcript', task, () => undefined, 'chat-viewport'],
+  ['a sub-agent’s transcript', task, () => undefined, 'chat-viewport'],
   ['the composer that took it on opening', task, () => (composer.takesFocus = true), 'message'],
   [
     'a body with nothing to scroll',

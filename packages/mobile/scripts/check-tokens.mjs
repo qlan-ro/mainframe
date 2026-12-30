@@ -5,6 +5,8 @@ import { generateTheme } from './generate-theme.cjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const exceptions = new Set([
+  // Expo builds the start screen from it, before any theme is loaded.
+  'app.json',
   'desktop-palette.generated.css',
   'theme/desktop-palette.generated.ts',
   'scripts/generate-theme.cjs',
@@ -48,7 +50,8 @@ const toneFiles = new Set([
   'gallery/fixtures.ts',
   'lib/quota-format.ts',
 ]);
-const nativeExports = /^(export const (?:MV_SHADOWS|MV_ADAPTERS|MV_SERVER_TINTS|HEX_BLACK|MV_TOGGLE_TRACK)\b[^;]+;)/gm;
+const nativeExports =
+  /^(export const (?:MV_SHADOWS|MV_ADAPTERS|MV_SERVER_TINTS|HEX_BLACK|BRAND|MV_TOGGLE_TRACK)\b[^;]+;)/gm;
 
 export function hasRawColour(line, file) {
   const hasNamedProperty = [...line.matchAll(propertyColor)].some(([, name]) => cssNames.has(name.toLowerCase()));
@@ -80,9 +83,9 @@ function* sources(directory) {
   }
 }
 
-function checkTokens() {
+export function checkTokens() {
   generateTheme(true);
-  let failures = 0;
+  const failures = [];
   for (const file of sources(root)) {
     const name = relative(root, file);
     if (exceptions.has(name)) continue;
@@ -94,14 +97,17 @@ function checkTokens() {
     for (const [index, line] of checked.split('\n').entries()) {
       if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
       if (hasRawColour(line, name)) {
-        console.error(
+        failures.push(
           `${name}:${index + 1} Use a theme token for this colour. Non-colour tone names must be allowlisted.`,
         );
-        failures++;
       }
     }
   }
-  process.exitCode = failures ? 1 : 0;
+  return failures;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) checkTokens();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const failures = checkTokens();
+  for (const failure of failures) console.error(failure);
+  process.exitCode = failures.length ? 1 : 0;
+}

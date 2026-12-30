@@ -42,13 +42,13 @@ describe('forkFromMessageAvailability', () => {
   });
 
   it('reports each reason in the spec order', () => {
-    expect(reasonOf(ALL_FAILING)).toBe("Forking isn't available for Codex chats yet");
+    expect(reasonOf(ALL_FAILING)).toBe("Forking isn't available for Codex sessions yet");
     const step2 = { ...ALL_FAILING, capabilityFork: true };
     expect(reasonOf(step2)).toBe('Nothing to fork yet');
     const step3 = { ...step2, vendorSessionId: 'sess-1' };
-    expect(reasonOf(step3)).toBe("This chat's transcript is missing");
+    expect(reasonOf(step3)).toBe("This session's transcript is missing");
     const step4 = { ...step3, transcriptMissing: false };
-    expect(reasonOf(step4)).toBe("This chat's folder is missing");
+    expect(reasonOf(step4)).toBe("This session's folder is missing");
     const step5 = { ...step4, directoryMissing: false };
     expect(reasonOf(step5)).toBe("This message hasn't been sent yet");
     const step6 = { ...step5, messageUnsent: false };
@@ -68,7 +68,7 @@ describe('forkFromMessageAvailability', () => {
 describe('the latest provider segment', () => {
   it('names a context reset differently', () => {
     const input = { ...BASE, beforeLatestSegment: { kind: 'context_reset' as const, toAdapterName: 'Claude' } };
-    expect(reasonOf(input)).toBe("Can't fork from before this chat's context was cleared");
+    expect(reasonOf(input)).toBe("Can't fork from before this session's context was cleared");
   });
 
   const marker = { kind: 'provider_switch', toAdapterName: 'Codex' } as ProviderSwitchMarker;

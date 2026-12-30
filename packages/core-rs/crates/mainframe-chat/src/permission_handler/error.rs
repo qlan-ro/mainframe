@@ -8,11 +8,11 @@ pub enum PermissionError {
     #[error(transparent)]
     Store(#[from] mainframe_types::seam_error::SeamError),
     /// The chat has no live session to answer the gate on.
-    #[error("No session for chat {0}")]
+    #[error("This session isn’t running, so it can’t take the answer ({0})")]
     NoSession(String),
     /// A Stop in flight holds the request: it is settled if the Stop works
     /// and open again if it fails.
-    #[error("Chat {0} is stopping; answer again if the request stays open")]
+    #[error("The session is stopping; answer again if the request stays open")]
     Stopping(String),
     /// Another client's answer is on its way and may still fail.
     #[error("Another answer to this request is already being sent")]
@@ -29,7 +29,7 @@ pub enum PermissionError {
     /// The ACP facade was built without a chat manager to route answers to.
     #[error("chat manager unavailable")]
     ManagerUnavailable,
-    #[error("Could not restart chat: {0}")]
+    #[error("Could not restart the session: {0}")]
     Restart(#[source] crate::lifecycle_manager::LifecycleError),
     #[error(transparent)]
     Adapter(#[from] AdapterError),

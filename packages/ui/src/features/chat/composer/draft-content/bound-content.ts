@@ -12,7 +12,7 @@ import {
   type PendingGroup,
 } from '@/features/editor/inline-comments/pending-notes-store';
 import { useSessionReferences } from '../sessions/session-reference-store';
-import { draftItemsOf, useDraftContent, type DraftItem } from './draft-content-store';
+import { draftItemsOf, isOwn, useDraftContent, type DraftItem } from './draft-content-store';
 
 export interface BoundContent {
   readonly pending?: readonly PendingGroup[];
@@ -23,14 +23,14 @@ export interface BoundContent {
 export const NOTHING_BOUND: BoundContent = { items: [], references: {} };
 
 export const boundOf = (threadId: string, from?: DraftCfg): BoundContent => ({
-  items: draftItemsOf(threadId),
+  items: draftItemsOf(threadId).filter((item) => !isOwn(item)),
   pending: pendingGroups(threadId, from),
   references: useSessionReferences.getState().byThread[threadId] ?? {},
 });
 
 export function takeBound(threadId: string, from?: DraftCfg): BoundContent {
   const bound = boundOf(threadId, from);
-  useDraftContent.getState().clear(threadId);
+  useDraftContent.getState().clear(threadId, isOwn);
   removePending(threadId, bound.pending ?? []);
   useSessionReferences.getState().clear(threadId);
   return bound;
@@ -39,7 +39,7 @@ export function takeBound(threadId: string, from?: DraftCfg): BoundContent {
 export function putBound(threadId: string, { items, references, pending }: BoundContent): void {
   for (const { project, notes } of pending ?? [])
     for (const note of notes) usePendingNotesStore.getState().put(noteSessionKey(threadId, project), note);
-  useDraftContent.getState().restore(threadId, items);
+  useDraftContent.getState().restore(threadId, items, 'below');
   useSessionReferences.setState((s) => ({
     byThread: { ...s.byThread, [threadId]: { ...references, ...s.byThread[threadId] } },
   }));

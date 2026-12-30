@@ -1,12 +1,14 @@
 //! Which tools there are, and who sees which.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use super::{
     ToolDef, artifact_create, artifact_read, artifact_update, capabilities, chat_interrupt,
     chat_launch, chat_list, chat_move_propose, chat_read, chat_send, chat_wait, computer,
     computer_run, computer_use, credential_list, credential_request, delegate_task,
-    handoff_propose, html_render, task_status,
+    env_key_request, handoff_propose, html_render, task_status,
 };
 use crate::calls::CallCtx;
 use crate::computer_access::ComputerTools;
@@ -41,10 +43,11 @@ pub(crate) enum Tool {
     ComputerRun,
     CredentialList,
     CredentialRequest,
+    EnvKeyRequest,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 25] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -69,6 +72,7 @@ impl Tool {
         Self::ComputerRun,
         Self::CredentialList,
         Self::CredentialRequest,
+        Self::EnvKeyRequest,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -97,6 +101,7 @@ impl Tool {
             Self::ComputerRun => "computer_run",
             Self::CredentialList => "credential_list",
             Self::CredentialRequest => "credential_request",
+            Self::EnvKeyRequest => "env_key_request",
         }
     }
 
@@ -170,12 +175,13 @@ impl Tool {
             Self::ComputerRun => computer_run::definition(),
             Self::CredentialList => credential_list::definition(),
             Self::CredentialRequest => credential_request::definition(),
+            Self::EnvKeyRequest => env_key_request::definition(),
         }
     }
 
     pub(crate) async fn run(
         self,
-        svc: &OrchestrationService,
+        svc: &Arc<OrchestrationService>,
         ctx: &CallCtx,
         args: Value,
     ) -> Result<Value, ToolError> {
@@ -204,6 +210,7 @@ impl Tool {
             Self::ComputerRun => computer_run::run(svc, ctx, args).await,
             Self::CredentialList => credential_list::run(svc, ctx, args).await,
             Self::CredentialRequest => credential_request::run(svc, ctx, args).await,
+            Self::EnvKeyRequest => env_key_request::run(svc, ctx, args).await,
         }
     }
 }

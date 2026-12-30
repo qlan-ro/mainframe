@@ -60,50 +60,6 @@ fn sort_entries(entries: &mut [FsEntry]) {
     });
 }
 
-// ── GET /api/projects/:id/search/files ───────────────────────────────────────
-
-async fn search_files(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_query_scope(&ctx, &id, &q).await {
-        Ok(scope) => scope.path,
-        Err(resp) => return resp.into_response(),
-    };
-    let query = qget(&q, "q").unwrap_or("").to_lowercase();
-    if query.is_empty() {
-        return ok(Vec::<FileHit>::new());
-    }
-    if tokio::fs::canonicalize(&base).await.is_err() {
-        return crate::respond::ApiError::project_not_found().into_response();
-    }
-    let limit = parse_limit(qget(&q, "limit"), 50, 200);
-    let mut ranked_hits: [Vec<FileHit>; 6] = std::array::from_fn(|_| Vec::new());
-
-    let files = list_files_with_ripgrep(
-        &base,
-        &ListFilesOptions {
-            use_builtin_ignore_only: true,
-            ..Default::default()
-        },
-    )
-    .await;
-    for rel in files {
-        if let Some((rank, hit)) = file_hit(&rel, &query)
-            && ranked_hits[rank].len() < limit
-        {
-            ranked_hits[rank].push(hit);
-        }
-    }
-
-    ok(ranked_hits
-        .into_iter()
-        .flatten()
-        .take(limit)
-        .collect::<Vec<_>>())
-}
-
 // ── GET /api/projects/:id/files-list ─────────────────────────────────────────
 
 async fn files_list(
@@ -159,36 +115,6 @@ async fn files_list(
         }
     }
     ok(files)
-}
-
-// ── GET /api/projects/:id/files ──────────────────────────────────────────────
-
-async fn file_content(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_query_scope(&ctx, &id, &q).await {
-        Ok(scope) => scope.path,
-        Err(resp) => return resp.into_response(),
-    };
-    let Some(file_path) = qget(&q, "path").filter(|p| !p.is_empty()) else {
-        return fail(StatusCode::BAD_REQUEST, "path query required");
-    };
-    let is_base64 = qget(&q, "encoding") == Some("base64");
-
-    match resolve_readable_path(&base, file_path).await {
-        Some((full, contained)) => {
-            if let Err(err) = ctx.core.own_files.check(&full).await {
-                return err.into_response();
-            }
-            read_file(&full, file_path, is_base64, Source::Project { contained }).await
-        }
-        None if missing_project_file(&base, file_path).await.is_some() => {
-            fail(StatusCode::NOT_FOUND, "File not found")
-        }
-        None => fail(StatusCode::FORBIDDEN, "Path outside project"),
-    }
 }
 
 // ── PUT /api/projects/:id/files ──────────────────────────────────────────────
@@ -349,7 +275,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/files/external", get(external::content))
         .route("/api/projects/{id}/paths/resolve", get(resolve_path))
         .route("/api/projects/{id}/tree", get(tree))
-        .route("/api/projects/{id}/search/files", get(search_files))
+        .route("/api/projects/{id}/search/files", get(names::search_files))
         .route("/api/projects/{id}/files-list", get(files_list))
         .route(
             "/api/projects/{id}/files",
@@ -358,15 +284,17 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod browse;
+mod content;
+mod names;
+use content::file_content;
 mod external;
-use external::{Source, read_file};
 pub(crate) use external::{document_error, is_blocked_external, is_html};
 
 mod tree;
 use tree::tree;
 
 mod search;
-use search::{FileHit, file_hit};
+use search::{FileHit, RANKS, file_hit};
 #[cfg(test)]
 #[path = "files_tests.rs"]
 mod tests;

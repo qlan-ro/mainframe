@@ -113,7 +113,7 @@ it('keeps the shell gated until /health passes, behind a card that outlasts the 
   await advance(STARTUP_CARD_DELAY_MS - 1);
   expect(startupCard()).toBeNull();
   await advance(1);
-  expect(startupCard()).toHaveTextContent('Starting up…Connecting to the daemon.');
+  expect(startupCard()).toHaveTextContent('Starting up…Connecting to the worker.');
   await connect({ state: 'disconnected', failure: 'Another program is using port 31415.' }, view);
   expect(startupCard()).toHaveTextContent('Starting up…Another program is using port 31415.');
   expect(screen.queryByTestId('sidebar')).toBeNull();
@@ -144,10 +144,11 @@ it('never shows the startup card when the daemon answers inside the delay', asyn
 
 it('leaves the shell available while reconnecting', async () => {
   const view = await connect({ state: 'disconnected' });
-  expect(screen.queryByTestId('connection-overlay')).toBeNull();
+  await advance(STARTUP_CARD_DELAY_MS);
+  expect(startupCard()).toBeNull();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
   await connect({ state: 'connected' }, view);
-  expect(screen.queryByTestId('connection-overlay')).toBeNull();
+  expect(startupCard()).toBeNull();
 });
 
 it.each<[string, boolean[], number]>([

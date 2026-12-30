@@ -11,6 +11,7 @@
  * The turn's `session/cancel` stops the turn alone, so each sub-agent gets its
  * own stop, and the toast counts only those seen to stop.
  */
+import { isAgentTask } from '@qlan-ro/mainframe-client-core/controller/background-agents';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { mfToast } from '@/lib/toast';
 import { TASK_STOP_ADAPTER } from '@/features/session-panel/task-stop';
@@ -72,9 +73,7 @@ export function useComposerStop(): ComposerStop {
   const chatId = extras?.state.chatId ?? null;
   const adapterId = extras?.state.chatConfig?.adapterId;
   const stopsTasks = adapterId === TASK_STOP_ADAPTER;
-  const agentTasks = stopsTasks
-    ? Object.values(extras?.state.backgroundTasks ?? {}).filter((t) => t.kind === 'agent' || t.kind === 'workflow')
-    : [];
+  const agentTasks = stopsTasks ? Object.values(extras?.state.backgroundTasks ?? {}).filter(isAgentTask) : [];
   const delegated = chatId ? delegatedTasksOf(items, chatId).filter(isOpenTask) : [];
   const agents = agentTasks.length + delegated.length;
   const stopping = extras?.state.runState.type === 'cancelling';
@@ -91,7 +90,7 @@ export function useComposerStop(): ComposerStop {
         agentTasks.map((task) => task.id),
         running,
       ),
-      ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId).then(() => 1)),
+      ...delegated.map((row) => cancelDelegatedTask(chatId, row.taskId, { silent: true }).then(() => 1)),
     ];
     if (running) {
       const place = scope(chatId, extras.port);

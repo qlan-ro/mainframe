@@ -47,6 +47,7 @@ impl Queue {
             route: PromptRoute::Hold,
             message_id: Some(id.into()),
             turn_context: None,
+            read_only: false,
         };
         let manager = &self.client.ctx.chat.chat_manager;
         let held = manager.submit_prompt(&self.chat, submission).await.unwrap();

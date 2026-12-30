@@ -9,7 +9,7 @@ import { subscribeToFileIntents } from '../intent-subscriber';
 import { useOverlaysStore } from '../overlays';
 import { useSettingsStore } from '../settings';
 import { useUiPrefs } from '../ui-prefs';
-import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '../workspace-files-panel';
+import { shownSide, useRightColumn } from '@/store/right-column';
 
 const WORKTREE = '/Users/dev/myapp/.worktrees/feat-wt';
 const PROJECT = '/Users/dev/myapp';
@@ -17,8 +17,7 @@ const PROJECT = '/Users/dev/myapp';
 const isWorkspaceActive = () => useLayoutStore.getState().layout.top.includes('workspace');
 const tabs = () => useLayoutStore.getState().run?.panes.flatMap((p) => p.tabs) ?? [];
 const activeTabId = () => useLayoutStore.getState().run?.panes[0]?.active ?? null;
-const isFilesPanelOpen = () =>
-  isWorkspaceFilesPanelOpen(useWorkspaceFilesPanel.getState().openByScope, useActiveBasesStore.getState().scopeKey);
+const isFilesPanelOpen = () => shownSide(useRightColumn.getState()) === 'files';
 const emit = emitSurfaceIntent;
 
 let unsub: () => void;
@@ -32,30 +31,27 @@ beforeEach(() => {
   useEditorStore.setState({ revealTargets: new Map() });
   useFilesStore.setState({ revealTarget: null });
   useActiveBasesStore.setState({ bases: {}, scopeKey: null });
-  useWorkspaceFilesPanel.setState({ openByScope: {} });
-  useOverlaysStore.setState({ paletteOpen: false, findInPath: null, reviewOpen: false });
+  useRightColumn.setState({ floating: false, side: 'session', sides: ['session', 'files'] });
+  useOverlaysStore.setState({ paletteOpen: false, reviewOpen: false });
   unsub = subscribeToFileIntents();
 });
 afterEach(() => unsub());
 
 describe('open-file', () => {
-  it.each(['report.HtMl', 'report.HTM'])('keeps saved %s beside its source in each root', (name) => {
+  it.each(['report.HtMl', 'report.HTM'])('shows saved %s and its source in one tab for each root', (name) => {
     useActiveBasesStore.setState({ bases: { worktreePath: WORKTREE, projectPath: PROJECT }, scopeKey: 'worktree' });
     const main = PROJECT + '/' + name;
     emit({ type: 'open-file', path: name });
     const first = activeTabId();
     emit({ type: 'open-file', path: main });
     emit({ type: 'open-file', path: name, source: true });
-    const source = activeTabId();
-    emit({ type: 'open-file', path: main, line: 3, character: 2 });
-    emit({ type: 'open-file', path: WORKTREE + '/' + name, line: 0 });
-    expect(activeTabId()).toBe(source);
+    expect(activeTabId()).toBe(first);
+    expect(tabs()[0]!.kind).toBe('code');
     emit({ type: 'open-file', path: 'file://' + WORKTREE + '/' + name });
     expect(activeTabId()).toBe(first);
+    emit({ type: 'open-file', path: main, line: 3, character: 2 });
     expect(tabs().map((tab) => [tab.kind, tab.path, tab.mode])).toEqual([
       ['html', name, 'permanent'],
-      ['html', main, 'permanent'],
-      ['code', name, 'permanent'],
       ['code', main, 'permanent'],
     ]);
     emit({ type: 'open-diff', path: name });
@@ -128,7 +124,7 @@ describe('open-file', () => {
   });
 
   it.each(['open-file', 'open-diff'] as const)('%s does not close the Files panel', (type) => {
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     emit({ type, path: 'src/main.ts' });
     expect(isFilesPanelOpen()).toBe(true);
   });
@@ -216,13 +212,11 @@ describe('scope stamping', () => {
 });
 
 describe('overlay and command intents', () => {
-  it('opens the palette, find-in-path and review overlays', () => {
+  it('opens the palette and review overlays', () => {
     emit({ type: 'open-search-palette' });
-    emit({ type: 'open-find-in-path', scopePath: 'src', scopeType: 'directory' });
     emit({ type: 'open-review' });
     expect(useOverlaysStore.getState()).toMatchObject({
       paletteOpen: true,
-      findInPath: { scopePath: 'src', scopeType: 'directory' },
       reviewOpen: true,
     });
   });
@@ -249,7 +243,7 @@ describe('overlay and command intents', () => {
   });
 
   it('toggle-workspace-files shows an open panel the hidden workspace keeps out of sight', () => {
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     emit({ type: 'toggle-workspace-files' });
     expect(isFilesPanelOpen()).toBe(true);
     expect(isWorkspaceActive()).toBe(true);
@@ -257,7 +251,7 @@ describe('overlay and command intents', () => {
 
   it('toggle-workspace-files closes a panel on screen without touching the layout', () => {
     useLayoutStore.setState({ layout: { top: ['chat', 'workspace'], topFlex: {} } });
-    useWorkspaceFilesPanel.getState().setOpen(true);
+    useRightColumn.getState().show('files');
     const layoutBefore = useLayoutStore.getState().layout;
     emit({ type: 'toggle-workspace-files' });
     expect(isFilesPanelOpen()).toBe(false);

@@ -57,7 +57,7 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   'microphone-failed': { text: 'The microphone stopped. Nothing was sent.' },
   'speech-failed': { text: 'This phone could not read the reply aloud. It is in the chat.' },
   'voice-error': { text: 'OpenAI reported a problem with the voice.' },
-  'content-blocked': { text: 'OpenAI’s safety filter stopped the conversation. The agent keeps working.' },
+  'content-blocked': { text: 'OpenAI’s safety filter stopped the voice conversation. The agent keeps working.' },
 };
 
 type Look = Pick<VoiceView, 'label' | 'tone'> & { readonly detail?: string };
@@ -100,6 +100,12 @@ const HELD: Record<'live' | 'exact', Record<VoiceHold, string>> = {
   },
 };
 
+const ANSWERED: Record<VoiceHold, string> = {
+  call: 'The agent answered during your call.',
+  headset: 'The agent answered after your headset disconnected.',
+  background: 'The agent answered while you were away.',
+};
+
 const RESUMABLE = new Set<VoicePhase>(['lost-connection', 'paused', 'no-permission', 'no-key']);
 
 function lookOf({ mode, phase, agentRunning }: VoiceSnapshot): Look {
@@ -108,9 +114,10 @@ function lookOf({ mode, phase, agentRunning }: VoiceSnapshot): Look {
   return (mode === 'exact' && EXACT[phase]) || LIVE[phase];
 }
 
-function heldDetail({ mode, phase }: VoiceSnapshot, held: VoiceHold | null): string | undefined {
+function heldDetail({ mode, phase, answer }: VoiceSnapshot, held: VoiceHold | null): string | undefined {
   if (!held || !mode || (phase !== 'muted' && phase !== 'ready')) return undefined;
-  return HELD[mode][held];
+  if (answer !== 'unheard') return HELD[mode][held];
+  return mode === 'live' ? `${ANSWERED[held]} The microphone stays off until you unmute.` : ANSWERED[held];
 }
 
 /** Everything the panel and the bar say about the session. */
@@ -119,6 +126,8 @@ export function voiceView(snapshot: VoiceSnapshot, phone: PhoneFacts): VoiceView
   const look = lookOf(snapshot);
   const problem = notice ? PROBLEMS[notice] : undefined;
   const lost = phase === 'lost-connection';
+  // The offer to hear the answer says more than how to talk.
+  const hint = phase === 'ready' && snapshot.answer ? undefined : look.detail;
   // What is said now would only become a draft, so this outranks everything but a session that is not on.
   const offline = !phone.workerOnline && !RESUMABLE.has(phase) && phase !== 'connecting';
   const label = lost && notice ? 'Voice stopped' : look.label;
@@ -128,7 +137,7 @@ export function voiceView(snapshot: VoiceSnapshot, phone: PhoneFacts): VoiceView
     tone: offline || (problem && look.tone === 'muted') ? 'fail' : look.tone,
     detail: offline
       ? `${phone.workerName} is offline.${phase === 'needs-you' ? '' : ' What you say waits in the message box.'}`
-      : (problem?.text ?? heldDetail(snapshot, phone.held) ?? look.detail ?? null),
+      : (problem?.text ?? heldDetail(snapshot, phone.held) ?? hint ?? null),
     fix: problem?.fix ?? (phase === 'no-permission' ? 'microphone' : null),
     retry: canRetryRecording ? 'recording' : RESUMABLE.has(phase) ? 'resume' : null,
   };

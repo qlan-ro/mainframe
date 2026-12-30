@@ -27,7 +27,7 @@ export function PairChoice({ children, onScan }: { children: ReactNode; onScan: 
   return (
     <View className="gap-3">
       <Text className="text-center text-mv-15 text-mv-text-2">
-        On your computer, open Remote access in Settings and generate a pairing code.
+        On your computer, open Connections in Settings and press Pair.
       </Text>
       {error && (
         <Text accessibilityRole="alert" className="text-mv-14 text-mv-red">

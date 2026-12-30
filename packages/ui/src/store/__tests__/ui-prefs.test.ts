@@ -23,7 +23,6 @@ it('starts on the declared defaults', async () => {
     enterWhileRunning: 'queue',
     activityStripCollapsed: false,
     transcriptWidth: 780,
-    sessionPanelOpen: true,
   });
 });
 
@@ -41,7 +40,6 @@ it('persists every chosen preference and restores it in a fresh module', async (
   s.setTranscriptWidth(1000.4);
   s.setSidebarView('tasks');
   s.dismissTuningChangeWarning();
-  s.setSessionPanelOpen(false);
   s.toggleSessionPanelSection('plan');
   s.setDialogSize('settings', { width: 900, height: 700 });
   const chosen = {
@@ -57,7 +55,6 @@ it('persists every chosen preference and restores it in a fresh module', async (
     transcriptWidth: 1000,
     sidebarView: 'tasks',
     dontWarnOnTuningChange: true,
-    sessionPanelOpen: false,
     sessionPanelSections: { plan: true },
     dialogSizes: { settings: { width: 900, height: 700 } },
   };
@@ -134,13 +131,9 @@ it.each([
   });
 });
 
-it('toggles the session panel and its sections back and forth', async () => {
+it('toggles the session panel’s sections back and forth', async () => {
   const store = await reloadStore();
-  const { toggleSessionPanel, toggleSessionPanelSection, setSessionPanelSectionShown } = store.getState();
-  toggleSessionPanel();
-  expect(store.getState().sessionPanelOpen).toBe(false);
-  toggleSessionPanel();
-  expect(store.getState().sessionPanelOpen).toBe(true);
+  const { toggleSessionPanelSection, setSessionPanelSectionShown } = store.getState();
   toggleSessionPanelSection('plan');
   toggleSessionPanelSection('plan');
   toggleSessionPanelSection('context');

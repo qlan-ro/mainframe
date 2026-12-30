@@ -183,7 +183,22 @@ impl ChatManager {
         let chat =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None)?;
         update.emit(chat.clone(), None);
+        self.unarchive_helpers(chat_id);
         Some(chat)
+    }
+
+    /// An archive takes the finished sub-agents along, so a restore brings them back.
+    fn unarchive_helpers(&self, chat_id: &str) {
+        let archived =
+            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_list_all());
+        for chat in archived {
+            if chat.is_delegated()
+                && chat.status == mainframe_types::chat::ChatStatus::Archived
+                && chat.orchestration.created_by_chat_id.as_deref() == Some(chat_id)
+            {
+                self.unarchive_chat(&chat.id);
+            }
+        }
     }
 
     /// A title a user or client chose, stored normalized. A title generated

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer } from 'react';
+import { useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import {
@@ -23,17 +23,9 @@ import {
   permDef,
   EFFORT_LABELS,
   FALLBACK_ADAPTER_COLOR,
-  type CatalogModel,
   type CatalogProvider,
   type PermModeDef,
 } from './config-data';
-
-/** Null while the effort the chat inherits is unknown. */
-export interface ModelEffort {
-  value: EffortLevel | null;
-  label: string | null;
-  locked: boolean;
-}
 
 export interface ComposerFeature {
   key: FeatureKey;
@@ -55,8 +47,8 @@ export interface ComposerConfig {
   effortLabel: string | null;
   effortLocked: boolean;
   supportedEfforts: EffortLevel[];
-  /** Effort a given model row would resolve to (chat effort clamped to that model). */
-  effortForModel: (model: CatalogModel) => ModelEffort | null;
+  /** The model in use is known, and it has effort levels. */
+  effortAdjustable: boolean;
   permissionMode: ExecutionMode;
   perm: PermModeDef;
   effectivePermissionLabel?: string;
@@ -156,16 +148,6 @@ export function useComposerConfig(
     }));
   }, [model, chat, providerDefaults]);
 
-  const effortForModel = useCallback(
-    (m: CatalogModel): ModelEffort | null => {
-      const current = m.id === model?.id;
-      if (current ? !modelKnown : m.supportedEfforts.length === 0) return null;
-      const d = displayEffort(current ? (chat ?? {}) : { ...chat, sessionEffort: undefined }, m, providerDefaults);
-      return { value: d.value, label: d.value && EFFORT_LABELS[d.value], locked: d.locked };
-    },
-    [chat, model?.id, modelKnown, providerDefaults],
-  );
-
   const setters = useConfigSetters({
     chatId,
     isDraft,
@@ -197,7 +179,7 @@ export function useComposerConfig(
     effortLabel: effort ? EFFORT_LABELS[effort] : null,
     effortLocked: effortDisplay.locked,
     supportedEfforts,
-    effortForModel,
+    effortAdjustable: modelKnown && supportedEfforts.length > 0,
     permissionMode,
     perm: permDef(permissionMode),
     effectivePermissionLabel: reported ? label(reported) : undefined,

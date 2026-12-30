@@ -1,3 +1,4 @@
+mod asked_calls;
 mod branch_base;
 mod deletion;
 mod fork_input;
@@ -12,6 +13,7 @@ mod release_forks;
 mod requests;
 mod result;
 pub(crate) mod row;
+mod stopped;
 mod task_links;
 mod vendor_store;
 
@@ -153,8 +155,8 @@ impl ChatsRepository {
         };
         let (bound_project_path, input_folders) = crate::project_folders::bound_folders(new_chat)?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key, request_id, worktree_path, branch_name) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store, task_key, request_id, worktree_path, branch_name, imported_at) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
@@ -173,6 +175,7 @@ impl ChatsRepository {
                 new_chat.request_id,
                 new_chat.worktree_path,
                 new_chat.branch_name,
+                (store == VendorStore::Owner).then_some(&now),
             ],
         )?;
         if store == VendorStore::Owner {
@@ -268,16 +271,6 @@ impl ChatsRepository {
             rusqlite::params![id],
         )?;
         Ok(())
-    }
-
-    /// Bulk-reset every chat whose process_state is 'working' to 'idle'.
-    /// Returns the number of rows affected.
-    pub fn reset_working_to_idle(&self) -> Result<i64, DbError> {
-        let changes = self.db.execute(
-            "UPDATE chats SET process_state = 'idle' WHERE process_state = 'working'",
-            [],
-        )?;
-        Ok(changes as i64)
     }
 }
 

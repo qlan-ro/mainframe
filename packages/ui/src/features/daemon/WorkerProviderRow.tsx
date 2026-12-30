@@ -1,8 +1,6 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { WorkerProvider, WorkerProviderStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { PROVIDER_NAMES } from './worker-providers';
 import type { WorkerProvidersState } from './use-worker-providers';
@@ -24,7 +22,7 @@ function RowAction({ provider, state }: { provider: WorkerProvider; state: Worke
       ? 'Checking the providers'
       : undefined;
   const testId = `worker-providers-${provider}-action`;
-  if (!status || !state.selected[provider]) return null;
+  if (!status) return null;
   if (!status.installed)
     return (
       <Button
@@ -41,7 +39,9 @@ function RowAction({ provider, state }: { provider: WorkerProvider; state: Worke
     <Button
       variant={again ? 'ghost' : 'default'}
       data-testid={testId}
-      disabledReason={state.signIn?.provider === provider ? 'The sign-in is open below' : others}
+      disabledReason={
+        state.signIn?.provider === provider && !state.signIn.exited ? 'The sign-in is open below' : others
+      }
       onClick={() => void state.start(provider)}
     >
       {again ? 'Sign in again' : 'Sign in'}
@@ -52,34 +52,38 @@ function RowAction({ provider, state }: { provider: WorkerProvider; state: Worke
 interface Props {
   provider: WorkerProvider;
   state: WorkerProvidersState;
-  /** The provider was chosen earlier, so there is nothing to select here. */
-  fixed?: boolean;
 }
 
-export function WorkerProviderRow({ provider, state, fixed }: Props) {
+export function WorkerProviderRow({ provider, state }: Props) {
   const { text, tone } = describe(state.statuses[provider], state.checking);
-  const id = `worker-provider-${provider}`;
   return (
     <div data-testid={`worker-providers-${provider}`} className="flex min-w-0 items-center gap-3 py-2">
-      {!fixed && (
-        <Checkbox
-          id={id}
-          data-testid={`worker-providers-${provider}-select`}
-          checked={state.selected[provider]}
-          onCheckedChange={() => state.toggle(provider)}
-        />
-      )}
       <span className="flex min-w-0 flex-1 flex-col">
-        {fixed ? (
-          <span className="font-medium">{PROVIDER_NAMES[provider]}</span>
-        ) : (
-          <Label htmlFor={id}>{PROVIDER_NAMES[provider]}</Label>
-        )}
-        <FadeLabel data-testid={`worker-providers-${provider}-status`} className={cn('text-meta', tone)}>
+        <span className="font-medium">{PROVIDER_NAMES[provider]}</span>
+        <FadeLabel role="status" data-testid={`worker-providers-${provider}-status`} className={cn('text-meta', tone)}>
           {text}
         </FadeLabel>
       </span>
       <RowAction provider={provider} state={state} />
     </div>
+  );
+}
+
+/** A failed check is the only one that the person repeats; every other one runs by itself. */
+export function CheckAgain({ state, providers }: { state: WorkerProvidersState; providers: WorkerProvider[] }) {
+  const unsure = providers.some((p) => state.statuses[p]?.installed && state.statuses[p].account === 'unknown');
+  if (!state.checkFailed && !unsure) return null;
+  return (
+    <Button
+      type="button"
+      className="sm:mr-auto"
+      variant="outline"
+      data-testid="worker-providers-refresh"
+      disabledReason={state.installing ? 'Wait for the install to finish' : undefined}
+      busy={state.checking}
+      onClick={() => void state.recheck()}
+    >
+      Check again
+    </Button>
   );
 }

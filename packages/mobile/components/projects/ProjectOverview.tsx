@@ -1,8 +1,7 @@
-import { FadingName } from '../ui/fading-name';
 import { Children, Fragment, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { Pressable } from 'react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
-import { PERSONAL, projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
+import { PERSONAL, placedGroups, projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
 import { useSharedSessions } from '../../hooks/useSharedBots';
 import type { SharedProject } from '../../lib/shared-bots/directory';
 import { Divider, Group } from '../ui/group';
@@ -12,6 +11,7 @@ import { stateWord } from '../../lib/session-list';
 import { openSharedBot } from './SharedBotRows';
 import { ListRow } from './ListRow';
 import { OfferRow } from './OfferRow';
+import { ProjectLink } from './ProjectLink';
 
 type Shared = { entry: SharedProject; bot: SharedBot; worker?: string };
 type ActiveBot = Shared & { waiting: boolean; reason?: string };
@@ -74,6 +74,8 @@ function useActiveBots() {
 
 export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; select: (key: string) => void }) {
   const { shared, report } = useActiveBots();
+  const { listed, hidden } = placedGroups(groups);
+  const summary = (g: ProjectGroup) => <ProjectSummary key={g.key} {...{ shared, select }} group={g} />;
   return (
     <>
       {groups.flatMap((g) =>
@@ -89,16 +91,60 @@ export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; se
           )),
         ),
       )}
-      <Waiting groups={groups} shared={shared} />
-      {groups.map((g) => (
-        <Group key={g.key} testID={'project-summary-' + g.key}>
-          {g.key === PERSONAL ? (
-            <Divided>{conversationRows(g, g.rows, { level: 'project' })}</Divided>
-          ) : (
-            <Active group={g} shared={shared.filter((b) => g.shared.includes(b.entry))} select={select} />
-          )}
-        </Group>
-      ))}
+      <Waiting groups={listed} shared={shared} />
+      {listed.map(summary)}
+      {hidden.length > 0 && (
+        <Hidden count={hidden.length} waiting={sum(hidden.map((g) => waitingIn(g, shared)))}>
+          {hidden.map(summary)}
+        </Hidden>
+      )}
+    </>
+  );
+}
+
+type SummaryProps = { group: ProjectGroup; shared: ActiveBot[]; select: (key: string) => void };
+
+const botsOf = (group: ProjectGroup, shared: ActiveBot[]) => shared.filter((b) => group.shared.includes(b.entry));
+
+function ProjectSummary({ group, shared, select }: SummaryProps) {
+  return (
+    <Group testID={'project-summary-' + group.key}>
+      {group.key === PERSONAL ? (
+        <Divided>{conversationRows(group, group.rows, { level: 'project' })}</Divided>
+      ) : (
+        <Active group={group} shared={botsOf(group, shared)} select={select} />
+      )}
+    </Group>
+  );
+}
+
+const sum = (counts: number[]) => counts.reduce((total, count) => total + count, 0);
+
+function waitingIn(group: ProjectGroup, shared: ActiveBot[]) {
+  const offers = sum(group.shared.map((entry) => entry.offers.length));
+  return offers + group.rows.filter(asks).length + botsOf(group, shared).filter((bot) => bot.waiting).length;
+}
+
+/** What was hidden stays one tap away, and says when it needs the person. */
+function Hidden({ count, waiting, children }: { count: number; waiting: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const label = `${open ? 'Put away' : 'Show'} ${count} ${count === 1 ? 'project' : 'projects'}`;
+  const needs = waiting > 0 && `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`;
+  return (
+    <>
+      <Group header="Hidden on your Mac" testID="projects-hidden">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={[label, needs].filter(Boolean).join(', ')}
+          className="min-h-11 flex-row items-center justify-between gap-3 px-4"
+          onPress={() => setOpen(!open)}
+        >
+          <Text className="text-mv-16 text-mv-accent-ink">{label}</Text>
+          {needs && <Text className="text-mv-15 font-semibold text-mv-amber">{needs}</Text>}
+        </Pressable>
+      </Group>
+      {open && children}
     </>
   );
 }
@@ -120,15 +166,7 @@ const works = ({ worker, conversation }: ProjectRow) =>
   worker.state === 'connected' && conversation.status === 'running';
 
 /** A project and only what waits or works in it: handoffs, bots, then sessions. */
-function Active({
-  group,
-  shared,
-  select,
-}: {
-  group: ProjectGroup;
-  shared: ActiveBot[];
-  select: (key: string) => void;
-}) {
+function Active({ group, shared, select }: SummaryProps) {
   const active = group.rows.filter((row) => asks(row) || works(row));
   const rowsOf = (session: boolean) =>
     conversationRows(
@@ -146,33 +184,6 @@ function Active({
       {shared.map((bot) => sharedRow(bot))}
       {rowsOf(true)}
     </Divided>
-  );
-}
-
-function offlineNote({ targets, rows }: ProjectGroup) {
-  const offline = [...targets, ...rows].filter(({ worker }) => worker.state === 'offline');
-  const names = [...new Set(offline.map(({ worker }) => worker.server.label))];
-  if (names.length > 1) return `${names.length} workers are offline`;
-  return names[0] && `${names[0]} is offline`;
-}
-
-function ProjectLink({ group, select }: { group: ProjectGroup; select: (key: string) => void }) {
-  const note = [group.shared.length > 0 && 'Shared', offlineNote(group)].filter(Boolean).join(' · ');
-  return (
-    <Pressable
-      accessibilityRole="button"
-      className="min-h-11 flex-row items-center gap-3 px-4"
-      onPress={() => select(group.key)}
-    >
-      <FadingName fill className="text-mv-16 font-semibold text-mv-text">
-        {group.name}
-      </FadingName>
-      {note !== '' && (
-        <Text numberOfLines={1} className="max-w-[60%] text-mv-13 text-mv-text-3">
-          {note}
-        </Text>
-      )}
-    </Pressable>
   );
 }
 

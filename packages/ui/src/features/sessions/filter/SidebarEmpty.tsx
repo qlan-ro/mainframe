@@ -3,11 +3,12 @@ import { useAui } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { reloadProjects } from '@/store/projects';
-import { useSessionFilters, type SessionFilters } from '@/store/session-filters';
+import type { SessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import type { ProjectGroup } from '../../projects/project-tree';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { filterNames } from './sidebar-filters';
+import { useAppliedFilters } from './use-applied-filters';
 
 export function LoadFailure({ projects }: { projects: boolean }) {
   const port = useDaemonPort();
@@ -59,7 +60,7 @@ export function SidebarEmpty({
   filtered: boolean;
   projectCount: number;
 }) {
-  const filters = useSessionFilters();
+  const filters = useAppliedFilters();
   const reveal = useSidebarPrefs((s) => s.setProjectsHidden);
   const matches = hidden.reduce((sum, g) => sum + g.rows.length, 0);
   const one = hidden.length === 1 ? hidden[0] : undefined;

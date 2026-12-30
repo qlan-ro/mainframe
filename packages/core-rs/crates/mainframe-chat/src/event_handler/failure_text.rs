@@ -27,7 +27,7 @@ fn headline(text: &str) -> Option<&str> {
 }
 
 /// Safe to store and to show in the session list.
-pub(super) fn failure_reason(error: &str) -> String {
+pub(crate) fn failure_reason(error: &str) -> String {
     let line = headline(error).unwrap_or_default();
     let raw = RAW.iter().filter_map(|start| line.find(start)).min();
     let line = line[..raw.unwrap_or(line.len())].trim_end_matches([' ', ':', '-', ',']);

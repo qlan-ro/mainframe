@@ -5,7 +5,6 @@ import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-clie
 import { jamesMember, oliviaMember, ownerProject, pendingLink, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import type { OwnDraft } from '../../projects/page/drafts';
 import type { SharedLibrary } from '../../projects/page/shared-library';
-import type { Notice } from '../../cloud/notices';
 import type { Proposal } from '../../projects/consults/use-pending-proposals';
 import type { WaitingBotChat } from '../../shared-bots/listed-chats';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
@@ -15,7 +14,6 @@ import type { WaitingHandOffs } from '../../session-moves/waiting-hand-offs';
 import { describeNeed } from '../describe';
 import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
 import { stoppedMoves, type Move } from '../../session-moves/moves';
-import { describeNotice, noticeItems, type NoticeItem } from '../notices';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const session = (custom: object) =>
@@ -35,9 +33,9 @@ const library = (review: object = asked): SharedLibrary => ({
   reviews: [review as CloudArtifactReview],
   members: [jamesMember, oliviaMember],
 });
-const draft = (version: number) => {
+const draft = (version: number, revision = 2) => {
   const base = { cloudProjectId: ownerProject.id, artifactId: 'a', version };
-  return { draft: { id: 'd', title: 'My copy', base }, projectId: 'local' } as OwnDraft;
+  return { draft: { id: 'd', title: 'My copy', base, revision, publishedRevision: 1 }, projectId: 'local' } as OwnDraft;
 };
 const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
 const shared = { projects: [ownerProject], libraries: [{ ...library(), reviews: [] }] };
@@ -59,16 +57,6 @@ const device = { offer: offerOf(), to: 'Olivia', project: ownerProject, chatId: 
 const handOffs = (over: Partial<WaitingHandOffs>) => ({
   handOffs: { offers: [], taken: [], devices: [], held: [], ...over },
 });
-const from = { membershipId: 'mem-olivia', name: 'Olivia' };
-const news = { id: 7, projectId: ownerProject.id, itemId: 'share', from, createdAt: '2026-12-22T00:00:00Z' };
-const arrived = (notice: Partial<Notice>, known = {}) =>
-  noticeItems([notice as Notice], {
-    projects: [ownerProject],
-    libraries: [],
-    sharesOf: () => undefined,
-    ...known,
-  });
-const lost = { kind: 'ended', id: 'ended:old', itemId: 'old', projectName: 'Harbor' } as const;
 const proposal = {
   home: { workerId: 'here', projectId: 'local', chatId: 'home' },
   coordinator: 'Atlas',
@@ -133,7 +121,7 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   [
     'a chat a member offers',
     handOffs({ offers: [offered()] }),
-    [['Fix the checkout total', 'Olivia handed you this chat', 'Northwind']],
+    [['Fix the checkout total', 'Olivia handed you this session', 'Northwind']],
   ],
   [
     'a take-over that was not finished',
@@ -155,6 +143,7 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     { ...shared, drafts: [draft(2)] },
     [['My copy', 'v3 is newer than your draft', 'Northwind']],
   ],
+  ['no draft without changes of their own', { ...shared, drafts: [draft(2, 1)] }, []],
   ['no draft of the latest version', { ...shared, drafts: [draft(3)] }, []],
   [
     'a task assigned to them',
@@ -171,31 +160,6 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
 ])('lists %s', (_, sources, expected) => {
   const items = needsYou({ sessions: [], interactions: [], ...sources });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual(expected);
-});
-
-it.each<[string, NoticeItem[], (string | undefined)[][]]>([
-  [
-    'a shared session by its title',
-    arrived({ ...news, kind: 'session' }, { sharesOf: () => [{ id: 'share', title: 'Pricing copy' }] }),
-    [['Pricing copy', 'Olivia shared it with you', 'Northwind']],
-  ],
-  [
-    'a shared session whose title isn’t known',
-    arrived({ ...news, kind: 'session' }),
-    [['Shared session', 'Olivia shared it with you', 'Northwind']],
-  ],
-  ['no session they stopped sharing', arrived({ ...news, kind: 'session' }, { sharesOf: () => [] }), []],
-  [
-    'a published artifact by its title once that is known',
-    arrived({ ...news, kind: 'artifact', itemId: 'a' }, { libraries: [library()] }),
-    [['Brand guide', 'Olivia published it', 'Northwind']],
-  ],
-  ['no artifact that is gone', arrived({ ...news, kind: 'artifact', itemId: 'gone' }, { libraries: [library()] }), []],
-  ['a project they lost', arrived(lost), [['Harbor', 'You no longer have access', undefined]]],
-  ['no loss of a project they are back in', arrived({ ...lost, itemId: ownerProject.id }), []],
-  ['no news from a project they lost', arrived({ ...news, kind: 'session' }, { projects: [] }), []],
-])('tells the news of %s', (_, items, expected) => {
-  expect(items.map((item) => Object.values(describeNotice(item)))).toEqual(expected);
 });
 
 it('puts stopped work first, then what teammates wait for, then the person’s own tasks', () => {
@@ -237,7 +201,7 @@ it('keeps a chat taken over in a project the person left off every project page'
 
 it('lists sessions that wait on other workers, by their own project, including offline workers', () => {
   const list = { items: [session({ hasPending: true }), session({})], projects: [{ id: 'local', name: 'Garden' }] };
-  const entry = { ...list, bots: {}, unread: [], online: true } as never;
+  const entry = { ...list, bots: {}, online: true } as never;
   const question = {
     ...list,
     items: [session({ hasPending: true, waitingReason: 'question', waitingText: 'Which report?' })],
@@ -263,7 +227,7 @@ it('lists a chat whose hand-off stopped, on this worker or another, and none tha
     to: 'Studio',
     state,
   });
-  const entry = { items: [chat], projects: [], bots: {}, unread: [], online: true } as never;
+  const entry = { items: [chat], projects: [], bots: {}, online: true } as never;
   const listed = (state: Move['state']) => {
     const moves = [move('here', state), move('den', state)];
     const elsewhere = waitingElsewhere({ den: entry }, 'here', moves);

@@ -26,10 +26,8 @@ function useProjectNeeds(projectId: string, work: Work, conversation: string) {
   const runProject = useRunProject(all);
   const sent = useSentInvitations(work?.account, work?.project);
   const here = neededIn(all, projectId, work?.project?.id, runProject);
-  return [
-    ...here.filter((i) => i.kind !== 'session' || (i.session.remoteId ?? i.session.id) !== conversation),
-    ...sent,
-  ];
+  const elsewhere = here.filter((i) => i.kind !== 'session' || (i.session.remoteId ?? i.session.id) !== conversation);
+  return { needs: [...elsewhere, ...sent], asksBeside: elsewhere.length < here.length };
 }
 
 function useProjectSessions(projectId: string, { bots }: BotDirectory) {
@@ -66,7 +64,7 @@ function sharedHalf(projectId: string, work: Work) {
 export function useProjectPage(projectId: string, work: Work, directory: BotDirectory, conversation: string) {
   const project = work?.project;
   const issues = work?.snapshot?.issues.filter((i) => i.projectId === project?.id);
-  const needs = useProjectNeeds(projectId, work, conversation);
+  const { needs, asksBeside } = useProjectNeeds(projectId, work, conversation);
   const news = useNews().filter((n) => n.kind !== 'ended' && n.project.id === project?.id);
   const sessions = useProjectSessions(projectId, directory);
   const artifacts = useProjectLibrary(projectId, work);
@@ -104,6 +102,7 @@ export function useProjectPage(projectId: string, work: Work, directory: BotDire
   return {
     sessions,
     needs,
+    asksBeside,
     news,
     shareFailure,
     todos: withShared(todos),

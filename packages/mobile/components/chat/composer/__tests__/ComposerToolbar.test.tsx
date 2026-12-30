@@ -8,6 +8,7 @@ vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
   return {
     ArrowUp: Icon,
+    Check: Icon,
     Plus: Icon,
     Square: Icon,
     ChevronDown: Icon,
@@ -61,19 +62,16 @@ describe('ComposerToolbar send slot', () => {
     expect(queryByTestId('composer-stop')).toBeNull();
   });
 
-  it('only offers Cancel and Save during an edit', () => {
-    const onCancel = vi.fn();
-    const { getAllByRole, getByText, onSend } = toolbar({
+  it('saves an edit in place of Send, Stop, Steer and pictures', () => {
+    const { getByRole, queryByRole, onSend } = toolbar({
       isWorking: true,
       isEditing: true,
       hasContent: true,
-      onCancel,
+      onSteer: vi.fn(),
     });
-    expect(getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Save']);
-    fireEvent.click(getByText('Save'));
+    for (const name of ['Add attachment', 'Steer', 'Stop']) expect(queryByRole('button', { name })).toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Save edit' }));
     expect(onSend).toHaveBeenCalledOnce();
-    fireEvent.click(getByText('Cancel'));
-    expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it('shows a distinct stopping state once Stop was tapped', () => {
@@ -101,7 +99,6 @@ describe('ComposerToolbar send slot', () => {
   ])('while a send with a retained draft is pending, $name and offers no Steer', ({ props, slot, disabled }) => {
     const { getByTestId, queryByRole } = toolbar({ ...props, hasContent: true, isSending: true, onSteer: vi.fn() });
 
-    if ('isEditing' in props) expect(getByTestId(slot)).toHaveTextContent('Save');
     expect(getByTestId(slot)).toHaveProperty('disabled', disabled);
     expect(queryByRole('button', { name: 'Steer' })).toBeNull();
   });
@@ -129,7 +126,7 @@ it('shows Auto without a marker when Claude confirms requested Auto', () => {
   expect(queryByTestId('permission-mode-mismatch')).toBeNull();
 });
 
-it.each([false, true])('routes Steer and Queue message separately (disabled: %s)', (sendDisabled) => {
+it.each([false, true])('steers with Send and queues with the button beside it (disabled: %s)', (sendDisabled) => {
   const onSteer = vi.fn();
   const { getByRole, getByTestId, onSend } = toolbar({
     touch: true,
@@ -140,7 +137,7 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   });
   const steer = getByRole('button', { name: 'Steer' });
   const queue = getByRole('button', { name: 'Queue message' });
-  expect(getByTestId('composer-steer')).toBe(steer);
+  expect(getByTestId('composer-send')).toBe(steer);
 
   expect(steer).toHaveProperty('disabled', sendDisabled);
   expect(queue).toHaveProperty('disabled', sendDisabled);
@@ -195,8 +192,30 @@ it.each([
   expect(container.querySelector('svg circle:last-child')).toHaveAttribute('stroke', stroke);
 });
 
+it.each([
+  { name: 'stays in an idle chat', isWorking: false, shown: true },
+  { name: 'makes room for Steer and Queue while work runs', isWorking: true, shown: false },
+])('with text typed, the voice button $name', ({ isWorking, shown }) => {
+  const { queryByText } = toolbar({
+    isWorking,
+    hasContent: true,
+    onSteer: vi.fn(),
+    voiceButton: <span>Talk</span>,
+  });
+  expect(Boolean(queryByText('Talk'))).toBe(shown);
+});
+
 it('offers only Queue while running when the adapter cannot steer', () => {
-  const { getByRole, queryByTestId } = toolbar({ touch: true, isWorking: true, hasContent: true });
+  const { getByRole, queryByRole } = toolbar({ touch: true, isWorking: true, hasContent: true });
   expect(getByRole('button', { name: 'Queue message' })).toBeEnabled();
-  expect(queryByTestId('composer-steer')).toBeNull();
+  expect(queryByRole('button', { name: 'Steer' })).toBeNull();
+});
+
+it('never waits in the queue when only background work is left', () => {
+  const onSteer = vi.fn();
+  const { getByRole, queryByRole, onSend } = toolbar({ touch: true, hasContent: true, onSteer });
+  expect(queryByRole('button', { name: 'Queue message' })).toBeNull();
+  fireEvent.click(getByRole('button', { name: 'Send message' }));
+  expect(onSteer).toHaveBeenCalledOnce();
+  expect(onSend).not.toHaveBeenCalled();
 });

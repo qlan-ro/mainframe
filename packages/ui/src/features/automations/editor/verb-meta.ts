@@ -44,9 +44,11 @@ export interface VerbMeta {
    * their own weaker token here.
    */
   cardTintClass?: string;
-  borderClass: string;
   label: string;
-  hint: string;
+  /** Its name in the Add step list, where that differs. */
+  menuLabel?: string;
+  /** What the list says beside the name. */
+  hint?: string;
   block?: boolean;
 }
 
@@ -61,42 +63,36 @@ export const VERB_META: Record<VerbKind, VerbMeta> = {
     icon: Bot,
     iconClass: agentStyle.iconClass,
     tintClass: agentStyle.tintClass,
-    borderClass: agentStyle.borderClass,
     label: 'Ask agent',
-    hint: 'Hand a task to an AI agent and wait for the result',
+    hint: 'give it work',
   },
   ask_me: {
     // Same glyph as RunStepRow's "Open agent chat" button — one lucide family for the artboard's single "chat" SF symbol.
     icon: MessageSquare,
     iconClass: askmeStyle.iconClass,
     tintClass: askmeStyle.tintClass,
-    borderClass: askmeStyle.borderClass,
     label: 'Ask me',
-    hint: 'Pause and wait for my answer',
+    hint: 'wait for my answer',
   },
   run_action: {
     icon: Plug,
     iconClass: actionStyle.iconClass,
     tintClass: actionStyle.tintClass,
-    borderClass: actionStyle.borderClass,
     label: 'Run an action',
-    hint: 'A deterministic call — no agent, no tokens spent',
   },
   set_variable: {
     icon: Variable,
     iconClass: variableStyle.iconClass,
     tintClass: variableStyle.tintClass,
-    borderClass: variableStyle.borderClass,
     label: 'Set value',
-    hint: 'Name a value once and reuse it as $name',
+    hint: 'reuse it as $name',
   },
   notify: {
     icon: Bell,
     iconClass: 'text-mf-accent-amber',
     tintClass: 'bg-mf-accent-amber/12',
-    borderClass: 'border-mf-accent-amber/30',
     label: 'Notify me',
-    hint: 'Send a desktop / mobile notification',
+    hint: 'on Mac and phone',
   },
   wait: {
     // Shares notify's amber: both are passive punctuation between real work,
@@ -104,18 +100,16 @@ export const VERB_META: Record<VerbKind, VerbMeta> = {
     icon: Timer,
     iconClass: 'text-mf-accent-amber',
     tintClass: 'bg-mf-accent-amber/12',
-    borderClass: 'border-mf-accent-amber/30',
     label: 'Wait',
-    hint: 'Pause for a fixed delay, then carry on',
+    hint: 'for a set time',
   },
   if: {
     icon: GitBranch,
     iconClass: 'text-mf-accent-violet',
     tintClass: 'bg-mf-accent-violet/12',
     cardTintClass: 'bg-mf-accent-violet/5',
-    borderClass: 'border-mf-accent-violet/30',
     label: 'If … otherwise',
-    hint: 'Branch on a result',
+    hint: 'depending on a result',
     block: true,
   },
   loop: {
@@ -126,9 +120,7 @@ export const VERB_META: Record<VerbKind, VerbMeta> = {
     iconClass: itemStyle.iconClass,
     tintClass: itemStyle.tintClass,
     cardTintClass: 'bg-mf-auto-kind-loop/5',
-    borderClass: itemStyle.borderClass,
     label: 'Repeat while / until',
-    hint: 'Run steps over and over until a condition is met',
     block: true,
   },
   retry: {
@@ -138,27 +130,26 @@ export const VERB_META: Record<VerbKind, VerbMeta> = {
     iconClass: 'text-mf-accent-amber',
     tintClass: 'bg-mf-accent-amber/12',
     cardTintClass: 'bg-mf-accent-amber/5',
-    borderClass: 'border-mf-accent-amber/30',
     label: 'Retry on failure',
-    hint: 'Try these steps again if they fail',
+    menuLabel: 'Retry',
+    hint: 'if a step fails',
     block: true,
   },
   break: {
     icon: CircleStop,
     iconClass: 'text-mf-accent-amber',
     tintClass: 'bg-mf-accent-amber/12',
-    borderClass: 'border-mf-accent-amber/30',
     label: 'Stop the loop',
-    hint: 'Leave the surrounding loop early',
+    hint: 'leave it early',
   },
   repeat: {
     icon: RotateCw,
     iconClass: itemStyle.iconClass,
     tintClass: itemStyle.tintClass,
     cardTintClass: 'bg-mf-auto-kind-loop/5',
-    borderClass: itemStyle.borderClass,
     label: 'Repeat for each',
-    hint: 'Run steps once per item in a list',
+    menuLabel: 'Repeat',
+    hint: 'for each item, or until',
     block: true,
   },
   parallel: {
@@ -168,14 +159,14 @@ export const VERB_META: Record<VerbKind, VerbMeta> = {
     iconClass: 'text-mf-auto-kind-parallel',
     tintClass: 'bg-mf-auto-kind-parallel/12',
     cardTintClass: 'bg-mf-auto-kind-parallel/5',
-    borderClass: 'border-mf-auto-kind-parallel/30',
     label: 'Run in parallel',
-    hint: 'Run separate branches of steps at the same time',
+    hint: 'at the same time',
     block: true,
   },
 };
 
-export const ADD_STEP_GROUPS: Array<{ label: string; kinds: VerbKind[] }> = [
-  { label: 'Steps', kinds: ['ask_agent', 'ask_me', 'run_action', 'set_variable', 'notify', 'wait'] },
-  { label: 'Add structure', kinds: ['if', 'repeat', 'loop', 'retry', 'parallel', 'break'] },
-];
+type PickableKind = Exclude<VerbKind, 'run_action'>;
+
+/** The rows of the Add step list. Actions stand between the two, and `break` joins them inside a loop. */
+export const STEP_KINDS: PickableKind[] = ['ask_agent', 'ask_me', 'notify', 'wait', 'set_variable'];
+export const STRUCTURE_KINDS: PickableKind[] = ['if', 'repeat', 'retry', 'parallel'];

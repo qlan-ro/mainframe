@@ -71,7 +71,7 @@ function useFiles(projectId: string, chatId: string | undefined, dir: string, qu
     let cancelled = false;
     setLoading(true);
     const request = query
-      ? searchFiles(0, projectId, query, chatId, 40).then((results) =>
+      ? searchFiles(0, projectId, query, chatId, { limit: 40 }).then((results) =>
           results.map((r): FileTreeEntry => ({ name: r.name, path: r.path, type: 'file' })),
         )
       : getFileTree(0, projectId, dir, chatId);

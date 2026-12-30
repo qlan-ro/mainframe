@@ -80,7 +80,7 @@ pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(
     )?;
     if !exists {
         return Err(DbError::NotFound {
-            entity: "Chat",
+            entity: "Session",
             id: chat_id.to_owned(),
         });
     }

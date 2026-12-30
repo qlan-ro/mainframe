@@ -41,7 +41,7 @@ pub(super) struct Ended {
 }
 
 fn offered() -> ApiError {
-    conflict("This chat is already offered to someone. Take it back first.")
+    conflict("This session is already offered to someone. Take it back first.")
 }
 
 /// A chat offered to a member cannot also move to another worker.
@@ -209,7 +209,7 @@ pub(super) async fn sent(
         .await?;
     if !tied {
         return Err(conflict(
-            "This worker keeps nothing for that offer. Review the chat again.",
+            "This worker keeps nothing for that offer. Review the session again.",
         ));
     }
     answer(&ctx, &id).await
@@ -256,7 +256,7 @@ pub(super) async fn complete(
     let (source, row) = row(&ctx, &id).await?;
     let row = row
         .filter(|row| row.offer_id.as_deref() == Some(offer.as_str()))
-        .ok_or_else(|| conflict("This chat isn’t part of that hand-off."))?;
+        .ok_or_else(|| conflict("This session isn’t part of that hand-off."))?;
     end_shares(&ctx, services.cloud.as_ref(), &id).await?;
     let left_out = Agreed::of(&row).left_out().to_vec();
     let link = SourceMove {

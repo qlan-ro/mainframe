@@ -7,7 +7,7 @@ related_targets: ["src/app/AppShell.tsx","src/layout/UpdateButton.tsx","src/feat
 
 # Shell & title bar
 
-Reserve 80 px for native traffic lights and keep the sidebar switch beside them. Keep More, Search and the theme in the title bar. While the sidebar is hidden, show only the update button beside the switch. Workspace sits at the right of the line, before Overview and Chat where present. Toggle Chat from the workspace. Highlight visible panes and keep the last visible pane open.
+Reserve 80 px for native traffic lights and keep the sidebar switch beside them. Keep More, Search and the theme in the title bar. While the sidebar is hidden, show only the update button beside the switch. The workspace button is always the last button of the chat’s header, open or closed. The other views have none, and the shortcut still works there. Toggle Chat from the workspace. Highlight visible panes and keep the last visible pane open.
 
 - Show all providers together at the bottom of the sidebar. Keep percentages still when collapsed. Expand to see limits, reset times and estimated pace. Show usage in the model picker too.
 - Offer one pending request at a time, away from the title bar. Skip requests already visible in a session. Later leaves the request unanswered. Answer simple questions inline using the question ID, falling back to text only when the ID is absent.
@@ -31,6 +31,10 @@ Match the native window's initial colour to the light `--sidebar` value. Keep bo
 ## Account and workers
 
 Keep the avatar last in the footer. Describe account problems above it. Open a short menu to switch or pair workers and reach Settings. During a disconnect, disable Send and show Reconnecting… with a spinner in place of usage. After ten seconds put one line above the composer. Leave the conversation visible.
+
+## Quitting
+
+On a Mac, ⌘Q asks only when sessions would stop or an automation due within twelve hours would not run. Name up to five sessions, then “and 3 more”. Close window is the blue button and has the focus: it closes only the window, as the red button does, and the Dock brings it back. An update, a log-out and a shutdown never wait for the question.
 
 ## Updates
 

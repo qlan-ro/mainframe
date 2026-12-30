@@ -152,7 +152,7 @@ it('says when the worker of the chat doesn’t answer', async () => {
 it('shares a chat from another of this person’s workers in the project the sidebar lists it under', async () => {
   setActiveDaemon({ ...local, id: 'studio', kind: 'remote' });
   useProjectsStore.setState({ projects: [{ id: 'there', name: 'Northwind' }] as never });
-  const linked = { items: [], bots: {}, unread: [], online: true, projects: [{ id: 'p', name: 'Northwind' }] };
+  const linked = { items: [], bots: {}, online: true, projects: [{ id: 'p', name: 'Northwind' }] };
   useWorkerSessions.setState({ workers: { local: linked } as never });
   fake.copies = new Map([[JSON.stringify(['local', 'p']), 'cloud-p']]);
   const result = openChat('there');

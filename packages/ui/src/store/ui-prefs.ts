@@ -1,7 +1,7 @@
 /**
  * ui-prefs: the persisted store for global UI chrome (`mf:ui-prefs`): the sidebar, the session panel
  * and the sizes of resizable dialogs. What belongs to one session or folder is elsewhere, in
- * store/layout.ts and store/workspace-files-panel.ts.
+ * store/layout.ts and store/right-column.ts.
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -43,7 +43,7 @@ export type SessionPanelOpenSectionId = Exclude<SessionPanelSectionId, 'summary'
 /** Context is the reference material you scan, so it starts open. */
 const SESSION_PANEL_SECTION_DEFAULTS: Record<SessionPanelOpenSectionId, boolean> = {
   plan: false,
-  activity: false,
+  activity: true,
   context: true,
 };
 
@@ -129,10 +129,6 @@ interface UiPrefsState {
   sidebarView: SidebarView;
   /** Once true, the mid-session model/effort/feature change warning is suppressed for good. */
   dontWarnOnTuningChange: boolean;
-  /** Whether the session panel is open. ONE bit for the whole panel — it is a
-   *  single docked column of sections, not a stack of cards. This store is the
-   *  sole owner so the choice survives a remount and a session switch. */
-  sessionPanelOpen: boolean;
   /** Per-section open state inside the session card. Absent keys read as the
    *  section's default; see isSessionPanelSectionOpen. */
   sessionPanelSections: SessionPanelSections;
@@ -146,8 +142,6 @@ interface UiPrefsState {
   setSidebarWidth: (width: number) => void;
   setSidebarView: (view: SidebarView) => void;
   dismissTuningChangeWarning: () => void;
-  toggleSessionPanel: () => void;
-  setSessionPanelOpen: (open: boolean) => void;
   toggleSessionPanelSection: (id: SessionPanelOpenSectionId) => void;
   setSessionPanelSectionShown: (key: SessionPanelSectionKey, shown: boolean) => void;
   /** Overwrites the committed size for one dialog key. Callers clamp before
@@ -172,7 +166,6 @@ function partializeUiPrefs(s: UiPrefsState) {
     sidebarWidth: s.sidebarWidth,
     sidebarView: s.sidebarView,
     dontWarnOnTuningChange: s.dontWarnOnTuningChange,
-    sessionPanelOpen: s.sessionPanelOpen,
     sessionPanelSections: s.sessionPanelSections,
     sessionPanelHiddenSections: s.sessionPanelHiddenSections,
     dialogSizes: s.dialogSizes,
@@ -261,7 +254,6 @@ export const useUiPrefs = create<UiPrefsState>()(
       sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
       sidebarView: 'chats',
       dontWarnOnTuningChange: false,
-      sessionPanelOpen: true,
       sessionPanelSections: {},
       sessionPanelHiddenSections: [],
       dialogSizes: {},
@@ -270,8 +262,6 @@ export const useUiPrefs = create<UiPrefsState>()(
       setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
       setSidebarView: (sidebarView) => set({ sidebarView }),
       dismissTuningChangeWarning: () => set({ dontWarnOnTuningChange: true }),
-      toggleSessionPanel: () => set((s) => ({ sessionPanelOpen: !s.sessionPanelOpen })),
-      setSessionPanelOpen: (sessionPanelOpen) => set({ sessionPanelOpen }),
       toggleSessionPanelSection: (id) =>
         set((s) => ({
           sessionPanelSections: {

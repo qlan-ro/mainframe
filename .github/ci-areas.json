@@ -4,13 +4,16 @@
     "^(package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|tsconfig\\.base\\.json|eslint\\.config\\.mjs|\\.npmrc|\\.nvmrc)$",
     "^patches/"
   ],
-  "static": ["^packages/(types|client-core|ui|mobile)/", "^packages/core-rs/crates/mainframe-types/tests/fixtures/"],
+  "static": [
+    "^packages/core-rs/crates/mainframe-cloud/src/knowledge\\.rs$",
+    "^packages/(types|client-core|ui|mobile)/",
+    "^packages/core-rs/crates/mainframe-types/tests/fixtures/"
+  ],
   "ui": [
     "^packages/(types|client-core|ui|app-tauri)(/|$)",
     "^packages/core-rs/crates/mainframe-acp/fixtures/",
     "^packages/core-rs/crates/mainframe-types/tests/fixtures/acp/",
     "^packages/core-rs/crates/mainframe-display/src/question_reply_vectors\\.json$",
-    "^packages/core-rs/crates/mainframe-cloud/src/knowledge\\.rs$",
     "^packages/core-rs/crates/mainframe-server/src/routes/artifact_preview/(canvas|picker)\\.js$",
     "^design/redesign/DECISIONS\\.md$"
   ],

@@ -11,6 +11,7 @@ pub(crate) mod variables;
 pub use compare::evaluate;
 pub use scope::Scope;
 pub use substitute::render;
+pub(crate) use substitute::{Piece, render_pieces};
 pub use value::TokenValue;
 pub(crate) use variables::build_name_index;
 pub use variables::{NameIndex, NameMap, NameTarget};

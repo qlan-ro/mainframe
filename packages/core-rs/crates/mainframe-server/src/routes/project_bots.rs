@@ -92,7 +92,7 @@ pub(super) async fn require_bot(
         .ok_or_else(|| ApiError::NotFound("Bot not found".into()))?;
     if bot.removed_at.is_some() {
         return Err(ApiError::Conflict(format!(
-            "{} was removed. You can still read its conversations.",
+            "{} was removed. You can still read its chats.",
             bot.name
         )));
     }

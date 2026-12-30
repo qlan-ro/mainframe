@@ -1,7 +1,7 @@
 import { LIVE_TASKS } from './session-panel-fixtures.mts';
 import { openSession, parkPointer, reload } from '../../seed.mts';
 import {
-  PANEL,
+  panelCrop,
   TALL,
   CONTEXT,
   MANY_FILES,
@@ -27,13 +27,13 @@ export const groups: CaptureArea['groups'] = [
       {
         id: 'docked',
         caption:
-          '**Docked.** “Session” and the Sections button, then one section per kind of thing. Hairlines are inset to the text.',
-        ...PANEL,
+          '**The session panel.** Its title and the Sections button, then what this session has. The plan is folded to its current step.',
+        crop: panelCrop,
       },
       {
         id: 'sections-menu',
         caption: '**Sections menu.** Each section on or off, remembered for this viewer.',
-        crop: [960, 48, 480, 852],
+        crop: [960, 0, 480, 640],
         setup: async ({ page }) => {
           await page.getByTestId('session-panel-sections-menu').click();
           await page.getByTestId('session-panel-sections-menu-tasks').waitFor();
@@ -42,8 +42,8 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'sections-off',
-        caption: '**Sections turned off.** The card shrinks to what is left.',
-        ...PANEL,
+        caption: '**Four sections turned off.** The others move up.',
+        crop: panelCrop,
         setup: async ({ page }) => {
           for (const key of ['launch', 'memory', 'skills', 'tasks'])
             await page.getByTestId(`session-panel-sections-menu-${key}`).click();
@@ -53,7 +53,7 @@ export const groups: CaptureArea['groups'] = [
       {
         id: 'plan-open',
         caption: '**Plan and files open.** Every step with its state; every file with why it is here.',
-        ...PANEL,
+        crop: panelCrop,
         setup: async ({ page }) => {
           await page.getByTestId('session-panel-plan-toggle').click();
           await page.getByTestId('session-panel-mentions-all').click();
@@ -106,15 +106,9 @@ export const groups: CaptureArea['groups'] = [
         },
       },
       {
-        id: 'skills-empty',
-        caption: '**No skills used.** The section stays, because Manage lives here.',
-        crop: 'session-panel-section-skills',
-        pad: 12,
-      },
-      {
         id: 'before-first-message',
-        caption: '**Before the first message.** Project-level sections only.',
-        ...PANEL,
+        caption: '**Before the first message.** Only what belongs to the project.',
+        crop: panelCrop,
         setup: async ({ page, vars }) => {
           await page.getByTestId('sidebar-action-new-thread').click();
           await page.getByTestId('welcome-project').click();

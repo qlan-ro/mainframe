@@ -62,6 +62,9 @@ export function readEntries(form: HTMLFormElement, count: number): QuestionPick[
   }));
 }
 
+export const hasEntries = (picks: readonly QuestionPick[] = []) =>
+  picks.some(({ options, other }) => options.length > 0 || other !== '');
+
 /**
  * The CLI's answer map and the saved answers, each keyed by `answerKey`. A
  * question with no choice and no typed answer (skipped, or left open) is in neither.

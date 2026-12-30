@@ -117,7 +117,7 @@ it.each<[string, object, () => void]>([
   await pressAll(notice('retry'));
   expect(notices()[0]).toHaveTextContent(MAYBE_SENT);
   await press('restore');
-  expect(contentOf(id).items.map(({ note }) => note)).toEqual(['why', 'sketch']);
+  expect(contentOf(id).items.flatMap(({ note }) => note || [])).toEqual(['earlier', 'why', 'sketch']);
   expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
 });
 

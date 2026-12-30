@@ -18,7 +18,7 @@ const TOUR_STEPS: readonly TourStep[] = [
     target: 'search',
     side: 'below',
     title: 'Find a session',
-    body: 'Search by name or by something you remember from the conversation.',
+    body: 'Search by name or by something you remember from a session.',
     action: 'Open search',
   },
   {

@@ -14,6 +14,7 @@ import { AgentSteps, type AgentStepsProps } from '../messages/turn/AgentSteps';
 import { BodyNote } from '../tools/bodies/Surface';
 import { isRunningFromState } from '../runtime/chat-extras';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
+import { AgentDetail } from '../messages/turn/AgentLine';
 import { AgentPreview, type AgentPreviewProps } from '../messages/turn/AgentPreview';
 import { useTaskChat, useTaskStep, type TaskChatView } from './use-task-chat';
 
@@ -36,12 +37,12 @@ function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: str
         data-testid={`chat-tool-delegate-task-open-full-${taskId}`}
         variant="ghost"
         size="xs"
-        disabledReason={onOpen ? undefined : 'This chat can’t be found any more'}
+        disabledReason={onOpen ? undefined : 'This sub-agent can’t be found any more'}
         onClick={onOpen}
         className="text-muted-foreground"
       >
         <PanelRight />
-        Open full chat
+        Open sub-agent
       </Button>
     </div>
   );
@@ -53,10 +54,15 @@ function LoadLine({ taskId, view }: { taskId: string; view: TaskChatView }) {
   const retry = { onRetry: view.retry, testId: `chat-tool-delegate-task-retry-${taskId}` };
   if (type === 'error')
     return (
-      <StateRow state="failed" message="Couldn’t load the task’s chat" reason="The worker didn’t send it" {...retry} />
+      <StateRow
+        state="failed"
+        message="Couldn’t load the sub-agent’s steps"
+        reason="The worker didn’t send it"
+        {...retry}
+      />
     );
   if (!empty) return null;
-  if (type !== 'ready') return <StateRow state="loading" message="Loading the task’s chat…" {...retry} />;
+  if (type !== 'ready') return <StateRow state="loading" message="Loading the sub-agent’s steps…" {...retry} />;
   return <BodyNote testId={`chat-tool-delegate-task-empty-${taskId}`}>No messages yet.</BodyNote>;
 }
 
@@ -118,6 +124,7 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
           <OwnFiles chatId={chatId} chat={view.state.chatConfig}>
             <AgentSteps
               {...steps}
+              asChat={fullTranscript}
               outcome={fullTranscript && isRunningFromState(view.state) ? 'going' : steps.outcome}
               messages={view.messages}
               startsLate={view.hiddenCount > 0}
@@ -143,4 +150,9 @@ export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, 
 /** The line under a closed row whose task runs. */
 export function RunningTaskPreview({ chatId, ...row }: { chatId: string } & AgentPreviewProps) {
   return <AgentPreview {...row} text={useTaskStep(chatId)} />;
+}
+
+/** What a running task does now, on the phone's row. */
+export function RunningTaskDetail({ chatId }: { chatId: string }) {
+  return <AgentDetail text={useTaskStep(chatId) ?? 'Starting…'} />;
 }

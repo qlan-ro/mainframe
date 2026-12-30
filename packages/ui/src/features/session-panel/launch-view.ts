@@ -11,7 +11,7 @@ import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainfram
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 
 /** A non-project chat has nothing to launch against — say so, not "no configs" (todo #346). */
-export const NO_PROJECT_LAUNCH_LABEL = 'Launch isn’t available for a chat with no project.';
+export const NO_PROJECT_LAUNCH_LABEL = 'Launch isn’t available for a session with no project.';
 
 export interface LaunchRow {
   config: LaunchConfiguration;

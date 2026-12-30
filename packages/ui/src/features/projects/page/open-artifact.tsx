@@ -14,7 +14,8 @@ type Opened = Omit<ArtifactLibraryDialogProps, 'close' | 'onChanged'>;
 /** A place in a library: of a local project, or of a shared one that may not be on this worker yet. */
 export type ArtifactTarget = Omit<Opened, 'projectId'> & { projectId?: string; shared?: CloudProject };
 
-const useOpened = create<{ target?: Opened }>(() => ({}));
+/** `pages` counts the pages on screen that show the library themselves. */
+const useOpened = create<{ target?: Opened; pages: number }>(() => ({ pages: 0 }));
 
 export function useOpenArtifact() {
   const port = useDaemonPort();
@@ -40,8 +41,22 @@ export function useOpenArtifact() {
   };
 }
 
-/** The library `useOpenArtifact` opens. One per page. */
+/** The library `useOpenArtifact` opens, on a page that lists artifacts. One per page. */
 export function OpenArtifact({ onChanged }: { onChanged: () => void }) {
+  useEffect(() => {
+    useOpened.setState(({ pages }) => ({ pages: pages + 1 }));
+    return () => useOpened.setState(({ pages }) => ({ pages: pages - 1 }));
+  }, []);
+  return <OpenedLibrary onChanged={onChanged} />;
+}
+
+/** The same library over everything else, for one picked in the search. */
+export function OpenArtifactAnywhere() {
+  const onPage = useOpened((s) => s.pages > 0);
+  return onPage ? null : <OpenedLibrary />;
+}
+
+function OpenedLibrary({ onChanged }: { onChanged?: () => void }) {
   const target = useOpened((s) => s.target);
   const close = () => useOpened.setState({ target: undefined });
   useEffect(() => close, []);

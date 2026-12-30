@@ -16,6 +16,7 @@ export function RootStack() {
       <Stack.Screen name="welcome" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="chat/[chatId]" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="run/[runId]" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="sandbox" options={{ animation: 'slide_from_right' }} />
     </Stack>

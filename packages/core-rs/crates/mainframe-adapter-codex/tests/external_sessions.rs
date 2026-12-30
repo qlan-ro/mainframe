@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 use mainframe_adapter_codex::external_sessions::{
     CodexScanDeps, clear_codex_external_session_cache, list_external_sessions,
 };
+use mainframe_types::paths::SessionFolders;
 use mainframe_types::turn_context::turn_preamble;
 use serde_json::json;
 use tempfile::TempDir;
@@ -106,41 +107,35 @@ fn write_rollout(root: &TempDir, spec: &RolloutSpec) -> PathBuf {
 }
 
 #[tokio::test]
-async fn includes_matching_cwd_equal_or_nested_excludes_others() {
+async fn lists_what_ran_in_the_project_or_in_one_of_its_worktrees() {
     let (_g, root) = setup().await;
-    write_rollout(
-        &root,
-        &RolloutSpec {
-            id: uuid(1),
-            cwd: PROJECT.to_string(),
-            user_messages: vec!["Fix the login bug".to_string()],
-            ..Default::default()
-        },
-    );
-    write_rollout(
-        &root,
-        &RolloutSpec {
-            id: uuid(2),
-            cwd: format!("{PROJECT}/packages/ui"),
-            user_messages: vec!["Nested worktree".to_string()],
-            ..Default::default()
-        },
-    );
-    write_rollout(
-        &root,
-        &RolloutSpec {
-            id: uuid(3),
-            cwd: "/Users/dev/projects/other".to_string(),
-            user_messages: vec!["Different project".to_string()],
-            ..Default::default()
-        },
-    );
+    for (id, cwd) in [
+        (1, PROJECT.to_string()),
+        (2, format!("{PROJECT}/packages/ui")),
+        (3, "/Users/dev/projects/other".to_string()),
+        (4, format!("{PROJECT}-fix/src")),
+        (5, format!("{PROJECT}-old")),
+    ] {
+        write_rollout(
+            &root,
+            &RolloutSpec {
+                id: uuid(id),
+                cwd,
+                user_messages: vec!["Fix the login bug".to_string()],
+                ..Default::default()
+            },
+        );
+    }
 
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let folders = SessionFolders {
+        project: PROJECT.to_string(),
+        worktrees: vec![format!("{PROJECT}-fix")],
+    };
+    let page = list_external_sessions(&folders, &[], None, None, Some(&deps(&root))).await;
     let mut ids: Vec<String> = page.sessions.iter().map(|s| s.session_id.clone()).collect();
     ids.sort();
-    assert_eq!(ids, vec![uuid(1), uuid(2)]);
-    assert_eq!(page.total, 2);
+    assert_eq!(ids, vec![uuid(1), uuid(2), uuid(4)]);
+    assert_eq!(page.total, 3);
     assert!(page.sessions.iter().all(|s| s.adapter_id == "codex"));
 }
 
@@ -163,7 +158,7 @@ async fn derives_first_prompt_from_first_non_preamble_message() {
         },
     );
 
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.sessions.len(), 1);
     let shown = &page.sessions[0];
     assert_eq!(shown.first_prompt.as_deref(), Some("Add a dark mode"));
@@ -188,7 +183,7 @@ async fn skips_every_injected_block_then_finds_real_prompt() {
         },
     );
 
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(
         page.sessions[0].first_prompt.as_deref(),
         Some("Wire up the settings page")
@@ -210,7 +205,7 @@ async fn falls_back_to_synthetic_title_when_only_preamble() {
         },
     );
 
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.sessions[0].first_prompt, None);
     assert_eq!(page.sessions[0].title.as_deref(), Some("(session)"));
 }
@@ -237,7 +232,8 @@ async fn excludes_already_imported_session_ids() {
         },
     );
 
-    let page = list_external_sessions(PROJECT, &[uuid(1)], None, None, Some(&deps(&root))).await;
+    let page =
+        list_external_sessions(&PROJECT.into(), &[uuid(1)], None, None, Some(&deps(&root))).await;
     assert_eq!(
         page.sessions
             .iter()
@@ -272,7 +268,7 @@ async fn sorts_by_modification_time_descending() {
         },
     );
 
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(
         page.sessions
             .iter()
@@ -298,12 +294,14 @@ async fn paginates_with_total_and_next_offset() {
         );
     }
 
-    let page = list_external_sessions(PROJECT, &[], Some(0), Some(2), Some(&deps(&root))).await;
+    let page =
+        list_external_sessions(&PROJECT.into(), &[], Some(0), Some(2), Some(&deps(&root))).await;
     assert_eq!(page.total, 3);
     assert_eq!(page.sessions.len(), 2);
     assert_eq!(page.next_offset, Some(2));
 
-    let page2 = list_external_sessions(PROJECT, &[], Some(2), Some(2), Some(&deps(&root))).await;
+    let page2 =
+        list_external_sessions(&PROJECT.into(), &[], Some(2), Some(2), Some(&deps(&root))).await;
     assert_eq!(page2.sessions.len(), 1);
     assert_eq!(page2.next_offset, None);
 }
@@ -330,7 +328,8 @@ async fn count_only_limit_zero_returns_total_without_sessions() {
         },
     );
 
-    let page = list_external_sessions(PROJECT, &[], Some(0), Some(0), Some(&deps(&root))).await;
+    let page =
+        list_external_sessions(&PROJECT.into(), &[], Some(0), Some(0), Some(&deps(&root))).await;
     assert_eq!(page.total, 2);
     assert!(page.sessions.is_empty());
     assert_eq!(page.next_offset, None);
@@ -349,7 +348,7 @@ async fn captures_the_git_branch_from_meta() {
             ..Default::default()
         },
     );
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.sessions[0].git_branch.as_deref(), Some("feat/x"));
 }
 
@@ -369,7 +368,7 @@ async fn tolerates_malformed_truncated_lines() {
             ..Default::default()
         },
     );
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.sessions.len(), 1);
     assert_eq!(
         page.sessions[0].first_prompt.as_deref(),
@@ -383,7 +382,7 @@ async fn returns_empty_page_when_root_does_not_exist() {
     let missing = CodexScanDeps {
         sessions_root: Some(root.path().join("nope")),
     };
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&missing)).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&missing)).await;
     assert!(page.sessions.is_empty());
     assert_eq!(page.total, 0);
     assert_eq!(page.next_offset, None);

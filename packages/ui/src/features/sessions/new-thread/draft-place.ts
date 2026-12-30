@@ -13,6 +13,15 @@ const projectPath = (id: DraftPlace['projectId']) =>
 /** A draft with no folder picked runs in its project's own. */
 export const folderOf = ({ projectId, boundProjectPath }: DraftPlace) => boundProjectPath ?? projectPath(projectId);
 
+/** What the new worktree's form showed for the folder the draft runs in; a form for another folder says nothing. */
+export function contentsHere(draft: DraftCfg): DraftCfg['worktreeContents'] {
+  const shown = draft.worktreeContents;
+  const here =
+    shown?.projectId === draft.projectId &&
+    folderOf({ projectId: shown.projectId, boundProjectPath: shown.folder }) === folderOf(draft);
+  return here ? shown : undefined;
+}
+
 /** A branch checked out in place, a temporary session and a worktree's new name leave the files where they are. */
 export function samePlace(a: DraftPlace, b: DraftPlace): boolean {
   return (
@@ -66,6 +75,23 @@ export function watchPlace(thread: string, knownSession?: string) {
           !getDraftConfig(thread) &&
           ['project', 'folder', 'worktree', 'temporary'].includes(key)) ||
         JSON.stringify(before[key]) === JSON.stringify(after[key]),
+    );
+  };
+}
+
+/** Like `watchPlace`, but a draft that became a session meanwhile is still the same message box. */
+export function watchBox(thread: string) {
+  const before = draftPlace(thread);
+  const here = watchPlace(thread);
+  return () => {
+    if (here()) return true;
+    const after = draftPlace(thread);
+    const started = !before.session && !!after.session && !getDraftConfig(thread);
+    return (
+      started &&
+      belongs(before, after) &&
+      before.generation === after.generation &&
+      (after.project === undefined || before.project === after.project)
     );
   };
 }

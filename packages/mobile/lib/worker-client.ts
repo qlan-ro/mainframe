@@ -20,8 +20,10 @@ export async function workerClient({ id, host }: Server, waitMs: number) {
   const token = await getToken(id);
   if (!token) throw new Error('Pair this worker again.');
   const baseUrl = normalizeUrl(host).replace(/\/+$/, '');
+  const request = timedFetch(waitMs);
   return {
     token,
-    http: createHttpClient({ getBaseUrl: () => baseUrl, getToken: () => token }, timedFetch(waitMs)),
+    request,
+    http: createHttpClient({ getBaseUrl: () => baseUrl, getToken: () => token }, request),
   };
 }

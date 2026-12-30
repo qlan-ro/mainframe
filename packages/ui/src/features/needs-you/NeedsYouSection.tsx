@@ -28,6 +28,7 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
   bot: UsersIcon,
   automation: Zap,
+  agent: Zap,
   proposal: BotMessageSquare,
   credential: KeyRound,
   review: FileSearch,
@@ -46,9 +47,11 @@ interface Props {
   items: readonly NeedsYouItem[];
   /** Names each item's project, for a list that spans several. */
   acrossProjects?: boolean;
+  /** The conversation next to the list asks something itself. */
+  asksBeside?: boolean;
 }
 
-export function NeedsYouSection({ items, acrossProjects = false }: Props) {
+export function NeedsYouSection({ items, acrossProjects = false, asksBeside = false }: Props) {
   const { projects } = useProjects();
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
@@ -60,6 +63,7 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
     <OverviewSection
       title={TITLE}
       testId="needs-you"
+      waiting={items.length > 0}
       detail={
         items.length > 0 && (
           <>
@@ -74,7 +78,7 @@ export function NeedsYouSection({ items, acrossProjects = false }: Props) {
         )
       }
     >
-      {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
+      {items.length === 0 && <OverviewNote>Nothing {asksBeside && 'else '}needs you right now.</OverviewNote>}
       <OverviewList label={TITLE} testId="needs-you" items={items}>
         {(item) => {
           return (
@@ -100,7 +104,9 @@ function NeedRow({
   const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
   const { title: text, ask, project } = describeNeed(item, names);
   const Icon = offline(item) ? CloudOff : ICONS[item.kind];
-  const asWritten = item.kind === 'session' && item.session.custom.waitingReason === 'permission';
+  const asWritten =
+    (item.kind === 'agent' ? item.reason : item.kind === 'session' && item.session.custom.waitingReason) ===
+    'permission';
   const asked = {
     id: 'ask',
     ...askLine(ask, asWritten),
@@ -114,6 +120,7 @@ function NeedRow({
       title={text}
       titleClassName={offline(item) ? 'text-muted-foreground' : undefined}
       lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
+      stacked={acrossProjects}
       onOpen={() => open(item)}
     />
   );

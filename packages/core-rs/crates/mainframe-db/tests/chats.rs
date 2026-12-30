@@ -267,3 +267,21 @@ fn clear_worktree_drops_the_binding_so_the_chat_rebinds_to_the_project_root() {
     assert_eq!(loaded.branch_name, None);
     assert_eq!(loaded.base_branch, None);
 }
+
+#[test]
+fn a_restart_marks_the_chats_it_cut_off_and_lists_those_that_can_go_on() {
+    let (db, project) = memory_db();
+    let [mine, quiet, run, child] =
+        std::array::from_fn(|_| db.chats.create(&new_chat(&project)).unwrap().id);
+    let (mine, quiet, run, child) = (&*mine, &*quiet, &*run, &*child);
+    for id in [mine, run, child] {
+        set_column(&db, "process_state", "working", id);
+    }
+    set_column(&db, "automation_run_id", "r1", run);
+    set_column(&db, "parent_chat_id", mine, child);
+    set_column(&db, "created_by_chat_id", mine, child);
+    assert_eq!(db.chats.reset_working_to_idle(5).unwrap(), 3);
+    assert_eq!(db.chats.stopped().unwrap(), [mine]);
+    let failed = |id: &str| db.chats.get(id).unwrap().unwrap().failure_reason;
+    assert!(failed(mine).is_some() && failed(child).is_some() && failed(quiet).is_none());
+}

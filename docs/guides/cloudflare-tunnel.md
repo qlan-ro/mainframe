@@ -26,7 +26,7 @@ No Cloudflare account needed. The URL changes on every restart.
 TUNNEL=true mainframe
 ```
 
-Or in the desktop app: **Settings → Tunnel → Enable**.
+Or in the desktop app: **Settings → Connections → Pair…**. It opens a temporary address and shows it with a code. The address stays once a device paired, and closes again when you cancel or leave the page. From then on the page has a switch for it.
 
 The daemon starts a [quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) and prints the assigned `*.trycloudflare.com` URL to the log.
 
@@ -78,8 +78,8 @@ You can also start and stop the tunnel at runtime via the daemon's HTTP API:
 | Endpoint | Description |
 |----------|-------------|
 | `GET /api/tunnel/status` | Current state: running, URL, health |
-| `POST /api/tunnel/start` | Start tunnel (optionally with `{ token, url }` for named mode) |
-| `POST /api/tunnel/stop` | Stop tunnel (optionally `{ clearConfig: true }` to wipe saved credentials) |
+| `POST /api/tunnel/start` | Start tunnel (optionally with `{ token, url }` for named mode, or `{ pairing: true }` for an address that closes with the pairing) |
+| `POST /api/tunnel/stop` | Stop tunnel (optionally `{ clearConfig: true }` to wipe saved credentials, or `{ pairing: true }` to close only an address that a pairing opened) |
 
 ## Troubleshooting
 

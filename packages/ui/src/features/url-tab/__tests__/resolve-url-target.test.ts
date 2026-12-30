@@ -16,12 +16,12 @@ it.each<[rule: string, input: Partial<UrlTabTunnelInput>, target: UrlTabTarget]>
   [
     'an unknown daemon port fails once the watchdog fires',
     { daemonPort: null, timedOut: true },
-    failed('The daemon did not report its tunnel settings within 120 seconds'),
+    failed('The worker did not report its tunnel settings within 120 seconds'),
   ],
   [
     'no chat to start a tunnel for fails at once, even with one running',
     { entry: ready, hasChat: false },
-    failed('Open a chat to tunnel port 5173: a tunnel is started for a chat'),
+    failed('Open a session to tunnel port 5173: a tunnel is started for a session'),
   ],
   [
     'a tunnel that went before this tab’s start was answered is stopped',

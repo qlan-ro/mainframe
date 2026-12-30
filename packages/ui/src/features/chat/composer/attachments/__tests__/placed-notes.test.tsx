@@ -7,13 +7,13 @@ import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-cont
 import { composeMessage } from '../../draft-content/compose-message';
 import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
 import { ComposerAttachments } from '../ComposerAttachmentStrip';
-import { useSubmitComposition } from '../../segments/use-submit-composition';
+import { useSubmitComposition } from '../../send/use-submit-composition';
 // Loaded on demand: a first load under a busy runner takes longer than the wait below.
 import '@/features/review/locate-note';
 
 const { state, disk, renders, append } = vi.hoisted(() => ({
   append: vi.fn(),
-  state: { composer: { text: '' }, threadListItem: { id: 'chat', remoteId: 'chat' } },
+  state: { composer: { text: '', attachments: [] }, threadListItem: { id: 'chat', remoteId: 'chat' } },
   disk: { 'a.ts': '' } as Record<string, string | Error>,
   renders: new Set<() => void>(),
 }));

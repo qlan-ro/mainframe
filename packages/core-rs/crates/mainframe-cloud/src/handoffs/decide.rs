@@ -34,7 +34,7 @@ impl Decision {
         if matches!(self, Self::Supersede) && status == HandoffStatus::Accepted {
             return ApiError::conflict(
                 "handoff_accepted",
-                "This hand-off was accepted. Take the chat back before you give it to someone else.",
+                "This hand-off was accepted. Take the session back before you give it to someone else.",
             );
         }
         ApiError::conflict(
@@ -47,7 +47,7 @@ impl Decision {
 fn taken() -> ApiError {
     ApiError::conflict(
         "handoff_taken",
-        "You took this chat over on another of your workers.",
+        "You took this session over on another of your workers.",
     )
 }
 

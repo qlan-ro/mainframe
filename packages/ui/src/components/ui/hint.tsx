@@ -18,6 +18,7 @@ interface HintProps extends Placement {
   sideOffset?: number;
   shortcut?: ShortcutId;
   fixedChord?: string | null;
+  /** The label where the control shows it itself: while it is on screen, the hint gives only the key. */
   visibleLabel?: React.RefObject<HTMLElement | null>;
 }
 
@@ -65,6 +66,7 @@ function ControlHint({
   const [reason, setReason] = useState<string>();
   const cutName = useRef<HTMLElement>(null);
   const [name, setName] = useState<string>();
+  const [said, setSaid] = useState(false);
   const slot = useMemo(
     () => ({
       setReason,
@@ -85,7 +87,9 @@ function ControlHint({
         open={held || open}
         onOpenChange={(next) => {
           if (next) setName(cutName.current?.textContent ?? undefined);
-          setOpen(next && (!!chord || !visibleLabel?.current?.offsetWidth));
+          const shown = !!visibleLabel?.current?.offsetWidth;
+          if (next) setSaid(shown);
+          setOpen(next && (!!chord || !shown));
         }}
       >
         <TooltipTrigger
@@ -106,7 +110,7 @@ function ControlHint({
           {children}
         </TooltipTrigger>
         <TooltipContent side={side} sideOffset={sideOffset} {...placement}>
-          {reason ?? withName(label, name)}
+          {reason ?? (!said && withName(label, name))}
           {!reason && chord && <kbd>{chord}</kbd>}
         </TooltipContent>
       </Tooltip>

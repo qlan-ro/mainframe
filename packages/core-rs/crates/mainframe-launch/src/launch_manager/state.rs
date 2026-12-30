@@ -84,6 +84,15 @@ impl Inner {
         });
     }
 
+    pub(super) fn at_port(&self, name: &str, port: u16) -> LaunchPort {
+        LaunchPort {
+            project_id: self.project_id.clone(),
+            effective_path: self.project_path.clone(),
+            name: name.to_string(),
+            port: i64::from(port),
+        }
+    }
+
     pub(super) fn emit_output(&self, name: &str, data: String, stream: LaunchStream) {
         (self.on_event)(DaemonEvent::LaunchOutput {
             project_id: self.project_id.clone(),

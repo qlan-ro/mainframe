@@ -4,29 +4,18 @@
  * stream missed. A worker that doesn't answer is asked less and less often.
  */
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import {
-  isSideChat,
-  sessionAttentionId,
-  sessionListNeedsReload,
-} from '@qlan-ro/mainframe-client-core/side-band/session-events';
-import { becameUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
+import { isSideChat, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
-import { getHost } from '@/lib/host';
 import { isDraftSessionId } from '@/store/layout-persist';
+import { tellAttention } from '../../banners/raise-banner';
 import { recentIds } from '../../recent-chats/recent-chats';
-import { attentionSession } from '../../projects/consults/consult-chats';
+import { takeProjectChoices } from '../../projects/project-choices';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
-import { chatToSessionItem, type SessionItem } from '../view-model/chat-to-thread-custom';
+import { chatToSessionItem } from '../view-model/chat-to-thread-custom';
 import { isReplaced, withoutTaskChats } from '../view-model/task-chats';
-import {
-  markOffline,
-  markWorkerUnread,
-  patchWorkerItem,
-  recordWorker,
-  useWorkerSessions,
-  type WorkerBot,
-} from './worker-sessions';
+import { sessionStatus } from '../view-model/session-status';
+import { markOffline, patchWorkerItem, recordWorker, useWorkerSessions, type WorkerBot } from './worker-sessions';
 
 const RECENT = 200;
 const COALESCE_MS = 1500;
@@ -69,22 +58,6 @@ function listed(chats: readonly Chat[]) {
   return withoutTaskChats(own).filter((item) => item.status === 'regular');
 }
 
-function raiseBanner({ title, body }: { title: string; body: string }): void {
-  getHost()
-    .notify(title, body)
-    .catch((error: unknown) => console.warn('[sessions/worker-feed] notify failed', error));
-}
-
-/** Marks the sessions whose events were lost between the two lists. */
-function markMissed(workerId: string, before: readonly SessionItem[], now: readonly SessionItem[]): void {
-  const held = new Map(before.map((item) => [item.id, item.custom]));
-  for (const { id, custom } of now) {
-    const was = held.get(id);
-    const attention = was && becameUnread(was, custom) && attentionSession(workerId, id);
-    if (attention) markWorkerUnread(workerId, attention);
-  }
-}
-
 class WorkerFeed {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private due = 0;
@@ -94,11 +67,9 @@ class WorkerFeed {
   private bots: Record<string, WorkerBot> | undefined;
   private reading = false;
   private stale = false;
-  private readAt = 0;
   private stopped = false;
 
   constructor(private readonly workerId: string) {
-    document.addEventListener('visibilitychange', this.onVisible);
     void this.refresh();
   }
 
@@ -106,19 +77,16 @@ class WorkerFeed {
     this.stopped = true;
     clearTimeout(this.timer);
     this.events?.close();
-    document.removeEventListener('visibilitychange', this.onVisible);
   }
-
-  private onVisible = () => this.plan(Math.max(0, this.readAt + RETRY_MS - Date.now()));
 
   private plan(delay: number): void {
     clearTimeout(this.timer);
     this.due = Date.now() + delay;
-    if (!this.stopped && !document.hidden) this.timer = setTimeout(() => void this.refresh(), delay);
+    if (!this.stopped) this.timer = setTimeout(() => void this.refresh(), delay);
   }
 
   private async refresh(): Promise<void> {
-    if (this.stopped || this.reading || document.hidden) return;
+    if (this.stopped || this.reading) return;
     const wait = (retries.get(this.workerId)?.at ?? 0) - Date.now();
     if (wait > 0) return this.plan(wait);
     this.reading = true;
@@ -130,7 +98,6 @@ class WorkerFeed {
       if (!this.stopped) this.lose();
     }
     this.reading = false;
-    this.readAt = Date.now();
     const retry = retries.get(this.workerId);
     if (retry) this.plan(retry.at - Date.now());
     else if (this.stale) this.plan(COALESCE_MS);
@@ -140,6 +107,7 @@ class WorkerFeed {
   private async read(): Promise<void> {
     const api = await workerApi(this.workerId);
     const kept = recentIds(this.workerId).filter((id) => !isDraftSessionId(id));
+    const asked = performance.now();
     const [chats, projects] = await Promise.all([api.sessions.list(RECENT, kept), api.projects()]);
     if (this.stopped) return;
     if (!this.bots || chats.some((chat) => !this.known.has(chat.id)))
@@ -148,16 +116,10 @@ class WorkerFeed {
         projects.map(({ id }) => id),
       );
     if (this.stopped) return;
-    const seen = this.known;
     this.known = new Set(chats.map((chat) => chat.id));
     const items = listed(chats);
-    const held = useWorkerSessions.getState().workers[this.workerId];
-    const unread = held?.unread ?? [];
-    const ids = new Set(items.map((item) => item.id));
-    recordWorker(this.workerId, { items, projects, bots: this.bots, unread: unread.filter((id) => ids.has(id)) });
-    // Also while the stream is open: one that died in a sleeping laptop still says it is.
-    const before = held?.items.filter(({ id }) => seen.has(id)) ?? [];
-    markMissed(this.workerId, before, items);
+    takeProjectChoices(this.workerId, projects, asked);
+    recordWorker(this.workerId, { items, projects, bots: this.bots });
     if (this.events?.connected) return;
     this.events?.close();
     this.events = openWorkerEvents(api.endpoint, {
@@ -175,10 +137,9 @@ class WorkerFeed {
   }
 
   private onEvent = (event: DaemonEvent) => {
-    const chatId = sessionAttentionId(event, () => false);
-    const attention = chatId && attentionSession(this.workerId, chatId);
-    if (attention) markWorkerUnread(this.workerId, attention);
-    if (event.type === 'chat.notification' && event.kind === 'attention_request') raiseBanner(event);
+    if (event.type === 'chat.notification' && event.kind === 'attention_request')
+      void tellAttention(this.workerId, event.chatId, event.title, event.body);
+    if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
     if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();
     this.patch(event.chat);
@@ -193,9 +154,13 @@ class WorkerFeed {
 
   private patch(chat: Chat): void {
     const next = chatToSessionItem(chat);
-    patchWorkerItem(this.workerId, chat.id, () =>
-      next.status === 'regular' && !isReplaced(next.custom) ? next : null,
-    );
+    const shown = next.status === 'regular' && !isReplaced(next.custom);
+    const waits = sessionStatus(next.custom) === 'needs-you';
+    const items = useWorkerSessions.getState().workers[this.workerId]?.items ?? [];
+    const asker = items.find(({ id }) => id === next.custom.askedByChatId);
+    if (shown && asker && !waits && !items.some(({ id }) => id === chat.id)) return this.reload();
+    const shownWhereAsked = waits && asker?.custom.delegatedWaiting;
+    patchWorkerItem(this.workerId, chat.id, () => (shown && !shownWhereAsked ? next : null));
   }
 }
 

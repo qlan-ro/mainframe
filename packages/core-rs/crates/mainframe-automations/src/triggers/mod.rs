@@ -4,7 +4,9 @@
 //! crate; the server's webhook route maps them onto HTTP statuses.
 
 pub(crate) mod completion;
+mod failure_notice;
 pub(crate) mod fire;
+mod missed;
 pub(crate) mod router;
 pub(crate) mod sweep;
 pub(crate) mod webhook;
@@ -16,6 +18,9 @@ pub(crate) use router::{TriggerRouter, spawn_event_loop};
 pub(crate) use sweep::ScheduleSweeper;
 pub(crate) use webhook_ingest::WebhookProcessor;
 pub use webhook_ingest::{WebhookDecision, WebhookHeaders};
+
+#[cfg(test)]
+mod missed_tests;
 
 #[cfg(test)]
 mod router_match_tests;

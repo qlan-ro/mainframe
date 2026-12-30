@@ -5,6 +5,7 @@ import {
   focus,
   todo,
   draft,
+  draftTask,
   setProject,
   group,
   rows,
@@ -39,6 +40,29 @@ it('offers the five newest open tasks, and selects one task without changing the
   expect(aui.text).toBe('Careful with the cache\n');
   expect(screen.getByTestId('sessions-welcome-task-22')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByTestId('sessions-welcome-task-24')).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('gives the agent the GitHub issue of a task that has one, and the board number of the others', async () => {
+  const pair = {
+    todoNumber: 24,
+    issueNumber: 412,
+    issueUrl: 'https://github.com/acme/web/issues/412',
+    stateReason: null,
+  };
+  api.listPairs.mockResolvedValue([
+    { ...pair, todoId: todo(24).id, pairState: 'clean' },
+    { ...pair, todoId: todo(22).id, pairState: 'remotely-unlinked' },
+  ]);
+  api.listTodos.mockResolvedValue([todo(24), todo(22)]);
+  draft();
+  await show();
+  expect(rows('tasks')).toEqual(['Task 24#24', 'Task 22#22']);
+  click('task-24');
+  expect(draftTask()).toMatchObject({ title: 'Task 24', detail: 'GitHub issue #412' });
+  expect(draftTask()?.prompt).toContain('GitHub issue #412: Task 24\nhttps://github.com/acme/web/issues/412');
+  expect(draftTask()?.prompt).not.toContain('#24');
+  click('task-22');
+  expect(draftTask()).toMatchObject({ detail: 'Task #22' });
 });
 
 it('ignores a visible task from the previous daemon', async () => {

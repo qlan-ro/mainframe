@@ -64,7 +64,7 @@ function restored({ texts = {}, sending = {}, sentAs = {}, copies = [], notices 
       notices,
     ),
   };
-  return afterPageLoss(Object.keys(sending).reduce((all, key) => afterFailedSend(all, key), state));
+  return afterPageLoss(Object.keys(sending).reduce((all, key) => afterFailedSend(all, key, true), state));
 }
 
 /** What was stored, with what was written before it could be read: that comes after it, and makes it a new message. */

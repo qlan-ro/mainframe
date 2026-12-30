@@ -1,5 +1,5 @@
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
-import type { Chat, ChatSegment, HandoffSummary, ProviderSwitchMarker } from '@qlan-ro/mainframe-types';
+import type { Chat, HandoffSummary, ProviderSwitchMarker } from '@qlan-ro/mainframe-types';
 
 type HandoffDetails = Pick<HandoffSummary, 'itemCount' | 'omittedCount' | 'fellBackToFresh'>;
 
@@ -59,9 +59,9 @@ export function providerSwitchLabel(marker: ProviderSwitchDetails): string {
       : `Switched to ${to} · context hands off with your next message`;
   }
   const leftOut = itemsLeftOut(handoff.omittedCount);
-  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has the conversation so far${leftOut}`;
+  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has everything so far${leftOut}`;
   if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up${leftOut}`;
-  return `Switched to ${to} · it has the conversation so far${leftOut}`;
+  return `Switched to ${to} · it has everything so far${leftOut}`;
 }
 
 /** The expanded divider's lines: target model, the closed segment's totals, and why a return started fresh. */
@@ -79,14 +79,6 @@ export function providerSwitchDetails(marker: ProviderSwitchDetails, modelLabel:
   return lines;
 }
 
-/** Whether `adapterId` already ran a resumable session in this chat. */
-export function hasEarlierSession(
-  segments: readonly Pick<ChatSegment, 'adapterId' | 'nativeSessionId' | 'borrowed'>[],
-  adapterId: string,
-): boolean {
-  return segments.some((s) => s.adapterId === adapterId && s.nativeSessionId != null && !s.borrowed);
-}
-
 /**
  * Why switching provider is refused right now, or null when open. Mirrors the
  * daemon's refusal table so the tabs disable with the same copy before a
@@ -99,7 +91,7 @@ export function providerSwitchBlockedReason(
 ): string | null {
   if (!chat) return null;
   if (isSideChat(chat)) return "Side chats keep their parent's provider";
-  if (chat.temporary) return "Temporary chats can't switch providers";
+  if (chat.temporary) return "Temporary sessions can't switch providers";
   if (live.running || chat.processState === 'working' || chat.displayStatus === 'waiting') {
     return 'Wait for the current turn to finish or interrupt it';
   }
@@ -108,19 +100,4 @@ export function providerSwitchBlockedReason(
     return `${fromName} is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch.`;
   }
   return null;
-}
-
-export function describeProviderSwitch(from: string, to: string, returning: boolean) {
-  if (returning) {
-    return {
-      title: `Go back to ${to}?`,
-      body: `${from}'s session stops here. ${to} resumes its earlier session in this chat and gets what happened since, with your next message.`,
-      confirmLabel: `Switch to ${to}`,
-    };
-  }
-  return {
-    title: `Continue this chat in ${to}?`,
-    body: `${from}'s session stops here. Your next message goes to ${to}, along with up to ~16k tokens of this chat's history, so it can pick up where ${from} left off.`,
-    confirmLabel: `Switch to ${to}`,
-  };
 }

@@ -76,23 +76,18 @@ beforeEach(() => vi.clearAllMocks());
 it('lists every missing part of a new automation and blocks Create until all are filled in', async () => {
   open('new', [NO_PROMPT, notify('n0', []), NO_CONDITION], { triggers: [ONCE] });
   expect(screen.getByText('4 to fix')).toBeInTheDocument();
-  expect(listed()).toEqual([
-    'On a schedule: Pick a date and time for the one-off run.',
-    'Ask agent: Write what the agent should do.',
-    'Notify me: Write the message to send.',
-    'If … otherwise: Add a condition.',
-  ]);
+  expect(listed()).toEqual(['On a schedule', 'Ask agent', 'Notify me', 'If … otherwise']);
   expect(save()).toHaveAttribute('aria-disabled', 'true');
 
-  await follow('Ask agent: Write what the agent should do.');
+  await follow('Ask agent');
   await userEvent.keyboard('Triage');
-  await follow('Notify me: Write the message to send.');
+  await follow('Notify me');
   await userEvent.keyboard('Done');
-  await follow('If … otherwise: Add a condition.');
+  await follow('If … otherwise');
   await userEvent.keyboard('{Enter}');
-  await follow('If … otherwise: Fill in what to compare with.');
+  await follow('If … otherwise');
   await userEvent.keyboard('x');
-  await follow('On a schedule: Pick a date and time for the one-off run.');
+  await follow('On a schedule');
   expect(document.activeElement).toHaveAccessibleDescription('Pick a date and time for the one-off run.');
   fireEvent.change(document.activeElement!, { target: { value: '2027-01-01T09:00' } });
 
@@ -101,43 +96,33 @@ it('lists every missing part of a new automation and blocks Create until all are
 });
 
 it.each<[string, AutomationStep, string, string]>([
-  ['a needed field after an optional one', HTTP, 'Run an action: Fill in "URL".', 'step-config-h1-form-url'],
-  [
-    'an action still to pick',
-    { ...HTTP, actionId: '' },
-    'Run an action: Choose an action for this step.',
-    'step-config-h1-catalog-search',
-  ],
+  ['a needed field after an optional one', HTTP, 'Run an action', 'step-config-h1-form-url'],
+  ['an action still to pick', { ...HTTP, actionId: '' }, 'Run an action', 'step-config-h1-change'],
   [
     'the worktree menu',
     { ...NO_PROMPT, prompt: ['go'], worktree: { branchName: [] } },
-    'Ask agent: Name the branch for the worktree.',
+    'Ask agent',
     'step-config-a1-worktree',
   ],
   [
     'the closed options',
     { ...NO_PROMPT, prompt: ['go'], expects: [{ key: '', type: 'text' }] },
-    'Ask agent: An expected result needs a name.',
+    'Ask agent',
     'step-config-a1-advanced-toggle',
   ],
   [
     'a block without steps',
     { id: 'r1', kind: 'retry', maxAttempts: 3, steps: [] },
-    'Retry on failure: Add a step inside this block.',
+    'Retry on failure',
     'retry-recipe-r1-add',
   ],
-  [
-    'a step inside a block',
-    { ...NO_CONDITION, then: [NO_PROMPT] },
-    'Ask agent: Write what the agent should do.',
-    'step-config-a1-prompt',
-  ],
+  ['a step inside a block', { ...NO_CONDITION, then: [NO_PROMPT] }, 'Ask agent', 'step-config-a1-prompt'],
 ])('the link goes to %s', async (_name, step, link, target) => {
   open('new', [step]);
   await follow(link);
   await waitFor(() => expect(screen.getByTestId(`automations-${target}`)).toHaveFocus());
   // A second click works too, after the person looked elsewhere.
-  screen.getByTestId('automations-editor-name').focus();
+  screen.getByTestId('automations-editor-cancel').focus();
   await follow(link);
   await waitFor(() => expect(screen.getByTestId(`automations-${target}`)).toHaveFocus());
 });
@@ -149,8 +134,9 @@ it('a choice an action needs starts with the option it shows, and an older step 
 
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-action-run_command');
-  expect(listed()).toEqual(['Run an action: Fill in "Run in".', 'Run an action: Fill in "Script".']);
-  await follow('Run an action: Fill in "Script".');
+  expect(listed()).toEqual(['Run an action']);
+  expect(screen.getByText('Fill in "Script".')).toBeInTheDocument();
+  await follow('Run an action');
   await userEvent.keyboard('pwd');
   await userEvent.click(save());
   await waitFor(() => expect(sent).toHaveLength(1));
@@ -158,13 +144,13 @@ it('a choice an action needs starts with the option it shows, and an older step 
 });
 
 it.each<[string, AutomationStep, string]>([
-  ['a timer', { id: 's', kind: 'wait', seconds: 0 }, 'Wait'],
-  ['a form', { id: 's', kind: 'ask_me', title: 'Pick one', fields: [] }, 'Pick one'],
-  ['a condition', { ...NO_CONDITION, id: 's' }, 'If … otherwise1 step'],
+  ['a timer', { id: 's', kind: 'wait', seconds: 0 }, 'WaitSet how long this step should wait.'],
+  ['a form', { id: 's', kind: 'ask_me', title: 'Pick one', fields: [] }, 'Ask meAdd a field to the form.'],
+  ['a condition', { ...NO_CONDITION, id: 's' }, 'If … otherwiseAdd a condition.1 step'],
   [
     'a loop',
     { id: 's', kind: 'loop', mode: 'until', match: 'all', conditions: [], maxIterations: 5, steps: [notify('n1')] },
-    'Repeat while / untilat most 5 times · 1 step',
+    'Repeat while / untilAdd a condition — a loop with none would never stop.at most 5 times · 1 step',
   ],
 ])('says once what %s still needs, not also in its summary', (_name, step, heading) => {
   open('edit', [step]);
@@ -209,14 +195,15 @@ it("puts the daemon's complaint about a trigger on that trigger", async () => {
   });
   await userEvent.click(save());
   expect(await screen.findByTestId('automations-trigger-w1-issues')).toHaveTextContent(message);
-  expect(listed()).toEqual([`Webhook: ${message}`]);
+  expect(listed()).toEqual(['Webhook']);
 });
 
 it.each([
-  ['Create opens a new automation whose webhook has to connect', 'new' as const, { 'auto-1': ['w1'] }],
-  ['Save leaves a webhook alone that was saved before', 'edit' as const, {}],
-])('%s', async (_name, mode, webhooksToConnect) => {
-  open(mode, [notify('n1')], { triggers: [HOOK], gateway: { getAutomation: async () => ({}) as never } });
+  ['Create opens the new automation', 'new' as const, [], {}],
+  ['Create opens the new automation, whose webhook has to connect', 'new' as const, [HOOK], { 'auto-1': ['w1'] }],
+  ['Save leaves a webhook alone that was saved before', 'edit' as const, [HOOK], {}],
+])('%s', async (_name, mode, triggers, webhooksToConnect) => {
+  open(mode, [notify('n1')], { triggers, gateway: { getAutomation: async () => ({}) as never } });
   await userEvent.click(save());
   await waitFor(() => expect(useAutomationsNav.getState().editorTarget).toBeNull());
   expect(useAutomationsNav.getState()).toMatchObject({

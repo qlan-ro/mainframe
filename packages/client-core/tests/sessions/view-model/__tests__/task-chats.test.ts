@@ -54,6 +54,15 @@ describe('task chats', () => {
     expect(withoutTaskChats([orphan])).toEqual([orphan]);
   });
 
+  it.each([
+    ['the session that asked shows it', { delegatedWaiting: true }, 'regular', ['asked']],
+    ['that session is archived', { delegatedWaiting: true }, 'archived', ['asked', 'bot']],
+    ['its worker doesn’t show it there', {}, 'regular', ['asked', 'bot']],
+  ] as const)('lists a bot that waits for the person once: %s', (_when, shows, status, listed) => {
+    const items = [item('asked', shows, status), item('bot', { askedByChatId: 'asked', hasPending: true })];
+    expect(withoutTaskChats(items).map((it) => it.id)).toEqual(listed);
+  });
+
   it('matches the parent by its daemon id when the thread id differs', () => {
     const parent: SessionItem = { ...item('__LOCALID_1'), remoteId: 'chat-p' };
     const ids = loadedChatIds([parent]);

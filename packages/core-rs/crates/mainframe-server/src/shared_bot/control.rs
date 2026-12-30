@@ -24,8 +24,7 @@ use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 
-const NOT_YOURS: &str =
-    "Only the person who started this conversation can stop it or answer its requests.";
+const NOT_YOURS: &str = "Only the person who started this chat can stop it or answer its requests.";
 const GONE: &str = "This request is no longer waiting for an answer.";
 const SPECIAL: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
@@ -102,7 +101,7 @@ async fn own_chat(ctx: &AppCtx, access: &Access, id: String) -> Result<String, A
         .db
         .call(move |db| shared_bots::session(db.connection(), &bot, &id))
         .await?
-        .ok_or_else(|| ApiError::NotFound("Conversation not found".into()))?;
+        .ok_or_else(|| ApiError::NotFound("Chat not found".into()))?;
     if session.membership_id != access.membership_id {
         return Err(ApiError::new(axum::http::StatusCode::FORBIDDEN, NOT_YOURS));
     }
@@ -118,7 +117,7 @@ pub(super) async fn stop(
     let manager = &ctx.chat.chat_manager;
     if !manager.is_chat_working(&chat_id) && manager.get_queued_for_chat(&chat_id).is_empty() {
         return Err(ApiError::Conflict(
-            "Nothing is running in this conversation.".into(),
+            "Nothing is running in this chat.".into(),
         ));
     }
     manager.interrupt_chat(&chat_id).await.map_err(|error| {
@@ -142,7 +141,7 @@ fn current_request(
         .ok_or_else(|| ApiError::Conflict(GONE.into()))?;
     if !ordinary(&request) {
         return Err(ApiError::Conflict(
-            "This request can’t be answered from a shared conversation.".into(),
+            "This request can’t be answered from a shared chat.".into(),
         ));
     }
     Ok(request)

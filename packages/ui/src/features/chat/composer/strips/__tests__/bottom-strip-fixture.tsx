@@ -7,7 +7,7 @@ export const state = {
 
 import type { ComposerHandoff } from '../../use-composer-handoff';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { render } from '@testing-library/react';
 import { beforeEach, vi } from 'vitest';
@@ -73,7 +73,7 @@ const renderStrip = ({ fixed, inColumn = true }: { fixed?: boolean; inColumn?: b
   render(<BottomStrip fixed={fixed} />, {
     wrapper: ({ children }) => (
       <TooltipProvider>
-        <PanelColumnContext.Provider value={inColumn ? 'main' : null}>{children}</PanelColumnContext.Provider>
+        <MainColumnContext.Provider value={inColumn}>{children}</MainColumnContext.Provider>
       </TooltipProvider>
     ),
   });

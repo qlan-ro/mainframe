@@ -83,6 +83,8 @@ impl ProjectsRepository {
             parent_project_id: Some(None),
             available: None,
             git: None,
+            pinned_at: None,
+            hidden: false,
         })
     }
 

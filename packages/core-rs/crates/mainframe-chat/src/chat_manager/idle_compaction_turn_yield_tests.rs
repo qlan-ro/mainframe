@@ -53,7 +53,7 @@ fn start_cli_turn(sink: &Arc<dyn SessionSink>, first: FirstEvent) {
                 "state": "running", "finalEligible": false
             }))
             .unwrap();
-            sink.on_message_partial_with_presentation("api-1", text("first"), presentation);
+            sink.on_message_partial_with_presentation("api-1", text("first"), None, presentation);
         }
     }
 }

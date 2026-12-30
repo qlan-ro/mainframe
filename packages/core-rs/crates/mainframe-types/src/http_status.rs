@@ -71,7 +71,10 @@ mod tests {
 
     #[test]
     fn not_found_texts_keep_the_wire_shapes() {
-        assert_eq!(NotFound::new("Chat", "c1").to_string(), "Chat c1 not found");
+        assert_eq!(
+            NotFound::new("Session", "c1").to_string(),
+            "Session c1 not found"
+        );
         assert_eq!(
             NotFound::unnamed("Project").to_string(),
             "Project not found"

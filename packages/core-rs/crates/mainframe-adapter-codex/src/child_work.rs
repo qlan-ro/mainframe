@@ -17,8 +17,10 @@
 //! unknown status, a failed read or a timeout leaves it busy, for the chat's
 //! bounded hold recovery to cover.
 //! Queue starts its prompt with
-//! `turn/start` only once the parent has no turn and no child is busy; Steer
-//! keeps using `turn/steer` regardless.
+//! `turn/start` only once the parent has no turn and no child is busy. Steer
+//! waits for neither: `turn/steer` into the parent's turn, else `turn/start`,
+//! which a busy child does not block (each thread has its own active turn,
+//! `core/src/session/turn_input.rs`, source rust-v0.177.1).
 use std::sync::Arc;
 
 use mainframe_adapter_api::SessionSink;

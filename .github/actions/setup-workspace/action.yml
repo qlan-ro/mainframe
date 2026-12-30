@@ -2,6 +2,9 @@ name: Setup workspace
 description: pnpm, Node, and dependency install shared by CI jobs.
 
 inputs:
+  cache:
+    description: Use the pnpm store cache.
+    default: 'true'
   github-token:
     description: Token forwarded to pnpm install.
     required: true
@@ -14,7 +17,12 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: 22
-        cache: 'pnpm'
+        cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
+        package-manager-cache: ${{ inputs.cache }}
+        # Root-only installs save a smaller store under the default key.
+        cache-dependency-path: |
+          pnpm-lock.yaml
+          pnpm-workspace.yaml
 
     - run: pnpm install --frozen-lockfile
       shell: bash

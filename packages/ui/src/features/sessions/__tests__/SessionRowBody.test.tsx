@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { SessionCustom } from '../view-model/chat-to-thread-custom';
-import { useSeenFailures, markFailuresSeen, unseenFailure } from '../seen-failures';
+import { useReadMarks, markRead, unseenFailure } from '../read-marks';
 import { SessionActivity } from '../SessionActivity';
 import { clearMove, showMove, type Move } from '../../session-moves/moves';
 import { RowBody } from '../SessionRowBody';
@@ -50,7 +50,7 @@ it.each<[string, Row]>([
   ],
   [
     'of an offline worker, whatever it last did',
-    { custom: { hasPending: true }, offline: true, status: 'offline', value: 'Offline', says: 'mainframe-ui' },
+    { custom: { hasPending: true }, offline: true, status: 'offline', value: '31m, offline', says: 'mainframe-ui' },
   ],
   ['without a project, whatever name it was handed', { custom: { noProject: true }, says: 'No project' }],
   ['of a project not known yet', { projectName: undefined, says: 'No project' }],
@@ -97,6 +97,13 @@ it('shows the last answer after restarting without a live chat controller', () =
   expect(screen.getByText('The tests passed.')).toBeVisible();
 });
 
+it('says what came out in place of the start of the answer', () => {
+  const item = rowItem('told', { lastAnswer: 'I looked at the bundle first.', outcome: 'Now 286 kB.' });
+  render(<SessionActivity custom={item.custom} unread />);
+  expect(screen.getByText('Now 286 kB.')).toBeVisible();
+  expect(screen.queryByText('I looked at the bundle first.')).toBeNull();
+});
+
 it('says why a session failed and since when, instead of its last answer', () => {
   const failedAt = new Date(Date.now() - 5 * 60_000).toISOString();
   const item = rowItem('failed', { failedAt, failureReason: 'The usage limit was reached.', lastAnswer: 'Earlier' });
@@ -108,15 +115,15 @@ it('says why a session failed and since when, instead of its last answer', () =>
 });
 
 it('marks only the viewed failure as read, even when two workers use the same session ID', async () => {
-  const failed = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:00:00Z' });
-  const seen = useSeenFailures.getState;
-  expect(unseenFailure(seen(), failed)).toBe(true);
-  markFailuresSeen([failed], new Set([failed.id]));
-  await useSeenFailures.persist.rehydrate();
-  expect(unseenFailure(seen(), failed)).toBe(false);
-  expect(unseenFailure(seen(), failed, 'another-worker')).toBe(true);
-  const again = rowItem('other', { displayStatus: 'idle', failedAt: '2026-12-01T10:01:00Z' });
-  expect(unseenFailure(seen(), again)).toBe(true);
+  const at = (failedAt: string) => rowItem('other', { displayStatus: 'idle', failedAt, unreadAt: failedAt });
+  const failed = at('2026-12-01T10:00:00Z');
+  const isNew = (item = failed, worker?: string) => unseenFailure(useReadMarks.getState(), item, worker);
+  expect(isNew()).toBe(true);
+  markRead('local', new Map([['other', '2026-12-01T10:00:00Z']]));
+  await useReadMarks.persist.rehydrate();
+  expect(isNew()).toBe(false);
+  expect(isNew(failed, 'another-worker')).toBe(true);
+  expect(isNew(at('2026-12-01T10:01:00Z'))).toBe(true);
 });
 
 it.each<[string, Move['state'], string, string]>([
@@ -135,4 +142,17 @@ it.each<[string, Move['state'], string, string]>([
   const trailing = screen.getByTestId('sessions-row-status');
   expect(trailing).toHaveAttribute('data-status', status);
   expect(trailing).toHaveTextContent(value);
+});
+
+it.each([
+  ['goes on by itself', { resetsAt: Date.now() + 3_600_000, waitsForYou: false }, /^Continues \d/, 'continues at'],
+  ['waits for the person', { resetsAt: Date.now() + 3_600_000, waitsForYou: true }, /^Limit$/, 'resets at'],
+  ['has no known reset', { waitsForYou: false }, /^Limit$/, 'Limit reached'],
+])('says when a chat at its limit continues: it %s', (_, stop, value, card) => {
+  const item = rowItem('chat-1', { stoppedBy: { by: 'limit', ...stop }, failedAt: '2026-12-01T10:00:00Z' });
+  const row = { title: 'Fix', unread: true, failed: true, offline: false, renameSlot: null, actionsSlot: null };
+  render(<RowBody item={item} {...row} />);
+  expect(screen.getByTestId('sessions-row-status').textContent).toMatch(value);
+  const { container } = render(<SessionActivity custom={item.custom} unread />);
+  expect(container).toHaveTextContent(card);
 });

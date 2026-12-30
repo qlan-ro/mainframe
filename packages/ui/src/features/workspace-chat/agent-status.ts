@@ -13,6 +13,7 @@ import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { resumedAgentId, subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AgentStatus } from './ConversationFooter';
 import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 
@@ -23,9 +24,22 @@ export type AgentTasks = readonly BackgroundTask[] | null;
 export const ownTasks = (tasks: AgentTasks, toolCallId: string): AgentTasks =>
   tasks?.filter((task) => task.toolUseId === toolCallId) ?? null;
 
+/** When the agent began and ended: its listed tasks say, then its saved facts, then the call it was started with. */
+export function agentTiming(call: SubagentCall, tasks: AgentTasks): ToolTiming | undefined {
+  if (tasks?.length) {
+    const startedAt = Math.min(...tasks.map((task) => task.startedAt));
+    const ends = tasks.flatMap((task) => task.endedAt ?? []);
+    return ends.length === tasks.length ? { startedAt, completedAt: Math.max(...ends) } : { startedAt };
+  }
+  const saved = subagentFact(call.part)?.durationMs;
+  if (saved != null) return { startedAt: 0, completedAt: saved };
+  // A background call returns at once, long before its agent ends.
+  return isBackgroundLaunch(call) ? undefined : call.part.timing;
+}
+
 /** Text that is not the call's own result, and where it is from. */
 export interface AgentReport {
-  source: 'Task summary' | 'Final answer';
+  source: 'Summary' | 'Final answer';
   text: string;
 }
 
@@ -122,7 +136,7 @@ export function agentStanding({ facts, tasks, goes, live }: AgentEvidence): Agen
 function taskSummaries(tasks: AgentTasks): AgentReport[] {
   return [...(tasks ?? [])]
     .sort((a, b) => a.startedAt - b.startedAt)
-    .map((task) => ({ source: 'Task summary', text: task.summary?.trim() ?? '' }));
+    .map((task) => ({ source: 'Summary', text: task.summary?.trim() ?? '' }));
 }
 
 /** A Codex turn id is its thread's id and its own, in JSON. */

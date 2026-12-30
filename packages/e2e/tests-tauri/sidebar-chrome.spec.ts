@@ -5,7 +5,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { openChats, openView } from '../helpers/tauri/navigation.js';
+import { openView } from '../helpers/tauri/navigation.js';
 
 const composerInput = (page: Page) => page.getByTestId('chat-composer-input');
 
@@ -35,13 +35,6 @@ test.describe('§sidebar-chrome', () => {
     await expect(composerInput(page)).toBeVisible();
   });
 
-  test('the Tasks row opens the board', async () => {
-    const { page } = app;
-    await openView(page, 'tasks');
-    await expect(page.getByTestId('tasks-board')).toBeVisible();
-    await openChats(page);
-  });
-
   test('the ⋯ menu lists Automations, Setup Advisor and keyboard shortcuts in order', async () => {
     const { page } = app;
     await page.getByTestId('title-bar-more').click();
@@ -52,7 +45,7 @@ test.describe('§sidebar-chrome', () => {
     ]);
     await page.getByTestId('title-bar-more-automations').click();
     await expect(page.getByTestId('automations-view')).toBeVisible();
-    await expect(page.getByTestId('automations-blank')).toBeVisible();
+    await expect(page.getByTestId('automations-section-editor')).toBeVisible();
   });
 
   test('one view opens from another, and the back button leads back to the chat', async () => {

@@ -33,7 +33,6 @@ export function DraftKeeper({ chatId }: { chatId: string }): null {
   useOpenComposer(
     chatId,
     () => latest.current,
-    () => aui.thread.composer().setText(''),
     () => aui.thread.composer().reset(),
   );
 

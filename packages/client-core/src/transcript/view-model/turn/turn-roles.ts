@@ -4,6 +4,8 @@ import { parseDelegateResult } from '../../orchestration/delegate-result';
 import { resolveResultText } from '../../tools/shared/result';
 import { parseWorkflowLaunch } from '../../workflow/workflow-progress';
 import { computerStatus } from './computer-row';
+import { makesGood } from './test-command';
+import { testOutcome, type TestOutcome } from './test-run';
 import { isChildWork, isMarkerTool, toolKind, type ToolKind } from './tool-kind';
 import { settledStatus, wasCancelled } from './tool-status';
 import { launchedOnly, savedDraft } from './tool-values';
@@ -16,24 +18,40 @@ export function workTools(units: readonly TurnUnit[]): ToolPart[] {
   return units.flatMap(({ part }) => (isTool(part) && !isMarkerTool(part.toolName) ? [part] : []));
 }
 
+/** Test runs that failed by their own output: made good only by a later pass of the same tests. */
+function failedTestRuns(tools: readonly ToolPart[], pending: ReadonlySet<string>, live: boolean) {
+  const runs = new Map<string, 'failed' | 'retried'>();
+  const passes: TestOutcome[] = [];
+  for (const tool of [...tools].reverse()) {
+    if (!['failed', 'success'].includes(settledStatus(tool, pending, live))) continue;
+    const outcome = testOutcome(tool);
+    if (outcome?.state === 'passed') passes.push(outcome);
+    if (outcome?.state === 'failed')
+      runs.set(tool.toolCallId, passes.some((pass) => makesGood(pass.runs, outcome.runs)) ? 'retried' : 'failed');
+  }
+  return runs;
+}
+
 /**
  * The turn's failed steps as the daemon stamps them (`outcome`): failed, or retried
- * when a later step making the same call succeeded. `settledSteps` reads the steps'
- * own status, which a live child's can change.
+ * when a later step making the same call succeeded. A test run goes by its output.
+ * `settledSteps` reads the steps' own status, which a live child's can change.
  */
 export function failedSteps(work: readonly TurnUnit[], pending: ReadonlySet<string>, live: boolean) {
   const failed: string[] = [];
   const failedKinds: ToolKind[] = [];
   const retried: string[] = [];
   const settledSteps: Turn['settledSteps'][number][] = [];
+  const tools = workTools(work);
+  const tests = failedTestRuns(tools, pending, live);
   for (const { part, stamp } of work) {
     if (!isTool(part) || isMarkerTool(part.toolName)) continue;
-    if (stamp?.outcome === 'failed') {
+    const outcome = tests.get(part.toolCallId) ?? stamp?.outcome;
+    if (outcome === 'failed') {
       failed.push(part.toolCallId);
       failedKinds.push(toolKind(part.toolName));
-    } else if (stamp?.outcome === 'retried') retried.push(part.toolCallId);
+    } else if (outcome === 'retried') retried.push(part.toolCallId);
   }
-  const tools = workTools(work);
   for (let index = tools.length - 1; index >= 0; index--) {
     const tool = tools[index]!;
     const status = settledStatus(tool, pending, live);
@@ -42,6 +60,7 @@ export function failedSteps(work: readonly TurnUnit[], pending: ReadonlySet<stri
       settledSteps.push({
         id: tool.toolCallId,
         failed: status === 'failed',
+        ...(tests.get(tool.toolCallId) === 'failed' && { stands: true }),
         succeeded:
           succeeded &&
           !['delegate', 'workflow'].includes(toolKind(tool.toolName)) &&

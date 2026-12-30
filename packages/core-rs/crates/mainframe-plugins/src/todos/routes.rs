@@ -21,6 +21,7 @@ use super::types::{Todo, TodoStatus};
 use crate::PluginError;
 use crate::chat_service::CreateChatArgs;
 use crate::context::{NotifyOptions, PluginContext};
+use crate::todos_github::store::{Pair, PairState, read_pair_by_todo};
 
 pub(super) async fn get_todos(
     State(ctx): State<Arc<PluginContext>>,
@@ -201,6 +202,10 @@ pub(super) async fn start_session(
         Ok(dependencies) => dependencies,
         Err(err) => return server_error(err),
     };
+    let issue = match read_pair_by_todo(&ctx, &todo.id).await {
+        Ok(pair) => pair.filter(|pair| pair.pair_state != PairState::RemotelyUnlinked),
+        Err(err) => return server_error(err),
+    };
     let args = CreateChatArgs {
         project_id: project_id.to_string(),
         task_key: Some(todo_key(&todo.id)),
@@ -212,7 +217,7 @@ pub(super) async fn start_session(
             StatusCode::OK,
             json!({
                 "chatId": chat_id,
-                "initialMessage": build_initial_message(&todo, &dependencies),
+                "initialMessage": build_initial_message(&todo, &dependencies, issue.as_ref()),
             }),
         ),
         Err(err) => server_error(err),
@@ -220,29 +225,40 @@ pub(super) async fn start_session(
 }
 
 /// The first chat message for a todo: heading, metadata line, optional
-/// milestone and dependency lines, then the body under `## Description`.
-fn build_initial_message(todo: &Todo, dependencies: &[Todo]) -> String {
+/// milestone and dependency lines, then the body under `## Description`. On
+/// GitHub a task's own number names something else, so one with an issue goes
+/// by the issue's.
+fn build_initial_message(todo: &Todo, dependencies: &[Todo], issue: Option<&Pair>) -> String {
     let labels = if todo.labels.is_empty() {
         "none".to_string()
     } else {
         todo.labels.join(", ")
     };
-    let mut lines = vec![
-        format!("**#{} {}**", todo.number, todo.title),
-        format!(
-            "Type: {} | Priority: {} | Labels: {}",
-            capitalize(todo.type_field.as_str()),
-            capitalize(todo.priority.as_str()),
-            labels
-        ),
-    ];
+    let mut lines = match issue {
+        Some(issue) => vec![
+            format!("**GitHub issue #{}: {}**", issue.issue_number, todo.title),
+            issue.issue_url.clone(),
+        ],
+        None => vec![format!("**#{} {}**", todo.number, todo.title)],
+    };
+    lines.push(format!(
+        "Type: {} | Priority: {} | Labels: {}",
+        capitalize(todo.type_field.as_str()),
+        capitalize(todo.priority.as_str()),
+        labels
+    ));
     if let Some(milestone) = todo.milestone.as_deref().filter(|name| !name.is_empty()) {
         lines.push(format!("Milestone: {milestone}"));
     }
     if !dependencies.is_empty() {
+        let mark = if issue.is_some() {
+            "Mainframe task "
+        } else {
+            "#"
+        };
         let summary = dependencies
             .iter()
-            .map(|d| format!("#{} {} ({})", d.number, d.title, d.status.as_str()))
+            .map(|d| format!("{mark}{} {} ({})", d.number, d.title, d.status.as_str()))
             .collect::<Vec<_>>()
             .join(", ");
         lines.push(format!("Dependencies: {summary}"));
@@ -251,6 +267,10 @@ fn build_initial_message(todo: &Todo, dependencies: &[Todo]) -> String {
         lines.push(String::new());
         lines.push("## Description".to_string());
         lines.push(todo.body.clone());
+    }
+    if let Some(source) = &todo.source {
+        lines.push(String::new());
+        lines.push(source.line());
     }
     lines.join("\n")
 }

@@ -5,12 +5,12 @@
  * say what can be shown of its work. W8's status rule holds: the header says "running" only
  * while the run runs (with the daemon holding its task: `withTaskEvidence`) and the agent is
  * live, "failed" only for an agent the CLI reported failed,
- * and nothing else: there is no label for an agent that finished, and none says "stopped",
+ * "done" only with the time it took, and nothing else: none says "stopped",
  * since a run the daemon swept on CLI exit reads stopped too.
  */
 import type { ClaudeWorkflowAgent, ClaudeWorkflowAgentFiles, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 
-export type WorkflowAgentStatus = 'running' | 'failed';
+export type WorkflowAgentStatus = 'running' | 'failed' | 'completed';
 
 /** Why the tab shows no steps, or what it adds under them. */
 export type WorkflowAgentNote =
@@ -54,7 +54,8 @@ export function withTaskEvidence(run: ClaudeWorkflowRun, taskHeld: boolean): Cla
 
 export function workflowAgentStatus(run: ClaudeWorkflowRun, agent: ClaudeWorkflowAgent): WorkflowAgentStatus | null {
   if (agent.state === 'error') return 'failed';
-  return isRunLive(run) && isLiveAgent(agent) ? 'running' : null;
+  if (isRunLive(run) && isLiveAgent(agent)) return 'running';
+  return agent.state === 'done' && agent.durationMs > 0 ? 'completed' : null;
 }
 
 /** The agent's transcript can be asked for: the run has a valid-looking id and the agent has one. */
@@ -144,9 +145,4 @@ export function agentProgressKey(run: ClaudeWorkflowRun, agent: ClaudeWorkflowAg
   return [run.status, run.runId ?? '', agent.agentId, agent.state, agent.toolCalls, agent.lastProgressAt ?? ''].join(
     ':',
   );
-}
-
-/** The kind line under the title: what it is, its workflow, its model. */
-export function workflowAgentKind(run: ClaudeWorkflowRun, agent: ClaudeWorkflowAgent): string {
-  return ['Workflow agent', run.workflowName, agent.model].filter(Boolean).join(' · ');
 }

@@ -10,7 +10,7 @@ const aliases: Record<string, string> = {
   'Show files in the chat': 'previews',
   'New chat scrolling': 'previews',
   'Ask with choices': 'system prompt',
-  'Pair a device': 'phone QR code generate pairing code',
+  'Pair a device': 'phone QR code generate pairing code temporary address',
   'Keep this Mac awake': 'sleep',
   'Model and effort': 'fast adaptive thinking ultracode',
   Mode: 'appearance theme',
@@ -28,7 +28,7 @@ export const topics = {
   account:
     'Mainframe Cloud sign in sign out everywhere personal workers server add worker SSH private bots default worker personal assistant trusted devices',
   providers:
-    'program path version update install sign in ask with choices system prompt model and effort fast adaptive thinking ultracode more models from CLIProxyAPI background model personality friendly pragmatic reasoning summary auto concise detailed none use CLI setting',
+    'program path version update install sign in ask with choices system prompt model and effort fast adaptive thinking ultracode more models from CLIProxyAPI background model personality friendly pragmatic reasoning summary auto concise detailed none use Claude Code’s setting Codex’s',
   credentials:
     'saved credentials add passwords tokens keys sites access grants requests storage keychain for automations',
   'remote-access':

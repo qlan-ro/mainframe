@@ -63,7 +63,7 @@ async fn arrange(manager: &ChatManager, deps: &FakeDeps, before: Before) -> Stri
         manager.shared.pause_maintenance_queue("c", "Stopped");
         let next = manager.send_message("c", "next", None, None);
         next.await.unwrap();
-        manager.shared.release_task_result("c", "row");
+        manager.shared.release_past_pause("c", "row");
     }
     let head = deps.idle_queue_list("c").unwrap()[0].uuid.clone();
     match before {
@@ -79,7 +79,7 @@ async fn arrange(manager: &ChatManager, deps: &FakeDeps, before: Before) -> Stri
     other
         .queue_pauses
         .insert("d".into(), "Error: Provider error".into());
-    other.release_task_result("d", "row");
+    other.release_past_pause("d", "row");
     head
 }
 

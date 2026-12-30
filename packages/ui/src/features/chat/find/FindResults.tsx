@@ -12,7 +12,7 @@ import { FindContext } from './find-in-chat-store';
 import { matchPreviews } from './match-preview';
 
 /** Who answers here, or just "Agent" where the session changed provider on the way. */
-function useAgentName(loaded: readonly TranscriptMessage[]) {
+export function useAgentName(loaded: readonly TranscriptMessage[]) {
   const adapterId = useChatExtrasSelector((extras) => extras?.state.chatConfig?.adapterId);
   const name = useAdaptersStore((state) => state.byId[adapterId ?? '']?.name);
   return loaded.some((message) => messageMeta(message)?.providerSwitch) ? undefined : name;

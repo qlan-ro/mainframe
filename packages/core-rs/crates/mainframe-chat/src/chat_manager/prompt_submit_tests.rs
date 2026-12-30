@@ -3,10 +3,15 @@ use crate::chat_manager::idle_compaction_tests::fixture;
 use crate::chat_manager::idle_test_session::IdleTestSession;
 use crate::chat_manager::maintenance_queue::wait_tests::finish_turn;
 use crate::chat_surface::ChatSurfaceEvent;
+use mainframe_adapter_api::adapter::InputQuiescence;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission {
+pub(in crate::chat_manager) fn prompt(
+    text: &str,
+    route: PromptRoute,
+    id: Option<&str>,
+) -> PromptSubmission {
     PromptSubmission {
         text: text.to_owned(),
         content: vec![LeafContent::Text {
@@ -18,17 +23,17 @@ pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> Prompt
         route,
         message_id: id.map(str::to_owned),
         turn_context: None,
+        read_only: false,
     }
 }
 
-pub(super) fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
+pub(in crate::chat_manager) fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
     manager.shared.messages.lock_recover().prompt_phase("c", id)
 }
 
 pub(super) async fn settle(watch: PromptWatch) -> PromptPhase {
-    tokio::time::timeout(Duration::from_secs(2), watch.settled())
-        .await
-        .expect("the prompt settles")
+    let settled = tokio::time::timeout(Duration::from_secs(2), watch.settled());
+    settled.await.expect("the prompt settles")
 }
 
 pub(super) fn held(admission: PromptAdmission) -> (String, PromptWatch) {
@@ -169,7 +174,7 @@ async fn removing_withdrawing_editing_or_ending_settles_held_prompts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn steer_only_needs_a_running_turn_and_steer_holds_without_one() {
+async fn steer_only_needs_a_running_turn_and_steer_starts_one() {
     let (manager, _deps, session) = fixture(codex()).await;
     let refused = manager
         .submit_prompt("c", prompt("now", PromptRoute::SteerOnly, Some("m1")))
@@ -206,6 +211,7 @@ async fn a_steer_that_may_have_arrived_is_never_sent_again() {
     ];
     for (name, failure, resent) in rows {
         let (manager, session) = busy(codex()).await;
+        *session.turn_quiescence.lock_recover() = InputQuiescence::Busy;
         *session.steer_failure.lock_recover() = Some(failure);
         let sent = manager
             .submit_prompt("c", prompt("join", PromptRoute::Steer, Some("m1")))
@@ -216,11 +222,7 @@ async fn a_steer_that_may_have_arrived_is_never_sent_again() {
             resent.then_some(PromptPhase::Held),
             "{name}"
         );
-        assert_eq!(
-            session.sent.lock_recover().len(),
-            1,
-            "{name}: nothing went out as a turn"
-        );
+        assert_eq!(session.sent.lock_recover().len(), 1, "{name}: sent twice");
     }
 }
 

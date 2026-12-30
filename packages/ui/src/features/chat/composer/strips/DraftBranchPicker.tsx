@@ -27,6 +27,7 @@ import { useComposerHandoff } from '../use-composer-handoff';
 import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnvironment } from './draft-environment';
 import { TriggerLabel } from './draft-branch-labels';
 import { DraftBranchMenu } from './DraftBranchMenu';
+import { NewWorktreeContents } from './NewWorktreeContents';
 import { useProjectBranch } from './project-branches';
 import { confirmSwitch } from '@/features/git/confirm-switch';
 import { useFolderSessions } from './use-folder-sessions';
@@ -60,7 +61,13 @@ function useBranchPicker({ localId, projectId, draft }: BranchProps) {
   const offer = busy.length > 0 && draftEnvironment(draft).kind === 'local';
   const data = useBranchData(port, projectId, selectedFolder, actualFolder, open || offer);
   const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
-  const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
+  const { handleCheckout } = useBranchActions({
+    port,
+    projectId,
+    folder: selectedFolder,
+    current,
+    onSwitchedBack: reload,
+  });
   const env = draftEnvironment(draft);
   const canUseGit = data.branches != null && data.error == null;
   const worktrees = useMemo(
@@ -176,6 +183,7 @@ function branchMenu(
   actions: ReturnType<typeof worktreeActions>,
 ) {
   const { data, worktrees, env, checked, canUseGit, lastUse, current, set, setOpen } = picker;
+  const { port, projectId, selectedFolder, localId } = picker;
   const { openManager, toggleNewWorktree, toggleTemporary } = actions;
   return (
     <PopoverContent
@@ -183,7 +191,7 @@ function branchMenu(
       align="start"
       side="top"
       sideOffset={6}
-      className="w-75 gap-0 p-1"
+      className="w-78 gap-0 p-0"
     >
       <DraftBranchMenu
         data={data}
@@ -206,6 +214,7 @@ function branchMenu(
           setOpen(false);
         }}
         onManage={openManager}
+        contents={<NewWorktreeContents port={port} projectId={projectId} folder={selectedFolder} localId={localId} />}
       />
     </PopoverContent>
   );

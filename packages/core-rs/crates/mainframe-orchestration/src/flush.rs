@@ -1,5 +1,7 @@
 //! Delivering task results into a turn and flushing held messages at idle.
 
+use std::sync::Arc;
+
 use mainframe_types::orchestration::{QueuedTaskResult, TaskDelivery};
 
 use crate::errors::PortError;
@@ -44,6 +46,18 @@ impl OrchestrationService {
         }
     }
 
+    /// Flushes `chat_id` once its new worktree is set up: no event tells of that.
+    pub(crate) fn flush_after_setup(self: &Arc<Self>, chat_id: &str) {
+        let Some(setup) = self.port.awaits_setup(chat_id) else {
+            return;
+        };
+        let (svc, chat_id) = (Arc::clone(self), chat_id.to_owned());
+        tokio::spawn(async move {
+            setup.await;
+            svc.try_flush(&chat_id).await;
+        });
+    }
+
     /// One target's flush. `flush_lock` is not reentrant, so whatever it calls
     /// for next is left to the caller.
     async fn flush_one(&self, chat_id: &str) -> Flush {
@@ -74,6 +88,10 @@ impl OrchestrationService {
     }
 
     async fn flush_unheld(&self, chat_id: &str, results_only: bool) -> Flush {
+        // A send would wait for the setup, with `flush_lock` taken from every chat.
+        if self.port.awaits_setup(chat_id).is_some() {
+            return Flush::default();
+        }
         let chat = match self.port.chat(chat_id).await {
             Ok(chat) => chat,
             Err(err) => {

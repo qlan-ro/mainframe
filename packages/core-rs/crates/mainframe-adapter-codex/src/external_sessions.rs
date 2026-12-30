@@ -8,17 +8,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::DateTime;
 use mainframe_types::adapter::{ExternalSession, ExternalSessionPage};
+use mainframe_types::paths::SessionFolders;
 use tokio::io::AsyncReadExt;
 
-use crate::external_session_parse::{RolloutMeta, extract_meta, first_user_prompt, parse_lines};
+use crate::external_session_details::{self, Details};
+use crate::external_session_parse::{RolloutMeta, extract_meta, parse_lines};
 
 const DEFAULT_LIMIT: usize = 50;
-// Small read covers the session_meta line (cwd + git branch) for filtering and
-// counting every candidate. Larger read reaches the first real user prompt,
-// which sits past Codex's bundled preamble (~70KB in); only the enriched page
-// window pays this cost.
+// Covers the session_meta line (cwd + git branch) for filtering and counting
+// every candidate; only the listed page pays for `external_session_details`.
 const META_BYTES: u64 = 32 * 1024;
-const PROMPT_BYTES: u64 = 192 * 1024;
 pub(crate) const WALK_MAX_DEPTH: usize = 4; // sessions/YYYY/MM/DD/rollout-*.jsonl
 const SYNTHETIC_TITLE: &str = "(session)";
 
@@ -30,10 +29,10 @@ pub struct CodexScanDeps {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Candidate {
-    session_id: String,
-    file_path: PathBuf,
+    pub(crate) session_id: String,
+    pub(crate) file_path: PathBuf,
     pub(crate) mtime_ms: f64,
-    size: u64,
+    pub(crate) size: u64,
 }
 
 struct MatchedSession {
@@ -47,26 +46,15 @@ struct MetaCacheEntry {
     meta: RolloutMeta,
 }
 
-struct PromptCacheEntry {
-    mtime_bits: u64,
-    size: u64,
-    first_prompt: Option<String>,
-}
-
 static META_CACHE: OnceLock<Mutex<HashMap<String, MetaCacheEntry>>> = OnceLock::new();
-static PROMPT_CACHE: OnceLock<Mutex<HashMap<String, PromptCacheEntry>>> = OnceLock::new();
 
 fn meta_cache() -> &'static Mutex<HashMap<String, MetaCacheEntry>> {
     META_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn prompt_cache() -> &'static Mutex<HashMap<String, PromptCacheEntry>> {
-    PROMPT_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
 pub fn clear_codex_external_session_cache() {
     meta_cache().lock_recover().clear();
-    prompt_cache().lock_recover().clear();
+    external_session_details::clear();
 }
 
 pub(crate) fn codex_sessions_root() -> PathBuf {
@@ -162,7 +150,7 @@ pub(crate) fn walk_rollouts<'a>(
     })
 }
 
-async fn read_head(file_path: &Path, bytes: u64) -> std::io::Result<String> {
+pub(crate) async fn read_head(file_path: &Path, bytes: u64) -> std::io::Result<String> {
     let reader = crate::rollout_stream::open_rollout_reader(file_path).await?;
     let mut buf = Vec::new();
     reader.take(bytes).read_to_end(&mut buf).await?;
@@ -203,39 +191,6 @@ pub(crate) async fn load_meta(candidate: &Candidate) -> Option<RolloutMeta> {
     Some(meta)
 }
 
-async fn load_first_prompt(candidate: &Candidate) -> Option<String> {
-    if let Some(hit) = {
-        let cache = prompt_cache().lock_recover();
-        cache.get(&candidate.session_id).and_then(|c| {
-            (c.mtime_bits == candidate.mtime_ms.to_bits() && c.size == candidate.size)
-                .then(|| c.first_prompt.clone())
-        })
-    } {
-        return hit;
-    }
-
-    let first_prompt = match read_head(&candidate.file_path, PROMPT_BYTES).await {
-        Ok(h) => first_user_prompt(&parse_lines(&h)),
-        Err(err) => {
-            tracing::warn!(
-                error = %err,
-                file_path = %candidate.file_path.display(),
-                "failed to read rollout prompt"
-            );
-            None
-        }
-    };
-    prompt_cache().lock_recover().insert(
-        candidate.session_id.clone(),
-        PromptCacheEntry {
-            mtime_bits: candidate.mtime_ms.to_bits(),
-            size: candidate.size,
-            first_prompt: first_prompt.clone(),
-        },
-    );
-    first_prompt
-}
-
 async fn collect_candidates(root: &Path, exclude: &HashSet<String>) -> Vec<Candidate> {
     let mut collected: Vec<Candidate> = Vec::new();
     walk_rollouts(root.to_path_buf(), 0, &mut collected).await;
@@ -272,9 +227,13 @@ pub(crate) fn ms_to_iso(mtime_ms: f64) -> String {
 
 fn to_external_session(
     m: &MatchedSession,
-    first_prompt: Option<String>,
+    details: Details,
     project_path: &str,
 ) -> ExternalSession {
+    let Details {
+        first_prompt,
+        model,
+    } = details;
     let modified_at = ms_to_iso(m.candidate.mtime_ms);
     ExternalSession {
         session_id: m.candidate.session_id.clone(),
@@ -292,12 +251,12 @@ fn to_external_session(
             .unwrap_or_else(|| modified_at.clone()),
         modified_at,
         git_branch: m.meta.git_branch.clone(),
-        model: None,
+        model,
     }
 }
 
 pub async fn list_external_sessions(
-    project_path: &str,
+    folders: &SessionFolders,
     exclude_session_ids: &[String],
     offset: Option<usize>,
     limit: Option<usize>,
@@ -315,7 +274,7 @@ pub async fn list_external_sessions(
     let mut matched: Vec<MatchedSession> = Vec::new();
     for candidate in &candidates {
         if let Some(meta) = load_meta(candidate).await
-            && mainframe_types::paths::cwd_belongs_to_project(meta.cwd.as_deref(), project_path)
+            && folders.hold(meta.cwd.as_deref())
         {
             matched.push(MatchedSession {
                 meta,
@@ -336,14 +295,10 @@ pub async fn list_external_sessions(
     let window: Vec<&MatchedSession> = matched.iter().skip(offset).take(limit).collect();
     let mut sessions: Vec<ExternalSession> = Vec::with_capacity(window.len());
     for m in &window {
-        let prompt = load_first_prompt(&m.candidate).await;
-        sessions.push(to_external_session(m, prompt, project_path));
+        let details = external_session_details::load(&m.candidate).await;
+        sessions.push(to_external_session(m, details, &folders.project));
     }
-    let next_offset = if offset + limit < total as usize {
-        Some((offset + limit) as i64)
-    } else {
-        None
-    };
+    let next_offset = (offset + limit < matched.len()).then_some((offset + limit) as i64);
     ExternalSessionPage {
         sessions,
         total,

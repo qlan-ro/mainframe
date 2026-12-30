@@ -110,8 +110,12 @@ impl AutomationsEngine {
         record: &AutomationRecord,
     ) -> Result<AutomationSummary, EngineError> {
         let mut summary = to_summary(record);
+        let triggers = &record.definition.triggers;
+        if !triggers.iter().any(|t| matches!(t, Trigger::Schedule(_))) {
+            return Ok(summary);
+        }
         if self.automations.armed(&record.id).await?.is_some() {
-            for trigger in &record.definition.triggers {
+            for trigger in triggers {
                 if let Trigger::Schedule(schedule) = trigger {
                     let next = self.next_run(record, schedule).await?;
                     summary.next_run_at = summary.next_run_at.into_iter().chain(next).min();
@@ -135,10 +139,10 @@ impl AutomationsEngine {
                 now.timestamp_millis(),
             )
             && !self
-                .runs
-                .fired(
-                    record.id.clone(),
-                    format!("{}|{}", trigger.id, scheduled_for_string(&slot)),
+                .automations
+                .settled(
+                    &record.id,
+                    &format!("{}|{}", trigger.id, scheduled_for_string(&slot)),
                 )
                 .await?
         {

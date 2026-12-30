@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Keyboard, ScrollView, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, ScrollView, View } from 'react-native';
+import { ChevronLeft } from 'lucide-react-native';
+import { useUniwind } from 'uniwind';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DaemonSheet } from './DaemonSheet';
@@ -12,6 +14,9 @@ import { useServerStatus } from './status';
 import { DisconnectedPanel, NeedsRepairPanel, UnreachablePanel } from './DaemonOverlayPanels';
 import { Btn } from '../ui/btn';
 import type { ConnStatus } from '../ui/chips';
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
+import { closeWorkerPage, useWorkerPage } from '../../hooks/useLostWorker';
+import { useWorkerListings } from '../../hooks/useWorkers';
 import { daemonClient } from '../../lib/daemon-client';
 import { connectWorker } from '../../lib/switch-server';
 import { useServersStore, type Server as ServerModel } from '../../store/servers';
@@ -21,10 +26,19 @@ type BlockingStatus = Extract<ConnStatus, 'unreachable' | 'needs-repair' | 'disc
 const BLOCKING: readonly string[] = ['unreachable', 'needs-repair', 'disconnected'] satisfies BlockingStatus[];
 
 /** Screens that don't read the active worker, or name its state themselves. */
-const EXEMPT = ['/welcome', '/settings', '/projects', '/conversation', '/cloud', '/invite', '/shared-bot'];
+const EXEMPT = ['/welcome', '/settings', '/projects', '/cloud', '/invite', '/shared-bot'];
 
-function Frame({ children }: { children: ReactNode }) {
+function Frame({ onClose, children }: { onClose?: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const t = useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT;
+  useEffect(() => {
+    if (!onClose) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, [onClose]);
   // The composer under the overlay keeps its draft; only its keyboard has to go.
   useEffect(() => {
     Keyboard.dismiss();
@@ -49,29 +63,66 @@ function Frame({ children }: { children: ReactNode }) {
       >
         {children}
       </ScrollView>
+      {onClose && (
+        <View style={{ position: 'absolute', top: insets.top, left: 8 }}>
+          <Pressable
+            testID="daemon-overlays-close"
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={onClose}
+            className="size-11 items-center justify-center"
+          >
+            <ChevronLeft size={26} color={t.accent} />
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
+/** Screens that stay while the worker doesn't answer: a line on them says so and opens the page. */
+const reads = (pathname: string) =>
+  pathname === '/sessions' || pathname === '/conversation' || pathname.startsWith('/chat/');
+
 const isBlocking = (status?: ConnStatus): status is BlockingStatus => BLOCKING.includes(status ?? '');
+
+function Unreachable({ server }: { server: ServerModel }) {
+  const { workers } = useWorkerListings(true);
+  const answeredAt = useServersStore((s) => s.answeredAt[server.id]);
+  return (
+    <UnreachablePanel
+      server={server}
+      answeredAt={answeredAt}
+      others={workers.filter((worker) => worker.server.id !== server.id && worker.state === 'connected')}
+      onRetry={() => daemonClient.reconnect()}
+    />
+  );
+}
 
 function WorkerFallback({
   server,
   status,
   onSwitch,
   onRepair,
+  onClose,
   canBrowse,
 }: {
   server: ServerModel;
   status: BlockingStatus;
   onSwitch: () => void;
   onRepair: () => void;
+  /** The page was opened from a screen that stays. */
+  onClose?: () => void;
   canBrowse: boolean;
 }) {
+  const browse = () => {
+    closeWorkerPage();
+    router.navigate('/(tabs)/projects');
+  };
   return (
-    <Frame>
+    <Frame onClose={onClose}>
       {status === 'unreachable' ? (
-        <UnreachablePanel server={server} onRetry={() => daemonClient.reconnect()} onSwitch={onSwitch} />
+        <Unreachable server={server} />
       ) : status === 'disconnected' ? (
         <DisconnectedPanel server={server} onConnect={() => connectWorker(server.id)} onSwitch={onSwitch} />
       ) : (
@@ -79,7 +130,7 @@ function WorkerFallback({
       )}
       {canBrowse && (
         <View className="mt-2.5 w-full max-w-[360px] self-center px-6">
-          <Btn kind="secondary" testID="daemon-overlays-projects" onPress={() => router.navigate('/(tabs)/projects')}>
+          <Btn kind="secondary" testID="daemon-overlays-projects" onPress={browse}>
             Browse projects
           </Btn>
         </View>
@@ -105,7 +156,13 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
   const [renameTarget, setRenameTarget] = useState<ServerModel | null>(null);
 
   const active = servers.find((s) => s.id === activeId) ?? null;
+  const opened = useWorkerPage((s) => s.open);
   const activeStatus = active ? statusOf(active.id) : undefined;
+
+  const lost = activeStatus === 'unreachable' || activeStatus === 'connecting';
+  useEffect(() => {
+    if (!lost) closeWorkerPage();
+  }, [lost, activeId]);
 
   const findServer = (id: string) => servers.find((s) => s.id === id) ?? null;
 
@@ -133,14 +190,22 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
 
   const routeExempt =
     !force &&
-    (EXEMPT.includes(pathname) || pathname.startsWith('/settings/worker/') || pathname.startsWith('/gallery'));
-  if (routeExempt || !active || !isBlocking(activeStatus)) return switcher;
+    (EXEMPT.includes(pathname) ||
+      // It names every other state itself.
+      (pathname === '/conversation' && !lost) ||
+      pathname.startsWith('/settings/worker/') ||
+      pathname.startsWith('/gallery'));
+  const stays = !force && lost && reads(pathname);
+  // "Retry now" dials again: the page it was pressed on stays meanwhile.
+  const status = stays && opened ? 'unreachable' : activeStatus;
+  if (routeExempt || !active || !isBlocking(status) || (stays && !opened)) return switcher;
 
   return (
     <>
       <WorkerFallback
         server={active}
-        status={activeStatus}
+        status={status}
+        onClose={stays ? closeWorkerPage : undefined}
         onSwitch={() => setSwitcherOpen(true)}
         onRepair={() => setRepairTarget(active)}
         canBrowse={!force}

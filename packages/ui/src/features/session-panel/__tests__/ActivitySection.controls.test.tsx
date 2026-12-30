@@ -64,7 +64,7 @@ describe('ActivitySection — Stop', () => {
     state.adapterId = 'claude';
     // The finished task's chat was resumed: its run can't be cancelled any more.
     const resumed = { ...child, delegated: { ...delegated, resumedState: 'running' as const } };
-    show(agent, resumed, { ...ended('over'), task });
+    show(agent, resumed, { ...ended('over'), task, source: { ...source, messageId: 'earlier' } });
     fireEvent.click(earlier());
     expect(stops()).toEqual(['Stop agent']);
     expect(await menuOf('child')).toEqual(['Show in transcript']);
@@ -77,7 +77,7 @@ describe('ActivitySection — Stop', () => {
     expect(stopping).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(stopping);
     expect(stops.cancels()).toHaveLength(1);
-    expect(rowOf('agent')).toHaveAccessibleName('Agent: agent, stopping');
+    expect(rowOf('agent')).toHaveAccessibleName('Sub-agent: agent, stopping');
     expect(rowOf('agent')).toHaveTextContent('stopping');
     await menuOf('agent');
     expect(screen.getByRole('menuitem', { name: 'Stop' })).toHaveAttribute('aria-disabled', 'true');
@@ -219,23 +219,29 @@ describe('ActivitySection — focus', () => {
     show({ ...child, delegated: { ...delegated, resumedState: 'running' } });
     expect(rowOf('child')).toHaveFocus();
 
-    show(agent, ended('old'));
+    const command = row('build', { kind: 'command', task, source });
+    const old = row('old', { kind: 'command', state: 'stopped', endedAt: 1, source });
+    show(command, old);
     fireEvent.click(earlier());
-    focusStop('agent');
-    show(ended('agent'), ended('old'));
-    expect(rowOf('agent')).toHaveFocus();
+    focusStop('build');
+    show({ ...command, state: 'stopped', endedAt: 1 }, old);
+    expect(rowOf('build')).toHaveFocus();
   });
 
-  it('goes to the nearest row when the row is gone, then to the section', () => {
+  it('goes to the nearest row when the row or the group is gone, then to the column’s button', () => {
     const rows = (...ids: string[]) => ids.map((id) => row(id, { task, source }));
     const show = renderSection(...rows('a', 'b', 'c'));
     focusStop('b');
     show(...rows('a', 'c'));
     expect(rowOf('c')).toHaveFocus();
+    act(() => screen.getByRole('button', { name: /2 agents/ }).focus());
     show(...rows('a'));
     expect(rowOf('a')).toHaveFocus();
+    const toggle = document.body.appendChild(document.createElement('button'));
+    toggle.dataset.rightColumnToggle = '';
     show();
-    expect(screen.getByTestId('session-panel-card-activity')).toHaveFocus();
+    expect(toggle).toHaveFocus();
+    toggle.remove();
   });
 
   it('is not taken from elsewhere, nor for another session’s rows', () => {

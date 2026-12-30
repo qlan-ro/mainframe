@@ -11,7 +11,7 @@ const failureMessages = {
   'init-rejected': 'The transcript page rejected the startup request.',
   'init-timeout': 'The transcript page took too long to answer the startup request.',
   'init-unavailable': 'The app could not send the startup request.',
-  'open-chat': 'The transcript could not switch chats.',
+  'open-chat': 'The transcript could not switch sessions.',
 };
 
 export type Failure = NonNullable<ReturnType<typeof useTranscriptHost>['failure']>;

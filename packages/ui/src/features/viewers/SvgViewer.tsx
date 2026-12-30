@@ -1,9 +1,10 @@
 import { CenteredState } from '@/features/shared/CenteredState';
 import { useEffect, useState } from 'react';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from '@/components/ui/segmented';
+import { EDITOR_COMMENT, EditorFind } from '@/features/editor/EditorFind';
+import { ViewChoice } from '@/features/workspace-tab/TabButtons';
 import { ImageViewer } from './ImageViewer';
-import { pictureStatus } from './viewer-status';
+import { pictureFacts } from './viewer-status';
 import { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
 import { useFileTabNotes } from '@/features/editor/inline-comments/use-file-notes';
 import { inferLanguage } from '@/lib/editor/file-types';
@@ -36,7 +37,7 @@ function parseSvgSize(svg: string): SvgSize {
 export function SvgViewer({ content, path }: SvgViewerProps) {
   const [mode, setMode] = useState<SvgMode>('preview');
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  const { model, commentsBar } = useFileTabNotes({ filePath: path, source: content ?? '' });
+  const { model } = useFileTabNotes({ filePath: path, source: content ?? '' });
 
   // Create an object URL whenever the SVG content changes.
   // Revoke the previous one via effect cleanup to avoid memory leaks.
@@ -56,31 +57,27 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
 
   const facts = content === null ? null : { ...parseSvgSize(content), bytes: new TextEncoder().encode(content).length };
 
-  // Preview/Source segmented toggle — lives in the ViewerShell breadcrumb header.
-  const seg = (
-    <Segmented
-      size="sm"
-      value={mode}
-      onChange={setMode}
-      options={[
-        { id: 'preview', label: 'Preview', testId: 'viewer-svg-preview-toggle' },
-        { id: 'source', label: 'Source', testId: 'viewer-svg-source-toggle' },
-      ]}
-    />
-  );
+  const view = <ViewChoice value={mode} onChange={setMode} testId="viewer-svg" />;
 
   if (mode === 'preview' && facts)
     return (
-      <div data-testid="viewer-svg" className="flex min-h-0 min-w-0 flex-1">
-        <ImageViewer src={objectUrl} path={path} alt="SVG preview" extra={seg} facts={facts}>
-          {commentsBar}
-        </ImageViewer>
+      <div data-testid="viewer-svg" className="flex h-full min-h-0 min-w-0 flex-1">
+        <ImageViewer src={objectUrl} path={path} alt="SVG preview" extra={view} facts={facts} />
       </div>
     );
   return (
-    <ViewerShell path={path} status={facts ? pictureStatus(facts) : 'Loading…'} actions={seg}>
+    <ViewerShell
+      path={path}
+      tools={
+        <>
+          {view}
+          <EditorFind />
+        </>
+      }
+      comment={EDITOR_COMMENT}
+      facts={facts ? pictureFacts(facts) : []}
+    >
       <div data-testid="viewer-svg" className="flex h-full flex-col">
-        {commentsBar}
         {content === null ? (
           <CenteredState state="loading" message="Loading the picture…" onRetry={null} />
         ) : (

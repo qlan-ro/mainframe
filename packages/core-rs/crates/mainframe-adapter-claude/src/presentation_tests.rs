@@ -223,3 +223,5 @@ fn explicit_live_task_prompt_labels_each_message_across_compaction() {
 
 #[path = "presentation_tests_ends.rs"]
 mod ends;
+#[path = "presentation_tests_wakes.rs"]
+mod wakes;

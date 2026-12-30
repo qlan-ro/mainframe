@@ -1,7 +1,7 @@
 use super::*;
 impl CodexSession {
     pub(super) fn map_permission_mode(&self, mode: ExecutionMode) -> (String, String) {
-        if self.has_only_these_tools() {
+        if self.has_only_these_tools() || self.config.lock_recover().read_only {
             use crate::only_these_tools::{APPROVAL_POLICY, SANDBOX};
             return (APPROVAL_POLICY.to_string(), SANDBOX.to_string());
         }

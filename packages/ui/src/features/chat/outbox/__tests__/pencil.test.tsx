@@ -9,9 +9,12 @@ import {
   type,
 } from '@/features/sessions/runtime/__tests__/sessions-runtime-fixture';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
-import { act, fireEvent, waitFor } from '@testing-library/react';
+import { ThreadPrimitive } from '@assistant-ui/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { UserMessage } from '../../messages/UserMessage';
 import { queuedMessageStatus, takeBackQueuedMessage } from '@/lib/api/chats';
 import { keepUnsent } from '@/features/sessions/new-thread/unsent-in-chat';
 import { deferred } from '../../controller/__tests__/acp-plane-kit';
@@ -34,8 +37,8 @@ const status = vi.mocked(queuedMessageStatus);
 const take = vi.mocked(takeBackQueuedMessage);
 const withdrawal = (withdrawn: string) => ({ code: -32800, data: { '_mainframe.dev': { withdrawn } } });
 
-async function queued() {
-  const chat = await openChat(true);
+async function queued(extra?: ReactNode) {
+  const chat = await openChat(true, extra);
   await type(WORDS);
   await send();
   const call = acp.promptCalls[1]!;
@@ -179,4 +182,19 @@ it('settles a delivery on its own worker when the move releases on another', asy
   await reconnect();
   expect(text()).toBe('');
   expect(readAll()).toEqual([]);
+});
+
+it('returns a steered message the agent has not read to the message box, below what is typed there', async () => {
+  const { chat, row } = await queued(
+    <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage: () => null }} />,
+  );
+  await act(async () => acp.emitQueueState(chat, [{ ...row, steered: true }]));
+  await type('Next: the port');
+  take.mockResolvedValueOnce({ outcome: 'cancelled', message: row });
+  const takeBack = await screen.findByTestId('chat-user-message-take-back', {}, { timeout: 2000 });
+  await act(async () => fireEvent.click(takeBack));
+  await waitFor(() => expect(take).toHaveBeenCalled());
+  await act(async () => acp.emitQueueState(chat, []));
+  await waitFor(() => expect(text()).toBe(`Next: the port\n\n${WORDS}`));
+  expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
 });

@@ -16,7 +16,7 @@ const EditorTab = lazy(() => import('@/features/editor/EditorTab').then((m) => (
 const DiffTab = lazy(() => import('@/features/editor/DiffTab').then((m) => ({ default: m.DiffTab })));
 const ViewerRouter = lazy(() => import('@/features/viewers/viewer-router').then((m) => ({ default: m.ViewerRouter })));
 
-export function EditorTabBody({ tab, active }: { tab: RunTab; active?: boolean }) {
+export function EditorTabBody({ tab }: { tab: RunTab }) {
   // A file tab always carries a path; a corrupt persisted tab without one says so
   // rather than mounting an editor on `undefined`.
   if (!tab.path)
@@ -33,7 +33,7 @@ export function EditorTabBody({ tab, active }: { tab: RunTab; active?: boolean }
       ) : (
         // code / skill — a skill file is a markdown file at a different path, so
         // it opens through the normal editor (no dedicated skill tab).
-        <EditorTab active={active} tabId={tab.id} path={tab.path} openRequest={tab.openRequest} />
+        <EditorTab tabId={tab.id} path={tab.path} openRequest={tab.openRequest} />
       )}
     </Suspense>
   );

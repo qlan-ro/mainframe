@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./format-bytes": "./src/format-bytes.ts",
+    "./format-clock": "./src/format-clock.ts",
+    "./automations/*": "./src/automations/*.ts",
     "./embed/*": "./src/embed/*.ts",
     "./computer/*": "./src/computer/*.ts",
     "./controller/*": "./src/controller/*.ts",

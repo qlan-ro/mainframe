@@ -10,7 +10,7 @@ const textOf = (testId: string) => screen.getByTestId(testId).textContent;
 it('shows what a request of the session itself asks to run, with its details closed', () => {
   show(gate({ command: 'ls -la' }));
 
-  expect(textOf('gate-head-eyebrow')).toBe('Permission required');
+  expect(textOf('gate-head-eyebrow')).toBe('Permission required · Bash');
   expect(textOf('gate-head-title')).toBe('Run a command');
   expect(textOf('chat-permission-command')).toBe('ls -la');
   expect(screen.queryByTestId('chat-permission-command-lines')).toBeNull();
@@ -18,9 +18,9 @@ it('shows what a request of the session itself asks to run, with its details clo
 });
 
 it.each([
-  ['in the order the request gives', 'comfortable', [OPTIONS[2]!, OPTIONS[0]!], ['Reject', 'Allow once']],
+  ['in the order the request gives', 'comfortable', [OPTIONS[2]!, OPTIONS[0]!], ['Deny', 'Allow once']],
   ['and no others', 'comfortable', [], []],
-  ['with the lasting one last on a touch screen', 'touch', OPTIONS, ['Allow once', 'Reject', 'Always allow']],
+  ['with the lasting one last on a touch screen', 'touch', OPTIONS, ['Allow once', 'Deny', 'Always allow']],
 ])('offers the answers %s', (_how, density, options, names) => {
   document.documentElement.dataset.transcriptDensity = density;
   onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
@@ -33,8 +33,8 @@ const ALLOW = { behavior: 'allow', updatedInput: { command: 'ls' } };
 it.each([
   ['allow_once', 'default', ALLOW],
   ['allow_always', 'outline', { ...ALLOW, updatedPermissions: [rule('git:*')] }],
-  ['reject_once', 'destructive', { behavior: 'deny' }],
-  ['reject_always', 'destructive', { behavior: 'deny' }],
+  ['reject_once', 'outline', { behavior: 'deny' }],
+  ['reject_always', 'outline', { behavior: 'deny' }],
   ['a_kind_from_the_future', 'secondary', { behavior: 'deny' }],
 ])('the kind %s alone decides what the answer does and how it looks', (kind, variant, answer) => {
   const misnamed = { optionId: 'allow-always', name: 'Reject', kind: kind as PermissionOptionKind };

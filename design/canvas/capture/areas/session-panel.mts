@@ -8,19 +8,19 @@ const area: CaptureArea = {
     {
       file: 'Chat-SessionPanel-States',
       title: 'Session panel — sections',
-      subtitle: 'The card fits its content, capped at the chat area. Rows R1–R10 and R12.',
+      subtitle: 'What the session uses and does, one section per kind of thing. Empty sections are left out.',
       width: 1700,
     },
     {
       file: 'Chat-SessionPanel-ActivitySection',
       title: 'Session panel — Activity',
-      subtitle: 'The kind icon leads, the status sits at the end (R6, R13).',
+      subtitle: 'Each row is a name, with its state at the end (R6, R13).',
       width: 1400,
     },
     {
       file: 'Chat-SessionPanel-Modes',
-      title: 'Session panel — docked, floating, hidden',
-      subtitle: 'Docks from a 1044 px chat column, otherwise floats above the composer (R11).',
+      title: 'Session panel — beside the chat, closed, over the chat',
+      subtitle: 'A 300 px column at the window’s right edge. Without room for it, it slides over the chat (R11).',
       width: 4400,
     },
     {
@@ -29,7 +29,12 @@ const area: CaptureArea = {
       subtitle: 'Monitors, background commands and schedules go to their transcript row (R13).',
       width: 3000,
     },
-    { file: 'Workspace-SessionPanel', title: 'Workspace — floating session panel', subtitle: 'R11, W6.', width: 3000 },
+    {
+      file: 'Workspace-SessionPanel',
+      title: 'Workspace — session panel beside open files',
+      subtitle: 'The right column has a Session side and a Files side (R11, W6).',
+      width: 3000,
+    },
     {
       file: 'Chat-SessionPanel-ActivityError',
       title: 'Session panel — Activity could not load',

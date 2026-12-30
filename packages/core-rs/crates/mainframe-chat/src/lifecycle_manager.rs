@@ -64,7 +64,7 @@ pub enum LifecycleError {
     #[error(transparent)]
     NotFound(#[from] NotFound),
     /// `load_chat` ran but left no active cell behind.
-    #[error("Chat {0} not found after load")]
+    #[error("Session {0} not found after load")]
     NotLoaded(String),
     #[error("Worktree directory does not exist: {0}")]
     WorktreeMissing(String),
@@ -74,7 +74,7 @@ pub enum LifecycleError {
     #[error("Commit or stash your changes before forking")]
     DirtyWorkingTree,
     /// An archive of the chat, or a removal of its project, is under way.
-    #[error("Chat {0} is being archived or removed")]
+    #[error("This session is being archived or removed")]
     Closing(String),
     #[error(transparent)]
     Adapter(#[from] AdapterError),
@@ -105,12 +105,12 @@ pub struct ChatLifecycleManager {
     worktree_offers: Arc<WorktreeOfferRegistry>,
     guards: Arc<Mutex<Guards>>,
     pub(crate) folder_locks: mainframe_runtime::sync::KeyedMutex,
-    /// Set post-construction via [`Self::set_chat_surface`] — mirrors
-    /// `EventHandler`'s identical `OnceLock` pattern so a manager built with
-    /// no surface attached (most unit tests) is a no-op, not a construction
-    /// obligation.
+    /// Set post-construction via [`Self::set_chat_surface`], as in
+    /// `EventHandler`: a manager without a surface (most unit tests) is a no-op.
     chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
     titles: title_store::TitleRevisions,
+    /// Why each chat's last start failed.
+    start_failures: dashmap::DashMap<String, String>,
 }
 
 impl ChatLifecycleManager {
@@ -127,6 +127,7 @@ impl ChatLifecycleManager {
             folder_locks: Default::default(),
             chat_surface: Arc::new(OnceLock::new()),
             titles: Default::default(),
+            start_failures: Default::default(),
         }
     }
 
@@ -216,7 +217,7 @@ impl ChatLifecycleManager {
     ) -> Result<String, LifecycleError> {
         let source_chat = self
             .chat_or_db(chat_id)
-            .ok_or_else(|| NotFound::new("Chat", chat_id))?;
+            .ok_or_else(|| NotFound::new("Session", chat_id))?;
         let project_path = self
             .shared
             .deps

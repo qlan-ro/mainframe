@@ -1,7 +1,7 @@
 import { traceChatDispatch } from './trace-chat-dispatch';
 import { SubagentHistoryClient } from './subagent-history-client';
 import type { AppendMessage } from '@assistant-ui/react';
-import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-types';
+import type { Chat, ControlResponse, PromptRemedy, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
 import type { AcpSessionClientPort } from './acp-session-attachment';
@@ -59,7 +59,6 @@ export class AcpChatController {
       sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
       beginSend: () => this.stop.beginSend(),
       settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
-      promptExtensions: () => this.plane.promptExtensions,
       showsQueue: () => this.plane.showsQueue,
       sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
       announceUserSend: () => this.announceUserSend(),
@@ -229,7 +228,7 @@ export class AcpChatController {
   public sendMessage(message: AppendMessage, options?: Parameters<typeof sendChatMessage>[2]): Promise<void> {
     return sendChatMessage(this.actionHost, message, options);
   }
-  sendKeyed = (text: string, key: string) => sendKeyed(this.actionHost, text, key);
+  sendKeyed = (text: string, key: string, meta?: PromptSendMeta) => sendKeyed(this.actionHost, text, key, meta);
   private announceUserSend(): void {
     this.plane.history.returnToTail();
     emitUserSent([this.threadId, this.daemonId]);

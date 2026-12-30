@@ -72,6 +72,7 @@ impl DaemonOrchestrationPort {
             session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
         });
         let mut view = chat_view(chat, pending, queued);
+        view.awaits_key = self.chats.awaits_env_key(&view.id);
         view.background_work |= provider_busy;
         view.effort = session.and_then(|session| session.effort().applied);
         view
@@ -190,6 +191,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
+    fn awaits_setup(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>> {
+        self.chats.worktree_setups().held(chat_id)
+    }
+
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats
@@ -244,12 +249,12 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         &'a self,
         chat_id: &'a str,
         text: &'a str,
-    ) -> BoxFuture<'a, Result<(), PortError>> {
+    ) -> BoxFuture<'a, Result<bool, PortError>> {
         Box::pin(async move {
             self.chats
                 .steer_message(chat_id, text)
                 .await
-                .map_err(|err| PortError::Internal(err.to_string()))
+                .map_err(not_sent)
         })
     }
 

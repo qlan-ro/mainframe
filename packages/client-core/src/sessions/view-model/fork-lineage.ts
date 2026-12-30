@@ -205,7 +205,7 @@ export function parentLineageValue(state: ParentLineageState): string {
     case 'archived':
       return `"${state.title}" (archived)`;
     case 'deleted':
-      return 'a deleted chat';
+      return 'a deleted session';
   }
 }
 

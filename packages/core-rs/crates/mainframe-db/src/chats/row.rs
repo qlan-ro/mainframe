@@ -68,7 +68,10 @@ chat_row! {
     base_branch: Option<String> = "base_branch",
     failed_at: Option<String> = "failed_at",
     failure_reason: Option<String> = "failure_reason",
+    stopped_by: Option<String> = "stopped_by",
+    decided_alone: Option<String> = "decided_alone",
     last_answer: Option<String> = "last_answer",
+    outcome: Option<String> = "outcome",
     process_state: Option<String> = "process_state",
     transcript_missing: Option<i64> = "transcript_missing",
     todos: Option<String> = "todos",
@@ -84,6 +87,9 @@ chat_row! {
     vendor_session_ephemeral: Option<i64> = "vendor_session_ephemeral",
     scratch_path: Option<String> = "scratch_path",
     parent_chat_id: Option<String> = "parent_chat_id",
+    imported_at: Option<String> = "imported_at",
+    last_written_at: Option<String> = "last_written_at",
+    unread_at: Option<String> = "unread_at",
     task_key: Option<String> = "task_key",
     task_started_at: Option<String> = "task_started_at",
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
@@ -105,6 +111,15 @@ chat_row! {
         open_task_statuses!(),
         ") SELECT group_concat(child, ' ') FROM open_tasks)"
     ),
+    asked_child_ids: Option<String> = concat!(
+        "(WITH RECURSIVE asked(child) AS ( \
+            SELECT r.chat_id FROM project_bot_consults r JOIN chats a ON a.id = r.chat_id \
+              WHERE r.home_chat_id = chats.id AND a.deleted_at IS NULL AND a.status <> 'archived' \
+            UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN asked ON t.parent_chat_id = asked.child \
+              WHERE t.status IN ",
+        open_task_statuses!(),
+        ") SELECT group_concat(child, ' ') FROM asked)"
+    ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
     owed_result: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
@@ -121,6 +136,7 @@ impl ChatRow {
             self.asked_by_chat_id.take(),
             self.delegation.take(),
             self.active_child_ids.take(),
+            self.asked_child_ids.take(),
             self.has_running_delegated_task,
             self.owed_result,
         )
@@ -145,7 +161,12 @@ impl ChatRow {
         Chat {
             failed_at: self.failed_at.take(),
             failure_reason: self.failure_reason.take(),
+            stopped_by: JsonCol::or_default("stopped_by", self.stopped_by.take(), None),
+            decided_alone: JsonCol::or_default("decided_alone", self.decided_alone.take(), vec![]),
             last_answer: self.last_answer.take(),
+            outcome: self.outcome.take(),
+            last_written_at: self.last_written_at.take(),
+            unread_at: self.unread_at.take(),
             process_state: Some(parse_process_state(self.process_state.take())),
             ..Chat::default()
         }
@@ -194,6 +215,7 @@ impl ChatRow {
             vendor_session_ephemeral: self.vendor_session_ephemeral.is_some_and(|n| n != 0),
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
+            imported_at: self.imported_at,
             task_key: self.task_key,
             task_started_at: self.task_started_at,
             side_chat_id: self.side_chat_id,

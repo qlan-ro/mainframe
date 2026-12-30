@@ -28,4 +28,10 @@ pub trait Pusher: Send + Sync {
     fn send_push_while_waiting(&self, msg: PushOut, _still_waiting: StillWaiting) {
         self.send_push(msg);
     }
+
+    /// The notice of an ended run. While someone is at a desktop it waits, for as long as
+    /// `still_unread` holds, and goes out together with the others.
+    fn send_ended(&self, msg: PushOut, _still_unread: StillWaiting) {
+        self.send_push(msg);
+    }
 }

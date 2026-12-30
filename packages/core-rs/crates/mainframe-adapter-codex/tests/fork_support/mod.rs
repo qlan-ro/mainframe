@@ -39,6 +39,7 @@ pub fn spawn_options(executable_path: String) -> SessionSpawnOptions {
         default_model: None,
         no_persistence: None,
         orchestration_mcp: None,
+        read_only: false,
     }
 }
 

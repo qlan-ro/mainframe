@@ -105,7 +105,12 @@ impl OrchestrationService {
         rpc_result(id, tool.envelope(outcome))
     }
 
-    async fn run_tool(&self, ctx: &CallCtx, tool: Tool, args: Value) -> Result<Value, ToolError> {
+    async fn run_tool(
+        self: &Arc<Self>,
+        ctx: &CallCtx,
+        tool: Tool,
+        args: Value,
+    ) -> Result<Value, ToolError> {
         let started = Instant::now();
         let outcome = match self.refuse_caller(ctx, tool).await {
             Ok(()) => tool.run(self, ctx, args).await,

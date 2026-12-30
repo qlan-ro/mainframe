@@ -26,6 +26,7 @@ it('ships unique, labelled ids with no chord claimed twice, and only the chords 
   expect(entries.filter((entry) => entry.label.trim() === '')).toEqual([]);
   expect(entries.filter((entry) => entry.fixed).map((entry) => entry.id)).toEqual([
     'composer.send-other-way',
+    'composer.ask-side',
     'composer.cycle-permission',
     'workspace.comment',
   ]);

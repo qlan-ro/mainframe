@@ -1,7 +1,7 @@
 import { ConversationMenuSlot } from '../ConversationMenu';
 /**
  * ChatTabBody — a listed chat in a workspace tab: what its menu offers for a
- * fork, a session and a delegated task, and what stands in while it has no chat
+ * fork, a session and a sub-agent, and what stands in while it has no chat
  * to show. The thread binding is stubbed; DraftKeeper.test runs the real one.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -153,7 +153,7 @@ it('offers an archived chat only what still works for it', () => {
   items[0]!.status = 'archived';
   render(body());
   fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-kid'), { key: 'Enter' });
-  expect(rows()).toBe('Open in the chat column,Export chat as Markdown');
+  expect(rows()).toBe('Open in the chat column,Export session as Markdown');
 });
 
 it.each([
@@ -171,12 +171,12 @@ it.each([
   ['interrupted', { isRunning: true }, 'running', false],
   ['failed', { isRunning: true }, 'failed', false],
 ])(
-  'a delegated task that is %s %j reads as %s, and stops on its parent’s behalf (T1c)',
+  'a sub-agent that is %s %j reads as %s, and stops on its parent’s behalf (T1c)',
   (status, over, shown, stoppable) => {
     const delegation = { taskId: 'task-1', role: 'review', status } as SessionCustom['delegation'];
-    list({ parentChatId: 'main', delegation, ...over });
+    list({ parentChatId: 'main', delegation, adapterId: 'claude', branchName: 'coupons', ...over });
     render(body({ role: 'task' }));
-    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Delegated task · read-only');
+    expect(screen.getByTestId('workspace-chat-footer-kid')).toHaveTextContent('Claude sub-agent·coupons·read-only');
     expect(screen.getByTestId('workspace-chat-status-kid').dataset.status).toBe(shown);
     openMenu();
     expect(screen.queryByTestId('side-toggle')).toBeNull();
@@ -190,17 +190,17 @@ it('calls a chat gone once it had its time to reach a list that has loaded, what
   listLoad({ loaded: false });
   const view = render(body());
   pass(60_000);
-  says('Opening the chat…');
+  says('Opening the session…');
   listLoad({ loaded: true });
   pass(4_000);
   listLoad({ loaded: true, failed: false });
   view.rerender(body());
   pass(999);
-  says('Opening the chat…');
+  says('Opening the session…');
   pass(1);
-  says('This chat is no longer here.');
+  says('This session is no longer here.');
   listLoad({ failed: true });
-  says('This chat is no longer here.');
+  says('This session is no longer here.');
 });
 
 it.each([
@@ -215,9 +215,9 @@ it.each([
   expect(reload).toHaveBeenCalledOnce();
   listLoad({ loaded: true, failed: false });
   expect(screen.queryByTestId('workspace-chat-retry-kid')).toBeNull();
-  says('Opening the chat…');
+  says('Opening the session…');
   pass(5_000);
-  says('This chat is no longer here.');
+  says('This session is no longer here.');
 });
 
 it.each(['disconnected', 'connecting'] as const)(
@@ -227,14 +227,14 @@ it.each(['disconnected', 'connecting'] as const)(
     pass(60_000);
     says('Waiting for the connection…');
     view.rerender(body());
-    says('Opening the chat…');
+    says('Opening the session…');
     pass(60_000);
-    says('This chat is no longer here.');
+    says('This session is no longer here.');
     view.rerender(body({ state }));
     says('Waiting for the connection…');
     // The list is asked again: what it said before is not its answer.
     view.rerender(body());
-    says('Opening the chat…');
+    says('Opening the session…');
   },
 );
 

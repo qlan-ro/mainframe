@@ -6,6 +6,7 @@
  */
 import { lazy, Suspense } from 'react';
 import { Sidebar, SidebarRail, useSidebar } from '@/components/ui/sidebar';
+import { OfflineLine } from '@/features/daemon/OfflineLine';
 import { SessionSidebar } from '@/features/sessions/SessionSidebar';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
 import { useUiPrefs, type SidebarView } from '@/store/ui-prefs';
@@ -50,6 +51,7 @@ export function AppSidebar() {
         <MfErrorBoundary part="the sidebar" resetKey={view}>
           <SidebarViewBody view={view} />
         </MfErrorBoundary>
+        {view === 'chats' && <OfflineLine />}
         <AppSidebarFooter />
       </div>
       <SidebarRail />

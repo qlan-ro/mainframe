@@ -10,7 +10,7 @@ import type { AutomationsGateway } from '../../data/gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { resetAutomationsNav, useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { AutomationsHeaderSlot } from '../../header-slot';
+import { ViewHeaderSlot } from '@/lib/view-header';
 import { RunHistory } from '../RunHistory';
 import { runsForAutomation } from '../../data/library-cache';
 import { AutomationDetails } from '../AutomationDetails';
@@ -64,7 +64,7 @@ function open(gateway: Partial<AutomationsGateway> = {}) {
     return (
       <>
         <div data-testid="automations-header-slot" ref={setSlot} />
-        <AutomationsHeaderSlot.Provider value={slot}>
+        <ViewHeaderSlot.Provider value={slot}>
           <RunHistory
             runs={runsForAutomation(libraries, 'auto-1')}
             runsUnknown={!!library?.runsUnknown.includes('auto-1')}
@@ -74,7 +74,7 @@ function open(gateway: Partial<AutomationsGateway> = {}) {
             onSelect={nav().selectRun}
           />
           <AutomationDetails />
-        </AutomationsHeaderSlot.Provider>
+        </ViewHeaderSlot.Provider>
       </>
     );
   }
@@ -140,6 +140,7 @@ it('Edit opens the editor on top of details, keeping the automation and run to c
 });
 
 it('"Run now" starts a run of this automation and selects it in recent runs', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
   open({ startRun: async (id) => run('run-new', Date.now(), id) });
   await click('details-run');
   expect(await screen.findByTestId('automations-runs-row-run-new')).toHaveAttribute('aria-pressed', 'true');
@@ -147,6 +148,7 @@ it('"Run now" starts a run of this automation and selects it in recent runs', as
 
 // The answer to "Run now" is a snapshot from before the run's first step.
 it('a run that already stopped to ask stays "Question" when the answer to "Run now" lands after its update', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
   const waiting = { ...run('run-new', Date.now()), status: 'waiting' as const, finishedAt: null };
   useAutomationsStore.setState({ interactions: [{ id: 'i1', runId: 'run-new', status: 'pending' } as never] });
   open({
@@ -219,7 +221,7 @@ it('opens finished steps folded on recent and older runs, and stays on Overview 
 it('shows a webhook that was just saved on the overview, not the latest run', async () => {
   const hook = { id: 'w1', kind: 'webhook' as const, hookId: 'hook-1' };
   seed({ ...AUTOMATION, definition: { triggers: [hook], steps: [] } }, [run('r1', 500)]);
-  nav().closeEditorToConnect('auto-1', ['w1']);
+  nav().closeEditorOnPage('auto-1', ['w1']);
   open({ registerWebhook: async () => ({ hookId: 'hook-1', url: 'http://127.0.0.1/hook-1', lastDeliveryAt: null }) });
   expect(await screen.findByTestId('automations-webhook-w1-url')).toHaveTextContent('http://127.0.0.1/hook-1');
   expect(nav().selectedRunId).toBeNull();
@@ -227,7 +229,7 @@ it('shows a webhook that was just saved on the overview, not the latest run', as
 
 it('shows the latest run while a webhook of another automation still has to connect', async () => {
   seed(AUTOMATION, [run('r1', 500)]);
-  nav().closeEditorToConnect('auto-2', ['w1']);
+  nav().closeEditorOnPage('auto-2', ['w1']);
   nav().openDetails('auto-1');
   open();
   await waitFor(() => expect(screen.getByTestId('automations-runs-row-r1')).toHaveAttribute('aria-pressed', 'true'));

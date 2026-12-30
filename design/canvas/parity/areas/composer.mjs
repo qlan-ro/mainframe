@@ -54,9 +54,10 @@ const CAPS = [
   { kind: 'code', filePath: 'src/codex.rs', startLine: 32, endLine: 38, lineContent: 'x', note: 'Keep resets_at when the window resets' },
   { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=', region: { w: 640, h: 180 }, note: '' },
 ];
-const quotes = `(() => { const s = window.__STORES__.segments.getState();
-  s.append('s1', { quote: 'snapshot() in codex.rs returns the last rate_limits event as-is, and Codex only sends one while a turn runs', liveText: '', source: 'From the reply at 11:19 PM' });
-  s.append('s1', { quote: 'QuotaWindow::reset drops resets_at, so the tooltip loses the next reset time until the following turn.', liveText: 'Does that also hold for the 5-hour window?', source: 'From the reply at 11:27 PM' }); })()`;
+const quotes = draft([
+  { kind: 'quote', quote: 'snapshot() in codex.rs returns the last rate_limits event as-is, and Codex only sends one while a turn runs', source: 'From the reply at 11:19 PM', note: 'Does that also hold for the 5-hour window?' },
+  { kind: 'quote', quote: 'QuotaWindow::reset drops resets_at, so the tooltip loses the next reset time until the following turn.', source: 'From the reply at 11:27 PM', note: '' },
+]);
 
 const S = (id, title, o) => ({ id, title, ...base, views: wide, shot, ...o });
 
@@ -93,7 +94,6 @@ export default {
     S('bottom-temporary', 'Temporary session', { scenario: { env: 'temp', act: 'none', changes: false }, proto: P.preset('bottom-strip-temporary'), pairs: [bottom] }),
     S('bottom-nochanges', 'No changes', { scenario: { changes: false, act: 'none' }, proto: P.preset('idle-nochanges'), pairs: [bottom] }),
     S('bottom-hover', 'Worktree hovered', { proto: P.all(P.preset('idle'), P.hover("q('[data-id=wt]')")), app: app(P.hover("tid('composer-worktree-trigger')")), pairs: [{ id: 'worktree, hovered', p: "q('[data-id=wt]')", a: "tid('composer-worktree-trigger')" }] }),
-    S('changes-menu', 'Changes', { proto: P.all(P.preset('idle'), P.openByKey("q('[data-id=chg]')")), app: app(P.openByKey("tid('composer-changes')")), pairs: [{ ...menu, a: "tid('composer-changes-popover')" }], shot: withMenu("tid('composer-changes-popover')") }),
     S('worktree-menu', 'Worktree', { scenario: { act: 'none' }, proto: P.all(P.preset('idle-quiet'), P.openByKey("q('[data-id=wt]')"), blur, P.park), app: app(P.openByKey("tid('composer-worktree-trigger')"), blur, P.park), pairs: [{ ...menu, a: "tid('composer-worktree-popover')" }], shot: withMenu("tid('composer-worktree-popover')") }),
     S('files', 'Files and an image', {
       scenario: {},

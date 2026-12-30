@@ -5,21 +5,17 @@
  *
  * Ported from packages/app-electron/src/renderer/components/todos/TodoFilterBar.tsx
  * (lines 29–81). No side-effects; safe to test in isolation.
- *
- * Search scope is todo.title ONLY — matches desktop behavior exactly.
  */
-import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
+import type { Todo, TodoPriority } from '@/lib/api/todos';
+import { PRIORITY_NAMES, RESOLUTION_NAMES, TYPE_NAMES } from './task-names';
 
 export interface TodoFilters {
-  types: TodoType[];
-  priorities: TodoPriority[];
-  labels: string[];
   /** Project ids; empty means every project. */
   projects: string[];
   search: string;
 }
 
-export const NO_FILTERS: TodoFilters = { types: [], priorities: [], labels: [], projects: [], search: '' };
+export const NO_FILTERS: TodoFilters = { projects: [], search: '' };
 
 export type TodoSortKey = 'number' | 'priority' | 'type' | 'updated';
 export type TodoSortDir = 'asc' | 'desc';
@@ -73,17 +69,37 @@ export function extractAllLabels(todos: Todo[]): string[] {
 export const inProjects = (projectId: string, { projects }: TodoFilters) =>
   projects.length === 0 || projects.includes(projectId);
 
-export const matchesSearch = (title: string, { search }: TodoFilters) =>
-  !search.trim() || title.toLowerCase().includes(search.toLowerCase());
+const plain = (text: string) => text.toLowerCase().replace(/’/g, "'");
+const IN_WORD = /[\p{L}\p{N}]/u;
 
-export function hasActiveFilters(f: TodoFilters): boolean {
-  return [f.types, f.priorities, f.labels, f.projects, f.search.trim()].some(({ length }) => length > 0);
+function startsWord(text: string, word: string) {
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
+    if (at === 0 || !IN_WORD.test(text.charAt(at - 1)) || !IN_WORD.test(word.charAt(0))) return true;
+  return false;
 }
 
+/** Every searched word starts a word of the card, so "low" does not bring up "slow". */
+export function matchesSearch(card: readonly string[], { search }: TodoFilters) {
+  const text = plain(card.join('\n'));
+  return plain(search)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => startsWord(text, word));
+}
+
+export function hasActiveFilters({ projects, search }: TodoFilters): boolean {
+  return projects.length > 0 || search.trim() !== '';
+}
+
+const cardWords = ({ title, number, type, priority, labels, resolution }: Todo) => [
+  title,
+  `#${number}`,
+  TYPE_NAMES[type],
+  PRIORITY_NAMES[priority],
+  resolution ? RESOLUTION_NAMES[resolution] : '',
+  ...labels,
+];
+
 export function matchesFilters(todo: Todo, f: TodoFilters): boolean {
-  if (!inProjects(todo.project_id, f)) return false;
-  if (f.types.length > 0 && !f.types.includes(todo.type)) return false;
-  if (f.priorities.length > 0 && !f.priorities.includes(todo.priority)) return false;
-  if (f.labels.length > 0 && !f.labels.some((l) => todo.labels.includes(l))) return false;
-  return matchesSearch(todo.title, f);
+  return inProjects(todo.project_id, f) && matchesSearch(cardWords(todo), f);
 }

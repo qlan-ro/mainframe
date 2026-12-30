@@ -81,19 +81,27 @@ const app = (at: number | null = port) => (
   </>
 );
 
-it('shows only new visible results once across remounts with Task Complete off', async () => {
+it('shows only new visible results once across remounts with Session finished off', async () => {
   useSettingsStore.getState().patchGeneral({ notifications: { chat: { taskComplete: false } } });
   list('running');
   const view = render(app());
   view.rerender(app(null));
-  list('completed');
+  list('failed');
   view.rerender(app());
-  expect(await screen.findByText('Done')).toBeVisible();
+  expect(await screen.findByText('Failed')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Open session' })).toBeVisible();
   view.rerender(app(null));
   view.rerender(app());
   expect(screen.getAllByText('Review filters')).toHaveLength(1);
   expect(screen.queryByText(/Run an automation|Audit the store/)).toBeNull();
+});
+
+it('stays quiet about a task that ended well', async () => {
+  list('running');
+  const view = render(app());
+  list('completed');
+  view.rerender(app());
+  await expectOnlyFreshResult(view);
 });
 
 it.each([
@@ -112,7 +120,6 @@ it.each([
 });
 
 it.each([
-  ['completed', 'Done'],
   ['failed', 'Failed'],
   ['cancelled', 'Stopped'],
   ['interrupted', 'Stopped'],
@@ -132,7 +139,7 @@ it.each([
   expect(screen.getByText('New review')).toBeVisible();
 });
 
-async function expectOnlyFreshResult(view: ReturnType<typeof render>, status: TaskStatus = 'completed') {
+async function expectOnlyFreshResult(view: ReturnType<typeof render>, status: TaskStatus = 'failed') {
   f.items = [...f.items, child('fresh', 'New review', status)] as SessionItem[];
   view.rerender(app());
   expect(await screen.findByText('New review')).toBeVisible();
@@ -225,12 +232,12 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
   expect(first).toBeVisible();
   f.requestEmpty.mockRejectedValueOnce(new ApiRequestError('Still queued', [], 409));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('Task result is still queued')).toBeVisible();
+  expect(await screen.findByText('The sub-agent’s result is still queued')).toBeVisible();
   expect(f.requestEmpty).toHaveBeenCalledWith('POST', '/api/chats/parent/agent-outbox/held');
 
   f.requestEmpty.mockRejectedValueOnce(new Error('Offline'));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('Couldn’t deliver the task result')).toBeVisible();
+  expect(await screen.findByText('Couldn’t deliver the sub-agent’s result')).toBeVisible();
 
   const stallAgain = () => {
     list('completed');

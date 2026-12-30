@@ -1,9 +1,8 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotSkill } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { resetBotDirectories } from '../bot-directory';
@@ -51,15 +50,14 @@ it('picks real provider skills, marks one the provider dropped, and retries with
   expect(skills).not.toHaveBeenCalled();
   await user.type(screen.getByTestId('bot-name'), 'Finch');
   await user.type(screen.getByTestId('bot-instructions'), 'Review designs.');
-  await user.keyboard('{Escape}');
-  expect(close).not.toHaveBeenCalled();
-  expect(useConfirmBridge.getState().pending?.body).toBe('This bot is not created yet.');
-  act(() => useConfirmBridge.getState().resolve(false));
+  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · This project · No skills' }));
   for (const name of ['design-review', 'a11y-check']) {
     await user.click(screen.getByTestId('bot-skills-add'));
     await user.click(await screen.findByTestId(`bot-skills-option-${name}`));
   }
   expect(skills).toHaveBeenCalledWith(41000, 'p', 'claude');
+  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · This project · 2 skills' }));
+  expect(screen.queryByTestId('bot-skills')).toBeNull();
 
   await user.click(screen.getByTestId('bot-create'));
   expect(await screen.findByRole('alert')).toHaveTextContent('a11y-check');
@@ -92,6 +90,7 @@ it('shows a failed skill list with a retry, and creates without skills when none
       <NewBotDialog id="p" close={vi.fn()} />
     </DaemonPortProvider>,
   );
+  await user.click(screen.getByTestId('bot-setup'));
   await user.click(screen.getByTestId('bot-skills-add'));
   await user.keyboard('{Escape}');
   await user.click(await screen.findByTestId('bot-skills-retry'));
@@ -115,6 +114,7 @@ it('keeps the keyboard in the search field, so Enter adds the highlighted skill 
       <NewBotDialog id="p" close={vi.fn()} />
     </DaemonPortProvider>,
   );
+  await user.click(screen.getByTestId('bot-setup'));
   await user.click(screen.getByTestId('bot-skills-add'));
   await screen.findByTestId('bot-skills-option-a11y-check');
   await user.tab();

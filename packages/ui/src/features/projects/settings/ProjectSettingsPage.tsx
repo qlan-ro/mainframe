@@ -1,10 +1,7 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeftIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { FadeLabel } from '@/components/ui/fade-label';
 import { cloudConfigured, useNotesOwner } from '../../cloud/account';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { People } from '../../cloud/People';
@@ -12,7 +9,8 @@ import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
 import { useProjectSettings, type SettingsTab } from '../project-settings-store';
-import { useSharedAs } from '../shared-copy';
+import { useOnceShared, useSharedAs } from '../shared-copy';
+import { BackArrow } from './BackArrow';
 import { BotsTab } from './BotsTab';
 import { GeneralTab } from './GeneralTab';
 import { navigate } from './use-bot-navigation';
@@ -37,7 +35,7 @@ interface TabLineProps {
 function useTabs(projectId: string, asked: SettingsTab) {
   const shared = !!useSharedAs(projectId);
   const waiting = useWaiting(projectId);
-  const members = cloudConfigured() || !!waiting;
+  const members = useOnceShared(projectId) && (cloudConfigured() || !!waiting);
   const tabs = TABS.filter(([tab]) => (tab === 'workers' ? shared : tab !== 'members' || members));
   if (tabs.some(([tab]) => tab === asked)) return { tabs, tab: asked };
   return { tabs, tab: asked === 'workers' && members ? ('members' as const) : ('general' as const) };
@@ -89,11 +87,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
         <GeneralTab {...shared} />
       </TabsContent>
       <TabsContent value="members">
-        <People
-          key={`${work?.account.profile.id}:${project.id}`}
-          local={project}
-          instructions={directory.projectInstructions}
-        />
+        <People key={`${work?.account.profile.id}:${project.id}`} local={project} />
       </TabsContent>
       {sharedAs && (
         <TabsContent key={`${scope}workers`} value="workers">
@@ -138,18 +132,15 @@ export function ProjectSettingsPage({ project }: { project: Project }) {
       className="min-h-0 min-w-0 flex-1 overflow-y-auto"
     >
       <div className="mx-auto w-full max-w-3xl px-6 pt-5 pb-8">
-        <Button
-          ref={back}
-          variant="ghost"
-          size="xs"
-          className="-ml-2 max-w-full text-muted-foreground"
-          data-testid="project-settings-back"
-          onClick={() => navigate(() => close())}
-        >
-          <ArrowLeftIcon />
-          <FadeLabel>{project.name}</FadeLabel>
-        </Button>
-        <h1 className="mt-1 mb-4 text-lg font-semibold text-foreground">Project settings</h1>
+        <div className="mb-4 flex items-center gap-1">
+          <BackArrow
+            ref={back}
+            to={project.name}
+            testId="project-settings-back"
+            onClick={() => navigate(() => close())}
+          />
+          <h1 className="text-lg font-semibold text-foreground">Project settings</h1>
+        </div>
         <Tabs
           className="gap-0"
           value={tab}

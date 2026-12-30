@@ -1,4 +1,3 @@
-import { FadeLabel } from '@/components/ui/fade-label';
 import { useRef, useState } from 'react';
 import { Pencil, Play, Square, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,7 +5,6 @@ import { Hint } from '@/components/ui/hint';
 import { Switch } from '@/components/ui/switch';
 import { mfToast } from '@/lib/toast';
 import { requestConfirm } from '@/lib/confirm-bridge';
-import { useProjects } from '@/features/sessions/use-projects';
 import type { AutomationRunSummary, AutomationSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -18,20 +16,35 @@ function errorMessage(err: unknown): string | undefined {
 export interface DetailsHeaderActionsProps {
   automation: AutomationSummary;
   run?: AutomationRunSummary;
+  /** Its Overview offers the first run, so the bar doesn't. */
+  untried?: boolean;
 }
 
-function useActions(automation: AutomationSummary) {
-  const setEnabled = useAutomationsStore((s) => s.setEnabled);
+/** Starts a run and shows it. */
+export function useStartRun(automationId: string) {
   const startRun = useAutomationsStore((s) => s.startRun);
   const selectRun = useAutomationsNav((s) => s.selectRun);
-  const { projects } = useProjects();
-  const [toggling, setToggling] = useState(false);
   const [running, setRunning] = useState(false);
 
-  const projectName =
-    automation.projectId == null
-      ? 'All projects'
-      : (projects.find((p) => p.id === automation.projectId)?.name ?? automation.projectId);
+  async function start(): Promise<void> {
+    if (running) return;
+    setRunning(true);
+    try {
+      const started = await startRun(automationId);
+      if (started) selectRun(started);
+    } catch (err) {
+      mfToast.error('Couldn’t start the run', { description: errorMessage(err) });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return { running, start };
+}
+
+function useToggle(automation: AutomationSummary) {
+  const setEnabled = useAutomationsStore((s) => s.setEnabled);
+  const [toggling, setToggling] = useState(false);
 
   async function handleToggle(next: boolean): Promise<void> {
     if (toggling) return;
@@ -45,20 +58,7 @@ function useActions(automation: AutomationSummary) {
     }
   }
 
-  async function handleRun(): Promise<void> {
-    if (running) return;
-    setRunning(true);
-    try {
-      const started = await startRun(automation.id);
-      if (started) selectRun(started);
-    } catch (err) {
-      mfToast.error('Couldn’t start the run', { description: errorMessage(err) });
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  return { running, toggling, projectName, handleRun, handleToggle };
+  return { toggling, handleToggle };
 }
 
 function useDelete(automation: AutomationSummary) {
@@ -85,28 +85,22 @@ function useDelete(automation: AutomationSummary) {
 
   return { handleDelete };
 }
-export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsProps) {
-  const { running, toggling, projectName, handleRun, handleToggle } = useActions(automation);
-
+export function DetailsHeaderActions({ automation, run, untried }: DetailsHeaderActionsProps) {
+  const { running, start } = useStartRun(automation.id);
+  const { toggling, handleToggle } = useToggle(automation);
   const started = useRef(-Infinity);
   return (
     <>
-      <FadeLabel
-        data-testid="automations-details-project"
-        className="max-w-48 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground @max-xl/automations:hidden"
-      >
-        {projectName}
-      </FadeLabel>
       {run && (run.status === 'running' || run.status === 'waiting') ? (
         <Stop key={run.id} id={run.id} started={started} />
-      ) : (
+      ) : untried ? null : (
         <Button
           variant="outline"
           data-testid="automations-details-run"
           busy={running}
           onClick={(e) => {
             started.current = e.timeStamp;
-            void handleRun();
+            void start();
           }}
         >
           <Play size={14} className="text-accent-ink" fill="currentColor" aria-hidden />

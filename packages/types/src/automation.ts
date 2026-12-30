@@ -66,8 +66,6 @@ export interface AskAgentStep extends ProducingStep {
   timeoutMinutes?: number;
   /** A2: declared keys are parsed from the final message's JSON and become named outputs alongside `result`/`chatId`. */
   expects?: AutomationExpectedOutput[];
-  /** Filenames handed to the agent alongside the prompt (wf2-stepconfig.jsx `WfAttachments`). Names only — no upload/storage path exists yet; UI-added per the 2026-07-12 design-conformance pass. */
-  attachments?: string[];
 }
 
 export interface AutomationFormField {
@@ -317,9 +315,57 @@ export interface AutomationRunSummary {
   startedAt: number;
   finishedAt: number | null;
   error: string | null;
+  /** Set when a scheduled run started after its time. */
+  late?: AutomationLateStart;
+}
+
+/** `asleep`: Mainframe was open, but the computer slept. `off`: Mainframe was not running. */
+export type AutomationMissReason = 'asleep' | 'off';
+
+export interface AutomationLateStart {
+  dueAt: number;
+  reason?: AutomationMissReason;
+}
+
+/** What an automation did by itself since yesterday, until the person opens or dismisses it. */
+export interface AutomationNews {
+  kind: 'failed' | 'missed' | 'done';
+  automationId: string;
+  automationName: string;
+  projectId: string | null;
+  /** When it started, or was due. */
+  at: number;
+  /** Absent when it did not run. */
+  runId?: string;
+  /** The error, or the result in one line. */
+  text?: string;
+  reason?: AutomationMissReason;
+}
+
+/** A run that waits for the sessions its agent steps started. */
+export interface AutomationWaitingAgents {
+  runId: string;
+  automationName: string;
+  projectId: string | null;
+  chatIds: string[];
+}
+
+/** `GET /api/automation-news` */
+export interface AutomationNewsAnswer {
+  news: AutomationNews[];
+  waiting: AutomationWaitingAgents[];
 }
 
 export type AutomationStepStatus = 'running' | 'succeeded' | 'failed' | 'waiting' | 'skipped';
+
+/** One field of an action step, with the values of that run filled in. */
+export interface AutomationSentField {
+  key: string;
+  parts: AutomationSentPart[];
+}
+
+/** Text, or a value that was not there. `stepId` names where it should have come from, as in a `TokenRef`. */
+export type AutomationSentPart = string | { empty: { stepId: string; name: string } };
 
 export interface AutomationTimelineEntry {
   stepRef: string;
@@ -328,6 +374,8 @@ export interface AutomationTimelineEntry {
   status: AutomationStepStatus;
   outputPreview?: string;
   error?: string | null;
+  /** What a failed action step sent or ran. Stored credential values are masked. */
+  sent?: AutomationSentField[];
   chatId?: string;
   interactionId?: string;
   startedAt?: number;

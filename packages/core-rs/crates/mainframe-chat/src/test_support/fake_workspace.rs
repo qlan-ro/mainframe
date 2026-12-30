@@ -62,6 +62,8 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) list_calls: AtomicUsize,
     /// A chat that `kill_tasks_for_chat` opens, as if it attached during teardown.
     pub(crate) opened_during_kill: Mutex<Option<mainframe_types::chat::Chat>>,
+    /// A file a task in the worktree writes before the sweep of that worktree stops it.
+    pub(crate) written_until_sweep: Mutex<Option<(std::path::PathBuf, String)>>,
     /// The chats whose task kill was handed a session that could still stop them.
     pub(crate) tasks_stopped_by_session: Mutex<Vec<String>>,
 }
@@ -190,6 +192,12 @@ impl WorkspacePort for FakeDeps {
         if let Some(chat) = self.workspace.opened_during_kill.lock_recover().take() {
             self.store.insert(chat);
         }
+        if worktree_path.is_some()
+            && let Some((file, text)) = self.workspace.written_until_sweep.lock_recover().take()
+        {
+            let written = std::fs::write(file, text);
+            assert!(written.is_ok(), "{written:?}");
+        }
         Box::pin(async {})
     }
     fn remove_worktree<'a>(
@@ -197,6 +205,7 @@ impl WorkspacePort for FakeDeps {
         project_path: &'a str,
         worktree_path: &'a str,
         branch_name: Option<&'a str>,
+        _agreed: &'a mainframe_services::workspace::AgreedLoss,
     ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         self.workspace.removed_worktrees.lock_recover().push((
             project_path.to_string(),

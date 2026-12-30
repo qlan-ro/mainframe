@@ -20,3 +20,5 @@ export function ComposerHint(props: ComponentProps<typeof Hint>) {
     <Hint side="top" collisionBoundary={useContext(ComposerCardContext)} collisionPadding={{ top: -200 }} {...props} />
   );
 }
+
+export const useComposerCard = () => useContext(ComposerCardContext);

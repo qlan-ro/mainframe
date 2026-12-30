@@ -1,8 +1,14 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { GateGuard } from './GateGuard';
+import { isTouchTranscript } from '../transcript-density';
+import { useWaitingCardRef } from '../messages/bot/waiting-card';
+import { focusAnswerIn } from '../composer/focus-composer';
+import { GateGuard, useGateArmed } from './GateGuard';
+import { GateHandle, GateLine } from './GateHandle';
+import { pressNumbered, useGateKeys } from './use-gate-focus';
 import type { ReplyFn } from './gate-types';
+import { useGateFold } from './use-gate-fold';
 
 /**
  * One gate, one answer: a second press on the same card must not send again.
@@ -25,9 +31,32 @@ export function useReplyOnce(send: ReplyFn): ReplyFn {
   };
 }
 
+interface GateSlotProps {
+  question?: boolean;
+  /** Whole among the messages, which scroll it. */
+  inChat?: boolean;
+  wide?: boolean;
+  /** Its Answer was pressed on the line it came as. */
+  takesFocus?: boolean;
+  children: ReactNode;
+}
+
+function FocusOnceArmed({ slot }: { slot: RefObject<HTMLDivElement | null> }) {
+  const armed = useGateArmed();
+  useEffect(() => {
+    if (armed) focusAnswerIn(slot.current);
+  }, [armed, slot]);
+  return null;
+}
+
 /**
- * The slot is pinned so a gate never scrolls out of reach: a user reading back
- * through the transcript still sees what is blocking the run. A permission or
+ * In a bot's chat (`inChat`) the card stands whole after the last message and
+ * scrolls with the messages. While it is out of view, `TranscriptScrollToBottom`
+ * says that it waits and leads to it (`waiting-card.tsx`).
+ *
+ * Everywhere else the slot is pinned above the composer so a gate never scrolls
+ * out of reach: a user reading back through the transcript still sees what is
+ * blocking the run. A permission or
  * plan gate is capped at 45vh. A question has no cap of its own: it may take
  * all the room above the composer that the scrollport-bounded footer allows
  * (`ThreadFooter` lets a question take the transcript strip it leaves for the
@@ -48,10 +77,29 @@ export function useReplyOnce(send: ReplyFn): ReplyFn {
  * A newly shown gate takes no input for half a second, and only input that began
  * on it (`GateGuard`): the press that answered the last one can't answer it too.
  * Key it by its request.
+ *
+ * On a phone it can be put away to one line (`useGateFold`, styled in `touch-gates.css`).
  */
-export function GateSlot({ question = false, children }: { question?: boolean; children: ReactNode }) {
+export function GateSlot({
+  question = false,
+  inChat = false,
+  wide = false,
+  takesFocus = false,
+  children,
+}: GateSlotProps) {
+  const waitingRef = useWaitingCardRef();
+  const slot = useRef<HTMLDivElement>(null);
+  const { folded, head, fold, unfold, pull } = useGateFold(slot);
+  const keys = useGateKeys();
+  const touch = isTouchTranscript() && !inChat;
+  const again = `Show the ${question ? 'question' : 'request'} again`;
   return (
     <div
+      ref={inChat ? waitingRef : slot}
+      {...(touch && pull)}
+      {...keys}
+      data-gate-folded={folded || undefined}
+      onKeyDown={folded ? undefined : pressNumbered}
       data-testid="chat-thread-gate-slot"
       // Where an Activity row that needs you moves focus (`session-panel/activity-source`).
       data-chat-gate
@@ -60,12 +108,30 @@ export function GateSlot({ question = false, children }: { question?: boolean; c
       // `ThreadFooter` gives a pending question more room.
       data-gate-kind={question ? 'question' : undefined}
       className={cn(
-        '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
+        'group/gate',
+        inChat
+          ? ['mf-bot-request -ml-(--mf-tr-outset)', !wide && 'max-w-90']
+          : '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
         // A 40 px ramp, at full depth until the first 16 px of scroll: a short overflow still reads as cut.
-        question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]',
+        !inChat &&
+          (question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]'),
       )}
     >
-      <GateGuard>{children}</GateGuard>
+      <GateGuard>
+        {takesFocus && <FocusOnceArmed slot={slot} />}
+        {touch ? (
+          <div className="relative">
+            {folded ? (
+              <GateLine label={head ? `${again}: ${head}` : again} onUnfold={unfold} />
+            ) : (
+              <GateHandle onFold={fold} />
+            )}
+            <div inert={folded}>{children}</div>
+          </div>
+        ) : (
+          children
+        )}
+      </GateGuard>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import type { AcpChatController } from '@/features/chat/controller/acp-chat-cont
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { isRunningFromState } from '@/features/chat/runtime/chat-extras';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
-import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 
 export { isRunningFromState };
 
@@ -21,8 +21,8 @@ export { isRunningFromState };
  *  tolerate that without a conditional hook call at the use site. */
 export function useSideChatController(sideChatId: string | null | undefined): AcpChatController | null {
   'use no memo'; // A disposed controller can be replaced under the same id.
-  const port = useDaemonPort();
-  return sideChatId != null ? chatControllerRegistry.getOrCreate(sideChatId, port) : null;
+  const port = useKnownDaemonPort();
+  return sideChatId != null && port != null ? chatControllerRegistry.getOrCreate(sideChatId, port) : null;
 }
 
 /** A state read that tolerates a `null` controller (no side chat yet), unlike

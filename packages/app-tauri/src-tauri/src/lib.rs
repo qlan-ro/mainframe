@@ -1,5 +1,7 @@
 mod app_links;
 mod app_setup;
+mod arrivals;
+mod banner;
 mod cloud_session;
 mod commands;
 mod computer_helper;
@@ -12,6 +14,7 @@ mod ipc;
 #[cfg(target_os = "macos")]
 mod link_preconnect;
 mod log_sink;
+mod main_window;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
 mod media_permission;
@@ -22,6 +25,8 @@ mod presence;
 mod preview;
 mod preview_frame_policy;
 mod quit;
+#[cfg(target_os = "macos")]
+mod selected_text;
 mod shell_env;
 mod sidecar;
 mod terminal;
@@ -85,7 +90,6 @@ pub fn run() {
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Window geometry persistence (position/size/monitor) — without it the
         // window opens on the primary display every launch.
@@ -96,6 +100,11 @@ pub fn run() {
         // Approving a credential change; a plugin so that only the approval
         // window (capabilities/credential-approval.json) can do it.
         .plugin(credential_approval::init());
+
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_window_event(main_window::close_only);
 
     // Dev/packaged-QA only: MCP Bridge plugin (webview automation for the Tauri
     // MCP server). Behind the non-default `mcp-bridge` feature (enabled by

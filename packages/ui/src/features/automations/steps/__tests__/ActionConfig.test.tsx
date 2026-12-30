@@ -37,6 +37,8 @@ function renderConfig(actionId: string, params: RunActionStep['params'] = {}, to
         }}
         tokens={tokens}
         catalog={ACTION_CATALOG_FIXTURE}
+        onReplace={vi.fn()}
+        inLoop={false}
         testId="cfg"
       />
     );
@@ -47,33 +49,6 @@ function renderConfig(actionId: string, params: RunActionStep['params'] = {}, to
 
 beforeEach(() => {
   useAutomationsStore.setState({ credentials: [], gateway: createFakeGateway() });
-});
-
-describe('picking', () => {
-  it.each(['', 'not.a.real.action'])('shows the catalog for actionId %j, and a pick sets it', async (actionId) => {
-    const { onChange } = renderConfig(actionId);
-    await userEvent.click(screen.getByTestId('cfg-catalog-action-run_command'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      id: 'a',
-      kind: 'run_action',
-      actionId: 'run_command',
-      params: { runIn: ['project root'] },
-    });
-    expect(screen.getByTestId('cfg-header')).toHaveTextContent('Run a command');
-  });
-
-  it('Change re-opens the catalog, and another pick replaces the action and clears its params', async () => {
-    const { onChange } = renderConfig('run_command', { script: ['echo hi'] });
-    await userEvent.click(screen.getByTestId('cfg-change'));
-    await userEvent.click(screen.getByTestId('cfg-catalog-action-files.read'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      id: 'a',
-      kind: 'run_action',
-      actionId: 'files.read',
-      params: {},
-    });
-    expect(screen.queryByTestId('cfg-catalog')).not.toBeInTheDocument();
-  });
 });
 
 it.each([

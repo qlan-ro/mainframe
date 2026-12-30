@@ -23,7 +23,7 @@ it('keeps what is typed, and the field’s focus, when the project’s bots load
       scope={SCOPE}
       bots={[FINCH]}
       off={off}
-      note="Only your question goes to the bot."
+      note={() => 'Only your question goes to the bot.'}
       onConsult={vi.fn()}
     >
       <Harness />

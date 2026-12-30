@@ -24,9 +24,10 @@ export interface RetryBodyProps {
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth: number;
+  inLoop: boolean;
 }
 
-export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: RetryBodyProps) {
+export function RetryBody({ step, onChange, tokens, catalog, issues, depth, inLoop }: RetryBodyProps) {
   const offenders = nonIdempotentActionTitles(step.steps, catalog);
 
   return (
@@ -68,6 +69,7 @@ export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: Re
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        inLoop={inLoop}
         needsStep
         testId={`automations-retry-recipe-${step.id}`}
       />

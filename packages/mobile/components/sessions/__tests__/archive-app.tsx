@@ -26,7 +26,7 @@ vi.mock('react-native-reanimated', () => ({ default: {} }));
 vi.mock('expo/fetch', () => ({}));
 vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children: ReactNode }) => children }));
 const nav = vi.hoisted(() => ({ push: vi.fn(), dismissTo: vi.fn(), canGoBack: () => true, back: vi.fn() }));
-vi.mock('expo-router', () => ({ router: nav, usePathname: () => '/chat' }));
+vi.mock('expo-router', () => ({ router: nav, usePathname: () => '/chat', useIsFocused: () => true }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => 'pairing' }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../../chat/ChatWorktreeLine', () => ({ ChatWorktreeLine: () => null }));

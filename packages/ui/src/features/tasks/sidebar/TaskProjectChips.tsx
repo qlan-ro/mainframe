@@ -7,12 +7,13 @@
  * halo; one click or arrow key moves it.
  *
  * ARIA radiogroup: ←/→ move AND select (roving tabindex), Space/Enter selects
- * the focused avatar. The selected project's name renders below the row so
+ * the focused avatar. The selected project's name renders beside the row so
  * the choice reads in words, not just color. Renders nothing with fewer than
  * two candidate projects — the caller's own gate (`todo == null`, create mode
  * only) still decides whether to mount this at all.
  */
 import { useRef, type KeyboardEvent } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { ProjectAvatar } from '@/features/sessions/ProjectAvatar';
 import { useProjectColors } from '@/features/sessions/sidebar/project-color';
@@ -63,12 +64,12 @@ export function TaskProjectChips({ projects, value, onChange }: Props) {
   if (projects.length < 2) return null;
   const selected = projects.find((p) => p.id === value);
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 items-center gap-2.5">
       <div
         role="radiogroup"
         aria-label="Project"
         data-testid="tasks-edit-project"
-        className="flex items-center gap-1.5"
+        className="flex flex-wrap items-center gap-2 pl-0.75"
       >
         {projects.map((project, index) => {
           const isSelected = project.id === value;
@@ -99,7 +100,7 @@ export function TaskProjectChips({ projects, value, onChange }: Props) {
           );
         })}
       </div>
-      {selected && <span className="text-xs text-muted-foreground">{selected.name}</span>}
+      {selected && <FadeLabel className="min-w-16 flex-1 text-xs text-muted-foreground">{selected.name}</FadeLabel>}
     </div>
   );
 }

@@ -1,27 +1,31 @@
 import {
   EMBED_VERSION,
   embedCommand,
-  embedFindCommand,
+  embedBarCommand,
   embedRequestId,
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { queuePause } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import type { EmbedEarlierSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { change, drop, REMOVABLE, useOutbox } from '@/features/chat/outbox/outbox';
 import { heldRecords, shownHeld } from '@/features/chat/outbox/held-rows';
-import { withSendKey, withSteer } from '@/features/chat/controller/steer';
+import { reportPhoneUpload } from '@/features/chat/controller/phone-uploads';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type {
   embedBotChat,
   embedBotDisplay,
   embedConfig,
+  embedFindCommand,
+  embedPageCommand,
   embedPreferences,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import type { RulesAnswer } from './host-rules';
 import { answeredSends, type Result } from './send-answers';
+import { submitSend } from './submit-send';
 import { SendFollower, type FollowedController } from './unsettled-sends';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
@@ -63,13 +67,13 @@ function observe(controller: Controller): () => void {
       queuedCount: Object.keys(state.interactions.queued).length,
       queueRows: Object.values(state.interactions.queued)
         .filter((row) => !row.steered)
-        .map(({ messageId, content, attachmentIds, pauseReason, heldByWork, delivery }) => ({
-          messageId,
-          content,
-          attachmentIds,
-          delivery,
-          pauseReason: delivery ? undefined : pauseReason,
-          heldByWork,
+        .map((row) => ({
+          messageId: row.messageId,
+          content: row.content,
+          attachmentIds: row.attachmentIds,
+          delivery: row.delivery,
+          pauseReason: row.delivery ? undefined : queuePause(row, state.chatConfig?.stoppedBy),
+          heldByWork: row.heldByWork,
         })),
       heldRows: heldRecords(state).map(shownHeld),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
@@ -116,7 +120,7 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
-  return submit(controller, command);
+  return submitSend(controller, command);
 }
 
 function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
@@ -138,63 +142,40 @@ function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' 
   return edited !== undefined;
 }
 
-async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
-  try {
-    await controller.sendMessage(
-      {
-        role: 'user',
-        content: [{ type: 'text', text: command.text }],
-        attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
-          id: String(index),
-          type: 'image',
-          name,
-          contentType: mediaType,
-          status: { type: 'complete' },
-          content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
-        })),
-        createdAt: new Date(),
-        metadata: { custom: {} },
-        parentId: null,
-        sourceId: null,
-        runConfig: withSendKey(command.steer ? withSteer(undefined) : undefined, command.key),
-      },
-      { inTranscript: true },
-    );
-    return true;
-  } catch (error) {
-    if (controller.getState().pendingUserMessages[command.key]?.status !== 'failed') throw error;
-    return 'send_failed' as const;
+/** The app's bars and its word on pictures under way get no result, and never wait behind a send. */
+function routeBar(input: unknown, controller: Controller | undefined, { find, page }: BarHandlers) {
+  const command = embedBarCommand.safeParse(input).data;
+  if (command?.type === 'uploads') reportPhoneUpload(command);
+  else if (command && controller?.getState().chatId === command.chatId) {
+    if (command.type === 'find') find?.(command);
+    else page?.(command);
   }
+  return command !== undefined;
 }
 
-/** Find follows typing, so it is fire-and-forget: no result, and it never waits behind a send. */
-function routeFind(input: unknown, controller: Controller | undefined, find?: FindHandler) {
-  const command = embedFindCommand.safeParse(input);
-  if (command.success && controller?.getState().chatId === command.data.chatId) find?.(command.data);
-  return command.success;
+interface BarHandlers {
+  find?: (command: z.output<typeof embedFindCommand>) => void;
+  page?: (command: z.output<typeof embedPageCommand>) => void;
 }
-
-type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
 
 type Session = {
   controller: () => Controller | undefined;
-  start: (config: z.output<typeof embedConfig>, earlier?: EmbedEarlierSend[]) => void;
-  open: (chatId: string, earlier?: EmbedEarlierSend[]) => void;
+  start: (config: z.output<typeof embedConfig>, earlier?: EmbedEarlierSend[], bot?: string) => void;
+  open: (chatId: string, earlier?: EmbedEarlierSend[], bot?: string) => void;
   removed: (messageId: string) => void;
   rules?: (answer: RulesAnswer) => void;
   showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
 };
 
-interface BridgeOptions {
+interface BridgeOptions extends BarHandlers {
   initialConfig?: z.output<typeof embedConfig>;
-  init: (config: z.output<typeof embedConfig>) => Controller;
-  openChat: (chatId: string) => Controller;
-  find?: FindHandler;
+  init: (config: z.output<typeof embedConfig>, bot?: string) => Controller;
+  openChat: (chatId: string, bot?: string) => Controller;
   rules?: Session['rules'];
   showBot?: Session['showBot'];
 }
 
-export function installBridge({ init, initialConfig, openChat, find, rules, showBot }: BridgeOptions) {
+export function installBridge({ init, initialConfig, openChat, find, page, rules, showBot }: BridgeOptions) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
   let sends: SendFollower | undefined;
@@ -211,17 +192,17 @@ export function installBridge({ init, initialConfig, openChat, find, rules, show
   const session: Session = {
     controller: () => controller,
     removed: (messageId) => sends?.removed(messageId),
-    start: (config, earlier) => {
+    start: (config, earlier, bot) => {
       applyPreferences(config);
-      attach(init(config), earlier);
+      attach(init(config, bot), earlier);
     },
-    open: (chatId, earlier) => attach(openChat(chatId), earlier),
+    open: (chatId, earlier, bot) => attach(openChat(chatId, bot), earlier),
     rules,
     showBot,
   };
   const sendOnce = answeredSends((command) => ({ result: execute(session, command), sends }), post);
   window.mainframeTranscriptReceive = async (input) => {
-    if (routeFind(input, controller, find)) return;
+    if (routeBar(input, controller, { find, page })) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );
@@ -271,10 +252,10 @@ async function execute(session: Session, command: Command | undefined): Promise<
         session.showBot(command.chat, command.display);
         ok = true;
       } else if (command.type === 'init' && !controller) {
-        session.start(command.config, command.sends);
+        session.start(command.config, command.sends, command.bot);
         ok = true;
       } else if (command.type === 'open-chat' && controller) {
-        session.open(command.chatId, command.sends);
+        session.open(command.chatId, command.sends, command.bot);
         ok = true;
       } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
         const outcome = await act(controller, command);

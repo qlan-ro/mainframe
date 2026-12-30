@@ -1,14 +1,10 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { useState, type ReactNode } from 'react';
-import { LinkIcon } from 'lucide-react';
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Button } from '@/components/ui/button';
 import type { SavedMembers } from '../cloud/known';
 import type { DeviceTrust } from '../device-trust';
 import { TabAction } from '../projects/settings/tab-action';
-import type { ProjectSetup } from './ExistingSetup';
 import { CopyInvitation } from './CopyInvitation';
-import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
 import { InvitationRows } from './InvitationRows';
 import { MemberRows } from './TeamRows';
@@ -18,23 +14,18 @@ export interface TeamSettingsProps {
   /** Null while Cloud can't be reached: `saved` is shown and nothing can change. */
   api: CloudApi | null;
   saved?: SavedMembers;
-  local: { id: string; name: string };
-  project: CloudProject | null;
+  project: CloudProject;
   /** Members' devices that this worker doesn't trust yet. */
   devices?: DeviceTrust;
-  setup?: ProjectSetup;
   onChanged: () => void;
-  onPromoted: (project: CloudProject) => void;
 }
 
 export function TeamSettings(props: TeamSettingsProps) {
-  const { api, saved, local, project, devices, setup, onChanged, onPromoted } = props;
-  const [inviting, setInviting] = useState(false);
+  const { api, saved, project, devices, onChanged } = props;
   const [created, setCreated] = useState(0);
   return (
     <div className="grid grid-cols-1 gap-5" data-testid="cloud-team-settings">
-      {!project && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
-      {project?.role === 'owner' && (
+      {project.role === 'owner' && (
         <TabAction>
           <CopyInvitation
             key={project.membershipId}
@@ -47,45 +38,8 @@ export function TeamSettings(props: TeamSettingsProps) {
           />
         </TabAction>
       )}
-      {project ? (
-        <Team key={`${project.id}:${project.membershipId}`} {...{ api, saved, project, devices, onChanged, created }} />
-      ) : (
-        <TeamIntro>
-          {local.name} is private to you. Inviting someone moves the project to Mainframe Cloud. You review what is
-          shared first.
-        </TeamIntro>
-      )}
-      <InviteDialog
-        key={local.id}
-        open={inviting}
-        onOpenChange={setInviting}
-        api={api}
-        local={local}
-        project={project}
-        setup={setup}
-        onPromoted={onPromoted}
-        onCreated={() => {
-          setCreated((n) => n + 1);
-          onChanged();
-        }}
-      />
+      <Team key={`${project.id}:${project.membershipId}`} {...{ api, saved, project, devices, onChanged, created }} />
     </div>
-  );
-}
-
-function InviteButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
-  return (
-    <TabAction>
-      <Button
-        type="button"
-        disabledReason={disabled ? 'Reconnect to Mainframe Cloud first' : undefined}
-        onClick={onClick}
-        data-testid="cloud-team-invite-open"
-      >
-        <LinkIcon />
-        Invite with a link…
-      </Button>
-    </TabAction>
   );
 }
 
@@ -93,8 +47,7 @@ function TeamIntro({ children }: { children: ReactNode }) {
   return <p className="text-xs text-muted-foreground">{children}</p>;
 }
 
-type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'devices' | 'onChanged'> & {
-  project: CloudProject;
+type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'project' | 'devices' | 'onChanged'> & {
   /** Grows with each new link, to read the pending ones again. */
   created: number;
 };

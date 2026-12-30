@@ -2,7 +2,7 @@ export const regions = {
   transcript: ['#thread', '[data-testid=chat-thread-viewport]'],
   sidebar: ['#side', '[data-slot=sidebar]'],
   strip: ['#actstrip', '[data-testid=composer-activity-strip]'],
-  panel: ['#spanel', '[data-testid=session-panel]'],
+  panel: ['#spanel', '[data-testid=right-column]'],
 };
 
 export const textMasks = [

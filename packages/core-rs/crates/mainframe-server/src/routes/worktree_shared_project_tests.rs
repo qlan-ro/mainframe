@@ -173,6 +173,10 @@ async fn the_conflict_message_names_every_loss() {
     std::fs::write(wt_path.join("done.txt"), "committed work").unwrap();
     git(wt_path, &["add", "done.txt"]);
     git(wt_path, &["commit", "-q", "-m", "only on topic"]);
+    git(
+        wt_path,
+        &["commit", "-q", "--allow-empty", "-m", "topic too"],
+    );
     std::fs::write(wt_path.join("wip.txt"), "uncommitted").unwrap();
     ctx.chat.chat_manager.archive_chat(&a, false).await;
 
@@ -191,7 +195,7 @@ async fn the_conflict_message_names_every_loss() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         body["error"],
-        "Deleting this worktree would lose work: it has uncommitted changes in 1 file; branch topic has 1 commit that no other branch, tag or remote holds."
+        "Deleting this worktree would lose work: it has uncommitted changes in 1 file; branch topic has 2 commits that are nowhere else: “topic too” and 1 more."
     );
     drop(repo);
 }

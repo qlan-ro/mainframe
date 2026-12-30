@@ -37,6 +37,7 @@ function subagentTab({ chatId, toolCallId, messageId, title, savedNestedCall }: 
   return {
     id: `agent-${toolCallId}`,
     kind: 'agent',
+    mode: 'preview',
     title,
     chatId,
     toolCallId,

@@ -45,7 +45,10 @@ function RunRow({
         selected ? 'bg-chrome-selected' : 'hover:bg-accent',
       )}
     >
-      <FadeLabel className="flex-1">{formatRunMoment(run.startedAt, now)}</FadeLabel>
+      <FadeLabel className="flex-1">
+        {formatRunMoment(run.startedAt, now)}
+        {run.late && ' · late'}
+      </FadeLabel>
       <RunState run={run} />
     </button>
   );

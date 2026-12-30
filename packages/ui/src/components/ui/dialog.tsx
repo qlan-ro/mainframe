@@ -28,7 +28,7 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 has-[~[data-dims][data-state=open]]:bg-transparent has-[~[data-dims][data-state=open]]:backdrop-blur-none!',
         className,
       )}
       {...props}
@@ -49,6 +49,7 @@ function DialogContent({
   showCloseButton?: boolean;
   /** Repositions the built-in close — compact band headers (px-4 py-3) center it with `top-1.5`. */
   closeButtonClassName?: string;
+  /** For a window that leaves the page as it is. Otherwise only the top window dims what is behind it. */
   overlayClassName?: string;
   /** Opt-in corner-resize: a stable per-dialog key, persisted in the UI-chrome store. Omit for no behavior change. */
   resizeKey?: string;
@@ -58,7 +59,7 @@ function DialogContent({
   const held = useHeldFocus(ref);
   return (
     <DialogPortal>
-      <DialogOverlay className={overlayClassName} />
+      <DialogOverlay data-dims={overlayClassName ? undefined : ''} className={overlayClassName} />
       <DialogPrimitive.Content
         ref={held}
         data-slot="dialog-content"

@@ -68,7 +68,7 @@ it('stays on the read-only original while the other worker doesn’t answer', as
     { 'GET /api/projects/continuation-worker-id': () => new TypeError('Failed to fetch') },
   );
   await waitFor(() => expect(worker.calls.some(({ key }) => key.endsWith('continuation-worker-id'))).toBe(true));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Open chat' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Open session' })).toBeEnabled());
   expect(screen.getByTestId('session-moved-note')).toHaveTextContent('This original is read-only');
   expect(fake.log).toEqual([]);
 });
@@ -77,7 +77,7 @@ it('waits to be asked while the move isn’t finished, and then finishes it', as
   const worker = await openOriginal({ to: link.workerId });
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(fake.log).toEqual([]);
-  fireEvent.click(screen.getByRole('button', { name: 'Open chat' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
   await waitFor(() => expect(fake.log).toEqual(['switched', 'opened dest-chat']));
   expect(worker.calls.find(({ key }) => key === 'POST /api/chats/c2/move/arrived')!.body).toEqual({
     moveId: 'm1',

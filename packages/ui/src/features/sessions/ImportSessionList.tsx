@@ -126,6 +126,8 @@ export function ImportSessionList({ port, projectId, projectPath, onDone, onBack
           title: session.firstPrompt?.slice(0, 80),
           createdAt: session.createdAt,
           modifiedAt: session.modifiedAt,
+          cwd: session.cwd,
+          model: session.model,
         });
         void refreshChats(aui.threads, [chat.id]);
         onDone();

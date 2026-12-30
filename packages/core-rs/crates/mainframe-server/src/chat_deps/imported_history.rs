@@ -97,9 +97,7 @@ impl AdapterSession for ImportedHistorySession {
                 .call(move |db| db.chats.imported_history(&id))
                 .await
                 .map_err(|error| AdapterError::Message(error.to_string()))?
-                .ok_or(AdapterError::Unavailable(
-                    "The imported conversation is missing",
-                ))?;
+                .ok_or(AdapterError::Unavailable("The imported session is missing"))?;
             Ok(imported_messages(
                 &self.import_id,
                 &self.chat_id,

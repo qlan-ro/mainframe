@@ -6,6 +6,7 @@ import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
 import { router } from 'expo-router';
 import { useServersStore } from '../../store/servers';
+import { useToastStore } from '../../store/toast';
 
 const setSessionTitle = vi.hoisted(() => vi.fn(async (_id: string, title: string) => title));
 vi.mock('../../lib/acp-session', () => ({
@@ -145,8 +146,8 @@ it('lists a session that waits before newer ones', async () => {
 });
 
 it.each([
-  { listed: 3, text: 'No conversations yet.' },
-  { listed: 100, text: 'No recent conversations. Any older ones are in Sessions.' },
+  { listed: 3, text: 'No sessions yet.' },
+  { listed: 100, text: 'No recent sessions. Any older ones are in Sessions.' },
 ])('says “$text” of an empty project when its worker listed $listed sessions', async ({ listed, text }) => {
   world.offline = 'south';
   world.empty = 'Attic';
@@ -186,4 +187,50 @@ it('names waiting requests in both lists and gives an unlisted bot an idle state
   view.rerender(<ProjectScreen />);
   expect(screen.getByTestId('conversation-north-ideas')).toHaveTextContent('Permission');
   expect(screen.getByTestId('conversation-north-home')).toHaveTextContent('Idle');
+});
+
+const projects = () =>
+  screen
+    .getAllByTestId(/^project-summary-/)
+    .map((card) => card.querySelector('button')!.getAttribute('aria-label')!.split(',')[0]);
+
+it('puts what was used last first, a pinned project above it and a hidden one behind a row that says it waits', async () => {
+  world.sessions = [
+    (worker) => session('new', 'Newest', worker === 'south' ? 30 : 20)(worker),
+    (worker) => session('ask', 'Pick one', 3, worker === 'north' ? { displayStatus: 'waiting' } : {})(worker),
+  ];
+  world.empty = 'Attic';
+  const view = render(<ProjectsScreen />);
+  await waitFor(() => expect(projects().slice(-3)).toEqual(['Garden south', 'Garden north', 'Attic']));
+  const hold = (name: RegExp, action: string) => {
+    fireEvent.contextMenu(screen.getByRole('button', { name }));
+    fireEvent.click(screen.getByText(action));
+  };
+  hold(/^Attic/, 'Pin');
+  expect(projects().slice(-3)).toEqual(['Attic', 'Garden south', 'Garden north']);
+  hold(/^Garden north$/, 'Hide');
+  expect(projects().slice(-2)).toEqual(['Attic', 'Garden south']);
+  fireEvent.click(screen.getByRole('button', { name: /^Show 1 project, 1 needs you$/ }));
+  hold(/^Garden north$/, 'Show in the list');
+  expect(screen.queryByText('Hidden on your Mac')).toBeNull();
+  expect(projects().slice(-3)).toEqual(['Attic', 'Garden south', 'Garden north']);
+
+  await waitFor(() => expect(world.places['p-north']).toEqual({ hidden: false }));
+  expect(world.places['p-empty']!.pinnedAt).toBeDefined();
+  world.places = { 'p-south': { hidden: true }, 'p-north': { pinnedAt: '2026-12-20T09:00:00Z' } };
+  view.unmount();
+  render(<ProjectsScreen />);
+  await waitFor(() => expect(projects().slice(-2)).toEqual(['Garden north', 'Attic']));
+  expect(screen.getByText('Hidden on your Mac')).toBeVisible();
+});
+
+it('puts a project back when its worker does not take the change', async () => {
+  world.offline = 'south';
+  render(<ProjectsScreen />);
+  await screen.findByText('Garden north');
+  world.offline = 'north';
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Garden north/ }));
+  fireEvent.click(screen.getByText('Hide'));
+  await waitFor(() => expect(useToastStore.getState().message).toBe('Couldn’t hide Garden north on north'));
+  expect(screen.queryByText('Hidden on your Mac')).toBeNull();
 });

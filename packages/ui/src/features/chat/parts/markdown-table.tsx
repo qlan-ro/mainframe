@@ -2,11 +2,38 @@
  * Markdown table components: wrapper, thead, th, td, tr.
  * Registered into markdownComponents' `table`/`thead`/`th`/`td`/`tr` slots.
  */
-import type { ComponentProps } from 'react';
-import { cn } from '@/lib/utils';
+import { useState, type ComponentProps } from 'react';
 import { isTouchTranscript } from '../transcript-density';
+import { labelledCells, readsAsBlocks } from './touch-table';
 
-export function MarkdownTable({ children, ...props }: ComponentProps<'table'>) {
+export function MarkdownTable(props: ComponentProps<'table'>) {
+  if (!isTouchTranscript()) return <ScrollingTable {...props} />;
+  if (readsAsBlocks(props.children)) return <TableOfBlocks {...props} />;
+  return <PinnedTable {...props} />;
+}
+
+/** Each row is a block: its first cell names it, and the others stand below with their headings. */
+function TableOfBlocks({ children, ...props }: ComponentProps<'table'>) {
+  return (
+    <table role="table" data-slot="markdown-table-blocks" className="mf-tr-table my-3 rounded-[8px]" {...props}>
+      {labelledCells(children)}
+    </table>
+  );
+}
+
+/** The first column stays while the others slide under it. */
+function PinnedTable(props: ComponentProps<'table'>) {
+  const [slid, setSlid] = useState(false);
+  return <ScrollingTable {...props} pinned slid={slid} onSlide={setSlid} />;
+}
+
+interface Pinning {
+  pinned?: boolean;
+  slid?: boolean;
+  onSlide?: (slid: boolean) => void;
+}
+
+function ScrollingTable({ children, pinned, slid, onSlide, ...props }: ComponentProps<'table'> & Pinning) {
   return (
     <div
       data-slot="markdown-table-scroll"
@@ -14,10 +41,10 @@ export function MarkdownTable({ children, ...props }: ComponentProps<'table'>) {
       aria-label="Table"
       tabIndex={0}
       data-testid="chat-markdown-table-scroll"
-      className={cn(
-        'mf-tr-table my-3 overflow-x-auto rounded-[8px] focus-visible:focus-line-inset',
-        isTouchTranscript() && 'scroll-fade-x',
-      )}
+      data-pinned={pinned || undefined}
+      data-slid={slid || undefined}
+      onScroll={onSlide && ((event) => onSlide(event.currentTarget.scrollLeft > 0))}
+      className="mf-tr-table my-3 overflow-x-auto rounded-[8px] focus-visible:focus-line-inset"
     >
       <table className="w-full border-collapse text-sm/5" {...props}>
         {children}
@@ -38,10 +65,10 @@ export function MarkdownTh({ children, ...props }: ComponentProps<'th'>) {
   );
 }
 
-export function MarkdownTd({ children, ...props }: ComponentProps<'td'>) {
+export function MarkdownTd({ children, ...props }: ComponentProps<'td'> & { 'data-label'?: string }) {
   return (
     <td className="px-3 py-[7px]" {...props}>
-      {children}
+      {props['data-label'] === undefined ? children : <span className="min-w-0">{children}</span>}
     </td>
   );
 }

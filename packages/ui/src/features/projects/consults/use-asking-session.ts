@@ -47,7 +47,9 @@ export function useAskingSession(conversation: string) {
       throw new ConsultRefused('Couldn’t start this session. Nothing was sent.');
     });
     endRunOn(conversation);
-    const [title = question] = question.trim().split('\n');
+    const lines = question.trim().split('\n');
+    // Above what was typed may stand a quote, or the marker of a capture.
+    const title = lines.find((line) => line.trim() && !/^[<>]/.test(line)) ?? question;
     void Promise.resolve(item.rename(title.slice(0, TITLE_LENGTH))).catch((error: unknown) =>
       console.warn('[projects] could not name the session after its question', error),
     );

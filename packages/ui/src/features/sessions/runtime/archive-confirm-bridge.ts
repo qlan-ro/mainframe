@@ -2,7 +2,12 @@ import { create } from 'zustand';
 import { confirmArchivingWorktree } from '@/features/shared/confirm-unsaved-files';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 
-export type ArchiveChoice = { deleteWorktree: boolean } | 'cancel';
+export interface ArchiveAnswer {
+  deleteWorktree: boolean;
+  /** The files the question named as going with the worktree. */
+  changedCopies?: string[];
+}
+export type ArchiveChoice = ArchiveAnswer | 'cancel';
 
 export interface PendingArchiveRequest {
   remoteId: string;
@@ -62,15 +67,15 @@ export async function requestWorktreeArchiveChoice(
   return (await confirmArchivingWorktree(worktreePath, workerId)) ? choice : 'cancel';
 }
 
-const staged = new Map<string, { deleteWorktree: boolean }>();
+const staged = new Map<string, ArchiveAnswer>();
 
 /** Record the answered choice for the archive aui is about to route to the adapter. */
-export function stageArchiveChoice(remoteId: string, choice: { deleteWorktree: boolean }): void {
+export function stageArchiveChoice(remoteId: string, choice: ArchiveAnswer): void {
   staged.set(remoteId, choice);
 }
 
 /** Consume a staged choice. Undefined when the archive came from a path that never asks. */
-export function takeArchiveChoice(remoteId: string): { deleteWorktree: boolean } | undefined {
+export function takeArchiveChoice(remoteId: string): ArchiveAnswer | undefined {
   const choice = staged.get(remoteId);
   staged.delete(remoteId);
   return choice;

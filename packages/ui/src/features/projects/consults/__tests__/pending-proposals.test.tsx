@@ -22,7 +22,6 @@ const worker = (custom: object = {}, over: object = {}) => ({
   ],
   bots: { [chat]: { name: 'Atlas', coordinator: true }, [`${chat}-bot`]: { name: 'Finch', coordinator: false } },
   projects: [{ id: 'p', name: 'Garden' }],
-  unread: [],
   online: true,
   ...over,
 });

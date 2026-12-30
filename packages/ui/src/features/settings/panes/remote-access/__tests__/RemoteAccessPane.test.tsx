@@ -12,8 +12,6 @@ const api = vi.hoisted(() => ({
   stopTunnel: vi.fn(),
   getDevices: vi.fn(),
   removeDevice: vi.fn(),
-  generatePairingCode: vi.fn(),
-  pairingComplete: vi.fn(),
 }));
 const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
 vi.mock('@/lib/api/remote-access', () => api);
@@ -27,6 +25,8 @@ vi.mock('@/lib/daemon/ws-client', () => ({
 }));
 
 const URL = 'https://mainframe.example.com';
+const PHONE = { deviceId: 'phone', deviceName: 'Phone', createdAt: '2026-01-01' };
+const IDLE = { running: false, url: null, verified: false };
 const NO_CONFIG = { hasToken: false, url: null };
 const SAVED = { hasToken: true, url: URL };
 
@@ -44,19 +44,18 @@ async function openPane() {
   await act(async () => {});
   return view;
 }
-/** The saved configuration and the setup form exclude each other; a quick tunnel is offered only without the former. */
+/** The saved configuration and the setup form exclude each other; an address of your own is offered only without the former. */
 function expectSaved(saved: boolean) {
-  const shown = ['named-tunnel-change', 'named-tunnel-toggle', 'named-tunnel-open', 'quick-tunnel-toggle'].map(has);
-  expect(shown).toEqual([saved, saved, !saved, !saved]);
+  const shown = ['named-tunnel-change', 'named-tunnel-toggle', 'named-tunnel-open'].map(has);
+  expect(shown).toEqual([saved, saved, !saved]);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  api.getTunnelStatus.mockReset().mockResolvedValue({ running: false, url: null, verified: false });
+  api.getTunnelStatus.mockReset().mockResolvedValue(IDLE);
   api.getTunnelConfig.mockReset().mockResolvedValue(NO_CONFIG);
   api.getDevices.mockResolvedValue([]);
-  api.pairingComplete.mockReset().mockResolvedValue(false);
 });
 
 it('tells a running tunnel from a saved one, and keeps the form to save again (#438)', async () => {
@@ -64,7 +63,6 @@ it('tells a running tunnel from a saved one, and keeps the form to save again (#
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: false, saveError });
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: true });
   const view = await openPane();
-  expect(screen.getByRole('switch', { name: 'Let paired devices connect' })).not.toBeChecked();
   expectSaved(false);
   await click('named-tunnel-open');
   fireEvent.change(screen.getByTestId('named-tunnel-token-input'), { target: { value: 'connector-token' } });
@@ -123,7 +121,9 @@ it.each([
 it('starts a quick tunnel and follows it through every state the daemon reports', async () => {
   const url = 'https://t.example.com';
   api.startTunnel.mockResolvedValue({ url, saved: true });
+  api.getDevices.mockResolvedValue([PHONE]);
   await openPane();
+  expect(screen.getByRole('switch', { name: 'Let paired devices connect' })).not.toBeChecked();
   const section = screen.getByTestId('settings-remote-access-quick-tunnel-section');
   const row = () => section.querySelector('[role=status]')?.textContent || undefined;
   const status = (event: object) => {
@@ -148,46 +148,6 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
   await click('quick-tunnel-toggle');
   expect(api.startTunnel).toHaveBeenCalledTimes(1);
   expect(has('tunnel-url-copy-ready')).toBe(true);
-});
-
-it('always shows pairing, and says why it is off until the tunnel works', async () => {
-  await openPane();
-  const section = () => screen.getByTestId('settings-remote-access-pairing-section');
-  const button = () => screen.getByTestId('pairing-generate-code');
-  const status = (event: object) => act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', url: URL, ...event }));
-  const expectOff = (reason: string) => {
-    expect(section()).toHaveTextContent(reason);
-    expect(button()).toBeEnabled();
-    expect(button()).toHaveAttribute('aria-disabled', 'true');
-  };
-  expectOff('Start a tunnel to pair a device.');
-  status({ state: 'starting' });
-  expectOff('You can pair a device when the tunnel is ready.');
-  status({ state: 'dns_verified', dnsVerified: false });
-  expectOff('Pairing is off until the tunnel address can be reached.');
-  status({ state: 'dns_verified', dnsVerified: true });
-  expect(section()).toHaveTextContent('Generate a code and scan it with your phone.');
-  expect(button()).toBeEnabled();
-});
-
-it('says why a pairing code could not be made, and clears it on the next try', async () => {
-  api.getTunnelStatus.mockResolvedValue({ running: true, url: URL, verified: true });
-  api.generatePairingCode.mockRejectedValueOnce(new Error('disk full'));
-  await openPane();
-  await click('pairing-generate-code');
-  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t make a pairing code');
-  api.generatePairingCode.mockResolvedValueOnce({ pairingCode: 'ABC123' });
-  await click('pairing-generate-code');
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByText('ABC123')).toBeInTheDocument();
-  expect(screen.getByTitle('Scan to pair with Mainframe')).toBeInTheDocument();
-  api.getDevices.mockResolvedValue([{ deviceId: 'phone', deviceName: 'Phone', createdAt: new Date().toISOString() }]);
-  api.pairingComplete.mockResolvedValue(true);
-  expect(await screen.findByText('Paired.', {}, { timeout: 4000 })).toBeVisible();
-  expect(screen.queryByText('ABC123')).toBeNull();
-  expect(await screen.findByText('Phone')).toBeVisible();
-  expect(screen.getByText('Paired just now')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Pair another' })).toBeVisible();
 });
 
 it('asks before it removes a paired device, then drops it from the list', async () => {
@@ -233,7 +193,7 @@ it('says devices could not be loaded, and lists them after a retry', async () =>
 });
 
 it.each([
-  ['status', api.getTunnelStatus, { running: false, url: null, verified: false }],
+  ['status', api.getTunnelStatus, IDLE],
   ['configuration', api.getTunnelConfig, NO_CONFIG],
 ])('says the tunnel could not be loaded when its %s fails, and shows it after a retry', async (_name, read, answer) => {
   let fail!: (error: Error) => void;
@@ -255,32 +215,4 @@ it('takes a tunnel event as the first answer while the status is still loading',
   await openPane();
   act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', state: 'starting' }));
   expect(screen.getByText('Starting tunnel…')).toBeInTheDocument();
-});
-
-it('waits for this code when pairing a known phone again', async () => {
-  api.getTunnelStatus.mockResolvedValue({ running: true, url: URL, verified: true });
-  const phone = { deviceId: 'phone', deviceName: 'Phone', createdAt: '2026-01-01' };
-  api.getDevices.mockResolvedValue([phone]);
-  api.generatePairingCode
-    .mockResolvedValueOnce({ pairingCode: 'ABC123' })
-    .mockResolvedValueOnce({ pairingCode: 'DEF456' });
-  const used = new Set(['ABC123']);
-  api.pairingComplete.mockImplementation(async (_, code) => used.has(code));
-  await openPane();
-  vi.useFakeTimers();
-  try {
-    await click('pairing-generate-code');
-    await click('pairing-regenerate-code');
-    api.getDevices.mockResolvedValue([phone, { ...phone, deviceId: 'other', deviceName: 'Other' }]);
-    await act(() => vi.advanceTimersByTimeAsync(2100));
-    expect(screen.getByText('DEF456')).toBeVisible();
-    api.getDevices.mockResolvedValue([phone]);
-    used.add('DEF456');
-    await act(() => vi.advanceTimersByTimeAsync(2100));
-    expect(screen.getByText('Paired.')).toBeVisible();
-    expect(screen.queryByText('DEF456')).toBeNull();
-    expect(screen.getByText('Phone')).toBeVisible();
-  } finally {
-    vi.useRealTimers();
-  }
 });

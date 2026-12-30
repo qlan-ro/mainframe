@@ -4,7 +4,7 @@ import { failureText } from '../../../../../src/transcript/view-model/turn/failu
 it('names what failed, as the Whole Turn record does', () => {
   expect(failureText(['shell'], 0)).toBe('1 command failed');
   expect(failureText(['edit', 'write'], 0)).toBe('2 edits failed');
-  expect(failureText(['delegate'], 0)).toBe('1 task failed');
+  expect(failureText(['delegate'], 0)).toBe('1 sub-agent failed');
 });
 
 it('says steps when the failures were of different kinds', () => {

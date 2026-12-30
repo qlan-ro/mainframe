@@ -9,6 +9,11 @@ export const FALLBACK_ADAPTER_COLOR = MV_DARK.accent;
 export interface CatalogModel {
   id: string;
   label: string;
+  /** The provider's own words, such as "Opus 5.5 · Most capable for complex work". */
+  description?: string;
+  isOlder?: boolean;
+  /** The endpoint it comes from, when that is not the provider itself. */
+  group?: string;
   isDefault?: boolean;
   /** The concrete model an alias row runs. */
   resolvedModel?: string;
@@ -40,6 +45,9 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
       models: (a.models ?? []).map((m) => ({
         id: m.id,
         label: m.label ?? m.id,
+        description: m.description,
+        isOlder: m.isOlder,
+        group: m.group,
         isDefault: m.isDefault,
         resolvedModel: m.resolvedModel,
         supportedEfforts: m.supportedEfforts ?? [],

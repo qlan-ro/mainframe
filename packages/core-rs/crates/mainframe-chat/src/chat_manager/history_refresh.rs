@@ -103,7 +103,8 @@ impl ChatManager {
         mut validation: HistoryValidation,
     ) -> RefreshedHistory {
         let mut restored = PermissionManager::default();
-        restored.restore_pending_permission(chat_id, &raw[active..]);
+        let asked = self.shared.asked_calls(chat_id);
+        restored.restore_pending_permission(chat_id, &raw[active..], &asked);
         validation.permission_free = !restored.has_pending(chat_id);
         let categories = self.shared.deps.get_tool_categories(chat_id);
         let messages =

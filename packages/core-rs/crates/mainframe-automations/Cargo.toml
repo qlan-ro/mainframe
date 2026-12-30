@@ -31,6 +31,8 @@ nanoid = { workspace = true }
 tracing = { workspace = true }
 keyring = { workspace = true }
 zeroize = { workspace = true }
+base64 = { workspace = true }
+percent-encoding = { workspace = true }
 mainframe-types = { workspace = true }
 mainframe-github = { workspace = true }
 

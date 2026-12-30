@@ -100,9 +100,6 @@ it('selects no additional folder until picked, binds the shown working folder wi
   expect(patch).toHaveBeenLastCalledWith('local-1', {
     boundProjectPath: '/src/website',
     inputFolders: ['/src/images'],
-    worktreePath: undefined,
-    branchName: undefined,
-    pendingWorktree: undefined,
   });
 
   rerender(picker({ boundProjectPath: '/src/website', inputFolders: ['/src/images', '/src/brochures'] }));
@@ -111,6 +108,27 @@ it('selects no additional folder until picked, binds the shown working folder wi
   );
   fireEvent.click(screen.getByTestId('composer-folder-option-1'));
   expect(patch).toHaveBeenLastCalledWith('local-1', expect.objectContaining({ inputFolders: ['/src/images'] }));
+});
+
+it.each([
+  [
+    'a new worktree',
+    { pendingWorktree: { baseBranch: 'main', branchName: 'discounts' } },
+    'Only website gets a worktree.',
+  ],
+  ['an existing worktree', { worktreePath: '/wt/old', branchName: 'old' }, 'Only website uses a worktree.'],
+])('keeps %s when another folder is added, and says which folder it is for', async (_label, place, note) => {
+  render(picker(place));
+  fireEvent.pointerDown(await screen.findByTestId('composer-folder-picker'), { button: 0 });
+  expect(await screen.findByTestId('composer-folder-worktree-note')).toHaveTextContent(
+    `${note} The others are used as they are now.`,
+  );
+  fireEvent.click(screen.getByTestId('composer-input-folder-option'));
+  fireEvent.click(screen.getByTestId('composer-folder-option-0'));
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', {
+    boundProjectPath: '/src/website',
+    inputFolders: ['/src/brochures'],
+  });
 });
 
 it('clears a stale selection when that folder is no longer linked', async () => {

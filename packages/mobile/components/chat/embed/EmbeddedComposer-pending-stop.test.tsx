@@ -7,6 +7,7 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
 
+vi.mock('../../../lib/upload-picture', () => ({ uploadPicture: () => new Promise(() => {}) }));
 vi.mock('../AllTasks', () => ({ AllTasks: () => null }));
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
 vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
@@ -54,6 +55,7 @@ vi.mock('../../../store/projects', () => ({
 vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     request,
+    tellUploads: () => {},
     failure: null,
     state: {
       chatId: 'chat-1',
@@ -84,7 +86,6 @@ async function pendingImageSend() {
   );
   const view = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as never} />);
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   await waitFor(() => expect(view.getByTestId('composer-thumbs-item-0')).toBeTruthy());
   fireEvent.click(view.getByRole('button', { name: 'Queue message' }));
@@ -94,6 +95,7 @@ async function pendingImageSend() {
     text: 'Look at this',
     steer: undefined,
     images: [{ name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }],
+    uploading: true,
   });
   return { ...view, answerSend: (confirmed: boolean) => act(async () => answerSend(confirmed)) };
 }
@@ -125,6 +127,7 @@ it('restores Queue and Steer with the draft intact when the pending send fails',
   await view.answerSend(false);
 
   expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Send failed', 'The transcript could not confirm the command.');
+  fireEvent.click(view.getByRole('button', { name: 'Edit' }));
   expect(draftKept(view)).toBe(true);
   expect(view.getByRole('button', { name: 'Queue message' })).toHaveProperty('disabled', false);
   expect(view.getByRole('button', { name: 'Steer' })).toHaveProperty('disabled', false);
@@ -133,7 +136,6 @@ it('restores Queue and Steer with the draft intact when the pending send fails',
 it('keeps Stop and refuses a queued edit while an ordinary send is out, and leaves no sent draft behind', async () => {
   const view = await pendingImageSend();
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   const edit = view.getByRole('button', { name: 'Edit queued message 1' });
   expect(edit).toHaveProperty('disabled', true);
   expect(view.getByText('Edit returns once your message is sent.')).toBeTruthy();
@@ -159,7 +161,6 @@ it('keeps Stop and refuses a queued edit while an ordinary send is out, and leav
 it('lands a Copy made during an ordinary send once that send is answered, without the sent draft', async () => {
   const view = await pendingImageSend();
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   await act(async () => undefined);
   expect(view.getByRole('button', { name: 'Stop' })).toBeTruthy();
@@ -175,10 +176,8 @@ it('lands every Copy made during an ordinary send, in the order picked, though t
   const second = Promise.withResolvers<typeof image>();
   getQueuedAttachment.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   await act(async () => second.resolve({ ...image, name: 'second.png', data: 'c2Vjb25k' }));
   await act(async () => first.resolve({ ...image, name: 'first.png', data: 'Zmlyc3Q=' }));
@@ -210,12 +209,10 @@ it.each([
   getQueuedAttachment.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ ...image, name: 'second.png' });
   for (let n = 0; n < 2; n++) {
     fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-    fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
     fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   }
   await view.answerSend(row.confirmed);
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Edit queued message 1' }));
   fireEvent.change(view.getByTestId('composer-input'), { target: { value: 'Look at this closely' } });
   await act(async () => first.resolve({ ...image, name: 'first.png' }));
@@ -237,11 +234,9 @@ it('ends an open edit when Copy is picked and lands the copy on the restored dra
   const loaded = Promise.withResolvers<typeof image>();
   getQueuedAttachment.mockReturnValueOnce(loaded.promise);
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Edit queued message 1' }));
   fireEvent.change(view.getByTestId('composer-input'), { target: { value: 'Look at this closely' } });
   fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(view.getByRole('button', { name: /^Queued message 1,/ }));
   fireEvent.click(view.getByRole('button', { name: 'Copy queued message 1 to composer' }));
 
   expect(view.queryByTestId('composer-cancel-edit')).toBeNull();

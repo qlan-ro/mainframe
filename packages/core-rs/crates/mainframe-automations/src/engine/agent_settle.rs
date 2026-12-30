@@ -145,8 +145,10 @@ fn judge(
 ) -> Verdict {
     match outcome {
         Err(err) => Verdict::Fail(err.to_string()),
-        Ok(AgentOutcome::Errored) => Verdict::Fail("agent chat error".to_string()),
-        Ok(AgentOutcome::Interrupted) => Verdict::Fail("agent chat interrupted".to_string()),
+        Ok(AgentOutcome::Errored) => Verdict::Fail("the agent’s session failed".to_string()),
+        Ok(AgentOutcome::Interrupted) => {
+            Verdict::Fail("the agent’s session was interrupted".to_string())
+        }
         Ok(AgentOutcome::Completed { final_text }) => {
             let mut outputs = Map::new();
             outputs.insert("result".to_string(), Value::String(final_text.clone()));

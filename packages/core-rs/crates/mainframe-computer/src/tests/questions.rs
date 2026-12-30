@@ -234,3 +234,19 @@ async fn a_chat_waits_for_the_person_only_while_the_helper_shows_a_panel() {
         ));
     }
 }
+
+#[tokio::test]
+async fn a_question_nobody_answered_leaves_a_line_until_the_person_writes_and_can_be_asked_again() {
+    let rig = Rig::start().await;
+    no_answer(&rig);
+    answer_between_polls(&rig, AppAnswer::Expired).await;
+    let reason = StopReason::NotAnswered;
+    let unanswered = ComputerState::Stopped { reason, app: None };
+    assert_eq!(rig.computer.state_of("chat").await, unanswered);
+
+    let asked = rig.questions_received().len();
+    rig.computer.person_spoke("chat");
+    assert_eq!(rig.computer.state_of("chat").await, ComputerState::Ready);
+    assert_eq!(poll(&rig).await, Ok(ComputerState::WaitingForApproval));
+    assert_eq!(rig.questions_received().len(), asked + 1);
+}

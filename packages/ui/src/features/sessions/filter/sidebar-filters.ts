@@ -10,6 +10,9 @@ export const statuses = [
 ] as const;
 export const syntheticLabels = { 'has-pr': 'Has a PR', 'has-worktree': 'Has a worktree' };
 
+/** The filters in force, and whether a worker's tag is deleted (`useAppliedFilters`). */
+export type AppliedFilters = SessionFilters & { tagDeleted: (worker: string, tag: string) => boolean };
+
 export function filterNames({ statuses: selected, selectedTags, selectedSynthetic }: SessionFilters) {
   return [
     ...statuses.filter((s) => selected.has(s.id)).map((s) => s.label),
@@ -22,11 +25,13 @@ const everyProject = new Set<string>();
 
 export function matching<T>(
   rows: T[],
-  filters: SessionFilters,
+  filters: AppliedFilters,
   item: (row: T) => SessionItem,
   state: (row: T) => ChatState,
+  worker: (row: T) => string,
 ) {
-  const { statuses, selectedTags, selectedSynthetic } = filters;
+  const { statuses, selectedTags, selectedSynthetic, tagDeleted } = filters;
+  const tags = [...selectedTags];
   const tagged =
     selectedTags.size || selectedSynthetic.size
       ? new Set(
@@ -40,12 +45,13 @@ export function matching<T>(
       : null;
   return rows.filter((row) => {
     if (tagged && !tagged.has(item(row))) return false;
+    if (tags.some((tag) => tagDeleted(worker(row), tag))) return false;
     const status = state(row);
     return !statuses.size || (status !== 'idle' && statuses.has(status));
   });
 }
 
-export function matchingWorkers(linked: Map<string, LinkedTreeRow[]>, filters: SessionFilters) {
+export function matchingWorkers(linked: Map<string, LinkedTreeRow[]>, filters: AppliedFilters) {
   return new Map(
     [...linked].map(([id, rows]) => [
       id,
@@ -54,6 +60,7 @@ export function matchingWorkers(linked: Map<string, LinkedTreeRow[]>, filters: S
         filters,
         (r) => r.session!.item,
         (r) => r.state,
+        (r) => r.session!.workerId,
       ),
     ]),
   );

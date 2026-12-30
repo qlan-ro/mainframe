@@ -68,7 +68,7 @@ fn context_length_code_wins_over_its_400_status() {
     let raw = r#"{"type":"error","status":400,"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Too long."}}"#;
     assert!(
         explain(raw.to_string(), no_subscription_lookup, Utc::now())
-            .starts_with("The conversation no longer fits the model's context window.")
+            .starts_with("The session no longer fits the model's context window.")
     );
 }
 
@@ -88,4 +88,27 @@ fn unknown_envelope_falls_back_to_openai_message_and_status() {
         explain(raw.to_string(), no_subscription_lookup, Utc::now()),
         "OpenAI rejected the request (400 invalid_request_error): Unsupported parameter: 'foo'."
     );
+}
+
+#[test]
+fn a_failed_turn_names_what_cut_it_off() {
+    let rejected = |status: u16| {
+        format!(r#"{{"type":"error","status":{status},"error":{{"message":"Rejected"}}}}"#)
+    };
+    let limit = CutOff::Limit { resets_at: None };
+    for (message, info, expected) in [
+        ("Limit".into(), Some("usageLimitExceeded"), Some(limit)),
+        (
+            "Denied".into(),
+            Some("unauthorized"),
+            Some(CutOff::SignedOut),
+        ),
+        (rejected(401), None, Some(CutOff::SignedOut)),
+        (rejected(429), None, None),
+        ("Dropped".into(), Some("other"), None),
+    ] {
+        let error = serde_json::json!({"message": message, "codexErrorInfo": info});
+        let error: TurnError = serde_json::from_value(error).unwrap();
+        assert_eq!(cut_off(&error), expected, "{message} {info:?}");
+    }
 }

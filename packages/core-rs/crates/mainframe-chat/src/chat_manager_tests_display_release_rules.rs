@@ -162,6 +162,7 @@ async fn a_live_background_task_keeps_the_display() {
         foreground: false,
         workflow_name: None,
         run_id: None,
+        port: None,
     }];
 
     scan(&f.mgr).await;

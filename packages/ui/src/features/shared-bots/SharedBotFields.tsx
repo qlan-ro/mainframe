@@ -59,7 +59,7 @@ function NewReaders({ edit, draft, audience }: FieldsProps) {
   return (
     <Alert data-testid="shared-bot-edit-new-readers">
       <AlertDescription className="text-foreground">
-        {who} will be able to read every conversation with {base.name}, including the earlier ones.
+        {who} will be able to read every chat with {base.name}, including the earlier ones.
       </AlertDescription>
     </Alert>
   );
@@ -130,7 +130,7 @@ export function SharedBotFields({ edit, draft, audience }: FieldsProps) {
           value={draft.instructions}
           onChange={(event) => change({ instructions: event.target.value })}
         />
-        <p className="text-meta text-muted-foreground">Changes apply from the next message, in every conversation.</p>
+        <p className="text-meta text-muted-foreground">Changes apply from the next message, in every chat.</p>
       </div>
       <ModelField {...field} adapterId={edit.base!.adapterId} />
       <AudienceField {...field} edit={edit} audience={audience} />

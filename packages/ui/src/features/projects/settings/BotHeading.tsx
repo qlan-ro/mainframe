@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { ArrowLeftIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { BackArrow } from './BackArrow';
 import type { BotRow } from './bot-rows';
 import { navigate } from './use-bot-navigation';
 
@@ -21,17 +21,8 @@ export function BotHeading({
 }) {
   return (
     <div className="group/row grid gap-2">
-      <Button
-        size="xs"
-        variant="ghost"
-        className="justify-self-start"
-        data-testid="bots-back"
-        onClick={() => navigate(back)}
-      >
-        <ArrowLeftIcon />
-        Bots
-      </Button>
       <div className="flex items-center gap-2">
+        <BackArrow to="Bots" testId="bots-back" className="-mr-1" onClick={() => navigate(back)} />
         <h2 className="min-w-0 flex-1 text-lg font-semibold">
           <FadeLabel>{row.name}</FadeLabel>
         </h2>

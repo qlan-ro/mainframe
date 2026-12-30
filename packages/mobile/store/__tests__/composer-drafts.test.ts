@@ -1,6 +1,7 @@
 /** A message that is out survives on its own, whatever its composer, its page or the app does meanwhile. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SelectedImage } from '../../components/chat/Composer';
+import { unsentMessage } from '../../lib/unsent-message';
 import {
   composerDraftKey,
   failSend,
@@ -136,4 +137,17 @@ it('joins what was written before storage was read to the stored draft, as a new
   expect(draft()?.text).toBe('yes\n\nand water them');
   expect(store().sentAs[KEY]).toBeUndefined();
   expect(keyFor('yes')).not.toBe(key);
+});
+
+it.each([
+  { name: 'did not go out', over: async () => failSend(KEY), unsure: false },
+  { name: 'had no answer', over: async () => failSend(KEY, true), unsure: true },
+  { name: 'was out when the app ended', over: () => restart(), unsure: true },
+])('tells the list about a message that $name, until it is changed', async ({ over, unsure }) => {
+  send('Save the seeds');
+  expect(unsentMessage(store(), KEY)).toBeUndefined();
+  await over();
+  expect(unsentMessage(store(), KEY)).toMatchObject({ text: 'Save the seeds', unsure });
+  write('');
+  expect(unsentMessage(store(), KEY)).toBeUndefined();
 });

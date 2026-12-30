@@ -108,7 +108,7 @@ fn build(command: &CommandSpec, path: &ResolvedPath, limits: RunLimits) -> tokio
 }
 
 fn strip(line: &str) -> String {
-    crate::skills_cli::run::strip_ansi(line)
+    mainframe_runtime::ansi::strip_ansi(line)
         .trim_end_matches('\r')
         .to_string()
 }

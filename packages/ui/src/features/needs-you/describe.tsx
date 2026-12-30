@@ -28,9 +28,9 @@ export interface NeedsYouText {
 }
 
 const offerAsk = ({ offer, from }: IncomingOffer) =>
-  offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
+  offer.status === 'pending' ? `${from} handed you this session` : `Finish taking over from ${from}`;
 
-function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
+export function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
   if (reason === 'plan') return 'Plan ready to review';
   if (reason === 'question') return text ? `Asks: ${text}` : 'Question';
   if (reason === 'permission') return text ? permissionAsk(text) : 'Permission';
@@ -73,6 +73,12 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       const project = projectId && names.local(projectId);
       return { title: item.interaction.title, ask: 'Automation waiting for you', project };
     }
+    case 'agent':
+      return {
+        title: item.automationName,
+        ask: requestAsk(item.reason, item.text) ?? 'Waiting for your answer',
+        project: (item.projectId && names.local(item.projectId)) || undefined,
+      };
     case 'proposal':
       return {
         title: item.row.question,

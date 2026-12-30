@@ -12,5 +12,5 @@ export function useNews(): NoticeItem[] {
   const notices = useSavedNotices(work?.account.profile.id);
   const sharing = projects.filter((p) => notices.some((n) => n.kind === 'session' && n.projectId === p.id));
   const sharesOf = useProjectShareLists(work?.account, sharing);
-  return noticeItems(notices, { projects, libraries, sharesOf });
+  return noticeItems(notices, { projects, issues: work?.snapshot?.issues ?? [], libraries, sharesOf });
 }

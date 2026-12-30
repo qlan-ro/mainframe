@@ -1,4 +1,5 @@
-import { unseenFailure, useSeenFailures } from '../seen-failures';
+import { useReadMarks } from '../read-marks';
+import { unreadSessions } from '../use-read-state';
 /** Publishes the sessions of the person's other workers to the sidebar, each under its project. Draws nothing. */
 import { useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -18,10 +19,16 @@ import { useOpenWorkerSession } from './use-open-worker-session';
 type Open = (session: SessionRef) => void;
 
 /** A bot has no row of its own (D68), except while it is doing something. */
-function toRow(workerId: string, entry: WorkerEntry, item: SessionItem, open: Open, failed: boolean): LinkedTreeRow[] {
+function toRow(
+  workerId: string,
+  entry: WorkerEntry,
+  item: SessionItem,
+  open: Open,
+  unread: ReadonlySet<string>,
+): LinkedTreeRow[] {
   const bot = entry.bots[item.id];
   const status = sessionStatus(item.custom);
-  const state = status === 'idle' && (failed || entry.unread.includes(item.id)) ? 'unread' : status;
+  const state = status === 'idle' && unread.has(item.id) ? 'unread' : status;
   if (bot && (state === 'idle' || !entry.online)) return [];
   return [
     {
@@ -45,7 +52,7 @@ function Publish({ source, projectId, rows }: { source: string; projectId: strin
 function WorkerSource({ workerId, projects }: { workerId: string; projects: readonly SidebarProject[] }) {
   const entry = useWorkerSessions((s) => s.workers[workerId]);
   const open = useOpenWorkerSession();
-  const seen = useSeenFailures();
+  const marks = useReadMarks();
   const withoutConsults = useWithoutConsults(workerId);
   const rowOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -56,13 +63,14 @@ function WorkerSource({ workerId, projects }: { workerId: string; projects: read
   const byRow = useMemo(() => {
     const out = new Map<string, LinkedTreeRow[]>();
     if (!entry) return out;
+    const unread = unreadSessions(marks, workerId, entry.items);
     for (const item of withoutConsults(entry.items)) {
       const id = (!item.custom.noProject && rowOf.get(item.custom.projectId)) || NO_PROJECT;
-      const rows = toRow(workerId, entry, item, open, unseenFailure(seen, item, workerId));
+      const rows = toRow(workerId, entry, item, open, unread);
       if (rows.length > 0) out.set(id, [...(out.get(id) ?? []), ...rows]);
     }
     return out;
-  }, [entry, withoutConsults, rowOf, open, workerId, seen]);
+  }, [entry, withoutConsults, rowOf, open, workerId, marks]);
   return [...byRow].map(([id, rows]) => (
     <Publish key={id} source={`worker:${workerId}:${id}`} projectId={id} rows={rows} />
   ));

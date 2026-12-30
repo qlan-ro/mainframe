@@ -27,6 +27,7 @@ pub trait SessionSink: Send + Sync {
         &self,
         api_message_id: &str,
         content: Vec<MessageContent>,
+        _metadata: Option<MessageMetadata>,
         _presentation: mainframe_types::transcript_presentation::TranscriptPresentation,
     ) {
         self.on_message_partial(api_message_id, content);

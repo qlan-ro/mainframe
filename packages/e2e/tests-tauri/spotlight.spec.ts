@@ -41,6 +41,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { writeFileSync } from 'fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { workspace } from '../helpers/tauri/page-objects.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
@@ -202,6 +203,7 @@ test.describe('§spotlight', () => {
     await page.keyboard.press('ControlOrMeta+k');
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await page.getByTestId('search-palette-command-row-sidebar').click();
+    await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('show-sidebar-button')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('sidebar-action-new-thread')).toBeVisible({ timeout: 5_000 });
   });
@@ -213,15 +215,6 @@ test.describe('§spotlight', () => {
     await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Symbols');
     await expect(page.getByTestId('search-palette-input')).toHaveAttribute('placeholder', 'Go to symbol…');
     await closePaletteIfOpen(page);
-  });
-
-  // TODO(recording/lsp): `@` results come from use-workspace-symbols.ts, which calls
-  // lspClientManager.ensureClient/getWorkspaceSymbols over the daemon's `/lsp/:projectId/:language`
-  // WS proxy — a real typescript-language-server process. Whether that server starts
-  // reliably (and fast enough) under the e2e daemon is unverified; per the shared brief,
-  // documenting + skipping rather than asserting against a maybe-flaky LSP boot. See report.
-  test('`@` symbol row opens the file at the symbol line (needs a running LSP server)', async () => {
-    test.skip(true, 'TODO(app-tauri): needs a verified LSP server under the e2e daemon; see spotlight-report.md');
   });
 
   test('`#` changes mode row opens the file diff', async () => {
@@ -237,7 +230,7 @@ test.describe('§spotlight', () => {
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toBeVisible({ timeout: 10_000 });
-    await expect(diffTab).toContainText(DIRTY_FILE);
+    await expect(workspace(page).activeTab()).toContainText(DIRTY_FILE);
   });
 
   test('↑↓ moves the active row and Enter opens the selected file', async () => {

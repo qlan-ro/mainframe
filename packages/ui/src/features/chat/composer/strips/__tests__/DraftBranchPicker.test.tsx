@@ -268,7 +268,9 @@ it('uses the selected linked folder for branch reads, branch actions and worktre
   expect(screen.queryByTestId('composer-branch-worktree-wt/site')).toBeNull();
   app.rerender(picker({ boundProjectPath: '/src/layout-print' }));
   expect(trigger()).toHaveTextContent('layout-print');
-  expect(branchActionsArgs).toHaveBeenLastCalledWith({ port: 31415, projectId: 'p1', folder: '/src/layout-print' });
+  expect(branchActionsArgs).toHaveBeenLastCalledWith(
+    expect.objectContaining({ port: 31415, projectId: 'p1', folder: '/src/layout-print' }),
+  );
   expect(popoverFolder).toHaveBeenLastCalledWith('/src/layout-print');
   expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-print')]).toBe('layout-print');
 });

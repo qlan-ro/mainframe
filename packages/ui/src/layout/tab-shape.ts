@@ -3,23 +3,21 @@ import { cn } from '@/lib/utils';
 
 export function tabShape(selected: boolean, className?: string): string {
   return cn(
-    'group/tab relative flex h-8 cursor-pointer items-center rounded-[9px] text-small select-none focus-visible:focus-line-inset',
-    selected ? 'bg-(--tab-hover) text-foreground' : 'text-ink-secondary hover:bg-(--tab-hover)',
+    'group/tab relative flex h-7.5 cursor-pointer items-center gap-1.5 rounded-md px-2 text-control select-none focus-visible:focus-line-inset',
+    selected ? 'bg-(--tab-ground) text-foreground' : 'text-ink-secondary hover:bg-(--tab-ground)',
     className,
   );
 }
 
-/**
- * The hover tint as an OPAQUE colour mixed over the title bar's ground, so a
- * control overlaying the title's tail can paint exactly the pill's own ground.
- */
-export const TAB_HOVER_STYLE = {
-  '--tab-hover': 'var(--tab-fill, var(--chrome-chip))',
-} as CSSProperties;
+/** The pill's grey, darker on the open tab. Opaque, so a control over the title's tail can paint the same ground. */
+export const tabGround = (selected: boolean) =>
+  ({
+    '--tab-ground': `color-mix(in srgb, var(--foreground) ${selected ? 10 : 4}%, var(--background))`,
+  }) as CSSProperties;
 
 /** A close control overlaying the end of the title: out of flow, so a hidden ✕ takes no room. */
 export const TAB_CLOSE_OVERLAY =
-  'absolute top-1 right-1 flex rounded-sm bg-(--tab-hover) shadow-[-10px_0_8px_-2px_var(--tab-hover)]';
+  'absolute top-[3px] right-1 flex rounded-sm bg-(--tab-ground) shadow-[-10px_0_8px_-2px_var(--tab-ground)]';
 
 /** A 24px close button: small enough for the pill, large enough to hit. */
 export const TAB_CLOSE_BUTTON =

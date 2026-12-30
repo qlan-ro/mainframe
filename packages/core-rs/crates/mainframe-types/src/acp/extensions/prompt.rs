@@ -36,6 +36,9 @@ pub struct PromptSendMeta {
     pub delivery: Option<PromptDelivery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_context: Option<crate::turn_context::TurnContext>,
+    /// The agent can read to answer, and change nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 /// How a prompt meets running foreground work. Absent means [`Self::Hold`].
@@ -46,8 +49,9 @@ pub enum PromptDelivery {
     /// Held in arrival order until foreground work ends.
     #[default]
     Hold,
-    /// Folded into running work; held instead when the agent certainly did
-    /// not take it.
+    /// Folded into the running turn, or a turn of its own at once, past the
+    /// queue and any background agents. Held only while the session takes no
+    /// input, or when the agent cannot be steered.
     Steer,
     /// Folded into running work, or refused. Never held.
     SteerOnly,

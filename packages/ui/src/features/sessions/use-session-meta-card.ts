@@ -30,8 +30,10 @@ function linksIn(card: HTMLElement | null): HTMLElement[] {
   return card == null ? [] : [...card.querySelectorAll<HTMLElement>('a[href], button')];
 }
 
-export function useSessionMetaCard(rowRef: RefObject<HTMLElement | null>): SessionMetaCardState {
+export function useSessionMetaCard(rowRef: RefObject<HTMLElement | null>, renaming = false): SessionMetaCardState {
   const [open, setOpen] = useState(false);
+  // The card never shows over the name being edited.
+  if (renaming && open) setOpen(false);
   // Refs, not state: they only gate the card, and re-rendering the row on every
   // right-click would cost the open menu its anchor.
   const menuOpen = useRef(false);
@@ -50,12 +52,12 @@ export function useSessionMetaCard(rowRef: RefObject<HTMLElement | null>): Sessi
         // clears only the last: the other fires after the row, or the page, is gone.
         const row = rowRef.current;
         if (row == null) return;
-        setOpen(!menuOpen.current && !dismissed.current && canOpenMetaCard(row, document.activeElement));
+        setOpen(!renaming && !menuOpen.current && !dismissed.current && canOpenMetaCard(row, document.activeElement));
       } else if (!crossing.current && !cardRef.current?.contains(document.activeElement)) {
         setOpen(false);
       }
     },
-    [rowRef, crossing],
+    [rowRef, crossing, renaming],
   );
 
   const onMenuOpenChange = useCallback((next: boolean) => {
@@ -72,8 +74,6 @@ export function useSessionMetaCard(rowRef: RefObject<HTMLElement | null>): Sessi
   }, []);
 
   const onTriggerKeyDown = (e: KeyboardEvent) => {
-    // The rename input sits inside the row: Tab there leaves the field, not the row.
-    if (e.target instanceof HTMLInputElement) return;
     if (e.key !== 'Tab' || e.shiftKey || !open) return;
     const first = linksIn(cardRef.current)[0];
     if (first == null) return;

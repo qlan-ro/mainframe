@@ -10,7 +10,14 @@
     flex-wrap: wrap;
   }
 
-  & :is([data-slot='trace-line'], .mf-tr-marker-label, .mf-tr-divider, [data-transcript-turn-status]) {
+  &
+    :is(
+      [data-slot='trace-line'],
+      .mf-tr-marker-label,
+      .mf-tr-divider,
+      [data-transcript-turn-status],
+      [data-agent-line]
+    ) {
     font-size: 0.9375rem;
     line-height: 1.4;
   }
@@ -27,6 +34,12 @@
     padding-inline-end: 1rem;
     text-overflow: clip;
     mask-image: linear-gradient(to left, transparent, #000 1rem);
+  }
+
+  & .mf-tr-marker-label > [data-slot='trace-title'] {
+    padding-inline-end: 0;
+    text-overflow: ellipsis;
+    mask-image: none;
   }
 
   /* How long it ran and what failed stand at the end of the line, however long the title is. */
@@ -82,6 +95,18 @@
 
   & [data-slot='trace-collapsible-content-inner']:not(.border-l) {
     padding-inline: 0;
+  }
+
+  /* Agents have no icon of their own: their names stand under the words of the row above. */
+  & [data-slot='trace-collapsible-content-inner'].border-l:has([data-agent-line]) {
+    gap: 0;
+    margin-inline-start: 0.4375rem;
+    padding-inline: 1.0625rem 0;
+  }
+
+  /* WebKit clips the running sweep out of a masked child, which leaves a file's name invisible. */
+  & [data-status='running'] > [data-slot='trace-title'] > span {
+    -webkit-text-fill-color: currentColor;
   }
 
   &

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { Text } from '../ui/text';
 import Animated, {
   Easing,
@@ -10,9 +11,13 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { HEX_BLACK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
+import { BRAND, HEX_BLACK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 
 const CYCLE_MS = 2300;
+const SIDE =
+  'M0 56C0 24 24 0 56 0H98Q127 0 149 22L208 84Q218 95 218 110V624C218 655 194 680 162 680H56C25 680 0 655 0 624Z';
+const MIDDLE =
+  'M248 163C248 137 278 125 298 145L327 175C347 196 381 196 401 175L430 145C450 125 480 137 480 163V533C480 565 455 590 424 590H304C273 590 248 565 248 533Z';
 const shadow = MV_SHADOWS.light;
 
 /** Irregular decaying bounce with squash-and-stretch + a synced contact shadow, mirroring mvDrop/mvSquash/mvDropShadow. */
@@ -67,7 +72,7 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
                 width: 76,
                 height: 76,
                 borderRadius: 18,
-                backgroundColor: MV_LIGHT.content,
+                backgroundColor: BRAND.tile,
                 shadowColor: shadow.shadowColor,
                 shadowOffset: { width: 0, height: 12 },
                 shadowOpacity: shadow.shadowOpacity,
@@ -79,7 +84,11 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
               },
             ]}
           >
-            <Text style={{ color: MV_LIGHT.accent, fontSize: 34, fontWeight: '800', letterSpacing: -1 }}>M</Text>
+            <Svg width={50} height={47} viewBox="0 0 728 680" fill={BRAND.mark}>
+              <Path d={SIDE} />
+              <Path d={MIDDLE} />
+              <Path d={SIDE} transform="translate(728 0) scale(-1 1)" />
+            </Svg>
           </Animated.View>
         </Animated.View>
         <Animated.View

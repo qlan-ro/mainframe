@@ -1,10 +1,8 @@
-import { useState } from 'react';
 import { router } from 'expo-router';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { SheetRow } from '../ui/sheet-row';
 import { Btn } from '../ui/btn';
-import { ApiRequestError, cancelDelegatedTask } from '../../lib/api';
-import { showToast } from '../../store/toast';
+import { useCancelTask } from '../../hooks/useCancelTask';
 import {
   taskStatusLabel,
   type DelegatedTaskRow,
@@ -21,28 +19,7 @@ interface DelegatedTasksSheetProps {
 
 /** The tasks a chat delegated: tap one to open its chat, or cancel it while unfinished. */
 export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: DelegatedTasksSheetProps) {
-  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-
-  const cancel = async (taskId: string) => {
-    setPending((prev) => new Set(prev).add(taskId));
-    try {
-      await cancelDelegatedTask(chatId, taskId);
-    } catch (err) {
-      // A 404: the task finished between the render and the tap. Anything else left it running.
-      console.warn('[chat] cancelDelegatedTask failed', err);
-      showToast(
-        err instanceof ApiRequestError && err.status === 404
-          ? 'That task already finished'
-          : 'Could not cancel the task. Try again.',
-      );
-    } finally {
-      setPending((prev) => {
-        const next = new Set(prev);
-        next.delete(taskId);
-        return next;
-      });
-    }
-  };
+  const { pending, cancel } = useCancelTask(chatId);
 
   return (
     <Sheet
@@ -50,7 +27,7 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
       onClose={onClose}
       scroll
       testID="delegated-tasks-sheet"
-      header={<SheetTitle title="Delegated tasks" onClose={onClose} testID="delegated-tasks-sheet-title" />}
+      header={<SheetTitle title="Sub-agents" onClose={onClose} testID="delegated-tasks-sheet-title" />}
     >
       {rows.map((row, i) => (
         <SheetRow

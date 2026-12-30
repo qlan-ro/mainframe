@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { limitStop, resetWhen } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
+import { ClockIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNow } from '@/lib/use-now';
 import { Spinner } from '@/components/ui/spinner';
@@ -38,6 +40,19 @@ function activityOf({ custom, unread }: Props, now: number): Activity {
       said: waitingText,
     };
   }
+  const limit = limitStop(custom.stoppedBy, now);
+  if (limit) {
+    return {
+      icon: limit.byItself ? <ClockIcon aria-hidden className="size-3.5" /> : <StateIcon state="failed" silent />,
+      word: 'Limit reached',
+      tone: limit.byItself ? 'text-popover-foreground' : 'text-fail',
+      when:
+        limit.resetsAt == null
+          ? undefined
+          : `${limit.byItself ? 'continues' : 'resets'} ${resetWhen(limit.resetsAt, now)}`,
+      said: custom.lastAnswer,
+    };
+  }
   if (custom.failedAt)
     return {
       icon: <StateIcon state="failed" silent />,
@@ -46,13 +61,13 @@ function activityOf({ custom, unread }: Props, now: number): Activity {
       when: ago(Date.parse(custom.failedAt)),
       said: custom.failureReason,
     };
-  if (!unread) return { word: `Last active ${ago(custom.updatedAt)}`, said: custom.lastAnswer };
+  if (!unread) return { word: `Last active ${ago(custom.updatedAt)}`, said: custom.outcome ?? custom.lastAnswer };
   return {
     icon: <span aria-hidden className="mx-[3px] size-2 rounded-full bg-accent-fill" />,
     word: 'New answer',
     tone: 'text-popover-foreground',
     when: ago(custom.updatedAt),
-    said: custom.lastAnswer,
+    said: custom.outcome ?? custom.lastAnswer,
   };
 }
 

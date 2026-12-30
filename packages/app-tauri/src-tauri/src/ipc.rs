@@ -1,8 +1,8 @@
 //! The commands the app's own pages may call.
 
 use crate::{
-    app_links, cloud_session, commands, computer_helper, credential_approval, graphite, log_sink,
-    personal_worker, presence, preview, terminal, updater,
+    app_links, arrivals, banner, cloud_session, commands, computer_helper, credential_approval,
+    graphite, log_sink, personal_worker, presence, preview, terminal, updater,
 };
 
 pub(super) fn ipc_handler(
@@ -38,6 +38,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         commands::fs::read_file_base64,
         commands::fs::get_platform,
         tunnel_keep_awake,
+        commands::copy_file::copy_file,
         commands::download::save_download,
         terminal::terminal_create,
         terminal::terminal_write,
@@ -68,6 +69,10 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         cloud_session::cloud_session_lock,
         cloud_session::cloud_session_unlock,
         app_links::take_opened_link,
+        arrivals::take_arrival,
+        banner::show_banner,
+        crate::quit::quit_now,
+        crate::main_window::close_main_window,
         computer_helper::commands::computer_helper_status,
         computer_helper::commands::computer_helper_try_again,
         computer_helper::commands::computer_helper_open_setup,

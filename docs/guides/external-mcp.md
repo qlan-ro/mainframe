@@ -6,7 +6,7 @@ Mainframe exposes local chat control at `http://127.0.0.1:<daemon-port>/mcp/exte
 
 1. Open Settings → External clients on the Mac running Mainframe.
 2. Enter a client name and select the projects it may access.
-3. Choose Read only, or Control chats with a maximum permission level. A control client can also be allowed to answer prompts.
+3. Choose Read only, or Control sessions with a maximum permission level. A control client can also be allowed to answer prompts.
 4. Add the client and save its one-time key in the MCP client's private configuration.
 5. Configure Streamable HTTP with `Authorization: Bearer <key>`. Call `capabilities` first.
 

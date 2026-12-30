@@ -41,23 +41,22 @@ beforeEach(() => {
   seedAdapters(ADAPTERS);
 });
 
-it('is each chat’s own model until the person picks one, and names who gets the pictures then', async () => {
+it('is each session’s own model until the person picks one, and names who gets the pictures then', async () => {
   const trigger = await show();
-  expect(trigger).toHaveTextContent('Same as the chat');
-  expect(pane()).toHaveTextContent('go to the chat’s provider');
+  expect(trigger).toHaveTextContent('Same as the session');
+  expect(pane()).toHaveTextContent('go to the session’s provider');
   fireEvent.click(trigger);
   expect(screen.getByTestId('computer-use-model-same')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('tab', { name: /Antigravity/ })).toBeNull();
-  expect(screen.queryByTestId('composer-model-permissions-chip')).toBeNull();
 
   fireEvent.change(screen.getByTestId('composer-model-search'), { target: { value: 'luna' } });
   fireEvent.click(screen.getByRole('option', { name: /GPT-6 Luna/ }));
   const luna = { adapterId: 'codex', model: 'luna' };
   await waitFor(() => expect(updateGeneralSettings).toHaveBeenLastCalledWith(1, { computerUse: { model: luna } }));
   expect(pane()).toHaveTextContent('go to Codex');
-  expect(pane()).toHaveTextContent('Its report goes to the provider of the chat that asked.');
-  expect(pane()).toHaveTextContent('running chats follow when their session next starts');
-  expect(pane()).toHaveTextContent('Temporary and side chats always use their own model.');
+  expect(pane()).toHaveTextContent('Its report goes to the provider of the session that asked.');
+  expect(pane()).toHaveTextContent('running sessions follow when their agent next starts');
+  expect(pane()).toHaveTextContent('Temporary sessions and side chats always use their own model.');
 
   fireEvent.click(screen.getByTestId('composer-model-luna-feature-fast'));
   expect(stored().model).toEqual({ ...luna, fast: true });
@@ -76,12 +75,12 @@ it('keeps the model when the switch goes off', async () => {
 });
 
 it.each<[string, ComputerModel, string]>([
-  ['model', { adapterId: 'codex', model: 'gone' }, 'Codex doesn’t offer gone, so each chat uses its own model.'],
-  ['provider', { adapterId: 'other', model: 'x' }, 'other isn’t available, so each chat uses its own model.'],
+  ['model', { adapterId: 'codex', model: 'gone' }, 'Codex doesn’t offer gone, so each session uses its own model.'],
+  ['provider', { adapterId: 'other', model: 'x' }, 'other isn’t available, so each session uses its own model.'],
 ])('says that the chats use their own model while the chosen %s is not there', async (_what, model, text) => {
   await show(model);
   expect(screen.getByTestId('computer-use-model')).toHaveTextContent(text);
-  expect(pane()).toHaveTextContent('go to the chat’s provider');
+  expect(pane()).toHaveTextContent('go to the session’s provider');
 });
 
 it('goes back to the last choice when a new one could not be saved', async () => {

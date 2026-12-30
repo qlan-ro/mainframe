@@ -16,6 +16,8 @@ const { request, adapter, run, voice } = vi.hoisted(() => ({
   run: {
     pause: {} as object,
     gatePending: false,
+    running: true,
+    hasMessages: true,
     stopping: false,
     heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }>,
   },
@@ -46,7 +48,8 @@ vi.mock('./TranscriptHost', () => ({
       ],
       heldRows: run.heldRows,
       queuedCount: 2,
-      running: true,
+      running: run.running,
+      hasMessages: run.hasMessages,
       stopping: run.stopping,
     },
   }),
@@ -82,7 +85,7 @@ beforeEach(() => {
   run.pause = {};
   useChatsStore.setState({ chats: [] });
   run.gatePending = false;
-  run.stopping = false;
+  Object.assign(run, { stopping: false, running: true, hasMessages: true });
   run.heldRows = [];
 });
 
@@ -99,7 +102,6 @@ it('prefills the selected queued message and submits its edit', () => {
   const wrote = vi.fn();
   const { getByRole, getByText } = render(<EmbeddedComposer chatId="chat-1" onWrote={wrote} />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(getByRole('button', { name: /^Queued message 2,/ }));
   fireEvent.click(getByRole('button', { name: 'Edit queued message 2' }));
 
   expect(getByText('Editing')).toBeTruthy();
@@ -140,12 +142,11 @@ it('lists what a Stop or a lost reply gave back before the queue, and sends it a
   const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
   fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
-  fireEvent.click(getByRole('button', { name: /^Queued message 2,/ }));
 
   expect(getAllByText('Not sent')).toHaveLength(2);
   expect(getAllByText('May have been sent')).toHaveLength(1);
   expect(getAllByRole('button', { name: /^Queued message / })).toHaveLength(5);
-  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(1);
+  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(5);
   fireEvent.click(getByRole('button', { name: 'Send all 3 held messages, 1 may have been sent' }));
   const buttons = alert.mock.calls[0]?.[2] ?? [];
   act(() => buttons.find((button) => button.text === 'Send all 3')?.onPress?.());
@@ -158,7 +159,8 @@ it('lists what a Stop or a lost reply gave back before the queue, and sends it a
   alert.mockRestore();
 });
 
-it('sends an explicit steer through the active chat bridge', () => {
+it.each([true, false])('sends an explicit steer, with a turn known to run: %s', (running) => {
+  run.running = running;
   const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as Chat} />);
   fireEvent.click(getByRole('button', { name: 'Steer' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
@@ -173,8 +175,9 @@ it('sends an explicit steer through the active chat bridge', () => {
 it.each([
   { adapterId: 'other', stopping: false },
   { adapterId: 'codex', stopping: true },
-])('hides Steer for %j', ({ adapterId, stopping }) => {
-  run.stopping = stopping;
+  { adapterId: 'codex', stopping: false, running: false, hasMessages: false },
+])('hides Steer for %j', ({ adapterId, ...state }) => {
+  Object.assign(run, state);
   const { queryByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId } as Chat} />);
   expect(queryByRole('button', { name: 'Steer' })).toBeNull();
 });
@@ -233,15 +236,17 @@ it('sends typed text the ordinary way when voice cannot take it', () => {
 it.each([
   { action: 'Resume', heldByWork: false },
   { action: 'Send now', heldByWork: true },
-])('keeps $action on the closed activity line and opens the queue alongside results', ({ action, heldByWork }) => {
+])('keeps $action on the closed queue line, and opens the queue and results apart', ({ action, heldByWork }) => {
   run.pause = { pauseReason: 'Paused', heldByWork };
   const agentOutbox = [{ entryId: 'e1', fromChatId: 'task', preview: 'Build report' }];
   useChatsStore.setState({ chats: [{ id: 'chat-1', agentOutbox } as unknown as Chat] });
   const view = render(<EmbeddedComposer chatId="chat-1" activity={<AgentOutboxChip chatId="chat-1" />} />);
   expect(view.getByRole('button', { name: action })).toBeVisible();
   expect(view.queryByText('Build report')).toBeNull();
-  fireEvent.click(view.getByRole('button', { name: 'Show activity' }));
-  expect(view.getByText('Build report')).toBeVisible();
+  fireEvent.click(view.getByRole('button', { name: 'Show queued messages' }));
   expect(view.getByText('First draft')).toBeVisible();
+  expect(view.queryByText('Build report')).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Show held messages' }));
+  expect(view.getByText('Build report')).toBeVisible();
   expect(view.getByRole('button', { name: action })).toBeVisible();
 });

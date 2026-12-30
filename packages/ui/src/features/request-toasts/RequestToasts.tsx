@@ -1,5 +1,6 @@
 import { useRequestToastSync } from './request-queue';
 import { useVisibleRequests } from './visible-requests';
+import { RestartNotice } from './RestartNotice';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
@@ -9,7 +10,7 @@ import { sessionFolder } from '@/features/sessions/session-folder';
 import { confirmLeavingFolder } from '@/features/shared/confirm-unsaved-files';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
-import { describeGate, type RequestToast } from './RequestToastBody';
+import { describeGate, type RequestToast } from './describe-gate';
 import { gateKind, type GateKind } from './request-model';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -212,6 +213,7 @@ export function RequestToasts({ port }: { port: number }) {
 
   return (
     <>
+      <RestartNotice port={port} items={items} />
       {probes.map(([id, item]) => (
         <RequestProbe
           key={`${port}:${id}`}

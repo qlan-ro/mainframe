@@ -118,7 +118,7 @@ it('opens one agent of a finished run in the workspace, when the panel can', asy
 
 it('shows a run with nothing in it: its id when the details are gone, its status when it has yet to start', () => {
   const view = renderRun({ status: 'unavailable' });
-  expect(get('panel-run_1')).toHaveTextContent('Run details unavailable');
+  expect(get('panel-run_1')).toHaveTextContent('This run was interrupted, and its steps were not saved.');
   expect(get('panel-run_1')).toHaveTextContent('run_1');
   view.rerender(<WorkflowRunPanel run={run()} />);
   expect(get('status-pill')).toHaveTextContent('Running');

@@ -9,15 +9,16 @@ export const ACCESS: Record<CredentialAccess, { name: string; text: string }> = 
 /** The worker inside a sentence. */
 export const workerText = ({ name, host }: ApprovalView['worker']) => (host === null ? 'this Mac' : name);
 
-/** How long a grant holds, in the words of who gets it. `name` is the bot's. */
-export function durationText(duration: CredentialGrantDuration, name: string): string {
+/** How long a grant holds, in the words of who gets it. `bot` is its name; a session has none. */
+export function durationText(duration: CredentialGrantDuration, bot?: string): string {
+  const here = bot === undefined ? 'session' : 'chat';
   switch (duration) {
     case 'once':
-      return 'One request in this chat. Then it has to ask again.';
+      return `One request in this ${here}. Then it has to ask again.`;
     case 'chat':
-      return 'Every request in this chat, until you remove it.';
+      return `Every request in this ${here}, until you remove it.`;
     case 'always':
-      return `Every chat with ${name}, until you remove it.`;
+      return bot === undefined ? 'Every session, until you remove it.' : `Every chat with ${bot}, until you remove it.`;
   }
 }
 

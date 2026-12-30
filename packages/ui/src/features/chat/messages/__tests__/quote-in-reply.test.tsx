@@ -3,7 +3,7 @@ import { NativeMessageActions } from '../native-message-actions';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useComposerSegments } from '../../composer/segments/segment-store';
+import { draftItemsOf, useDraftContent } from '../../composer/draft-content/draft-content-store';
 import { quoteSource, selectedMessageId } from '../../thread/quote-source';
 import {
   TurnFixture,
@@ -29,9 +29,12 @@ const messages = [
   assistant([bash('b', 'ls'), text('Let me look.')], 'a1', { stamps: stamps('u1', ['work', 'work']) }),
   assistant([bash('c', 'pwd'), text('The reset broke.')], 'a2', { stamps: stamps('u1', ['work', 'answer']) }),
 ];
-const liveQuote = () => useComposerSegments.getState().byThread['thread-1']?.liveQuote;
+const lastQuote = () =>
+  draftItemsOf('thread-1')
+    .flatMap((item) => (item.kind === 'quote' ? [item] : []))
+    .slice(-1)[0];
 
-beforeEach(() => useComposerSegments.setState({ byThread: {} }));
+beforeEach(() => useDraftContent.setState({ byThread: {} }));
 
 async function quote(index: number): Promise<void> {
   fireEvent.keyDown(screen.getAllByTestId('chat-message-more')[index]!, { key: 'Enter' });
@@ -41,11 +44,11 @@ async function quote(index: number): Promise<void> {
 it('quotes the turn’s whole answer or the viewer’s own message, and says which', async () => {
   render(<TurnFixture rootId="quote" messages={messages} />);
   await quote(1);
-  expect(liveQuote()).toMatchObject({ text: 'The reset broke.', source: quoteSource(messages[2]!) });
-  expect(liveQuote()!.source).toMatch(/^From the reply.*\d/);
+  expect(lastQuote()).toMatchObject({ quote: 'The reset broke.', source: quoteSource(messages[2]!) });
+  expect(lastQuote()?.source).toMatch(/^From the reply.*\d/);
   await quote(0);
-  expect(liveQuote()).toMatchObject({ text: 'What broke?', source: quoteSource(messages[0]!) });
-  expect(liveQuote()!.source).toMatch(/^From your message/);
+  expect(lastQuote()).toMatchObject({ quote: 'What broke?', source: quoteSource(messages[0]!) });
+  expect(lastQuote()?.source).toMatch(/^From your message/);
 });
 
 /** The message a selection that starts in `node` is in, as the toolbar finds it. */
@@ -106,7 +109,7 @@ it('quotes a single numbered point with the keyboard', async () => {
   first!.focus();
   await userEvent.keyboard('{ArrowDown}{Enter}');
   expect(second).toHaveFocus();
-  expect(liveQuote()?.text).toBe('Second option');
+  expect(lastQuote()?.quote).toBe('Second option');
 });
 
 it('keeps the focused point in place while its tooltip opens, and quotes only the point of a nested list', async () => {
@@ -117,13 +120,13 @@ it('keeps the focused point in place while its tooltip opens, and quotes only th
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Quote in reply');
   expect(inner).toHaveFocus();
   await userEvent.keyboard('{Enter}');
-  expect(liveQuote()).toMatchObject({ text: 'Inner', source: quoteSource(reply) });
+  expect(lastQuote()).toMatchObject({ quote: 'Inner', source: quoteSource(reply) });
   expect(screen.queryByRole('tooltip')).toBeNull();
   const last = screen.getAllByTestId('chat-quote-list-item').pop()!;
   await userEvent.hover(last);
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Quote in reply');
   fireEvent.click(last);
-  expect(liveQuote()!.text).toBe('Last');
+  expect(lastQuote()?.quote).toBe('Last');
 });
 
 it('reveals earlier actions on tap while keeping the last answer actions available', () => {

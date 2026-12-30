@@ -104,12 +104,13 @@ fn contextual_child_callbacks_cannot_replace_or_clear_the_parent_overlay() {
     sink.on_message_partial_with_presentation(
         "parent",
         text("🦀 partial"),
+        None,
         context("a", PresentationState::Running),
     );
     let before = handler.partial_overlays.message_for("c1").unwrap();
     let mut child = context("child", PresentationState::Running);
     child.parent_tool_use_id = Some("tool".into());
-    sink.on_message_partial_with_presentation("child", text("child partial"), child.clone());
+    sink.on_message_partial_with_presentation("child", text("child partial"), None, child.clone());
     sink.on_message_with_presentation(text("child complete"), metadata("child"), child);
     assert_eq!(handler.partial_overlays.message_for("c1").unwrap(), before);
     sink.on_message_with_presentation(
@@ -127,7 +128,7 @@ fn malformed_context_keeps_the_legacy_parent_partial_visible() {
     let sink = handler.build_sink("c1", Some("session".into()));
     let mut invalid = context("a", PresentationState::Running);
     invalid.version = 9;
-    sink.on_message_partial_with_presentation("id", text("Visible 🦀"), invalid);
+    sink.on_message_partial_with_presentation("id", text("Visible 🦀"), None, invalid);
     let overlay = handler.partial_overlays.message_for("c1").unwrap();
     assert_eq!(overlay.content, text("Visible 🦀"));
     assert!(overlay.metadata.is_none());

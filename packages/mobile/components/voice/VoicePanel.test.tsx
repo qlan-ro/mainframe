@@ -93,6 +93,24 @@ it('explains a held microphone and takes the sound back on Unmute', async () => 
   expect(state()).toBe('Listening');
 });
 
+it('offers the answer that came during a call, and says it without opening the microphone', async () => {
+  await open();
+  act(() => {
+    voiceEngine.setMuted(true);
+    voiceEngine.pause('call');
+    useVoiceUi.setState({ held: 'call' });
+  });
+  expect(screen.queryByTestId('voice-hear-answer')).toBeNull();
+  act(() => target.reply('All green.', { id: 'during-call' }));
+  expect(detail()).toBe('The agent answered during your call. The microphone stays off until you unmute.');
+
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hear the answer' })));
+  expect(phone.resumed).toBe(1);
+  expect(far.media.live.contents('commentary')).toEqual(['All green.']);
+  expect(state()).toBe('Muted');
+  expect(far.media.live.microphone).toBe(false);
+});
+
 it.each([
   ['no key', () => (far.api.hasKey = false), 'No OpenAI key', 'Add it in Mainframe on your computer', 'voice-retry'],
   [
@@ -142,7 +160,15 @@ it('names an offline worker in the bar, which has no room for the details', asyn
 
 it('sends what is typed to a shared bot, whether or not voice is ready to', async () => {
   const send = vi.fn(async () => {});
-  const composer = { draft: 'iris', botName: 'Iris', audience: 'Olivia', busy: false, send, voice: subject };
+  const composer = {
+    draft: 'iris',
+    botName: 'Iris',
+    audience: 'Olivia',
+    busy: false,
+    send,
+    stop: { stopping: false, run: vi.fn() },
+    voice: subject,
+  };
   render(<BotComposer {...composer} />);
   const type = async (value: string) => {
     fireEvent.change(screen.getByTestId('shared-bot-input'), { target: { value } });

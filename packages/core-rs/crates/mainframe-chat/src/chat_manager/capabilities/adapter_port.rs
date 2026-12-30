@@ -59,6 +59,16 @@ pub trait AdapterPort: Send + Sync {
         binary: &'a str,
     ) -> BoxFuture<'a, Option<String>>;
 
+    /// What the adapter's small model answers to `prompt`; `None` when it has none or it failed.
+    fn write_short<'a>(
+        &'a self,
+        _adapter_id: &'a str,
+        _prompt: &'a str,
+        _binary: &'a str,
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+
     fn on_provider_quota(&self, _adapter_id: &str, _quota: ProviderQuota) {}
 
     fn locate_transcript<'a>(

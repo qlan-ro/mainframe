@@ -14,10 +14,10 @@ interface Props {
 
 export function ClientList({ clients, projects, busy, onRevoke }: Props) {
   return (
-    <section className="grid min-w-0 gap-3 border-t border-border pt-5">
+    <section className="grid min-w-0 gap-3 pt-5">
       <SectionHeader className="p-0">Connected clients</SectionHeader>
       {!clients.length && <p className="text-sm text-muted-foreground">No clients have access yet.</p>}
-      <ul className="divide-y divide-border">
+      <ul>
         {clients.map((client) => (
           <ClientRow key={client.id} client={client} projects={projects} busy={busy} onRevoke={onRevoke} />
         ))}

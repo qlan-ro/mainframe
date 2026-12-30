@@ -1,3 +1,4 @@
+use super::address::AddressWatch;
 use super::*;
 use mainframe_runtime::process::identity::{self, Inspection};
 
@@ -122,9 +123,12 @@ impl LaunchManager {
         if let Some(config_env) = &config.env {
             env.extend(config_env.clone());
         }
+        let project = std::path::Path::new(&inner.project_path);
+        let below = config.source.as_ref().and_then(|s| s.folder.as_deref());
+        let folder = below.map_or_else(|| project.to_path_buf(), |below| project.join(below));
         let command = Command::new(&executable)
             .args(&config.runtime_args)
-            .current_dir(&inner.project_path)
+            .current_dir(folder)
             .env_clear()
             .envs(&env);
         (executable, command)
@@ -172,7 +176,13 @@ impl LaunchManager {
                 exit_rx,
             },
         );
-        let pump = pump_output(output, inner.clone(), name.clone(), generation);
+        let pump = pump_output(
+            output,
+            inner.clone(),
+            name.clone(),
+            generation,
+            config.source.is_some().then(AddressWatch::default),
+        );
         let (recorded_tx, recorded) = oneshot::channel();
         tokio::spawn(wait_for_exit_task(
             child,

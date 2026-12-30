@@ -30,13 +30,25 @@ fn canonical_fixtures_round_trip_losslessly_and_validate_clean() {
 }
 
 #[test]
+fn an_automation_saved_with_attachments_loads_without_them() {
+    let step =
+        json!({"id": "a", "kind": "ask_agent", "prompt": ["go"], "attachments": ["design.png"]});
+    let step: super::step::Step = serde_json::from_value(step).unwrap();
+    let saved = serde_json::to_value(step).unwrap();
+    assert_eq!(
+        saved,
+        json!({"id": "a", "kind": "ask_agent", "prompt": ["go"]})
+    );
+}
+
+#[test]
 fn shapes_the_fixtures_leave_out_round_trip() {
     let token = json!({"stepId": "s", "output": "o"});
     let mut steps = vec![
         json!({
             "id": "a", "kind": "ask_agent", "prompt": ["go"], "adapterId": "claude", "model": "opus",
             "permissionMode": "acceptEdits", "projectId": "proj-1",
-            "attachments": ["design.png", "notes/spec.md"], "outputName": "agent_result_2"
+            "outputName": "agent_result_2"
         }),
         json!({"id": "f", "kind": "ask_me", "title": "Pick", "fields": [], "outputName": "mood_2"}),
         json!({

@@ -25,6 +25,9 @@ import type { ActionFieldSchema, ActionParamsSchema } from './action-fields';
 import { singlePart } from './action-fields';
 import { FieldRow } from './FieldRow';
 
+/** The stored value stays; only its words change. */
+const optionLabel = (option: string) => (option === 'project root' ? 'project folder' : option);
+
 export interface AutoFormProps {
   schema: ActionParamsSchema;
   params: Record<string, ChipText>;
@@ -80,7 +83,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                   value={singlePart(value) || (options[0] ?? null)}
                   onChange={(option) => set(field.key, [option])}
                   testId={fieldTestId}
-                  options={options.map((id) => ({ id, label: id, testId: `${fieldTestId}-option-${id}` }))}
+                  options={options.map((id) => ({ id, label: optionLabel(id), testId: `${fieldTestId}-option-${id}` }))}
                 />
               </FieldRow>
             );
@@ -99,7 +102,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 <SelectContent>
                   {options.map((option) => (
                     <SelectItem key={option} value={option} data-testid={`${fieldTestId}-option-${option}`}>
-                      {option}
+                      {optionLabel(option)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -123,7 +126,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         }
         if (field.control === 'chiparea' || field.control === 'code') {
           return (
-            <FieldRow key={field.key} label={field.label} top>
+            <FieldRow key={field.key} label={field.label}>
               <TriggerTextField
                 value={singlePart(value)}
                 onChange={(next) => set(field.key, textToChipText(next))}
@@ -141,8 +144,8 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
         const sourceValue = field.columnsSourceKey ? singlePart(params[field.columnsSourceKey] ?? []) : '';
         const columns = field.columnsByOption?.[sourceValue] ?? [];
         return (
-          <FieldRow key={field.key} label={field.label} top>
-            <div className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2.5">
+          <FieldRow key={field.key} label={field.label}>
+            <div className="flex flex-col gap-1.5">
               {columns.map((column) => (
                 <div key={column} className="flex items-center gap-2.5">
                   <span className="w-[76px] shrink-0 text-xs font-medium text-muted-foreground">{column}</span>

@@ -77,7 +77,7 @@ impl ChatManager {
                 .validate_composed(chat_id, &layout, validation)
                 .await;
         }
-        let Some(chat) = self.get_chat(chat_id) else {
+        let Some(chat) = self.shared.chat_or_db(chat_id) else {
             return false;
         };
         let Some(session) =
@@ -117,7 +117,7 @@ impl ChatManager {
 
     /// No turn, maintenance, gate or fork in flight, on a durable transcript.
     fn idle_transcript(&self, chat_id: &str) -> bool {
-        let Some(chat) = self.get_chat(chat_id) else {
+        let Some(chat) = self.shared.chat_or_db(chat_id) else {
             return false;
         };
         !self.is_chat_working(chat_id)

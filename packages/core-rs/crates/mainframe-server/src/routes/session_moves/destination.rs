@@ -86,13 +86,11 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
         || title.chars().count() > 200
         || body.rows.len() > MAX_FORK_ROWS
         || serde_json::to_vec(&body.rows)
-            .map_err(|_| invalid("Invalid conversation."))?
+            .map_err(|_| invalid("The session can’t be read."))?
             .len()
             > MAX_FORK_BODY_BYTES
     {
-        return Err(invalid(
-            "Check the session title and size of the conversation.",
-        ));
+        return Err(invalid("Check the session’s title and size."));
     }
     let too_long = |text: &Option<String>, max| {
         text.as_ref()
@@ -104,11 +102,11 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
         return Err(invalid("Check the branch name and the next step."));
     }
     if too_long(&body.source, MAX_NAME_CHARS) {
-        return Err(invalid("Check the worker this chat comes from."));
+        return Err(invalid("Check the worker this session comes from."));
     }
     let rows = completed_turns(&body.rows);
     if rows.is_empty() || rows.len() != body.rows.len() {
-        return Err(invalid("Move a conversation with completed turns only."));
+        return Err(invalid("Move a session with completed turns only."));
     }
     check_left_out(&body.left_out)?;
     if let Some(state) = &body.state {

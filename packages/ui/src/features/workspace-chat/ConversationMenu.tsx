@@ -30,13 +30,7 @@ export function InMenuSlot({ tabId, children }: { tabId: string; children: React
 
 export function ConversationMenuButton({ tabId, ...props }: { tabId: string } & ComponentProps<typeof Button>) {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      data-testid={`workspace-actions-${tabId}`}
-      aria-label="Conversation actions"
-      {...props}
-    >
+    <Button variant="ghost" size="icon" data-testid={`workspace-actions-${tabId}`} aria-label="Chat actions" {...props}>
       <Ellipsis />
     </Button>
   );

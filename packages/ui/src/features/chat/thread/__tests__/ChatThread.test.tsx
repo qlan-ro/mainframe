@@ -50,7 +50,8 @@ vi.mock('@assistant-ui/react', () => {
     useAui: () => aui,
     useAuiState: (select: (state: unknown) => unknown) => {
       app.use();
-      return select({ thread: { isRunning: false, messages: app.now.messages }, threadListItem: app.now.item });
+      const thread = { isRunning: false, messages: app.now.messages };
+      return select({ thread, threads: { threadItems: [] }, threadListItem: app.now.item });
     },
   };
 });
@@ -224,7 +225,7 @@ it('shows a spinner in the transcript once a first load outlasts the delay, per 
 
 it.each([
   ['shows', 'only assistant-ui’s stand-in is in', 'loading', { content: [], metadata: { isOptimistic: true } }],
-  ['hides', 'messages are in, though the load lags', 'loading', {}],
+  ['hides', 'messages are in, though the load lags', 'loading', { content: [] }],
   ['hides', 'nothing loads', 'ready', undefined],
 ])('%s the spinner while %s', (shows, _, type, message) => {
   vi.useFakeTimers();

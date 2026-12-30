@@ -7,6 +7,7 @@
  * caller today.
  */
 
+import { buildVariableNamespace, textToRefs } from '@qlan-ro/mainframe-types';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type {
   ActionCatalogEntry,
@@ -82,9 +83,12 @@ export function ConditionSummary({ conditions, match, tokens, lead, tail, oneLin
 
 function ChipTextPreview({ value, tokens, empty }: { value: ChipText; tokens: TokenDescriptor[]; empty: string }) {
   if (value.length === 0) return <span className="text-xs text-muted-foreground">{empty}</span>;
+  // The editor holds a value as `$name` inside the text.
+  const namespace = buildVariableNamespace(tokens);
+  const parts = value.flatMap((part) => (isTokenPart(part) ? [part] : textToRefs(part, namespace)));
   return (
     <span className="inline-flex max-w-full items-center gap-1 align-middle">
-      {value.map((part, i) =>
+      {parts.map((part, i) =>
         isTokenPart(part) ? (
           <TokenRefChip key={i} tokens={tokens} tokenRef={part.token} />
         ) : (

@@ -105,7 +105,11 @@ fn build_interpreter(
         ),
     };
 
-    let completion = CompletionEmitter::new(automations.clone(), ports.events.clone());
+    let completion = CompletionEmitter::new(
+        automations.clone(),
+        ports.events.clone(),
+        ports.notifier.clone(),
+    );
     let is_idempotent = {
         let registry = registry.clone();
         move |step: &crate::domain::RunActionStep| registry.is_idempotent(&step.action_id)

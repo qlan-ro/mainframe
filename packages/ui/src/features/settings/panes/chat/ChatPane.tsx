@@ -31,7 +31,7 @@ function Previews() {
   const scroll = useUiPrefs((s) => s.transcriptScroller);
   const prefs = useUiPrefs.getState();
   return (
-    <section className="mt-4 border-t pt-4 [&:not(:has(button))]:hidden">
+    <section className="pt-10 [&:not(:has(button))]:hidden">
       <h3 className="text-label font-medium text-muted-foreground">Previews</h3>
       <p className="mt-0.5 text-meta text-muted-foreground">
         Still being tried out. Each one is off until you turn it on.
@@ -77,7 +77,11 @@ export function ChatPane() {
             label: 'When the agent finishes',
             description: 'Wait for the agent to finish. ' + alternate + ' adds to the running turn.',
           },
-          { id: 'steer', label: 'Send now', description: 'Add to the running turn. ' + alternate + ' waits instead.' },
+          {
+            id: 'steer',
+            label: 'Send now',
+            description: 'Goes to the agent right away. ' + alternate + ' waits instead.',
+          },
         ]}
         onSelect={useUiPrefs.getState().setEnterWhileRunning}
       />

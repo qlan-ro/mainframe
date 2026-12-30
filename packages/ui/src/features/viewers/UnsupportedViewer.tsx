@@ -30,14 +30,14 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { ViewerShell } from './ViewerShell';
 import { useNativeFileAction } from './viewer-file-path';
 
+const NOTHING = 'This file has no preview';
+
 interface UnsupportedViewerProps {
   path: string;
 }
 
 export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
   const basename = path.split('/').pop() ?? path;
-  const ext = basename.includes('.') ? (basename.split('.').pop() ?? '') : '';
-  const status = ext ? `${ext.toUpperCase()} · No preview` : 'No preview';
 
   const openFile = useNativeFileAction(path, 'open');
 
@@ -46,7 +46,7 @@ export function UnsupportedViewer({ path }: UnsupportedViewerProps) {
   }
 
   return (
-    <ViewerShell path={path} status={status}>
+    <ViewerShell path={path} comment={{ off: NOTHING }} capture={{ off: NOTHING }} facts={[]}>
       <div
         data-testid="viewer-unsupported"
         className="flex h-full flex-col items-center justify-center gap-4 bg-muted/40"

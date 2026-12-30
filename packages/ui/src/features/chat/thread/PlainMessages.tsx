@@ -9,6 +9,7 @@ import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
 import { ShadcnTranscriptContent } from './ShadcnTranscriptContent';
+import { TerminalDivider } from './TerminalDivider';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useFoldedAwayRows } from './use-folded-away-rows';
@@ -44,6 +45,7 @@ const MessageRow = memo(function MessageRow({ index, components }: { index: numb
     <>
       <TimeMarker index={index} />
       <ThreadPrimitive.MessageByIndex index={index} components={components} />
+      <TerminalDivider index={index} />
     </>
   );
 });

@@ -9,7 +9,7 @@ use mainframe_git::{
     ContinuationPayload, ContinuationStatus, continuation_status, fetch_destination, has_commit,
 };
 
-const NOT_HERE: &str = "This chat hasn’t arrived on this worker. Get it again.";
+const NOT_HERE: &str = "This session hasn’t arrived on this worker. Get it again.";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -139,7 +139,7 @@ async fn check_project(
         return Ok(());
     }
     Err(conflict(
-        "This project doesn’t have the commit the chat starts from. Choose the project with the same Git remote, or ask for a new hand-off.",
+        "This project doesn’t have the commit the session starts from. Choose the project with the same Git remote, or ask for a new hand-off.",
     ))
 }
 
@@ -221,7 +221,7 @@ pub(super) async fn discard(
             let receipt = receipt_of(&copy);
             let record = read(&ctx, &project, &receipt).await?;
             if record.is_some_and(|record| record.chat_id.is_some()) {
-                return Err(conflict("This chat is already yours."));
+                return Err(conflict("This session is already yours."));
             }
             drop_copy(&ctx, &project, receipt).await?
         }

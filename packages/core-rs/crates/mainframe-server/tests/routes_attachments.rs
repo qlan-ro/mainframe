@@ -244,3 +244,28 @@ async fn a_session_keeps_its_files_when_it_is_archived_and_restored() {
         );
     }
 }
+
+#[tokio::test]
+async fn removes_an_uploaded_file_unless_a_message_took_it() {
+    let server = spawn_test_server(None).await;
+    let body = json!({ "attachments": [small_image(), small_image()] });
+    let res = post_attachments(&server, "c1", body).await;
+    let body: Value = res.json().await.unwrap();
+    let saved = body["data"]["attachments"].as_array().unwrap();
+    let [unsent, sent] = [0, 1].map(|i| saved[i]["id"].as_str().unwrap().to_owned());
+    let copy = saved[0]["materializedPath"].as_str().unwrap();
+    let store = &server.ctx.services.attachments;
+    store.mark_sent("c1", std::slice::from_ref(&sent)).await;
+
+    for (id, status, left) in [
+        (unsent.as_str(), StatusCode::OK, StatusCode::NOT_FOUND),
+        (unsent.as_str(), StatusCode::OK, StatusCode::NOT_FOUND),
+        (sent.as_str(), StatusCode::CONFLICT, StatusCode::OK),
+    ] {
+        let url = server.http_url(&format!("/api/chats/c1/attachments/{id}"));
+        let removed = reqwest::Client::new().delete(&url).send().await.unwrap();
+        assert_eq!(removed.status(), status);
+        assert_eq!(reqwest::get(url).await.unwrap().status(), left);
+    }
+    assert!(!std::path::Path::new(copy).exists());
+}

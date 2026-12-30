@@ -243,6 +243,7 @@ pub fn strip_instructions(text: &str) -> &str {
         after_instructions,
         crate::turn_context::after_block,
         crate::file_reference::after_block,
+        crate::turn_context::after_spoken,
         crate::session_folders::after_block,
     ]
     .into_iter()

@@ -46,9 +46,9 @@ const routes: Parameters<typeof itSendsRoutes>[0] = [
   },
   {
     name: 'archiveChat deleting the worktree reports what was kept',
-    call: () => chats.archiveChat(PORT, 'c1', true),
+    call: () => chats.archiveChat(PORT, 'c1', true, ['.env']),
     url: `${C}/archive?deleteWorktree=true`,
-    init: POST,
+    init: send('POST', { changedCopies: ['.env'] }),
     data: { worktree: 'in_use' },
   },
   {

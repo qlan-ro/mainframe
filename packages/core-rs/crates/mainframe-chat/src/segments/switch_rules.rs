@@ -10,7 +10,7 @@ use mainframe_types::chat::{Chat, DisplayStatus, ProcessState};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SwitchError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     NotFound(String),
     #[error("{0} isn't installed")]
     NotInstalled(String),
@@ -18,7 +18,7 @@ pub enum SwitchError {
     UnknownModel { model: String, name: String },
     #[error("Side chats keep their parent's provider")]
     SideChat,
-    #[error("Temporary chats can't switch providers")]
+    #[error("Temporary sessions can't switch providers")]
     Temporary,
     #[error("Wait for the current turn to finish or interrupt it")]
     TurnInFlight,

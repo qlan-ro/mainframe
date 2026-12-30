@@ -38,6 +38,8 @@ async fn seed_step(
                     chat_id: None,
                     interaction_id: None,
                     wake_at: None,
+                    sent: Vec::new(),
+                    masked_outputs: None,
                 },
             );
         })

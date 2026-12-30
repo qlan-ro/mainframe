@@ -175,9 +175,7 @@ impl ChatLifecycleManager {
         let (messages, changed) =
             history::restore_history(&mut self.shared.messages.lock_recover(), chat_id, messages);
         self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, &messages[active_from.min(messages.len())..]);
+            .restore_request(chat_id, &messages[active_from.min(messages.len())..]);
         self.shared.mark_history_restored(chat_id);
         (messages, changed)
     }

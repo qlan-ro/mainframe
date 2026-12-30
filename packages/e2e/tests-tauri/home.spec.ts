@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { renameChat } from '../helpers/tauri/chats.js';
 import { chatThread, composer, sessionsSidebar } from '../helpers/tauri/page-objects.js';
-import { choosePageTab, expectPageTab, openHome } from '../helpers/tauri/pages.js';
+import { openHome } from '../helpers/tauri/pages.js';
 import {
   createTauriProject,
   createTauriChat,
@@ -30,10 +30,9 @@ test.describe('§home', () => {
     await closeTauriApp(app);
   });
 
-  test('opens on its overview, with nothing waiting', async () => {
+  test('opens with the day beside its chat, and nothing waiting', async () => {
     const { page } = app;
     await openHome(page);
-    await expectPageTab(page, 'overview');
     await expect(page.getByTestId('my-work-add-title')).toHaveAttribute('placeholder', 'Plan something for today');
     await expect(page.getByTestId('needs-you')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-home-waiting')).toHaveCount(0);
@@ -55,23 +54,19 @@ test.describe('§home', () => {
     await expect(today).toContainText('Reply to the printer');
   });
 
-  test('an unsent message stays in the box from one tab to the other and over a visit to a session', async () => {
+  test('an unsent message stays in the box over a visit to a session', async () => {
     const { page } = app;
     await composer(page).type('Plan my week');
-    await choosePageTab(page, 'chat');
-    await composer(page).expectText('Plan my week');
-
     await sessionsSidebar(page).open(chatId);
     await composer(page).expectText('');
     await openHome(page);
     await composer(page).expectText('Plan my week');
   });
 
-  test('sending from the overview shows the answer in Chat', async () => {
+  test('the answer comes in beside the day', async () => {
     const { page } = app;
-    await choosePageTab(page, 'overview');
     await composer(page).submit('What is 2 + 2? Reply with just the number.');
-    await expectPageTab(page, 'chat');
+    await expect(page.getByTestId('today')).toBeVisible();
     await expect(chatThread(page).userMessages()).toContainText('What is 2 + 2?');
     await waitForIdle(page);
     await expect(chatThread(page).assistantMessages().locator('.aui-md')).toHaveText('4');

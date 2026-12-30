@@ -46,9 +46,7 @@ export function PreviewBodyState({
             onRetry={onRestart}
             testId="preview-tunnel-retry"
           />
-          <p className="pl-5 text-meta text-muted-foreground">
-            Retry restarts the server. Its output is in the console below.
-          </p>
+          <p className="pl-5 text-meta text-muted-foreground">Retry restarts the server. Its output is below.</p>
         </div>
       </div>
     );
@@ -93,9 +91,7 @@ export function PreviewBodyState({
     return (
       <div data-testid="preview-body-running" className="absolute inset-0">
         {device === 'desktop' ? (
-          <div className="absolute inset-0 overflow-hidden rounded-md border border-border">
-            <div ref={anchorRef} className="absolute inset-0" />
-          </div>
+          <div ref={anchorRef} className="absolute inset-0" />
         ) : (
           <div className="flex h-full items-center justify-center bg-muted">
             <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">
@@ -114,7 +110,7 @@ export function PreviewBodyState({
         <StateRow
           state="failed"
           message={`${configName || 'The server'} stopped with an error`}
-          reason="Its output is in the console below"
+          reason="Its output is below"
           onRetry={onStart}
           testId="preview-retry"
         />

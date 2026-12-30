@@ -158,7 +158,9 @@ impl ChatManager {
         let folders = self.get_active(chat_id).and_then(|cell| {
             let chat = &cell.lock_recover().chat;
             Some((
-                chat.bound_project_path.clone()?,
+                chat.worktree_path
+                    .clone()
+                    .or_else(|| chat.bound_project_path.clone())?,
                 chat.input_folders.clone()?,
             ))
         });

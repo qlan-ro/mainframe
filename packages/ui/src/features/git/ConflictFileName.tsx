@@ -14,7 +14,7 @@ function FileName({ path }: { path: string }) {
 }
 
 /** During a rebase git calls the branch you land on "ours", so the letters read the same in both. */
-function DeletedIn({ status, branches }: { status: string; branches: Branches }) {
+export function DeletedIn({ status, branches }: { status: string; branches: Branches }) {
   const branch = { DU: branches?.into, UD: branches?.from }[status];
   if (!branch) return null;
   return (

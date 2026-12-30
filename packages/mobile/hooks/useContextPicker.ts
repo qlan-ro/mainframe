@@ -220,7 +220,7 @@ export function useContextPicker({
             name: sanitizeReferenceLabel(c.title),
             chatId: c.id,
             path,
-            description: `${projectNames.get(c.projectId) ?? 'Chat'} · ${provider}`,
+            description: `${projectNames.get(c.projectId) ?? 'Session'} · ${provider}`,
           },
         ];
       });

@@ -95,7 +95,7 @@ function waitingText(from: string, source: SourceState | undefined, held: string
   if (held) return `${held} Leave this open, or close it and come back later.`;
   if (source?.presence === 'offline')
     return `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`;
-  return source?.presence === 'online' ? `Waiting for ${from}’s worker to send the chat…` : connectingText(from);
+  return source?.presence === 'online' ? `Waiting for ${from}’s worker to send the session…` : connectingText(from);
 }
 
 function progressText(
@@ -106,7 +106,7 @@ function progressText(
   held?: string,
 ): string | undefined {
   if (step === 'waiting') return waitingText(from, source, held);
-  if (step === 'receiving') return `Copying the conversation and files to ${workerInSentence(worker)}…`;
+  if (step === 'receiving') return `Copying the session and its files to ${workerInSentence(worker)}…`;
   if (step === 'preparing') return `Preparing the files on ${workerInSentence(worker)}…`;
   return undefined;
 }

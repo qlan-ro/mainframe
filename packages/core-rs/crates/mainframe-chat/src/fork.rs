@@ -49,9 +49,9 @@ pub(crate) fn fork_title(parent_title: Option<&str>) -> String {
 /// copy so a 409/422 body can be shown to the user verbatim.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ForkChatError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     NotFound(String),
-    #[error("Forking isn't available for {0} chats yet")]
+    #[error("Forking isn't available for {0} sessions yet")]
     Unsupported(String),
     /// `adapter_fork_info` reported a version-specific reason (e.g. "Forking
     /// Codex chats needs Codex CLI 0.143.0 or newer") instead of a bare
@@ -59,15 +59,15 @@ pub enum ForkChatError {
     /// so the 422 body names the fix instead of just the gap.
     #[error("{0}")]
     UnavailableWithReason(String),
-    #[error("Temporary chats can't be forked")]
+    #[error("Temporary sessions can't be forked")]
     Temporary,
-    #[error("Chats with no project can't be forked")]
+    #[error("Sessions with no project can't be forked")]
     NoProject,
     #[error("Nothing to fork yet")]
     NothingToForkYet,
-    #[error("This chat's transcript is missing")]
+    #[error("This session's transcript is missing")]
     TranscriptMissing,
-    #[error("This chat's folder is missing")]
+    #[error("This session's folder is missing")]
     DirectoryMissing,
     #[error("Wait for the current turn to finish or interrupt it")]
     TurnInFlight,
@@ -86,7 +86,7 @@ pub enum ForkChatError {
     BeforeProviderSwitch(String),
     /// The same rule for a segment a context reset (`/clear`, plan "clear
     /// context") started: the earlier session is no longer the chat's.
-    #[error("Can't fork from before this chat's context was cleared")]
+    #[error("Can't fork from before this session's context was cleared")]
     BeforeContextReset,
     /// The message can't be placed in the provider transcript. The reason
     /// names why ("Couldn't find this message…", "…joined a turn…").

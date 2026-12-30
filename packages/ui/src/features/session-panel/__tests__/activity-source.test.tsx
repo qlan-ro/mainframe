@@ -53,6 +53,18 @@ function transcript(html: string) {
   });
   return root;
 }
+it.each([
+  ['the paragraph that holds the words', 'Refunds are missing', 1],
+  ['the first of the blocks the words run over', 'missing in CSV. sign-in is slow.', 1],
+  ['the whole message, when it no longer says so', 'something else', undefined],
+])('goes to %s', async (_what, words, at) => {
+  const root = transcript('<p>All pass.</p><p>And refunds\nare <b>missing</b> in CSV.</p><p>Sign-in is slow.</p>');
+  expect(await jumpToActivitySource('chat-1', { messageId: 'm-1', words })).toBe('shown');
+  const landed = at === undefined ? root.querySelector('[data-message-id]') : root.querySelectorAll('p')[at];
+  expect(scrolled()).toEqual([landed]);
+  expect(landed).toHaveAttribute('data-activity-flash');
+});
+
 const jump = (toolCallId?: string) => jumpToActivitySource('chat-1', { messageId: 'm-1', toolCallId });
 function type() {
   const field = document.querySelector('input')!;

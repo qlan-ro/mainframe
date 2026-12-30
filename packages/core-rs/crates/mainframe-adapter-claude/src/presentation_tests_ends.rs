@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::support::*;
 
-const SESSION: &str = "provider-session";
+pub(super) const SESSION: &str = "provider-session";
 
 fn prompt(id: &str) -> Value {
     json!({"type":"user","session_id":SESSION,"promptId":id,"message":{"content":"Go"}})
@@ -24,7 +24,7 @@ fn launch(id: &str, call: &str) -> Value {
         "description":"Start the dev server","run_in_background":true}}]}})
 }
 
-fn task_started(task: &str, call: &str) -> Value {
+pub(super) fn task_started(task: &str, call: &str) -> Value {
     json!({"type":"system","subtype":"task_started","session_id":SESSION,"task_id":task,
         "tool_use_id":call,"description":"Start the dev server","task_type":"local_bash"})
 }
@@ -130,4 +130,127 @@ async fn a_notification_inside_a_running_turn_ends_work_and_wakes_the_turn_after
     assert_eq!(events, [None, None, Some("Server ready".to_string())]);
     let ended = vec![command_end(CompletionStatus::Completed)];
     assert_eq!(tasks, [Vec::new(), ended.clone(), ended]);
+}
+
+/// A task's end as CLI 2.1.358 streams it: a system event, and no `user` line when it wakes an idle agent.
+pub(super) fn task_ended(task: &str, call: &str, summary: &str) -> Value {
+    json!({"type":"system","subtype":"task_notification","session_id":SESSION,"uuid":format!("end-{task}"),
+        "task_id":task,"tool_use_id":call,"status":"completed","summary":summary})
+}
+
+/// The line that says a notification was taken into the running turn.
+fn taken_in(task: &str, call: &str) -> Value {
+    json!({"type":"user","session_id":SESSION,"isReplay":true,"origin":{"kind":"task-notification"},
+        "uuid":format!("in-{task}"),"message":{"content":format!("<task-notification><task-id>{task}</task-id>\
+        <tool-use-id>{call}</tool-use-id><status>completed</status><summary>{task} done</summary></task-notification>")}})
+}
+
+pub(super) fn init() -> Value {
+    json!({"type":"system","subtype":"init","session_id":SESSION})
+}
+
+/// What woke the agent for each message, and which of them share a provider turn.
+pub(super) fn wakes(
+    events: impl IntoIterator<Item = Value>,
+) -> (Vec<Option<String>>, Vec<Option<String>>) {
+    let session = session();
+    let sink = RecordingSink::default();
+    for event in events {
+        feed(&session, &sink, event);
+    }
+    let events = sink.prompt_events.lock().unwrap().clone();
+    let groups = sink.prompt_groups.lock().unwrap().clone();
+    (events, groups)
+}
+
+pub(super) fn said(event: &str) -> Option<String> {
+    Some(event.to_string())
+}
+
+#[tokio::test]
+async fn each_notification_that_comes_as_a_system_event_alone_wakes_a_turn_of_its_own() {
+    let (events, groups) = wakes([
+        task_ended("t1", "c1", "Tests passed"),
+        init(),
+        assistant("a1", "a1", json!("tool_use")),
+        assistant("a2", "a2", json!("end_turn")),
+        result(),
+        task_ended("t2", "c2", "Build passed"),
+        init(),
+        // It ends before the woken turn has said anything: it waits for the turn after.
+        task_ended("t3", "c3", "Lint passed"),
+        assistant("b1", "b1", json!("end_turn")),
+        result(),
+        init(),
+        assistant("c1", "c1", json!("end_turn")),
+        result(),
+    ]);
+    assert_eq!(
+        events,
+        [
+            said("Tests passed"),
+            said("Tests passed"),
+            said("Build passed"),
+            said("Lint passed")
+        ]
+    );
+    assert_eq!(groups[0], groups[1]);
+    assert_ne!(groups[1], groups[2]);
+    assert_ne!(groups[2], groups[3]);
+}
+
+#[tokio::test]
+async fn a_notification_taken_into_the_running_turn_neither_splits_it_nor_wakes_another() {
+    let (events, groups) = wakes([
+        task_ended("t1", "c1", "Tests passed"),
+        init(),
+        assistant("a1", "a1", json!("tool_use")),
+        task_ended("t2", "c2", "Build passed"),
+        taken_in("t2", "c2"),
+        assistant("a2", "a2", json!("tool_use")),
+        task_ended("t3", "c3", "Lint passed"),
+        assistant("a3", "a3", json!("end_turn")),
+        result(),
+        init(),
+        assistant("b1", "b1", json!("end_turn")),
+        result(),
+    ]);
+    assert_eq!(
+        events,
+        [
+            said("Tests passed"),
+            said("Tests passed"),
+            said("Tests passed"),
+            said("Lint passed")
+        ]
+    );
+    assert_eq!(groups[0], groups[2]);
+    assert_ne!(groups[2], groups[3]);
+}
+
+#[tokio::test]
+async fn a_foreground_tasks_end_wakes_nothing() {
+    let started = |backgrounded: bool| {
+        let mut event = task_started("t1", "c1");
+        event["is_backgrounded"] = json!(backgrounded);
+        event
+    };
+    let moved = json!({"type":"system","subtype":"task_updated","session_id":SESSION,"task_id":"t1",
+        "patch":{"is_backgrounded":true}});
+    for (name, before, expected) in [
+        ("foreground", vec![started(false)], None),
+        ("background", vec![started(true)], said("Agent done")),
+        ("moved", vec![started(false), moved], said("Agent done")),
+    ] {
+        let turn = [
+            task_ended("t1", "c1", "Agent done"),
+            assistant("a2", "a2", json!("end_turn")),
+            result(),
+            init(),
+            assistant("b1", "b1", json!("end_turn")),
+        ];
+        let first = [prompt("p1"), assistant("a1", "a1", json!("tool_use"))];
+        let (events, _) = wakes(first.into_iter().chain(before).chain(turn));
+        assert_eq!(events, [None, None, expected], "{name}");
+    }
 }

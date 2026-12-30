@@ -12,11 +12,11 @@ import { isTurnOpen, useChatExtras } from '../runtime/chat-extras';
 import { useAwayFromTail } from '../runtime/use-away-from-tail';
 import { ContextNotPreservedNotice } from './ContextNotPreservedNotice';
 import { TranscriptEdgeFades } from './TranscriptEdgeFades';
+import { DecidedWithoutYou } from '../messages/DecidedWithoutYou';
 import { ThreadFooter } from './ThreadFooter';
 import { useElementHeight } from './use-element-height';
 import { useScrollOwner } from './use-scroll-owner';
 import { TranscriptScrollToBottom } from './TranscriptScrollToBottom';
-import { TranscriptCover, useTranscriptCovered } from './transcript-cover';
 import { TranscriptScrollProvider } from './transcript-scroll-context';
 import { TRANSCRIPT_WIDTH_VAR, TranscriptWidthHandle } from './TranscriptWidthHandle';
 import { ChatThreadLoadingSpinner, LoadErrorBanner } from './ChatThreadIndicators';
@@ -55,7 +55,6 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
   const away = useAwayFromTail();
-  const covered = useTranscriptCovered();
   useTrimAtTail(owner, extras?.trimToNewestPage, away, extras !== undefined && isTurnOpen(extras.state));
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
@@ -81,7 +80,6 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
         <Root className="relative flex min-h-0 flex-1 flex-col">
           <Viewport
             ref={setViewport}
-            inert={covered}
             {...(shadcn && { preserveScrollOnPrepend: false })}
             data-transcript-scroller={shadcn ? 'shadcn' : 'plain'}
             data-testid="chat-thread-viewport"
@@ -94,7 +92,9 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
             <ChatThreadLoadingSpinner />
             <div
               ref={setContent}
-              className={`relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-(--mf-edge-fade-size) ${shadcn ? '' : 'pb-(--mf-edge-fade-size)'}`}
+              // assistant-ui's message box takes the focus from its own thread root when a turn starts. Here it stays.
+              data-aui-thread-root=""
+              className={`relative mx-auto w-[calc(100%-1.75rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-(--mf-edge-fade-size) ${shadcn ? '' : 'pb-(--mf-edge-fade-size)'}`}
             >
               <TranscriptWidthHandle side="left" rootRef={rootRef} />
               <TranscriptWidthHandle side="right" rootRef={rootRef} />
@@ -104,15 +104,15 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
               <EarlierMessages />
               <TurnTranscript key={threadId ?? ''} />
               <LaterMessages />
+              <DecidedWithoutYou />
             </div>
           </Viewport>
           <TranscriptEdgeFades />
-          <TranscriptCover />
         </Root>
         <ThreadFooter variant={variant} readOnly={readOnly} footerRef={footerRef} sticky={false} />
         <div ref={setOverlayHost} className="pointer-events-none absolute inset-0" />
         <TranscriptScrollToBottom
-          host={covered ? null : overlayHost}
+          host={overlayHost}
           footerHeight={footerHeight}
           isPinned={away ? NEVER_PINNED : isPinned}
           subscribePinned={subscribePinned}

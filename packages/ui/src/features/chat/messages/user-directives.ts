@@ -8,6 +8,7 @@
  * `:type[label]{name=id}` syntax — so we supply our own.
  *
  * Patterns recognised:
+ *   @key:Name, @key:"Two words"                → type='credential', label=token, id=name
  *   @session[label]                              → type='session', label=token, id=label
  *   @"path with spaces" (quoted, single line)    → type='mention', label=token, id=path
  *   @[\w./\-]+ preceded by whitespace or start   → type='mention', label=token, id=path
@@ -20,6 +21,7 @@
  * serialize() is a no-op (we never write back to the composer via this formatter;
  * the composer's own @-mention trigger uses a separate formatter + trigger popover).
  */
+import { isKeyToken, KEY_TOKEN, nameInToken } from '@/features/credentials/key-token';
 import type { Unstable_DirectiveFormatter, Unstable_DirectiveSegment } from '@assistant-ui/react';
 
 // ── Regex ─────────────────────────────────────────────────────────────────────
@@ -29,7 +31,7 @@ import type { Unstable_DirectiveFormatter, Unstable_DirectiveSegment } from '@as
  * preceded by whitespace or string start. The session alternative comes first
  * so `@session[Foo]` is never eaten as the bare mention `@session`.
  */
-const TOKEN_RE = /(?:^|(?<=\s))(@session\[[^\]\n]*\]|@"[^"\n]+"|@[\w./\-]+)/g;
+const TOKEN_RE = new RegExp(String.raw`(?:^|(?<=\s))(@session\[[^\]\n]*\]|${KEY_TOKEN}|@"[^"\n]+"|@[\w./\-]+)`, 'g');
 
 const SESSION_PREFIX = '@session[';
 
@@ -47,6 +49,7 @@ function mentionSegment(token: string): Unstable_DirectiveSegment {
   if (token.startsWith(SESSION_PREFIX)) {
     return { kind: 'mention', type: 'session', label: token, id: token.slice(SESSION_PREFIX.length, -1) };
   }
+  if (isKeyToken(token)) return { kind: 'mention', type: 'credential', label: token, id: nameInToken(token) };
   const path = token.slice(1);
   return { kind: 'mention', type: 'mention', label: token, id: path.startsWith('"') ? path.slice(1, -1) : path };
 }

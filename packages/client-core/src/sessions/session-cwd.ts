@@ -26,7 +26,7 @@ export interface SessionDraft {
   requestId?: string;
   projectId?: string;
   boundProjectPath?: string;
-  /** Further linked folders beside `boundProjectPath`; refused with a worktree. */
+  /** Further linked folders beside `boundProjectPath`, used as they are when the session has a worktree. */
   inputFolders?: string[];
   worktree?: { path: string; branchName: string };
   model?: string;
@@ -47,7 +47,7 @@ function draftCwd(draft: SessionDraft, roots: SessionRoots): string {
   if (cwd) return cwd;
   throw new Error(
     draft.projectId === undefined
-      ? 'The daemon did not advertise a scratch root'
+      ? 'The worker has no folder for sessions without a project. Update Mainframe on it.'
       : `Unknown project ${draft.projectId}`,
   );
 }

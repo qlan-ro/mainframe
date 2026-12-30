@@ -1,12 +1,14 @@
 import type { TerminalHandle, TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
-import { getOrCreate, disposeCachedTerminal } from './terminal-cache';
+import { getCachedTerminal, getOrCreate, disposeCachedTerminal } from './terminal-cache';
 import { PROCESS_EXITED } from './terminal-cache-lifecycle';
 
 export interface CreateTerminalSessionOpts {
   cwd: string;
   cols: number;
   rows: number;
+  /** Stands at the prompt when the shell is ready. */
+  typed?: string;
 }
 
 export interface TerminalSession {
@@ -23,7 +25,33 @@ export async function createTerminalSession(opts: CreateTerminalSessionOpts): Pr
   const id = await attachTerminal((id, handlers) =>
     getHost().terminal.create({ id, cwd: opts.cwd, cols: opts.cols, rows: opts.rows }, handlers),
   );
+  if (opts.typed) typeAtPrompt(id, opts.typed);
   return { id, title: 'Terminal' };
+}
+
+const PROMPT_SETTLES_MS = 150;
+const PROMPT_LIMIT_MS = 3000;
+
+/** Waits until the shell has drawn its prompt: what is typed before that shows twice. */
+function typeAtPrompt(id: string, text: string): void {
+  const cached = getCachedTerminal(id);
+  if (!cached) return;
+  let settled: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(settled);
+    clearTimeout(limit);
+    output.dispose();
+  };
+  const type = () => {
+    stop();
+    cached.term.input(text);
+  };
+  const limit = setTimeout(type, PROMPT_LIMIT_MS);
+  const output = cached.term.onWriteParsed(() => {
+    clearTimeout(settled);
+    settled = setTimeout(type, PROMPT_SETTLES_MS);
+  });
+  cached.disposers.push(stop);
 }
 
 /** Wires a new cached xterm to a PTY that `open` starts, and returns its id. */

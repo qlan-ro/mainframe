@@ -43,6 +43,7 @@ pub(super) struct IdleTestSession {
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
+    pub turn_quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
     /// Runs inside the next interrupt, before it answers.
     pub during_interrupt: Mutex<Option<BoxFuture<'static, ()>>>,
     /// Runs inside the next steer, before it answers.
@@ -50,9 +51,12 @@ pub(super) struct IdleTestSession {
     pub interrupt_failure: Mutex<Option<AdapterError>>,
     /// What the next context refresh reports.
     pub context_report: Mutex<Option<ContextUsage>>,
+    pub lock_probe: lock_probe::LockProbe,
 }
 #[path = "idle_test_session_init.rs"]
 mod init;
+#[path = "idle_test_lock_probe.rs"]
+mod lock_probe;
 #[path = "idle_test_write.rs"]
 mod write;
 pub(super) use write::{attempt_write, write_through};
@@ -74,13 +78,16 @@ impl AdapterSession for IdleTestSession {
         self.class
     }
     fn ready_for_input(&self) -> bool {
+        self.lock_probe.asked("ready_for_input");
         self.ready.load(Ordering::SeqCst)
     }
     fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
-        mainframe_adapter_api::adapter::InputQuiescence::Quiet
+        self.lock_probe.asked("turn_quiescence");
+        *self.turn_quiescence.lock_recover()
     }
 
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.lock_probe.asked("input_quiescence");
         *self.quiescence.lock_recover()
     }
     fn native_compact(
@@ -125,6 +132,7 @@ impl AdapterSession for IdleTestSession {
         self.inner.project_path()
     }
     fn is_spawned(&self) -> bool {
+        self.lock_probe.asked("is_spawned");
         self.inner.is_spawned()
     }
     fn last_activity_at(&self) -> Option<i64> {
@@ -141,6 +149,7 @@ impl AdapterSession for IdleTestSession {
         self.inner.kill()
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
+        self.lock_probe.asked("get_process_info");
         self.inner.get_process_info()
     }
     fn send_message(

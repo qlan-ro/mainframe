@@ -160,3 +160,23 @@ async fn numbers_stop_at_the_javascript_safe_integer_limit() {
         .await;
     assert_eq!(stored, [json!(0)]);
 }
+
+/// SQLite refuses a transaction that read first and writes after another writer, without any wait.
+#[tokio::test]
+async fn a_transaction_keeps_other_writers_out_from_its_first_read() {
+    let h = Harness::new().await;
+    let path = h.sql(
+        "SELECT json_quote(file) FROM pragma_database_list WHERE name = 'main'",
+        &[],
+    );
+    let other = rusqlite::Connection::open(path.await[0].as_str().unwrap()).unwrap();
+    other.busy_timeout(std::time::Duration::ZERO).unwrap();
+    let write_meanwhile = move |db: &mut rusqlite::Connection| {
+        let transaction = db.transaction()?;
+        transaction.query_row("SELECT COUNT(*) FROM todos", [], |_| Ok(()))?;
+        Ok::<_, crate::PluginError>(other.execute_batch("BEGIN IMMEDIATE"))
+    };
+    let db = h.ctx.db().unwrap();
+    let written = db.call_mut(write_meanwhile).await.unwrap();
+    assert!(written.unwrap_err().to_string().contains("locked"));
+}

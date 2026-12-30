@@ -1,3 +1,4 @@
+import { openSessionById } from '@/lib/session-nav';
 import { workerInSentence } from '@/lib/daemon/local-target';
 import { useAui } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -63,6 +64,8 @@ export function useOpenNeed() {
         return openBotChat(item.localId, item.entry, true);
       case 'automation':
         return openRun(item.interaction.runId);
+      case 'agent':
+        return openSessionById(item.chatId);
       case 'proposal':
         return openProposal(item.home);
       case 'credential':

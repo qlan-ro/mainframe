@@ -16,10 +16,13 @@ vi.mock('lucide-react-native', () => {
     Plus: Icon,
     Trash2: Icon,
     ChevronLeft: Icon,
+    ChevronRight: Icon,
+    ChevronDown: Icon,
     Shield: Icon,
     X: Icon,
   };
 });
+vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
 vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children?: React.ReactNode }) => children }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -65,8 +68,13 @@ vi.mock('../../ui/sheet', () => ({
   SheetTitle: ({ title, testID }: { title: string; testID?: string }) =>
     React.createElement('div', { 'data-testid': testID }, title),
 }));
-const { connectWorker } = vi.hoisted(() => ({ connectWorker: vi.fn() }));
-vi.mock('../../../lib/switch-server', () => ({ switchServer: vi.fn().mockResolvedValue(undefined), connectWorker }));
+const { connectWorker, switchServer, listWorker } = vi.hoisted(() => ({
+  connectWorker: vi.fn(),
+  switchServer: vi.fn().mockResolvedValue(undefined),
+  listWorker: vi.fn().mockRejectedValue(new Error('offline')),
+}));
+vi.mock('../../../lib/switch-server', () => ({ switchServer, connectWorker }));
+vi.mock('../../../lib/worker-projects', async (original) => ({ ...(await original<object>()), listWorker }));
 
 const { reconnect, connectTo } = vi.hoisted(() => ({
   reconnect: vi.fn(),
@@ -75,9 +83,10 @@ const { reconnect, connectTo } = vi.hoisted(() => ({
 vi.mock('../../../lib/daemon-client', () => ({ daemonClient: { reconnect, connectTo } }));
 
 const { pathname, navigate } = vi.hoisted(() => ({ pathname: { value: '/' }, navigate: vi.fn() }));
-vi.mock('expo-router', () => ({ usePathname: () => pathname.value, router: { navigate } }));
+vi.mock('expo-router', () => ({ usePathname: () => pathname.value, router: { navigate, canDismiss: () => false } }));
 
 import { useServersStore } from '../../../store/servers';
+import { openWorkerPage } from '../../../hooks/useLostWorker';
 import { DaemonOverlays } from '../DaemonOverlays';
 
 const S1 = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
@@ -101,21 +110,15 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it.each([
-    '/welcome',
-    '/settings',
-    '/projects',
-    '/settings/worker/s2',
-    '/conversation',
-    '/cloud',
-    '/invite',
-    '/shared-bot',
-  ])('keeps %s usable when the worker is offline', (path) => {
-    pathname.value = path;
-    useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
-    const { queryByTestId } = render(<DaemonOverlays />);
-    expect(queryByTestId('daemon-overlays')).toBeNull();
-  });
+  it.each(['/welcome', '/settings', '/projects', '/settings/worker/s2', '/cloud', '/invite', '/shared-bot'])(
+    'keeps %s usable when the worker is offline',
+    (path) => {
+      pathname.value = path;
+      useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
+      const { queryByTestId } = render(<DaemonOverlays />);
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+    },
+  );
 
   it('lets the user browse Projects when the active worker needs repair', () => {
     useServersStore.setState({ status: { s1: 'needs-repair', s2: 'connected' } });
@@ -181,11 +184,70 @@ describe('DaemonOverlays', () => {
   });
 
   it('opens the DaemonSheet switcher from Switch worker', () => {
-    useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
-    const { getByTestId, queryByTestId } = render(<DaemonOverlays />);
-    expect(queryByTestId('daemon-sheet')).toBeNull();
+    useServersStore.setState({ disconnected: ['s1'] });
+    const { getByTestId } = render(<DaemonOverlays />);
     fireEvent.click(getByTestId('daemon-overlays-switch'));
-    expect(getByTestId('daemon-sheet')).toBeTruthy();
     expect(getByTestId('daemon-sheet-row-s2')).toBeTruthy();
+  });
+
+  it.each([
+    ['needs-repair', { status: { s1: 'needs-repair' as const } }],
+    ['disconnected', { disconnected: ['s1'] }],
+  ])('leaves %s to the conversation opened from Projects, which says it itself', (_, state) => {
+    pathname.value = '/conversation';
+    useServersStore.setState(state);
+    const { queryByTestId } = render(<DaemonOverlays />);
+    act(openWorkerPage);
+    expect(queryByTestId('daemon-overlays')).toBeNull();
+  });
+
+  it.each(['/sessions', '/chat/c1', '/conversation'])(
+    'leaves %s and its keyboard alone until its line is tapped',
+    (path) => {
+      pathname.value = path;
+      const dismiss = vi.spyOn(Keyboard, 'dismiss');
+      const { queryByTestId, getByTestId } = render(<DaemonOverlays />);
+      act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+      expect(dismiss).not.toHaveBeenCalled();
+      act(openWorkerPage);
+      act(() => void useServersStore.getState().setStatus('s1', 'connecting'));
+      expect(getByTestId('daemon-overlays-unreachable')).toBeTruthy();
+      fireEvent.click(getByTestId('daemon-overlays-close'));
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+      act(openWorkerPage);
+      act(() => void useServersStore.getState().setStatus('s1', 'connected'));
+      act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+      dismiss.mockRestore();
+    },
+  );
+
+  it('lists the workers that answer with what waits there, and opens the sessions of one', async () => {
+    const session = (chatId: string, status: string) => ({ kind: 'session', chatId, status });
+    listWorker.mockImplementation(async ({ id }: { id: string }) => {
+      if (id === 's3') throw new Error('offline');
+      return {
+        listing: {
+          projects: [],
+          bots: { p: [session('c1', 'needs-you')] },
+          sessions: [session('c1', 'needs-you'), session('c2', 'needs-you'), session('c3', 'running')],
+        },
+        incomplete: false,
+      };
+    });
+    useServersStore.setState({
+      servers: [S1, S2, { ...S2, id: 's3', label: 'Attic' }],
+      status: { s1: 'unreachable' },
+      answeredAt: { s1: Date.now() },
+    });
+    const { findByTestId, queryByTestId, getByText } = render(<DaemonOverlays />);
+    const row = await findByTestId('daemon-overlays-open-s2');
+    expect(row.textContent).toContain('2 sessions need you');
+    expect(queryByTestId('daemon-overlays-open-s3')).toBeNull();
+    expect(getByText(/It last answered at/)).toBeTruthy();
+    fireEvent.click(row);
+    expect(switchServer).toHaveBeenCalledWith('s2');
+    expect(navigate).toHaveBeenLastCalledWith('/(tabs)/sessions');
   });
 });

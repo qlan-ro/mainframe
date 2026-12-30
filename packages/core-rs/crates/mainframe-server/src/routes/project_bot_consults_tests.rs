@@ -72,7 +72,7 @@ async fn any_open_chat_of_the_project_asks_and_gets_the_answer_under_its_message
     ] {
         let (status, error) = bots.client.send(&route, ask(chat, "r2")).await;
         assert_eq!(status, StatusCode::CONFLICT, "{name}: {error}");
-        let reason = "An archived, temporary or moved chat can’t ask a bot. Ask from another chat in this project.";
+        let reason = "An archived, temporary or moved session can’t ask a bot. Ask from another session in this project.";
         assert_eq!(error["error"], reason, "{name}");
     }
     assert_eq!(

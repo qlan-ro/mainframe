@@ -1,6 +1,6 @@
 import type { ProviderCliStatus } from '@qlan-ro/mainframe-types';
 import { describe, it, expect } from 'vitest';
-import { isProviderCliStatus, latestLabel, tailLines } from '../cli-update-format';
+import { isProviderCliStatus, tailLines, updatesNote } from '../cli-update-format';
 
 function status(overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus {
   return {
@@ -16,17 +16,23 @@ function status(overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus {
   };
 }
 
-describe('latestLabel', () => {
-  it('names the latest version when an update is available', () => {
-    expect(latestLabel(status())).toBe('Latest 2.2.0');
-  });
-
-  it('reads up to date when a latest is known and nothing is pending', () => {
-    expect(latestLabel(status({ updateAvailable: false, latestVersion: '2.1.0' }))).toBe('Up to date');
-  });
-
-  it('reads unknown when the latest could not be determined', () => {
-    expect(latestLabel(status({ updateAvailable: false, latestVersion: undefined }))).toBe('Latest unknown');
+describe('updatesNote', () => {
+  const now = 1_800_000_000_000;
+  const current = status({ updateAvailable: false, latestVersion: '2.1.0', checkedAt: now - 4 * 3_600_000 });
+  const codex = { ...current, adapterId: 'codex' };
+  it.each([
+    ['one is checked again', [current], true, 'It was up to date 4 hours ago. Checking again…'],
+    ['two are checked again', [current, codex], true, 'Both were up to date 4 hours ago. Checking again…'],
+    ['two are current', [current, codex], false, 'Both are up to date.'],
+    ['a check failed', [current, { ...codex, checkFailed: true }], false, 'Couldn’t check for updates.'],
+    [
+      'nothing was ever checked',
+      [status({ updateAvailable: false, latestVersion: undefined })],
+      true,
+      'Checking for updates…',
+    ],
+  ])('when %s', (_, statuses, checking, note) => {
+    expect(updatesNote(statuses, checking, now)).toBe(note);
   });
 });
 

@@ -1,7 +1,9 @@
+import type { AskingAgent } from '../automations/data/use-automation-news';
 import type { AutomationInteractionSummary, CredentialRequest } from '@qlan-ro/mainframe-types';
 import { shownProjectName } from '@/store/project-names';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { isChanged } from '../artifact-library/own-draft';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
 import type { WaitingBotChat } from '../shared-bots/listed-chats';
@@ -27,6 +29,8 @@ export type NeedsYouItem =
   /** The person's own conversation with a shared bot. */
   | ({ kind: 'bot'; id: string } & WaitingBotChat)
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
+  /** An agent inside an automation's run asks something. */
+  | ({ kind: 'agent'; id: string } & AskingAgent)
   | ({ kind: 'proposal'; id: string } & Proposal)
   /** A change to a stored credential, or the use of one, that this person has to approve. */
   | { kind: 'credential'; id: string; request: CredentialRequest }
@@ -43,11 +47,14 @@ export type NeedsYouItem =
 
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
+  /** Every loaded chat, also the tasks and bots' answers that `sessions` leaves out. */
+  loaded?: readonly SessionItem[];
   /** Whether a session's hand-off stopped. */
   stoppedOf?: StoppedOf;
   elsewhere?: readonly WaitingSession[];
   botChats?: readonly WaitingBotChat[];
   interactions: readonly AutomationInteractionSummary[];
+  agents?: readonly AskingAgent[];
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
   libraries?: readonly SharedLibrary[];
@@ -98,10 +105,11 @@ function waitingHandOffs({ offers, taken, devices, held }: WaitingHandOffs): Nee
   ];
 }
 
-/** Drafts whose artifact got a newer version since they were taken from it. */
+/** Drafts with the person's own changes whose artifact got a newer version since they were taken from it. */
 function outdatedDrafts(libraries: readonly SharedLibrary[], drafts: readonly OwnDraft[]): NeedsYouItem[] {
   return drafts.flatMap((own): NeedsYouItem[] => {
     const { base } = own.draft;
+    if (!isChanged(own.draft)) return [];
     const library = base && libraries.find(({ project }) => project.id === base.cloudProjectId);
     const latest = library?.artifacts.find((a) => a.id === base?.artifactId)?.latestVersion;
     if (!base || !library || latest === undefined || latest <= base.version) return [];
@@ -118,25 +126,40 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 }
 
 /** Whether a listed credential request is all this session waits for, so one decision has one row. */
-function waitsOnlyFor(requests: readonly CredentialRequest[], { id, remoteId, custom }: SessionItem): boolean {
+function waitsOnlyFor(
+  requests: readonly CredentialRequest[],
+  { id, remoteId, custom }: SessionItem,
+  loaded: readonly SessionItem[],
+): boolean {
+  const own = remoteId ?? id;
   const asks = (chatId?: string | null) => !!chatId && requests.some(({ grant }) => grant?.chatId === chatId);
-  if (custom.delegatedWaiting || custom.computerWaiting) return false;
-  return (!custom.hasPending || asks(remoteId ?? id)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
+  if (custom.computerWaiting) return false;
+  if (custom.delegatedWaiting) {
+    const waiting = loaded.filter(
+      ({ status, custom: its }) =>
+        status !== 'archived' &&
+        sessionStatus(its) === 'needs-you' &&
+        (its.askedByChatId === own || (its.delegation && its.parentChatId === own)),
+    );
+    if (!waiting.length || !waiting.every((chat) => waitsOnlyFor(requests, chat, loaded))) return false;
+  }
+  return (!custom.hasPending || asks(own)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
 }
 
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, botChats = [], proposals = [], credentials = [] } = sources;
+  const { handOffs, botChats = [], proposals = [], credentials = [], loaded = [] } = sources;
   return [
     ...waitingSessions(sessions, sources.stoppedOf).filter(
-      ({ session, stopped }) => stopped || !waitsOnlyFor(credentials, session),
+      ({ session, stopped }) => stopped || !waitsOnlyFor(credentials, session, loaded),
     ),
     ...elsewhere,
     ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),
     ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
+    ...(sources.agents ?? []).map((agent) => ({ kind: 'agent' as const, id: agent.chatId, ...agent })),
     ...requestedReviews(libraries),
     ...(handOffs ? waitingHandOffs(handOffs) : []),
     ...outdatedDrafts(libraries, drafts),
@@ -166,6 +189,7 @@ export function neededIn(
     }
     if (item.kind === 'bot') return item.localId === localId;
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
+    if (item.kind === 'agent') return item.projectId === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
     if (item.kind === 'credential') return item.request.grant?.projectId === localId;

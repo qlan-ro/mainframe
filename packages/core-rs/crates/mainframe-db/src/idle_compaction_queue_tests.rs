@@ -38,6 +38,7 @@ fn input(uuid: &str) -> QueuedInput {
         parked: false,
         grant_epoch: None,
         private_context: false,
+        steered: false,
     }
 }
 pub(super) fn task_result(uuid: &str, task_id: &str) -> QueuedInput {

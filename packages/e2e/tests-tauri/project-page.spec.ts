@@ -1,11 +1,11 @@
 import { unfoldProject } from '../helpers/tauri/projects.js';
 import path from 'node:path';
-/** §project-page — a project's page: which tab it starts on, what its overview lists, and its conversation. */
+/** §project-page — a project's page: its Overview and its coordinator's chat side by side. */
 import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { seedChat } from '../helpers/tauri/chats.js';
 import { chatThread, composer, sessionsSidebar } from '../helpers/tauri/page-objects.js';
-import { choosePageTab, expectPageTab, openProjectPage } from '../helpers/tauri/pages.js';
+import { openProjectPage } from '../helpers/tauri/pages.js';
 import {
   createTauriProject,
   cleanupTauriProject,
@@ -37,13 +37,30 @@ test.describe('§project-page', () => {
     await closeTauriApp(app);
   });
 
-  test('a project with nothing in it starts on Chat, one with a task on Overview', async () => {
+  test('the Overview stands beside the chat, whether the project has something in it or not', async () => {
     const { page } = app;
-    await openProjectPage(page, empty.projectId);
-    await expectPageTab(page, 'chat');
-    await openProjectPage(page, busy.projectId);
-    await expectPageTab(page, 'overview');
-    await expect(page.getByTestId('project-overview')).toBeVisible();
+    for (const project of [empty, busy]) {
+      await openProjectPage(page, project.projectId);
+      await expect(page.getByTestId('project-overview')).toBeVisible();
+      await expect(composer(page).input()).toBeVisible();
+    }
+  });
+
+  test('in a narrow window the Overview slides over the chat, and Escape sends it away', async () => {
+    const { page } = app;
+    await page.setViewportSize({ width: 1000, height: 720 });
+    const overview = page.getByTestId('project-overview');
+    const toggle = page.getByTestId('page-overview-toggle');
+    await expect(overview).not.toBeVisible();
+    await toggle.click();
+    await expect(overview).toBeVisible();
+    // The first press may close the button's tooltip.
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(overview).not.toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(overview).toBeVisible();
   });
 
   test('the overview lists the project’s tasks and sessions, and says that nothing waits', async () => {
@@ -61,9 +78,11 @@ test.describe('§project-page', () => {
     await openProjectPage(page, busy.projectId);
     await page.getByTestId('project-tasks-all').click();
     await expect(page.getByTestId('tasks-board')).toContainText('Oil the hinges');
-    await expect(page.getByTestId('tasks-filter-remove-project')).toContainText(path.basename(busy.projectPath));
+    await expect(page.getByTestId('tasks-filter-project')).toHaveAccessibleName(
+      `Project: ${path.basename(busy.projectPath)}`,
+    );
     await openChats(page);
-    await expectPageTab(page, 'overview');
+    await expect(page.getByTestId('project-overview')).toBeVisible();
   });
 
   test('an unsent message is kept while another project is open', async () => {
@@ -73,20 +92,16 @@ test.describe('§project-page', () => {
     await openProjectPage(page, empty.projectId);
     await composer(page).expectText('');
     await openProjectPage(page, busy.projectId);
-    await expectPageTab(page, 'overview');
     await composer(page).expectText('How do hinges work?');
   });
 
-  test('sending from the overview shows the answer in Chat, and Overview is one click back', async () => {
+  test('the answer comes in beside the Overview', async () => {
     const { page } = app;
     await openProjectPage(page, busy.projectId);
-    await expectPageTab(page, 'overview');
     await composer(page).submit('What is 2 + 2? Reply with just the number.');
-    await expectPageTab(page, 'chat');
     await waitForIdle(page);
     await expect(chatThread(page).assistantMessages().locator('.aui-md')).toHaveText('4');
 
-    await choosePageTab(page, 'overview');
     await expect(page.getByTestId('project-overview')).toBeVisible();
     await expect(page.getByTestId('project-activity').getByRole('listitem')).toHaveCount(0);
     await expect(sessionsSidebar(page).row(chatId)).toBeVisible();

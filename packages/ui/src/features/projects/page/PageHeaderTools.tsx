@@ -1,21 +1,32 @@
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import { useNotesOwner } from '../../cloud/account';
-import { MemoryEditor } from '../../my-work/MemoryEditor';
-import { useActiveIdentity } from '../../sessions/use-active-identity';
-import { useDirectBot } from '../bot-directory';
-import { PageTabs } from './PageTabs';
+import { List } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import { usePageSplit } from '@/store/page-split';
+import { useProjectSettings } from '../project-settings-store';
 
-/** The end of the header on Home and on a project's page: Home's memory, then Overview and Chat. */
-export function PageHeaderTools() {
-  const { chatId, projectId, noProject } = useActiveIdentity();
-  const bot = useDirectBot(chatId);
-  const accountId = useNotesOwner();
-  const pageId = noProject ? MY_WORK : projectId;
-  if (!bot?.coordinator || !pageId) return null;
+/** Slides the Overview over the chat. Away while both stand side by side. */
+export function OverviewToggle() {
+  const { fits, open, toggle } = usePageSplit();
+  if (fits) return null;
   return (
-    <>
-      {pageId === MY_WORK && <MemoryEditor key={JSON.stringify(accountId)} accountId={accountId} />}
-      <PageTabs pageId={pageId} />
-    </>
+    <Hint label={open ? 'Hide overview' : 'Show overview'}>
+      <Button
+        variant="ghost"
+        data-testid="page-overview-toggle"
+        data-overview-toggle
+        aria-label="Overview"
+        aria-expanded={open}
+        aria-controls="page-overview"
+        className="h-7 shrink-0 gap-1.5 px-2 text-body font-normal text-muted-foreground hover:bg-sidebar-accent aria-expanded:bg-accent-fill/10 aria-expanded:text-accent-ink"
+        onClick={() => {
+          const settings = useProjectSettings.getState();
+          if (!settings.projectId || !open) toggle();
+          settings.close();
+        }}
+      >
+        <List aria-hidden />
+        <span className="@max-[30rem]/trailing:hidden">Overview</span>
+      </Button>
+    </Hint>
   );
 }

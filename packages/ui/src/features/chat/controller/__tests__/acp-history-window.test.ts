@@ -77,6 +77,48 @@ it('closes when the chat is left', async () => {
   expect(h.history.isDetached).toBe(false);
 });
 
+it('keeps unchanged messages while paging and after returning to live updates', async () => {
+  const h = await historyRig();
+  h.client.emitUpdate(CHAT_ID, chunk('a6', ' more'));
+  h.historyAround.mockResolvedValueOnce(around([2, 3])).mockResolvedValueOnce(around([3, 4]));
+  await h.history.load('a2');
+  await h.history.loadLater();
+  h.history.returnToTail();
+  h.client.emitUpdate(CHAT_ID, chunk('a6', ' again'));
+
+  for (const [type, id] of [
+    ['window.updated', 'a2'],
+    ['transcript.updated', 'a5'],
+  ] as const) {
+    const messages = h.events.flatMap((event) => (event.type === type ? (event.messages ?? []) : []));
+    const unchanged = messages.filter((message) => message.id === id);
+    expect(unchanged).toHaveLength(2);
+    expect(unchanged[1]).toBe(unchanged[0]);
+  }
+});
+
+it('returns to the live transcript when the page anchor is gone', async () => {
+  const h = await away();
+  h.historyAround.mockResolvedValueOnce(GONE);
+  expect(await h.history.loadLater()).toBe(false);
+  expect(h.history.isDetached).toBe(false);
+  expect(h.windowIds()).toBeNull();
+});
+
+it('ignores a late page after closing and reopening the same target', async () => {
+  const h = await away();
+  const page = deferred<HistoryAroundResult>();
+  h.historyAround.mockReturnValueOnce(page.promise).mockResolvedValueOnce(rewritten());
+  const pending = h.history.loadLater();
+  h.history.returnToTail();
+  expect(await h.history.load('a2')).toBe(true);
+
+  page.resolve(around([3, 4]));
+  expect(await pending).toBe(false);
+  expect(h.windowIds()).toEqual(ids(2, 3));
+  expect(h.windowText()).toContain('rewritten');
+});
+
 it.each<[string, () => Promise<HistoryRig>]>([
   [
     'on the virtualized list',

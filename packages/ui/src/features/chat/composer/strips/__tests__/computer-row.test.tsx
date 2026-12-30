@@ -9,11 +9,16 @@ import { entry, mfToast, mockActivity, renderStrip, rowIds, setGates } from './a
 import { ComputerStrip } from '../ComputerRow';
 
 const daemon = vi.hoisted(() => ({ state: { state: 'ready' } as object, stop: vi.fn() }));
+const chat = vi.hoisted(() => ({ run: 'idle', stoppedBy: undefined as string | undefined, send: vi.fn() }));
 vi.mock('@/lib/api/computer', () => ({
   computerApi: { state: async () => daemon.state, stop: (chatId: string) => daemon.stop(chatId) as unknown },
 }));
 vi.mock('../../../runtime/chat-extras', () => ({
-  useChatExtrasSelector: (select: (extras: object) => unknown) => select({ state: { chatId: 'side-1' } }),
+  useChatExtrasSelector: (select: (extras: object) => unknown) =>
+    select({ state: { chatId: 'side-1', runState: { type: chat.run }, chatConfig: { stoppedBy: chat.stoppedBy } } }),
+}));
+vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
+  chatControllerRegistry: { get: () => ({ sendKeyed: chat.send }) },
 }));
 
 const active: ComputerState = {
@@ -36,6 +41,8 @@ beforeEach(() => {
     return () => heard.delete(listener);
   });
   daemon.state = { state: 'ready' };
+  Object.assign(chat, { run: 'idle', stoppedBy: undefined });
+  chat.send.mockReset();
   mockActivity.chatId = `chat-${++chats}`;
 });
 
@@ -70,11 +77,13 @@ it('stops it, and its own row then says so in place of a toast, until the person
   const chatId = mockActivity.chatId!;
   daemon.state = active;
   daemon.stop.mockImplementation(async () => {
-    daemon.state = { state: 'stopped', reason: 'person' };
+    daemon.state = { state: 'stopped', reason: 'person', app: 'Notes' };
   });
   renderStrip();
   fireEvent.click(await screen.findByTestId('composer-computer-stop'));
-  await waitFor(() => expect(screen.getByTestId('composer-computer')).toHaveTextContent('You stopped Computer Use'));
+  await waitFor(() =>
+    expect(screen.getByTestId('composer-computer')).toHaveTextContent('You pressed Stop, so the agent lost Notes'),
+  );
   expect(daemon.stop).toHaveBeenCalledExactlyOnceWith(chatId);
   expect(mfToast.success).not.toHaveBeenCalled();
 
@@ -93,7 +102,7 @@ it('says that a Stop failed and offers it again', async () => {
 
 it('keeps an ending that was read away when the chat is opened again, until the next app', async () => {
   const chatId = mockActivity.chatId!;
-  daemon.state = { state: 'stopped', reason: 'appQuit' };
+  daemon.state = { state: 'stopped', reason: 'appQuit', app: 'Notes' };
   const first = renderStrip();
   fireEvent.click(await screen.findByTestId('composer-computer-dismiss'));
   first.unmount();
@@ -102,8 +111,40 @@ it('keeps an ending that was read away when the chat is opened again, until the 
   await become(daemon.state as ComputerState, chatId);
   expect(screen.queryByTestId('composer-computer')).toBeNull();
   await become(active, chatId);
-  await become({ state: 'stopped', reason: 'appQuit' }, chatId);
-  expect(screen.getByTestId('composer-computer')).toHaveTextContent('The app quit');
+  await become({ state: 'stopped', reason: 'appQuit', app: 'Notes' }, chatId);
+  expect(screen.getByTestId('composer-computer')).toHaveTextContent('Notes quit');
+});
+
+it('sends the agent on with Continue, and brings the row back when the message was refused', async () => {
+  const chatId = mockActivity.chatId!;
+  daemon.state = { state: 'stopped', reason: 'screenLocked', app: 'Pantry' };
+  chat.send.mockImplementationOnce(async () => {
+    emitUserSent([chatId]);
+    return { outcome: Promise.resolve({ kind: 'refused', error: new Error('offline') }) };
+  });
+  renderStrip();
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+  await waitFor(() => expect(mfToast.error).toHaveBeenCalledWith('Couldn’t continue', { description: 'offline' }));
+  expect(screen.getByTestId('composer-computer')).toHaveTextContent('The Mac was locked, so the agent lost Pantry');
+
+  chat.send.mockImplementationOnce(async () => {
+    emitUserSent([chatId]);
+    return { outcome: Promise.resolve({ kind: 'inserted' }) };
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() => expect(screen.queryByTestId('composer-computer')).toBeNull());
+  expect(chat.send).toHaveBeenLastCalledWith('Continue where you stopped.', expect.any(String));
+});
+
+it.each([
+  ['the agent still works', { run: 'running' }],
+  ['another row offers it', { stoppedBy: 'usage-limit' }],
+])('offers no Continue while %s', async (_, state) => {
+  Object.assign(chat, state);
+  daemon.state = { state: 'stopped', reason: 'notAnswered' };
+  renderStrip();
+  expect(await screen.findByTestId('composer-computer-dismiss')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
 });
 
 it('shows in a side chat, which has no other strip', async () => {

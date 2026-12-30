@@ -46,3 +46,8 @@ pub(super) fn compose_launch_env(
     }
     clean_env(&source)
 }
+
+/// The environment of a command that runs in a project outside a launch.
+pub fn command_env(resolved_path: &mainframe_runtime::ResolvedPath) -> HashMap<String, String> {
+    compose_launch_env(std::env::vars().collect(), Some(resolved_path.as_str()))
+}

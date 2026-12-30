@@ -57,11 +57,6 @@ test.describe('§messaging', () => {
     await expect(page.getByText('4', { exact: true }).first()).toBeVisible();
   });
 
-  // TODO(app-tauri): no turn-footer token-count testid exists in app-tauri
-  test.skip('turn footer shows token count after response', async () => {
-    // `turn-footer` / `turn-footer-tokens` is not ported to app-tauri
-  });
-
   test('AI can invoke a bash tool to list files', async () => {
     const { page } = app;
     await sendMessage(page, 'List the files in this project using bash ls.');
@@ -123,21 +118,6 @@ test.describe('§permissions interactive', () => {
     // Clean up: deny so the AI finishes
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
     await waitForIdle(page, 60_000);
-  });
-});
-
-// ─── §6 Permissions — Auto-Edits / Yolo (live-only, no recording) ─────────────
-
-// TODO(app-tauri): live-only describes (auto-edits / yolo without recording) — skip in mock mode
-test.describe('§permissions auto-edits (live only)', () => {
-  test('file edits proceed without a gate (live only)', async () => {
-    test.skip(true, 'TODO(app-tauri): live-only test; add a hand-written or generated NDJSON fixture');
-  });
-});
-
-test.describe('§permissions yolo (live only)', () => {
-  test('all tool permissions auto-approved in Yolo mode (live only)', async () => {
-    test.skip(true, 'TODO(app-tauri): live-only test; add a hand-written or generated NDJSON fixture');
   });
 });
 

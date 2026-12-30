@@ -61,6 +61,15 @@ impl RefreshingCredentialStore {
         Ok(creds)
     }
 
+    /// Every stored value, to take it out of a text. An error when one of them cannot be read.
+    pub(crate) async fn all(&self) -> Result<Vec<Credentials>, CredentialError> {
+        let mut all = Vec::new();
+        for label in self.inner.labels().await {
+            all.extend(self.inner.get(&label).await?);
+        }
+        Ok(all)
+    }
+
     async fn fresh(&self, label: &str) -> Result<Option<Credentials>, CredentialError> {
         let Some(creds) = self.inner.get(label).await? else {
             return Ok(None);

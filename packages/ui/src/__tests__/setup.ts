@@ -1,14 +1,3 @@
-/**
- * Vitest global setup for the jsdom environment.
- *
- * Mirrors packages/app-electron/src/__tests__/setup.ts: a localStorage shim, the
- * React act environment flag, jest-dom matchers, and a ResizeObserver stub for
- * Radix-based primitives (collapsible).
- *
- * Also stubs DOM Range methods required by CodeMirror 6: CM6 measures text
- * via Range.getClientRects / getBoundingClientRect which jsdom doesn't
- * implement. Zero-rect stubs satisfy the calls without crashing.
- */
 const store = new Map<string, string>();
 
 const localStorageShim: Storage = {
@@ -36,7 +25,6 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import '@testing-library/jest-dom/vitest';
 import { openAfterFirstPaintForTests } from '../lib/after-first-paint';
 
 // Boot defers git reads until the first paint; a test renders its hook and expects the read, so
@@ -44,6 +32,7 @@ import { openAfterFirstPaintForTests } from '../lib/after-first-paint';
 openAfterFirstPaintForTests();
 
 if (typeof document !== 'undefined') {
+  await import('@testing-library/jest-dom/vitest');
   const { configure } = await import('@testing-library/react');
   // A window that loads when it opens compiles during the wait, which takes over a second in CI.
   configure({ asyncUtilTimeout: 4000 });

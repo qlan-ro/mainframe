@@ -102,13 +102,13 @@ it('keeps the outcome of a delegated task beside what its chat does now, and lin
   ];
   const result = JSON.stringify({ taskId: 'live', childChatId: 'live' });
   const tools = transcriptTools([call('c', 'mcp__mainframe__delegate_task', { task: 'Check tests' }, result)]);
-  const resumed = 'Resumed chat · task interrupted';
+  const resumed = 'Sub-agent · resumed, earlier interrupted';
   const source = { messageId: 'message-c', toolCallId: 'c' };
   expect(delegatedEntries(delegatedTasksOf(items, 'parent'), tools)).toMatchObject([
-    { title: 'Review live', state: 'running', detail: 'Child chat', endedAt: undefined, prompt: 'Check tests', source },
+    { title: 'Review live', state: 'running', detail: 'Sub-agent', endedAt: undefined, prompt: 'Check tests', source },
     { title: 'Review waiting', state: 'needs-you', source: undefined },
     { title: 'Review failed', state: 'failed', endedAt: 2000 },
-    { title: 'Review interrupted', state: 'stopped', detail: 'Child chat', endedAt: 2000 },
+    { title: 'Review interrupted', state: 'stopped', detail: 'Sub-agent', endedAt: 2000 },
     { title: 'Review resumed', state: 'running', detail: resumed, endedAt: undefined },
     { title: 'Review resumed-waiting', state: 'needs-you', detail: resumed },
   ]);

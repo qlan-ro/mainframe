@@ -19,7 +19,6 @@ import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { QueuedRows } from '@/features/chat/composer/queue/QueuedRows';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { add, onDisk, restartOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { useOutbox } from '@/features/chat/outbox/outbox';
 import { parkDraft } from '@/features/chat/runtime/draft-stash';
@@ -61,7 +60,7 @@ function save() {
 }
 const list = (id: string, ...workers: DaemonTarget[]) => {
   const item = { id, custom: { temporary: false } } as SessionItem;
-  const sessions = { online: true, items: [item], projects: [], bots: {}, unread: [] };
+  const sessions = { online: true, items: [item], projects: [], bots: {} };
   useWorkerSessions.setState({ workers: Object.fromEntries(workers.map(({ id }) => [id, sessions])) });
 };
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
@@ -69,7 +68,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 const TYPED = { id: 'typed', filePath: 'b', startLine: 3, endLine: 3, lineContent: 'b', text: 'not added yet' };
 async function write(text: string) {
   act(() => {
-    useComposerSegments.getState().append(main(), { quote: 'quoted', liveText: '' });
+    useDraftContent.getState().add(main(), [{ kind: 'quote', quote: 'quoted', note: '' }]);
     useDraftContent.getState().add(main(), [codeNote('a comment')]);
     usePendingNotesStore.getState().put(noteSessionKey(main(), 'p1'), TYPED);
   });
@@ -79,8 +78,10 @@ async function write(text: string) {
 const box = () => ({
   text: client.composer.getState().text,
   files: client.composer.getState().attachments.map(({ name }) => name),
-  quote: useComposerSegments.getState().byThread[main()]?.liveQuote?.text,
-  comments: draftItemsOf(main()).map(({ note }) => note),
+  quote: draftItemsOf(main())
+    .flatMap((item) => (item.kind === 'quote' ? [item] : []))
+    .slice(-1)[0]?.quote,
+  comments: draftItemsOf(main()).flatMap((item) => (item.kind === 'quote' ? [] : [item.note])),
 });
 const EMPTY = { text: '', files: [], comments: [] };
 const back = (text: string) => ({ text, files: [], quote: 'quoted', comments: ['not added yet', 'a comment'] });
@@ -92,7 +93,6 @@ async function relaunch({ target = LOCAL, late = false } = {}) {
   chatControllerRegistry.disposeAll();
   forgetWorkers(() => true);
   useDraftContent.setState({ byThread: {} });
-  useComposerSegments.setState({ byThread: {} });
   usePendingNotesStore.setState({ bySession: {} });
   useDraftConfigStore.setState({ drafts: new Map() });
   useNewThreadReady.setState({ readyIds: new Set(), initializations: new Map() });
@@ -109,22 +109,33 @@ beforeEach(() => {
   useWorkerSessions.setState({ workers: {} });
 });
 
-it('leaves every message box as it was when the restart is refused, and nothing for later', async () => {
+it('keeps every message on disk while it is written, through a refused restart, until it is cleared', async () => {
   await openDraft(BOX);
   await write('a new session');
   await openSession();
   await write('to the session');
-  const before = box();
-  const refuse = save();
   await settle();
   expect(onDisk()).toContain('a new session');
-  await refuse();
+  expect(onDisk()).toContain('to the session');
+  const before = box();
+  await save()();
   await settle();
   expect(box()).toEqual(before);
-  expect(records()).toEqual([]);
-  expect(onDisk()).not.toMatch(/a new session|to the session|not added yet/);
   await openSession(client.threads.getState().newThreadId);
   expect(box()).toMatchObject({ text: 'a new session', comments: ['a comment'], files: ['notes.txt'] });
+  usePendingNotesStore.setState({ bySession: {} });
+  act(() => useDraftContent.getState().clear(main()));
+  await act(async () => client.composer.reset());
+  await settle();
+  expect(onDisk()).not.toContain('a new session');
+});
+
+it('writes nothing of a temporary chat to disk', async () => {
+  await openDraft(BOX);
+  act(() => patchDraftConfig(main(), { temporary: true }));
+  await type('only for now');
+  await settle();
+  expect(onDisk()).not.toContain('only for now');
 });
 
 it('brings each message back once, with its quotes, comments and the names of its files', async () => {

@@ -59,7 +59,8 @@ function SelectContent({
         data-align-trigger={position === 'item-aligned'}
         className={cn(
           'relative z-50 max-h-(--radix-select-content-available-height) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-mf-pop ring-1 ring-border',
-          position === 'popper' && 'w-(--radix-select-trigger-width)',
+          position === 'popper' &&
+            'w-max max-w-[max(var(--radix-select-trigger-width),18rem)] min-w-(--radix-select-trigger-width)',
           className,
         )}
         position={position}

@@ -2,13 +2,11 @@ import { CenteredState } from '@/features/shared/CenteredState';
 import { errorMessage } from '@/lib/error-message';
 import { useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { SessionPanel } from '@/features/session-panel/SessionPanel';
-import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
-import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
 import { useConversationShortcuts } from '@/features/workspace-chat/use-conversation-shortcuts';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { conversationProps } from '@/lib/conversation-focus';
-import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
+import { focusMessageOrRequest } from '@/features/chat/composer/focus-composer';
 import { flushSync } from 'react-dom';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { MfErrorBoundary } from '@/features/shared/MfErrorBoundary';
@@ -28,7 +26,6 @@ import { ChatThread } from '../../chat/thread/ChatThread';
 
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
-import { BotEmptyState } from './BotEmptyState';
 import { ChatEmptyState } from './ChatEmptyState';
 import { useNoProjects } from './use-no-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
@@ -46,7 +43,7 @@ function useChatBindings() {
     useFindInChatStore.getState().open();
     document.querySelector<HTMLElement>('[data-chat-column] [data-testid="thread-find-input"]')?.focus();
   });
-  useShortcutAction('chat.focus-composer', focusVisibleComposer);
+  useShortcutAction('chat.focus-composer', focusMessageOrRequest);
   // The daemon's id for the conversation, which is also its workspace's key. Absent for a draft.
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatConfig?.id ?? null);
   useSideChatTab({ parentChatId: chatId, sessionId: chatId });
@@ -120,8 +117,6 @@ export function ChatSurface() {
 }
 
 function OpenSession() {
-  const panelState = useSessionPanelState('main');
-
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   // The conversation's chat: a draft's own id until it has one.
   const conversation = useAuiState((s) => s.threadListItem?.remoteId ?? s.threads.mainThreadId);
@@ -135,20 +130,17 @@ function OpenSession() {
   if (waiting) return <DraftInitializationView initialization={initialization} />;
   const empty = isNewLocal ? (
     <ChatEmptyState key={`welcome-${mainThreadId}`} variant={firstRun ? 'firstrun' : 'welcome'} />
-  ) : (
-    <BotEmptyState />
-  );
+  ) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        ref={firstRun ? undefined : panelState.hostRef}
         data-chat-column
         {...conversationProps(conversation)}
         className="relative flex min-h-0 flex-1 overflow-hidden"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <PanelColumnContext.Provider value="main">
+          <MainColumnContext.Provider value>
             <MfErrorBoundary part="the chat" resetKey={conversation}>
               <BotWorkspace conversation={conversation}>
                 <ChatThread
@@ -162,13 +154,8 @@ function OpenSession() {
                 />
               </BotWorkspace>
             </MfErrorBoundary>
-          </PanelColumnContext.Provider>
+          </MainColumnContext.Provider>
         </div>
-        {!firstRun && (
-          <MfErrorBoundary part="the session panel" resetKey={conversation}>
-            <SessionPanel state={panelState} />
-          </MfErrorBoundary>
-        )}
       </div>
     </div>
   );

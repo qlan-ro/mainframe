@@ -25,7 +25,7 @@ export interface PersonPlan extends NewOffer {
 
 function accessTo(localId: string) {
   const access = projectAccess(localId);
-  if (!access) throw new Error('Reconnect to this project to hand the chat off.');
+  if (!access) throw new Error('Reconnect to this project to hand the session off.');
   return access;
 }
 

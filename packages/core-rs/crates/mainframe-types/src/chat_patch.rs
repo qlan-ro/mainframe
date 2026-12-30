@@ -71,7 +71,17 @@ pub struct ChatPatch {
     #[serde(skip)]
     pub failure_reason: Option<Option<String>>,
     #[serde(skip)]
+    pub stopped_by: Option<Option<crate::stopped::StoppedBy>>,
+    #[serde(skip)]
+    pub decided_alone: Option<Vec<crate::unattended::DecidedAlone>>,
+    #[serde(skip)]
     pub last_answer: Option<Option<String>>,
+    #[serde(skip)]
+    pub outcome: Option<Option<String>>,
+    #[serde(skip)]
+    pub unread_at: Option<Option<String>>,
+    #[serde(skip)]
+    pub last_written_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

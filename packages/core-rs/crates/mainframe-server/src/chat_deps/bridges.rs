@@ -47,6 +47,9 @@ impl ProjectPaths for DaemonChatDeps {
             }
         })
     }
+    fn kept_files_dir(&self, chat_id: &str) -> std::path::PathBuf {
+        crate::own_files::kept_files_dir(&self.data_dir, chat_id)
+    }
     fn fork_snapshots_dir(&self) -> String {
         self.data_dir
             .join("fork-snapshots")
@@ -118,6 +121,7 @@ async fn push_message(db: &Db, msg: PushOut) -> PushMessage {
     let needs = match msg.push_type.as_str() {
         "permission" => Some("needs permission"),
         "credential_request" => Some("needs your approval in Mainframe on your Mac"),
+        "env_key_request" => Some("needs a key"),
         _ => None,
     };
     let delegated = match needs {
@@ -184,6 +188,19 @@ impl Pusher for DaemonChatDeps {
         notice: mainframe_services::push::RequestNotice,
     ) {
         self.spawn_push(msg, Some(waiting), Some(notice));
+    }
+    fn send_ended(&self, msg: PushOut, still_unread: StillWaiting) {
+        let push = Arc::clone(&self.push);
+        let session = mainframe_services::push::EndedSession {
+            chat_id: msg.chat_id.clone(),
+            name: msg.title.clone(),
+            failed: msg.push_type == "error",
+        };
+        let db = self.db.clone();
+        tokio::spawn(async move {
+            let message = push_message(&db, msg).await;
+            push.send_ended(message, session, still_unread).await;
+        });
     }
     fn send_push_while_waiting(&self, msg: PushOut, still_waiting: StillWaiting) {
         self.spawn_push(msg, Some(still_waiting), None);

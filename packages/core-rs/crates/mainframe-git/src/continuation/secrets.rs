@@ -17,7 +17,7 @@ const SNIFF_BYTES: u64 = 1024;
 /// A deleted path and a submodule.
 const NOT_A_FILE: &[&str] = &["000000", "160000"];
 
-fn named_like_a_secret(path: &str) -> bool {
+pub(crate) fn named_like_a_secret(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     let (stem, ending) = name.rsplit_once('.').unwrap_or((&name, ""));
     let environment = name == ".env" || name.starts_with(".env.") || ending == "env";

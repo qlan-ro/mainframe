@@ -5,17 +5,9 @@ import { workspace } from '../../../../../packages/e2e/helpers/tauri/page-object
 import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import path from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
-import {
-  escape,
-  openSession,
-  openWorkspaceFiles,
-  parkPointer,
-  seedWorkbench,
-  stub,
-  stubUsage,
-  WORKSPACE_FILES,
-} from '../../seed.mts';
+import { escape, openSession, parkPointer, seedWorkbench, stub, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
+import { stubArchiveCheck } from './sidebar-archive.mts';
 
 type Page = CaptureContext['page'];
 const click = (p: Page, id: string) => p.getByTestId(id).click();
@@ -86,6 +78,7 @@ const dialogs: CaptureState[] = [
   }),
   dialog('dlg-archive-worktree', 'Archive a session with a worktree', 'sessions-archive-confirm-dialog', async (p) => {
     await escape(p);
+    await stubArchiveCheck(p, '/studio/Code/.worktrees/bundle');
     await p.getByTestId('sessions-row').filter({ hasText: 'Trim the bundle' }).click({ button: 'right' });
     await click(p, 'sessions-ctx-archive');
   }),
@@ -146,23 +139,12 @@ const more: CaptureState[] = [
       if (await browse.isVisible()) await browse.click();
     }),
   ),
-  dialog('dlg-find-idle', 'Find in a file', 'find-in-path', async (p) => {
-    await closePicker(p);
-    await openWorkspaceFiles(p, ['quota.rs']);
-    await click(p, 'workspace-files-open');
-    await p.getByTestId('file-tree-row-quota.rs').click({ button: 'right' });
-    await click(p, 'file-tree-find-in-file');
-  }),
-  dialog('dlg-find-results', 'Matching lines', 'find-in-path', async (p) => {
-    await p.getByTestId('find-in-path-input').fill('percent');
-    await p.locator('[data-testid^="find-in-path-result-"]').first().waitFor();
-  }),
 ];
 
 export function addDialogs(area: CaptureArea) {
   area.boards.push(
     { file: 'Settings-Dialogs', title: 'Settings — branches, sessions and pickers', width: 4528 },
-    { file: 'Settings-DialogsMore', title: 'Settings — search, shortcuts and workers', width: 4528 },
+    { file: 'Settings-DialogsMore', title: 'Settings — shortcuts and workers', width: 4528 },
   );
   area.groups.push(
     {

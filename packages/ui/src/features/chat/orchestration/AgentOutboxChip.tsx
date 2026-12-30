@@ -42,7 +42,7 @@ export function AgentOutboxChip() {
   const messages = custom?.agentOutbox?.filter((entry) => !entry.systemOriginated) ?? [];
   if (chatId == null || messages.length === 0) return null;
 
-  const titleOf = (id: string) => `"${findSession(items, id)?.title ?? 'another chat'}"`;
+  const titleOf = (id: string) => `"${findSession(items, id)?.title ?? 'another session'}"`;
   return (
     <div
       data-testid="chat-composer-agent-outbox-chip"

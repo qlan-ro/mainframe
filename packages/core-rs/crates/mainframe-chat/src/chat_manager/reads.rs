@@ -50,13 +50,7 @@ impl ChatManager {
 
     pub fn is_chat_running(&self, chat_id: &str) -> bool {
         self.get_active(chat_id)
-            .map(|c| {
-                c.lock_recover()
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| s.is_spawned())
-            })
-            .unwrap_or(false)
+            .is_some_and(|cell| crate::types::running_session(&cell).is_some())
     }
 
     pub fn get_session_for_chat(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
@@ -173,7 +167,7 @@ impl ChatManager {
     /// Broadcast `chat.updated` for a chat whose fields were persisted out-of-band
     /// (e.g. the tuning PATCH or worktree deletion).
     pub fn emit_chat_updated(&self, chat_id: &str) {
-        if let Some(chat) = self.get_chat(chat_id) {
+        if let Some(chat) = self.shared.chat_or_db(chat_id) {
             self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }
     }

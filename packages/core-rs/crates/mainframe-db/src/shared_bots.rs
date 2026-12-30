@@ -206,9 +206,7 @@ pub fn bind_chat(db: &Connection, session_id: &str, chat_id: &str) -> Result<(),
         [session_id, chat_id],
     )?;
     if changed != 1 {
-        return Err(DbError::Invalid(
-            "This conversation is no longer available.".into(),
-        ));
+        return Err(DbError::Invalid("This chat is no longer available.".into()));
     }
     Ok(())
 }

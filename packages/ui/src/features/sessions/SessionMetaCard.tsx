@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
-import type { ChatDelegation, DetectedPr, TagColor } from '@qlan-ro/mainframe-types';
+import type { ChatDelegation, DetectedPr, RunningServer, TagColor } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { TAG_CHIP_STYLE } from '@/features/sessions/tags/tag-colors';
@@ -13,7 +13,7 @@ function FieldLabel({ children }: { children: string }) {
   return (
     <span
       data-testid={`sessions-meta-card-label-${children.toLowerCase()}`}
-      className="w-20 shrink-0 whitespace-nowrap text-muted-foreground"
+      className="w-18 shrink-0 whitespace-nowrap text-muted-foreground"
     >
       {children}
     </span>
@@ -34,6 +34,22 @@ function ProjectRow({ projectName, noProject }: { projectName?: string; noProjec
     <div data-testid="sessions-meta-card-project" className="flex items-center gap-1.5 text-xs">
       <FieldLabel>Project</FieldLabel>
       <FadeLabel>{noProject ? 'No project' : projectName}</FadeLabel>
+    </div>
+  );
+}
+
+function StillRunsRow({ servers = [] }: { servers?: RunningServer[] }) {
+  if (servers.length === 0) return null;
+  return (
+    <div data-testid="sessions-meta-card-still-runs" className="flex items-start gap-1.5 text-xs">
+      <FieldLabel>Still runs</FieldLabel>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {servers.map(({ command, port }) => (
+          <span key={port} className="line-clamp-2 break-words">
+            {command}, <span className="whitespace-nowrap">port {port}</span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -199,6 +215,8 @@ interface SessionMetaCardProps {
   projectName?: string;
   noProject?: boolean;
   adapterId?: string;
+  /** Servers its agent left running. */
+  servers?: RunningServer[];
   temporary?: boolean;
   worktreePath?: string;
   branchName?: string;
@@ -247,6 +265,7 @@ export function SessionMetaCard(props: SessionMetaCardProps) {
       <SessionTitle adapterId={adapterId} title={title} />
       {activity}
       <ProjectRow projectName={props.projectName} noProject={props.noProject ?? false} />
+      <StillRunsRow servers={props.servers} />
       {temporary && <TemporaryRow />}
       <LineageRows
         parentState={props.parentState}

@@ -8,13 +8,15 @@ import { PermissionGate } from '../chat/gates/PermissionGate';
 /** The two answers a worker takes, in the order and words of the app's other requests. */
 const OPTIONS: PermissionOption[] = [
   { optionId: 'allow', name: 'Allow once', kind: 'allow_once' },
-  { optionId: 'deny', name: 'Reject', kind: 'reject_once' },
+  { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
 ];
 
 interface Props {
   ask: BotPermission;
   review: (permissionId: string) => Promise<ToolInput>;
   decide: (permissionId: string, decision: BotDecision) => Promise<void>;
+  /** Asks for the details again where `review` only hands them on. */
+  reload?: () => void;
 }
 
 function useToolInput(review: Props['review'], id: string) {
@@ -34,8 +36,9 @@ function useToolInput(review: Props['review'], id: string) {
 }
 
 /** What a shared bot asks its reader to allow, on the app's own permission card. */
-export function BotRequest({ ask, review, decide }: Props) {
-  const { input, retry } = useToolInput(review, ask.id);
+export function BotRequest({ ask, review, decide, reload }: Props) {
+  const { input, retry: again } = useToolInput(review, ask.id);
+  const retry = reload ?? again;
   const reply = useReplyOnce(({ behavior }) => decide(ask.id, behavior === 'allow' ? 'allow' : 'deny'));
   if (input === undefined)
     return (
@@ -62,7 +65,7 @@ export function BotRequest({ ask, review, decide }: Props) {
     );
   const request = { requestId: ask.id, toolUseId: ask.id, toolName: ask.toolName, input, suggestions: [] };
   return (
-    <GateSlot>
+    <GateSlot inChat>
       <PermissionGate
         entry={{ requestId: ask.id, request, askedAt: 0, options: OPTIONS }}
         reply={reply}

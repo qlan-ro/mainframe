@@ -13,7 +13,7 @@ import {
 } from './sessions-runtime-fixture';
 import { act, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, it } from 'vitest';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
@@ -31,7 +31,7 @@ const goBack = async () => {
   await flush();
 };
 const quote = (id: string) =>
-  act(() => useComposerSegments.getState().append(id, { quote: 'only a quote', liveText: '' }));
+  act(() => useDraftContent.getState().add(id, [{ kind: 'quote', quote: 'only a quote', note: '' }]));
 const chooseFile = (id: string) =>
   act(() =>
     useFileReferences.getState().choose(id, { reference: { name: 'brief.md', text: 'the brief' }, workerId: 'studio' }),

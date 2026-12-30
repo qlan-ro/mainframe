@@ -232,6 +232,8 @@ async fn a_full_load_that_restores_a_permission_gate_resyncs_and_the_next_resume
         ..Default::default()
     });
     let (deps, _) = manager(session);
+    deps.set_asked_calls("c1", &["pending-call".into()])
+        .unwrap();
     let surface = Arc::new(Resyncs::default());
     let manager = ChatManager::new(deps).with_chat_surface(surface.clone());
     let window = manager.adapter_first_window("c1", 4).await.unwrap();
@@ -261,7 +263,7 @@ async fn a_pending_gate_or_a_session_that_will_not_page_keeps_the_full_restore()
         .permissions
         .lock()
         .unwrap()
-        .restore_pending_permission("c1", &gated_history().1);
+        .restore_pending_permission("c1", &gated_history().1, &["pending-call".into()]);
     assert!(!gated.adapter_window_candidate("c1").await);
 }
 

@@ -1,0 +1,142 @@
+/* A chat with a bot: the person's messages in blue at the right, the answers in grey at the left. */
+[data-bot-look='answers'] {
+  & .mf-tr-bubble {
+    --mf-tr-bubble: var(--accent-fill);
+    --mf-tr-ink: var(--primary-foreground);
+    --mf-tr-link: var(--primary-foreground);
+    --mf-tr-secondary: var(--primary-foreground);
+    --mf-tr-muted: color-mix(in srgb, var(--primary-foreground) 82%, var(--accent-fill));
+    --mf-tr-code: color-mix(in srgb, var(--primary-foreground) 18%, var(--accent-fill));
+  }
+  & [data-testid].mf-tr-time.mf-tr-clock {
+    margin-block: 16px 28px;
+    justify-content: center;
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+  & .mf-tr-finished {
+    padding-block: 0;
+  }
+  & :not([data-tr-message]) > .mf-tr-finished {
+    padding-bottom: 6px;
+  }
+}
+/* The space below a message is its line's own, 2 px clear on both sides, so nothing moves or is covered when it shows. */
+:root:not([data-transcript-density='touch']) [data-bot-look='answers'] {
+  & [data-testid].mf-tr-time.mf-tr-clock {
+    margin-block: 0 22px;
+  }
+  & [data-tr-message] > .mf-tr-footer {
+    height: 20px;
+    &,
+    & > div {
+      gap: 4px;
+    }
+    & > * {
+      line-height: var(--text-meta--line-height);
+    }
+    & > time {
+      padding-inline: 4px;
+    }
+    & > div button {
+      width: 20px;
+      height: 20px;
+    }
+    & :focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  & .mf-bot-footer {
+    margin-block: -4px;
+  }
+  & [data-tr-user] {
+    padding-block: 0 24px;
+    & > .mf-tr-footer {
+      position: absolute;
+      inset: auto 0 2px auto;
+      margin: 0;
+      background: none;
+    }
+  }
+}
+[data-transcript-density='touch'] [data-bot-look='answers'] {
+  padding-bottom: 20px;
+  & [data-tr-user] {
+    padding-block: 8px 10px;
+  }
+}
+.mf-bot-bubble {
+  --mf-tr-outset: 0px;
+  --mf-tr-code: var(--background);
+  --code-surface: var(--background);
+  background: var(--bubble-tinted);
+  & > * {
+    margin-top: 0;
+  }
+  & .aui-md > :last-child {
+    margin-bottom: 0 !important;
+  }
+}
+.mf-bot-dots > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  animation: mf-bot-dot 1.2s ease-in-out infinite;
+  &:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+  &:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+@keyframes mf-bot-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-bot-dots > i {
+    animation: none;
+  }
+}
+/* A request in the chat: grey like an answer, its choices as rows. */
+[data-transcript-density='touch'] .mf-bot-request {
+  --mf-bot-choice: 44px;
+}
+.mf-bot-request {
+  & [data-slot='item'] {
+    border-color: transparent;
+    border-radius: 16px;
+    background: var(--bubble-tinted);
+    box-shadow: none;
+  }
+  /* Named twice to win over the phone's own rules for a request (`touch-gates.css`). */
+  &[data-chat-gate] [data-gate-actions][data-gate-actions] {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px 10px 10px;
+    background: none;
+    & > button {
+      height: auto;
+      min-height: var(--mf-bot-choice, 34px);
+      justify-content: flex-start;
+      border-color: transparent;
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--foreground);
+      &:hover {
+        background: var(--sidebar-accent);
+      }
+    }
+  }
+}

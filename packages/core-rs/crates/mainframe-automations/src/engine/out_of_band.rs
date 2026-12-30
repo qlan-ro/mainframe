@@ -61,9 +61,19 @@ impl Interpreter {
         outcome: OutOfBandOutcome,
     ) -> Result<bool, StoreError> {
         let step_ref = step_ref.to_string();
+        let masked = match &outcome {
+            OutOfBandOutcome::Succeeded(outputs) => {
+                self.deps.ports.masked_outputs(run_id, outputs).await
+            }
+            OutOfBandOutcome::Failed(_) => None,
+        };
         let settled = patch_if_changed(&self.deps.store, run_id, move |cp| match outcome {
             OutOfBandOutcome::Succeeded(outputs) => {
-                cp.succeed_waiting_step(&step_ref, Some(outputs))
+                let settled = cp.succeed_waiting_step(&step_ref, Some(outputs));
+                if settled && let Some(entry) = cp.steps.get_mut(&step_ref) {
+                    entry.masked_outputs = masked;
+                }
+                settled
             }
             OutOfBandOutcome::Failed(error) => cp.fail_waiting_step(&step_ref, &error),
         })

@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { useFollowsShared } from '../shared-copy';
 import { KNOWLEDGE_LIMIT } from '../knowledge-command';
-import { requestConfirm } from '@/lib/confirm-bridge';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { CloudState } from './CloudState';
 import { fullText } from './InlineEdit';
@@ -74,15 +73,7 @@ function AddNote({ projectId, add }: { projectId: string; add: (text: string) =>
   );
 }
 
-function OwnNotes({
-  notes,
-  edit,
-  ask,
-}: {
-  notes: Note[];
-  edit: NoteEdit;
-  ask: (note: Note, anchor: HTMLElement) => void;
-}) {
+function OwnNotes({ notes, edit, remove }: { notes: Note[]; edit: NoteEdit; remove: (note: Note) => void }) {
   if (!notes.length) return null;
   return (
     <div className="mt-3 grid gap-1" data-testid="project-knowledge-own">
@@ -90,7 +81,7 @@ function OwnNotes({
       <p className="text-xs text-muted-foreground">
         Your notes from before this project was shared. Only your own bots read them.
       </p>
-      <NoteList label="Your own notes" notes={notes} ask={ask} edit={edit} />
+      <NoteList label="Your own notes" notes={notes} remove={remove} edit={edit} />
     </div>
   );
 }
@@ -99,19 +90,6 @@ export function ProjectKnowledge(props: NotesProps) {
   const { access } = props;
   const { notes, own, add, update, remove, restore } = useNotes(props);
   const edit = useNoteEdit(props.projectId, update);
-  const ask = (note: Note, anchor: HTMLElement) =>
-    void requestConfirm({
-      anchor,
-      worker: note.own ? getActiveDaemon().id : null,
-      title: 'Remove note?',
-      name: note.text,
-      body: 'Bots stop using it from their next turn.',
-      action: () => remove(note),
-      confirmLabel: 'Remove note',
-      pendingLabel: 'Removing…',
-      destructive: true,
-      testid: 'project-knowledge-confirm',
-    });
   const follows = useFollowsShared(props.projectId);
   const elsewhere = !access && getActiveDaemon().kind !== 'local';
   return (
@@ -132,11 +110,11 @@ export function ProjectKnowledge(props: NotesProps) {
         </p>
       ) : notes ? (
         <>
-          <NoteList label="Project knowledge" notes={notes} ask={ask} edit={edit} />
+          <NoteList label="Project knowledge" notes={notes} remove={remove} edit={edit} />
           <LostNote notes={[...notes, ...own]} edit={edit} add={restore} />
           <AddNote projectId={props.projectId} add={add} />
           <p className="text-meta text-muted-foreground">Or start a chat message with “Save to project knowledge:”.</p>
-          <OwnNotes notes={own} ask={ask} edit={edit} />
+          <OwnNotes notes={own} remove={remove} edit={edit} />
         </>
       ) : (
         <CloudState failed={access?.failed} what="the notes" testId="project-knowledge-load-retry" />

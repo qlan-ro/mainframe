@@ -45,7 +45,7 @@ it('says a provider without temporary sessions keeps its own transcript, with no
   setChat({ contextLostAt: null });
   render(<ContextNotPreservedNotice {...PROVIDER} />);
   expect(screen.getByTestId('chat-provider-keeps-transcript-parent-7')).toHaveTextContent(
-    /^This provider keeps its own transcript for this chat\.$/,
+    /^This provider keeps its own transcript for this session\.$/,
   );
   expect(screen.queryByRole('button')).toBeNull();
 });

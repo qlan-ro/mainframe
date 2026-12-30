@@ -8,7 +8,7 @@ import { ListRow } from './ListRow';
 function declineReason(error: unknown) {
   if (error instanceof CloudError) {
     if (error.status === 401) return 'Your Cloud session ended. Sign in again.';
-    if (error.status === 403) return 'You no longer have permission to decline this chat.';
+    if (error.status === 403) return 'You no longer have permission to decline this session.';
     if ([404, 409, 410].includes(error.status))
       return 'This offer is no longer available. Check the project for changes.';
   }
@@ -16,7 +16,7 @@ function declineReason(error: unknown) {
 }
 
 function decline(offer: CloudHandoffOffer) {
-  declineOffer(offer).catch((error: unknown) => Alert.alert('Couldn’t decline the chat', declineReason(error)));
+  declineOffer(offer).catch((error: unknown) => Alert.alert('Couldn’t decline the session', declineReason(error)));
 }
 
 function decide(offer: CloudHandoffOffer, ask: string) {
@@ -43,7 +43,7 @@ export function OfferRow({
   const from = memberName(entry.members, offer.ownerId) ?? 'a former member';
   const ask =
     offer.status === 'pending'
-      ? `${from[0]!.toUpperCase()}${from.slice(1)} handed you this chat`
+      ? `${from[0]!.toUpperCase()}${from.slice(1)} handed you this session`
       : `Finish taking over from ${from}`;
   return (
     <ListRow

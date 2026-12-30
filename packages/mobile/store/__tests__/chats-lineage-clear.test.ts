@@ -34,12 +34,14 @@ describe('chat.updated and optional lineage fields', () => {
   });
 
   it('forgets why a turn failed once the next one starts', () => {
-    const failed = { failedAt: '2026-12-26T10:00:00Z', failureReason: 'Usage limit reached' };
+    const stoppedBy = { by: 'limit' as const, waitsForYou: true };
+    const failed = { failedAt: '2026-12-26T10:00:00Z', failureReason: 'Usage limit reached', stoppedBy };
     chatUpdated({ id: 'parent', ...failed });
     expect(chatInStore('parent')).toMatchObject(failed);
     chatUpdated({ id: 'parent', isRunning: true });
     expect(chatInStore('parent').failedAt).toBeUndefined();
     expect(chatInStore('parent').failureReason).toBeUndefined();
+    expect(chatInStore('parent').stoppedBy).toBeUndefined();
   });
 
   it('clears the agent outbox when the daemon omits it once the outbox is empty', () => {

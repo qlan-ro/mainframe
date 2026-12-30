@@ -1,13 +1,18 @@
 import { openSession, parkPointer, renameChat, reload, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import { daemonFetch, fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
-import type { CaptureContext } from '../../types.mts';
+import type { CaptureContext, Crop } from '../../types.mts';
 import type { Page } from '../../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 
 const MINUTE = 60_000;
-/** The docked card with the panel's own margin around it. */
-export const PANEL = { crop: 'session-panel', pad: 8 };
 export const TALL = { width: 1440, height: 1500 };
+
+/** The right column, down to its last section. */
+export async function panelCrop(page: Page): Promise<Crop> {
+  const column = (await page.getByTestId('right-column').boundingBox())!;
+  const last = (await page.getByTestId('session-panel-sections').locator(':scope > *').last().boundingBox())!;
+  return [Math.floor(column.x), 0, Math.ceil(column.width), Math.ceil(last.y + last.height) + 16];
+}
 
 export type Json = Record<string, unknown>;
 
@@ -194,7 +199,7 @@ export async function seedSession({ page, vars }: CaptureContext, turn?: string)
   await parkPointer(page);
 }
 
-/** A running launch configuration opens its console in the workspace, which parks the panel (W6). */
+/** A running launch configuration opens its console in the workspace, which leaves the panel no room (W6). */
 export async function closeWorkspace(page: Page) {
   const workspace = page.getByTestId('workspace-surface');
   await workspace.waitFor();

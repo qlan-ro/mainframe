@@ -7,6 +7,7 @@ import { useKnownCloud } from '../../cloud/known';
 import { refreshCloud, useSharedWork } from '../../cloud/workspace';
 import { useSharedLibraries } from '../../projects/page/shared-library';
 import { useTasksModal } from '../use-tasks-modal';
+import { KeptForm } from '../../shared/KeptForm';
 import type { SharedTask } from './use-shared-tasks';
 
 interface OpenProps {
@@ -39,14 +40,18 @@ function NewSharedTask({ account, project, close }: NewProps) {
   const { libraries } = useSharedLibraries();
   const saved = useKnownCloud((s) => s.known?.members[project.membershipId]?.list);
   return (
-    <IssueCreateDialog
-      open
-      onOpenChange={(open) => !open && close()}
-      api={account.api}
-      project={project}
-      members={libraries.find((l) => l.project.id === project.id)?.members ?? saved ?? []}
-      onCreated={() => void refreshCloud()}
-    />
+    <KeptForm open onOpen={() => undefined} onClose={close}>
+      {(closeForm) => (
+        <IssueCreateDialog
+          open
+          onOpenChange={(open) => !open && closeForm()}
+          api={account.api}
+          project={project}
+          members={libraries.find((l) => l.project.id === project.id)?.members ?? saved ?? []}
+          onCreated={() => void refreshCloud()}
+        />
+      )}
+    </KeptForm>
   );
 }
 

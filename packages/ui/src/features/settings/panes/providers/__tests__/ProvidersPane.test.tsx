@@ -23,6 +23,8 @@ vi.mock('@/lib/api/settings', () => ({
 const adapter = (id: string, name: string, installed: boolean) =>
   ({ id, name, installed, capabilities: {}, models: [] }) as unknown as AdapterInfo;
 
+const BOTH = [adapter('claude', 'Claude', true), adapter('codex', 'Codex', true), adapter('gemini', 'Gemini', false)];
+
 afterEach(() => {
   resetHostForTesting();
   vi.unstubAllGlobals();
@@ -55,6 +57,13 @@ it('heads the pane with what the last check of the CLI found', async () => {
   expect(check(false, 'fallback')).toBe('ClaudeNot installed');
 });
 
+it('asks for a default provider only when there is more than one', async () => {
+  await act(async () => render(<ProvidersPane port={31415} />));
+  expect(screen.queryByText('Provider')).toBeNull();
+  act(() => seedAdapters(BOTH));
+  expect(group('Provider')).toHaveTextContent('Auto (first installed)');
+});
+
 it('keeps showing a saved default provider whose CLI is missing', async () => {
   useSettingsStore.getState().patchGeneral({ defaultAdapterId: 'gemini' });
   await act(async () => render(<ProvidersPane port={31415} />));
@@ -62,13 +71,14 @@ it('keeps showing a saved default provider whose CLI is missing', async () => {
 });
 
 it('picks the default provider among the installed ones, or clears it with Auto', async () => {
+  seedAdapters(BOTH);
   await act(async () => render(<ProvidersPane port={31415} />));
   const choose = async (name: string) => {
     const option = pick('Provider', name);
     await act(async () => fireEvent.click(option));
   };
   expect(group('Provider')).toHaveTextContent('Auto (first installed)');
-  expect(options('Provider').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude']);
+  expect(options('Provider').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude', 'Codex']);
   fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
   await choose('Claude');
   expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: 'claude' });
@@ -83,6 +93,7 @@ it('picks the default provider among the installed ones, or clears it with Auto'
 it('keeps the old default provider and says which one still applies when saving a new one fails', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   updateGeneralSettings.mockRejectedValueOnce(new Error('disk full'));
+  seedAdapters(BOTH);
   await act(async () => render(<ProvidersPane port={31415} />));
   const option = pick('Provider', 'Claude');
   await act(async () => fireEvent.click(option));
@@ -91,6 +102,7 @@ it('keeps the old default provider and says which one still applies when saving 
 });
 
 it('leaves the next worker’s default provider alone when the last one answers late', async () => {
+  seedAdapters(BOTH);
   const local = getActiveDaemon();
   let answer!: () => void;
   updateGeneralSettings.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));

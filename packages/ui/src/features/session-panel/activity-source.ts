@@ -2,6 +2,7 @@ import { findToolCall } from './activity-anchor';
 import type { ActivitySource } from './activity-model';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { messageElement, waitForMessage } from '@/features/chat/find/daemon-highlights';
+import { blockOf, findPassage, markPassage } from './passage';
 import { scrollToRow } from './scroll-to-row';
 
 /** Asks the transcript to mount a message; its `detail` is an `ActivityJump`. */
@@ -9,7 +10,8 @@ export const ACTIVITY_JUMP_EVENT = 'mainframe:activity-jump';
 
 export interface ActivityJump {
   chatId: string;
-  source: { messageId: string; toolCallId?: string };
+  /** `itemId`: the item whose text is looked for (Find). */
+  source: { messageId: string; toolCallId?: string; itemId?: string };
   /** The transcript leaves its scroll position alone until this settles. */
   settled?: Promise<void>;
 }
@@ -132,7 +134,7 @@ export type JumpOutcome = 'shown' | 'missing' | 'superseded';
 
 async function showSource(
   chatId: string,
-  source: LocatedSource,
+  { words, ...source }: LocatedSource & { words?: string },
   isCurrent: () => boolean,
   settled: Promise<void>,
 ): Promise<JumpOutcome> {
@@ -151,10 +153,12 @@ async function showSource(
   await nextFrame();
   if (!isCurrent()) return 'superseded';
   const landed = target() ?? message;
-  highlight(landed);
+  const passage = () => findPassage(messageElement(chatId, source.messageId), words);
+  const found = passage();
+  if (!found || !markPassage(found, FLASH_MS)) highlight(blockOf(found) ?? landed);
   focusElement(trigger ?? landed);
   const viewport = transcript(chatId);
-  if (viewport) await scrollToRow(viewport, () => (isCurrent() ? target() : undefined));
+  if (viewport) await scrollToRow(viewport, () => (isCurrent() ? (blockOf(passage()) ?? target()) : undefined));
   // A row remounted on the way takes its focus with it.
   if (isCurrent() && document.activeElement === document.body) {
     const row = target();
@@ -184,7 +188,7 @@ export async function jumpToActivitySource(
     if (!isCurrent()) return 'superseded';
     if (!located) return 'missing';
     onLocated?.();
-    return await showSource(chatId, located, isCurrent, settled);
+    return await showSource(chatId, { ...located, words: source.words }, isCurrent, settled);
   } catch (error) {
     if (!isCurrent()) return 'superseded';
     throw error;
@@ -208,6 +212,8 @@ export async function showActivityRow(
   const isCurrent = () => jump === latestJump && transcript(chatId) !== undefined;
   const { toolCallId } = source;
   window.dispatchEvent(new CustomEvent<ActivityJump>(ACTIVITY_JUMP_EVENT, { detail: { chatId, source } }));
+  // A bot's chat may change to its steps, which draws its rows anew.
+  await nextFrame();
   const row = await revealRow(chatId, toolCallId, isCurrent);
   if (!row) return undefined;
   const trigger = open ? openDisclosure(row) : row.querySelector<HTMLElement>('[aria-expanded]');
@@ -220,9 +226,11 @@ export async function showActivityRow(
   return row;
 }
 
-/** Moves focus to the request above this chat's composer. False when none is showing. */
-export function focusPendingRequest(chatId: string): boolean {
-  const gate = transcript(chatId)?.querySelector<HTMLElement>('[data-chat-gate]');
+/** Moves focus to the request this chat waits on. False when none is showing. */
+export const focusPendingRequest = (chatId: string): boolean => focusRequestIn(transcript(chatId));
+
+export function focusRequestIn(viewport: HTMLElement | undefined): boolean {
+  const gate = viewport?.querySelector<HTMLElement>('[data-chat-gate]');
   const control = gate?.querySelector<HTMLElement>('button, input, textarea, [tabindex="0"]');
   control?.focus();
   return control != null;

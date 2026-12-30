@@ -70,7 +70,7 @@ pub fn map_model_info(info: &Value) -> AdapterModel {
     let identity = extract_identity(description.filter(|d| d.contains('·')));
 
     let label = if value == "default" {
-        "Use CLI setting".to_string()
+        "Use Claude Code’s setting".to_string()
     } else {
         identity.unwrap_or_else(|| display_name.to_string())
     };

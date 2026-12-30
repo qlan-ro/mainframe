@@ -10,7 +10,7 @@ export function referenceRefusal(threadId: string, chosen: ChosenFile): string |
     useFileReferences.getState().clear(threadId, chosen);
     return 'The worker changed. Choose the file again.';
   }
-  if (isSharedConversation(threadId)) return 'Teammates can read this conversation. Remove the file reference.';
+  if (isSharedConversation(threadId)) return 'Teammates can read this session. Remove the file reference.';
   if (chatControllerRegistry.get(threadId)?.getState().runState.type === 'running')
     return 'Wait for the reply to finish, then send the file reference.';
   return undefined;

@@ -85,6 +85,7 @@ impl ChatManagerDeps for DaemonChatDeps {
 }
 
 mod adapters;
+mod asked_calls;
 mod bridges;
 mod build;
 mod codex_home;
@@ -93,6 +94,7 @@ mod imported_history;
 mod scan;
 #[path = "../chat_deps_segments.rs"]
 mod segments;
+mod small_model;
 mod store;
 mod store_queue;
 mod tuning;

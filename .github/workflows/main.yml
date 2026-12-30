@@ -4,21 +4,43 @@ on:
   push:
     branches: [main]
 
-concurrency:
-  group: main
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node .github/scripts/main-scope.mjs
+
   suites:
+    needs: scope
+    if: ${{ !cancelled() }}
+    # A report must never displace a pending full run.
+    concurrency:
+      group: main-suites-${{ needs.scope.outputs.full != 'false' }}
+      cancel-in-progress: false
     uses: ./.github/workflows/suites.yml
     with:
-      full: true
+      full: ${{ needs.scope.outputs.full != 'false' }}
+      areas: '["changelog"]'
 
   design:
-    name: "Design: canvas consistency"
+    concurrency: main-design
+    name: 'Design: canvas consistency'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -17,11 +17,11 @@ struct RawEntry {
 
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
-    #[error("Skills CLI manifest contained invalid JSON")]
+    #[error("The skills program’s list contained invalid JSON")]
     Json(#[from] serde_json::Error),
-    #[error("Skills CLI manifest was neither an object nor an array")]
+    #[error("The skills program’s list was neither an object nor an array")]
     Shape,
-    #[error("Skills CLI manifest exceeded the output limit")]
+    #[error("The skills program’s list exceeded the output limit")]
     Truncated,
 }
 

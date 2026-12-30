@@ -7,7 +7,7 @@ const tokenFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximu
 export function IdleCompactionMarker({ messageId, compaction }: { messageId: string; compaction: CompactionMetadata }) {
   const { beforeTokens, afterTokens } = compaction;
   return (
-    <Hint side="top" label="Compacted before the prompt cache expired, so returning to this chat is cheaper.">
+    <Hint side="top" label="Compacted before the prompt cache expired, so returning to this session is cheaper.">
       <CompactionLine data-testid={`idle-compaction-${messageId}`}>
         Compacted while idle
         {beforeTokens !== undefined && afterTokens !== undefined && (

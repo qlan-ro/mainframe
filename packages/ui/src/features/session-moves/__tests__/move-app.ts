@@ -31,7 +31,7 @@ export async function start() {
   const items = [
     { id: 'c1', custom: { temporary: false } } as import('../../sessions/view-model/chat-to-thread-custom').SessionItem,
   ];
-  useWorkerSessions.setState({ workers: { local: { online: true, items, projects: [], bots: {}, unread: [] } } });
+  useWorkerSessions.setState({ workers: { local: { online: true, items, projects: [], bots: {} } } });
   const app = {
     ...daemon,
     ...(await import('../move-runner')),
@@ -41,7 +41,6 @@ export async function start() {
     ...(await import('../last-worker')),
     ...(await import('../../chat/runtime/draft-stash')),
     ...(await import('../../chat/outbox/open-composers')),
-    ...(await import('../../chat/composer/segments/segment-store')),
     ...(await import('../../chat/composer/draft-content/draft-content-store')),
     ...(await import('../../editor/inline-comments/pending-notes-store')),
     ...(await import('../../sessions/new-thread/unsent-in-chat')),
@@ -81,7 +80,7 @@ export function quit() {
 }
 
 // The first import compiles the whole feature.
-beforeAll(async () => void (await start()), 60_000);
+beforeAll(async () => void (await start()));
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();

@@ -115,7 +115,7 @@ pub(super) fn unchanged(
     }
     if staged.is_some() && staged != now.as_ref() {
         return Err(DbError::Invalid(
-            "The chat’s model or permissions changed. Review it again.".into(),
+            "The session’s model or permissions changed. Review it again.".into(),
         ));
     }
     Ok(())
@@ -130,7 +130,7 @@ pub(super) fn check(state: &MovedState, rows: usize) -> Result<(), ApiError> {
             && !id.chars().any(char::is_control)
     };
     if !id(&settings.adapter_id) || !settings.model.as_deref().is_none_or(id) {
-        return Err(invalid("Check the provider and model of this chat."));
+        return Err(invalid("Check the provider and model of this session."));
     }
     for tag in &state.tags {
         validate_tag_name(&tag.name)?;
@@ -140,21 +140,21 @@ pub(super) fn check(state: &MovedState, rows: usize) -> Result<(), ApiError> {
             && !url.chars().any(|c| c.is_control() || c.is_whitespace())
     };
     if !state.pull_requests.iter().all(|pr| link(&pr.url)) {
-        return Err(invalid("Check the pull requests of this chat."));
+        return Err(invalid("Check the pull requests of this session."));
     }
     if !state.task_key.as_deref().is_none_or(is_task_key) {
-        return Err(invalid("Check the task of this chat."));
+        return Err(invalid("Check the task of this session."));
     }
     let marks = |mark: &MovedBookmark| {
         mark.row < rows && mark.excerpt.chars().count() <= turn_bookmarks::MAX_EXCERPT_CHARS
     };
     if !state.bookmarks.iter().all(marks) {
-        return Err(invalid("Check the bookmarks of this chat."));
+        return Err(invalid("Check the bookmarks of this session."));
     }
     let size = serde_json::to_vec(state).map_or(usize::MAX, |json| json.len());
     if size > MAX_FORK_BODY_BYTES {
         return Err(invalid(
-            "This chat has too many bookmarks or pull requests.",
+            "This session has too many bookmarks or pull requests.",
         ));
     }
     Ok(())

@@ -57,7 +57,7 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
         mainframe: {
           ...(local.attachmentPreviews && { attachmentPreviews: local.attachmentPreviews }),
           pending: true,
-          ...(pending.sendMeta?.delivery === 'steer' && { steered: true }),
+          ...(pending.steered && { steered: true }),
           clientId: pending.clientId,
           ...(pending.status === 'failed'
             ? {
@@ -172,9 +172,9 @@ export function projectTrailingMessages(
   unsent = unsentNow(),
 ): ProjectedUserMessage[] {
   const steered = projectSteeredMessages(state, serverMessageIds);
-  const steeredIds = new Set(steered.map(({ id }) => id));
+  const queuedIds = new Set(Object.values(state.interactions.queued).map(({ messageId }) => messageId));
   const pending = Object.values(state.pendingUserMessages)
-    .filter((p): p is PendingUserMessage => p != null && !shownElsewhere(p, unsent, serverMessageIds, steeredIds))
+    .filter((p): p is PendingUserMessage => p != null && !shownElsewhere(p, unsent, serverMessageIds, queuedIds))
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(projectPendingMessage);
   return [...steered, ...pending];

@@ -50,6 +50,8 @@ pub trait AgentChatPort: Send + Sync {
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
     /// Best-effort session stop (run-cancel sweep).
     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
+    /// Whether a step waits for this chat.
+    fn set_step(&self, chat_id: &str, waits: bool);
     /// A turn is running or a prompt is queued, so a terminal frame is still to come.
     fn is_busy(&self, chat_id: &str) -> bool;
 }
@@ -158,6 +160,10 @@ impl AgentChatPort for ChatManagerPort {
                 None => self.chats.send_message(chat_id, content, None, None).await,
             }
         })
+    }
+
+    fn set_step(&self, chat_id: &str, waits: bool) {
+        self.chats.set_automation_step(chat_id, waits);
     }
 
     fn restart_over(&self) -> BoxFuture<'_, ()> {

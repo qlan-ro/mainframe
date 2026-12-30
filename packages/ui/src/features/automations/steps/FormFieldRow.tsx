@@ -6,7 +6,7 @@
  * used to build the "show only when…" key picker — this row never mutates
  * a sibling.
  */
-import { GripVertical, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { onFirstClick } from '@/lib/first-click';
 import { Hint } from '@/components/ui/hint';
 import { Input } from '@/components/ui/input';
@@ -30,9 +30,8 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
   const others = fields.filter((f) => f !== field && f.key);
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2">
+    <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-1.5">
-        <GripVertical size={13} className="shrink-0 text-muted-foreground" aria-hidden />
         <Input
           data-testid={`${testId}-label`}
           aria-label="Label"
@@ -40,7 +39,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
           value={field.label ?? ''}
           onChange={(e) => onPatch({ label: e.target.value })}
           placeholder="Label"
-          className="h-7 min-w-[60px] flex-1 px-2"
+          className="min-w-[60px] flex-1"
         />
         <Select
           value={field.type}
@@ -52,16 +51,12 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
             });
           }}
         >
-          <SelectTrigger
-            size="sm"
-            data-testid={`${testId}-type`}
-            className="data-[size=sm]:h-7 w-[104px] font-mono text-xs"
-          >
+          <SelectTrigger size="sm" data-testid={`${testId}-type`} className="w-[104px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {FIELD_TYPES.map((type) => (
-              <SelectItem key={type} value={type} data-testid={`${testId}-type-option-${type}`} className="font-mono">
+              <SelectItem key={type} value={type} data-testid={`${testId}-type-option-${type}`}>
                 {type}
               </SelectItem>
             ))}
@@ -89,7 +84,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
       </div>
 
       {needsOptions && (
-        <div className="pl-[20px]">
+        <div>
           <OptionsEditor
             options={field.options ?? []}
             onChange={(options) => onPatch({ options })}
@@ -99,7 +94,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
       )}
 
       {field.showWhen ? (
-        <div className="flex flex-wrap items-center gap-1.5 pl-[20px]">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Show when</span>
           <Select
             value={field.showWhen.key}
@@ -151,7 +146,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
             type="button"
             data-testid={`${testId}-add-showwhen`}
             onClick={() => onPatch({ showWhen: { key: others[0]?.key ?? '', equals: '' } })}
-            className="ml-[20px] self-start text-xs font-medium text-muted-foreground hover:text-accent-ink"
+            className="self-start text-xs font-medium text-muted-foreground hover:text-accent-ink"
           >
             + show only when…
           </button>

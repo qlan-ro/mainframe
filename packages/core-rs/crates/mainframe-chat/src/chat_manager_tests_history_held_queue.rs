@@ -27,6 +27,7 @@ fn held(id: &str) -> mainframe_db::idle_compaction_queue::QueuedInput {
         parked: false,
         grant_epoch: None,
         private_context: false,
+        steered: false,
     }
 }
 
@@ -105,6 +106,7 @@ async fn a_restart_restores_the_held_prompts_and_open_request_of_a_chat_that_swi
     switched_from_codex(&deps, &transcript);
     hold_prompts(&deps);
     run_a_turn(&deps, &transcript).await;
+    deps.set_asked_calls("c1", &["open-call".into()]).unwrap();
     let call = serde_json::from_value(
         serde_json::json!({"id":"m3","chatId":"c1","type":"assistant",
         "timestamp":"2026-11-27T00:00:00Z",

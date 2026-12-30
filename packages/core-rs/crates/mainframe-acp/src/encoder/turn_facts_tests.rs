@@ -202,7 +202,7 @@ fn a_call_that_starts_lasting_work_names_its_kind_and_shows_what_it_loads() {
 #[test]
 fn what_says_work_ended_names_the_call_that_started_it() {
     let delivered = |status, meta| message("r1", "user", json!([task_result("T1", status)]), meta);
-    let woken = json!({"turnGroup": "hidden-1", "hiddenPromptEvent": "Background task finished",
+    let woken = json!({"turnGroup": "hidden-1", "hiddenPromptEvent": "Background work finished",
         "endedTasks": [{"call": "d1", "status": "completed"}]});
     let card = call(
         "d1",

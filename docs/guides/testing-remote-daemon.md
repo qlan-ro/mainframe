@@ -39,8 +39,8 @@ via `cloudflared` pointed at `http://localhost:31600`) and note the stable
 
 ## 3. Generate a pairing code
 
-On the remote daemon, open **Settings → Remote Access → Generate pairing code**
-(it is valid for 5 minutes). On a headless box, hit the route directly from the
+On the remote daemon, open **Settings → Connections → Pair…**
+(a code is valid for 5 minutes). On a headless box, hit the route directly from the
 daemon's own loopback:
 
 ```bash

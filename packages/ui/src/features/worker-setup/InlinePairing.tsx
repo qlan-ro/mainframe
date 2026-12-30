@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'input-otp';
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
 import { thisComputer } from '@/lib/host/computer-name';
 import { applyPairing } from '../daemon/apply-pairing';
 import { INSECURE_ENDPOINT_MESSAGE } from '../daemon/endpoint-policy';
+import { PairingCodeInput } from '../daemon/PairingCodeInput';
 import { confirmPairing, PairingError, verifyDaemon } from '../daemon/pair-daemon';
 import { useDaemonRegistry } from '../daemon/use-daemon-registry';
 import { closeWorkerSetup, useSetupView } from './view';
@@ -62,7 +61,7 @@ export function useInlinePairing(address: string, name: string) {
     run: verified ? pair : check,
   };
   function editCode(value: string) {
-    setCode(value.toUpperCase());
+    setCode(value);
     setError('');
   }
   return { next, verified, busy, reset, code, error, editCode };
@@ -72,28 +71,7 @@ export function PairingCode({ code, editCode, busy }: ReturnType<typeof useInlin
   return (
     <div className="grid gap-2">
       <Label htmlFor="worker-setup-code">Pairing code</Label>
-      <InputOTP
-        id="worker-setup-code"
-        data-testid="daemon-pair-code"
-        maxLength={6}
-        pattern={REGEXP_ONLY_DIGITS_AND_CHARS}
-        value={code}
-        onChange={editCode}
-        autoFocus
-        disabled={busy}
-      >
-        <InputOTPGroup>
-          {[0, 1, 2].map((index) => (
-            <InputOTPSlot key={index} index={index} />
-          ))}
-        </InputOTPGroup>
-        <InputOTPSeparator />
-        <InputOTPGroup>
-          {[3, 4, 5].map((index) => (
-            <InputOTPSlot key={index} index={index} />
-          ))}
-        </InputOTPGroup>
-      </InputOTP>
+      <PairingCodeInput id="worker-setup-code" code={code} disabled={busy} onChange={editCode} />
     </div>
   );
 }

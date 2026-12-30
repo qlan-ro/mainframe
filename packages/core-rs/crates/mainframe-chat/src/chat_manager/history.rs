@@ -138,9 +138,7 @@ impl ChatManager {
             messages.set_and_snapshot(chat_id, history)
         };
         self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, &stored[active_from.min(stored.len())..]);
+            .restore_request(chat_id, &stored[active_from.min(stored.len())..]);
         self.shared.mark_history_restored(chat_id);
         stored
     }
@@ -252,7 +250,7 @@ impl ChatManager {
     /// Build a stateless history-load session using the chat's worktree,
     /// scratch directory, or project path.
     pub(super) fn history_session(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
-        let chat = self.get_chat(chat_id)?;
+        let chat = self.shared.chat_or_db(chat_id)?;
         build_history_session(&self.shared.deps, &chat, chat_id)
     }
 

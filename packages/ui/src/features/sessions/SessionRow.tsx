@@ -1,4 +1,4 @@
-import { unseenFailure, useSeenFailures } from './seen-failures';
+import { unseenFailure, useReadMarks } from './read-marks';
 /**
  * One session in the sidebar list.
  *
@@ -27,11 +27,14 @@ import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionActions } from '@/features/session-actions/SessionActions';
 import { SessionContextMenu } from './SessionContextMenu';
 import { SessionActivity } from './SessionActivity';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { useIsDeleted } from '../undo-delete/pending';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
 import { SessionRowRename } from './SessionRowRename';
 import { useSessionMetaCard } from './use-session-meta-card';
 import { useForkLineageRow } from './sidebar/use-fork-lineage-row';
+import { useIsUnsent } from './sidebar/unsent-chats';
 import { useRowActions } from './sidebar/use-row-actions';
 import { forkCount } from './view-model/fork-lineage';
 import { startedByTitle } from './view-model/agent-provenance';
@@ -61,6 +64,8 @@ function SessionRowInner({
   depth = 0,
 }: SessionRowProps) {
   const { custom } = item;
+  const tagDeleted = useIsDeleted('tag');
+  const worker = useActiveWorkerId();
   const aui = useAui();
   const lineage = useForkLineageRow(item, depth);
   const { allItems } = useSessionLineage();
@@ -71,11 +76,12 @@ function SessionRowInner({
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
-  const failed = useSeenFailures((seen) => unseenFailure(seen, item));
+  const failed = useReadMarks((marks) => unseenFailure(marks, item));
   const unread = useUnreadStore(
     (s) => failed || isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
   );
   const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
+  const unsent = useIsUnsent(item.remoteId ?? item.id) && !inWorkspace;
   const [isRenaming, setIsRenaming] = useState(false);
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -84,7 +90,7 @@ function SessionRowInner({
   // cursor rather than at the host's default (0,0).
   const menuPoint = useRef<{ x: number; y: number } | null>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
-  const meta = useSessionMetaCard(rowRef);
+  const meta = useSessionMetaCard(rowRef, isRenaming);
   const { onOpenParent } = lineage;
   const openParent =
     onOpenParent &&
@@ -124,7 +130,7 @@ function SessionRowInner({
     }, 0);
   }
 
-  const row = (
+  return (
     <SessionContextMenu
       extra={<SessionActions menu />}
       pinned={custom.pinned}
@@ -148,12 +154,11 @@ function SessionRowInner({
         asChild
         data-testid="sessions-row"
         data-chat-id={item.id}
+        data-depth={lineage.depth || undefined}
         {...(elsewhere && { 'data-active': undefined, 'aria-current': undefined })}
       >
         <SidebarMenuItem
           ref={rowRef}
-          // Named so the row's own width, not the panel's, decides what fits: a
-          // nested fork is narrower than its neighbours.
           className="@container/row rounded-md data-[state=open]:bg-sidebar-accent"
           onContextMenu={(e) => {
             menuPoint.current = { x: e.clientX, y: e.clientY };
@@ -185,13 +190,18 @@ function SessionRowInner({
                   // Selection is neutral (L1) and a step darker than hover.
                   className={cn(
                     'overflow-visible py-0 pr-2! pl-2 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    lineage.depth > 0 && 'h-6',
+                    lineage.depth === 1 && 'pl-6',
+                    lineage.depth === 2 && 'pl-10',
                     inWorkspace && 'bg-sidebar-accent/50',
                   )}
                 >
                   <RowBody
                     item={item}
                     title={title}
+                    fork={lineage.depth > 0}
                     unread={unread}
+                    unsent={unsent}
                     failed={failed}
                     offline={offline}
                     projectName={projectName}
@@ -202,7 +212,6 @@ function SessionRowInner({
                           temporary={custom.temporary}
                           onPin={actions.onPin}
                           onUnpin={actions.onUnpin}
-
                           onArchive={actions.onArchive}
                         />
                       ) : null
@@ -230,13 +239,14 @@ function SessionRowInner({
                 projectName={projectName}
                 noProject={custom.noProject}
                 adapterId={custom.adapterId}
+                servers={custom.servers}
                 temporary={custom.temporary}
                 worktreePath={custom.worktreePath}
                 branchName={custom.branchName}
                 worktreeMissing={custom.worktreeMissing}
                 transcriptMissing={custom.transcriptMissing}
                 detectedPrs={custom.detectedPrs}
-                tags={custom.tags}
+                tags={custom.tags.filter((name) => !tagDeleted(worker, name))}
                 colorOf={colorOf}
                 parentState={lineage.parentState}
                 onOpenParent={openParent}
@@ -249,24 +259,6 @@ function SessionRowInner({
         </SidebarMenuItem>
       </ThreadListItemPrimitive.Root>
     </SessionContextMenu>
-  );
-
-  // Variant D: the indented wrapper (left rule) only exists for a nested row —
-  // everything else (the hover card's lineage line) renders on the plain row.
-  // Indentation goes one step per level and stops at two: a depth-2 row (a
-  // fork of a fork) gets a second nested wrapper so it reads as a child of
-  // its own (already-indented) parent rather than a sibling of it.
-  if (!lineage.nested) return row;
-  const nestedOnce = (
-    <div data-testid="sessions-row-fork-nest" className="ml-3.5 border-l-2 border-sidebar-border pl-2">
-      {row}
-    </div>
-  );
-  if (lineage.depth < 2) return nestedOnce;
-  return (
-    <div data-testid="sessions-row-fork-nest-2" className="ml-3.5 border-l-2 border-sidebar-border pl-2">
-      {nestedOnce}
-    </div>
   );
 }
 

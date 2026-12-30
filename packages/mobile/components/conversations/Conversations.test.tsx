@@ -5,8 +5,8 @@ import ProjectScreen from '../../app/(tabs)/projects/[project]';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
 import { router } from 'expo-router';
+import { Keyboard } from 'react-native';
 import { useChatsStore } from '../../store/chats';
-import { daemonClient } from '../../lib/daemon-client';
 import { useTokenRevisions } from '../../lib/token-store';
 import { useServersStore } from '../../store/servers';
 
@@ -38,7 +38,7 @@ it('lists every worker without switching and opens only the selected one', async
   }
   await act(async () => useServersStore.getState().setActive('north'));
   expect(screen.queryByText('Transcript home')).toBeNull();
-  expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+  expect(await screen.findByText(/session is unavailable on south/)).toBeVisible();
 });
 
 it('keeps an open chat through a lost connection, and drops it after new pairing', async () => {
@@ -48,12 +48,12 @@ it('keeps an open chat through a lost connection, and drops it after new pairing
   fireEvent.click(await screen.findByRole('button', { name: /Garden north, Iris/ }));
   view.rerender(<ConversationScreen />);
   const transcript = await screen.findByText('Transcript ideas');
+  const dismiss = vi.spyOn(Keyboard, 'dismiss');
   await status('north', 'unreachable');
-  expect(screen.getByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
-  fireEvent.click(screen.getByText('Retry'));
-  expect(daemonClient.reconnect).toHaveBeenCalledOnce();
+  expect(screen.getByText('Transcript ideas')).toBe(transcript);
+  expect(screen.queryByText(/north is offline/)).toBeNull();
+  expect(dismiss).not.toHaveBeenCalled();
   await status('north', 'connecting');
-  expect(screen.queryByText('Retry')).toBeNull();
   await status('north', 'connected');
   expect(screen.getByText('Transcript ideas')).toBe(transcript);
   await act(async () => useTokenRevisions.setState({ north: 1 }));
@@ -68,7 +68,7 @@ it('refuses to open a replacement thread when the directory changes', async () =
   world.home = 'replacement';
   fireEvent.click(row);
   view.rerender(<ConversationScreen />);
-  expect(await screen.findByText(/conversation is unavailable/)).toBeVisible();
+  expect(await screen.findByText(/session is unavailable/)).toBeVisible();
   expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
 });
 
@@ -160,7 +160,7 @@ it.each([
     name: 'stays put when its conversation changed',
     change: () => (world.home = 'replacement'),
     expectResult: async () => {
-      expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
+      expect(await screen.findByText(/session is unavailable on south/)).toBeVisible();
       expect(screen.queryByText('Retry')).toBeNull();
       expect(useServersStore.getState().activeId).toBe('north');
       expect(fetchWorker.mock.calls.some(([url]) => /\/chats\/./.test(url))).toBe(false);
@@ -199,7 +199,7 @@ it.each([
   await act(async () => breakPairing());
   fireEvent.click(screen.queryByText('Retry') ?? document.body);
   await status('north', 'connected');
-  expect(await screen.findByText('Pair north again, then open this conversation from Projects.')).toBeVisible();
+  expect(await screen.findByText('Pair north again, then open this session from Projects.')).toBeVisible();
   expect(screen.queryByText('Retry')).toBeNull();
   expect(screen.queryByText('Transcript ideas')).toBeNull();
   expect(useServersStore.getState().activeId).toBe('north');

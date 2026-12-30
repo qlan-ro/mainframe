@@ -2,6 +2,8 @@
 //! prompt. The chat records the caller as `created_by_chat_id` but has no
 //! lineage: it is not a fork and not a task.
 
+use std::sync::Arc;
+
 use mainframe_types::settings::ExecutionMode;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,6 +20,7 @@ use crate::input::{
     object_schema, parse_args, permission_mode_schema, string_schema, text_schema,
     workspace_schema,
 };
+use crate::outbox::OutboxKind;
 use crate::policy::TITLE_MAX;
 use crate::ports::{ChatView, LaunchRequest};
 use crate::service::OrchestrationService;
@@ -31,7 +34,8 @@ pub(super) fn definition() -> ToolDef {
             adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
             may only narrow privileges. The result's effort is null until the provider \
             has confirmed one. There is no retry key: if a launch result is lost, call chat_list \
-            before launching again.",
+            before launching again. promptDelivery queued means the prompt goes out once the new \
+            worktree is set up.",
         input_schema: object_schema(
             json!({
                 "projectId": id_schema("Project id, or \"no-project\". Default: the caller's."),
@@ -84,7 +88,7 @@ impl Validate for Input {
 }
 
 pub(super) async fn run(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     args: Value,
 ) -> Result<Value, ToolError> {
@@ -166,7 +170,7 @@ async fn build_request(
 }
 
 async fn deliver_prompt(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     caller_id: &str,
     chat_id: &str,
     prompt: Option<&str>,
@@ -175,6 +179,12 @@ async fn deliver_prompt(
         return Ok("none");
     };
     let body = wrap_agent_message(caller_id, AgentMessageKind::Launch, prompt);
+    if svc.port.awaits_setup(chat_id).is_some() {
+        svc.outbox
+            .push(chat_id, caller_id, OutboxKind::Send, body, prompt);
+        svc.flush_after_setup(chat_id);
+        return Ok("queued");
+    }
     svc.port.send(chat_id, &body).await?;
     Ok("started")
 }

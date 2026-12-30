@@ -55,6 +55,7 @@ pub mod scheduled_work;
 pub mod segments;
 pub mod types;
 pub mod worktree_offer;
+pub mod worktree_setup;
 
 mod attention_request;
 mod chat_store;

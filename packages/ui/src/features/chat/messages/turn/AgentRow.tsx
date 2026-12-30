@@ -1,3 +1,6 @@
+import { useContext } from 'react';
+import { OpenAgentPage } from '../../agent-pages';
+import { AgentDetail, AgentLine } from './AgentLine';
 import { AgentPreview, latestStep } from './AgentPreview';
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
 import { Button } from '@/components/ui/button';
@@ -104,8 +107,9 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         ? facts.receipt
         : WORDS[status]);
   const { onStop, stopping } = useAgentStop(part.toolCallId, title);
+  const openPage = useContext(OpenAgentPage);
   const open = () =>
-    openSubagentTab({
+    (openPage ?? openSubagentTab)({
       chatId: chatId!,
       toolCallId: part.toolCallId,
       messageId: unit.messageId,
@@ -144,6 +148,21 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   );
   const words = useBatchedWords({ verb: facts.verb, target: historical?.title || facts.target }, facts.verb);
   const preview = latestStep(part.messages ?? []);
+  const said = summary || (outcome === 'going' || launched || resumed ? preview : text || preview);
+  if (openPage && chatId)
+    return (
+      <AgentLine
+        testId={`chat-row-${part.toolCallId}`}
+        name={title}
+        icon={!words.listed && <RowGlyph icon={KIND_ICONS.subagent} status={status} />}
+        status={status}
+        duration={duration}
+        detail={said && <AgentDetail text={said} />}
+        tool={part.toolName}
+        toolCallId={part.toolCallId}
+        onOpen={open}
+      />
+    );
   return (
     <>
       <RowDisclosure
@@ -216,14 +235,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           }
         />
       </RowDisclosure>
-      {!words.listed && (
-        <AgentPreview
-          rowKey={unit.key}
-          failed={failed}
-          status={status}
-          text={summary || (outcome === 'going' || launched || resumed ? preview : text || preview)}
-        />
-      )}
+      {!words.listed && <AgentPreview rowKey={unit.key} failed={failed} status={status} text={said} />}
     </>
   );
 }

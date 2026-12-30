@@ -28,12 +28,12 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
       return true;
     case 'sent':
       mfToast.info('This message was already sent', {
-        description: 'It is part of the conversation now, so it can’t be removed.',
+        description: 'It is in the chat now, so it can’t be removed.',
       });
       return false;
     case 'unknown':
       mfToast.warning('This message may already have been sent', {
-        description: 'Its delivery could not be confirmed. Check the conversation before you send it again.',
+        description: 'Its delivery could not be confirmed. Check the chat before you send it again.',
       });
       return false;
     case 'not_found':

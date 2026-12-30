@@ -3,7 +3,7 @@
  * runtime. The card's other children, the project's file list and the chat's extras are fakes.
  * Import it before anything that loads the composer, so its mocks are registered first.
  */
-import { useEffect, useImperativeHandle } from 'react';
+import { useEffect, useImperativeHandle, type ReactNode } from 'react';
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import {
@@ -16,10 +16,18 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 export const cyclePermission = vi.fn();
+/** Stands in for the toolbar's own menus. */
+export const toolbar = { menus: null as ReactNode };
 /** Whether the chat's agent takes a message mid-turn. */
 export const steering = { can: true };
 /** Whether the turn waits on an open request. */
 export const turn = { waiting: false };
+/** Whether background agents work, with or without a turn. */
+export const background = { agents: false };
+const chatState = () => ({
+  runState: turn.waiting ? { type: 'running', waiting: true } : { type: 'idle' },
+  backgroundTasks: background.agents ? { a: { id: 'a', kind: 'agent' } } : {},
+});
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
   ComposerToolbar: ({
     ref,
@@ -33,6 +41,7 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
     useImperativeHandle(ref, () => ({ cyclePermission }));
     return (
       <>
+        {toolbar.menus}
         {context}
         {actions}
       </>
@@ -54,8 +63,7 @@ vi.mock('../send/use-enter-mode', async () => {
 });
 vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
   isTurnOpen: (await importOriginal<typeof import('../../runtime/chat-extras')>()).isTurnOpen,
-  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select(turn.waiting ? { state: { runState: { type: 'running', waiting: true } } } : undefined),
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select({ state: chatState() }),
   useChatExtras: () => ({
     port: 31415,
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },

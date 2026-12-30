@@ -24,7 +24,7 @@ export async function confirmDiscardSession(item: SessionItem, workerId?: string
     title: 'Discard this session?',
     name: item.title,
     anchor: rowOf(item.id),
-    body: (busy ? 'Discarding stops this session and its background tasks. ' : '') + whatGoes(item),
+    body: (busy ? 'Discarding stops this session and its background work. ' : '') + whatGoes(item),
     confirmLabel: 'Discard',
     destructive: true,
     testid: 'sessions-discard-confirm',

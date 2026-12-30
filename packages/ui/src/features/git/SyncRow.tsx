@@ -88,9 +88,9 @@ export function SyncRow(props: SyncRowProps) {
         }}
       >
         {props.checking && !props.rejection ? (
-          <Spinner aria-hidden className="size-3.5" />
+          <Spinner aria-hidden className="size-4" />
         ) : (
-          <Icon className={cn('size-3.5', failed && 'text-fail!')} />
+          <Icon className={cn('size-4', failed && 'text-fail!')} />
         )}
         <span className="flex min-w-0 flex-1 flex-col">
           <FadeLabel>{label}</FadeLabel>

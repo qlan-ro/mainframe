@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { ConnectionState } from './useConnectionState';
 
 export interface ConnectionStatus {
@@ -36,12 +37,13 @@ export function useReconnectPhase() {
 }
 
 function useOutage(lost: boolean) {
-  const [long, setLong] = useState(false);
-  if (!lost && long) setLong(false);
+  const worker = useSyncExternalStore(subscribeActiveDaemon, () => getActiveDaemon().id);
+  const [offline, setOffline] = useState<string | null>(null);
+  if (!lost && offline) setOffline(null);
   useEffect(() => {
     if (!lost) return;
-    const timer = setTimeout(() => setLong(true), 10000);
+    const timer = setTimeout(() => setOffline(worker), 10000);
     return () => clearTimeout(timer);
-  }, [lost]);
-  return !lost ? 'online' : long ? 'offline' : 'retrying';
+  }, [lost, worker]);
+  return !lost ? 'online' : offline === worker ? 'offline' : 'retrying';
 }

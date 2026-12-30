@@ -110,7 +110,7 @@ async fn invalid_forks_are_refused() {
     let cases = format!(
         "{route} | {{\"requestId\":\" \",\"title\":\"t\",\"rows\":[{row},{reply}]}} | requestId must be 1 to 128 characters
          {route} | {{\"requestId\":\"r\",\"title\":\"\",\"rows\":[{row},{reply}]}} | title must be 1 to 200 characters
-         {route} | {{\"requestId\":\"r\",\"title\":\"t\",\"rows\":[{row}]}} | The conversation has no completed turn to fork
+         {route} | {{\"requestId\":\"r\",\"title\":\"t\",\"rows\":[{row}]}} | The session has no completed turn to fork
          {route} | {{\"requestId\":\"r\",\"title\":\"t\",\"adapterId\":\"imported-history\",\"rows\":[{row},{reply}]}} | Unknown provider: imported-history
          {route} | {{\"requestId\":\"r\",\"title\":\"t\",\"systemPrompt\":\"x\",\"rows\":[{row},{reply}]}} | Invalid request body"
     );

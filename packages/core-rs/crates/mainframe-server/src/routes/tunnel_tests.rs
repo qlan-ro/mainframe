@@ -25,15 +25,15 @@ fn io_error(message: &str) -> ConfigError {
 /// A `config.json` in memory. `disable` is one write, like the real store's:
 /// when it fails, nothing changes.
 #[derive(Default)]
-struct FakeStore {
+pub(super) struct FakeStore {
     save_error: Option<&'static str>,
     disable_error: Option<&'static str>,
     stored: Mutex<StoredTunnel>,
-    saved: Mutex<Vec<PartialMainframeConfig>>,
+    pub(super) saved: Mutex<Vec<PartialMainframeConfig>>,
 }
 
 impl FakeStore {
-    fn holding_named_tunnel() -> Self {
+    pub(super) fn holding_named_tunnel() -> Self {
         Self {
             stored: Mutex::new(StoredTunnel {
                 enabled: true,
@@ -44,7 +44,7 @@ impl FakeStore {
         }
     }
 
-    fn stored(&self) -> StoredTunnel {
+    pub(super) fn stored(&self) -> StoredTunnel {
         self.stored.lock().unwrap().clone()
     }
 }
@@ -75,14 +75,14 @@ impl TunnelConfigStore for FakeStore {
 
 /// A ctx on a real port whose tunnel manager runs a stub that registers a
 /// named tunnel at once, with DNS that resolves at once.
-fn ctx_with_stub(dir: &std::path::Path) -> Arc<AppCtx> {
+pub(super) fn ctx_with_stub(dir: &std::path::Path) -> Arc<AppCtx> {
     ctx_running(
         dir,
         "#!/bin/sh\necho 'Registered tunnel connection'\nsleep 100\n",
     )
 }
 
-fn ctx_running(dir: &std::path::Path, stub: &str) -> Arc<AppCtx> {
+pub(super) fn ctx_running(dir: &std::path::Path, stub: &str) -> Arc<AppCtx> {
     let script = dir.join("named-cloudflared.sh");
     mainframe_runtime::test_support::write_shell_script(&script, stub).unwrap();
     let manager = TunnelManager::with_config(
@@ -101,7 +101,7 @@ fn ctx_running(dir: &std::path::Path, stub: &str) -> Arc<AppCtx> {
     ctx
 }
 
-async fn body_of(response: Response) -> (StatusCode, Value) {
+pub(super) async fn body_of(response: Response) -> (StatusCode, Value) {
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
@@ -180,7 +180,7 @@ async fn a_clear_that_fails_answers_with_an_error_and_changes_nothing() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         body["error"],
-        "The tunnel stopped, but its saved configuration could not be cleared and was kept, so the tunnel will start again with the daemon: config I/O error: read-only file system"
+        "The tunnel stopped, but its saved configuration could not be cleared and was kept, so the tunnel will start again with the worker: config I/O error: read-only file system"
     );
     // Restart: the persisted settings still enable the named tunnel with its
     // credentials, never a quick tunnel without them.
@@ -214,7 +214,7 @@ async fn a_failed_clear_of_a_tunnel_saved_as_off_says_it_stays_off() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         body["error"],
-        "The tunnel stopped, but its saved configuration could not be cleared and was kept; the tunnel stays off when the daemon starts: config I/O error: read-only file system"
+        "The tunnel stopped, but its saved configuration could not be cleared and was kept; the tunnel stays off when the worker starts: config I/O error: read-only file system"
     );
 }
 
@@ -282,13 +282,10 @@ fn start_body_validation() {
 }
 
 #[test]
-fn stop_body_validation() {
-    assert!(!parse_stop_body(&json!({})).unwrap());
-    assert!(parse_stop_body(&json!({ "clearConfig": true })).unwrap());
-    assert_eq!(
-        parse_stop_body(&json!({ "clearConfig": "yes" }))
-            .unwrap_err()
-            .to_string(),
-        "Invalid clearConfig"
-    );
+fn flag_validation() {
+    let clear = |body| parse_flag(&body, "clearConfig", "Invalid clearConfig");
+    assert!(!clear(json!({})).unwrap());
+    assert!(clear(json!({ "clearConfig": true })).unwrap());
+    let error = clear(json!({ "clearConfig": "yes" })).unwrap_err();
+    assert_eq!(error.to_string(), "Invalid clearConfig");
 }

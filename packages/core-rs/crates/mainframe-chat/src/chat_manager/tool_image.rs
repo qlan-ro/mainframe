@@ -59,7 +59,9 @@ impl ChatManager {
                 Err(error) => refusal = refusal.or(Some(error)),
             }
         }
-        Err(refusal.unwrap_or(AdapterError::Unavailable("Chat history is unavailable")))
+        Err(refusal.unwrap_or(AdapterError::Unavailable(
+            "The session’s history is unavailable",
+        )))
     }
 
     /// A reader for each session the chat's segments ran on, the newest first.

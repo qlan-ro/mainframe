@@ -4,8 +4,8 @@
  * shadcn Questionnaire (`npx shadcn add questionnaire`, radix-vega), on the
  * `@shadcn/react/questionnaire` primitive. The parts, their slots and their
  * state attributes are the registry's; the classes follow Mainframe's tokens:
- * compact 6 × 12 px rows aligned to the gate's text (G4), the solid focus line (C3), the
- * deep-blue fill for a chosen indicator, and the queue well for a chosen row.
+ * plain rows whose marks stand in one column and whose words in the next, the solid
+ * focus line (C3), and the deep-blue fill for a chosen indicator.
  *
  * Mainframe additions, both documented by the primitive's own state:
  * - The navigation parts take Mainframe's gate button sizes from the caller.
@@ -77,17 +77,17 @@ function QuestionnaireChoices({ className, ...props }: React.ComponentProps<type
   return (
     <QuestionnairePrimitive.Choices
       data-slot="questionnaire-choices"
-      className={cn('group/questionnaire-choices grid min-w-0 gap-1', className)}
+      className={cn('group/questionnaire-choices grid min-w-0 grid-cols-1', className)}
       {...props}
     />
   );
 }
 
 const CHOICE =
-  'group/questionnaire-choice relative flex cursor-pointer items-start gap-2.5 rounded-md border border-input bg-transparent px-3 py-1.5 text-start text-transcript/[1.45] transition-colors outline-none select-none hover:bg-sidebar-accent has-[input:focus-visible]:focus-line-inset data-checked:border-primary/45 data-checked:bg-queue-well data-invalid:border-fail data-disabled:cursor-default data-disabled:hover:bg-transparent data-disabled:data-checked:border-muted-foreground/45 data-disabled:data-checked:bg-muted data-disabled:data-checked:hover:bg-muted';
+  'group/questionnaire-choice relative flex cursor-pointer items-start gap-2.5 -mx-2 rounded-md px-2 py-1.5 text-start text-transcript/[1.45] transition-colors outline-none select-none hover:bg-sidebar-accent has-[input:focus-visible]:focus-line-inset data-disabled:cursor-default data-disabled:hover:bg-transparent';
 
 const INDICATOR =
-  'pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-[4px] border border-muted-foreground group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-accent-fill group-data-checked/questionnaire-choice:bg-accent-fill group-data-checked/questionnaire-choice:text-white group-[[data-disabled][data-checked]]/questionnaire-choice:border-muted-foreground group-[[data-disabled][data-checked]]/questionnaire-choice:bg-muted-foreground group-[[data-disabled][data-checked]]/questionnaire-choice:text-card';
+  'pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-[4px] border border-muted-foreground group-data-[type=radio]/questionnaire-choice:rounded-full group-data-invalid/questionnaire-choice:border-fail group-data-checked/questionnaire-choice:border-accent-fill group-data-checked/questionnaire-choice:bg-accent-fill group-data-checked/questionnaire-choice:text-white group-[[data-disabled][data-checked]]/questionnaire-choice:border-muted-foreground group-[[data-disabled][data-checked]]/questionnaire-choice:bg-muted-foreground group-[[data-disabled][data-checked]]/questionnaire-choice:text-card';
 
 function QuestionnaireChoice({
   children,
@@ -118,7 +118,7 @@ function QuestionnaireChoice({
       </QuestionnairePrimitive.ChoiceLabel>
       <QuestionnairePrimitive.ChoiceShortcut
         data-slot="questionnaire-choice-shortcut"
-        className="pointer-events-none ms-auto hidden size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-card font-mono text-caption leading-none font-medium text-muted-foreground group-data-[shortcut]/questionnaire-choice:inline-flex"
+        className="pointer-events-none ms-auto hidden shrink-0 text-meta/5 text-muted-foreground tabular-nums group-data-[shortcut]/questionnaire-choice:block"
       />
     </QuestionnairePrimitive.Choice>
   );
@@ -140,7 +140,7 @@ function QuestionnaireInput({ className, ...props }: React.ComponentProps<typeof
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          'h-8 w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-row text-foreground shadow-none transition-colors outline-none placeholder:text-muted-foreground focus-visible:focus-line-inset data-filled:border-primary/45 data-filled:bg-queue-well disabled:cursor-default aria-invalid:border-fail',
+          'h-8 w-full min-w-0 rounded-md border border-transparent bg-chrome-chip pr-2.5 pl-[calc(1.625rem-1px)] text-row text-foreground shadow-none transition-colors outline-none placeholder:text-muted-foreground focus-visible:focus-line-inset disabled:cursor-default aria-invalid:border-fail',
           className,
         )}
         {...props}

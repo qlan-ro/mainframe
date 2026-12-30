@@ -50,11 +50,16 @@ impl ChatManager {
 
         let collab = Collaborators::build(&shared, &self_ref);
 
+        let emitter = shared.deps.clone();
+        let worktree_setups = crate::worktree_setup::WorktreeSetups::new(Arc::new(move |event| {
+            emitter.emit_event(event);
+        }));
         let teardown = Arc::new(crate::chat_teardown::ChatTeardown {
             active_chats: shared.active_chats.clone(),
             messages: shared.messages.clone(),
             permissions: shared.permissions.clone(),
             worktree_offers: collab.worktree_offers.clone(),
+            worktree_setups: worktree_setups.clone(),
             event_handler: collab.event_handler.clone(),
         });
 
@@ -83,10 +88,13 @@ impl ChatManager {
             config: collab.config,
             idle_scanner: Mutex::new(idle_scanner),
             compaction_scanner: Mutex::new(None),
+            limit_sweep: Mutex::new(None),
             external_sessions: None,
             worktree_offers: collab.worktree_offers,
+            worktree_setups,
             self_ref,
             handoff_locks: mainframe_runtime::sync::KeyedMutex::default(),
+            texts: Default::default(),
             teardown,
         }
     }
@@ -126,7 +134,9 @@ impl ChatManager {
             /* expected */
             let _ = self.shared.manager.set(Arc::downgrade(self));
         }
+        self.report_setups();
         self.start_compaction_scanner();
+        self.start_limit_sweep();
     }
 
     /// `ctx.chats.getExternalSessionService()` — `None` when the manager was
@@ -162,17 +172,13 @@ impl ChatManager {
             .and_then(|cell| cell.lock_recover().running_since_ms)
     }
 
-    /// On boot: reset orphaned `processState: 'working'` chats to idle.
-    pub fn recover_stale_working_state(&self) {
-        let count = storage_event!(self.shared, self.shared.deps.chats_reset_working_to_idle());
-        info!(count, "reset orphaned working chats to idle on boot");
-    }
-
     /// Stop background timers. Idempotent.
     pub fn dispose(&self) {
         self.idle_scanner.lock_recover().stop();
-        if let Some(handle) = self.compaction_scanner.lock_recover().take() {
-            handle.abort();
+        for timer in [&self.compaction_scanner, &self.limit_sweep] {
+            if let Some(handle) = timer.lock_recover().take() {
+                handle.abort();
+            }
         }
     }
 
@@ -200,6 +206,13 @@ impl ChatManager {
     ) {
         /* expected */
         let _ = self.shared.credential_waits.set(waits); // First attachment wins.
+    }
+
+    /// Whether the chat's agent still waits for a key, or to be told about it.
+    #[must_use]
+    pub fn awaits_env_key(&self, chat_id: &str) -> bool {
+        let waits = self.shared.credential_waits.get();
+        waits.is_some_and(|waits| !waits.env_keys_of(chat_id).is_empty())
     }
 
     /// A client started or stopped showing the chat: the idle display release

@@ -15,11 +15,12 @@ export function resolveModel(adapter: Pick<AdapterInfo, 'models'> | null, modelI
 export function withCliModel(adapter: AdapterInfo, modelId: string | null | undefined): AdapterInfo {
   if (!supportsCliModel(adapter.id)) return adapter;
   const resolved = modelId ? resolveModel(adapter, modelId) : undefined;
+  const inherit = `Use ${adapter.name}’s setting`;
   const inherited: AdapterModel = {
     ...resolved,
     id: 'default',
-    label: modelId ? `Use CLI setting · ${resolved?.label ?? modelId}` : 'Use CLI setting',
-    description: `Use the model configured in ${adapter.name ?? adapter.id} for this project.`,
+    label: modelId ? `${inherit} · ${resolved?.label ?? modelId}` : inherit,
+    description: `The model set in ${adapter.name} for this project.`,
     resolvedModel: modelId ?? undefined,
     isDefault: true,
   };

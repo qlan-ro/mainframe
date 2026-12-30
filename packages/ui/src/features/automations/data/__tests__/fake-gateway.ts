@@ -41,6 +41,8 @@ export function createFakeGateway(overrides: Partial<AutomationsGateway> = {}): 
     getStepOutput: async () => {
       throw new Error('not implemented');
     },
+    getNews: async () => ({ news: [], waiting: [] }),
+    markNewsSeen: async () => {},
     listInteractions: async () => [],
     respondInteraction: async () => {},
     listActions: async () => [],

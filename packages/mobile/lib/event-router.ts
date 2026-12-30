@@ -1,4 +1,3 @@
-import { isSideChat, sessionAttentionId } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { applyAdapterModelsEvent } from '@qlan-ro/mainframe-client-core/side-band/adapter-models';
 import { useAdaptersStore } from '../store/adapters';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
@@ -15,6 +14,7 @@ const eventDisposition = {
   'chat.created': 'native',
   'chat.updated': 'native',
   'chat.bookmarks_changed': 'embed',
+  'project.changed': 'none',
   'computer.updated': 'native',
   'chat.ended': 'native',
   'chat.offloaded': 'native',
@@ -34,15 +34,17 @@ const eventDisposition = {
   'launch.tunnel': 'native',
   'launch.tunnel.failed': 'native',
   'launch.port.timeout': 'native',
+  'launch.page': 'none',
   'launch.scopeReleased': 'none',
   'sessions.external.count': 'none',
-  'chat.notification': 'native',
+  'chat.notification': 'none',
   'adapter.models.updated': 'native',
   'provider.quota.updated': 'native',
   'artifact.published': 'none',
   'provider.cli.updated': 'native',
   'provider.setup.updated': 'none',
   'chat.prDetected': 'native',
+  'worktree.setup': 'embed',
   'worktree.offer.raised': 'embed',
   'worktree.offer.resolved': 'embed',
   'worktree.offer.snapshot': 'embed',
@@ -66,11 +68,6 @@ const eventDisposition = {
 export function routeEvent(event: DaemonEvent): void {
   if (eventDisposition[event.type] !== 'native') return;
   if (!applySessionEvent(event) && !applyProcessEvent(event)) applySandboxEvent(event);
-  const { chats, markUnread } = useChatsStore.getState();
-  const attentionId = sessionAttentionId(event, (id) =>
-    chats.some((chat) => chat.sideChatId === id || (chat.id === id && isSideChat(chat))),
-  );
-  if (attentionId) markUnread(attentionId);
 }
 
 function applySessionEvent(event: DaemonEvent): boolean {

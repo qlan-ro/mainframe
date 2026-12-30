@@ -27,13 +27,13 @@ import {
   createTodo,
   updateTodo,
   moveTodo,
-  deleteTodo,
   type Todo,
   type CreateTodoInput,
   type UpdateTodoInput,
   type TodoStatus,
 } from '@/lib/api/todos';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isDeleted, useDeletes } from '../undo-delete/pending';
 import { NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 
 // Newest-first on open: the highest task number leads.
@@ -41,7 +41,10 @@ const DEFAULT_SORT: TodoSort = { key: 'number', dir: 'desc' };
 
 /** One project's server state. */
 export interface TodosEntry {
+  /** Without those deleted a moment ago. */
   todos: Todo[];
+  /** As the daemon listed them. */
+  all?: Todo[];
   loading: boolean;
   error: string | null;
   /** A load has succeeded, so an empty list means no tasks. */
@@ -57,6 +60,16 @@ const _loadSeq = new Map<string, number>();
 
 export const projectTodosKey = (projectId: string, daemonId = getActiveDaemon().id): string =>
   JSON.stringify([daemonId, projectId]);
+
+function withoutDeleted(key: string, entry: TodosEntry): TodosEntry {
+  const [worker] = JSON.parse(key) as [string];
+  const all = entry.all ?? entry.todos;
+  const todos = all.filter(({ id }) => !isDeleted({ kind: 'task', worker, key: id }));
+  if (todos.length === entry.todos.length && todos.every((todo, i) => todo === entry.todos[i])) return entry;
+  // `all` is there only while something is left out of it.
+  const { all: _, ...rest } = entry;
+  return todos.length === all.length ? { ...rest, todos } : { ...rest, all, todos };
+}
 
 /** A field left blank is sent as `undefined`, which an update reads as "leave it as it is". */
 const orBlank = (value: unknown) => value ?? '';
@@ -80,7 +93,6 @@ interface TodosState {
   create: (port: number, input: CreateTodoInput, projectId: string) => Promise<Todo>;
   update: (port: number, id: string, input: UpdateTodoInput, projectId: string) => Promise<void>;
   move: (port: number, id: string, status: TodoStatus, projectId: string) => Promise<void>;
-  remove: (port: number, id: string, projectId: string) => Promise<void>;
   setFilters: (f: TodoFilters) => void;
   setSort: (s: TodoSort) => void;
   resetFilters: () => void;
@@ -140,7 +152,7 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       const todos = await listTodos(port, projectId);
       // Drop stale result if a newer load for this bucket has started.
       if (seq !== _loadSeq.get(key)) return;
-      patch({ todos, loading: false, error: null, loaded: true });
+      patch(withoutDeleted(key, { todos, loading: false, error: null, loaded: true }));
     } catch (err) {
       if (seq !== _loadSeq.get(key)) return;
       patch({
@@ -170,13 +182,13 @@ export const useTodosStore = create<TodosState>((set, get) => ({
     if (key === projectTodosKey(projectId)) await get().load(port, projectId);
   },
 
-  remove: async (port, id, projectId) => {
-    const key = projectTodosKey(projectId);
-    await deleteTodo(port, id);
-    if (key === projectTodosKey(projectId)) await get().load(port, projectId);
-  },
-
   setFilters: (filters) => set({ filters }),
   setSort: (sort) => set({ sort }),
   resetFilters: () => set({ filters: NO_FILTERS, sort: DEFAULT_SORT }),
 }));
+
+useDeletes.subscribe(() =>
+  useTodosStore.setState(({ entries }) => ({
+    entries: Object.fromEntries(Object.entries(entries).map(([key, entry]) => [key, withoutDeleted(key, entry)])),
+  })),
+);

@@ -77,6 +77,8 @@ mod load_scan_records;
 mod model_probe_cleanup;
 #[path = "only_these_tools.rs"]
 mod only_these_tools;
+#[path = "only_these_tools_real.rs"]
+mod only_these_tools_real;
 #[path = "orchestration_prompt.rs"]
 mod orchestration_prompt;
 #[path = "question_history.rs"]

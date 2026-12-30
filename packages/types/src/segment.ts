@@ -135,7 +135,7 @@ export function providerSwitchLabel(marker: ProviderSwitchMarker): string {
       : `Switched to ${to} · context hands off with your next message`;
   }
   const leftOut = itemsLeftOut(handoff.omittedCount);
-  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has the conversation so far${leftOut}`;
+  if (handoff.fellBackToFresh) return `Back to ${to} · new session · it has everything so far${leftOut}`;
   if (marker.resumed) return `Back to ${to} · resumed earlier session · caught up${leftOut}`;
-  return `Switched to ${to} · it has the conversation so far${leftOut}`;
+  return `Switched to ${to} · it has everything so far${leftOut}`;
 }

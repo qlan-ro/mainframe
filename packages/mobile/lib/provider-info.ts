@@ -1,6 +1,7 @@
 import { getProviderCliStatuses, getProviderQuota } from './api';
 import { QUOTA_PROVIDERS } from '@qlan-ro/mainframe-client-core/side-band/quota';
 import { applyProviderQuota, resetQuota } from '../store/quota';
+import { resetFreshness } from './fresh-provider-info';
 import { resetProviderCliStatuses, seedProviderCliStatuses } from '../store/cli-update';
 
 /**
@@ -25,4 +26,5 @@ export function loadProviderInfo(): void {
 export function resetProviderInfo(): void {
   resetProviderCliStatuses();
   resetQuota();
+  resetFreshness();
 }

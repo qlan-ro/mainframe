@@ -4,6 +4,11 @@ mod delete;
 mod delete_guard;
 mod delete_target;
 mod delete_text;
+mod setup;
+mod space;
+mod space_review;
+
+pub use space::SpaceReport;
 
 use attach::attach_worktree;
 
@@ -19,6 +24,7 @@ use serde::Deserialize;
 
 use mainframe_acp::session_setup::same_path;
 use mainframe_services::workspace::get_worktrees;
+use mainframe_types::worktree_setup::WorktreeChoice;
 
 use crate::ctx::AppCtx;
 use crate::orchestration_deps::branch_name_ok;
@@ -32,11 +38,18 @@ struct WorktreeBody {
     base_branch: Option<String>,
     #[serde(rename = "branchName")]
     branch_name: Option<String>,
+    /// The ignored files to copy. Absent copies what is kept for the project.
+    #[serde(rename = "copyFiles")]
+    copy_files: Option<Vec<String>>,
+    /// What to run in it first. Absent runs what is kept for the project.
+    commands: Option<Vec<String>>,
 }
 
-// Parse + validate the enable/fork body, returning the (baseBranch, branchName)
-// pair. The first failing check wins.
-fn validate_enable_fork(body: &Bytes) -> Result<(String, String), crate::respond::ApiError> {
+// Parse + validate the enable/fork body, returning the base branch, the branch's
+// name and what the worktree gets. The first failing check wins.
+fn validate_enable_fork(
+    body: &Bytes,
+) -> Result<(String, String, WorktreeChoice), crate::respond::ApiError> {
     let Some(b) = parse_body::<WorktreeBody>(body) else {
         return Err(crate::respond::ApiError::new(
             StatusCode::BAD_REQUEST,
@@ -49,8 +62,13 @@ fn validate_enable_fork(body: &Bytes) -> Result<(String, String), crate::respond
             "Base branch is required",
         ));
     };
+    let choice = WorktreeChoice {
+        copy: b.copy_files,
+        commands: b.commands,
+        attended: true,
+    };
     match b.branch_name.as_deref() {
-        Some(name) if branch_name_ok(name) => Ok((base, name.to_string())),
+        Some(name) if branch_name_ok(name) => Ok((base, name.to_string(), choice)),
         Some("") | None => Err(crate::respond::ApiError::new(
             StatusCode::BAD_REQUEST,
             "Branch name is required",
@@ -67,12 +85,12 @@ async fn enable_worktree(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
-    let (base, branch) = match validate_enable_fork(&body) {
+    let (base, branch, choice) = match validate_enable_fork(&body) {
         Ok(v) => v,
         Err(resp) => return resp.into_response(),
     };
     let cm = &ctx.chat.chat_manager;
-    match cm.enable_worktree(&id, &base, &branch).await {
+    match cm.enable_chosen_worktree(&id, &base, &branch, choice).await {
         Ok(()) => ok_empty(),
         Err(err) => crate::respond::fail_domain(format!("enable-worktree failed id={id}"), &err),
     }
@@ -91,7 +109,7 @@ async fn fork_worktree(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Response {
-    let (base, branch) = match validate_enable_fork(&body) {
+    let (base, branch, _) = match validate_enable_fork(&body) {
         Ok(v) => v,
         Err(resp) => return resp.into_response(),
     };
@@ -176,6 +194,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/enable-worktree", post(enable_worktree))
         .route("/api/chats/{id}/disable-worktree", post(disable_worktree))
         .route("/api/chats/{id}/fork-worktree", post(fork_worktree))
+        .merge(setup::router())
+        .merge(space::router())
         .route("/api/projects/{id}/git/worktrees", get(list_worktrees))
         .route("/api/chats/{id}/attach-worktree", post(attach_worktree))
         .route(

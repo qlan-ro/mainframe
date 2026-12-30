@@ -9,7 +9,7 @@ interface LaunchListNoticeProps {
 
 const COPY = {
   loading: 'Loading launch configs…',
-  ready: 'No launch configs found. Add a launch.json to your project.',
+  ready: 'Nothing to launch. This project has no package.json scripts, compose file or launch.json.',
   failed: 'Couldn’t load the launch configs.',
 };
 

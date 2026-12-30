@@ -10,6 +10,7 @@ import { PushGroup } from './PushGroup';
 import { RequestPreviews } from './RequestPreviews';
 import { UsageGroup } from './UsageGroup';
 import { WORKER_SECTIONS, type WorkerSectionId } from './WorkerSummary';
+import { useFreshProviderInfo } from '../../hooks/useFreshProviderInfo';
 
 function Controls({ server, section }: { server: Server; section: WorkerSectionId }) {
   const connected = useServerStatus()(server.id) === 'connected';
@@ -27,6 +28,7 @@ function Controls({ server, section }: { server: Server; section: WorkerSectionI
 
 /** One line of the worker in use, opened from its page in Settings. */
 export function WorkerSection({ server, section }: { server: Server; section: WorkerSectionId }) {
+  useFreshProviderInfo();
   const router = useRouter();
   return (
     <View className="flex-1 bg-mv-window-bg">

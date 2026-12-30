@@ -24,7 +24,7 @@ fn assert_storage_events(events: &[DaemonEvent], expected: &[&str]) {
     assert_eq!(tags, expected);
     assert!(
         matches!(&events[0], DaemonEvent::Error { chat_id: Some(id), error }
-            if id == "c1" && error == "Chat storage operation failed")
+            if id == "c1" && error == "Mainframe couldn’t save or read this session")
     );
 }
 

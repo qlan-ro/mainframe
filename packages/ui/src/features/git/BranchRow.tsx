@@ -78,10 +78,10 @@ export function BranchRow({ branch, isCurrent, isRemote = false, picked = false,
         data-picked={picked ? '' : undefined}
         ref={row}
         disabled={actions.busy}
-        className="min-w-0 flex-1"
+        className="min-w-0 flex-1 py-1"
         onSelect={select}
       >
-        <span className="w-3.5 shrink-0">{isCurrent && <Check className="size-3 text-primary" />}</span>
+        <span className="w-4 shrink-0">{isCurrent && <Check className="size-4 text-primary" />}</span>
         <span className="min-w-0 flex-1">
           {session && <FadeLabel className="block text-sm">{session.title || 'Untitled session'}</FadeLabel>}
           {!session && <FadeLabel className="block text-sm">{name}</FadeLabel>}

@@ -4,6 +4,8 @@ use mainframe_services::workspace::WorktreeRemoval;
 
 #[path = "chat_manager_tests_archive_stop.rs"]
 mod archive_stop;
+#[path = "chat_manager_tests_linked_files.rs"]
+mod linked_files;
 
 fn worktree_chat(id: &str, wt: &str) -> Chat {
     std::fs::create_dir_all("/tmp/test").expect("create the fake project dir");

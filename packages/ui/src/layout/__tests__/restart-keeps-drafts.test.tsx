@@ -41,7 +41,7 @@ async function loadWindow(worker?: typeof WORKSPACE) {
   if (worker) setActiveDaemon({ ...worker, token: 't' });
   const { useWorkerSessions } = await import('@/features/sessions/runtime/worker-sessions');
   const items = [{ id: 'chat', custom: { temporary: false } } as SessionItem];
-  const list = { online: true, items, projects: [], bots: {}, unread: [] };
+  const list = { online: true, items, projects: [], bots: {} };
   useWorkerSessions.setState({ workers: { [getActiveDaemon().id]: list } });
   const { useAppUpdate } = await import('@/store/app-update');
   useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });
@@ -113,16 +113,16 @@ async function restart({ getHost }: OpenWindow, install: () => Promise<void>) {
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
-it('leaves the message box as it was when the restart is refused, and no copy for later', async () => {
+it('keeps the message box through a refused restart, and after the app closes without one', async () => {
   const app = await openWindow();
   await write();
   await restart(app, refused);
   expect(inBox()).toEqual(written);
+  await settle();
   cleanup();
   await openWindow();
-  await settle();
-  expect(inBox()).toEqual(nothing);
-  expect(missing()).toBe('');
+  await waitFor(() => expect(inBox()).toEqual(after));
+  expect(missing()).toContain(written.files);
 });
 
 it('puts the text back once in the window that opens after the restart, and names the files it lost', async () => {

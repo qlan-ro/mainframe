@@ -31,8 +31,9 @@ pub(super) fn project_timeline(run: &RunRecord) -> Vec<AutomationTimelineEntry> 
             step_id: entry.step_id.clone(),
             kind: entry.kind.as_str().to_string(),
             status: entry.status,
-            output_preview: output_preview(entry.outputs.as_ref()),
+            output_preview: output_preview(entry.shown_outputs()),
             error: entry.error.clone(),
+            sent: entry.sent.clone(),
             chat_id: entry.chat_id.clone(),
             interaction_id: entry.interaction_id.clone(),
             started_at: entry.started_at,
@@ -74,7 +75,7 @@ pub(super) async fn step_output(
     let entry = run.checkpoint.steps.get(&query.step);
     let outputs = entry
         .filter(|entry| !entry.kind.is_engine_marker())
-        .and_then(|entry| entry.outputs.clone());
+        .and_then(|entry| entry.shown_outputs().cloned());
     let Some(outputs) = outputs else {
         return fail(StatusCode::NOT_FOUND, "This step has no result.");
     };

@@ -184,7 +184,7 @@ describe('SkillsSection — degraded', () => {
     const { container } = await renderSkills();
 
     expect(screen.getByTestId('skills-section-cli-unavailable')).toBeVisible();
-    expect(container.textContent).toBe(`${sentence}Install the skills CLI to manage skills from here.`);
+    expect(container.textContent).toBe(`${sentence}Install the skills program there to manage skills from here.`);
     expect(container.querySelector('button, input, [role="alert"]')).toBeNull();
   });
 });

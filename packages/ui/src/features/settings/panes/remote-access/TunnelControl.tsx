@@ -9,9 +9,11 @@ import type { UseTunnelStatusResult } from './use-tunnel-status';
 interface TunnelControlProps {
   port: number;
   tunnel: UseTunnelStatusResult;
+  /** null while the devices load. */
+  offerSwitch: boolean | null;
 }
 
-export function TunnelControl({ port, tunnel }: TunnelControlProps): React.ReactElement {
+export function TunnelControl({ port, tunnel, offerSwitch }: TunnelControlProps): React.ReactElement {
   const { config, setConfig, configFailed, loadConfig } = useTunnelConfig(port);
 
   const retry = useCallback(() => {
@@ -26,7 +28,7 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
   if (tunnel.loadFailed || (config === null && configFailed)) {
     return <StateRow state="failed" message="Couldn’t load the tunnel" reason="Mainframe didn’t answer" {...again} />;
   }
-  if (config === null) return loading;
+  if (config === null || offerSwitch === null) return loading;
 
   const own = (
     <NamedTunnelSection
@@ -39,7 +41,12 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
     />
   );
   // With a token the daemon already runs the named tunnel, so there is no second control for it.
-  return config.hasToken ? own : <QuickTunnelSection tunnel={tunnel}>{own}</QuickTunnelSection>;
+  if (config.hasToken) return own;
+  return (
+    <QuickTunnelSection tunnel={tunnel} offerSwitch={offerSwitch}>
+      {own}
+    </QuickTunnelSection>
+  );
 }
 
 function useTunnelConfig(port: number) {

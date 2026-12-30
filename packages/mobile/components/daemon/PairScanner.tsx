@@ -43,7 +43,7 @@ export function PairScanner({ camera: { CameraView }, cancel, accept }: Props) {
     if (taken.current) return;
     const scan = parsePairLink(data);
     if (!scan) {
-      setError('That code didn’t work. Scan a new code from Remote access.');
+      setError('That code didn’t work. Scan the one that shows in Connections now.');
       return;
     }
     taken.current = true;

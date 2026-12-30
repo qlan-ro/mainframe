@@ -11,15 +11,15 @@ interface Props {
   loading: boolean;
   failed: boolean;
   retry: () => void;
-  action?: ReactNode;
+  link?: ReactNode;
   /** Names each row's project, for a list that spans several. */
   projectName?: (entry: ArtifactEntry) => string;
 }
 
-export function ArtifactsSection({ entries, loading, failed, retry, action, projectName }: Props) {
+export function ArtifactsSection({ entries, loading, failed, retry, link, projectName }: Props) {
   const open = useOpenArtifact();
   return (
-    <OverviewSection title="Artifacts" testId="overview-artifacts" action={action}>
+    <OverviewSection title="Artifacts" testId="overview-artifacts" link={link}>
       {failed && (
         <StateRow
           state="failed"

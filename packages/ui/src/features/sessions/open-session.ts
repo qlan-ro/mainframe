@@ -17,7 +17,7 @@ export async function openSession(
 ) {
   const chat = await (await workerApi(workerId)).chat(chatId);
   if (chat.id !== chatId || !inProject(chat, projectId))
-    throw new Error(`${workerLabel(workerId)} didn’t confirm this conversation. Nothing was opened.`);
+    throw new Error(`${workerLabel(workerId)} didn’t confirm this session. Nothing was opened.`);
   if (!isCurrent()) return;
   if (getActiveDaemon().id !== workerId) await switchToWorker(workerId, isCurrent);
   if (!isCurrent()) return;

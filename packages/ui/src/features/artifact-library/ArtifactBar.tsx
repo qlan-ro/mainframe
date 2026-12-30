@@ -2,6 +2,7 @@
 import { ArtifactTabContext, useArtifactLabel } from './tab-context';
 import { useContext, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, Lock, RotateCw, X, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -76,7 +77,7 @@ function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
 function Location<V extends string>({ title, isPrivate, files, path, changed, onPath, ...bar }: Props<V>) {
   const tab = useArtifactLabel(title, isPrivate);
   return (
-    <InputGroup className="h-7 min-w-52 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
+    <InputGroup className="h-6 min-w-52 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
       <InputGroupAddon className="gap-1">
         {!tab && (
           <Hint label="Back to artifacts">
@@ -117,7 +118,7 @@ function Location<V extends string>({ title, isPrivate, files, path, changed, on
 function ViewTabs<V extends string>({ views = [], view, onView }: Pick<Props<V>, 'views' | 'view' | 'onView'>) {
   return (
     <Tabs value={view} onValueChange={(v) => onView?.(v as V)} activationMode="manual" className="shrink-0">
-      <TabsList aria-label="Artifact view" className="gap-px rounded-md p-0.5 group-data-horizontal/tabs:h-7">
+      <TabsList aria-label="Artifact view" className="gap-px rounded-md p-0.5 group-data-horizontal/tabs:h-6">
         {views.map(({ value, label, icon: Icon, count }) => (
           <TabsTrigger
             key={value}
@@ -142,7 +143,10 @@ export function ArtifactBar<V extends string>({ children, ...props }: Props<V>) 
       role="toolbar"
       aria-label="Artifact actions"
       data-testid="artifact-bar"
-      className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-background px-2 py-1"
+      className={cn(
+        'flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-background px-2',
+        tab ? 'min-h-8' : 'min-h-10 py-1',
+      )}
     >
       <Location {...props} />
       {props.views && <ViewTabs views={props.views} view={props.view} onView={props.onView} />}

@@ -3,7 +3,7 @@
  * transcript path, recorded when a session is picked and read once at send
  * (todo #240).
  *
- * Keyed by the aui thread item id, exactly like `useComposerSegments`: the
+ * Keyed by the aui thread item id, exactly like `useDraftContent`: the
  * draft and the send path must agree on the key or every reference line is
  * silently dropped. In-memory only, no `persist` — a reference is draft state,
  * and the composed message body is the durable artifact.

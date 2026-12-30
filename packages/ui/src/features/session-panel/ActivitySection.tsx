@@ -4,7 +4,7 @@ import { useUiPrefs, isSessionPanelSectionOpen } from '@/store/ui-prefs';
 import { ActivityBatch, activityGroups, glance } from './ActivityGroups';
 /** Everything the session runs or has run: ongoing work first, finished work under Earlier. */
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useWorkflowRun } from '@/features/chat/workflow/use-workflow-run';
 import { StateRow } from '@/features/shared/StateRow';
@@ -15,8 +15,8 @@ import { groupActivity } from './activity-status';
 import { activityCounts } from './activity-counts';
 import { ActivityRow } from './ActivityRow';
 import { CommandOutputDialog } from './CommandOutputDialog';
-import { PanelEmpty, PanelRow, PanelSection, SECTION_HEADER } from './PanelSection';
-import { usePanelControl, type PanelColumnId } from './panel-control-store';
+import { PanelNote, PanelRow, PanelSection, SECTION_HEADER } from './PanelSection';
+import { useRightColumn } from '@/store/right-column';
 import { useActivityActions, useOpenWorkflowAgent } from './use-activity-actions';
 import { useActivityEntries } from './use-activity-entries';
 import { useActivityJump, type ActivityJumps } from './use-activity-jump';
@@ -26,7 +26,6 @@ interface EntryScope {
   entries: readonly ActivityEntry[];
   chatId: string;
   adapterId?: string;
-  columnId: PanelColumnId;
   now: number;
   jumps: ActivityJumps;
   showOutput: (row: ActivityEntry, read: () => Promise<BackgroundTaskOutput>) => void;
@@ -37,7 +36,7 @@ interface EntryScope {
 function Entry({ row, scope }: { row: ActivityEntry; scope: EntryScope }) {
   const run = useWorkflowRun(row.kind === 'workflow' ? row.task?.id : undefined);
   const { readOutput, ...actions } = useActivityActions(row, scope);
-  const openAgent = useOpenWorkflowAgent(scope.chatId, scope.columnId);
+  const openAgent = useOpenWorkflowAgent(scope.chatId);
   return (
     <ActivityRow
       row={row}
@@ -105,8 +104,7 @@ function EarlierHeader({ open, onToggle, ...props }: EarlierProps & { open: bool
       aria-label={earlierLabel(props)}
       aria-expanded={open}
       onClick={onToggle}
-      smallIcon
-      icon={<ChevronRight className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />}
+      unfolds
       label="Earlier"
       value={
         known && (
@@ -124,12 +122,12 @@ function EarlierHeader({ open, onToggle, ...props }: EarlierProps & { open: bool
   );
 }
 
-function groupRow(group: ActivityEntry[], scope: EntryScope) {
+function groupRow(group: ActivityEntry[], scope: EntryScope, startsOpen = false) {
   const rows = group.map((row) => <Entry key={row.id} row={row} scope={scope} />);
   return group.length === 1 ? (
     rows[0]
   ) : (
-    <ActivityBatch key={group[0]!.source!.messageId} rows={group}>
+    <ActivityBatch key={`agents-${startsOpen}`} rows={group} startsOpen={startsOpen} onFocusLost={scope.onFocusLost}>
       {rows}
     </ActivityBatch>
   );
@@ -153,13 +151,16 @@ function Earlier(props: EarlierProps) {
   );
 }
 
-/** Scrolls the section into view each time the column's footer asks to reveal Activity. */
-function useActivityReveal(columnId: PanelColumnId) {
+/** Scrolls the section into view once for each request to reveal Activity. */
+function useActivityReveal() {
   const ref = useRef<HTMLElement>(null);
-  const reveals = usePanelControl((s) => s.activityReveals[columnId] ?? 0);
+  const requested = useRightColumn((s) => s.activityRequested);
+  const revealed = useRightColumn((s) => s.activityRevealed);
   useEffect(() => {
-    if (reveals) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [reveals]);
+    if (!requested) return;
+    ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    revealed();
+  }, [requested, revealed]);
   return ref;
 }
 
@@ -205,27 +206,20 @@ function ShownOutputDialog({ output, onOpenChange, focusRow }: ShownOutputDialog
   );
 }
 
-function NoneOngoing({ known, retry }: { known: boolean; retry: () => void }) {
-  if (!known) {
-    return (
-      <PanelEmpty data-testid="session-panel-activity-loading">
-        <StateRow state="loading" onRetry={retry} testId="session-panel-activity-retry" message="Loading activity…" />
-      </PanelEmpty>
-    );
-  }
+function ActivityLoading({ retry }: { retry: () => void }) {
   return (
-    <PanelEmpty data-testid="session-panel-activity-empty" icon={<Check />}>
-      No background activity
-    </PanelEmpty>
+    <PanelNote data-testid="session-panel-activity-loading">
+      <StateRow state="loading" onRetry={retry} testId="session-panel-activity-retry" message="Loading activity…" />
+    </PanelNote>
   );
 }
 
-export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
-  const sectionRef = useActivityReveal(columnId);
+export function ActivitySection() {
+  const sectionRef = useActivityReveal();
   const hasMore = useChatExtras()?.state.historyWindow?.hasMore ?? false;
   const { entries, chatId = '', adapterId, known, loadError, retry, now } = useActivityEntries();
   const { ongoing, earlier, failed } = groupActivity(entries);
-  const jumps = useActivityJump(chatId, columnId);
+  const jumps = useActivityJump(chatId);
   const { show, output, setOpen } = useShownOutput(chatId, entries);
   const { focusRow, onFocusLost } = useRowFocus(sectionRef, chatId, earlier);
   const open = useUiPrefs((s) => isSessionPanelSectionOpen(s.sessionPanelSections, 'activity'));
@@ -233,7 +227,8 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const groups = activityGroups(ongoing, entries, true);
   const counts = activityCounts(ongoing);
   const prior = activityGroups(earlier, entries, false).flat();
-  const scope: EntryScope = { entries, chatId, adapterId, columnId, now, jumps, showOutput: show, onFocusLost };
+  const scope: EntryScope = { entries, chatId, adapterId, now, jumps, showOutput: show, onFocusLost };
+  if (known && !loadError && entries.length === 0) return null;
   return (
     <PanelSection
       ref={sectionRef}
@@ -248,9 +243,9 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
             className={cn(SECTION_HEADER, 'focus-visible:focus-line-inset')}
           >
             Activity
-            <ChevronRight className={cn('mb-0.5 size-3', open && 'rotate-90')} />
+            <ChevronRight className={cn('size-3 text-muted-foreground', open && 'rotate-90')} />
             {known && (
-              <FadeLabel className="ml-auto">
+              <FadeLabel className="ml-auto font-normal text-muted-foreground tabular-nums">
                 {counts}
                 {/* Open, Earlier says it. */}
                 {!open && failed > 0 && (
@@ -265,11 +260,9 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
         </h3>
       }
       data-testid="session-panel-card-activity"
-      // Clears the panel's sticky title.
-      className="scroll-mt-11"
     >
-      {ongoing.length === 0 && !loadError && <NoneOngoing retry={retry} known={known} />}
-      {(open ? groups : glance(groups)).map((group) => groupRow(group, scope))}
+      {ongoing.length === 0 && !loadError && !known && <ActivityLoading retry={retry} />}
+      {(open ? groups : glance(groups)).map((group) => groupRow(group, scope, open))}
       {open && (
         <Earlier
           earlier={prior}

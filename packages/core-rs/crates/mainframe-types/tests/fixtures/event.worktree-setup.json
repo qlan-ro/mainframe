@@ -1,0 +1,11 @@
+{
+  "_provenance": "synthetic",
+  "type": "worktree.setup",
+  "chatId": "chat_a1b2c3",
+  "setup": {
+    "status": "failed",
+    "startedAt": 1798600000000,
+    "output": "$ pnpm install\nERR_PNPM_FETCH_401\n",
+    "exitCode": 1
+  }
+}

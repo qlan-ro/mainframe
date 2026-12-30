@@ -11,7 +11,7 @@ use crate::storage::{self, StorageLimits};
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 28] = [
+const STEPS: [&str; 29] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -60,6 +60,7 @@ const STEPS: [&str; 28] = [
      CREATE TRIGGER note_updated AFTER UPDATE OF text ON knowledge_entries WHEN NEW.deleted_at IS NULL BEGIN
        UPDATE projects SET record_bytes=record_bytes+octet_length(NEW.text)-octet_length(OLD.text) WHERE id=NEW.project_id;
      END;",
+    include_str!("notices/kinds.sql"),
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 

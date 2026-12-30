@@ -10,18 +10,20 @@
  *   shortcuts-cheat-sheet-group-<group>   — one section per group
  *   shortcuts-cheat-sheet-row-<id>        — one row per shortcut, keyed by id
  */
-import { SectionHeader } from '@/components/ui/section-header';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { useMemo } from 'react';
-import { KeyboardIcon } from '@/components/ui/glyphs';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { WINDOW_CLOSE, WINDOW_TITLE, WindowScroll } from '@/components/ui/dialog-window';
 import type { ShortcutDescriptor, ShortcutGroup } from './shortcut-types';
 import { SHORTCUTS, visibleShortcuts } from './registry';
-import { renderEntryChord } from './render-chord';
+import { splitEntryChord } from './render-chord';
 import { isMacPlatform } from './platform';
 import { useCheatSheetStore } from './cheat-sheet-store';
 import { effectiveBindings, type EffectiveBinding } from './effective-bindings';
 import { useKeybindingsStore } from './keybindings-store';
+
+/** In two columns, as in the Mac's menus: the keys held down, then the key pressed. */
+const KEYS = 'shrink-0 font-sans text-body text-muted-foreground';
 
 /** Display order; a group with no visible entry is skipped. */
 const GROUP_ORDER: readonly ShortcutGroup[] = ['Sessions', 'Chat', 'Workspace', 'App'];
@@ -29,29 +31,21 @@ const GROUP_ORDER: readonly ShortcutGroup[] = ['Sessions', 'Chat', 'Workspace', 
 function ShortcutRow({ binding, isMac }: { binding: EffectiveBinding; isMac: boolean }) {
   const { entry, chord } = binding;
   // The Mac menu bar owns ⌘W, so no binding holds it.
-  const keys = isMac && entry.id === 'sessions.tab-next' ? ['⌘W'] : [];
-  if (chord !== null) keys.push(renderEntryChord({ ...entry, chord }, isMac));
+  const also = isMac && entry.id === 'sessions.tab-next' ? '⌘W' : null;
+  const [held, key] = chord === null ? [] : splitEntryChord({ ...entry, chord }, isMac);
   return (
-    <div
-      data-testid={`shortcuts-cheat-sheet-row-${entry.id}`}
-      className="flex items-center justify-between gap-3 rounded-sm px-2 py-1"
-    >
-      <FadeLabel className="flex-1 text-row">{entry.label}</FadeLabel>
-      {!keys.length ? (
+    <div data-testid={`shortcuts-cheat-sheet-row-${entry.id}`} className="flex h-6 items-center gap-3 text-body">
+      <FadeLabel className="flex-1">{entry.label}</FadeLabel>
+      {also && <kbd className={KEYS}>{also}</kbd>}
+      {key !== undefined ? (
+        <kbd className={KEYS}>
+          {held}
+          <span className="inline-block min-w-4">{key}</span>
+        </kbd>
+      ) : (
         // An unassigned action still earns a row: it is a thing you can bind,
         // and hiding it would make the cheat sheet disagree with Settings.
-        <span className="shrink-0 text-meta/[1.45] text-muted-foreground">Unassigned</span>
-      ) : (
-        <span className="flex shrink-0 gap-1">
-          {keys.map((key) => (
-            <kbd
-              key={key}
-              className="rounded-[4px] border bg-queue-well px-[5px] py-px font-sans text-title text-ink-secondary"
-            >
-              {key}
-            </kbd>
-          ))}
-        </span>
+        !also && <span className="shrink-0 text-muted-foreground">Unassigned</span>
       )}
     </div>
   );
@@ -85,28 +79,25 @@ export function ShortcutsCheatSheet({ entries = SHORTCUTS, dev = import.meta.env
       <DialogContent
         data-testid="shortcuts-cheat-sheet"
         aria-describedby={undefined}
-        className="flex max-h-[90vh] w-full max-w-md flex-col gap-0 p-0"
-        overlayClassName="bg-black/32 supports-backdrop-filter:backdrop-blur-none"
-        closeButtonClassName="top-3 right-2 size-6 rounded-sm text-accent-ink [&_svg]:size-3.5!"
+        className="flex max-h-[90vh] flex-col gap-2.5"
+        closeButtonClassName={WINDOW_CLOSE}
       >
-        {/* pr-12 clears the stock close button. */}
-        <DialogHeader className="shrink-0 border-b px-4 py-3.5 pr-12">
-          <DialogTitle className="flex items-center gap-1.5">
-            <KeyboardIcon size={14} className="shrink-0 text-accent-ink" aria-hidden />
-            Keyboard shortcuts
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <DialogTitle className={WINDOW_TITLE}>Keyboard shortcuts</DialogTitle>
+        <WindowScroll className="-mb-6 border-b-0 px-6 pb-6">
           {sections.map(({ group, rows }) => (
-            <section key={group} aria-label={group} data-testid={`shortcuts-cheat-sheet-group-${group.toLowerCase()}`}>
-              <SectionHeader>{group}</SectionHeader>
+            <section
+              key={group}
+              aria-label={group}
+              data-testid={`shortcuts-cheat-sheet-group-${group.toLowerCase()}`}
+              className="not-first:mt-6"
+            >
+              <h3 className="flex h-6 items-center text-body font-semibold">{group}</h3>
               {rows.map((binding) => (
                 <ShortcutRow key={binding.entry.id} binding={binding} isMac={isMac} />
               ))}
             </section>
           ))}
-        </div>
+        </WindowScroll>
       </DialogContent>
     </Dialog>
   );

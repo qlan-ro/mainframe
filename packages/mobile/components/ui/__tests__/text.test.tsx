@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import React from 'react';
 
-import { Text, TextInput, MV_MAX_FONT_SCALE, MV_MAX_FONT_SCALE_CONTENT } from '../text';
+import { Text, TextInput } from '../text';
 
 describe('Text', () => {
   it('caps font scaling at 1.3 when no maxFontSizeMultiplier is given', () => {
@@ -48,15 +48,5 @@ describe('TextInput', () => {
     const el = getByTestId('input') as HTMLInputElement;
     expect(el.value).toBe('hi');
     expect(el.maxLength).toBe(5);
-  });
-});
-
-describe('font scale constants', () => {
-  it('sets MV_MAX_FONT_SCALE to 1.3', () => {
-    expect(MV_MAX_FONT_SCALE).toBe(1.3);
-  });
-
-  it('sets MV_MAX_FONT_SCALE_CONTENT to 1.8', () => {
-    expect(MV_MAX_FONT_SCALE_CONTENT).toBe(1.8);
   });
 });

@@ -92,12 +92,12 @@ it.each<[string, { message?: string }, string, string?]>([
   [
     'a daemon that could not read it',
     { code: -32602, message: 'invalid params: prompt' } as object,
-    'the daemon could not read it.',
+    'Mainframe could not read it.',
   ],
   [
     'an unknown session',
     { code: -32002, message: 'session not found', data: { sessionId: CHAT } },
-    'the daemon could not read it.',
+    'Mainframe could not read it.',
   ],
 ])(
   'gives back a row refused by %s with the reason in plain words, and logs the raw one',
@@ -127,7 +127,7 @@ it('keeps a row whose prompt could not be written, with the reason', async () =>
   await expect(sendAll(rig)).rejects.toBe(lost);
 
   expect(rows()).toEqual([
-    expect.objectContaining({ messageId: 'm1', state: 'failed', refused: 'the connection to the daemon was lost.' }),
+    expect.objectContaining({ messageId: 'm1', state: 'failed', refused: 'the connection to Mainframe was lost.' }),
   ]);
 });
 

@@ -108,7 +108,11 @@ async fn a_claude_command_is_allowed_from_the_notice_only_when_all_of_it_shows()
         ),
         ("81 characters", json!({"command": long}), REVIEW),
         ("two lines", json!({"command": "pwd\nls"}), REVIEW),
-        ("other letters", json!({"command": "echo \u{202e}sl"}), REVIEW),
+        (
+            "other letters",
+            json!({"command": "echo \u{202e}sl"}),
+            REVIEW,
+        ),
     ] {
         let phone = Phone::new();
         let command = input["command"].as_str().unwrap().to_string();
@@ -213,7 +217,9 @@ async fn a_codex_request_that_grants_more_than_its_command_only_opens() {
         phone.codex_asks(RUN, params.clone());
         let (shown, category, _) = phone.notice();
         assert_eq!((shown.as_str(), category), (body, OPEN_ONLY), "{case}");
-        let command = params["command"].as_str().unwrap_or("network-access https://example.com");
+        let command = params["command"]
+            .as_str()
+            .unwrap_or("network-access https://example.com");
         assert_eq!(phone.buttons(command).await, (false, false), "{case}");
         assert!(phone.mgr.has_pending_permission("c1"), "{case}");
     }
@@ -226,7 +232,10 @@ async fn an_edit_is_named_by_its_file_and_can_only_be_rejected() {
     let phone = Phone::new();
     phone.claude_asks("Edit", edit);
     let (body, category, _) = phone.notice();
-    assert_eq!((body.as_str(), category), ("Wants to change quota.ts", REVIEW));
+    assert_eq!(
+        (body.as_str(), category),
+        ("Wants to change quota.ts", REVIEW)
+    );
     assert_eq!(phone.buttons("Edit").await, (false, true));
 
     let phone = Phone::new();

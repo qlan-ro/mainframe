@@ -1,8 +1,19 @@
-import { useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
+import { errorMessage } from '@/lib/error-message';
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { rememberKnowledge, type useProjectKnowledge } from '../../cloud/project-knowledge';
-import { readLocalKnowledge, removeLocalKnowledge, saveKnowledge, saveLocal } from '../knowledge-command';
+import { mfToast } from '@/lib/toast';
+import { deleteWithUndo, showUndo } from '../../undo-delete/delete-with-undo';
+import { CLOUD, useIsDeleted } from '../../undo-delete/pending';
+import {
+  onNotesChanged,
+  parseNotes,
+  removeLocalKnowledge,
+  saveKnowledge,
+  saveLocal,
+  storedNotes,
+} from '../knowledge-command';
 
 export class NoteConflict extends Error {
   constructor(readonly previous: string) {
@@ -29,23 +40,24 @@ const ownId = (text: string) => 'own:' + text;
 const isOwn = (id?: string) => !!id?.startsWith('own:');
 
 export function useNotes({ projectId, access }: NotesProps) {
-  const [local, setLocal] = useState(() => readLocalKnowledge(projectId));
+  const stored = useSyncExternalStore(onNotesChanged, () => storedNotes(projectId));
+  const local = useMemo(() => parseNotes(stored), [stored]);
   const { project, value } = access ?? {};
-  const shared = value?.entries.map((entry) => ({
-    id: entry.id,
-    text: entry.text,
-    mine: project?.role === 'owner' || entry.authorId === project?.membershipId,
-  }));
-  const reread = () => setLocal(readLocalKnowledge(projectId));
+  const removed = useIsDeleted('note');
+  const shared = value?.entries
+    .filter((entry) => !removed(CLOUD, entry.id))
+    .map((entry) => ({
+      id: entry.id,
+      text: entry.text,
+      mine: project?.role === 'owner' || entry.authorId === project?.membershipId,
+    }));
   async function add(text: string) {
     await saveKnowledge(projectId, text);
-    reread();
   }
   /** Adds the text of a note that is gone, among the notes it was in. */
   async function restore(noteId: string | undefined, text: string) {
     if (!isOwn(noteId)) return add(text);
     saveLocal(projectId, text);
-    reread();
   }
   async function update(note: Note, text: string) {
     if (access && !note.own) {
@@ -63,18 +75,18 @@ export function useNotes({ projectId, access }: NotesProps) {
       return;
     }
     saveLocal(projectId, text, note.text);
-    reread();
   }
-  async function remove(note: Note) {
+  function remove(note: Note) {
+    const notice = { verb: 'Removed', title: note.text } as const;
     if (access && !note.own) {
-      const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
-      rememberKnowledge(access, await api.remove(note.id));
+      const { id: scope, membershipId: member } = access.project;
+      deleteWithUndo({ ...notice, kind: 'note', worker: CLOUD, scope, key: note.id, member });
       return;
     }
     try {
-      removeLocalKnowledge(projectId, note.text);
-    } finally {
-      reread();
+      showUndo(notice, removeLocalKnowledge(projectId, note.text));
+    } catch (error) {
+      mfToast.error('Couldn’t remove the note', { description: errorMessage(error) });
     }
   }
   const mine: Note[] = local.map((text) => ({ id: ownId(text), text, mine: true, own: true }));

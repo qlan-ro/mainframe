@@ -67,7 +67,17 @@ it('says what stops when the session starts working while the sheet is open', as
   expect(screen.queryByText('Undo')).toBeNull();
 });
 
-const safe = { path: '/garden/.worktrees/plans', reason: null, keepBranch: false };
+const safe = {
+  path: '/garden/.worktrees/plans',
+  reason: null,
+  keepBranch: false,
+  base: 'main',
+  unmerged: [],
+  unmergedCount: 0,
+  helpers: 0,
+  linkedFiles: [{ path: 'qa/report.html', size: 2048 }],
+  changedCopies: [],
+};
 /** Opens the sheet with this answer to the worker's safety check. */
 async function ask(check?: FakeWorker['archiveCheck']) {
   await start([inWorktree()]);
@@ -77,16 +87,11 @@ async function ask(check?: FakeWorker['archiveCheck']) {
 }
 
 it.each([
-  [
-    'nothing would be lost',
-    safe,
-    'Worktree “plans”. No unsaved work. Deleting it removes ignored files too, like .env.',
-    true,
-  ],
+  ['nothing would be lost', safe, 'Worktree “plans”. All its work is in main. The branch goes too.', true],
   [
     'its branch stays',
-    { ...safe, keepBranch: true },
-    'No unsaved work. Deleting it removes ignored files too, like .env. Its branch has commits of its own and stays.',
+    { ...safe, keepBranch: true, unmerged: ['Round it'], unmergedCount: 1 },
+    'One commit isn’t in main: “Round it”. The branch stays, so you keep it.',
     true,
   ],
   [
@@ -106,9 +111,22 @@ it.each([
   await ask(check);
   expect(screen.getByText(new RegExp(says.replaceAll('.', '\\.') + '$'))).toBeVisible();
   expect(screen.queryByRole('checkbox', { name: 'Delete worktree' }) !== null).toBe(offered);
+  expect(screen.queryByText('qa/report.html') !== null).toBe(offered);
   await pressLast('Archive');
   await pass(7000);
   expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
+});
+
+it('names every file that stays and every one that is lost, and sends the lost ones with the archive', async () => {
+  const linkedFiles = Array.from({ length: 9 }, (_, n) => ({ path: `qa/${n}.png`, size: 1 }));
+  const changedCopies = ['.env', '.env.local', 'a.log', 'b.log', 'c.log', 'prod.db'];
+  await ask({ ...safe, linkedFiles, changedCopies });
+  expect(screen.getAllByText(/^qa\//)).toHaveLength(9);
+  expect(screen.getByText('6 ignored files are only here. They go too')).toBeVisible();
+  for (const file of changedCopies) expect(screen.getByText(file)).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Delete worktree' }));
+  await press('Archive and delete worktree');
+  expect(worker.agreed).toEqual({ changedCopies });
 });
 
 it('archives and keeps the worktree while the check still runs', async () => {

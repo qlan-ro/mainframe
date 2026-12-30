@@ -2,7 +2,8 @@
 //! session's gate, both queued for as the prompt arrives, a keyed prompt
 //! first looks for the message its key derives, then the prompt is sent. The
 //! request waits for insertion after both are released, so a long hold never
-//! blocks a Stop, a resume or a later prompt.
+//! blocks a Stop, a resume or a later prompt. A prompt that arrives while the
+//! session's worktree is being set up keeps its place at the gate alone.
 
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use mainframe_chat::chat_manager::{
     Invocation, PromptAdmission, PromptRoute, PromptSubmission, SendError,
 };
 use mainframe_chat::message_cache::PromptPhase;
+use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptDelivery, PromptDraft, PromptWithdrawal};
 use mainframe_types::chat::QueuedMessageRef;
 use mainframe_types::sync::LockExt as _;
@@ -32,13 +34,14 @@ impl PromptDesk {
         // Both queued here, on the socket loop, so a later close or Stop waits behind it.
         let turn = connection.enqueue_prompt_lock(&prompt.session_id);
         let entry = self.enter_gate(&prompt.session_id);
+        let setup = self.port.held(&prompt.session_id);
         let desk = Arc::clone(self);
         tokio::spawn(async move {
             let session = prompt.session_id.clone();
             // Its own task, so a panic still answers every attempt waiting on it.
             let work = tokio::spawn({
                 let desk = Arc::clone(&desk);
-                async move { desk.run(id, prompt, turn, entry, resolver).await }
+                async move { desk.run(id, prompt, (turn, entry, setup), resolver).await }
             });
             if let Err(panic) = work.await {
                 error!(session_id = session, error = %panic, "session/prompt failed");
@@ -52,14 +55,25 @@ impl PromptDesk {
         &self,
         id: SubmissionId,
         prompt: ParsedPrompt,
-        turn: SessionLockWait,
-        entry: SessionLockWait,
+        (turn, entry, setup): (
+            SessionLockWait,
+            SessionLockWait,
+            Option<BoxFuture<'static, ()>>,
+        ),
         resolver: Arc<dyn SlashResolver>,
     ) {
         let session = prompt.session_id.as_str();
         let admission = {
-            let _turn = turn.guard().await;
+            let turn = turn.guard().await;
+            // Given up for a setup, which can last for minutes: a resume of this session needs it.
+            let _turn = setup.is_none().then_some(turn);
             let _entered = entry.guard().await;
+            if let Some(setup) = setup {
+                tokio::select! {
+                    () = setup => {}
+                    () = self.until_withdrawn(session, id) => {}
+                }
+            }
             let invocation = match &prompt.slash {
                 // A withdrawn prompt frees the gate instead of holding the Stop behind it.
                 Some(slash) => tokio::select! {
@@ -175,6 +189,7 @@ fn submission(
         },
         message_id,
         turn_context: send.turn_context.clone(),
+        read_only: send.read_only,
     }
 }
 

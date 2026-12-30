@@ -14,7 +14,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
 import { sortProjectsByRecentActivity } from '@/features/sessions/view-model/project-activity';
 import { useShownProjects } from '../sidebar/use-shown-projects';
@@ -31,14 +30,12 @@ export interface WelcomeProjectPickerProps {
   /** Controlled, so ⌘; can open it. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  className?: string;
 }
 
 function ProjectTrigger({
   projectId,
   projectName,
-  className,
-}: Pick<WelcomeProjectPickerProps, 'projectId' | 'className'> & { projectName?: string | null }) {
+}: Pick<WelcomeProjectPickerProps, 'projectId'> & { projectName?: string | null }) {
   const label = projectId === null ? 'No project' : (projectName ?? 'Choose a project');
 
   return (
@@ -49,12 +46,9 @@ function ProjectTrigger({
             type="button"
             data-testid="welcome-project"
             aria-label={`Project: ${projectId === null ? 'No project' : (projectName ?? 'not chosen')}`}
-            className={cn(
-              'inline-flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-muted focus-visible:focus-line',
-              className,
-            )}
+            className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-sidebar-accent focus-visible:focus-line"
           >
-            <FolderOpen size={14} className="shrink-0" aria-hidden />
+            <FolderOpen className="mr-4.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <FadeLabel>{label}</FadeLabel>
             <ChevronDown size={12} className="shrink-0 text-muted-foreground" aria-hidden />
           </button>
@@ -139,13 +133,7 @@ function ProjectOptions({
   );
 }
 
-export function WelcomeProjectPicker({
-  projectId,
-  onSelect,
-  open,
-  onOpenChange,
-  className,
-}: WelcomeProjectPickerProps) {
+export function WelcomeProjectPicker({ projectId, onSelect, open, onOpenChange }: WelcomeProjectPickerProps) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -163,7 +151,7 @@ export function WelcomeProjectPicker({
           onOpenChange?.(value);
         }}
       >
-        <ProjectTrigger projectId={projectId} projectName={projectName} className={className} />
+        <ProjectTrigger projectId={projectId} projectName={projectName} />
         <DropdownMenuContent
           data-testid="welcome-project-picker"
           align="start"

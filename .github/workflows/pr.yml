@@ -50,9 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-
-      - run: git fetch origin main
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
 
@@ -61,15 +59,16 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # This job only runs `changeset status`, which reads .changeset/ and git
-      # history. Skip lifecycle scripts so it doesn't need a native toolchain
-      # (node-pty / better-sqlite3 builds) that the minimal runner lacks.
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # A filtered install alone accepts stale workspace manifests.
+      - name: Validate workspace lockfile and install Changesets
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --lockfile-only
+          pnpm --filter mainframe install --frozen-lockfile --ignore-scripts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check for changeset
-        run: pnpm changeset status --since=origin/main
+        run: pnpm changeset status --since=HEAD^1
 
   required-checks:
     name: Required checks

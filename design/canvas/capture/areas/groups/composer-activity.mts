@@ -1,3 +1,4 @@
+import { hideRightColumn } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { parkPointer } from '../../seed.mts';
 import type { CaptureGroup } from '../../types.mts';
 import { around, stubActivity, before, seed, turn } from './composer-fixtures.mts';
@@ -18,9 +19,11 @@ export const activity: CaptureGroup[] = [
     states: [
       {
         id: 'activity',
-        caption: '**Ongoing work**, one row each, in a drawer tucked behind the card (K2, K4).',
+        caption:
+          '**Ongoing work**, one row each, while the session column is closed (K2, K4). Open, the column lists it instead.',
         crop: around(16),
         setup: async ({ page }) => {
+          await hideRightColumn(page);
           await page.getByTestId('composer-activity-strip').waitFor();
           await parkPointer(page);
         },
@@ -59,7 +62,7 @@ export const activity: CaptureGroup[] = [
       },
       {
         id: 'delegated-expanded',
-        caption: '**Unfolded while it waits**: the rest of the ongoing work, each row with its own Stop.',
+        caption: '**Unfolded while it waits**: the rest of the ongoing work.',
         crop: around(16),
         setup: async ({ page }) => {
           await page.getByTestId('composer-activity-gate-toggle').click();

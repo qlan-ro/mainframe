@@ -120,7 +120,7 @@ pub(in crate::routes::session_moves) async fn activate(
         .as_ref()
         .is_some_and(|name| name.trim().is_empty() || name.chars().count() > MAX_NAME_CHARS)
     {
-        return Err(invalid("Check who handed this chat over."));
+        return Err(invalid("Check who handed this session over."));
     }
     let receipt = Receipt {
         move_id,
@@ -233,7 +233,7 @@ async fn open(
     let data = record
         .contents
         .as_ref()
-        .ok_or_else(|| conflict("Missing conversation."))?;
+        .ok_or_else(|| conflict("The session has no messages."))?;
     require_adapter(ctx, &data.adapter_id)?;
     let checkout = imported(&record).await?;
     remember_completed(ctx, project, &receipt.move_id).await?;

@@ -39,7 +39,7 @@ pub(crate) fn linked_home(data_dir: &Path, owner: Option<&Path>) -> Result<PathB
         mainframe_adapter_codex::home::provision_home(owner, data_dir).map_err(SeamError::new)?;
     if !isolated {
         return Err(SeamError::msg(
-            "This chat's Codex home requires file-based Codex credentials",
+            "This session can’t use the Codex sign-in on this worker, because Codex doesn’t keep it in a file. Set Codex to store its credentials in a file, then sign in again.",
         ));
     }
     mainframe_home(data_dir)

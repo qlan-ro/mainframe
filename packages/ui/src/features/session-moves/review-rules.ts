@@ -24,7 +24,7 @@ const REFUSALS: Record<string, Problem> = {
   move_too_large: { title: 'The changes are too large', detail: `${LIMIT} ${PUSH}` },
   move_lfs: {
     title: 'This project uses Git LFS',
-    detail: 'Chats in projects with LFS files can’t be handed off yet.',
+    detail: 'Sessions in projects with LFS files can’t be handed off yet.',
   },
   move_submodule: {
     title: 'A submodule changed',
@@ -45,7 +45,7 @@ const NAMES_ITS_ENTRY = new Set(['move_symlink', 'move_submodule']);
 /** fetch reports a lost connection as a TypeError in the browser's words. */
 const UNREACHED: Problem = {
   title: 'Couldn’t connect',
-  detail: 'Check that this chat’s worker is running and that you’re online, then try again.',
+  detail: 'Check that this session’s worker is running and that you’re online, then try again.',
 };
 
 export class ExplainedError extends Error {

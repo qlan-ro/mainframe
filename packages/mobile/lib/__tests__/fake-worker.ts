@@ -1,12 +1,13 @@
+import type { WorktreeCheck } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 /** A paired worker behind `fetch` and `WebSocket`, under the phone's own stores, API client and socket. */
 import { vi } from 'vitest';
-import type { Chat, DaemonEvent, IdleArchiveRequest, WorktreeRemoval } from '@qlan-ro/mainframe-types';
+import type { ArchiveRequest, Chat, DaemonEvent, IdleArchiveRequest, WorktreeRemoval } from '@qlan-ro/mainframe-types';
 import { useServersStore } from '../../store/servers';
 
 const BUFFER_CAP = 200;
 type Chunk = { stream: 'stdout' | 'stderr'; data: string };
 type Launch = { status: string; run: string; output: Chunk[] };
-type ArchiveCheck = { path: string; reason: string | null; keepBranch: boolean };
+type ArchiveCheck = WorktreeCheck;
 class Refused extends Error {}
 
 export class FakeWorker {
@@ -18,6 +19,8 @@ export class FakeWorker {
   archiveCheck: ArchiveCheck | undefined;
   /** What it answers about a worktree it was asked to delete. */
   removal: WorktreeRemoval = 'removed';
+  /** What the last archive said the person was told of. */
+  agreed: ArchiveRequest | undefined;
   /** Why it refuses archives and reads of its launches, once set. */
   refusal: string | undefined;
   /** What the terminal was typed into, as `run: data`. */
@@ -93,7 +96,10 @@ export class FakeWorker {
     if (!chat) return undefined;
     if (!verb) return this.shown(chat);
     if (verb === 'archive-check') return this.archiveCheck;
-    if (verb === 'archive') return this.archive(chat, query);
+    if (verb === 'archive') {
+      this.agreed = body ? (JSON.parse(body) as ArchiveRequest) : undefined;
+      return this.archive(chat, query);
+    }
     if (verb === 'archive-idle' && !this.old)
       return this.archiveIdle(chat, JSON.parse(body ?? '{}') as IdleArchiveRequest);
     if (verb === 'discard') {

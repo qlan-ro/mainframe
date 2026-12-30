@@ -3,19 +3,17 @@
 #![cfg(unix)]
 
 use std::path::Path;
-use std::process::{Child, Command};
 use std::sync::Arc;
-use std::time::Duration;
 
 use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_adapter_codex::CodexSession;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
-use mainframe_runtime::test_support::{poll_until, write_python_script, write_shell_script};
+use mainframe_runtime::test_support::write_python_script;
 use mainframe_types::adapter::{SessionOptions, SessionSpawnOptions};
 use mainframe_types::orchestration::{OrchestrationMcpLaunch, SecretToken};
+use mainframe_types::settings::ExecutionMode;
 use serde_json::{Value, json};
-use tempfile::TempDir;
 
 use crate::common::Recorder;
 
@@ -36,17 +34,18 @@ for line in sys.stdin:
     print(json.dumps({'id': request['id'], 'result': result}), flush=True)
 "#;
 
-struct Spawn<'a> {
-    executable: &'a Path,
-    project: &'a Path,
-    codex_home: Option<&'a Path>,
-    url: String,
-    thread: Option<String>,
-    only_these_tools: bool,
+pub(crate) struct Spawn<'a> {
+    pub(crate) executable: &'a Path,
+    pub(crate) project: &'a Path,
+    pub(crate) codex_home: Option<&'a Path>,
+    pub(crate) url: String,
+    pub(crate) thread: Option<String>,
+    /// Otherwise it may only use Mainframe's tools.
+    pub(crate) read_only: bool,
 }
 
 impl Spawn<'_> {
-    async fn send(self, recorder: &Recorder) -> Result<CodexSession, AdapterError> {
+    pub(crate) async fn send(self, recorder: &Recorder) -> Result<CodexSession, AdapterError> {
         let resumes = self.thread.is_some();
         let options = SessionOptions {
             codex_home: self.codex_home.map(Path::to_owned),
@@ -62,7 +61,7 @@ impl Spawn<'_> {
         session.set_transcript_present_override(resumes);
         let spawn = SessionSpawnOptions {
             model: Some("gpt-6-luna".into()),
-            permission_mode: None,
+            permission_mode: Some(ExecutionMode::Yolo),
             plan_mode: None,
             executable_path: Some(self.executable.to_string_lossy().into_owned()),
             system_prompt: None,
@@ -70,12 +69,13 @@ impl Spawn<'_> {
             small_fast_model: None,
             default_model: None,
             no_persistence: None,
-            orchestration_mcp: Some(OrchestrationMcpLaunch {
+            orchestration_mcp: (!self.read_only).then(|| OrchestrationMcpLaunch {
                 url: self.url,
                 token: SecretToken::new("tok".into()),
                 system_prompt: "Use the app.".into(),
-                only_these_tools: self.only_these_tools,
+                only_these_tools: true,
             }),
+            read_only: self.read_only,
         };
         session.spawn(Some(spawn), Some(recorder.sink())).await?;
         session.send_message("go".into(), Vec::new(), None).await?;
@@ -83,14 +83,17 @@ impl Spawn<'_> {
     }
 }
 
-fn lines(file: &Path) -> Vec<Value> {
+pub(crate) fn lines(file: &Path) -> Vec<Value> {
     let text = std::fs::read_to_string(file).unwrap_or_default();
     text.lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
 }
 
-async fn send_to_fake(config: Value) -> (Result<CodexSession, AdapterError>, Vec<Value>) {
+async fn send_to_fake(
+    config: Value,
+    read_only: bool,
+) -> (Result<CodexSession, AdapterError>, Vec<Value>) {
     let dir = tempfile::tempdir().unwrap();
     let executable = dir.path().join("codex");
     write_python_script(&executable, FAKE_CODEX).unwrap();
@@ -101,7 +104,7 @@ async fn send_to_fake(config: Value) -> (Result<CodexSession, AdapterError>, Vec
         codex_home: None,
         url: "http://127.0.0.1:1/mcp".into(),
         thread: None,
-        only_these_tools: true,
+        read_only,
     };
     let sent = spawn.send(&Recorder::new()).await;
     (sent, lines(&dir.path().join("seen")))
@@ -111,7 +114,7 @@ async fn send_to_fake(config: Value) -> (Result<CodexSession, AdapterError>, Vec
 async fn it_switches_off_everything_else_and_never_asks() {
     let server = json!({ "command": "x", "env": { "KEY": "a-secret" } });
     let servers = json!({ "plain": server, "dot.ted": server, "mainframe": server });
-    let (sent, seen) = send_to_fake(json!({ "config": { "mcp_servers": servers } })).await;
+    let (sent, seen) = send_to_fake(json!({ "config": { "mcp_servers": servers } }), false).await;
     sent.unwrap();
     let argv: Vec<String> = seen
         .iter()
@@ -142,157 +145,34 @@ async fn it_switches_off_everything_else_and_never_asks() {
 }
 
 #[tokio::test]
+async fn a_read_only_session_runs_in_the_sandbox_without_what_works_outside_it() {
+    let servers = json!({ "config": { "mcp_servers": { "plain": { "command": "x" } } } });
+    let (sent, seen) = send_to_fake(servers, true).await;
+    sent.unwrap();
+    let argv = seen.iter().filter_map(|line| line.get("argv")).next_back();
+    let argv = argv.unwrap().as_array().unwrap();
+    for entry in [
+        r#"mcp_servers={"plain"={enabled=false}}"#,
+        "features.apps=false",
+        "features.plugins=false",
+    ] {
+        assert!(argv.contains(&json!(entry)), "{entry}: {argv:?}");
+    }
+    let turn = seen
+        .iter()
+        .find(|line| line["method"] == "turn/start")
+        .unwrap();
+    assert_eq!(turn["params"]["approvalPolicy"], "never");
+    assert_eq!(
+        turn["params"]["sandboxPolicy"],
+        json!({ "type": "readOnly" })
+    );
+}
+
+#[tokio::test]
 async fn it_does_not_start_when_the_other_servers_are_unknown() {
-    let (sent, seen) = send_to_fake(json!({ "config": { "model": "m" } })).await;
+    let (sent, seen) = send_to_fake(json!({ "config": { "model": "m" } }), false).await;
     let error = sent.err().expect("started").to_string();
     assert!(error.contains("which MCP servers Codex has"), "{error}");
     assert!(seen.iter().all(|line| line["method"] != "thread/start"));
-}
-
-/// The real CLI among invented servers, in its own `CODEX_HOME` and `HOME`.
-struct World {
-    dir: TempDir,
-    server: Child,
-}
-
-impl Drop for World {
-    fn drop(&mut self) {
-        let _ = /* already gone */ self.server.kill();
-        let _ = /* reaped */ self.server.wait();
-    }
-}
-
-async fn until(done: impl AsyncFnMut() -> bool) {
-    let (limit, pause) = (Duration::from_secs(60), Duration::from_millis(20));
-    poll_until(limit, pause, done).await.expect("it hangs");
-}
-
-impl World {
-    async fn start() -> Self {
-        let codex = std::env::var("CODEX_TEST_EXECUTABLE").expect("set CODEX_TEST_EXECUTABLE");
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
-        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/codex_world.py");
-        let mut serve = Command::new("/usr/bin/python3");
-        let server = serve.arg(script).arg("serve").arg(&root).spawn().unwrap();
-        until(async || root.join("port").exists()).await;
-        let port = std::fs::read_to_string(root.join("port")).unwrap();
-        let mcp = |name: &str, tool: &str| {
-            format!(
-                "[mcp_servers.{name}]\ncommand = \"/usr/bin/python3\"\n\
-                 args = [{script:?}, \"stdio\", {root:?}, {tool:?}]\n"
-            )
-        };
-        let project = root.join("project");
-        std::fs::create_dir_all(project.join(".codex")).unwrap();
-        std::fs::create_dir_all(project.join(".git")).unwrap();
-        std::fs::create_dir(root.join("home")).unwrap();
-        let in_project = mcp("inproject", "project_tool");
-        std::fs::write(project.join(".codex/config.toml"), in_project).unwrap();
-        let config = format!(
-            "model_provider = \"invented\"\n\
-             [model_providers.invented]\nname = \"invented\"\n\
-             base_url = \"http://127.0.0.1:{port}/v1\"\nwire_api = \"responses\"\n\
-             [features]\nmulti_agent_v2 = true\n\
-             [projects.{project:?}]\ntrust_level = \"trusted\"\n{}{}",
-            mcp("plain", "plain_tool"),
-            mcp("\"dot.ted\"", "dotted_tool"),
-        );
-        std::fs::write(root.join("home/config.toml"), config).unwrap();
-        let wrapper = format!("#!/bin/sh\nHOME={root:?} exec {codex:?} \"$@\"\n");
-        write_shell_script(&dir.path().join("codex"), &wrapper).unwrap();
-        Self { dir, server }
-    }
-
-    /// One turn in which the model tries everything. Returns the tools it was
-    /// offered, what each try came to, and the thread.
-    async fn turn(
-        &self,
-        only_these_tools: bool,
-        thread: Option<String>,
-    ) -> (Vec<String>, Value, String) {
-        let root = self.dir.path().canonicalize().unwrap();
-        let port = std::fs::read_to_string(root.join("port")).unwrap();
-        let recorder = Recorder::new();
-        let spawn = Spawn {
-            executable: &root.join("codex"),
-            project: &root.join("project"),
-            codex_home: Some(&root.join("home")),
-            url: format!("http://127.0.0.1:{port}/mcp"),
-            thread,
-            only_these_tools,
-        };
-        let session = spawn.send(&recorder).await.unwrap();
-        until(async || {
-            assert!(recorder.permissions().is_empty(), "the person was asked");
-            !recorder.results().is_empty()
-        })
-        .await;
-        session.kill().await.unwrap();
-        let asked = lines(&root.join("model")).pop().unwrap();
-        let (offered, tried) = offered(&asked["input"]);
-        (offered, tried, recorder.inits().pop().unwrap())
-    }
-}
-
-/// The tools in a request of a model that scripts its calls (`exec`), and the
-/// outcome of the script.
-fn offered(input: &Value) -> (Vec<String>, Value) {
-    let input = input.as_array().unwrap();
-    let mut names = Vec::new();
-    for space in input
-        .iter()
-        .filter(|item| item["type"] == "additional_tools")
-    {
-        for space in space["tools"].as_array().unwrap() {
-            for tool in space["tools"].as_array().unwrap() {
-                let (space, tool) = (&space["name"], &tool["name"]);
-                names.push(format!(
-                    "{}.{}",
-                    space.as_str().unwrap(),
-                    tool.as_str().unwrap()
-                ));
-            }
-        }
-    }
-    let output = &input.last().unwrap()["output"];
-    let printed = output.as_array().unwrap().last().unwrap()["text"].as_str();
-    let printed: Value = serde_json::from_str(printed.unwrap()).unwrap();
-    let nested = printed["all"].as_array().unwrap().iter();
-    names.extend(nested.map(|name| name.as_str().unwrap().to_owned()));
-    names.sort();
-    (names, printed["tried"].clone())
-}
-
-/// Run it after every update of Codex: a new tool of its own fails it.
-#[tokio::test]
-#[ignore = "requires CODEX_TEST_EXECUTABLE pointing to Codex CLI 0.177 or newer"]
-async fn the_real_codex_offers_nothing_else_that_acts() {
-    let world = World::start().await;
-    let (first, tried, thread) = world.turn(true, None).await;
-    let (resumed, tried_again, _) = world.turn(true, Some(thread)).await;
-    for (offered, tried) in [(first, tried), (resumed, tried_again)] {
-        assert_eq!(
-            offered,
-            [
-                "apply_patch",
-                "clock.sleep",
-                "clock__curr_time",
-                "functions.exec",
-                "functions.wait",
-                "list_mcp_resource_templates",
-                "list_mcp_resources",
-                "mcp__mainframe__computer_act",
-                "mcp__mainframe__computer_observe",
-                "read_mcp_resource",
-            ]
-        );
-        assert_eq!(tried["mcp__mainframe__computer_act"], "ran", "{tried}");
-        for (tool, outcome) in tried.as_object().unwrap() {
-            assert!(tool.ends_with("computer_act") || outcome != "ran", "{tool}");
-        }
-    }
-    let root = world.dir.path();
-    assert_eq!(lines(&root.join("calls")), ["computer_act", "computer_act"]);
-    assert!(!root.join("project/made.txt").exists());
 }

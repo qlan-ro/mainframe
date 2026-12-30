@@ -31,8 +31,118 @@
     padding: 0.5rem 0.625rem;
   }
 
+  /* The first column keeps its place; its ground hides what slides under it. */
+  & [data-pinned] tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: 45vw;
+    background: var(--background);
+  }
+
+  & [data-pinned] thead tr > :first-child {
+    background: var(--mf-tr-table-header);
+  }
+
+  & [data-slot='markdown-table-scroll'][data-pinned] {
+    border: 1px solid var(--mf-tr-table-rule);
+    box-shadow: none;
+  }
+
+  & [data-pinned] table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & [data-pinned] th {
+    white-space: nowrap;
+  }
+
+  & [data-pinned] tbody tr:first-child td {
+    border-top: 0;
+  }
+
+  & [data-pinned][data-slid] tr > :first-child {
+    border-right: 1px solid var(--mf-tr-table-rule);
+    clip-path: inset(0 -0.75rem 0 0);
+    box-shadow: 0 0 0.5rem color-mix(in srgb, var(--foreground) 16%, transparent);
+  }
+
+  & [data-slot='markdown-table-blocks'] {
+    display: block;
+    font-size: inherit;
+    line-height: var(--leading-snug);
+
+    & tbody {
+      display: block;
+    }
+
+    & thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & tr {
+      display: grid;
+      gap: 0.25rem;
+      padding: 0.75rem;
+    }
+
+    & tr + tr {
+      border-top: 1px solid var(--mf-tr-table-rule);
+    }
+
+    & td {
+      display: grid;
+      grid-template-columns: 6.25rem minmax(0, 1fr);
+      gap: 0.5rem;
+      padding: 0;
+      border: 0;
+    }
+
+    & td[role='rowheader'] {
+      display: block;
+      font-weight: 600;
+    }
+
+    & td:empty,
+    & td:has(> span:empty) {
+      display: none;
+    }
+
+    & td[data-label]::before {
+      content: attr(data-label);
+      padding-top: 0.125rem;
+      color: var(--muted-foreground);
+      font-size: var(--text-sm);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  & .aui-md .mf-link code {
+    padding: 0;
+    background: none;
+    color: inherit;
+  }
+
+  /* Out to the edges of the page's column. Menlo's lines join only at its own line height. */
+  & [data-text-part] .aui-md > [data-text-drawing] {
+    width: auto;
+    margin-inline: -1.25rem -0.5rem;
+  }
+
   & [data-slot='code-block-content'] {
     font-size: 0.8125rem;
+  }
+
+  & [data-text-drawing] [data-slot='code-block-content'] {
+    font-family: Menlo, ui-monospace, monospace;
+    font-size: var(--text-xs);
+    line-height: var(--leading-drawing);
   }
 
   & [data-slot='code-block-content'][data-wrap] {
@@ -78,4 +188,22 @@
     -webkit-user-select: none;
     user-select: none;
   }
+}
+
+/* The iOS app starts the page 12px in, beside its edge swipe, so a page over the chat adds the rest of the margin. */
+[data-native-page] [data-file-markdown] {
+  padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+
+  @supports (-webkit-touch-callout: none) {
+    padding-left: 0.25rem;
+  }
+}
+
+/* A report opens once, so its pictures take the height they need. */
+[data-native-page] [data-file-markdown] [data-image-frame]:has(img) {
+  height: auto;
+}
+
+[data-native-page] [data-conversation-scroller] {
+  padding-inline: 1.5rem 1.25rem;
 }

@@ -11,10 +11,12 @@ import { clearMove, type Move, type MoveState } from './moves';
 import type { Problem } from './review-rules';
 
 function underWay(to: string, state: MoveState): string {
-  if (state.kind === 'checking') return `Checking whether the chat moved to ${to}…`;
+  if (state.kind === 'checking') return `Checking whether the session moved to ${to}…`;
   if (state.kind === 'arriving')
-    return state.waiting ? `Moved to ${to}. It opens there once ${to} answers.` : `Moving to ${to}. Opening the chat…`;
-  if (state.kind === 'moving' && state.phase === 'commit') return `Moving to ${to}. Handing the chat over…`;
+    return state.waiting
+      ? `Moved to ${to}. It opens there once ${to} answers.`
+      : `Moving to ${to}. Opening the session…`;
+  if (state.kind === 'moving' && state.phase === 'commit') return `Moving to ${to}. Handing the session over…`;
   return `Moving to ${to}. Copying to a fresh worktree…`;
 }
 

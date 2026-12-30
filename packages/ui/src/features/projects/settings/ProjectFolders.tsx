@@ -105,7 +105,7 @@ interface FolderListProps {
 function FolderList({ paths, busy, change }: FolderListProps) {
   if (!paths.length) return null;
   return (
-    <div className="divide-y divide-border">
+    <div>
       {paths.map((path, index) => (
         <FolderRow
           key={path}
@@ -198,7 +198,7 @@ export function ProjectFolders({ project, access, waiting }: Props) {
     if (access) await refreshCloud();
   }
   return (
-    <section aria-label="Name and folder" data-testid="project-folders" className="divide-y divide-border pb-2">
+    <section aria-label="Name and folder" data-testid="project-folders" className="pb-2">
       <SettingRow label="Name" description="Shown in Mainframe. The folder keeps its name.">
         {editable ? (
           <ProjectName projectId={project.id} name={name} save={save} />
@@ -240,7 +240,7 @@ export function RuleFiles({ project }: Pick<Props, 'project'>) {
   }, [project.id, project.path, port]);
   if (!files.length) return null;
   return (
-    <div className="divide-y divide-border border-t">
+    <div>
       {files.map((name) => (
         <SettingRow
           label={name}

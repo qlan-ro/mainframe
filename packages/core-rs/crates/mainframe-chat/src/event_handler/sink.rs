@@ -123,9 +123,10 @@ impl SessionSink for SessionSinkImpl {
         &self,
         api_message_id: &str,
         content: Vec<MessageContent>,
+        metadata: Option<MessageMetadata>,
         presentation: mainframe_types::transcript_presentation::TranscriptPresentation,
     ) {
-        self.partial_with_presentation(api_message_id, content, presentation);
+        self.partial_with_presentation(api_message_id, content, metadata, presentation);
     }
     fn on_presentation_update(
         &self,

@@ -1,0 +1,8 @@
+{
+  "_provenance": "synthetic",
+  "type": "launch.page",
+  "projectId": "proj_a1b2c3",
+  "effectivePath": "/srv/shop",
+  "name": "dev apps/web",
+  "port": 5173
+}

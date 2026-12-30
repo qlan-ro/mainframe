@@ -66,7 +66,7 @@ vi.mock('@/features/workspace-chat/conversation-tabs', () => ({ openSubagentTab:
 vi.mock('@/features/workspace-chat/workflow-agent-tabs', () => ({ openWorkflowAgentTab: state.openWorkflowAgent }));
 
 import { ActivitySection } from '../ActivitySection';
-import { usePanelControl } from '../panel-control-store';
+import { useRightColumn } from '@/store/right-column';
 import { resetStops } from '../use-stop';
 import { connectTaskStops, type TaskStopConnection } from './task-stop-kit';
 
@@ -88,7 +88,7 @@ export const row = (id: string, overrides: Partial<ActivityEntry> = {}): Activit
 
 /** Renders the section; what it returns shows other entries in their place. */
 export function renderSection(...entries: ActivityEntry[]) {
-  const section = () => <ActivitySection columnId="main" />;
+  const section = () => <ActivitySection />;
   state.entries = entries;
   const view = render(section(), { wrapper: TooltipProvider });
   return (...next: ActivityEntry[]) => {
@@ -101,7 +101,7 @@ export const rowOf = (id: string) => screen.getByTestId(`session-panel-activity-
 export const clickRow = (id: string) => fireEvent.click(rowOf(id));
 export const earlier = () => screen.getByTestId('session-panel-activity-earlier');
 export const button = (name: string) => screen.getByRole('button', { name });
-export const floats = () => usePanelControl.getState().overlayOpen.main;
+export const floats = () => useRightColumn.getState().floating;
 
 beforeEach(async () => {
   useUiPrefs.setState({ sessionPanelSections: { activity: true } });
@@ -122,7 +122,7 @@ beforeEach(async () => {
   state.focusRequest.mockReturnValue(true);
   state.stop.mockResolvedValue(undefined);
   state.cancel.mockResolvedValue(undefined);
-  usePanelControl.setState({ overlayOpen: { main: true } });
+  useRightColumn.setState({ floating: true });
   stops = await connectTaskStops();
   stops.task('chat-1', task.id);
 });

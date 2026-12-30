@@ -12,7 +12,7 @@ export const sourceMoves = () => createSessionMovesApi({ apiBase, request }, 0);
 
 /** The source calls go to the worker in use, which has to stay the one that holds the chat. */
 export function requireWorker(id: string) {
-  if (getActiveDaemon().id !== id) throw new Error('Reopen the original chat to continue.');
+  if (getActiveDaemon().id !== id) throw new Error('Reopen the original session to continue.');
 }
 
 const links = new Map<string, MoveLink | null>();

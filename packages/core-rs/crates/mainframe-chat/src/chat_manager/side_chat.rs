@@ -16,13 +16,13 @@ pub fn is_side_chat(chat: &Chat) -> bool {
 /// `POST /api/chats/{id}/side-chat`'s daemon-side orchestration failures.
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum OpenSideChatError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     NotFound(String),
-    #[error("Archived chats can't open a side chat")]
+    #[error("Archived sessions can't open a side chat")]
     Archived,
     #[error("A side chat can't have its own side chat")]
     ParentIsSideChat,
-    #[error("This chat's folder is missing")]
+    #[error("This session's folder is missing")]
     DirectoryMissing,
     #[error(transparent)]
     InsertFailed(SeamError),

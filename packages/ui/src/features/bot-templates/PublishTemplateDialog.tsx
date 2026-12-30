@@ -250,7 +250,7 @@ function ReviewPreview({ payload }: { payload: CloudBotTemplatePayload }) {
       </div>
       <Alert data-testid="bot-template-review-excluded">
         <AlertDescription className="text-xs">
-          Never shared: conversations, bot memory, personal instructions, credentials, local paths, and private files.
+          Never shared: chats, bot memory, personal instructions, credentials, local paths, and private files.
         </AlertDescription>
       </Alert>
     </div>

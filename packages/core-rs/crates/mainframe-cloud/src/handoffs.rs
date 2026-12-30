@@ -197,7 +197,7 @@ pub(crate) fn create(
     if added == 0 {
         return Err(ApiError::conflict(
             "handoff_open",
-            "This chat already has an open hand-off.",
+            "This session already has an open hand-off.",
         ));
     }
     crate::notices::chat(tx, access, &id, &body.recipient_id)?;

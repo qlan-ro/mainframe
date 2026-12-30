@@ -33,7 +33,7 @@ export const acceptedOffers = {
 const BUSY: Record<string, string> = {
   'pending request': 'once you answer the agent',
   'queued messages': 'once the queued messages are sent',
-  'background tasks': 'once its background tasks have ended',
+  'background tasks': 'once its background work has ended',
   'delegated work': 'once its delegated work is done',
   'undelivered results': 'once its delegated work is done',
 };
@@ -43,11 +43,11 @@ export const holdUpProblem = ({ code, message }: Blocked): Problem => refusalPro
 
 /** For the recipient, who learns the kind of trouble and nothing about the content. */
 const HOLD_UPS: Record<HandoffHoldUp, (from: string) => string> = {
-  busy: (from) => `The agent is still working in ${from}’s chat. It comes over when that’s done, with the result.`,
-  review: (from) => `Something new came up in the chat. ${from} has to check it before it can be sent.`,
-  files: (from) => `The chat has a changed file that can’t be sent. ${from} has to sort that out first.`,
+  busy: (from) => `The agent is still working in ${from}’s session. It comes over when that’s done, with the result.`,
+  review: (from) => `Something new came up in the session. ${from} has to check it before it can be sent.`,
+  files: (from) => `The session has a changed file that can’t be sent. ${from} has to sort that out first.`,
   size: (from) => `The changes are too large to send. ${from} has to push them first.`,
   git: (from) => `${from}’s Git repository isn’t in a state that can be sent. ${from} has to sort that out first.`,
-  other: (from) => `The chat can’t be sent as it is. ${from} has to sort that out first.`,
+  other: (from) => `The session can’t be sent as it is. ${from} has to sort that out first.`,
 };
 export const holdUpText = (by: HandoffHoldUp, from: string) => HOLD_UPS[by](from);

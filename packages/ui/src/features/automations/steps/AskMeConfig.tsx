@@ -1,17 +1,9 @@
-/**
- * AskMeConfig — title + field list + add-field (ts153 wf2-stepconfig.jsx
- * `WfAskMeConfig`, ported onto `AskMeStep`). Rows have no domain id besides
- * their own transiently-editable `key`, so — like `ConditionRow` —
- * `FormFieldRow`s are index-keyed via `testId`.
- */
-import { Input } from '@/components/ui/input';
-import { Plus } from 'lucide-react';
+/** What an Ask me step asks: its title and the fields of the answer. Fields have no lasting id, so their place names them. */
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import type { AskMeStep, AutomationFormField } from '../contract';
+import { AddButton } from '../parts/AddButton';
 import { gap } from '../editor/issue-focus';
-import { FailureToggle } from './FailureToggle';
-import { FieldRow } from './FieldRow';
 import { FormFieldRow } from './FormFieldRow';
-import { MoreOptions } from './MoreOptions';
 
 export interface AskMeConfigProps {
   step: AskMeStep;
@@ -46,20 +38,20 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <FieldRow label="Title">
-        <Input
+    <div className="flex flex-col gap-2">
+      <InputGroup className="h-8">
+        <InputGroupAddon>Title</InputGroupAddon>
+        <InputGroupInput
           data-testid={`${testId}-title`}
           aria-label="Title"
           aria-required
           value={step.title}
           onChange={(e) => onChange({ ...step, title: e.target.value })}
           placeholder="What am I answering?"
-          className="h-8"
         />
-      </FieldRow>
+      </InputGroup>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         {step.fields.map((field, i) => (
           <FormFieldRow
             key={i}
@@ -70,25 +62,15 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
             testId={`${testId}-field-${i}`}
           />
         ))}
-        <button
-          type="button"
+        <AddButton
           data-testid={`${testId}-add`}
           onClick={addField}
           {...gap(step.fields.length === 0)}
-          className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-dashed border-input px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="-ml-7 gap-3"
         >
-          <Plus size={10} aria-hidden />
           Add a field
-        </button>
+        </AddButton>
       </div>
-
-      <MoreOptions testId={`${testId}-more`}>
-        <FailureToggle
-          keepGoing={!!step.keepGoing}
-          onChange={(keepGoing) => onChange({ ...step, keepGoing })}
-          testId={`${testId}-keepgoing`}
-        />
-      </MoreOptions>
     </div>
   );
 }

@@ -36,8 +36,36 @@ pub(super) async fn commit(
     }
     let git = ctx.core.git.for_project(path);
     match git.commit_all(&data.message, &data.tree_state).await {
-        Ok(commit) => ok(json!({ "commit": commit })),
+        Ok(commit) => ok(json!({ "commit": commit, "canUndo": git.can_undo(&commit).await })),
         Err(e) => refusal(e, "commit"),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct UndoBody {
+    commit: String,
+}
+
+pub(super) async fn undo_commit(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(id): Path<String>,
+    Query(q): Query<ChatIdQuery>,
+    body: Bytes,
+) -> Response {
+    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let UndoBody { commit } = match body_of(val) {
+        Ok(d) => d,
+        Err(m) => return fail_with(&m),
+    };
+    if commit.len() < 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return fail(StatusCode::BAD_REQUEST, "commit must be a full commit id");
+    }
+    match ctx.core.git.for_project(path).undo_commit(&commit).await {
+        Ok(()) => ok_empty(),
+        Err(e) => refusal(e, "undo commit"),
     }
 }
 
@@ -67,6 +95,10 @@ pub(super) async fn continue_rebase(
 fn refusal(err: GitServiceError, label: &str) -> Response {
     match err {
         GitServiceError::TreeChanged
+        | GitServiceError::CommitNotNewest
+        | GitServiceError::CommitPushed
+        | GitServiceError::CommitIsMerge
+        | GitServiceError::CommitOnNoBranch
         | GitServiceError::RebaseInProgress
         | GitServiceError::NoRebaseInProgress => fail(StatusCode::CONFLICT, err.to_string()),
         err => git_empty(Err(err), label),

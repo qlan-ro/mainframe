@@ -13,7 +13,8 @@ import type { ParsedQuery } from './palette-modes';
 import { getPaletteCommands, filterCommands } from './palette-commands';
 import { useWorkspaceSymbols } from './use-workspace-symbols';
 
-type RowType = 'conversation' | 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
+type RowType =
+  'conversation' | 'session' | 'artifact' | 'bookmark' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
 
 export interface SpotlightRow {
   type: RowType;
@@ -21,12 +22,16 @@ export interface SpotlightRow {
   id: string;
   testid: string;
   title: string;
+  /** The part of the title that was searched for. */
+  match?: string;
   sub?: string;
   custom?: SessionItem['custom'];
   sessionRef?: { workerId: string; id: string };
   preview?: { text: string; term: string; speaker: string };
   hint?: string;
   tag?: string;
+  /** When it last changed. */
+  at?: number;
   status?: string;
   run: () => void;
 }
@@ -40,6 +45,8 @@ interface Args {
   vendorSessionId?: string;
   draftFolder: string | undefined;
   sessions: SessionItem[];
+  artifacts: SpotlightRow[];
+  bookmarks: SpotlightRow[];
   /** Project id → name, for a session row's `sub`. Absent entries (a no-project chat's scratch id) render no sub via `sessionProjectLabel`. */
   projectNames?: ReadonlyMap<string, string>;
   switchToThread: (id: string) => void;
@@ -124,7 +131,10 @@ function changeRows(changes: GitStatusFile[], term: string): SpotlightRow[] {
 }
 
 /** "No project" for a non-project chat, its resolved project name, or undefined (dropped from the row) for an unknown id. */
-function sessionProjectLabel(session: SessionItem, projectNames: ReadonlyMap<string, string>): string | undefined {
+export function sessionProjectLabel(
+  session: SessionItem,
+  projectNames: ReadonlyMap<string, string>,
+): string | undefined {
   if (session.custom.noProject) return 'No project';
   return projectNames.get(session.custom.projectId);
 }
@@ -228,6 +238,12 @@ export function useSpotlightResults(args: Args) {
   if (mode === 'archived') return { ...staticRows(sessions.slice(0, 100)), limited: sessions.length > 100 };
   const commands = term ? commandRows(term, args) : [];
   const starts = (r: SpotlightRow) => r.title.toLowerCase().startsWith(term.toLowerCase());
-  const others = [...sessions, ...destinationRows(args.destinations, term), ...files.rows];
+  const others = [
+    ...sessions,
+    ...args.artifacts,
+    ...args.bookmarks,
+    ...destinationRows(args.destinations, term),
+    ...files.rows,
+  ];
   return { ...files, rows: [...commands.filter(starts), ...others, ...commands.filter((r) => !starts(r))] };
 }

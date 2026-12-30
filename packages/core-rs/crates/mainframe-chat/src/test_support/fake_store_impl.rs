@@ -112,15 +112,12 @@ impl ChatStore for FakeDeps {
         Ok(totals)
     }
     fn chats_list(&self, _project_id: &str) -> Result<Vec<Chat>, SeamError> {
+        self.chats_list_all()
+    }
+    fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError> {
         if let Some(error) = self.store.list_failure.lock_recover().clone() {
             return Err(SeamError::msg(error));
         }
-        Ok({
-            self.store
-                .with_derived_side_chat_ids(self.store.raw_chats())
-        })
-    }
-    fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError> {
         Ok({
             self.store
                 .with_derived_side_chat_ids(self.store.raw_chats())
@@ -147,18 +144,11 @@ impl ChatStore for FakeDeps {
 
         Ok(())
     }
-    fn chats_reset_working_to_idle(&self) -> Result<i64, SeamError> {
-        Ok({
-            let mut count = 0;
-            let mut chats = self.store.chats.lock_recover();
-            for c in chats.values_mut() {
-                if c.process_state == Some(Some(ProcessState::Working)) {
-                    c.process_state = Some(Some(ProcessState::Idle));
-                    count += 1;
-                }
-            }
-            count
-        })
+    fn chats_stopped(&self) -> Result<Vec<String>, SeamError> {
+        Ok(self.store.stopped())
+    }
+    fn chats_reset_working_to_idle(&self, at: i64) -> Result<i64, SeamError> {
+        Ok(self.store.cut_off(at))
     }
     fn add_plan_file(&self, _chat_id: &str, _file_path: &str) -> Result<bool, SeamError> {
         Ok(false)

@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { listChats } from '@/lib/api/chats';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { chatToThreadCustom, type SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 
+/** The chat a request of this one shows in. */
+const shownIn = ({ parentChatId, askedByChatId }: Chat) => parentChatId ?? askedByChatId;
+
 function descendantIds(chats: Awaited<ReturnType<typeof listChats>>, rootId: string): Set<string> {
   const children = new Map<string, string[]>();
-  for (const { id, parentChatId } of chats) {
-    if (!parentChatId) continue;
-    const siblings = children.get(parentChatId) ?? [];
-    siblings.push(id);
-    children.set(parentChatId, siblings);
+  for (const chat of chats) {
+    const parent = shownIn(chat);
+    if (!parent) continue;
+    const siblings = children.get(parent) ?? [];
+    siblings.push(chat.id);
+    children.set(parent, siblings);
   }
   const visited = new Set([rootId]);
   for (const id of visited) {
@@ -23,7 +28,7 @@ function subscribeToGateEvents(track: (id: string, parentId?: string) => void, r
   const unsubscribe = daemonWs.onEvent((event) => {
     if (event.type === 'chat.ended') track(event.chatId);
     if (event.type === 'chat.created' || event.type === 'chat.updated') {
-      track(event.chat.id, event.chat.parentChatId ?? undefined);
+      track(event.chat.id, shownIn(event.chat));
     }
   });
   const unsubscribeConnection = daemonWs.subscribeConnection(() => {

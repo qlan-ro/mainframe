@@ -24,7 +24,6 @@ import { LeftMessages } from '@/features/chat/composer/unsent/UnsentNotices';
 import { expect, it, vi } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { trackCheckout } from '@/features/git/pending-checkouts';
 import { uploadAttachments } from '@/lib/api/attachments';
@@ -36,8 +35,8 @@ import { getDraftConfig, setDraftConfig } from '../draft-config';
 
 const create = vi.mocked(createAcpSession);
 const upload = vi.mocked(uploadAttachments);
-const quote = (id: string, text: string, liveText: string) =>
-  act(() => useComposerSegments.getState().append(id, { quote: text, liveText }));
+const quote = (id: string, text: string, note = '') =>
+  act(() => useDraftContent.getState().add(id, [{ kind: 'quote', quote: text, note }]));
 const failCreate = (error: unknown = new Error('no')) => void create.mockRejectedValueOnce(error);
 const failPrompt = (error: unknown = refusal('No')) => void prompt.mockRejectedValueOnce(error);
 const NOT_SENT = 'Your message wasn’t sent.';
@@ -48,13 +47,13 @@ it.each<[string, () => void, string, string]>([
     'creating the session is not authorized',
     () => failCreate(Object.assign(new Error('Unauthorized'), { status: 401 })),
     NOT_SENT,
-    'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.',
+    'Mainframe no longer accepts this window. Quit Mainframe, open it and send again.',
   ],
   [
     'the daemon is unreachable',
     () => failCreate(new TypeError('Failed to fetch')),
     NOT_SENT,
-    'The daemon is unreachable. Check the connection, then send again.',
+    'Mainframe doesn’t answer. Send again in a moment.',
   ],
   [
     'the provider refuses',
@@ -66,20 +65,20 @@ it.each<[string, () => void, string, string]>([
     'an upload fails before the prompt',
     () => void upload.mockRejectedValueOnce({ code: -32000, message: 'connection closed' }),
     NOT_SENT,
-    'The connection to the daemon was lost.',
+    'The connection to Mainframe was lost.',
   ],
   [
     'the prompt is never written',
     () => failPrompt(new NotSentError('connection closed')),
     NOT_SENT,
-    'The connection to the daemon was lost.',
+    'The connection to Mainframe was lost.',
   ],
   ['the prompt is refused', () => failPrompt(refusal('Chat c1 not running')), NOT_SENT, 'The session is not running.'],
   [
     'the prompt is unreadable',
     () => failPrompt({ code: -32602, message: 'invalid params' }),
     NOT_SENT,
-    'The daemon could not read the message.',
+    'Mainframe could not read the message.',
   ],
   ['the agent may have seen it', () => failPrompt(refusal('The turn failed', {})), MAYBE_SENT, 'The turn failed'],
 ])(
@@ -106,9 +105,7 @@ it.each<[string, () => void, string, string]>([
     prompt.mockClear();
     await send();
     expect(prompts()).toHaveLength(1);
-    expect(prompts()[0]).toContain(
-      '\n\nopening\n\n> first quote\n\nearlier\n\n> quoted\n\nfirst\n\n**Code annotations**\n\n',
-    );
+    expect(prompts()[0]).toContain('\n\n> first quote\n\nearlier\n\n> quoted\n\nfirst\n\n**Code annotations**\n\n');
     expect(unsent()).toEqual([]);
   },
 );
@@ -205,7 +202,7 @@ it('the message is left to copy, quotes included, where nothing can be sent, and
   await act(async () => fireEvent.click(within(left.container).getByTestId('composer-unsent-copy')));
   left.unmount();
   const copied = '> first quote\n\nearlier\n\n> quoted\n\ncompare @Prior';
-  expect(writeText).toHaveBeenCalledExactlyOnceWith(`opening\n\n${copied}`);
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(copied);
   expect(notices()).toHaveLength(1);
 
   quote(id, 'later quote', 'typed before');
@@ -216,11 +213,17 @@ it('the message is left to copy, quotes included, where nothing can be sent, and
       .add(id, [{ kind: 'code', filePath: 'b.ts', startLine: 1, endLine: 1, note: 'new', lineContent: 'b' }]),
   );
   await press('restore');
-  expect(draftItemsOf(id).map(({ note }) => note)).toEqual(['why', 'sketch', 'new']);
+  expect(draftItemsOf(id).flatMap(({ note }) => note || [])).toEqual([
+    'earlier',
+    'why',
+    'sketch',
+    'typed before',
+    'new',
+  ]);
   await send();
   expect(prompts()).toHaveLength(1);
   expect(prompts()[0]).toContain(
-    `${copied.replace('@Prior', '@session[Prior]')}\n\ntyped before\n\n> later quote\n\nabout it`,
+    '> first quote\n\nearlier\n\n> quoted\n\n> later quote\n\ntyped before\n\ncompare @session[Prior]\n\nabout it',
   );
 });
 
@@ -236,7 +239,7 @@ it('a restored mention stays on its own session when its label now names another
   await type('and @Prior');
   await press('restore');
   expect(text()).toBe('see @Prior (2)\n\nand @Prior');
-  expect(useComposerSegments.getState().byThread[id]?.committed[0]?.text).toBe('first @Prior (2)');
+  expect(draftItemsOf(id)[0]?.note).toBe('first @Prior (2)');
   expect(Object.fromEntries(sessionReferencesFor(id))).toEqual({
     Prior: '/logs/two.jsonl',
     'Prior (2)': '/logs/one.jsonl',
@@ -266,7 +269,7 @@ it('Restore after a move to another project leaves behind what belongs to the ol
   const id = await openDraft();
   await fill(id);
   const before = contentOf(id);
-  const portable = { ...before, items: [], references: {} };
+  const portable = { ...before, items: before.items.filter(({ kind }) => kind === 'quote'), references: {} };
   const moved = { ...SETUP, projectId: 'p2' };
   const move = () => act(() => moveDraft(id, SETUP, moved, () => setDraftConfig(id, moved)));
   failCreate();

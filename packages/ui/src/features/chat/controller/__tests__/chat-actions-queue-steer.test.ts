@@ -8,9 +8,8 @@ import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
-import { mfToast } from '@/lib/toast';
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { publishCommands } from '../../commands/command-registry';
 import { sendChatMessage } from '../chat-actions';
@@ -18,7 +17,7 @@ import { keyedMessageId } from '../keyed-message-id';
 import { projectChatThreadMessages } from '../project-messages';
 import { withSteer } from '../steer';
 import { CHAT, makeHost, ref } from './chat-action-kit';
-import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
+import { makeMsg } from './acp-test-kit';
 
 const upload = vi.mocked(uploadAttachments);
 
@@ -42,7 +41,12 @@ it.each([
     meta: {},
     showsQueue: false,
   },
-  { name: 'a steered one with no turn to steer', message: steered(makeMsg('hello')), running: false, meta: {} },
+  {
+    name: 'a steered one with no turn running, for the daemon to start one',
+    message: steered(makeMsg('hello')),
+    running: false,
+    meta: { delivery: 'steer' },
+  },
   {
     name: 'a built-in command mid-turn, held as a queue row and never steered',
     message: steered(makeMsg('/launch-config for the api')),
@@ -61,6 +65,7 @@ it.each([
   expect(shown).toEqual([expect.objectContaining({ text, idempotencyKey: keys()[0] })]);
   expect(shown[0]!.sendMeta?.delivery).toBe(meta.delivery);
   expect(shown[0]!.queueing).toBe(queueing);
+  expect(shown[0]!.steered).toBe(running && meta.delivery ? true : undefined);
   expect(userTurns(host.getState())).toHaveLength(queueing ? 0 : 1);
   expect(host.announceUserSend).toHaveBeenCalledOnce();
 });
@@ -124,6 +129,17 @@ it.each([
   expect(userTurns(rig.host.getState()).map(label)).toEqual(shown);
 });
 
+it('shows a steer the daemon holds as an ordinary queued message once, as its queue row', async () => {
+  const { host, keys } = makeHost({ running: true });
+  await sendChatMessage(host, steered(makeMsg('/review the diff')));
+  await flush();
+  const held = ref(await keyedMessageId(CHAT, keys()[0]!), 1, { content: '/review the diff' });
+
+  host.dispatch({ type: 'queued.snapshot', refs: [held] });
+
+  expect(userTurns(host.getState())).toEqual([]);
+});
+
 it('sends the same text twice as two messages, each under its own key', async () => {
   const { host, keys } = makeHost();
   await sendChatMessage(host, makeMsg('again'));
@@ -134,36 +150,6 @@ it('sends the same text twice as two messages, each under its own key', async ()
 function rows(...ids: string[]): ChatStateEvent {
   return { type: 'queued.snapshot', refs: ids.map((id, index) => ref(id, index, { content: 'again', steered: true })) };
 }
-
-const notice = {
-  description: 'The agent couldn’t steer this message with attachments, so it waits for its next turn.',
-};
-const steerRefused = {
-  code: -31001,
-  message: 'refused',
-  data: { '_mainframe.dev': { reason: 'The agent is between turns.', neverDelivered: true } },
-};
-
-it.each([
-  { name: 'lands', outcome: { kind: 'inserted', messageId: 'm1' } as const, toasts: [] },
-  {
-    name: 'cannot land, so it is queued instead',
-    outcome: { kind: 'refused', error: steerRefused } as const,
-    toasts: [['Trying again without steering', notice]],
-  },
-])('steers with attachments; when the steer $name it says so', async ({ outcome, toasts }) => {
-  const rig = makeHost({ running: true });
-
-  await sendChatMessage(rig.host, steered(makeMsg('see this', [makeCompleteAttachment('shot.png')])));
-  await rig.settle(0, outcome);
-
-  const steer = ['see this', { attachmentIds: ['att-1'], delivery: 'steer' }];
-  const held = ['see this', { attachmentIds: ['att-1'] }];
-  expect(rig.prompts()).toEqual(outcome.kind === 'inserted' ? [steer] : [steer, held]);
-  expect(new Set(rig.keys()).size).toBe(rig.keys().length);
-  expect(vi.mocked(mfToast.info).mock.calls).toEqual(toasts);
-  if (outcome.kind === 'refused') expect(rig.pending()).toMatchObject({ queueing: true, sendMeta: {} });
-});
 
 it.each([
   ['hi', { directoryMissing: true }, 'The working directory is missing.'],

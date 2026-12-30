@@ -55,9 +55,11 @@ export function HeldSend({ rows, onSend }: { rows: HeldRow[]; onSend: (rows: Hel
       accessibilityRole="button"
       accessibilityLabel={name}
       onPress={press}
-      style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12, justifyContent: 'center' }}
+      style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 8, justifyContent: 'center' }}
     >
-      <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>{total === 1 ? 'Send' : `Send ${total}`}</Text>
+      <Text style={{ color: t.accentInk, fontSize: 15, fontWeight: '600' }}>
+        {total === 1 ? 'Send' : `Send ${total}`}
+      </Text>
     </Pressable>
   );
 }

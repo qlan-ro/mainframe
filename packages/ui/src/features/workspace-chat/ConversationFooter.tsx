@@ -1,38 +1,43 @@
-import { FadeLabel } from '@/components/ui/fade-label';
-import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
+import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { useOnAgentPage } from '@/features/chat/agent-pages';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { TabFacts } from '@/features/workspace-tab/TabFacts';
+import { howLong, runningFor, useSince } from '@/features/workspace-tab/how-long';
 
 /** A sub-agent's tab uses four of these (`agent-status`); a delegated task's record has them all. */
 export type AgentStatus = 'running' | 'needs-you' | 'queued' | 'completed' | 'failed' | 'stopped' | 'cancelled';
 
-const STATUS: Record<AgentStatus, { label: string; className: string }> = {
-  running: { label: 'running', className: 'text-muted-foreground' },
+const STATUS: Record<AgentStatus, { label: string; className?: string }> = {
+  running: { label: 'running' },
   'needs-you': { label: 'needs you', className: 'font-medium text-warning' },
-  queued: { label: 'queued', className: 'text-muted-foreground' },
-  completed: { label: 'done', className: 'text-muted-foreground' },
+  queued: { label: 'queued' },
+  completed: { label: 'done' },
   failed: { label: 'failed', className: 'text-fail' },
-  stopped: { label: 'stopped', className: 'text-muted-foreground' },
-  cancelled: { label: 'stopped', className: 'text-muted-foreground' },
+  stopped: { label: 'stopped' },
+  cancelled: { label: 'stopped' },
 };
 
 interface AgentStatusLabelProps {
   status: AgentStatus;
   /** Instead of the status's own word. */
   label?: string;
+  timing?: ToolTiming;
   testId: string;
 }
 
-export function AgentStatusLabel({ status, label, testId }: AgentStatusLabelProps) {
+/** How it stands, and for how long it runs or ran. */
+export function AgentStatusLabel({ status, label, timing, testId }: AgentStatusLabelProps) {
   const { label: word, className } = STATUS[status];
+  const running = status === 'running';
+  const ran = useSince(running ? timing?.startedAt : undefined);
+  const took = timing?.completedAt === undefined ? undefined : timing.completedAt - timing.startedAt;
+  const time = running ? runningFor(ran) : status === 'completed' && took ? `done in ${howLong(took)}` : word;
   return (
-    <span
-      data-testid={testId}
-      data-status={status}
-      className={`shrink-0 text-meta/[1.45] in-[[role=group]]:before:mr-1.5 in-[[role=group]]:before:font-normal in-[[role=group]]:before:text-muted-foreground in-[[role=group]]:before:content-['·'] ${className}`}
-    >
-      {status === 'running' && <Spinner aria-hidden role="presentation" className="mr-1 inline size-3" />}
-      {label ?? word}
+    <span data-testid={testId} data-status={status} className={`flex shrink-0 items-center gap-1.5 ${className ?? ''}`}>
+      {running && <Spinner aria-hidden role="presentation" className="size-3" />}
+      {label ?? time}
     </span>
   );
 }
@@ -47,7 +52,7 @@ export function StopButton({ title, busy, onStop, testId }: StopButtonProps) {
       aria-label={`Stop ${title}`}
       busy={busy}
       onClick={onStop}
-      className="shrink-0 text-destructive hover:bg-destructive/12 hover:text-destructive"
+      className="-mr-2 shrink-0 text-destructive hover:bg-destructive/12 hover:text-destructive"
     >
       Stop
     </Button>
@@ -64,20 +69,17 @@ interface StopButtonProps {
 interface ConversationFooterProps {
   testId: string;
   title: string;
-  kind: ReactNode;
+  facts: readonly ReactNode[];
+  /** How it stands and its Stop, at the right end. */
   children?: ReactNode;
 }
 
-export function ConversationFooter({ testId, title, kind, children }: ConversationFooterProps) {
+/** Under a tab. A phone's page has the app's own footer. */
+export function ConversationFooter({ testId, title, facts, children }: ConversationFooterProps) {
+  if (useOnAgentPage()) return null;
   return (
-    <div
-      role="group"
-      aria-label={title}
-      data-testid={testId}
-      className="order-last flex shrink-0 items-center justify-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground"
-    >
-      <FadeLabel>{kind}</FadeLabel>
-      {children}
+    <div className="order-last shrink-0">
+      <TabFacts facts={facts} end={children} testId={testId} label={title} />
     </div>
   );
 }

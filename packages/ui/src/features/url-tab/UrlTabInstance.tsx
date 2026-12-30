@@ -13,11 +13,12 @@ import { usePreviewGeometry } from '@/features/preview/use-preview-geometry';
 import { usePreviewVisibility } from '@/features/preview/use-preview-visibility';
 import { usePreviewOcclusion } from '@/features/preview/use-preview-occlusion';
 import { usePreviewCapture } from '@/features/preview/use-preview-capture';
-import { PickHint } from '@/features/preview/PickHint';
+import { PageFrame } from '@/features/preview/PageFrame';
+import { usePhoneWidth, type Device } from '@/features/preview/use-phone-width';
 import { useLayoutStore } from '@/store/layout';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useAddressFocus } from './address-focus';
-import { UrlTabToolbar } from './UrlTabToolbar';
+import type { UrlTabTarget } from './resolve-url-target';
 import { UrlTabBodyState } from './UrlTabBodyState';
 import { UrlTabDnsNotice } from './UrlTabDnsNotice';
 import { useUrlTabTunnel } from './use-url-tab-tunnel';
@@ -37,7 +38,7 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
   const anchorRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const addressRef = useAddressFocus(tabId, visible);
-  const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [device, setDevice] = useState<Device>('desktop');
   const identity = useActiveIdentity();
   const effectiveProjectId = projectId ?? identity.projectId;
   const setUrlTabTarget = useLayoutStore((s) => s.setUrlTabTarget);
@@ -68,7 +69,8 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
     rememberAddress(effectiveProjectId, next);
     setUrlTabTarget(tabId, next, urlTabTitle(next));
   };
-  const { inspectActive, onInspectClick } = usePreviewCapture(handle, visible && !response.failed);
+  const phoneWidth = usePhoneWidth(containerRef, device);
+  const { pointing, note } = usePreviewCapture(handle, visible && !response.failed, anchorRef);
 
   // The tunnel's edge DNS resolved after this tab already loaded, so what the
   // webview is showing is a 404 until it navigates again (D11).
@@ -85,43 +87,51 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
       className="absolute inset-0 flex flex-col"
       style={{ visibility: visible ? 'visible' : 'hidden' }}
     >
-      <UrlTabToolbar
-        url={url}
-        addressRef={addressRef}
+      <PageFrame
+        testId="url-tab-toolbar"
+        // Always enabled: typing a new address is the only way out of the failed, stopped and
+        // invalid states, and none of them has a webview mounted.
+        address={{ seedUrl: url, enabled: true, inputRef: addressRef, onCommitUrl: commit }}
         handle={handle}
         device={device}
         onDeviceChange={setDevice}
-        onCommitUrl={commit}
-        onInspectClick={onInspectClick}
-        inspectActive={inspectActive}
-      />
-      {dns.recheck && <UrlTabDnsNotice onRecheck={dns.recheck} checking={dns.checking} />}
-      {inspectActive && <PickHint testId="url-tab-inspect-active-indicator" />}
-      <div ref={containerRef} className="relative min-h-0 flex-1">
-        <UrlTabBodyState
-          target={target}
-          device={device}
-          anchorRef={anchorRef}
-          onRetry={retry}
-          suggestions={<AddressSuggestions project={effectiveProjectId} onOpen={commit} />}
-        />
-        {response.failed && (
-          <div className="absolute inset-0 grid place-items-center bg-background">
-            <div className="max-w-[90%]">
-              <StateRow
-                state="failed"
-                wrap
-                message={`Nothing answers at ${urlTabTitle(url)}`}
-                reason={
-                  response.reopens ? 'The page opens here as soon as the server is up' : 'It may still be starting'
-                }
-                onRetry={response.retry}
-                testId="url-retry-page"
-              />
+        pointing={pointing}
+        facts={pageFacts(url, target.kind)}
+        end={phoneWidth}
+      >
+        {note}
+        {dns.recheck && <UrlTabDnsNotice onRecheck={dns.recheck} checking={dns.checking} />}
+        <div ref={containerRef} className="relative min-h-0 flex-1">
+          <UrlTabBodyState
+            target={target}
+            device={device}
+            anchorRef={anchorRef}
+            onRetry={retry}
+            suggestions={<AddressSuggestions project={effectiveProjectId} onOpen={commit} />}
+          />
+          {response.failed && (
+            <div className="absolute inset-0 grid place-items-center bg-background">
+              <div className="max-w-[90%]">
+                <StateRow
+                  state="failed"
+                  wrap
+                  message={`Nothing answers at ${urlTabTitle(url)}`}
+                  reason={
+                    response.reopens ? 'The page opens here as soon as the server is up' : 'It may still be starting'
+                  }
+                  onRetry={response.retry}
+                  testId="url-retry-page"
+                />
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </PageFrame>
     </div>
   );
+}
+
+function pageFacts(url: string, kind: UrlTabTarget['kind']): string[] {
+  if (kind === 'invalid') return ['No page yet'];
+  return ['Web page', new URL(url).host, kind === 'tunnelled' ? 'through a tunnel' : ''];
 }

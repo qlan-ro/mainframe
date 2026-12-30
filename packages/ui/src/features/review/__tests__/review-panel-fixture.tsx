@@ -12,13 +12,18 @@ const fakes = vi.hoisted(() => ({
     getBranchDiffs: vi.fn(),
     getWorkingDiff: vi.fn(),
     gitCommit: vi.fn(),
+    gitWriteCommitMessage: vi.fn(),
+    gitPush: vi.fn(),
+    listGitHubRemotes: vi.fn(),
     gitContinueRebase: vi.fn(),
   },
   files: { getSessionFiles: vi.fn(), getSessionDiff: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
   session: { thread: 'chat-1', identity: {} as object },
 }));
-export const { git, files, session } = fakes;
+export const { git, files, session, toast } = fakes;
 
+vi.mock('@/lib/toast', () => ({ mfToast: fakes.toast }));
 vi.mock('@/lib/api/git', () => fakes.git);
 vi.mock('@/lib/api/files', async (orig) => ({ ...(await orig<object>()), ...fakes.files }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -41,6 +46,7 @@ const { ReviewPanel } = await import('../ReviewPanel');
 export const byId = (id: string) => screen.getByTestId(`review-${id}`);
 export const missing = (id: string | RegExp) => expect(screen.queryByTestId(id)).toBeNull();
 export const click = (id: string) => userEvent.click(byId(id));
+export const isOpen = () => useOverlaysStore.getState().reviewOpen;
 export const setOpen = (open: boolean) => act(() => useOverlaysStore.getState().setReviewOpen(open));
 // Radix tabs activate on mouse-down, not on click.
 export const chooseScope = (scope: string) => fireEvent.mouseDown(byId(`scope-${scope}`));
@@ -68,6 +74,7 @@ beforeEach(() => {
   git.getGitWorkingTree.mockResolvedValue({ files: changed, treeState: 'tree-1' });
   const stat = { path: 'src/a.ts', additions: 18, deletions: 7 };
   git.getWorkingStat.mockResolvedValue({ files: [stat], totalAdditions: 18, totalDeletions: 7 });
+  git.gitWriteCommitMessage.mockResolvedValue(null);
   git.getGitBranch.mockResolvedValue({ branch: 'feat/x' });
   git.getWorkingDiff.mockResolvedValue({ original: 'old', modified: 'new', diff: '', source: 'git' });
 });

@@ -151,6 +151,8 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
     name: 'Personal',
     targets: [],
     shared: [],
+    hidden: false,
+    usedAt: 0,
     hasOlder: false,
     rows: [{ worker: studio, conversation: galleryBot('assistant', 'Personal assistant') }],
   },
@@ -159,6 +161,8 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
     name: 'mainframe',
     targets: [{ worker: studio, projectId: 'mv-project-0' }],
     shared: [],
+    hidden: false,
+    usedAt: 0,
     hasOlder: false,
     rows: [
       { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },

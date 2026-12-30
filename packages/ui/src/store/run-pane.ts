@@ -20,7 +20,7 @@ export type RunTabKind =
 export const CHAT_TAB_ROLES = ['fork', 'side', 'task', 'session'] as const;
 export type ChatTabRole = (typeof CHAT_TAB_ROLES)[number];
 
-/** Preview = the single italic replace-me slot per pane; permanent = pinned. File tabs only. */
+/** Preview = the single italic replace-me slot, one for files and one for agents; permanent = pinned. */
 export type TabMode = 'preview' | 'permanent';
 
 /** A tab inside a workspace pane (a launched preview/console, a terminal, a file, or a URL tab). */
@@ -35,6 +35,12 @@ export interface RunTab {
   config?: string;
   /** Resolved dev-server port for a preview tab (the webview loads localhost:port). */
   port?: number;
+  /** A launch without a launch.json: a `console` until its page is up, a `preview` from then on. */
+  detected?: true;
+  /** `preview` and `console`: what the launch runs. */
+  command?: string;
+  /** `terminal`: the folder it was opened in, with ~ for the home folder. */
+  folder?: string;
   /** Normalized address for a `url` tab (http/https only — see normalizePreviewUrl). */
   url?: string;
   /** `chat`: the chat shown. `agent`: the chat whose transcript holds the sub-agent's call. */
@@ -48,7 +54,7 @@ export interface RunTab {
   workflowAgent?: WorkflowAgentTab;
   savedNestedCall?: TranscriptToolCallPart;
   messageId?: string;
-  /** Preview/permanent slot for file-backed tabs; absent on every other kind. */
+  /** File-backed and `agent` tabs; absent on every other kind. */
   mode?: TabMode;
   openRequest?: number;
   htmlIdentity?: string;
@@ -128,6 +134,15 @@ export function emptyRun(): RunState {
   return { dir: 'v', flex: [1, 1], panes: [{ id: genId('pane'), tabs: [], active: null }] };
 }
 
+/** Puts an agent where the one looked at before is, unless that one was kept. */
+function replaceAgentPreview(run: RunState, tab: RunTab): RunState | null {
+  const isSlot = (t: RunTab) => t.kind === 'agent' && t.mode === 'preview';
+  const pane = run.panes.find((p) => p.tabs.some(isSlot));
+  if (!pane) return null;
+  const tabs = pane.tabs.map((t) => (isSlot(t) ? tab : t));
+  return { ...run, panes: run.panes.map((p) => (p === pane ? { ...p, tabs, active: tab.id } : p)) };
+}
+
 /**
  * Append a tab to a pane and focus it. With no `paneId`, targets the first pane
  * (back-compat) and creates the workspace state if absent. Returns a new `RunState` on
@@ -147,6 +162,8 @@ export function addRunTab(run: RunState | null, tab: RunTab, paneId?: string): R
       return activateRunTab(base, pane.id, existing.id, tab.suppressComposerAutofocus);
     }
   }
+  const replaced = tab.kind === 'agent' && tab.mode === 'preview' && replaceAgentPreview(base, tab);
+  if (replaced) return replaced;
   let idx: number;
   if (paneId) {
     idx = base.panes.findIndex((p) => p.id === paneId);

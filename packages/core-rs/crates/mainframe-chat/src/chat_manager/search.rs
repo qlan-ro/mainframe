@@ -57,24 +57,25 @@ impl ChatManager {
         let entry: Entry<T> = tokio::task::spawn_blocking(move || shared.search_files.read(&key))
             .await
             .ok()??;
-        let valid = if let Some(layout) = self.multi_segment_layout(id) {
-            self.shared
-                .validate_composed(id, &layout, &entry.validation)
-                .await
-        } else {
-            let session = self.history_session(id)?;
-            let context = self.shared.history_context(id);
-            HistorySnapshotCache::validate(session.as_ref(), context.as_deref(), &entry.validation)
-                .await
-        };
-        if !valid {
+        if !self.transcript_unchanged(id, &entry.validation).await {
             self.shared.search_files.delete(id);
             return None;
         }
         self.search_cacheable(id).then_some(entry.index)
     }
 
-    async fn search_history(
+    pub(super) async fn transcript_unchanged(&self, id: &str, read: &HistoryValidation) -> bool {
+        if let Some(layout) = self.multi_segment_layout(id) {
+            return self.shared.validate_composed(id, &layout, read).await;
+        }
+        let Some(session) = self.history_session(id) else {
+            return false;
+        };
+        let context = self.shared.history_context(id);
+        HistorySnapshotCache::validate(session.as_ref(), context.as_deref(), read).await
+    }
+
+    pub(super) async fn search_history(
         &self,
         id: &str,
     ) -> Result<(SharedHistory, Option<HistoryValidation>), AdapterError> {

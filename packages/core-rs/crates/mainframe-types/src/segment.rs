@@ -187,11 +187,11 @@ impl ProviderSwitchMarker {
         };
         let left_out = items_left_out(handoff.omitted_count);
         if handoff.fell_back_to_fresh {
-            format!("Back to {to} · new session · it has the conversation so far{left_out}")
+            format!("Back to {to} · new session · it has everything so far{left_out}")
         } else if self.resumed {
             format!("Back to {to} · resumed earlier session · caught up{left_out}")
         } else {
-            format!("Switched to {to} · it has the conversation so far{left_out}")
+            format!("Switched to {to} · it has everything so far{left_out}")
         }
     }
 }

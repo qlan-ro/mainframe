@@ -1,7 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import { waitForAnswer } from '@/lib/api/chats';
 import type { GateSource } from '../use-gate-queue';
 import { arm, asker, click, gate, reply, show } from './gate-fixture';
+
+vi.mock('@/lib/api/chats', () => ({ waitForAnswer: vi.fn(async () => {}) }));
+vi.mock('../../runtime/chat-extras', async (original) => ({
+  ...(await original<object>()),
+  useChatExtrasSelector: (select: (extras: object) => unknown) => select({ port: 1 }),
+}));
 
 const FORMAT = { question: 'Pick a format', options: [{ label: 'MP4' }, { label: 'GIF' }] };
 const TAGS = { question: 'Pick tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] };
@@ -221,7 +228,7 @@ it('starts empty for another question under the same request id', () => {
   expect(byId('chat-question-other-input-0')).toHaveValue('');
 });
 
-it('ignores a number as soon as the composer has text, including a space', () => {
+it('takes a number on the card while the message box has text', () => {
   ask([FORMAT]);
   const footer = byId('chat-thread');
   footer.setAttribute('data-chat-footer', '');
@@ -230,8 +237,43 @@ it('ignores a number as soon as the composer has text, including a space', () =>
   footer.append(input);
   const choice = screen.getByRole('radio', { name: 'MP4' });
   choice.focus();
-  input.value = ' ';
+  input.value = 'A long answer';
   fireEvent.keyDown(choice, { key: '2' });
-  expect(screen.getByRole('radio', { name: 'GIF' })).not.toBeChecked();
-  expect(reply).not.toHaveBeenCalled();
+  expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
+});
+
+const PICKED = { question: 'Pick a size', options: [{ label: 'S (Recommended)' }, { label: 'L' }] };
+it.each([
+  ['it goes on with the recommended one.', [PICKED]],
+  ['the agent decides itself.', [FORMAT]],
+  ['it goes on with the recommended ones and decides the rest.', [PICKED, FORMAT]],
+])('in Unattended says that without an answer %s Wait for me stops it', (what, questions) => {
+  show(gate({ questions }, { toolName: 'AskUserQuestion', goesOnAt: new Date(2027, 0, 4, 14, 14).getTime() }));
+  expect(byId('chat-question-clock').textContent).toMatch(/^No answer by (14:14|2:14.PM): /);
+  expect(byId('chat-question-clock')).toHaveTextContent(what);
+  click('chat-question-wait');
+  expect(waitForAnswer).toHaveBeenLastCalledWith(1, 'chat-1', 'r1');
+});
+
+it('shows no clock for a question that waits', () => {
+  ask([PICKED]);
+  expect(screen.queryByTestId('chat-question-clock')).toBeNull();
+});
+
+it('beginning to answer stops the clock once, and so does an answer kept from before', () => {
+  const front = gate({ questions: [FORMAT] }, { toolName: 'AskUserQuestion', chatId: 'back', goesOnAt: Date.now() });
+  const waits = () => vi.mocked(waitForAnswer).mock.calls.length;
+  const before = waits();
+  const { next } = show(front);
+  screen.getByRole('radio', { name: 'MP4' }).focus();
+  expect(waits()).toBe(before);
+  type('a');
+  type('a GIF');
+  click('chat-question-option-0-MP4');
+  expect(waits()).toBe(before + 1);
+  expect(waitForAnswer).toHaveBeenLastCalledWith(1, 'back', 'r1');
+
+  next(undefined);
+  next(front);
+  expect(waits()).toBe(before + 2);
 });

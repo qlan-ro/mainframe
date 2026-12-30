@@ -4,7 +4,7 @@ import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/m
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { CloudAway } from '../cloud/CloudAway';
-import { useDiscardGuard } from '../shared/use-discard-guard';
+import { useUnsavedForm } from '../shared/use-unsaved-form';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { formatShortDate, nameOrYou } from './cloud-errors';
 import { IssueComments } from './IssueComments';
@@ -42,19 +42,14 @@ export function IssueDetailDialog({
 }: IssueDetailDialogProps) {
   const [fields, reportFields] = useState(NOTHING_UNSENT);
   const [comment, reportComment] = useState(NOTHING_UNSENT);
-  const { leave, keepOpen } = useDiscardGuard({
+  const { leave, keepOpen, shown } = useUnsavedForm({
     changed: fields.changed || comment.changed,
     saving: fields.saving || comment.saving,
-    body: [
-      comment.changed && 'Your comment is not posted.',
-      fields.changed && 'Your changes to this task are not saved.',
-    ]
-      .filter(Boolean)
-      .join(' '),
+    notice: fields.changed ? `“${issue?.title}” wasn’t saved` : 'Your comment wasn’t posted',
     onClose: () => onOpenChange(false),
   });
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
+    <Dialog open={open && shown} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
       <DialogContent
         className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
         data-testid="cloud-issues-detail-dialog"

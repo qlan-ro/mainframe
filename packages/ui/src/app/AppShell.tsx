@@ -1,5 +1,4 @@
 import { FadeLabel } from '@/components/ui/fade-label';
-import { SurfaceRail } from '../layout/SurfaceRail';
 import { useHome } from '@/features/projects/use-home';
 import { useShortcutAction as useNavShortcut } from '@/features/shortcuts/action-store';
 import { TaskSessionIndex } from '../features/tasks/TaskSessionIndex';
@@ -9,19 +8,26 @@ import { BranchHost } from '@/features/branch-view';
 import { VoiceHost } from '@/features/voice/VoiceHost';
 import { MoveHost } from '@/features/session-moves/MoveHost';
 import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
+import { BannerHost } from '@/features/banners/BannerHost';
+import { QuitQuestion } from '@/features/quit/QuitQuestion';
+import { SelectedTextHost } from '@/features/sessions/new-thread/SelectedTextHost';
 import { InvitationLinkHost } from '@/features/cloud/InvitationLinkHost';
 import { WorkerHost } from '@/features/daemon/WorkerHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { WorkerLinks } from '@/features/projects/WorkerLinks';
 import { ReleaseForks } from '@/features/cloud/release-forks';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { SettingsTitle } from '@/features/settings/SettingsTitle';
 import { ListChecks, ScanSearch, Settings, type LucideIcon } from 'lucide-react';
 import { BoltIcon } from '@/components/ui/glyphs';
+import { ViewHeaderSlot } from '@/lib/view-header';
+import { cn } from '@/lib/utils';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { KeptFormsOutlet } from '../features/shared/KeptForm';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
+import { FreeUpSpaceDialog } from '@/features/disk/FreeUpSpaceDialog';
 import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
@@ -45,6 +51,7 @@ import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-act
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
+import { useProjectChoices } from '../features/projects/project-choices';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
 import { useSessionNavigator } from '../features/side-chat/use-session-navigator';
 import { ChatsSurface } from './ChatsSurface';
@@ -61,6 +68,9 @@ const RequestToasts = lazy(() =>
 );
 const CredentialRequestToasts = lazy(() =>
   import('@/features/credentials/CredentialRequestToasts').then((m) => ({ default: m.CredentialRequestToasts })),
+);
+const ResumeDeletes = lazy(() =>
+  import('@/features/undo-delete/ResumeDeletes').then((m) => ({ default: m.ResumeDeletes })),
 );
 const TaskResultToasts = lazy(() =>
   import('@/features/chat/orchestration/TaskResultToasts').then((m) => ({ default: m.TaskResultToasts })),
@@ -84,23 +94,27 @@ const VIEW_TITLES: Record<Exclude<SidebarView, 'chats'>, { label: string; icon: 
 };
 
 /** The header of every view but the chats, whose surfaces bring their own. */
-function AuxiliaryHeader() {
+function AuxiliaryHeader({ slot }: { slot: (element: HTMLElement | null) => void }) {
   const view = useUiPrefs((s) => s.sidebarView);
   if (view === 'chats') return null;
   const { icon: Icon, label } = VIEW_TITLES[view];
+  // An open automation puts its own icon and name here.
+  const gives = view === 'automations' && 'group-has-[[data-slot=view-header-content]:not(:empty)]/view-header:sr-only';
   return (
     <header
       data-testid="view-header"
       data-drag-region
-      className="flex h-12 shrink-0 items-center gap-2 border-b border-(--pane-line) px-1"
+      className={cn(
+        'group/view-header @container/view-header flex min-h-12 shrink-0 items-center gap-2 border-b border-(--pane-line) pr-3 pl-1',
+        view === 'tasks' && 'flex-wrap py-1.5',
+      )}
     >
       <SidebarToggle />
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <h1 className="min-w-0 text-sm font-semibold">
+      <Icon aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', gives)} />
+      <h1 className={cn('min-w-0 text-sm font-semibold', gives)}>
         <FadeLabel>{view === 'settings' ? <SettingsTitle /> : label}</FadeLabel>
       </h1>
-      <div className="flex-1" />
-      <SurfaceRail />
+      <div ref={slot} data-slot="view-header-content" className="contents" />
     </header>
   );
 }
@@ -160,6 +174,7 @@ function ShellRuntime({ port }: { port: number }) {
   useReturnToChatsOnActivate();
   useColumnGuests();
   useWorkerIndex();
+  useProjectChoices(port);
   useCoordinatorSync();
   useArrivingDraft();
 
@@ -196,6 +211,7 @@ function RuntimeBody({ port }: { port: number }) {
   const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
   const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
   const painted = useAfterFirstPaint();
+  const [viewHeader, setViewHeader] = useState<HTMLElement | null>(null);
   useHeldPageFocus();
 
   return (
@@ -212,6 +228,7 @@ function RuntimeBody({ port }: { port: number }) {
         <Suspense key={port} fallback={null}>
           <RequestToasts port={port} />
           <TaskResultToasts port={port} />
+          <ResumeDeletes />
           <CredentialRequestToasts />
         </Suspense>
       )}
@@ -219,8 +236,10 @@ function RuntimeBody({ port }: { port: number }) {
         <WindowSidebar />
         <ContentCard>
           <SidebarInset data-testid="main-surface-shell" className="overflow-hidden">
-            <AuxiliaryHeader />
-            <MainSurface port={port} />
+            <AuxiliaryHeader slot={setViewHeader} />
+            <ViewHeaderSlot.Provider value={viewHeader}>
+              <MainSurface port={port} />
+            </ViewHeaderSlot.Provider>
           </SidebarInset>
         </ContentCard>
       </div>
@@ -228,8 +247,10 @@ function RuntimeBody({ port }: { port: number }) {
 
       <LazyReviewPanel />
       <TasksModalHost port={port} />
+      <KeptFormsOutlet />
       <AutomationsHost />
       <ArchiveWorktreeDialog />
+      <FreeUpSpaceDialog />
       {!inProjectWorkspace() && <AutomationsRuntime />}
       <Suspense fallback={null}>
         <Dialogs port={port} />
@@ -242,6 +263,9 @@ function RuntimeBody({ port }: { port: number }) {
       <MoveHost />
       <WorkerSetupHost />
       <InvitationLinkHost />
+      <BannerHost />
+      <QuitQuestion />
+      <SelectedTextHost />
       <SharedArtifactHost />
       <ShellRuntime port={port} />
     </SidebarProvider>

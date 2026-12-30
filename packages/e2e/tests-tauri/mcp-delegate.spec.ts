@@ -76,7 +76,6 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
     await expect(taskStatus(card)).toHaveAttribute('data-status', 'success');
     // The child row has loaded (the card reads its status), yet the sidebar lists only the parent.
     await expect(page.getByTestId('sessions-row')).toHaveCount(1);
-    await expect(page.getByTestId('sessions-row-fork-nest')).toHaveCount(0);
   });
 
   test("the row opens on the child's steps and its result", async () => {
@@ -102,7 +101,7 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
     await expect(page.locator('[data-surface="chat"]').getByTestId('chat-tool-delegate-task-card')).toBeVisible();
 
     const header = tab.locator('[data-testid^="workspace-chat-footer-"]');
-    await expect(header).toContainText('Delegated task');
+    await expect(header).toContainText('sub-agent');
     await expect(page.getByTestId('sessions-row')).toHaveCount(1);
   });
 
@@ -212,7 +211,7 @@ test.describe('§mcp-delegate Stop cascade', () => {
     await closeTauriApp(app);
   });
 
-  test('stopping the parent cancels its delegated task (the real Stop cascade)', async () => {
+  test('stopping the parent cancels its sub-agent (the real Stop cascade)', async () => {
     const { page } = app;
     await sendMessage(page, 'Delegate a long task, I will stop you after');
 

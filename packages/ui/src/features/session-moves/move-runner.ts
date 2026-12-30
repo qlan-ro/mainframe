@@ -132,7 +132,7 @@ function show({ suggestion }: MoveJob, record: MoveRecord, outcome: MoveOutcome)
 const destinationLabel = ({ workerId }: MoveRecord) =>
   isWorkspace(workerId) ? workerLabel(workerId) : (knownLabel(workerId) ?? 'the other worker');
 
-const CLOSED: Problem = { title: 'Mainframe closed before the chat moved.', detail: '' };
+const CLOSED: Problem = { title: 'Mainframe closed before the session moved.', detail: '' };
 
 function showSaved(record: MoveRecord) {
   const { moveId, sourceId, chatId, phase, told } = record;
@@ -173,7 +173,7 @@ export function startMove(job: MoveJob): void {
     }
     mfToast.error(
       error instanceof MessageBusy
-        ? 'Wait for the message to come back before moving this chat.'
+        ? 'Wait for the message to come back before moving this session.'
         : 'Couldn’t save your message.',
     );
     return;

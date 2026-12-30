@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { create } from 'zustand';
+import type { Project } from '@qlan-ro/mainframe-types';
 import { directoryDenied, listWorker, pairingRejected, workerKey, type WorkerListing } from '../lib/worker-projects';
 import { useTokenRevisions } from '../lib/token-store';
 import { useServersStore, type Server } from '../store/servers';
@@ -23,6 +24,14 @@ const directoryLanes = Array.from({ length: 3 }, () => Promise.resolve());
 
 function pairedServers(servers: Server[], revisions: Record<string, number>) {
   return servers.map((server) => ({ server, origin: workerKey(server, revisions[server.id] ?? 0) }));
+}
+
+/** Shows where a project stands before its worker is read again. */
+export function showProjectPlace(origin: string, projectId: string, place: Pick<Project, 'pinnedAt' | 'hidden'>) {
+  const directory = useDirectories.getState()[origin];
+  if (!directory?.listing) return;
+  const projects = directory.listing.projects.map((p) => (p.id === projectId ? { ...p, ...place } : p));
+  useDirectories.setState({ [origin]: { ...directory, listing: { ...directory.listing, projects } } });
 }
 
 export function useWorkers(): Worker[] {
@@ -52,15 +61,21 @@ async function loadDirectory({ server, origin }: Paired, signal: AbortSignal) {
   }
 }
 
-function refreshDirectories(signal: AbortSignal) {
-  const { servers, disconnected } = useServersStore.getState();
+function refreshDirectories(signal: AbortSignal, scope: 'all' | 'retry') {
+  const { servers, disconnected, status } = useServersStore.getState();
   const paired = pairedServers(servers, useTokenRevisions.getState());
-  const pending = paired.filter(({ server }) => !disconnected.includes(server.id));
   const known = useDirectories.getState();
-  const next = paired.map(({ origin }): [string, Directory] => {
+  if (scope === 'retry' && paired.some(({ origin }) => known[origin]?.refreshing)) return;
+  const pending: Paired[] = [];
+  const next = paired.map(({ server, origin }): [string, Directory] => {
     const directory = known[origin] ?? { state: 'loading' };
-    return [origin, { ...directory, refreshing: pending.some((worker) => worker.origin === origin) }];
+    const missing = directory.state === 'offline' || directory.incomplete === true;
+    const retry = missing && status[server.id] !== 'needs-repair';
+    const refreshing = !disconnected.includes(server.id) && (scope === 'all' || retry);
+    if (refreshing) pending.push({ server, origin });
+    return [origin, { ...directory, refreshing }];
   });
+  if (scope === 'retry' && !pending.length) return;
   useDirectories.setState(Object.fromEntries(next), true);
   async function run() {
     while (!signal.aborted) {
@@ -74,37 +89,46 @@ function refreshDirectories(signal: AbortSignal) {
   });
 }
 
-/** Every worker's projects, read again when the screen or the app comes back to the front, or while a part is missing. */
+/** A healthy listing can stay stale until a pull, focus, foreground, pairing change or reconnect. */
 export function useWorkerProjects() {
+  return useWorkerListings(useIsFocused());
+}
+
+/** The same outside a screen, while `focused`. */
+export function useWorkerListings(focused: boolean) {
   const workers = useWorkers();
   const reachable = JSON.stringify(workers.map(({ origin, state }) => [origin, state === 'disconnected']));
-  const focused = useIsFocused();
-  const [attempt, retry] = useState(0);
+  const active = useRef<AbortSignal | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const appState = AppState.addEventListener('change', (state) => state === 'active' && retry((n) => n + 1));
+    const appState = AppState.addEventListener('change', (state) => state === 'active' && setAttempt((n) => n + 1));
     return () => appState.remove();
   }, []);
   useEffect(() => {
     if (!focused) return;
     const controller = new AbortController();
-    refreshDirectories(controller.signal);
+    active.current = controller.signal;
+    refreshDirectories(controller.signal, 'all');
     return () => controller.abort();
   }, [reachable, focused, attempt]);
 
   const directories = useDirectories();
   const connected = workers.filter(({ state }) => state !== 'disconnected');
   const loading = connected.some(({ origin }) => directories[origin]?.refreshing);
-  const incomplete = connected.some(({ origin }) => directories[origin]?.incomplete);
+  const incomplete = connected.some(({ origin, state }) => state === 'connected' && directories[origin]?.incomplete);
   const missing = !loading && (incomplete || workers.some(({ state }) => state === 'offline'));
   useEffect(() => {
     if (!focused || !missing) return;
-    const timer = setInterval(() => AppState.currentState === 'active' && retry((n) => n + 1), RETRY_MS);
+    const timer = setInterval(() => {
+      const signal = active.current;
+      if (signal && !signal.aborted && AppState.currentState === 'active') refreshDirectories(signal, 'retry');
+    }, RETRY_MS);
     return () => clearInterval(timer);
   }, [focused, missing]);
   return {
     workers,
     loading,
     incomplete,
-    refresh: () => retry((n) => n + 1),
+    refresh: () => setAttempt((n) => n + 1),
   };
 }

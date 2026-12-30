@@ -40,6 +40,7 @@ export function CombinedSelect({ disabled, className, ...menu }: CombinedSelectP
           <button
             type="button"
             data-testid="composer-model-permission-select"
+            data-model-control
             data-permissions-control
             aria-haspopup="dialog"
             aria-label={`Model and permissions: ${summary}`}

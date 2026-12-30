@@ -55,7 +55,7 @@ it('shows an opened shared bot in place of the session, and the session again on
   expect(screen.getByText('The session')).toBeVisible();
   act(() => openSharedSession('p1', 'designer', 's1'));
   expect(screen.getByTestId('shared-bot-view')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Switch conversation, now in Garden / Shared Designer' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Switch session, now in Garden / Shared Designer' })).toBeVisible();
   expect(screen.queryByText('The session')).toBeNull();
   act(closeSharedBot);
   expect(screen.getByText('The session')).toBeVisible();

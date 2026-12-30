@@ -1,4 +1,4 @@
-import { useSeenFailures } from '../../../store/seen-failures';
+import { useReadMarks } from '../../../store/read-marks';
 import { sortProjectsByRecentActivity } from '@qlan-ro/mainframe-client-core/sessions/view-model/project-activity';
 import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-probe';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
@@ -8,7 +8,8 @@ import { newSessionAdapterId } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
 import { openScreen } from '../../../lib/open-screen';
-import { useSessionRefresh, useWholeList } from '../../../components/sessions/useSessionList';
+import { useSessionSearch } from '../../../components/sessions/useSessionSearch';
+import { useSessionRefresh } from '../../../components/sessions/useSessionList';
 import { useNow } from '../../../hooks/useNow';
 import { archiveSessionWithConfirm } from '../../../lib/archive-session';
 import { useArchiving, withoutArchiving } from '../../../lib/idle-archive';
@@ -22,6 +23,7 @@ import { RepairSheet } from '../../../components/daemon/RepairSheet';
 import { confirmRemoveServer } from '../../../components/daemon/RemoveConfirm';
 import { useServersStore, type Server } from '../../../store/servers';
 import { listedMobileSessions, mobileSessionGroups } from '../../../lib/session-list';
+import { useUnsentMessages } from '../../../lib/unsent-message';
 import { useSharedDirectory } from '../../../lib/shared-bots/directory';
 import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
 import type { SortMode } from '@qlan-ro/mainframe-client-core/sessions/view-model/group-sessions';
@@ -38,7 +40,6 @@ export default function SessionsScreen() {
   }, [chats]);
   const limit = useChatsStore((s) => s.limit);
   const listedAutomationIds = useChatsStore((s) => s.listedAutomationIds);
-  const unread = useChatsStore((s) => s.unread);
   const projects = useProjectsStore((s) => s.projects);
 
   const loading = useChatsStore((s) => !s.chatsLoaded);
@@ -60,11 +61,11 @@ export default function SessionsScreen() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [tags, setTags] = useState(new Set<string>());
   const [synthetic, setSynthetic] = useState(new Set<SyntheticTag>());
-  const seen = useSeenFailures();
+  const marks = useReadMarks();
   const archiving = useArchiving();
   const items = useMemo(
-    () => listedMobileSessions(withoutArchiving(chats, serverId, archiving), listedAutomationIds, seen),
-    [chats, serverId, archiving, listedAutomationIds, seen],
+    () => listedMobileSessions(withoutArchiving(chats, serverId, archiving), listedAutomationIds, marks),
+    [chats, serverId, archiving, listedAutomationIds, marks],
   );
   const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, items), [projects, items]);
   const scope = useMemo(
@@ -81,12 +82,9 @@ export default function SessionsScreen() {
     [serverId, setScope],
   );
 
-  const searching = search.trim() !== '';
-  const searchingOlder = useWholeList(searching, serverId);
   const { refreshing, refresh, loadOlder } = useSessionRefresh();
-  const filtered = searching || scope.size > 0 || status !== 'all' || tags.size > 0 || synthetic.size > 0;
+  const filtered = scope.size > 0 || status !== 'all' || tags.size > 0 || synthetic.size > 0;
   const clearFilters = () => {
-    setSearch('');
     changeScope('');
     setStatus('all');
     setTags(new Set());
@@ -120,24 +118,18 @@ export default function SessionsScreen() {
 
   const shared = useSharedDirectory((s) => s.projects);
   const members = useMemo(() => shared.flatMap((entry) => entry.members), [shared]);
+  const unsent = useUnsentMessages(serverId);
   const now = useNow(60_000);
-  const groups = useMemo(
-    () =>
-      mobileSessionGroups(
-        items,
-        sortedProjects,
-        {
-          filterProjectIds: scope,
-          statusFilter: status,
-          selectedTags: tags,
-          selectedSynthetic: synthetic,
-        },
-        sort,
-        search,
-        { unread, members, now },
-      ),
-    [items, sortedProjects, scope, status, tags, synthetic, sort, search, unread, members, now],
+  const filters = useMemo(
+    () => ({ filterProjectIds: scope, statusFilter: status, selectedTags: tags, selectedSynthetic: synthetic }),
+    [scope, status, tags, synthetic],
   );
+  const state = useMemo(() => ({ members, now, unsent }), [members, now, unsent]);
+  const groups = useMemo(
+    () => mobileSessionGroups(items, sortedProjects, filters, sort, state),
+    [items, sortedProjects, filters, sort, state],
+  );
+  const found = useSessionSearch({ query: search, serverId, items, projects, filters, state });
 
   const renameSessionChat = useMemo(
     () => chats.find((c) => c.id === renameSessionId) ?? null,
@@ -166,13 +158,14 @@ export default function SessionsScreen() {
         onFilterChange={changeScope}
         search={search}
         onSearchChange={setSearch}
-        loading={loading || searchingOlder}
+        found={found}
+        loading={loading}
         failed={failed}
         filtered={filtered}
         onClearFilters={clearFilters}
         refreshing={refreshing}
         onRefresh={() => void refresh()}
-        onOlder={!searching && chats.length >= limit ? () => void loadOlder() : undefined}
+        onOlder={!search.trim() && chats.length >= limit ? () => void loadOlder() : undefined}
         onSessionPress={openSession}
         onArchive={handleArchive}
         onOpenSandbox={(id) => {

@@ -39,6 +39,15 @@ export interface CredentialGrant {
   createdAt: string;
 }
 
+/** A key an agent's program reads from `.env.local`. The person types it; no answer ever holds one. */
+export interface EnvKeyRequest {
+  id: string;
+  chatId: string;
+  name: string;
+  /** The session's folder belongs to a Git repository, which will ignore the file. */
+  git: boolean;
+}
+
 export interface CredentialStatus {
   /** The stable id of this worker, as `CredentialRequest.workerId` names it. */
   workerId: string;

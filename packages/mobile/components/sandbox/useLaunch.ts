@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+import { launchList } from '@qlan-ro/mainframe-client-core/projects/launch-list';
 import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch, type LaunchConfigRow } from '../../lib/api';
 import { daemonClient } from '../../lib/daemon-client';
 import { filterByScope, isLive, launchScope, useSandboxStore } from '../../store/sandbox';
@@ -18,15 +19,19 @@ function readLaunch(projectId: string, chatId: string | undefined) {
   ]);
 }
 
-/** Adds what runs in `scope` without a config, so it can still be stopped. */
-function useWithUnlisted(configs: LaunchConfigRow[], scope: string): LaunchConfigRow[] {
+/** The rows to list, with what runs in `scope` without a config, so it can still be stopped. */
+function useLaunchRows(configs: LaunchConfigRow[], scope: string) {
   const processStatuses = useSandboxStore((s) => s.processStatuses);
-  return useMemo(() => {
-    const unlisted = [...filterByScope(processStatuses, scope)]
+  const [all, setAll] = useState(false);
+  const toggle = useCallback(() => setAll((shown) => !shown), []);
+  const rows = useMemo(() => {
+    const statuses = filterByScope(processStatuses, scope);
+    const unlisted = [...statuses]
       .filter(([name, status]) => isLive(status) && !configs.some((config) => config.name === name))
       .map(([name]) => ({ name, command: '', preview: false, unlisted: true }));
-    return unlisted.length > 0 ? [...configs, ...unlisted] : configs;
-  }, [configs, scope, processStatuses]);
+    return launchList([...configs, ...unlisted], (name) => (statuses.get(name) ?? 'stopped') !== 'stopped', all);
+  }, [configs, scope, processStatuses, all]);
+  return { configs: rows.shown, more: rows.more, toggle };
 }
 
 /**
@@ -62,7 +67,7 @@ export function useLaunchConfigs(projectId: string | undefined, chatId: string |
     };
   }, [projectId, chatId, attempt]);
 
-  return { configs: useWithUnlisted(configs, scope), scope, state, reload };
+  return { ...useLaunchRows(configs, scope), scope, state, reload };
 }
 
 /** Starts and stops one config at a time each. A refusal is shown: the row keeps its old state and says nothing. */

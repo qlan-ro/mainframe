@@ -12,9 +12,10 @@ use mainframe_types::chat::{Chat, ChatMessage};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings_kv::{MemorySettings, SettingsKv};
 
-use super::fake_adapters::{FakeAdapterPort, PinFailure};
+use super::fake_adapters::FakeAdapterPort;
 use super::fake_events::FakeEventEmitter;
 use super::fake_paths::FakeProjectPaths;
+use super::fake_pin::PinFailure;
 use super::fake_push::FakePusher;
 use super::fake_store::FakeChatStore;
 use super::fake_workspace::FakeWorkspacePort;

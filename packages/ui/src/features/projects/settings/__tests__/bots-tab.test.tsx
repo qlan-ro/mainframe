@@ -1,7 +1,8 @@
 /** The Bots tab against two workers: what it lists, and which worker each change reaches. */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { answerWorkerProject, useProjectQuestion } from '../../placement/choose-project';
@@ -79,9 +80,10 @@ it('says why a bot on an offline worker can’t be changed, and keeps it in the 
   expect(screen.getByRole('menuitem', { name: 'Remove…' })).toHaveAttribute('aria-disabled', 'true');
 });
 
-it('saves an edit on the bot’s own worker over the values it read', async () => {
+it('saves an edit on the bot’s own worker over the values it read, with the memory it doesn’t show', async () => {
   const input = await editFinch();
   expect(input).toHaveValue('Review designs.');
+  expect(screen.queryByDisplayValue('Skips icons.')).toBeNull();
   expect(screen.getByTestId('bot-edit-save')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByTestId('bot-edit-worker')).toHaveTextContent('Runs onStudio');
   expect(screen.getByTestId('bot-edit-provider')).toHaveTextContent('ProviderClaude');
@@ -98,8 +100,8 @@ it('saves an edit on the bot’s own worker over the values it read', async () =
       method: 'PUT',
       path: '/api/projects/sp/bots/finch',
       body: {
-        previous: { name: 'Finch', instructions: 'Review designs.', skills: [], memory: '' },
-        next: { name: 'Wren', instructions: 'Review copy.', skills: [], memory: '' },
+        previous: { name: 'Finch', instructions: 'Review designs.', skills: [], memory: 'Skips icons.' },
+        next: { name: 'Wren', instructions: 'Review copy.', skills: [], memory: 'Skips icons.' },
       },
     },
   ]);
@@ -115,15 +117,19 @@ it.each<[string, Response, string]>([
   fireEvent.click(screen.getByTestId('bot-edit-save'));
   expect(await screen.findByRole('alert')).toHaveTextContent(reason);
   expect(screen.getByLabelText('Instructions')).toHaveValue('Review copy.');
-  const reload = async (discard: boolean) => {
-    fireEvent.click(screen.getByTestId('bot-edit-reload'));
-    expect(useConfirmBridge.getState().pending?.title).toBe('Discard changes?');
-    await act(async () => useConfirmBridge.getState().resolve(discard));
-  };
-  await reload(false);
-  expect(screen.getByLabelText('Instructions')).toHaveValue('Review copy.');
-  await reload(true);
+  fireEvent.click(screen.getByTestId('bot-edit-reload'));
+  toast.dismiss();
   expect(await screen.findByLabelText('Instructions')).toHaveValue('Review designs.');
+});
+
+it('closes a changed bot at once, and Reopen shows its page as it was', async () => {
+  render(<Toaster />);
+  fireEvent.change(await editFinch(), { target: { value: 'Review type.' } });
+  fireEvent.click(screen.getByTestId('bot-edit-cancel'));
+  expect(screen.queryByTestId('bot-edit-finch')).toBeNull();
+  expect(await screen.findByText('Your changes to Finch weren’t saved')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(await screen.findByLabelText('Instructions')).toHaveValue('Review type.');
 });
 
 async function moveIris() {

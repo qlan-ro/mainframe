@@ -112,7 +112,7 @@ async fn a_task_is_running_only_while_something_writes_its_file() {
     let modified = mtime_ms(&fs::metadata(stopped).unwrap());
     assert_eq!(task.ended_at, Some(modified));
     let summary = task.summary.as_deref();
-    assert_eq!(summary, Some("recovered after daemon restart"));
+    assert_eq!(summary, Some("found again after a restart"));
 
     let mut kinds = Vec::new();
     while let Ok(event) = events.try_recv() {

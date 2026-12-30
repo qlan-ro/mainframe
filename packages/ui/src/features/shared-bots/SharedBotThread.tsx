@@ -25,7 +25,7 @@ function ReadAlong() {
     >
       <EyeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-40 flex-1 wrap-anywhere">
-        {bot.removedAt ? `The project owner removed ${bot.name}. You can still read this conversation.` : asked}
+        {bot.removedAt ? `The project owner removed ${bot.name}. You can still read this chat.` : asked}
       </p>
       {!bot.removedAt && (
         <Button size="sm" data-testid="shared-bot-ask" className="max-w-full" onClick={ask}>
@@ -42,7 +42,7 @@ function ReadAlong() {
   );
 }
 
-/** What the run waits for, above the message box. */
+/** What the run waits for, as the last thing in the chat. */
 function Waiting() {
   const { session, mine, starter, review, decide } = useSharedBotChat();
   if (!session?.waiting && !session?.permission) return null;
@@ -57,13 +57,15 @@ function Waiting() {
   );
 }
 
+const WAITING = <Waiting />;
+
 function SharedBotFooter() {
   const { bot, session, mine, readers, draft, voice, send, stop } = useSharedBotChat();
   const writable = !bot.removedAt && (!session || (session.kind === 'direct' && mine));
   return (
     <>
-      <BotStopped session={session} />
-      <Waiting />
+      {/* An answer that came says so itself. */}
+      {session?.rows[session.rows.length - 1]?.role === 'user' && <BotStopped session={session} />}
       <div className="min-h-0 overflow-y-auto">
         {writable ? (
           <BotComposer
@@ -95,7 +97,7 @@ export function SharedBotThread({ chat }: { chat: SharedBotChat }) {
   return (
     <SharedBotChatProvider value={chat}>
       <TranscriptQuoteContext.Provider value={quote}>
-        <BotRows name={bot.name} threadId={threadId} session={session} footer={SharedBotFooter} />
+        <BotRows name={bot.name} threadId={threadId} session={session} footer={SharedBotFooter} request={WAITING} />
       </TranscriptQuoteContext.Provider>
     </SharedBotChatProvider>
   );

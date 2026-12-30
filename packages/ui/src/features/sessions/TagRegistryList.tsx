@@ -1,5 +1,4 @@
 /** The registry rows, one of which may be an input renaming its tag. */
-import { requestConfirm } from '@/lib/confirm-bridge';
 import type { Tag } from '@qlan-ro/mainframe-types';
 import { CommandGroup } from '@/components/ui/command';
 import { TagRegistryRow } from './TagRegistryRow';
@@ -32,19 +31,7 @@ export function TagRegistryList({ tags, applied, mutations, edit, onEdit }: TagR
           onToggle={() => void mutations.toggle(tag.name)}
           onStartRename={() => onEdit({ kind: 'rename', tag: tag.name })}
           onRecolor={() => onEdit({ kind: 'recolor', tag: tag.name })}
-          onDelete={(anchor) =>
-            void requestConfirm({
-              title: 'Delete this tag?',
-              name: tag.name,
-              body: 'It goes from every session. You can’t undo this.',
-              confirmLabel: 'Delete tag',
-              pendingLabel: 'Deleting…',
-              destructive: true,
-              anchor,
-              testid: 'sessions-tag-delete-confirm',
-              action: () => mutations.remove(tag.name),
-            })
-          }
+          onDelete={() => mutations.remove(tag.name)}
           onCommitRename={(to) => {
             onEdit(null);
             if (to.length > 0) void mutations.rename(tag.name, to);

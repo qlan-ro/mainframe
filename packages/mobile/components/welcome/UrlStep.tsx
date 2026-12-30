@@ -103,7 +103,7 @@ function AddressHelp({ error }: { error: string }) {
     </View>
   ) : (
     <Text className="px-4 pt-[7px] text-mv-13 leading-[18px] text-mv-text-3">
-      Copy it from Remote access in Mainframe’s settings on your computer.
+      In Mainframe’s settings on your computer, open Connections and press Pair.
     </Text>
   );
 }

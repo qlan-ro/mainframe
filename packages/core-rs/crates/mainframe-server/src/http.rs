@@ -178,6 +178,7 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: Option<&str>) {
 /// The per-chat lifecycle and action routes under `/api/chats`, with the worktree routes.
 fn chat_routes() -> Router<Arc<AppCtx>> {
     Router::new()
+        .merge(routes::catch_up::router())
         .merge(routes::chats::router())
         .merge(routes::chat_discard::router())
         .merge(routes::worktree::router())
@@ -188,6 +189,9 @@ fn chat_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::task_sessions::router())
         .merge(routes::chat_native_session::router())
         .merge(routes::chat_side_chat::router())
+        .merge(routes::chat_continue::router())
+        .merge(routes::chat_read::router())
+        .merge(routes::chat_unattended::router())
         .merge(routes::chat_switch::router())
         .merge(routes::chat_workflow_runs::router())
         .merge(routes::computer::router())
@@ -207,11 +211,12 @@ fn credential_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::automation_admin::router())
         .merge(routes::automation_credentials_github::router())
         .merge(routes::credentials::router())
+        .merge(routes::env_keys::router())
 }
 
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
-        .merge(routes::restart::router())
+        .merge(routes::restart::router().merge(routes::quit::router()))
         .route("/health", get(routes::health::get_health))
         .merge(routes::auth::router())
         .merge(routes::device::router())

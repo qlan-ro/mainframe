@@ -4,7 +4,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 const OPENED_EVENT: &str = "app-link:opened";
 
@@ -42,10 +42,7 @@ pub fn opened(app: &AppHandle, urls: &[url::Url]) {
     if let Err(error) = app.emit(OPENED_EVENT, ()) {
         tracing::warn!(%error, "could not announce an opened link");
     }
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+    crate::main_window::bring_forward(app);
 }
 
 /// The waiting invitation link, once.

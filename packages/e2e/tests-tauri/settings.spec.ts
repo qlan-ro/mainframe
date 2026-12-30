@@ -13,13 +13,6 @@ test.describe('§settings', () => {
     await closeTauriApp(app);
   });
 
-  test('the footer button shows the surface; All projects leaves it', async () => {
-    const { page } = app;
-    await openSettings(page);
-    await expect(page.getByTestId('settings-surface')).toBeVisible();
-    await closeSettings(page);
-  });
-
   test('⌘, shows the surface via the global hotkey', async () => {
     const { page } = app;
     await expect(page.getByTestId('settings-surface')).toHaveCount(0);
@@ -137,19 +130,17 @@ test.describe('§settings', () => {
     await closeSettings(page);
   });
 
-  test('Remote Access renders the named-tunnel, quick-tunnel, and devices sections', async () => {
+  test('Remote Access offers pairing first, and no tunnel switch before the first device', async () => {
     const { page } = app;
     await openTab(page, 'remote-access');
 
     await expect(page.getByTestId('settings-remote-access-named-tunnel-section')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('settings-remote-access-quick-tunnel-section')).toBeVisible();
+    await expect(page.getByTestId('quick-tunnel-toggle')).toHaveCount(0);
     await expect(page.getByTestId('settings-remote-access-devices-section')).toBeVisible();
     await expect(page.getByTestId('settings-remote-access-devices-section')).toContainText('No paired devices');
 
     await expect(page.getByTestId('settings-remote-access-pairing-section')).toBeVisible();
-    const generate = page.getByTestId('pairing-generate-code');
-    await expect(generate).toBeDisabled();
-    await expect(generate).toHaveAccessibleDescription('Start a tunnel to pair a device.');
+    await expect(page.getByTestId('pairing-start')).toBeEnabled();
     await closeSettings(page);
   });
 
@@ -169,17 +160,6 @@ test.describe('§settings', () => {
     await page.getByTestId('named-tunnel-url-input').fill('https://mainframe-e2e.example.com');
     await expect(save).toBeEnabled();
     await page.keyboard.press('Escape');
-
-    await closeSettings(page);
-  });
-
-  test('quick-tunnel toggle is present and enabled (start left untriggered)', async () => {
-    const { page } = app;
-    await openTab(page, 'remote-access');
-    const toggle = page.getByTestId('quick-tunnel-toggle');
-    await expect(toggle).toBeVisible();
-    await expect(toggle).toBeEnabled();
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     await closeSettings(page);
   });

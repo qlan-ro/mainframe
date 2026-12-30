@@ -10,7 +10,11 @@ import {
 import { jamesMember, oliviaMember, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { ArtifactPage } from '../ArtifactPage';
 import { previewWorker } from '../../artifact-library/__tests__/preview-fixtures';
+import { encodeTextToBase64 } from '../../artifact-library/draft-files';
+import { getHost } from '@/lib/host';
 import { snapshot } from './fixtures';
+
+const host = getHost();
 
 const ME = jamesMember.membershipId;
 const OTHER = oliviaMember.membershipId;
@@ -181,6 +185,39 @@ it('keeps an HTML version still until the reader runs it, and shows its source o
   await user.click(screen.getByRole('button', { name: 'Source' }));
   expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
   expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');
+});
+
+it('saves the page on screen as one file with its pictures, styles and scripts inside', async () => {
+  const save = vi.spyOn(host.fs, 'saveDownload').mockResolvedValue();
+  const v1 = snapshot(1);
+  v1.artifact.title = 'Load test: 500 users';
+  const page =
+    '<link rel="stylesheet" href="look/page.css"><img src="look/bars.png" srcset="look/big.png 2x"><img src="https://example.com/a.png"><script src="run.js"></script><p>Überblick</p>';
+  v1.bundle = {
+    title: 'Page',
+    entrypoint: 'index.html',
+    files: [
+      { path: 'index.html', contentBase64: encodeTextToBase64(page) },
+      { path: 'look/page.css', contentBase64: btoa('p { background: url("bars.png") }') },
+      { path: 'look/bars.png', contentBase64: 'QkFSUw==' },
+      { path: 'run.js', contentBase64: btoa('start()') },
+    ],
+  };
+  const { user } = open(v1);
+  await user.click(await screen.findByTestId('artifact-menu-shared'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Save to Downloads' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const [name, content] = save.mock.calls[0]!;
+  expect(name).toBe('Load test- 500 users.html');
+  const saved = new DOMParser().parseFromString(content, 'text/html');
+  const [bars, remote] = saved.querySelectorAll('img');
+  expect(bars!.outerHTML).toBe('<img src="data:image/png;base64,QkFSUw==">');
+  expect(remote!.getAttribute('src')).toBe('https://example.com/a.png');
+  const sheet = saved.querySelector('link')!.href.split('base64,')[1]!;
+  expect(atob(sheet)).toBe('p { background: url(data:image/png;base64,QkFSUw==) }');
+  expect(decodeURIComponent(saved.querySelector('script')!.src)).toContain('start()');
+  expect(saved.querySelector('meta')!.getAttribute('charset')).toBe('utf-8');
+  expect(saved.body.textContent).toContain('Überblick');
 });
 
 it('counts the comments on earlier versions and opens them there', async () => {

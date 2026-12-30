@@ -82,10 +82,10 @@ async function start(cloud: ReturnType<typeof fakeCloud>, routes: Routes, chat?:
 it('opens an offered chat where the person can decline it, and doesn’t list what they sent', async () => {
   const cloud = fakeCloud([inbound(), offerOf({ id: 'sent' })]);
   await start(cloud, {});
-  expect(await row('offer')).toHaveTextContent(`${TITLE}Olivia handed you this chatNorth`);
+  expect(await row('offer')).toHaveTextContent(`${TITLE}Olivia handed you this sessionNorth`);
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
   press(TITLE);
-  expect(await screen.findByRole('dialog')).toHaveTextContent('Olivia handed you this chat');
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Olivia handed you this session');
   press('Decline');
   await nothing();
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -250,7 +250,7 @@ it('stops asking about the device once the offer is over', async () => {
 it('switches to the worker that has the chat to check a device there', async () => {
   fake.paired = [{ id: 'studio', label: 'Studio server' }];
   const listed = { id: 'c1', title: TITLE, custom: { projectId: 'p1' } };
-  const studio = { items: [listed], projects: [], bots: {}, unread: [], online: true };
+  const studio = { items: [listed], projects: [], bots: {}, online: true };
   useWorkerSessions.setState({ workers: { studio } as never });
   await refused('http://studio');
   press(TITLE);

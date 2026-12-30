@@ -40,17 +40,19 @@ it('has the browsing and capture controls, and none that run a process (AC5)', (
   renderTab('http://localhost:5173/');
 
   const toolbar = screen.getByTestId('url-tab-toolbar');
-  for (const id of ['preview-url-input', 'preview-url-reload', 'preview-url-open-browser', 'preview-toolbar-inspect']) {
+  for (const id of [
+    'preview-url-input',
+    'preview-url-reload',
+    'preview-url-open-browser',
+    'tab-comment',
+    'tab-capture',
+  ]) {
     expect(toolbar).toContainElement(screen.getByTestId(id));
   }
-  for (const id of ['preview-run-start', 'preview-run-stop', 'preview-toolbar']) {
-    expect(screen.queryByTestId(id)).toBeNull();
-  }
-
-  expect(screen.queryByTestId('url-tab-inspect-active-indicator')).toBeNull();
-  fireEvent.click(screen.getByTestId('preview-toolbar-inspect'));
-  const hint = screen.getByTestId('url-tab-inspect-active-indicator');
-  expect(screen.getByTestId('url-tab-body-loaded')).not.toContainElement(hint);
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' });
+  expect(screen.getAllByRole('menuitem').map((row) => row.textContent)).toEqual([
+    expect.stringContaining('Clear saved data and reload'),
+  ]);
 });
 
 it.each([
@@ -156,11 +158,12 @@ it('still suggests a typed address after a restart', async () => {
 });
 
 it('offers every running server of the project, whether or not it has a tab', async () => {
+  const command = { runtimeExecutable: 'pnpm', runtimeArgs: [], url: null };
   launch.configs = [
-    { name: 'web', port: 5173, url: null },
-    { name: 'storybook', port: 6006, url: null },
-    { name: 'worker', port: null, url: null },
-    { name: 'docs', port: 4000, url: null },
+    { name: 'web', port: 5173, ...command },
+    { name: 'storybook', port: 6006, ...command },
+    { name: 'worker', port: null, ...command },
+    { name: 'docs', port: 4000, ...command },
   ];
   launch.statuses = { web: 'running', storybook: 'running', worker: 'running', docs: 'stopped' };
   renderTab('');

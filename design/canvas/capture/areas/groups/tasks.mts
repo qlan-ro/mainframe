@@ -1,5 +1,5 @@
 import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
-import { escape, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import { escape, parkPointer, reload, seedWorkbench, stubUsage } from '../../seed.mts';
 import { TYPE_NAMES } from '../../../../../packages/ui/src/features/tasks/task-names.js';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 type Page = CaptureContext['page'];
@@ -7,6 +7,12 @@ const click = (p: Page, id: string) => p.getByTestId('tasks-' + id).click();
 
 async function open({ page }: CaptureContext) {
   await seedWorkbench(page);
+  await openView(page, 'tasks');
+  await page.getByTestId('tasks-board').waitFor();
+}
+/** The board as after a start, without the notices of an earlier state. */
+export async function reopen(page: Page) {
+  await reload(page);
   await openView(page, 'tasks');
   await page.getByTestId('tasks-board').waitFor();
 }
@@ -46,11 +52,16 @@ const details = [
     await click(p, 'dep-input');
     await p.getByTestId('tasks-dep-opt-1').waitFor();
   }),
-  shot('filter-priority', 'Choose a task filter', async (p) => {
+  shot('not-saved', 'Cancel asks nothing. Reopen brings the form back as it was', async (p) => {
     await click(p, 'edit-title');
     await p.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await p.getByRole('button', { name: 'Discard' }).click();
-    await click(p, 'filter');
+    await p.getByText('New task wasn’t saved').waitFor();
+    await parkPointer(p);
+  }),
+  shot('filter-project', 'Show the tasks of one project', async (p) => {
+    await reopen(p);
+    await click(p, 'filter-project');
+    await p.getByTestId('tasks-filter-options-project').waitFor();
   }),
   shot('sort-menu', 'Sort tasks', async (p) => {
     await p.keyboard.press('Escape');

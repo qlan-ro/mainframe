@@ -5,10 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 
-const DELEGATED = 'Delegated task transcript · read-only. The agent that started it drives this chat.';
-
-/** Stands in for the composer in a chat that takes no message. A delegated task's parent agent drives it. */
-export function ReadOnlyFooter({ note = DELEGATED, children }: { note?: string; children?: ReactNode }) {
+/** Stands in for the composer in a chat that takes no message. */
+export function ReadOnlyFooter({ note, children }: { note: string; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;

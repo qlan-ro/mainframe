@@ -1,17 +1,33 @@
 import type { ReactNode } from 'react';
-import { CloudOff, Eye, FileText, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CloudOff, Eye, FileSearch, FileText, MessageSquare, type LucideIcon } from 'lucide-react';
 import { useNow } from '@/lib/use-now';
+import { useAutomationNews } from '../automations/data/use-automation-news';
 import { OverviewList, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
+import { EndedSessions } from '../projects/page/SessionRows';
 import { formatCompactTime } from '../sessions/compact-time';
+import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
+import { AutomationNewsList } from './AutomationNewsList';
 import { DismissNotice } from './DismissNotice';
 import { describeNotice, type NoticeItem } from './notices';
 import { useOpenNotice } from './use-open-notice';
 
-const ICONS: Record<NoticeItem['kind'], LucideIcon> = { shared: Eye, published: FileText, ended: CloudOff };
+const ICONS: Record<NoticeItem['kind'], LucideIcon> = {
+  shared: Eye,
+  published: FileText,
+  done: CircleCheck,
+  comment: MessageSquare,
+  reviewed: FileSearch,
+  ended: CloudOff,
+};
 
 interface Props {
   items: readonly NoticeItem[];
+}
+
+interface HomeProps extends Props {
+  /** The sessions that ended and wait to be opened. */
+  ended: readonly SessionItem[];
 }
 
 interface ListProps extends Props {
@@ -52,12 +68,19 @@ function NewsList({ items, label, inProject = false }: ListProps) {
   );
 }
 
-/** What teammates did that asks nothing of this person, each until it is opened or dismissed. */
-export function NewsSection({ items }: Props) {
-  if (!items.length) return null;
+const counted = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? '' : 's'}` : undefined);
+
+/** What sessions, automations and teammates did that asks nothing of this person, each until it is opened or dismissed. */
+export function HomeActivitySection({ items, ended }: HomeProps) {
+  const automations = useAutomationNews((s) => s.news);
+  if (!items.length && !automations.length && !ended.length) return null;
+  const sessions = counted(ended.length, 'session');
+  const detail = [sessions && `${sessions} not opened yet`, counted(automations.length, 'automation')];
   return (
-    <OverviewSection title="News" testId="news">
-      <NewsList label="News" items={items} />
+    <OverviewSection title="Activity" testId="news" detail={detail.filter(Boolean).join(' · ') || undefined}>
+      <EndedSessions sessions={ended} />
+      <AutomationNewsList items={automations} />
+      <NewsList label="From teammates" items={items} />
     </OverviewSection>
   );
 }

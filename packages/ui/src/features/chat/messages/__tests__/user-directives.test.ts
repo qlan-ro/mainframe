@@ -8,6 +8,7 @@ const token =
 const command = token('command');
 const mention = token('mention');
 const session = token('session');
+const key = token('credential');
 
 /** Segments, with plain text as a string. */
 type Segments = (string | Unstable_DirectiveSegment)[];
@@ -33,6 +34,8 @@ it.each<[string, Segments]>([
   ['use /word here', ['use /word here']],
   ['look at @session[Foo] please', ['look at ', session('@session[Foo]', 'Foo'), ' please']],
   ['see @session now', ['see ', mention('@session', 'session'), ' now']],
+  ['use @key:Postbox.', ['use ', key('@key:Postbox', 'Postbox'), '.']],
+  ['@key:"Staging API" too', [key('@key:"Staging API"', 'Staging API'), ' too']],
   ['@session[]', [session('@session[]', '')]],
   ['email@session[x]', ['email@session[x]']],
   [

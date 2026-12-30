@@ -7,7 +7,7 @@ import { FolderOpen } from 'lucide-react';
 import type { Chat, BranchInfo } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Separator } from '@/components/ui/separator';
+import { MenuStrip } from '@/components/ui/menu-search';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { getGitBranches, getProjectWorktrees } from '@/lib/api/git';
 import type { WorktreeEntry } from '@/lib/api/git';
@@ -15,7 +15,6 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useHost } from '@/lib/host';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { mfToast } from '@/lib/toast';
-import { WorktreeNotice } from './WorktreeNotice';
 import { WorktreeMenu } from './WorktreeMenu';
 import { ComposerHint } from '../composer-card-context';
 import { useWorktreeMove } from './use-worktree-move';
@@ -26,13 +25,12 @@ import { useWorktreeMove } from './use-worktree-move';
 
 function ActiveInfo({ chat, branch, baseBranch }: { chat: Chat; branch?: string; baseBranch?: string }) {
   return (
-    <div data-testid="composer-worktree-active-info" className="flex flex-col gap-1.5 px-2 py-1.5">
-      <div className="flex items-center gap-1.5">
+    <div data-testid="composer-worktree-active-info">
+      <MenuStrip>
         <span className="inline-block size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
-        <span className="text-meta/[1.45] font-semibold text-foreground">Isolated in worktree</span>
-      </div>
-      <Separator />
-      <div className="grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-0.5 text-meta/[1.45]">
+        Isolated in worktree
+      </MenuStrip>
+      <div className="grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 px-3.5 pt-3 text-meta/[1.45]">
         <span className="text-muted-foreground">Branch</span>
         <TruncatedWithTooltip
           text={branch ?? chat.branchName ?? '—'}
@@ -66,6 +64,14 @@ function ActiveInfo({ chat, branch, baseBranch }: { chat: Chat; branch?: string;
 
 const BUSY_NOTE = 'Available once the current response finishes — rebinding now would cut it off.';
 
+function Note({ testId, children }: { testId: string; children: string }) {
+  return (
+    <p role="note" data-testid={testId} className="px-3.5 pt-1 text-meta text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
 export interface WorktreePopoverProps {
   chat: Chat;
   branch?: string;
@@ -89,7 +95,7 @@ function OpenFolder({ path, onDone }: { path: string; onDone: () => void }) {
     <Button
       variant="ghost"
       data-testid="composer-worktree-open-folder"
-      className="justify-start"
+      className="mx-1.5 justify-start px-2"
       onClick={() => {
         onDone();
         host.fs.openPath(path).catch((error: unknown) =>
@@ -148,7 +154,7 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
   const { data, error, retry } = useWorktrees(port, chat);
   if (error)
     return (
-      <div className="px-2.5">
+      <div className="px-2">
         <StateRow
           state="failed"
           wrap
@@ -161,7 +167,7 @@ function Destinations({ port, chat, disabled, move }: DestinationsProps) {
     );
   if (!data)
     return (
-      <div className="px-2.5">
+      <div className="px-2">
         <StateRow state="loading" message="Loading the worktrees…" onRetry={retry} testId="composer-worktree-retry" />
       </div>
     );
@@ -215,7 +221,7 @@ export function WorktreePopover({
         align="start"
         side="top"
         sideOffset={6}
-        className="gap-2 p-2"
+        className="w-78 gap-2 p-0"
         onOpenAutoFocus={isIsolated ? focusFirstButton : undefined}
       >
         {chat.worktreePath && (
@@ -224,32 +230,34 @@ export function WorktreePopover({
             <OpenFolder path={chat.worktreePath} onDone={() => setOpen(false)} />
           </>
         )}
-        <div className="px-2.5 text-control font-medium text-foreground">
-          {isIsolated ? 'Move to another worktree' : 'Move to a worktree'}
-        </div>
+        {isIsolated ? (
+          <div className="mt-2 px-3.5 text-body font-semibold text-foreground">Move to another worktree</div>
+        ) : (
+          <MenuStrip>Move to a worktree</MenuStrip>
+        )}
         {busy ? (
-          <WorktreeNotice testId="composer-worktree-busy">{BUSY_NOTE}</WorktreeNotice>
+          <Note testId="composer-worktree-busy">{BUSY_NOTE}</Note>
         ) : (
           hasMessages &&
           !isIsolated && (
-            <WorktreeNotice testId="composer-worktree-mid-session-warning">
-              Session will pause and resume in the worktree.
-            </WorktreeNotice>
+            <Note testId="composer-worktree-mid-session-warning">Session will pause and resume in the worktree.</Note>
           )
         )}
         {apiError && (
-          <div className="px-2.5">
+          <div className="px-3.5">
             <FieldMessage error={apiError} />
           </div>
         )}
         {open && (
-          <Destinations
-            key={JSON.stringify([port, chat.projectId, chat.id, chat.worktreePath])}
-            port={port}
-            chat={chat}
-            disabled={busy}
-            move={move}
-          />
+          <div className="flex min-h-0 flex-col px-1.5 pb-1.5">
+            <Destinations
+              key={JSON.stringify([port, chat.projectId, chat.id, chat.worktreePath])}
+              port={port}
+              chat={chat}
+              disabled={busy}
+              move={move}
+            />
+          </div>
         )}
       </PopoverContent>
     </Popover>

@@ -39,10 +39,10 @@ function Harness({ initialValue }: { initialValue: string }) {
 }
 
 function toSource() {
-  fireEvent.click(screen.getByTestId('markdown-mode-edit'));
+  fireEvent.click(screen.getByTestId('markdown-source-toggle'));
 }
 function toPreview() {
-  fireEvent.click(screen.getByTestId('markdown-mode-preview'));
+  fireEvent.click(screen.getByTestId('markdown-preview-toggle'));
 }
 
 /** Clicks the CM6 gutter's add-button for a 1-based document line (real gutter, jsdom-clickable regardless of hover-only visual opacity). */
@@ -84,6 +84,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
 
     // Created first but at the HIGHEST line — the submit order must not be insertion order.
     fireEvent.click(screen.getByTestId('md-note-add-5-5'));
+    expect(screen.getByTestId('editor-comment-widget')).toHaveTextContent('Paragraph 2');
     typeDraft('preview note');
 
     toSource();

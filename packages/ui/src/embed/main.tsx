@@ -1,3 +1,5 @@
+import { BotLookProvider, StepsBar } from '@/features/chat/messages/bot/bot-look';
+import { useDirectBot } from '@/features/projects/bot-directory';
 import { startReconciling } from '@/features/chat/outbox/reconcile';
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
@@ -6,8 +8,11 @@ import { BotTranscript } from './BotTranscript';
 import { ChatFileBases } from './ChatFileBases';
 import { NativeActions } from './NativeActions';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
-import { EmbedFileDialog } from './EmbedFileDialog';
+import { EmbedAgents } from './EmbedAgents';
+import { EmbedFiles } from './EmbedFiles';
+import { EmbedPages, applyPageCommand } from './EmbedPages';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
+import { NativeTakeBack } from '@/features/chat/messages/UnreadLine';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
@@ -18,6 +23,7 @@ import { AcpChatController } from '@/features/chat/controller/acp-chat-controlle
 import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { setRulesSource } from '@/features/projects/turn-context';
+import { PageController } from '@/features/sessions/runtime/use-chat-controller';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -27,6 +33,7 @@ import { reseedOnReconnect } from '../app/reseed-on-reconnect';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { reconnectAcpClients } from '@/lib/daemon/acp-clients';
 import { daemonWs } from '@/lib/daemon/ws-client';
+import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { z } from 'zod';
 import { embedConfig, type embedBotChat, type embedBotDisplay } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { embedChats } from './embed-chats';
@@ -42,31 +49,55 @@ declare global {
   }
 }
 
+const postTakeBack = (chatId: string, { messageId, content, attachmentIds }: QueuedMessageRef) =>
+  post({ type: 'take-back', chatId, messageId, content, ...(attachmentIds?.length && { attachmentIds }) });
+
+/** The app's word for a bot, until the page has read the project's bots itself. */
+const botNames = new Map<string, string>();
+
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
   const { chatId } = controller.getState();
   const items = useDelegatedGateSessions(port, chatId);
+  const bot = useDirectBot(chatId)?.name ?? botNames.get(chatId);
   return (
     <ActiveDaemonProvider>
       <DaemonPortProvider port={port}>
         <AssistantRuntimeProvider runtime={runtime}>
           <ChatFileBases />
           <TooltipProvider>
-            <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
-              <NativeActions chatId={chatId}>
-                <NativeSessionNavigation.Provider
-                  value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
-                >
-                  <DelegatedGateSessions.Provider value={{ chatId, items }}>
-                    <EmbedBotExchanges controller={controller}>
-                      <TranscriptThread header={<EmbedFind chatId={chatId} />} />
-                    </EmbedBotExchanges>
-                    <EmbedFileDialog />
-                  </DelegatedGateSessions.Provider>
-                  <Toaster position="bottom-center" />
-                </NativeSessionNavigation.Provider>
-              </NativeActions>
-            </TranscriptQuoteContext.Provider>
+            <NativeTakeBack.Provider value={(ref) => postTakeBack(chatId, ref)}>
+              <TranscriptQuoteContext.Provider value={(text) => post({ type: 'quote', chatId, text })}>
+                <EmbedPages chatId={chatId}>
+                  <NativeActions chatId={chatId}>
+                    <NativeSessionNavigation.Provider
+                      value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
+                    >
+                      <DelegatedGateSessions.Provider value={{ chatId, items }}>
+                        <PageController value={controller}>
+                          <EmbedAgents>
+                            <EmbedBotExchanges controller={controller}>
+                              <BotLookProvider chatId={chatId} name={bot}>
+                                <TranscriptThread
+                                  header={
+                                    <>
+                                      <EmbedFind chatId={chatId} />
+                                      <StepsBar />
+                                    </>
+                                  }
+                                />
+                              </BotLookProvider>
+                            </EmbedBotExchanges>
+                          </EmbedAgents>
+                        </PageController>
+                        <EmbedFiles />
+                      </DelegatedGateSessions.Provider>
+                      <Toaster position="bottom-center" />
+                    </NativeSessionNavigation.Provider>
+                  </NativeActions>
+                </EmbedPages>
+              </TranscriptQuoteContext.Provider>
+            </NativeTakeBack.Provider>
           </TooltipProvider>
         </AssistantRuntimeProvider>
       </DaemonPortProvider>
@@ -135,11 +166,16 @@ function boot() {
   if (injected !== undefined && !parsed.success) post({ type: 'error', code: 'invalid-config' });
   installBridge({
     find: applyFindCommand,
+    page: applyPageCommand,
     rules: receiveRules,
     initialConfig: parsed.success ? parsed.data : undefined,
-    openChat: chats.open,
+    openChat: (chatId, bot) => {
+      if (bot) botNames.set(chatId, bot);
+      return chats.open(chatId);
+    },
     showBot: botPage(root),
-    init: (config) => {
+    init: (config, bot) => {
+      if (bot) botNames.set(config.chatId, bot);
       const url = new URL(config.endpoint);
       port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
       restrictNavigation(url, openLink);

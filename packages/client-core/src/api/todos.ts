@@ -9,10 +9,14 @@ import type { TodoResolution } from '@qlan-ro/mainframe-types';
  */
 import { expectField } from './http';
 import type { createHttpClient } from './http';
+import type { SessionPlace } from './session-link';
 
 export type TodoStatus = 'open' | 'in_progress' | 'done';
 export type TodoType = 'bug' | 'feature' | 'enhancement' | 'documentation' | 'question';
 export type TodoPriority = 'low' | 'medium' | 'high' | 'critical';
+/** The place in a session that a task was made from. Never published to GitHub. */
+export type TodoSource = SessionPlace & { title: string };
+
 export interface Todo {
   id: string;
   number: number;
@@ -30,6 +34,7 @@ export interface Todo {
   order_index: number;
   created_at: string;
   updated_at: string;
+  source?: TodoSource;
 }
 export interface CreateTodoInput {
   requestId?: string;
@@ -43,8 +48,11 @@ export interface CreateTodoInput {
   assignees?: string[];
   milestone?: string;
   dependencies?: number[];
+  source?: TodoSource;
 }
-export type UpdateTodoInput = Partial<Omit<CreateTodoInput, 'requestId'>> & { resolution?: TodoResolution | null };
+export type UpdateTodoInput = Partial<Omit<CreateTodoInput, 'requestId' | 'source'>> & {
+  resolution?: TodoResolution | null;
+};
 export interface AttachmentMeta {
   id: string;
   filename: string;

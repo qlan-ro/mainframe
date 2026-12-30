@@ -1,3 +1,4 @@
+import { useRef, type ComponentRef } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { openScreen } from '../../../lib/open-screen';
@@ -9,6 +10,7 @@ import type { Worker } from '../../../hooks/useWorkers';
 import { useCloudAccount } from '../../../lib/cloud/account';
 
 import { refreshSharedDirectory } from '../../../lib/shared-bots/directory';
+import { useTabPage } from '../../../store/tab-scroll';
 import { MV_TAB_BAR_CLEARANCE } from '../../../theme/tokens';
 
 interface FixLineProps {
@@ -40,7 +42,7 @@ function retryCopy(workers: Worker[], incomplete: boolean) {
   const [offline, ...others] = workers.filter(({ state }) => state === 'offline');
   if (offline && others.length) return `${others.length + 1} workers are offline`;
   if (offline) return `${offline.server.label} is offline`;
-  return incomplete && 'Some conversations couldn’t load';
+  return incomplete && 'Some sessions couldn’t load';
 }
 
 function emptyCopy(workers: Worker[]) {
@@ -52,11 +54,15 @@ export default function ProjectsScreen() {
   const { workers, loading, incomplete, refresh, groups, shared, refreshControl } = useProjectDirectory();
   const select = (project: string) => router.push({ pathname: '/(tabs)/projects/[project]', params: { project } });
   const ended = useCloudAccount((s) => s.ended);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { compact, scroll } = useTabPage('projects', () => list.current?.scrollTo({ y: 0 }));
   const retry = retryCopy(workers, incomplete);
   return (
     <View className="flex-1 bg-mv-window-bg">
-      <NavBar testID="projects-nav-bar" large title="Projects" />
+      <NavBar testID="projects-nav-bar" large compact={compact} title="Projects" />
       <ScrollView
+        ref={list}
+        {...scroll}
         contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
         refreshControl={refreshControl}
       >

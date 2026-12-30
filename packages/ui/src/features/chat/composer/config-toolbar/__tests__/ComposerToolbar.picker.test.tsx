@@ -103,7 +103,7 @@ it('the keyboard walks search, list and levels: ↓ into the list, → sweeps, E
   ]);
 
   await act(async () => {});
-  // Use CLI setting, Sonnet, then past the top into the search.
+  // The provider’s setting, Sonnet, then past the top into the search.
   await user.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
   expect(search()).toHaveFocus();
   await user.keyboard('s');
@@ -206,10 +206,4 @@ it('⌘D on the selected favourite hands its stop to the next one, and ↓ from 
   expect(search()).toHaveFocus();
   await user.keyboard('{ArrowDown}');
   expect(modelRow('gpt')).toHaveFocus();
-});
-
-it('leaves permissions to the separate control in a wide composer', async () => {
-  renderToolbar();
-  await openModelMenu();
-  expect(screen.queryByTestId('composer-model-permissions-chip')).toBeNull();
 });

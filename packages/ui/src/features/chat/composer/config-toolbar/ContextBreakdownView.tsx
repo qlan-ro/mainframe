@@ -55,7 +55,7 @@ export function ContextBreakdownView({ breakdown, percent, tone }: Props) {
       </div>
       <ul aria-label="Context breakdown" className={cn('flex flex-col gap-1 text-meta', tone)}>
         {conversation.map((c) => (
-          <CategoryRow key={c.id} category={c} label="Conversation" swatch="bg-current" maxTokens={maxTokens} />
+          <CategoryRow key={c.id} category={c} label="Messages" swatch="bg-current" maxTokens={maxTokens} />
         ))}
         {overhead.length > 0 && (
           <li>

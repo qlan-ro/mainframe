@@ -50,6 +50,8 @@ impl ChatsRepository {
           SELECT id FROM chats WHERE id=? AND deleted_at IS NULL
           UNION SELECT c.id FROM tree JOIN chats c ON c.parent_chat_id=tree.id
           WHERE c.deleted_at IS NULL AND c.temporary=0
+          UNION SELECT c.id FROM tree JOIN project_bot_consults r ON r.home_chat_id=tree.id
+            JOIN chats c ON c.id=r.chat_id WHERE c.deleted_at IS NULL
         ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE id IN (SELECT id FROM tree)"
         );
         let mut chats = self.query_chats(&sql, [root])?;
@@ -181,7 +183,8 @@ impl ChatsRepository {
     ) -> Result<Option<Chat>, DbError> {
         let sql =
             format!("SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE ({condition}) AND {VISIBLE}");
-        let Some(mut chat) = self.query_chats(&sql, params)?.pop() else {
+        let mut stmt = self.db.prepare_cached(&sql)?;
+        let Some(mut chat) = Self::read_chats(stmt.query(params)?)?.pop() else {
             return Ok(None);
         };
         chat.tags = Some(self.chat_tags.list_for_chat(&chat.id)?);
@@ -190,7 +193,10 @@ impl ChatsRepository {
 
     fn query_chats<P: rusqlite::Params>(&self, sql: &str, params: P) -> Result<Vec<Chat>, DbError> {
         let mut stmt = self.db.prepare(sql)?;
-        let mut rows = stmt.query(params)?;
+        Self::read_chats(stmt.query(params)?)
+    }
+
+    fn read_chats(mut rows: rusqlite::Rows<'_>) -> Result<Vec<Chat>, DbError> {
         let mut chats = Vec::new();
         while let Some(row) = rows.next()? {
             chats.push(ChatRow::from_row(row)?.into_chat());

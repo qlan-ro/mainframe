@@ -118,7 +118,7 @@ impl ChatConfigManager {
                 == Some(ModelRestart::ContextWindow)
         {
             return Err(ConfigError::Refused(
-                "Switching models would lose this temporary chat's context. Start a new chat to use that model.".into(),
+                "Switching models would lose this temporary session's context. Start a new session to use that model.".into(),
             ));
         }
         if self.has_queued_messages(chat_id) {
@@ -265,7 +265,7 @@ impl ChatConfigManager {
                     .is_some_and(|s| s.has_native_id(chat_id)))
         {
             return Err(ConfigError::Refused(
-                "Use switch-provider to change this chat's provider".to_string(),
+                "Use switch-provider to change this session's provider".to_string(),
             ));
         }
 

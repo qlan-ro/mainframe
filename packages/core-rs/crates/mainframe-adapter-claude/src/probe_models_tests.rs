@@ -75,7 +75,7 @@ fn extract_probe_payload_maps_full_initialize_response() {
     assert_eq!(out.commands[0].hint.as_deref(), Some("<what to keep>"));
     assert_eq!(out.models.len(), 2);
 
-    let mut expected0 = model("default", "Use CLI setting");
+    let mut expected0 = model("default", "Use Claude Code’s setting");
     expected0.description = Some("Opus 4.7 with 1M context".to_string());
     expected0.supported_efforts = Some(vec![
         EffortLevel::Low,

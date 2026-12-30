@@ -1,4 +1,4 @@
-/** What a block still says while it is closed. */
+/** What a step or block still says while it is closed. */
 import { fireEvent, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { AutomationStep } from '../../contract';
@@ -38,4 +38,9 @@ it.each<[string, ValidationIssue[], string]>([
   expect(close(issues)).toHaveTextContent(text);
   fireEvent.click(screen.getByTestId('automations-step-setup-b1'));
   expect(screen.queryByTestId('automations-step-inside-b1')).not.toBeInTheDocument();
+});
+
+it('shows a value inside a closed step’s text by its name, not as typed', () => {
+  renderRecipe([{ id: 'a1', kind: 'ask_agent', prompt: ['Report for ${today} and $nothing'] } as AutomationStep]);
+  expect(screen.getByTestId('automations-step-a1')).toHaveTextContent('Report for Today and $nothing');
 });
