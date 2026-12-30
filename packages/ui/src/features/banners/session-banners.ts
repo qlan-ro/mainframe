@@ -123,7 +123,8 @@ export function watchSessions(): () => void {
     const end = key + unreadAt;
     if (!unreadAt || Date.parse(unreadAt) < startedAt || seen.has(end)) return;
     seen.add(end);
-    if (attentionSession(workerId, item.id, item.custom) === item.id) ends.add({ workerId, chatId: item.id, unreadAt });
+    if (attentionSession(workerId, item.id, entry.items, item.custom) === item.id)
+      ends.add({ workerId, chatId: item.id, unreadAt });
   };
 
   const hear = () => {

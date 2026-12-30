@@ -114,7 +114,7 @@ export function useSessionListRouter(): void {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
       },
-      onOsNotify: (title, body, chatId) => tellAttention(getActiveDaemon().id, chatId, title, body),
+      onOsNotify: (title, body, chatId) => void tellAttention(getActiveDaemon().id, chatId, title, body),
     });
     // Events are not replayed: a gate opened, a run ended or a chat created while
     // the socket was down reaches the list only by asking again.

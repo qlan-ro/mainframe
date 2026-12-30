@@ -30,7 +30,7 @@ beforeEach(() => {
   useWorkerSessions.setState({ workers: {} });
   setHostForTesting(new FakeHostBridge());
   useSettingsStore.getState().loadGeneral({});
-  banners = vi.spyOn(getHost(), 'notify').mockResolvedValue();
+  banners = vi.spyOn(getHost(), 'notify').mockResolvedValue(true);
   list([chat('a'), chat('b'), chat('c')]);
   stop = watchSessions();
 });
@@ -119,11 +119,24 @@ it('keeps what happens until the switches are known, then tells only what they a
   ]);
 });
 
+it('tells about an answer itself when the session that asked is not listed any more', () => {
+  list([chat('a'), ended('b', { askedByChatId: 'a' }), ended('c', { askedByChatId: 'archived' })]);
+  vi.advanceTimersByTime(SHARED_MS);
+  expect(banners.mock.calls).toEqual([['Session c', 'Finished', { workerId: 'local', chatId: 'c' }]]);
+});
+
 it.each([
-  ['finished', ended('b'), []],
-  ['failed', failed('b'), [['Session b', 'Failed', { workerId: 'local', chatId: 'b' }]]],
-])('tells a session that %s right after its own notice only when that is news', (_name, item, told) => {
-  tellAttention('local', 'b', 'Session b', 'Build is green');
+  ['finished', true, ended('b'), []],
+  ['failed', true, failed('b'), [['Session b', 'Failed', { workerId: 'local', chatId: 'b' }]]],
+  [
+    'finished, with Mainframe in front at the notice,',
+    false,
+    ended('c'),
+    [['Session c', 'Finished', { workerId: 'local', chatId: 'c' }]],
+  ],
+])('tells a session that %s right after its own notice only when that is news', async (_name, shown, item, told) => {
+  banners.mockResolvedValueOnce(shown);
+  await tellAttention('local', item.id, item.title!, 'Build is green');
   list([item]);
   vi.advanceTimersByTime(SHARED_MS);
   expect(banners.mock.calls.slice(1)).toEqual(told);

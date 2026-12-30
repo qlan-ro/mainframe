@@ -41,7 +41,7 @@ export function unreadSessions(
   items: readonly SessionItem[],
 ): ReadonlySet<string> {
   const fresh = marksOf(items).filter(([id, unreadAt]) => isNew(marks, worker, id, unreadAt));
-  return new Set(fresh.flatMap(([id, , custom]) => attentionSession(worker, id, custom) ?? []));
+  return new Set(fresh.flatMap(([id, , custom]) => attentionSession(worker, id, items, custom) ?? []));
 }
 
 /** `viewed` are the chats on screen. They are read once somebody is at the window and the worker is there to hear it. */
@@ -60,7 +60,7 @@ export function useReadState(items: readonly SessionItem[], viewed: ReadonlySet<
         known.push(id);
         continue;
       }
-      const session = attentionSession(worker, id, custom);
+      const session = attentionSession(worker, id, items, custom);
       const fresh = isNew(marks, worker, id, unreadAt);
       const seen = viewed.has(id) || (!!session && viewed.has(session));
       if (fresh && seen && here && reads) read.set(id, unreadAt);

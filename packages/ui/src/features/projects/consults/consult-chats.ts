@@ -59,11 +59,20 @@ export function rememberConsults(session: HomeRef, rows: readonly ConsultRow[]):
   });
 }
 
-/** The session to mark unread for something new in `chatId`: the one that asked, or none while that is on another worker. */
-export function attentionSession(workerId: string, chatId: string, custom?: Asked): string | undefined {
+/**
+ * The session to mark unread for something new in `chatId`: the one that asked, or none while that is on another worker.
+ * An asker that is not among the worker's `items`, such as an archived one, leaves the mark to the chat's own row.
+ */
+export function attentionSession(
+  workerId: string,
+  chatId: string,
+  items: readonly SessionItem[],
+  custom?: Asked,
+): string | undefined {
   const asked = askerOf(workerId, chatId, custom);
   if (!asked) return chatId;
-  return asked.workerId === workerId ? asked.chatId : undefined;
+  if (asked.workerId !== workerId) return undefined;
+  return items.some(({ id, remoteId }) => (remoteId ?? id) === asked.chatId) ? asked.chatId : chatId;
 }
 
 /** The sessions of the other workers that asked something, and of no others. */

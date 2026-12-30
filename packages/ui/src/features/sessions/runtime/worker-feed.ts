@@ -138,7 +138,7 @@ class WorkerFeed {
 
   private onEvent = (event: DaemonEvent) => {
     if (event.type === 'chat.notification' && event.kind === 'attention_request')
-      tellAttention(this.workerId, event.chatId, event.title, event.body);
+      void tellAttention(this.workerId, event.chatId, event.title, event.body);
     if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
     if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();

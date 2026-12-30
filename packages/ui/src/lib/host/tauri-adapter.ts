@@ -65,7 +65,7 @@ export class TauriAdapter implements HostBridge {
     openExternal: (url: string): Promise<void> => bridge.openExternal(url),
   };
 
-  notify(...banner: Parameters<HostBridge['notify']>): Promise<void> {
+  notify(...banner: Parameters<HostBridge['notify']>): Promise<boolean> {
     return bridge.showBanner(...banner);
   }
 

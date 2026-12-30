@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 it('raises a banner when a session on another worker asks for attention, and for nothing else', async () => {
-  const notify = vi.spyOn(getHost(), 'notify').mockResolvedValue();
+  const notify = vi.spyOn(getHost(), 'notify').mockResolvedValue(true);
   show();
   await vi.waitFor(() => expect(studio.sockets.size).toBe(1));
   const send = (kind: string) =>
@@ -67,7 +67,7 @@ describe('with Settings never opened', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     useSettingsStore.setState(useSettingsStore.getInitialState(), true);
-    notify = vi.spyOn(getHost(), 'notify').mockResolvedValue();
+    notify = vi.spyOn(getHost(), 'notify').mockResolvedValue(true);
     local.projects = [project('p-local', 'Northwind')];
     local.chats = [chat('own', 'Own work', 'p-local', 1)];
     stop = watchSessions();

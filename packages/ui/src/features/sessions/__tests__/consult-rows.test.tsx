@@ -109,6 +109,15 @@ it('keeps a bot’s request on another worker in the session that asked, and its
   expect(screen.queryByText('Editor consult')).toBeNull();
 });
 
+it('gives an answer its own row and dot once the session that asked is archived', async () => {
+  studio.chats = studio.chats.map((c) => (c.id === 'asked' ? { ...c, status: 'archived' } : c));
+  show();
+  await screen.findByText('Editor consult');
+  await waitFor(() => expect(studio.sockets.size).toBeGreaterThan(0));
+  push(studio, { displayStatus: 'idle', unreadAt: '2026-12-30T12:50:00.000Z' }, 'completed');
+  await waitFor(() => expect(statusOf('Editor consult')).toBe('unread'));
+});
+
 it('marks nothing unread while the session that asked is on screen', async () => {
   show();
   fireEvent.click(await screen.findByText('Is the total right?'));

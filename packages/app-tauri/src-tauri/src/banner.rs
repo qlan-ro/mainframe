@@ -9,10 +9,11 @@ mod macos;
 pub use macos::listen;
 
 /// `opens` comes back as the `banner` arrival when the banner is pressed. Only macOS tells about a press.
+/// The answer is whether Mainframe left it to the system to show, so false while the window is in front.
 #[tauri::command]
-pub fn show_banner(app: AppHandle, title: String, body: String, opens: Option<Value>) {
+pub fn show_banner(app: AppHandle, title: String, body: String, opens: Option<Value>) -> bool {
     if in_front(&app) {
-        return;
+        return false;
     }
     #[cfg(target_os = "macos")]
     macos::show(title, body, opens);
@@ -23,8 +24,10 @@ pub fn show_banner(app: AppHandle, title: String, body: String, opens: Option<Va
         let banner = app.notification().builder().title(title).body(body);
         if let Err(error) = banner.show() {
             tracing::warn!(%error, "could not show a banner");
+            return false;
         }
     }
+    true
 }
 
 /// A page in a preview tab can have the focus instead of the main one, so on a Mac the whole app counts.

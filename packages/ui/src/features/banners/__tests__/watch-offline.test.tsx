@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', internet);
   useWorkerSessions.setState({ workers: {} });
   setHostForTesting(new FakeHostBridge());
-  banners = vi.spyOn(getHost(), 'notify').mockResolvedValue();
+  banners = vi.spyOn(getHost(), 'notify').mockResolvedValue(true);
   stop = watchOffline();
 });
 afterEach(() => {
