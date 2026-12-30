@@ -10,7 +10,7 @@ import { useWorkerLabel } from '@/features/projects/placement/use-worker-label';
 import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { RowStatus, StopAction } from './ActivityRow';
-import { StopAction as TextAction, useStopRequest } from './StopRow';
+import { StopAction as TextAction, StopRow, useStopRequest } from './StopRow';
 import { STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
 
 const MODES: Record<ComputerMode, string> = { seeOnly: 'see only', seeAndControl: 'see and control' };
@@ -33,7 +33,7 @@ function EndedActions({ goOn, dismiss }: Pick<ChatComputer, 'goOn' | 'dismiss'>)
   const cutOff = useChatExtrasSelector((extras) => !!extras?.state.chatConfig?.stoppedBy);
   const { busy, run } = useStopRequest();
   return (
-    <span className="col-span-2 flex items-center justify-self-end">
+    <>
       {idle && !cutOff && (
         <TextAction
           testId="composer-computer-continue"
@@ -47,7 +47,7 @@ function EndedActions({ goOn, dismiss }: Pick<ChatComputer, 'goOn' | 'dismiss'>)
       <TextAction testId="composer-computer-dismiss" busy={false} onClick={dismiss}>
         Dismiss
       </TextAction>
-    </span>
+    </>
   );
 }
 
@@ -55,7 +55,12 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
   const { notice, stop } = computer;
   const { whose, worker } = useWhose();
   if (!notice) return null;
-  const ended = notice.kind === 'ended';
+  if (notice.kind === 'ended')
+    return (
+      <StopRow testId="composer-computer" icon={MousePointerClick} line={noticeText(notice, whose)}>
+        <EndedActions {...computer} />
+      </StopRow>
+    );
   return (
     <div
       role="listitem"
@@ -67,25 +72,19 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
       <MousePointerClick aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span
         role="status"
-        className={cn('min-w-0 text-foreground', notice.kind !== 'active' && 'py-1 text-balance wrap-anywhere')}
+        className={cn('min-w-0 text-foreground', notice.kind === 'waiting' && 'py-1 text-balance wrap-anywhere')}
       >
         {notice.kind === 'active' ? <FadeLabel>{noticeText(notice, whose)}</FadeLabel> : noticeText(notice, whose)}
       </span>
-      {ended ? (
-        <EndedActions {...computer} />
-      ) : (
-        <>
-          <StopAction
-            title="Computer Use"
-            request={stop}
-            work={JSON.stringify([worker, chatId, 'computer'])}
-            testId="composer-computer-stop"
-          />
-          <RowStatus needsYou={notice.kind === 'waiting'}>
-            {notice.kind === 'waiting' ? 'needs you' : MODES[notice.mode]}
-          </RowStatus>
-        </>
-      )}
+      <StopAction
+        title="Computer Use"
+        request={stop}
+        work={JSON.stringify([worker, chatId, 'computer'])}
+        testId="composer-computer-stop"
+      />
+      <RowStatus needsYou={notice.kind === 'waiting'}>
+        {notice.kind === 'waiting' ? 'needs you' : MODES[notice.mode]}
+      </RowStatus>
     </div>
   );
 }

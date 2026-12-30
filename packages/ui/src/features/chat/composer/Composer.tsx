@@ -179,6 +179,7 @@ function ComposerCard({
       onOpenMention={chipField?.openMention}
     />
   );
+  const botNotice = <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />;
   return (
     <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
       <ComposerPrimitive.Root
@@ -228,7 +229,7 @@ function ComposerCard({
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
             </InputGroupAddon>
 
-            <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />
+            {line && botNotice}
             <div className={line ? 'flex min-w-0 items-end gap-1' : 'contents'}>
               {line && addMenu}
               {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
@@ -250,6 +251,7 @@ function ComposerCard({
                   />
                 </div>
               </div>
+              {!line && botNotice}
               <InputGroupAddon
                 align="block-end"
                 data-testid="chat-composer-toolbar"

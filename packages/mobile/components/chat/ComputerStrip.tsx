@@ -42,7 +42,7 @@ export function ComputerStrip({ notice, stop, dismiss, onContinue }: ChatCompute
   return (
     <TrayCard testID="chat-computer-strip">
       <View
-        className="flex-row items-center"
+        className="flex-row flex-wrap items-center justify-end"
         style={{
           gap: 8,
           minHeight: TRAY_ROW_HEIGHT,
@@ -52,7 +52,7 @@ export function ComputerStrip({ notice, stop, dismiss, onContinue }: ChatCompute
         }}
       >
         <MousePointerClick size={TRAY_ICON} color={notice.kind === 'waiting' ? t.amber : t.text3} />
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flex: 1, minWidth: onContinue && ended ? '80%' : 0 }}>
           <Text accessibilityLiveRegion="polite" style={{ color: t.text, fontSize: 15 }}>
             {title}
           </Text>
