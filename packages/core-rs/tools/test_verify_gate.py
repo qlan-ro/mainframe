@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 
 from verify_gate import scan_file
+from verify_gate_files import preload, read_source, rust_files
+from verify_gate_lexer import mask_code
 
 
 class GateTests(unittest.TestCase):
@@ -138,6 +140,28 @@ class GateTests(unittest.TestCase):
                      'fn run() { value.unwrap(); }', 'impl S { fn run() { value.unwrap(); } }']:
             path = self.write('src/example.rs', '#[cfg(test)] ' + item)
             self.assertEqual(scan_file(path), [])
+
+    def test_literals_are_blanked_in_place(self):
+        cases = {
+            'a(b"x\\"y", br#"q"z"#, r"w")': 'a(       ,          ,     )',
+            "f::<'a>('b', '\\'', b'c')": "f::<'a>(   ,     ,     )",
+            'x /* a /* b */ c */ y // z': 'x ' + ' ' * 17 + ' y ' + ' ' * 4,
+            'bar"s" r#raw': 'bar    r#raw',
+            '"open\nend': '     \n   ',
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(mask_code(source), expected)
+
+    def test_preloaded_tree_reports_the_same_files_and_text(self):
+        source = self.write('src/a/deep.rs', 'fn a() {}\r\n')
+        self.write('target/skipped.rs', 'fn b() {}')
+        self.write('src/notes.md', 'text')
+        root = self.root.resolve()
+        before = (rust_files(root), read_source(source.resolve()))
+        preload(root)
+        self.assertEqual((rust_files(root), read_source(source.resolve())), before)
+        self.assertEqual(before, ([source.resolve()], 'fn a() {}\n'))
 
     def test_last_field_without_comma_keeps_its_parent_closing_brace(self):
         from verify_gate_rules import measured_lines
