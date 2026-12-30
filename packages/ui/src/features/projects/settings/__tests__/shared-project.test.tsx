@@ -97,7 +97,6 @@ it('shows the shared project’s team and workers on a server’s matched copy, 
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'p');
   showSettings();
   expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
-  expect(screen.queryByText(/is private to you/)).toBeNull();
 
   await userEvent.click(screen.getByTestId('project-settings-workers'));
   expect(await screen.findByTestId('project-workers-row-w', {}, { timeout: 5_000 })).toBeVisible();
@@ -107,6 +106,17 @@ it('shows the shared project’s team and workers on a server’s matched copy, 
 
   act(signOut);
   expect(await screen.findByText(/Sign in to Mainframe Cloud to see who is in this project/)).toBeVisible();
+});
+
+it('has a Members page from the first share on, also after signing out', async () => {
+  localStorage.clear();
+  showSettings();
+  expect(await screen.findByRole('tab', { name: 'Bots' })).toBeVisible();
+  expect(screen.queryByRole('tab', { name: 'Members' })).toBeNull();
+  await act(() => signIn('owner'));
+  expect(screen.getByRole('tab', { name: 'Members' })).toBeVisible();
+  act(signOut);
+  expect(screen.getByRole('tab', { name: 'Members' })).toBeVisible();
 });
 
 it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {

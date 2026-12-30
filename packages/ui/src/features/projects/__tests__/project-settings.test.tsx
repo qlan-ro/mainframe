@@ -31,7 +31,7 @@ it('covers Home without closing its conversation, and gives the focus back on th
   const ask = await screen.findByText(/^Ask/);
   ask.focus();
   await openSettings();
-  expect(screen.getByRole('button', { name: 'Northwind' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Back to Northwind' })).toHaveFocus();
   expect(ask).toBeInTheDocument();
   expect(ask).not.toBeVisible();
   leave();

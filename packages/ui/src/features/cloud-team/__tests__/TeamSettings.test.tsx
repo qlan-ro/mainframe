@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudMember, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { makeWaiting } from '../../shared-sessions/__tests__/fixtures';
+import { InviteDialog } from '../InviteDialog';
 import { TeamSettings } from '../TeamSettings';
 import {
   createMockCloudApi,
@@ -25,14 +26,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const local = { id: ownerProject.id, name: ownerProject.name };
-
 function setup(overrides: Partial<ComponentProps<typeof TeamSettings>> = {}) {
   const api = createMockCloudApi();
-  const props = { api, local, project: ownerProject, onChanged: vi.fn(), onPromoted: vi.fn(), ...overrides };
+  const props = { api, project: ownerProject, onChanged: vi.fn(), ...overrides };
   const user = userEvent.setup();
   const view = render(<TeamSettings {...props} />);
   return { api, props, user, view };
+}
+
+function invite(api = createMockCloudApi()) {
+  const props = { api, close: vi.fn(), onCreated: vi.fn(), onPromoted: vi.fn() };
+  render(<InviteDialog {...props} local={{ id: ownerProject.id, name: ownerProject.name }} />);
+  return { api, props, user: userEvent.setup() };
 }
 
 async function choose(user: ReturnType<typeof userEvent.setup>, menu: string, item: string) {
@@ -42,8 +47,7 @@ async function choose(user: ReturnType<typeof userEvent.setup>, menu: string, it
 
 describe('inviting', () => {
   it('reviews what is shared before a local project moves to Cloud, and cancelling changes nothing', async () => {
-    const { api, props, user } = setup({ project: null });
-    await user.click(screen.getByTestId('cloud-team-invite-open'));
+    const { api, props, user } = invite();
     const shared = screen.getByTestId('cloud-team-preview-shared');
     expect(shared).toHaveTextContent('Northwind');
     expect(shared).not.toHaveTextContent('proj-northwind');
@@ -54,28 +58,25 @@ describe('inviting', () => {
     expect(dialog).toHaveTextContent('Northwind moves to Mainframe Cloud');
     expect(dialog).toHaveTextContent('You can’t move it back later.');
     await user.click(screen.getByTestId('cloud-team-invite-cancel'));
-    expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
+    expect(props.close).toHaveBeenCalledOnce();
     expect(api.promote).not.toHaveBeenCalled();
     expect(api.invite).not.toHaveBeenCalled();
     expect(props.onPromoted).not.toHaveBeenCalled();
   });
 
   it('creates a link once, copies it and shows when it expires', async () => {
-    const { user, props } = setup({ project: null });
-    await user.click(await screen.findByTestId('cloud-team-invite-open'));
+    const { user, props } = invite();
     await user.click(screen.getByTestId('cloud-team-invite-create'));
     expect(await screen.findByTestId('cloud-team-invite-link')).toHaveValue(invitationUrl);
     expect(screen.getByTestId('cloud-team-invite-dialog')).toHaveTextContent(/works once and expires Dec 30/i);
     const clickOutside = () => user.click(document.querySelector('[data-slot=dialog-overlay]')!);
     await clickOutside();
-    expect(screen.getByTestId('cloud-team-invite-link')).toBeVisible();
+    expect(props.close).not.toHaveBeenCalled();
     await user.click(screen.getByTestId('cloud-team-invite-copy'));
     expect(await navigator.clipboard.readText()).toBe(invitationUrl);
-    expect(props.onChanged).toHaveBeenCalled();
+    expect(props.onCreated).toHaveBeenCalled();
     await clickOutside();
-    expect(screen.queryByTestId('cloud-team-invite-dialog')).toBeNull();
-    await user.click(screen.getByTestId('cloud-team-invite-open'));
-    expect(screen.queryByTestId('cloud-team-invite-link')).toBeNull();
+    expect(props.close).toHaveBeenCalledOnce();
   });
 
   it('retries a failed link without moving the project to Cloud twice', async () => {
@@ -84,8 +85,7 @@ describe('inviting', () => {
       .mockRejectedValueOnce(new CloudError(503, 'unavailable', 'Temporary Cloud outage.'))
       .mockResolvedValueOnce({ ...pendingLink, link: invitationUrl });
     const api = createMockCloudApi({ invite: create });
-    const { props, user } = setup({ api, project: null });
-    await user.click(screen.getByTestId('cloud-team-invite-open'));
+    const { props, user } = invite(api);
     await user.click(screen.getByTestId('cloud-team-invite-create'));
     expect(await screen.findByTestId('cloud-team-invite-error')).toHaveTextContent('Temporary Cloud outage.');
     expect(props.onPromoted).toHaveBeenCalledWith(ownerProject);

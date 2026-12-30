@@ -9,7 +9,7 @@ import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
 import { useProjectSettings, type SettingsTab } from '../project-settings-store';
-import { useSharedAs } from '../shared-copy';
+import { useOnceShared, useSharedAs } from '../shared-copy';
 import { BackArrow } from './BackArrow';
 import { BotsTab } from './BotsTab';
 import { GeneralTab } from './GeneralTab';
@@ -35,7 +35,7 @@ interface TabLineProps {
 function useTabs(projectId: string, asked: SettingsTab) {
   const shared = !!useSharedAs(projectId);
   const waiting = useWaiting(projectId);
-  const members = cloudConfigured() || !!waiting;
+  const members = useOnceShared(projectId) && (cloudConfigured() || !!waiting);
   const tabs = TABS.filter(([tab]) => (tab === 'workers' ? shared : tab !== 'members' || members));
   if (tabs.some(([tab]) => tab === asked)) return { tabs, tab: asked };
   return { tabs, tab: asked === 'workers' && members ? ('members' as const) : ('general' as const) };
@@ -87,11 +87,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
         <GeneralTab {...shared} />
       </TabsContent>
       <TabsContent value="members">
-        <People
-          key={`${work?.account.profile.id}:${project.id}`}
-          local={project}
-          instructions={directory.projectInstructions}
-        />
+        <People key={`${work?.account.profile.id}:${project.id}`} local={project} />
       </TabsContent>
       {sharedAs && (
         <TabsContent key={`${scope}workers`} value="workers">

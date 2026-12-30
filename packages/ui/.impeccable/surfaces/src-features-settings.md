@@ -45,7 +45,7 @@ Before the first message, the files, symbols and changes are those of the picked
 
 ## Project settings
 
-A page over the project’s Home with General, Members, Workers and Bots. The conversation stays open underneath, and Back returns to it. Workers appears once the project is shared. The active tab puts its add button on the tab line. Keep bot drafts when the person switches sessions. If a note changes elsewhere, show the latest text alongside the draft before retrying.
+A page over the project’s Home with General, Members, Workers and Bots. The conversation stays open underneath, and Back returns to it. Members appears with the first invitation link and then stays, also after signing out or losing access. Workers appears once the project is shared. The active tab puts its add button on the tab line. Keep bot drafts when the person switches sessions. If a note changes elsewhere, show the latest text alongside the draft before retrying.
 
 - **General.** Show the name and folder first. Edit notes in place. Show who reads each text and let the owner review project instructions and AGENTS.md before editing.
 - **Bots.** Group by audience, with the coordinator first. Show each bot’s purpose and worker. Open its settings from the list or its chat. Keep offline bots visible.

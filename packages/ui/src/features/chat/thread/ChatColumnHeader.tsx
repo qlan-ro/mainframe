@@ -1,3 +1,7 @@
+import { useCallback, useState } from 'react';
+import { InviteToProject } from '@/features/cloud/InviteToProject';
+import { useOnceShared } from '@/features/projects/shared-copy';
+import { useProjectsStore } from '@/store/projects';
 import { SurfaceRail } from '@/layout/SurfaceRail';
 import { Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
@@ -26,18 +30,25 @@ function audience(names: string[]) {
 function ShareButton({ projectId }: { projectId: string }) {
   const open = useProjectSettings((s) => s.open);
   const people = useProjectPeople(projectId);
+  const shared = useOnceShared(projectId);
+  const name = useProjectsStore((s) => s.projects.find((p) => p.id === projectId)?.name);
+  const [inviting, invite] = useState(false);
+  const close = useCallback(() => invite(false), []);
   if (!people && !cloudConfigured()) return null;
   const label = people?.role === 'member' ? 'Project members' : 'Share project';
   const who = people ? audience(people.names) : 'Only you';
   return (
-    <TitleBarButton
-      testId="chat-header-share-project"
-      label={label}
-      hint={who && `${label} · ${who}`}
-      onClick={() => open(projectId, 'members')}
-    >
-      {people ? <UsersRound /> : <UserRound />}
-    </TitleBarButton>
+    <>
+      <TitleBarButton
+        testId="chat-header-share-project"
+        label={label}
+        hint={who && `${label} · ${who}`}
+        onClick={() => (shared ? open(projectId, 'members') : invite(true))}
+      >
+        {people ? <UsersRound /> : <UserRound />}
+      </TitleBarButton>
+      {inviting && name && <InviteToProject local={{ id: projectId, name }} close={close} />}
+    </>
   );
 }
 

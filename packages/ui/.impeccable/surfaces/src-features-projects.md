@@ -35,7 +35,7 @@ The coordinator's name in the chat's header opens a menu with its model, permiss
 - Overview lists Needs you, Working now, New for you, Up next and artifacts. Failed sessions come before unread answers. What you haven’t seen under New for you is bold with a blue dot. Activity folds below them, leaves out your own sessions and quotes the latest comment on a task where there is room. A shared session is listed once, under New for you, and then stays in the sidebar. All tasks leads to Tasks, narrowed to the project.
 - Chat is the person's own conversation with the coordinator. The line under the message box says it is private and where it runs.
 - Choose the worker before linking folders or cloning a repository. A folder can supply the project name. Typing a name suggests matching folders and says which project already links one. Join with a link sits in the same dialog. Pick several folders, or paste a path. The initial home folder starts unselected. The picker keeps checked folders on each worker until you add them.
-- The back arrow stands right before the title, in the settings and on each bot's page. Settings open over the page as General, Members and Bots, with Workers once the project is shared. What each tab holds is in the Settings brief.
+- The back arrow stands right before the title, in the settings and on each bot's page. Settings open over the page as General and Bots, with Members and Workers once the project is shared. What each tab holds is in the Settings brief.
 
 ## Bots
 
@@ -59,7 +59,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## A shared project
 
 - Signing in shows a short code to enter in the browser. Local projects and personal workers need no account.
-- A cloud marks the shared project in the sidebar. The owner reviews the first invitation. Later invitations copy a single-use link directly. A recipient name stays on this device. Pending links can be copied again on the device that made them. Elsewhere the row’s menu replaces the link. The row shows the last day, with the exact time in a tooltip.
+- A cloud marks the shared project in the sidebar. In a private project the person icon opens the first invitation at once, after the sign-in if one is needed. The owner reviews it. Later invitations copy a single-use link directly. A recipient name stays on this device. Pending links can be copied again on the device that made them. Elsewhere the row’s menu replaces the link. The row shows the last day, with the exact time in a tooltip.
 - Leave project is in your own row menu. Owners choose a successor there. If leaving fails after the transfer, the question names the new owner and retries only the leave. Delete project is at the end of General.
 - Team tasks show their assignee. Read before editing. Status and assignee save immediately. Ask about conflicting edits to the same field and keep changes to other fields.
 - Losing access removes the shared work from the app and says so once. Own sessions, forks and files stay.

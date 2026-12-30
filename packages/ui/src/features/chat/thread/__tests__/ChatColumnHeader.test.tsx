@@ -3,7 +3,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { BotDirectory } from '@qlan-ro/mainframe-types';
+import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 
 const active = vi.hoisted(() => ({ identity: {} as object, titles: {} as Record<string, string> }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active.identity }));
@@ -23,10 +23,15 @@ vi.mock('@/features/session-actions/SessionActions', () => ({
   SessionActions: () => <button data-testid="session-actions" />,
 }));
 
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { followShare, stopFollowing } from '@/features/branch-view/navigation';
+import { createMockCloudApi, workspaceAnswer } from '@/features/cloud-team/__tests__/fixtures';
+import { useCloudAccount } from '@/features/cloud/account';
+import { refreshCloud } from '@/features/cloud/workspace';
+import { useProjectsStore } from '@/store/projects';
 import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { useDirectory } from '@/features/projects/bot-listings';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
@@ -39,9 +44,18 @@ import { ChatColumnHeader } from '../ChatColumnHeader';
 vi.mock('@/features/cloud/account', async (original) => ({
   ...(await original<typeof import('@/features/cloud/account')>()),
   cloudConfigured: () => true,
+  beginCloudSignIn: async () => ({
+    code: 'AB-12',
+    url: '',
+    cancel: () => undefined,
+    finish: () => new Promise(() => {}),
+  }),
 }));
 
-const bots = (...list: object[]) => ({ loading: false, data: { bots: list } as unknown as BotDirectory });
+const bots = (...list: object[]) => ({
+  loading: false,
+  data: { bots: list, projectInstructions: '' } as unknown as BotDirectory,
+});
 
 beforeEach(() => {
   active.titles = { fix: 'Fix the parser' };
@@ -63,13 +77,15 @@ const show = (identity: object, column?: ReactNode) => {
   active.identity = { noProject: false, ...identity };
   const onOpenChange = vi.fn();
   render(
-    <TooltipProvider>
-      <SidebarProvider open onOpenChange={onOpenChange}>
-        <SidebarToggle inside />
-        <ChatColumnHeader />
-        {column}
-      </SidebarProvider>
-    </TooltipProvider>,
+    <DaemonPortProvider port={1}>
+      <TooltipProvider>
+        <SidebarProvider open onOpenChange={onOpenChange}>
+          <SidebarToggle inside />
+          <ChatColumnHeader />
+          {column}
+        </SidebarProvider>
+      </TooltipProvider>
+    </DaemonPortProvider>,
   );
   return onOpenChange;
 };
@@ -123,10 +139,27 @@ it('opens search from the name, and hides the sidebar', async () => {
   expect(useOverlaysStore.getState().paletteOpen).toBe(true);
 });
 
+it('opens the first invitation right from a private project, after the sign-in', async () => {
+  useProjectsStore.setState({ projects: [{ id: 'p', name: 'Northwind' } as Project] });
+  show({ chatId: 'lead', projectId: 'p' });
+  await userEvent.click(screen.getByRole('button', { name: SHARE }));
+  expect(await screen.findByRole('dialog', { name: 'Sign in to Mainframe Cloud' })).toHaveTextContent('AB-12');
+  const api = createMockCloudApi({ workspace: async () => workspaceAnswer() });
+  const { signal } = new AbortController();
+  await act(async () => {
+    useCloudAccount.setState({ account: { profile: { id: 'u1', name: 'James' }, api, signal, transport: vi.fn() } });
+    await refreshCloud();
+  });
+  expect(await screen.findByRole('dialog', { name: 'Invite to Northwind' })).toHaveTextContent('What members can see');
+  expect(useProjectSettings.getState().projectId).toBeUndefined();
+  act(() => useCloudAccount.setState({ account: null }));
+});
+
 it.each<[string, object]>([
   [SHARE, { projectId: 'p', tab: 'members' }],
   [SETTINGS, { projectId: 'p', tab: 'general' }],
-])('opens project settings where “%s” belongs', async (name, place) => {
+])('opens a shared project’s settings where “%s” belongs', async (name, place) => {
+  useKnownCloud.setState({ known: people('owner', 'James') });
   show({ chatId: 'lead', projectId: 'p' });
   await userEvent.click(screen.getByRole('button', { name }));
   expect(useProjectSettings.getState()).toMatchObject(place);
