@@ -650,7 +650,7 @@ test.describe('§session-panel — Activity section (task-subagent)', () => {
     const row = card.getByTestId('session-panel-activity-task:mock-toolu_task_1');
     await expect(row).toBeVisible({ timeout: 10_000 });
     await expect(row).toHaveAttribute('data-activity-state', 'running');
-    await expect(row).toHaveAccessibleName(/^Agent: .+, running, /);
+    await expect(row).toHaveAccessibleName(/^Sub-agent: .+, running, /);
     await expect(card.locator('[data-testid^="session-panel-activity-task:"]')).toHaveCount(1);
 
     await composer(page).type('Thanks — what did it find?');
