@@ -1,3 +1,4 @@
+import { fromSession } from '@qlan-ro/mainframe-client-core/api/session-link';
 import type { Todo } from '@/lib/api/todos';
 import { useSharedWork } from '@/features/cloud/workspace';
 import type { Pair } from '@/lib/api/todos-github';
@@ -21,7 +22,9 @@ function ownTask(todo: Todo, amongTeamTasks: boolean, issue: Pair | undefined) {
     detail,
     ...(issue && { issue: true }),
     title: todo.title,
-    prompt: [heading, todo.body?.trim()].filter(Boolean).join('\n'),
+    prompt: [heading, todo.body?.trim(), todo.source && fromSession(todo.source.title, todo.source)]
+      .filter(Boolean)
+      .join('\n'),
   };
 }
 

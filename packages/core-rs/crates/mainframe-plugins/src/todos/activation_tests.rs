@@ -57,8 +57,9 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
     let runs_on = json!(["codex", "gpt-5", "yolo", true]);
     assert_eq!(start(todo).await, (json!(message), runs_on.clone()));
 
-    let cleared = json!({ "title": "Plain", "milestone": "" });
-    let message = "**#3 Plain**\nType: Feature | Priority: Medium | Labels: none";
+    let source = json!({ "chatId": "c-1", "messageId": "m:1", "title": "Refunds [late]" });
+    let cleared = json!({ "title": "Plain", "milestone": "", "source": source });
+    let message = "**#3 Plain**\nType: Feature | Priority: Medium | Labels: none\n\nFrom [Refunds \\[late\\]](mainframe://sessions/c-1?message=m%3A1)";
     assert_eq!(start(cleared).await, (json!(message), runs_on));
 }
 

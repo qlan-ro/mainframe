@@ -75,8 +75,8 @@ it.each([
 });
 
 it('says which session the task came from and goes back to that message', async () => {
-  const body = 'All of it.\n\nFrom [Refunds \\[late\\]](mainframe://sessions/chat-2?message=a1)';
-  const close = await readTask({ ...todo, body });
+  const source = { chatId: 'chat-2', messageId: 'a1', title: 'Refunds [late]' };
+  const close = await readTask({ ...todo, body: 'All of it.', source });
   expect(screen.getByRole('dialog')).toHaveTextContent('All of it.');
   expect(screen.getAllByRole('link')).toHaveLength(1);
   await userEvent.click(screen.getByRole('link', { name: 'Refunds [late]' }));

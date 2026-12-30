@@ -119,9 +119,11 @@ async fn publish_creates_the_issue_once_and_unpairing_leaves_both_sides() {
         h.call("POST /github/publish", body)
     };
     for (number, status, baseline) in [(1, "open", "open"), (2, "done", "closed")] {
-        let fields = json!({ "title": status, "body": "B", "status": status, "labels": labels });
+        let source = json!({ "chatId": "c1", "messageId": "m1", "title": "Private words" });
+        let fields = json!({ "title": status, "body": "B", "status": status, "labels": labels, "source": source });
         let todo = h.create_todo(fields).await;
 
+        assert_eq!(todo["source"], source);
         let (_, published) = publish(&todo).await;
 
         let pair = json!({

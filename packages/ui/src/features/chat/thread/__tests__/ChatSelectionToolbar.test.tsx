@@ -131,7 +131,8 @@ it('makes the selection a task that links back to its message, by the button or 
       expect.objectContaining({
         projectId: 'p',
         title: 'Quoted text',
-        body: 'From [Untitled session](mainframe://sessions/chat?message=m1)',
+        body: '',
+        source: { chatId: 'chat', messageId: 'm1', title: 'Untitled session' },
       }),
     );
   }

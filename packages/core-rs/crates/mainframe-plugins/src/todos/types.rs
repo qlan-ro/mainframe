@@ -3,6 +3,7 @@
 //! the Kanban UI reads, and the enum strings double as the stored values.
 
 use mainframe_db::sql_types::FromRow;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -87,6 +88,42 @@ impl TodoStatus {
     }
 }
 
+/// Where in a session the task's words were. It stays on this worker: a task
+/// published to GitHub leaves it out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TodoSource {
+    pub chat_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    /// What the session was called then.
+    pub title: String,
+}
+
+impl TodoSource {
+    /// `From [Its title](mainframe://…)`, which both an agent and a person can read.
+    pub fn line(&self) -> String {
+        const KEPT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.');
+        let part = |text| utf8_percent_encode(text, KEPT);
+        let mut name = String::new();
+        for c in self.title.chars() {
+            if r"\`*_[]<>&~|".contains(c) {
+                name.push('\\');
+            }
+            name.push(c);
+        }
+        let message = self
+            .message_id
+            .as_deref()
+            .map(|id| format!("?message={}", part(id)))
+            .unwrap_or_default();
+        format!(
+            "From [{name}](mainframe://sessions/{}{message})",
+            part(&self.chat_id)
+        )
+    }
+}
+
 /// One `todos` row. Field order matches the table so a fresh database and
 /// the wire object list columns identically.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +146,8 @@ pub(crate) struct Todo {
     pub order_index: f64,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<TodoSource>,
 }
 
 impl FromRow for Todo {
@@ -137,6 +176,9 @@ impl FromRow for Todo {
             order_index: row.get("order_index")?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,
+            source: row
+                .get::<_, Option<String>>("source")?
+                .and_then(|raw| serde_json::from_str(&raw).ok()),
             id,
         })
     }

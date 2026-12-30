@@ -25,13 +25,3 @@ export function fromSession(title: string, place: SessionPlace | undefined): str
     .replace(/[\\`*_[\]<>&~|]/g, '\\$&');
   return `From ${place ? `[${name}](${sessionLink(place)})` : name}`;
 }
-
-const SOURCE_LINE = /(?:^|\n\n)From \[((?:\\.|[^\\\]\n])+)\]\((mainframe:\/\/sessions\/[^\s)]+)\)\s*$/;
-
-/** A text that ends in such a line, taken apart. */
-export function splitSessionSource(text: string): { text: string; source?: SessionPlace & { title: string } } {
-  const match = SOURCE_LINE.exec(text);
-  const place = match && parseSessionLink(match[2]!);
-  if (!match || !place) return { text };
-  return { text: text.slice(0, match.index), source: { ...place, title: match[1]!.replace(/\\(.)/g, '$1') } };
-}

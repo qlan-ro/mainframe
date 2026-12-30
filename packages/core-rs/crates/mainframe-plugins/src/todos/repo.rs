@@ -13,8 +13,8 @@ use crate::context::PluginContext;
 use crate::todos_github::touch;
 
 /// Reads the mark and inserts in one statement, so no other writer can slip in between.
-const INSERT: &str = "INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, assignees, milestone, dependencies, order_index, created_at, updated_at, request_id) \
-     VALUES (?1, COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?2), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12, ?13) \
+const INSERT: &str = "INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, assignees, milestone, dependencies, order_index, created_at, updated_at, request_id, source) \
+     VALUES (?1, COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?2), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12, ?13, ?14) \
      RETURNING number";
 
 pub(crate) fn fetch_in(db: &Connection, id: &str) -> Result<Option<Todo>, PluginError> {
@@ -90,6 +90,7 @@ pub(crate) fn insert_row(
             JsonCol(&input.dependencies),
             now,
             input.request_id,
+            input.source.as_ref().map(JsonCol),
         ],
         |row| row.get(0),
     )

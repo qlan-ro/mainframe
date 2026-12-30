@@ -268,6 +268,10 @@ fn build_initial_message(todo: &Todo, dependencies: &[Todo], issue: Option<&Pair
         lines.push("## Description".to_string());
         lines.push(todo.body.clone());
     }
+    if let Some(source) = &todo.source {
+        lines.push(String::new());
+        lines.push(source.line());
+    }
     lines.join("\n")
 }
 

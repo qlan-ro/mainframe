@@ -2286,6 +2286,7 @@ dependencies = [
  "mainframe-services",
  "mainframe-types",
  "nanoid",
+ "percent-encoding",
  "reqwest",
  "rusqlite",
  "serde",
