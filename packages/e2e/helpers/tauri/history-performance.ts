@@ -17,6 +17,8 @@ export interface HistoryMeasurement {
   openMs: number;
   historyLoadMs: number;
   switchMs: number;
+  /** The same switch without the session panel, on the same machine. */
+  switchWithoutPanelMs?: number;
   pageMs?: number;
   bytes: number;
   fps?: number;
@@ -38,6 +40,15 @@ async function openChat(page: Page, chatId: string, wire: HistoryPerformanceWire
   await expect(page.getByText('Needle turn 249', { exact: true })).toBeVisible();
   await expect(page.getByTestId('chat-thread-loading')).toHaveCount(0);
   return historyPaintMs(page);
+}
+
+async function switchBack(page: Page, chatId: string, other: string, wire: HistoryPerformanceWire): Promise<number> {
+  const completed = wire.replaysCompleted.get(other) ?? 0;
+  await sessionsSidebar(page).row(other).click();
+  await wire.waitForReplay(other, completed);
+  await expect(page.getByTestId('chat-user-message')).toHaveCount(0);
+  await expect(page.getByTestId('chat-thread-loading')).toHaveCount(0);
+  return openChat(page, chatId, wire);
 }
 
 function historyLoadMs(dataDir: string, chatId: string): number {
@@ -152,8 +163,6 @@ export async function measureHistory(
     await wire.waitForReplay(other, 0);
     await expect(app.page.getByTestId('chat-user-message')).toHaveCount(0);
     await expect(app.page.getByTestId('chat-thread-loading')).toHaveCount(0);
-    // The budgets are the transcript's own, set in a window too narrow for the session panel.
-    await hideRightColumn(app.page);
     await painted(app.page);
     expect(wire.resumeRequests.get(seed.chatId) ?? 0).toBe(0);
     if (!warm) expect(() => historyLoadMs(dataDir, seed.chatId)).toThrow('Missing daemon history_load_ms');
@@ -161,14 +170,13 @@ export async function measureHistory(
     const openMs = await openChat(app.page, seed.chatId, wire);
     expect(wire.resumeRequests.get(seed.chatId)).toBe(1);
     const bytes = wire.resumeBytes;
-    const otherCompleted = wire.replaysCompleted.get(other) ?? 0;
-    await sessionsSidebar(app.page).row(other).click();
-    await wire.waitForReplay(other, otherCompleted);
-    await expect(app.page.getByTestId('chat-user-message')).toHaveCount(0);
-    await expect(app.page.getByTestId('chat-thread-loading')).toHaveCount(0);
-    const switchMs = await openChat(app.page, seed.chatId, wire);
+    const switchMs = await switchBack(app.page, seed.chatId, other, wire);
     const result: HistoryMeasurement = { openMs, bytes, switchMs, historyLoadMs: historyLoadMs(dataDir, seed.chatId) };
     if (!legacy) {
+      await hideRightColumn(app.page);
+      result.switchWithoutPanelMs = await switchBack(app.page, seed.chatId, other, wire);
+      await app.page.getByTestId('right-column-toggle').click();
+      await expect(app.page.getByTestId('right-column')).toBeVisible();
       result.pageMs = await pageAndPopulate(app.page);
       Object.assign(result, await responsiveness(app.page));
     }
