@@ -152,7 +152,13 @@ async fn a_linked_page_in_a_build_folder_stays_and_what_else_is_linked_there_is_
 
     // "Free up space" names nothing before it deletes, but a program can be built again.
     write(&worktree, "target/release/plot.wasm", "binary");
-    for file in ["target/prod.env", "target/bench/results.csv"] {
+    let runs = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+    std::fs::set_permissions(worktree.join("target/release/app"), runs).unwrap();
+    for file in [
+        "target/prod.env",
+        "target/bench/results.csv",
+        "target/bench/RESULTS",
+    ] {
         write(&worktree, file, "only here");
         super::space::age(&worktree);
         let programs = "target/release/app and target/release/plot.wasm";

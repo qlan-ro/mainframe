@@ -148,7 +148,7 @@ pub(super) async fn ignored_work_in(ctx: &AppCtx, found: &Found, linked: bool) -
     let mut lost = only_here(found, &LinkedFiles::default()).await;
     if linked || lost.as_ref().is_some_and(|lost| !lost.is_empty()) {
         lost = match ctx.chat.chat_manager.linked_files_in(&found.path).await {
-            Ok(linked) => only_here(found, &linked.without_built()).await,
+            Ok(linked) => only_here(found, &linked.without_built(&found.path)).await,
             Err(error) => {
                 tracing::warn!(%error, path = %found.path, "could not read the worktree's sessions");
                 return Stays::because("its session can’t be read");

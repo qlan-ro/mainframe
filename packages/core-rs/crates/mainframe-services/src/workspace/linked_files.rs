@@ -42,9 +42,10 @@ impl LinkedFiles {
         self.lost.retain(|path| !kept.contains(path));
     }
 
-    /// Without the lost programs, which a build makes again.
-    pub fn without_built(mut self) -> Self {
-        self.lost.retain(|path| !is_built(Path::new(path)));
+    /// Without the lost programs in the worktree at `root`, which a build makes again.
+    pub fn without_built(mut self, root: &str) -> Self {
+        let root = Path::new(root);
+        self.lost.retain(|path| !is_built(root, Path::new(path)));
         self
     }
 }

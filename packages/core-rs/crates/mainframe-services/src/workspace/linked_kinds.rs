@@ -1,12 +1,13 @@
 //! What becomes of a file a chat links to when its worktree goes.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path};
 
 use super::ignored::is_env;
 
 /// What builds fill. Most of it can be made again, but a report there is as good as one elsewhere.
 const BUILT: &str = "target";
-/// What a build makes besides programs without an ending.
+/// What a build makes besides executables without an ending.
 const PROGRAMS: [&str; 12] = [
     "a", "class", "d", "dll", "dylib", "exe", "jar", "o", "rlib", "rmeta", "so", "wasm",
 ];
@@ -44,11 +45,17 @@ pub(super) enum Fate {
 
 /// A program or a part of one, which can be made again. Anything else in a build folder can be a
 /// result that nobody can.
-pub(super) fn is_built(path: &Path) -> bool {
-    let kind = kind_of(path);
-    within(path, BUILT)
-        && !is_secret(path)
-        && (kind.is_empty() || PROGRAMS.contains(&kind.as_str()))
+pub(super) fn is_built(root: &Path, path: &Path) -> bool {
+    let program = match kind_of(path).as_str() {
+        "" => is_executable(&root.join(path)),
+        kind => PROGRAMS.contains(&kind),
+    };
+    program && within(path, BUILT) && !is_secret(path)
+}
+
+fn is_executable(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|found| found.permissions().mode() & 0o111 != 0)
 }
 
 fn within(path: &Path, folder: &str) -> bool {
