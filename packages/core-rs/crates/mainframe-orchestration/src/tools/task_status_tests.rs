@@ -83,14 +83,14 @@ async fn user_cancellation_is_scoped_to_the_parent_chat() {
         .to_string();
     assert!(
         !f.svc
-            .cancel_task_for_parent("stranger", &task_id)
+            .cancel_task_for_parent("stranger", &task_id, false)
             .await
             .unwrap()
     );
     assert_eq!(f.tasks.find(&task_id).unwrap().status, TaskStatus::Running);
     assert!(
         f.svc
-            .cancel_task_for_parent("parent", &task_id)
+            .cancel_task_for_parent("parent", &task_id, false)
             .await
             .unwrap()
     );
@@ -231,7 +231,10 @@ async fn user_cancel_reports_a_failed_write_and_still_stops_the_child() {
     f.tasks
         .fail_writes
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    let result = f.svc.cancel_task_for_parent("parent", &task.id).await;
+    let result = f
+        .svc
+        .cancel_task_for_parent("parent", &task.id, false)
+        .await;
     assert_eq!(f.port.lock().interrupted, [task.child_chat_id]);
     assert!(result.is_err(), "{result:?}");
 }

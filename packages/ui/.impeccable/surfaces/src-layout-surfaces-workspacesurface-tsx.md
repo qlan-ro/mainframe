@@ -46,11 +46,20 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Show "unsaved" in the line under the file and a dot on the tab’s icon while a file has unsaved edits, Markdown included. A saved file shows neither.
 - Find is a button in every file’s bar. In a table it keeps only the rows that match. Fit keeps the whole image in view. A table row opens to show its full contents.
 
+## Files
+
+- All files unfolds to the file in front, marks it and follows the next one. Changed marks it too and stays in place. A folder the person closes stays closed until another file opens.
+- What an agent adds or deletes appears by itself. Refresh is in a folder’s right-click menu for the rest.
+- One field searches names from the first letter and text from the second. Names come first, then “In the text” with one row per line under its file. Enter opens the marked row. Escape clears the field.
+- “Find in folder” limits the same field to that folder and says “Only in …” under it, until × or Escape.
+- A right-click in code offers “Go to definition” and “Find all references” only in a language Mainframe has a server for.
+
 ## HTML files
 
 Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the folder and word count under the page. Open interactive reports in an isolated frame. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.
 
 - Run inline scripts and referenced local JavaScript automatically for reports with scripts, SVGs, canvases or controls. Keep the report separate from the app. Only allow data requests to the current daemon’s active, DNS-verified development tunnels. Reload the report when this set changes. Plain documents use the static preview.
+- Save to Downloads in the … menu of an opened page or artifact writes one file with the pictures, styles and scripts it found inside. It is greyed until the page has loaded, and for a picture or another binary file of an artifact.
 - Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
 - Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
 - Preview and Source share the tab. A link with a line number opens Source. Keep unsaved changes there when the preview reloads. Outside the active project or worktree, source stays read-only.
@@ -69,6 +78,7 @@ The phone shows the same agents on pages of its own, described in the chat brief
 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
 
+- The next agent takes the tab of the last one, in italics, as files do. Double-click the tab to keep it. Files and agents each have their own such tab.
 - Offer the full history, including nested saved agents. Restore top-level tabs after reload. Reopen nested tabs from their parent. Keep live steps during permission requests.
 - Stop in the footer of a Claude agent tab follows the Activity row's rules: it shows only while the daemon offers a stop for the agent on this window's connection, and it confirms only once the agent is seen to end.
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
@@ -79,23 +89,27 @@ Open Activity agents with their live transcript steps and status. Use the task t
 
 - List files without a folder first. Then show each folder once, above its files. A long folder fades at its start. Review opens on the first file in that order.
 - Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
+- A finished commit closes Review, and a notice counts the files and repeats the message. A failed one keeps Review open and says why.
+- Keep files that need no reading at the end, one pinned row for moved files and one for generated ones. A file counts as moved only when its text is the same in both places. Neither kind is counted in “viewed”.
 - A commit takes only the files on screen. If they changed since the list loaded, nothing is committed, the list updates and the message stays.
 - With a stopped rebase, the column has no message. A hint says where the files go, and the button is "Continue rebase". Another conflict is progress, not an error: the column names the files. Branch then says its changes show once the rebase is finished.
 - A merge that changes no files says why, and its button is "Finish merge".
 - Switching to another session clears the message, viewed files and scope. The shortcuts that switch sessions do nothing while a dialog is open.
 - Until the changed files are known, show a loading line, or the error with Retry, and no counts.
 - Fold unchanged lines between changes. Expand a fold with a click or Enter. Click or drag in the gutter to write a comment and add it to the message. Click a comment below its code to edit it. ⌘⇧M comments on the selected lines.
+- Ask now sends the words to the session's side chat with the lines they are about. The answer shows under the line, also after a change of file. The question asks for an answer and no edits. The side chat's tab stays closed unless it needs the person. A comment can still be written below the answer.
+- The old side makes the same room as a comment, so the lines stay side by side.
 - A comment typed but not added keeps its row, marked “Not in your message”, with Add. It survives a change of tab.
 - Check comments against the files again when their code may have changed, so the message says which lines are different.
 - The bottom bar lists comments across files in the current draft. Jump to the code or remove a comment from there.
 - Comments belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Restarting the app clears them.
 - A comment follows its code when lines are added or removed around it. If the code itself has changed or is gone, or its file is not listed, the comment also shows above the bar with the reason, Edit and Remove. The message tells the agent too.
 - While a comment is open in a narrow window, the old side of the diff gives it its room.
-- A commit prefix button changes only the type at the start of the message.
 
 ## Branch menu
 
 - Search branches from newest to oldest. Pick a branch to switch or use its arrow for more actions. Confirm switching while an agent works. Preview merge conflicts in a temporary repository before changing the checkout. If that check fails, say so and offer “Merge anyway”.
+- Switch, merge and rebase start at once with uncommitted files, because Git keeps them or refuses. After a switch the notice counts the files that came along and offers Switch back. A refusal names the files in the way.
 - Each row ends with the age of its last commit. When a search is needed to reach more branches on the server, the last line says how many.
 - New branch names the folder that switches and counts the other sessions in it. A refusal names the files in the way and keeps the form open.
 - Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.

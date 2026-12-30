@@ -118,6 +118,29 @@ async fn a_task_that_changed_files_during_the_probe_is_left_running() {
 }
 
 #[tokio::test]
+async fn a_server_shows_its_port_while_it_listens() {
+    let shell = FakeProcess::new().writes(FILE);
+    let mut fixture = Fixture::new(FakeProcesses::new([(WRITER, shell)]));
+    let mut events = fixture.tracker.subscribe();
+    let port = |fixture: &Fixture| fixture.tracker.get("c1", "t1").unwrap().port;
+    fixture.sweep_at(20_000, false).await;
+    assert_eq!(port(&fixture), None);
+
+    let server = FakeProcess::new().child_of(WRITER).listens(4173);
+    fixture.processes.table().insert(600, server);
+    fixture.sweep_at(25_000, false).await;
+    fixture.sweep_at(30_000, false).await;
+    assert_eq!(port(&fixture), Some(4173));
+    assert!(events.try_recv().is_ok(), "clients hear of the port");
+    assert!(events.try_recv().is_err(), "once");
+
+    fixture.processes.exit(600);
+    fixture.sweep_at(35_000, false).await;
+    assert_eq!(port(&fixture), None);
+    assert_eq!(fixture.status(), BackgroundTaskStatus::Running);
+}
+
+#[tokio::test]
 async fn every_due_shell_task_shares_one_probe() {
     let mut fixture = Fixture::new(FakeProcesses::new([]));
     for id in ["t2", "t3", "t4"] {

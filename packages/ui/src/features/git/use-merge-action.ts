@@ -1,7 +1,7 @@
 /** useMergeAction — tries a merge out first when a preview is wanted, then merges. */
 import { useCallback } from 'react';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
-import { getGitStatus, gitMerge, gitPreviewMerge } from '@/lib/api/git';
+import { gitMerge, gitPreviewMerge } from '@/lib/api/git';
 import type { GitScope } from '@/lib/api/git';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
@@ -34,16 +34,6 @@ function confirmUnchecked(
   });
 }
 
-/** Git merges around uncommitted files, or refuses before it touches anything. */
-function confirmDirty(branch: string, current: string | undefined, count: number): Promise<boolean> {
-  return requestGitConfirm({
-    title: `Merge this branch into ${current}?`,
-    name: branch,
-    body: `No conflicts. ${count === 1 ? '1 uncommitted file stays as it is' : `${count} uncommitted files stay as they are`}.`,
-    confirmLabel: 'Merge',
-  });
-}
-
 /** In place of the preview, which goes with the menu. */
 function toastPreview(branch: string, current: string | undefined): void {
   mfToast.error(`Couldn’t merge ${branch}`, {
@@ -70,9 +60,7 @@ export function useMergeAction(props: MergeActionProps) {
         else preview(files);
         return false;
       }
-      const dirty = await getGitStatus(port, projectId, scope);
-      if (getActiveDaemon().id !== worker) return false;
-      return dirty.length === 0 || confirmDirty(branch, current, dirty.length);
+      return true;
     },
     [port, projectId, scope, current, menu],
   );

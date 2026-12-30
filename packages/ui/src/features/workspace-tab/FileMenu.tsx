@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useNativeFileAction, useViewerAbsolutePath } from '@/features/viewers/viewer-file-path';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
-import { emitSurfaceIntent } from '@/store/surface-intents';
 
 /** The … at the right end of a tab's bar. */
 export function TabMenu({ testId, children }: { testId: string; children: ReactNode }) {
@@ -28,7 +27,7 @@ export function TabMenu({ testId, children }: { testId: string; children: ReactN
   );
 }
 
-export function FileMenu({ path }: { path: string }) {
+export function FileMenu({ path, children }: { path: string; children?: ReactNode }) {
   const reveal = useNativeFileAction(path, 'reveal');
   const open = useNativeFileAction(path, 'open');
   const absolute = useViewerAbsolutePath(path);
@@ -48,13 +47,8 @@ export function FileMenu({ path }: { path: string }) {
       >
         Reveal in Finder
       </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="viewer-shell-reveal"
-        onSelect={() => emitSurfaceIntent({ type: 'reveal-file', resolved: true, path })}
-      >
-        Reveal in file tree
-      </DropdownMenuItem>
       <DropdownMenuSeparator />
+      {children}
       <DropdownMenuItem data-testid="viewer-shell-copy-path" onSelect={() => void writeToClipboard(absolute ?? path)}>
         Copy path
       </DropdownMenuItem>

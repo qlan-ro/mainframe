@@ -1,5 +1,5 @@
 import { ChatActivity } from '../activity/ChatActivity';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { GateDock } from './GateDock';
 import { Alert } from 'react-native';
 import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
@@ -18,6 +18,7 @@ import { followDraftPictures } from '../../../store/picture-uploads';
 import { sendPictures } from './picture-send';
 import { useProjectsStore } from '../../../store/projects';
 import { useServersStore } from '../../../store/servers';
+import { useTakenBack, type TakenBack } from '../../../store/taken-back';
 import { QueueTray } from '../composer/QueueTray';
 import { useCopiedDrafts } from '../composer/useCopiedDrafts';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
@@ -214,9 +215,28 @@ function sendMessage(
   };
 }
 
+/** Take back in the transcript: out of the queue first, then into the message box with its images. */
+function useTakeBack({ chatId, copies, issue }: ComposerState) {
+  const message = useTakenBack((s) => (s.message?.chatId === chatId ? s.message : null));
+  const take = useEffectEvent(async ({ messageId, content, attachmentIds }: TakenBack) => {
+    try {
+      await issue({ type: 'remove-queued', chatId, messageId });
+      copies.copy(content, attachmentIds ?? []);
+    } catch {
+      Alert.alert('Could not take the message back', 'The agent may have read it already. Check the conversation.');
+    }
+  });
+  useEffect(() => {
+    if (!message) return;
+    useTakenBack.setState({ message: null });
+    void take(message);
+  }, [message]);
+}
+
 export function EmbeddedComposer(props: Props) {
   const { chatId, chat, bots, notice, onWrote, activity } = props;
   const model = useComposerState(props);
+  useTakeBack(model);
   const { current, voice, focused, state, editing, stop, draftKey } = model;
   return (
     <>

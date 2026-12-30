@@ -51,8 +51,10 @@ import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/
 import { AgentMessageCard } from './AgentMessageCard';
 import { PhoneUploadLine } from './PhoneUploadLine';
 import { SendFailureNotice } from './SendFailureNotice';
+import { UnreadLine } from './UnreadLine';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
+import { useWorkBelow } from './turn/use-work-below';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Remark plugin set (stable reference — never define inline)
@@ -111,6 +113,7 @@ function UserText({ text, lead }: { text: string; lead?: ReactNode }) {
 function UserMessageImpl() {
   const meta = useMainframeMeta();
   const nested = useIsNestedTranscript();
+  const workBelow = useWorkBelow();
 
   const messageId = useMessageId();
 
@@ -183,6 +186,7 @@ function UserMessageImpl() {
       data-queued={meta.queued ? '' : undefined}
       data-search-item-id={userMessageWireId(messageId)}
       data-tr-message
+      data-tr-user={workBelow ? 'work-below' : ''}
       className={cn('pt-1 pb-1', !planBody && agentText?.type !== 'task-results' && '-mr-(--mf-tr-outset)')}
     >
       <Message align="end">
@@ -205,6 +209,8 @@ function UserMessageImpl() {
           )}
 
           {meta.clientId && <PhoneUploadLine clientId={meta.clientId} />}
+          {meta.queued && meta.steered && !agentText && <UnreadLine messageId={messageId} />}
+
           {meta.error != null && (
             <SendFailureNotice
               error={meta.error}

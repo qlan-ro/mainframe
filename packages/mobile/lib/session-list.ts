@@ -1,3 +1,4 @@
+import { limitStop, limitWord } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { memberName } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
@@ -49,7 +50,9 @@ export function stateWord(reason: unknown) {
 }
 
 export function needsAttention({ custom }: ReturnType<typeof listedMobileSessions>[number]) {
-  return sessionStatus(custom) === 'needs-you' || ('unseenFailure' in custom && custom.unseenFailure === true);
+  if (sessionStatus(custom) === 'needs-you') return true;
+  if (limitStop(custom.stoppedBy, 0)?.byItself) return false;
+  return 'unseenFailure' in custom && custom.unseenFailure === true;
 }
 
 export interface MobileSessionGroup {
@@ -100,12 +103,16 @@ export function mobileSessionGroups(
     label,
     rows: items.map(({ id, title, custom }) => {
       const status = sessionStatus(custom);
+      const limit = limitStop(custom.stoppedBy, now);
       return {
         id,
         title: title ?? 'Untitled session',
         project: custom.noProject ? 'No project' : names.get(custom.projectId),
         pinned: custom.pinned,
-        failed: status === 'idle' && 'unseenFailure' in custom && custom.unseenFailure === true,
+        failed:
+          status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
+        limit: limit && status === 'idle' ? limitWord(limit, now).replace(/^(at|on) /, 'Continues $1 ') : undefined,
+        stillRuns: custom.servers?.map(({ command, port }) => `${command}, port ${port}`).join(' and ') || undefined,
         reason: 'reason' in custom ? stateWord(custom.reason) : undefined,
         answerable:
           custom.displayStatus === 'waiting' && !custom.delegation && !('fullReview' in custom && custom.fullReview),

@@ -62,7 +62,7 @@ export function BotRequest({ ask, review, decide }: Props) {
     );
   const request = { requestId: ask.id, toolUseId: ask.id, toolName: ask.toolName, input, suggestions: [] };
   return (
-    <GateSlot>
+    <GateSlot inChat>
       <PermissionGate
         entry={{ requestId: ask.id, request, askedAt: 0, options: OPTIONS }}
         reply={reply}

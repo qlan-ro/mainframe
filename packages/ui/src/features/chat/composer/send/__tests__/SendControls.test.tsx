@@ -188,7 +188,7 @@ describe('Stop', () => {
     click();
 
     expect(cancel).toHaveBeenCalledOnce();
-    expect(tasks.cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
+    expect(tasks.cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1', { silent: true });
     expect(focusComposerOf).toHaveBeenCalledExactlyOnceWith(screen.getByTestId('chat-composer-cancel'));
     // The turn's cancel leaves a background agent running: it gets its own.
     const own = { method: 'session/cancel', params: { sessionId: childOf('chat-1', 'call-agent') } };

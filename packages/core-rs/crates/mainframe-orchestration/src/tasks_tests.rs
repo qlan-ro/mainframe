@@ -81,7 +81,8 @@ async fn a_task_cancelled_while_its_prompt_is_sent_stays_cancelled() {
         let (svc, tasks) = (Arc::clone(&svc), tasks.clone());
         Box::pin(async move {
             let id = tasks.all()[0].id.clone();
-            assert!(svc.cancel_task_for_parent("parent", &id).await.unwrap());
+            let stopped = svc.cancel_task_for_parent("parent", &id, false).await;
+            assert!(stopped.unwrap());
         })
     }));
     let out = delegate(&f, &f.ctx, "t").await;

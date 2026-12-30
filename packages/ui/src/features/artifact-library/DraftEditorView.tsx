@@ -11,6 +11,7 @@ import { AgentChangeNotice } from './AgentChangeNotice';
 import { ArtifactBar } from './ArtifactBar';
 import { available } from './availability';
 import { DraftChanges } from './DraftChanges';
+import type { DecodedDraftFile } from './draft-files';
 import { DraftMenu } from './DraftMenu';
 import { EditorPanel } from './DraftParts';
 import { DraftPreview } from './DraftPreview';
@@ -187,6 +188,13 @@ function draftNavigation(
   };
 }
 
+const openFile = (draft: Props['draft'], file: DecodedDraftFile, edits: DraftEditor['edits']) => ({
+  title: draft.title,
+  bundle: draft,
+  file,
+  edited: edits[file.path],
+});
+
 export function DraftEditorView(props: Props) {
   const { source, draft, access, onReload, onBack, onClose } = props;
   const [picked, setView] = useState<DraftViewName>(props.initialView);
@@ -231,7 +239,12 @@ export function DraftEditorView(props: Props) {
         ) : (
           <PublishButton disabled hint={props.publishBlock ?? PROJECT_AWAY} />
         )}
-        <DraftMenu source={source} draft={draft} onDiscarded={props.onDiscarded} />
+        <DraftMenu
+          source={source}
+          draft={draft}
+          onDiscarded={props.onDiscarded}
+          file={editor.decoded ? openFile(draft, editor.decoded, editor.edits) : undefined}
+        />
       </ArtifactBar>
       <AgentChangeNotice
         source={source}

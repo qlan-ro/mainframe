@@ -66,6 +66,7 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
               offline={false}
               updatedAt={row.custom.updatedAt}
               waitingReason={row.custom.waitingReason}
+              stoppedBy={row.custom.stoppedBy}
               failed={failed}
               state={unread && sessionStatus(row.custom) === 'idle' ? 'unread' : sessionStatus(row.custom)}
             />

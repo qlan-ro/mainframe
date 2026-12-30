@@ -16,7 +16,10 @@ const project = vi.hoisted(() => ({
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => project }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => project.recent }));
 

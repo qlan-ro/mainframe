@@ -6,7 +6,8 @@ import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-cont
 import { useBotMentions } from '@/features/chat/composer/bot-mentions';
 import { usePageSplit } from '@/store/page-split';
 import { useDirectBot } from '../bot-directory';
-import { CoordinatorMenu, OverviewToggle } from '../page/PageHeaderTools';
+import { BotMenu } from '../page/BotMenu';
+import { OverviewToggle } from '../page/PageHeaderTools';
 import { BotExchangeSlots } from '@/features/chat/messages/BotExchanges';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
@@ -35,6 +36,9 @@ const fake = vi.hoisted(() => ({
   personalHandoffs: { list: vi.fn(), send: vi.fn() },
   bound: vi.fn(),
   access: vi.fn(),
+}));
+vi.mock('@/features/chat/composer/config-toolbar/use-config-menu', () => ({
+  useConfigMenu: () => ({ menu: null, tuning: {}, mode: 'default', unattended: {} }),
 }));
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
 vi.mock('@/lib/api/assistant-handoffs', () => ({ assistantHandoffs: fake.personalHandoffs }));
@@ -165,7 +169,7 @@ function Header() {
   return (
     <>
       <OverviewToggle />
-      <CoordinatorMenu bot={bot} projectId={fake.chat.startsWith('scratch') ? undefined : fake.project} />
+      <BotMenu bot={bot} projectId={fake.chat.startsWith('scratch') ? undefined : fake.project} />
     </>
   );
 }

@@ -34,7 +34,9 @@ impl ClaudeSession {
             &mut cmd,
             options.orchestration_mcp.as_ref(),
         );
-        let mut child = cmd.spawn()?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|error| AdapterError::cli_spawn("Claude Code", error))?;
 
         let pid = child.id().unwrap_or(0);
         self.start_stdin(child.stdin.take());

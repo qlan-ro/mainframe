@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useOverlaysStore } from '@/store/overlays';
 import { onSurfaceIntent } from '@/store/surface-intents';
@@ -166,7 +166,7 @@ it('takes a file that changed for not viewed, and leaves the others viewed', asy
   missing('review-commit-unviewed-warning');
 });
 
-it('commits with the typed message, showing progress, a failure and the committed state', async () => {
+it('commits with the typed message, showing progress, and a failure, and closes when it is done', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   let fail!: (error: Error) => void;
   git.gitCommit.mockReturnValueOnce(new Promise((_, reject) => (fail = reject))).mockResolvedValue({ commit: 'abc' });
@@ -176,8 +176,7 @@ it('commits with the typed message, showing progress, a failure and the committe
   await userEvent.type(byId('commit-input'), '   ');
   expect(byId('commit-submit')).toHaveAttribute('aria-disabled', 'true');
 
-  await click('commit-suggestion-feat');
-  await userEvent.type(byId('commit-input'), 'do the thing');
+  await userEvent.type(byId('commit-input'), 'feat: do the thing');
   await click('commit-submit');
   expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'feat: do the thing', 'tree-1', 'chat-1');
   expect(byId('commit-submit')).toHaveAttribute('aria-busy', 'true');
@@ -185,14 +184,7 @@ it('commits with the typed message, showing progress, a failure and the committe
 
   await act(async () => fail(new Error('nothing to commit')));
   expect(byId('commit-error')).toHaveTextContent('nothing to commit');
-  git.getGitWorkingTree.mockResolvedValue({ files: [], treeState: 'tree-2' });
-  git.getWorkingStat.mockResolvedValue({ files: [], totalAdditions: 0, totalDeletions: 0 });
   await click('commit-submit');
-  expect(screen.getByText('Changes committed')).toBeInTheDocument();
-  expect(await screen.findByText('No changes to review')).toBeInTheDocument();
-  expect(screen.getByText('2 files · 25 lines')).toBeInTheDocument();
-  missing(/^review-commit-(input|submit|error)$/);
-  await click('commit-done');
   expect(useOverlaysStore.getState().reviewOpen).toBe(false);
 });
 
@@ -211,21 +203,9 @@ it('reads and commits in the folder chosen for an unsent session', async () => {
   await click('commit-submit');
   expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'docs: x', 'tree-1', { folder });
 
+  setOpen(true);
   chooseScope('branch');
   await waitFor(() => expect(git.getBranchDiffs).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder }));
-});
-
-it.each([
-  ['', 'fix: '],
-  ['keep the page', 'fix: keep the page'],
-  ['feat: keep the page', 'fix: keep the page'],
-  ['feat(login)!: keep the page', 'fix(login)!: keep the page'],
-  ['note: keep the page', 'fix: note: keep the page'],
-])('the fix button turns the message "%s" into "%s"', async (before, after) => {
-  await openReview();
-  fireEvent.change(byId('commit-input'), { target: { value: before } });
-  await click('commit-suggestion-fix');
-  expect(byId('commit-input')).toHaveValue(after);
 });
 
 it('says it is loading, then that it failed, without counts, and loads again on Retry', async () => {

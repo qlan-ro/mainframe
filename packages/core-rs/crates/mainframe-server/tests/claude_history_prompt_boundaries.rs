@@ -27,7 +27,7 @@ use mainframe_types::chat::ChatMessage;
 const SESSION: &str = "s-prompt-groups";
 const FIXTURE: &str =
     include_str!("../../mainframe-adapter-claude/src/__fixtures__/hidden-prompt-groups.jsonl");
-const LIMIT: &str = "You've hit your session limit · resets 4:20pm (Europe/Bucharest)";
+const LIMIT: &str = "Claude’s limit is reached. It resets at 4:20pm.";
 
 async fn reload() -> Vec<ChatMessage> {
     let dir = tempfile::tempdir().unwrap();
@@ -80,7 +80,7 @@ async fn hidden_prompt_replies_reload_as_separate_acp_messages() {
             "No response requested.",
             "Progress: the build passed.",
             // An API error reply stays in its prompt's group.
-            "Progress: the tests passed.Invalid API key · Please run /login",
+            "Progress: the tests passed.API Error: 529 Overloaded",
             // Unknown ancestry joins the open group rather than guessing.
             "Updating the docs.Reply with a missing parent.Cycle one.Cycle two.",
             "Reply without an API id.",

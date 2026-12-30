@@ -86,6 +86,12 @@ export const getChatSegments = (chatId: string) =>
 export const switchChatProvider = (chatId: string, body: SwitchProviderBody) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).switchChatProvider(0, chatId, body));
 
+export const continueChat = (chatId: string, adapterId?: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).continueChat(0, chatId, adapterId));
+
+export const waitForMe = (chatId: string, wait: boolean) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).waitForMe(0, chatId, wait));
+
 export const getAdapters = () => withDaemon((http) => createAdaptersApi(http, createQuery).getAdapters(0));
 
 export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: string) =>

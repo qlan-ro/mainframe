@@ -35,9 +35,9 @@ const library = (review: object = asked): SharedLibrary => ({
   reviews: [review as CloudArtifactReview],
   members: [jamesMember, oliviaMember],
 });
-const draft = (version: number) => {
+const draft = (version: number, revision = 2) => {
   const base = { cloudProjectId: ownerProject.id, artifactId: 'a', version };
-  return { draft: { id: 'd', title: 'My copy', base }, projectId: 'local' } as OwnDraft;
+  return { draft: { id: 'd', title: 'My copy', base, revision, publishedRevision: 1 }, projectId: 'local' } as OwnDraft;
 };
 const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
 const shared = { projects: [ownerProject], libraries: [{ ...library(), reviews: [] }] };
@@ -155,6 +155,7 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     { ...shared, drafts: [draft(2)] },
     [['My copy', 'v3 is newer than your draft', 'Northwind']],
   ],
+  ['no draft without changes of their own', { ...shared, drafts: [draft(2, 1)] }, []],
   ['no draft of the latest version', { ...shared, drafts: [draft(3)] }, []],
   [
     'a task assigned to them',

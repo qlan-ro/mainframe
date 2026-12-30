@@ -8,6 +8,9 @@ import type { BotDirectory } from '@qlan-ro/mainframe-types';
 const active = vi.hoisted(() => ({ identity: {} as object, titles: {} as Record<string, string> }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active.identity }));
 vi.mock('@/features/sessions/sidebar/use-merged-projects', () => ({ useMergedProjects: (own: object[]) => own }));
+vi.mock('@/features/chat/composer/config-toolbar/use-config-menu', () => ({
+  useConfigMenu: () => ({ menu: null, tuning: {}, mode: 'default', unattended: {} }),
+}));
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ listed: true, projects: [{ id: 'p', name: 'Northwind' }] }),
 }));
@@ -72,22 +75,20 @@ const show = (identity: object, column?: ReactNode) => {
 };
 const SETTINGS = 'Project settings';
 const SHARE = 'Share project';
-const COORDINATOR = 'Ada memory and settings';
+const COORDINATOR = 'Ada';
 
 it.each<[string, object, string, (RegExp | string)[]]>([
   ['a session', { chatId: 'fix', projectId: 'p' }, 'Northwind / Fix the parser', []],
   ['a session with no title yet', { chatId: 'new', projectId: 'p' }, 'Northwind / Untitled session', []],
   ['a session outside projects', { chatId: 'fix', noProject: true }, 'Fix the parser', []],
   ['a draft', { projectId: 'p' }, 'Northwind / New session', []],
-  ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', ['QA memory and settings']],
-  ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, SETTINGS]],
+  ['a bot', { chatId: 'qa', projectId: 'p' }, 'Northwind / QA', ['QA']],
+  ['a project’s page', { chatId: 'lead', projectId: 'p' }, 'Northwind', [SHARE, COORDINATOR, SETTINGS]],
   ['Home', { chatId: 'mine', noProject: true }, 'Home', []],
 ])('names %s, and offers only what applies to it', (_, identity, name, controls) => {
   show(identity);
   expect(screen.getByRole('button', { name: `Switch conversation, now in ${name}` })).toBeVisible();
-  const offered = [SHARE, COORDINATOR, SETTINGS, 'QA memory and settings'].filter((label) =>
-    screen.queryByRole('button', { name: label }),
-  );
+  const offered = [SHARE, COORDINATOR, SETTINGS, 'QA'].filter((label) => screen.queryByRole('button', { name: label }));
   expect(offered).toEqual(controls);
   expect(screen.getByRole('banner')).toContainElement(screen.getByTestId('session-actions'));
 });

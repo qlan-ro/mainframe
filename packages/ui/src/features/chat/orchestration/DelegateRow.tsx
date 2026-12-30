@@ -1,7 +1,7 @@
+import { useDelegatedTask } from './use-delegated-task';
 import { AgentDetail, AgentLine } from '../messages/turn/AgentLine';
 import { AgentPreview } from '../messages/turn/AgentPreview';
 import { useBatchedWords } from '../messages/turn/AgentBatch';
-import { useStepDuration } from '../messages/turn/StepClock';
 /**
  * A delegated task (T1c): the same row as a sub-agent's, with the filled robot
  * and the provider it went to. The task's own chat supplies its title, status
@@ -9,22 +9,18 @@ import { useStepDuration } from '../messages/turn/StepClock';
  * lands here, in place of the message the parent receives (T1f). The row opens
  * itself when the task starts waiting on you.
  */
-import { NativeSessionNavigation } from '../thread/native-session-navigation';
-import { lazy, Suspense, useContext, useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { PanelRight } from 'lucide-react';
-import { useAui } from '@assistant-ui/react';
 import { COMPUTER_RUN_TOOL, isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { delegatedStopKey, useStop } from '@/features/session-panel/use-stop';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
-import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
 import { AgentSteps } from '../messages/turn/AgentSteps';
 import { RowAction, RowDisclosure, traceStatus } from '../messages/turn/RowDisclosure';
 import { RowGlyph } from '../messages/turn/RowGlyph';
 import { StopAction } from '../messages/turn/StopAction';
-import { useToolFacts, type ToolRowProps } from '../messages/turn/ToolRow';
+import type { ToolRowProps } from '../messages/turn/ToolRow';
 import { KIND_ICONS, STATUS_WORDS, type RowStatus } from '../messages/turn/tool-icons';
 import { useFailedOpen } from '../messages/turn/use-failed-open';
 import { useRowOpen } from '../messages/turn/use-row-open';
@@ -34,18 +30,11 @@ import { computerWords } from '@qlan-ro/mainframe-client-core/transcript/view-mo
 import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { rowName } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
-import {
-  isTaskStatus,
-  parseDelegateResult,
-  type DelegateResult,
-} from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
-import { TASK_LABELS, TASK_ROW_STATUS, taskRowStatus, taskStatusOf, taskTiming } from './task-standing';
-import { useTaskResult } from './use-task-result';
+import type { DelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
+import { TASK_LABELS } from './task-standing';
 import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { agentOutcome } from '../messages/turn/agent-outcome';
 import { ResultText } from '../tools/bodies/ResultText';
-import { useTranscriptScope } from '../messages/turn/transcript-scope';
-import { findSession, useSessionItems } from './use-session-items';
 
 const RunningTaskPreview = lazy(() =>
   import('./TaskChatSteps').then((module) => ({ default: module.RunningTaskPreview })),
@@ -61,57 +50,11 @@ const NOTES: Partial<Record<RowStatus, string>> = {
   interrupted: 'Interrupted when the daemon restarted. Open its chat to continue.',
 };
 
-/**
- * The child's list row, whether it (or a task below it) waits on the user, and
- * how to open it: as a workspace tab beside the parent, which stays the
- * conversation (W8). An archived child stays archived.
- */
-function useTaskChild(parsed: DelegateResult | null) {
-  const aui = useAui();
-  const openNative = useContext(NativeSessionNavigation);
-  const items = useSessionItems();
-  const childChatId = parsed?.childChatId;
-  const child = childChatId == null ? undefined : findSession(items, childChatId);
-  const needsYou = child != null && (child.custom.hasPending || child.custom.delegatedWaiting === true);
-  const openChild =
-    parsed == null
-      ? undefined
-      : () => {
-          if (openNative) {
-            openNative(parsed.childChatId, 'task');
-          } else if (child) {
-            openTaskTab(aui.threads, child.id);
-          } else {
-            openChatTab({ chatId: parsed.childChatId, role: 'task', title: parsed.title ?? 'Task' });
-          }
-        };
-  return { child, needsYou, openChild, native: openNative !== null };
-}
-
 /** The task itself is live: its own stop route, as the panel's and its tab's. Not a finished one whose chat goes on. */
 function useTaskStop(title: string, task: TaskStatus | undefined, taskId = '', custom?: SessionCustom) {
   const parent = custom?.delegation?.taskId === taskId ? custom.parentChatId : undefined;
   const live = parent != null && task !== undefined && !isTerminalTaskStatus(task);
   return useStop(title, live ? () => cancelDelegatedTask(parent, taskId) : undefined, delegatedStopKey(parent, taskId));
-}
-
-interface Standing {
-  call: RowStatus;
-  parsed: DelegateResult | null;
-  task: TaskStatus | undefined;
-  needsYou: boolean;
-  /** The task's chat runs. */
-  going: boolean;
-  /** The turn that delegated it does. */
-  live: boolean;
-}
-
-function rowStatus({ call, parsed, task, needsYou, going, live }: Standing): RowStatus {
-  if (needsYou) return 'needs-you';
-  if (task) return taskRowStatus(task, needsYou, going);
-  if (!parsed) return call;
-  // Launched, and nothing says how it stands: its chat is not listed (yet) and no result came back.
-  return live ? TASK_ROW_STATUS[parsed.status ?? 'running'] : 'unknown';
 }
 
 /** Opened again each time the task starts waiting on the user; the viewer can still close it. */
@@ -167,28 +110,18 @@ function TaskBody(props: TaskBodyProps) {
 }
 
 export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
-  const facts = useToolFacts({ unit, part });
-  const parsed = part.isError ? null : parseDelegateResult(resolveResultText(part.result).text);
-  const { child, needsYou, openChild, native } = useTaskChild(parsed);
-  const result = useTaskResult(parsed?.taskId);
-  const live = useTranscriptScope().live !== false;
-  const task = taskStatusOf({
-    delivered: isTaskStatus(result?.status) ? result.status : undefined,
-    listed: child?.custom.delegation?.status,
-    launched: parsed?.status,
-  });
-  const going = child?.custom.isRunning === true;
-  const status = rowStatus({ call: facts.status, parsed, task, needsYou, going, live });
+  const { facts, parsed, child, needsYou, openChild, native, result, task, status, title, duration } = useDelegatedTask(
+    {
+      unit,
+      part,
+    },
+  );
   const adapterId = child?.custom.adapterId ?? argText(part, 'adapterId');
   const provider = useAdaptersStore((state) => state.byId[adapterId]?.name ?? adapterId);
-  const title = child?.title ?? parsed?.title ?? (facts.target || 'Task');
   useOpenOnNeed(unit.key, needsYou && !native);
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { open } = useRowOpen(unit.key, failedOpen);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
-  const running = status === 'running';
-  const timing = parsed ? taskTiming(parsed, child?.custom.delegation, facts.timing, task, running) : facts.timing;
-  const duration = useStepDuration({ timing, running });
   const asked = parsed ? undefined : computerWords(part, facts.status);
   const row = asked ?? { verb: 'Delegated', target: title };
   const where = !asked && provider ? `to ${provider}` : undefined;
@@ -203,7 +136,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
         status={status}
         duration={duration}
         detail={
-          running ? (
+          status === 'running' ? (
             <Suspense fallback={null}>
               <RunningTaskDetail chatId={parsed.childChatId} />
             </Suspense>

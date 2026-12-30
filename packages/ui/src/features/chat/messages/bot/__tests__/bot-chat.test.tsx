@@ -1,0 +1,142 @@
+/** What a chat with a bot shows of its turns. */
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ThreadMessage } from '@assistant-ui/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { assistant, bash, plainList, prompt, stamps, text, TurnFixture } from '../../turn/__tests__/fixtures';
+import { GateSlot } from '../../../gates/GateSlot';
+import { TranscriptScrollToBottom } from '../../../thread/TranscriptScrollToBottom';
+import { BotLookProvider, StepsBar, useStepsViews } from '../bot-look';
+
+afterEach(() => useStepsViews.setState({ chats: new Map() }));
+
+let roots = 0;
+function show(messages: ThreadMessage[], isRunning = false) {
+  render(
+    <TooltipProvider>
+      <BotLookProvider chatId="c" name="Atlas">
+        <StepsBar />
+        <TurnFixture rootId={`bot-${++roots}`} messages={messages} isRunning={isRunning} scroll={plainList()} />
+      </BotLookProvider>
+    </TooltipProvider>,
+  );
+}
+
+const asked = prompt('Is the test fixed?', 'q');
+const worked = assistant([text('Let me look.'), bash('b1', 'gh run list'), text('Not yet.')], 'a', {
+  stamps: stamps('q', ['work', 'work', 'answer'], { facts: { durationMs: 14_000, end: 'finished' } }),
+});
+
+it('shows the answer alone, and every step one press away', async () => {
+  const user = userEvent.setup();
+  show([asked, worked]);
+  expect(screen.getByText('Not yet.')).toBeVisible();
+  expect(screen.queryByText('Let me look.')).toBeNull();
+  expect(screen.queryByTestId('chat-row-b1')).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'See 1 step' }));
+  expect(screen.getByText('Let me look.')).toBeVisible();
+  // This chat has no row to go to, as a teammate's bot has none: the keyboard gets the way back.
+  const back = screen.getByRole('button', { name: 'Back to the answers' });
+  await waitFor(() => expect(back).toHaveFocus());
+
+  await user.keyboard('{Enter}');
+  expect(screen.queryByText('Let me look.')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'See 1 step' })).toHaveFocus());
+});
+
+it('keeps a turn that was stopped before its answer in sight, with its steps', () => {
+  const stopped = assistant([bash('b2', 'gh run list')], 'a', {
+    stamps: stamps('q', ['work'], { facts: { end: 'stopped' } }),
+  });
+  show([asked, stopped]);
+  expect(screen.getByTestId('bot-turn-end')).toHaveTextContent('Stopped');
+  expect(screen.getByRole('button', { name: 'See 1 step' })).toBeInTheDocument();
+});
+
+it('shows a session the bot started, and one that could not start', () => {
+  const delegate = (id: string, title: string, more: object) =>
+    ({ ...bash(id, ''), toolName: 'mcp__mainframe__delegate_task', args: { title, task: 'x' }, ...more }) as never;
+  const result = JSON.stringify({ taskId: 't', childChatId: 'k', title: 'Write the guide', status: 'completed' });
+  const started = assistant(
+    [
+      delegate('d1', 'Write the guide', { result }),
+      delegate('d2', 'Fix the test', { result: 'No slot', isError: true }),
+      text('Done.'),
+    ],
+    'a',
+    { stamps: stamps('q', ['work', 'work', 'answer'], { facts: { end: 'finished' } }) },
+  );
+  show([asked, started]);
+  expect(screen.getByRole('button', { name: /Write the guide\s*Done/ })).toBeEnabled();
+  expect(screen.getByTestId('bot-session-d2')).toHaveTextContent('Couldn’t start');
+});
+
+it('holds a remark back while the bot works, and does not read it out as it grows', () => {
+  show(
+    [
+      asked,
+      assistant([bash('b3', 'gh run list'), text('Let me look.')], 'a', {
+        running: true,
+        stamps: stamps('q', ['work', 'work']),
+      }),
+    ],
+    true,
+  );
+  expect(screen.queryByTestId('bot-answer')).toBeNull();
+  const heard = screen.getAllByRole('status').map((status) => status.textContent);
+  expect(heard).toContain('Thinking');
+  expect(heard.join()).not.toContain('Let me look.');
+});
+
+it('keeps a picture the bot sent among its steps', () => {
+  const picture = { type: 'image', image: 'data:image/png;base64,AAAA' } as const;
+  show([
+    asked,
+    assistant([bash('b4', 'plot')], 'a1', { stamps: stamps('q', ['work']) }),
+    assistant([picture], 'a2', { stamps: stamps('q', ['work']) }),
+    assistant([bash('b5', 'ls'), text('Here it is.')], 'a3', {
+      stamps: stamps('q', ['work', 'answer'], { facts: { end: 'finished' } }),
+    }),
+  ]);
+  expect(screen.getByText('Here it is.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'View image full size' })).toBeVisible();
+});
+
+it('says that a request waits while its card is out of view, and goes to it', async () => {
+  let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof report) {
+        report = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const onPin = vi.fn();
+  render(
+    <BotLookProvider chatId="c" name="Atlas">
+      <div data-mf-chat-thread>
+        <GateSlot inChat>
+          <button>Allow once</button>
+        </GateSlot>
+      </div>
+      <TranscriptScrollToBottom
+        host={document.body}
+        footerHeight={0}
+        isPinned={() => false}
+        subscribePinned={() => () => {}}
+        onPin={onPin}
+      />
+    </BotLookProvider>,
+  );
+  expect(screen.getByRole('button', { name: 'Scroll to bottom' })).toBeInTheDocument();
+  act(() => report([{ isIntersecting: false }]));
+  await userEvent.click(screen.getByRole('button', { name: 'Waiting for you' }));
+  expect(onPin).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Allow once' })).toHaveFocus());
+  vi.unstubAllGlobals();
+});

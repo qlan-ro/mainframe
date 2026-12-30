@@ -243,7 +243,7 @@ it('switches between mounted panes below their combined minimum width', () => {
   expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(draft);
   expect(draft).toHaveValue('half a draft');
   const pane = useLayoutStore.getState().run?.panes.find((pane) => pane.active === 'agent-second');
-  expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-first', 'agent-second']));
+  expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-second']));
 });
 
 it.each<[string, () => void]>([

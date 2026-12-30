@@ -27,6 +27,9 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 - A running turn groups its calls into one summary row by default, on desktop and phone, and the row opens on demand. With Show steps while a turn runs enabled, the plain list delays grouping until completion. The phone's Settings switch sets this in its transcript. Respect the finished-work preference. Defer folding under a reader who scrolled up. Previously finished turns can arrive folded.
 - Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target with the clock of the step that runs now, not of the group, after any failure count. Then show a short past-tense summary by category. Fold a long tail into the number of calls it holds (“7 more calls”). Count failures and denials separately, on repeated calls too. Denied calls show why they never ran, without a proposed change or output. Pause the step during approval. The request card speaks for it.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. On the plain list, the chat's last turn then keeps its steps open instead of folding, also when the chat is opened again. It folds once the next turn starts, and a turn that has folded never reopens by itself. The last turn of a jump window folds. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
+- A steered message the agent has not read after a second says “Not read yet. The agent reads it when this step ends.” in 12 px muted text under its bubble, with a blue Take back. The line goes when the agent reads the message. Take back removes it and puts its text and files in the message box, below the draft, on the phone too. Codex takes nothing back, so its line has no button. A message from another agent has no line.
+- In Unattended a question card has a line above its buttons: “No answer by 14:14: it goes on with the recommended one.”, or “the agent decides itself” without a recommendation, with a blue “Wait for me” that removes the line and the clock. Beginning to answer does the same: a pick or a typed letter, or an answer kept from before. Permissions, plans and other programs’ forms never have it.
+- Questions that went on alone are listed in one “Decided without you” card after the last message: the question muted, the answer in medium weight. Change shows on hover and focus, always on touch, and opens the offered answers and “Other” in the row. Sending one removes its row and tells the agent. The card goes when the person writes to the chat.
 - User-sent steers stay in the current turn after reload. Queued rows stay in the composer. A failed send moves to the composer, with Send now, Edit and Remove. Where the composer holds no such row, the bubble stays with Retry.
 - A refused send says Failed to send. A send whose reply was lost says Not confirmed and warns that it may already be in the conversation. Neither is ever resent automatically, and a retry reuses the send’s key and uploads. A prompt that Stop or a closed session took back returns to the composer with the daemon's latest copy and leaves no bubble.
 - Show provider and Stop notices, including a sub-agent's, as toasts once per window. A Stop that fails returns the turn to running so Stop can be pressed again.
@@ -40,6 +43,8 @@ On desktop, link absolute paths, local file URLs and paths under a known daemon 
 
 With "Show files in the chat" on (a preview setting, off by default, kept per device), the last three HTML pages and images a finished reply mentions show under it. Each has its name and Open in a header. Pages get a 420 px frame, images their own size up to 400 px. A file that can't be read shows nothing.
 
+A page an agent shows in the chat has a … button at its top right, there while the pointer or the keyboard is on it. Save to Downloads writes it as one HTML file under the page's title. An existing file is never replaced: the next one gets a number.
+
 Open HTML and HTM links in a Workspace browser tab. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
 
 ## Reading position and history
@@ -47,7 +52,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.
 - In both scrollers, keep the end of an overflowing transcript within 2 px of the bottom while following. Keep following as a visible reply grows, tools fold and the composer resizes. Scrolling inside command output leaves transcript follow unchanged.
 - Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Ease the plain list’s top and bottom fades over 1 rem on desktop and 2 rem on touch screens. On touch screens each fade holds solid background for its outer 0.25 rem, then eases in and out, so a row fades before the WebView edge instead of being cut there. Pad the ends of both owned scrollers by the fade size so the first and last lines remain readable at rest.
-- Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and Beginning of conversation.
+- Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and the start. A chat without older pages has no band: the date comes first, and screen readers still hear “Beginning of conversation”.
 - Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain unavailable search on desktop. On mobile, show Find only when the daemon can search the full history.
 - A call to a Computer Use tool is the daemon’s one line, such as "Pressed Save in Notes". Its row has nothing to open unless the call failed, and never shows a picture, an argument or what was typed. An action that was refused, or whose result is unknown, says so at the end of the row.
 - Mark tool rows with `data-activity-id` (space-separated for groups). Make the row disclosure the first `aria-expanded` control. Put unmounted call IDs in `data-activity-group` so jumps can reveal them.
@@ -58,6 +63,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - ⌘F opens Find in the focused conversation. Show matches in yellow and the current match in orange, in the chat and in the list. Each line of the list names who said it (You or Agent), quotes the words around its match and gives the time, also from messages that aren't loaded. The matches of one message name it once. A message without a recorded time shows none. Enter accepts the highlighted line.
 - Fold quotes to one line above the reply. A numbered item offers Quote in reply. Code up to three lines wraps without a header. An edit offers line comments and reveals skipped context on request.
 - A new side chat starts with a removable quote of the conversation through its latest finished answer, which says up to what time. Past 40,000 characters it keeps the latest part. Quote in the main chat puts the answer into the main draft.
+- A code block with one shell command has Put in terminal beside Copy. It types the command at the prompt of a new terminal in the chat's folder and never presses Enter. It stays away for several commands, hidden control characters and remote workers.
 - Show Copy, Fork and More under replies. Keep an active bookmark and Stop reading visible. On touch, tap an earlier message to show its actions.
 
 ## Child work
@@ -186,6 +192,14 @@ the WebView boundary. The composer and queue sit outside that boundary.
 
 ## Bot conversations and shared sessions
 
-Keep the conversation with a bot compact. Show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
+On desktop a chat with a bot shows questions and answers only (`messages/bot/`). The person's messages are blue, the answers grey.
+
+- While the bot works, one grey line says what it does now. Remarks between steps show in that line and nowhere else.
+- Under an answer, on hover or focus: its time, how long it took and See N steps, which opens the full session view on that turn. Back to the answers leads out.
+- A session the bot starts is a card with its name and state. Files, artifacts, saved drafts, errors and a stopped turn stay in sight.
+- A permission, question or plan is a card at the end of the chat, shown whole. An answered permission leaves one line until the window closes. While the card is out of view, the jump button says “Waiting for you” and leads to it. Its Allow answers stay locked until the chat has shown the end of everything they allow.
+- Find and Activity jumps change the chat to its steps when what they look for only shows there.
+
+The phone keeps the full transcript until its own version is built. In a session that asks a bot, show who answered, with a link to the request. Offer Fork on a coordinator reply. Ask for the session name first and keep a link on the original reply. Mark captured artifacts as private drafts and open them on their own worker.
 
 A follower can read the chosen branch and fork completed turns privately. Hide the transcript if the connection drops. Keep controls for a shared bot’s tool request with the member who started the turn.

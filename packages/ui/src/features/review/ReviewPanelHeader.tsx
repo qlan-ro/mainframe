@@ -28,17 +28,20 @@ interface ReviewPanelHeaderProps {
   totalAdditions?: number;
   totalDeletions?: number;
   viewedCount: number;
+  /** The files that need reading. */
+  toView: number;
   onClose: () => void;
 }
 
 interface CountsProps {
   fileCount: number;
   viewedCount: number;
+  toView: number;
   totals?: { additions: number; deletions: number };
 }
 
-function Counts({ fileCount, viewedCount, totals }: CountsProps) {
-  const allViewed = fileCount > 0 && viewedCount === fileCount;
+function Counts({ fileCount, viewedCount, toView, totals }: CountsProps) {
+  const allViewed = toView > 0 && viewedCount === toView;
   return (
     <>
       <span data-testid="review-file-counts" className="whitespace-nowrap text-xs text-muted-foreground">
@@ -57,7 +60,7 @@ function Counts({ fileCount, viewedCount, totals }: CountsProps) {
         className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"
       >
         {allViewed && <Check className="size-3 text-success" strokeWidth={2.4} aria-hidden />}
-        {viewedCount}/{fileCount} viewed
+        {viewedCount}/{toView} viewed
       </span>
     </>
   );
@@ -73,6 +76,7 @@ export function ReviewPanelHeader({
   totalAdditions,
   totalDeletions,
   viewedCount,
+  toView,
   onClose,
 }: ReviewPanelHeaderProps) {
   const { showTotals, compareLine } = scopeHeaderView(scope, { branch, baseBranch, mergeBase });
@@ -118,6 +122,7 @@ export function ReviewPanelHeader({
         <Counts
           fileCount={fileCount}
           viewedCount={viewedCount}
+          toView={toView}
           totals={showTotals ? { additions: totalAdditions ?? 0, deletions: totalDeletions ?? 0 } : undefined}
         />
       )}

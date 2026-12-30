@@ -86,7 +86,7 @@ it.each([
 
 it.each([
   ['completed', 'completed', 'Agent finished: Audit the docs', 'Completed: Audit the docs'],
-  ['cancelled', 'stopped', 'Agent stopped: Audit the docs', 'Stopped: Audit the docs'],
+  ['cancelled', 'stopped', 'You stopped Audit the docs', 'Stopped: Audit the docs'],
   ['interrupted', 'stopped', 'Agent stopped: Audit the docs', 'Stopped: Audit the docs'],
 ])('opens a turn with its delivered %s task result, never with the viewer’s message', (status, end, opens, lands) => {
   const completes = [{ call: 'task', status: end }];
@@ -177,4 +177,15 @@ it('keeps both answers visible across a hidden notification that names no work, 
   expect(chatWork()[0]).toHaveAttribute('aria-expanded', 'false');
   for (const shown of ['The detailed answer', 'Background task finished', 'The later reply'])
     expect(screen.getByText(shown)).toBeVisible();
+});
+
+it.each([
+  ['limit', 'itself', /^Continued by itself at .+, after the limit$/],
+  ['restart', 'person', /^Continued at .+, after a restart/],
+])('says where a chat went on after a %s, not as the viewer’s message', (after, by, words) => {
+  const text = `<mainframe-continue after="${after}" at="1767020400000" by="${by}">\nGo on.\n</mainframe-continue>`;
+  show([prompt(text, 'u9', { custom: {} }), reply('r1')]);
+  expect(screen.getByTestId('chat-continued')).toHaveTextContent(words);
+  expect(screen.queryAllByText('Go on.')).toHaveLength(after === 'restart' ? 1 : 0);
+  expect(screen.queryAllByTestId('chat-user-message')).toHaveLength(0);
 });

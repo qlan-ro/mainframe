@@ -20,9 +20,10 @@ export async function tauriProjectFolders(id: string): Promise<string[]> {
   return body.data ?? [];
 }
 
-/** Lists a project's chats in the sidebar. A project starts folded and then lists only the ones that want attention. */
+/** Lists a project's chats in the sidebar. A project starts folded and then lists only the ones that want attention. Without a session it has no arrow. */
 export async function unfoldProject(page: Page, projectId: string): Promise<void> {
   const fold = page.getByTestId(`project-fold-${projectId}`);
+  await expect(fold).toBeAttached({ timeout: 12_000 });
   // By keyboard: the list reorders as sessions arrive, and a click could land on another project.
   if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.press('Enter');
   await expect(fold).toHaveAttribute('aria-expanded', 'true');

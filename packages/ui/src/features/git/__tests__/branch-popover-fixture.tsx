@@ -4,14 +4,22 @@ import { beforeAll, beforeEach, expect, vi } from 'vitest';
 import type { BranchListResult, Chat } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as api from '@/lib/api/git';
+import type { MfToastOptions } from '@/lib/toast';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { BranchDialogs, BranchPopover, type BranchPopoverProps } from '../BranchPopover';
 import { requestGitConfirm } from '../git-confirm';
 
-const toasts = vi.hoisted(() => [] as string[]);
+const { toasts, options } = vi.hoisted(() => ({ toasts: [] as string[], options: [] as MfToastOptions[] }));
 export const raised = toasts;
+/** What came with each of them. */
+export const raisedWith = options;
 vi.mock('@/lib/toast', () => {
-  const raise = (kind: string) => (title: string) => toasts.push(`${kind}: ${title}`);
+  const raise =
+    (kind: string) =>
+    (title: string, opts: MfToastOptions = {}) => {
+      toasts.push(`${kind}: ${title}`);
+      options.push(opts);
+    };
   return {
     mfToast: { success: raise('success'), error: raise('error'), info: raise('info'), warning: raise('warning') },
   };
@@ -64,6 +72,7 @@ beforeEach(() => {
   threads.threadItems = [];
   newSession.mockResolvedValue({ id: 'new' } as Chat);
   raised.length = 0;
+  raisedWith.length = 0;
   git.getGitBranches.mockResolvedValue(BRANCHES);
   git.getGitStatus.mockResolvedValue([]);
   git.getProjectWorktrees.mockResolvedValue([{ path: '/wt/wt-dir', branch: 'topic' }]);

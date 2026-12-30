@@ -1,8 +1,7 @@
 import { EventRun, eventRunFrom, foldsAway, watchedMonitors } from './EventRun';
 import { agentCall, AgentBatch } from './AgentBatch';
 import { useTraceExplored } from './use-trace-turn-state';
-import { BotThreadName } from '../bot-thread-context';
-import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { shallow } from 'zustand/shallow';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
@@ -16,7 +15,7 @@ import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { StepEntry } from './StepList';
-import { TextUnit } from './TextUnit';
+import { AnswerUnit, TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
 import { TRACE_GUIDE } from './RowDisclosure';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
@@ -93,20 +92,20 @@ interface StepState {
   retained: boolean;
   /** The batch around the step has the guide and the work's id. */
   batched?: boolean;
+  /** An answer under its turn's opened steps. */
+  afterSteps?: boolean;
 }
 
 function stepEntries(
   slice: MessageSlice,
   step: Step,
-  { open, mounted, ended, running, retained, batched = false }: StepState,
+  { open, mounted, ended, running, retained, batched = false, afterSteps = false }: StepState,
 ): ReactNode[] {
   const unit = step.type === 'single' ? step.unit : step.units[0]!;
-  if (slice.answer.includes(unit))
-    return [
-      <div key={unit.key} className="min-w-0">
-        <TextUnit unit={unit} />
-      </div>,
-    ];
+  if (slice.answer.includes(unit)) {
+    const starts = slice.startsAnswer === true && unit === slice.answer[0];
+    return [<AnswerUnit key={unit.key} unit={unit} starts={starts} afterSteps={starts && afterSteps} />];
+  }
   if (slice.markers.includes(unit) && unit.part.type === 'tool-call')
     return [
       <div key={unit.key} className="min-w-0 py-[3px]">
@@ -116,7 +115,8 @@ function stepEntries(
   const firstWork = slice.header && unit === slice.work[0] && !batched;
   const id = firstWork ? workId(slice.turnKey) : undefined;
   const leadingProse = running && firstWork && unit.part.type === 'text';
-  const workClass = cn(!leadingProse && 'py-0.5', !running && !batched && TRACE_GUIDE);
+  const note = !running && unit.part.type === 'text' && 'mf-tr-note';
+  const workClass = cn(!leadingProse && 'py-0.5', !running && !batched && TRACE_GUIDE, note);
   const work = { id, turnKey: slice.turnKey, open, retained, className: workClass };
   const { part } = unit;
   if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview') {
@@ -225,7 +225,8 @@ function useEntries(slice: MessageSlice): ReactNode[] {
       continue;
     }
     const mounted = open || hidden.includes(step.key);
-    entries.push(...stepEntries(slice, step, { open, mounted, ended, running, retained: plain }));
+    const afterSteps = open && !running && slice.startsAnswer === true && turn?.hasWork === true;
+    entries.push(...stepEntries(slice, step, { open, mounted, ended, running, retained: plain, afterSteps }));
   }
   if (slice.footer && !running)
     entries.push(
@@ -237,7 +238,6 @@ function useEntries(slice: MessageSlice): ReactNode[] {
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
-  const name = useContext(BotThreadName);
   const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
@@ -266,10 +266,9 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
         'flex min-w-0 flex-col',
         empty && !owned && 'h-px',
         slice.footer && !final && 'pb-1',
-        final && slice.header && !running && 'pt-3',
+        final && slice.header && !running && 'mf-tr-last-turn',
       )}
     >
-      {name && slice.startsAnswer && <span className="mb-1 text-body font-medium">{name}</span>}
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>
       {slice.footer && (
         <>

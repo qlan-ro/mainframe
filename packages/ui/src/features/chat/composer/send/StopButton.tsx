@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { ComposerHint } from '../composer-card-context';
-import { FILLED, ROUND } from './SendButton';
+import { ROUND } from './SendButton';
 import type { ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
@@ -29,7 +29,9 @@ export function StopButton({ stop, testId = 'chat-composer-cancel' }: { stop: St
         className={cn(
           ROUND,
           (stop.count ?? 1) > 1 && !stop.stopping && 'w-auto pr-3 pl-2 text-xs',
-          stop.stopping ? 'border-input text-muted-foreground' : FILLED,
+          stop.stopping
+            ? 'border-input text-muted-foreground'
+            : 'bg-crit text-primary-foreground hover:bg-crit/90 hover:text-primary-foreground dark:text-background',
         )}
       >
         {stop.stopping ? null : (stop.count ?? 1) > 1 ? (

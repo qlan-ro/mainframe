@@ -44,6 +44,7 @@ impl ChatShared {
                 .cloned()
                 .collect()
         };
+        self.time_questions(chat_id, super::now_ms());
         due.into_iter()
             .map(|request| {
                 self.permission_push(chat_id, &request);

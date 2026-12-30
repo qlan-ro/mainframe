@@ -1,6 +1,7 @@
 use mainframe_types::chat::{Chat, ProcessState};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::segment::SegmentResultDelta;
+use mainframe_types::stopped::StoppedBy;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{ChatsRepository, update_columns};
@@ -25,6 +26,7 @@ pub struct TurnResult {
     pub process_state: ProcessState,
     pub failed_at: Option<String>,
     pub failure_reason: Option<String>,
+    pub stopped_by: Option<StoppedBy>,
     pub last_answer: Option<String>,
     pub updated_at: String,
 }
@@ -82,6 +84,7 @@ impl TurnResult {
             process_state: Some(Some(self.process_state)),
             failed_at: Some(self.failed_at.clone()),
             failure_reason: Some(self.failure_reason.clone()),
+            stopped_by: Some(self.stopped_by.clone()),
             last_answer: Some(self.last_answer.clone()),
             updated_at: Some(self.updated_at.clone()),
             ..Default::default()

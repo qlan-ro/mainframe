@@ -46,6 +46,7 @@ function DelegatedGateProbe({
   const state = useControllerState(controller);
   const permissions = state.interactions.permissions;
   const mode = state.chatConfig?.permissionMode;
+  const clocks = state.chatConfig?.questionClocks;
   const { taskId, title, adapterId } = row;
 
   useEffect(() => {
@@ -63,10 +64,11 @@ function DelegatedGateProbe({
       parentTitle,
       adapterId,
       mode,
+      clocks,
       entries,
       reply: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
     });
-  }, [permissions, controller, parentChatId, chatId, taskId, topTaskId, title, parentTitle, adapterId, mode]);
+  }, [permissions, controller, parentChatId, chatId, taskId, topTaskId, title, parentTitle, adapterId, mode, clocks]);
   useEffect(() => () => useDelegatedGates.getState().clear(parentChatId, taskId), [parentChatId, taskId]);
   return null;
 }

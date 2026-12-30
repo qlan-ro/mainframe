@@ -1,6 +1,6 @@
 /** The user's turn: what its text, chips, metadata and a failed send draw. The runtime, footer and attachments are stubs. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { HTMLAttributes } from 'react';
 import type { Skill } from '@qlan-ro/mainframe-types';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
@@ -8,16 +8,24 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { usePhoneUploads } from '../../controller/phone-uploads';
 import { UserMessage } from '../UserMessage';
 
-const state = vi.hoisted(() => ({ message: {}, skills: [] as object[], retry: vi.fn() }));
+const state = vi.hoisted(() => ({
+  message: {},
+  skills: [] as object[],
+  retry: vi.fn(),
+  adapterId: 'claude',
+  queued: {},
+}));
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (selector: (s: unknown) => unknown) => selector({ message: state.message }),
+  useAuiState: (selector: (s: unknown) => unknown) =>
+    selector({ message: state.message, thread: { messages: [state.message] } }),
   MessagePrimitive: { Root: (props: HTMLAttributes<HTMLDivElement>) => <div {...props} /> },
 }));
 vi.mock('../../runtime/chat-extras', () => ({
   useChatExtras: () => ({ retryMessage: state.retry }),
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select({ state: { chatConfig: { permissionMode: 'yolo' } } }),
+    select({ queued: state.queued, state: { chatConfig: { permissionMode: 'yolo', adapterId: state.adapterId } } }),
 }));
+vi.mock('../../outbox/use-bring-back', () => ({ useTakeBack: () => async () => {} }));
 vi.mock('../MessageFooter', () => ({ MessageFooter: () => <div data-testid="footer-stub" /> }));
 vi.mock('../UserAttachments', () => ({ UserAttachments: () => <div data-testid="attachments-stub" /> }));
 vi.mock('@/features/skills/use-chat-skills', async (original) => ({
@@ -30,6 +38,7 @@ const REFERENCED = 'Referenced session @session[Fix foo]: /repo/a\n\nlook at @se
 function show(content: string | object[], mainframe?: MainframeMessageMeta) {
   state.message = {
     id: 'msg-test',
+    createdAt: new Date(),
     content: typeof content === 'string' ? [{ type: 'text', text: content }] : content,
     metadata: { custom: { mainframe } },
   };
@@ -208,4 +217,26 @@ it('is not claimed for a send still pending, which has no footer: the queue owns
   expect(screen.queryByTestId('chat-user-message-send-failed')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.queryByTestId('footer-stub')).toBeNull();
+});
+
+it.each([
+  ['claude', 1],
+  ['codex', 0],
+])('says a steered message to %s is unread once that takes over a second, until it is read', (adapterId, takeBacks) => {
+  vi.useFakeTimers({ now: new Date('2027-01-04T10:00:00Z') });
+  state.adapterId = adapterId;
+  state.queued = { 'msg-test': { messageId: 'msg-test' } };
+  show('Skip the old browsers', { queued: true, steered: true });
+  act(() => vi.advanceTimersByTime(900));
+  expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
+  act(() => vi.advanceTimersByTime(200));
+  expect(screen.getByTestId('chat-user-message-unread')).toHaveTextContent(
+    'Not read yet. The agent reads it when this step ends.',
+  );
+  expect(screen.queryAllByRole('button', { name: 'Take back' })).toHaveLength(takeBacks);
+  cleanup();
+  show('Skip the old browsers', { steered: true });
+  act(() => vi.advanceTimersByTime(2000));
+  expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();
+  vi.useRealTimers();
 });

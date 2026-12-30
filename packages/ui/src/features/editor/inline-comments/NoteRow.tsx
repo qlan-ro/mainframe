@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { MessageSquare, X } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { useLineQuestions } from '../line-questions/line-questions-store';
 import type { FileNote } from './use-file-notes';
 
 export const UNSENT = { comment: 'Not in your message', edit: 'Edit not in your message' };
@@ -14,6 +15,8 @@ interface NoteRowProps {
 
 /** A closed comment under its line. */
 export function NoteRow({ note: { id, text, unsent }, onOpen, onAdd, onRemove }: NoteRowProps) {
+  const asked = useLineQuestions(id).slice(-1)[0];
+  const blankQuestion = !text.trim() && asked;
   return (
     <div data-testid={`editor-note-row-${id}`} className="px-3.5 py-0.5 font-sans">
       <div className="group flex items-center gap-1 rounded-md bg-muted px-0.5">
@@ -25,11 +28,13 @@ export function NoteRow({ note: { id, text, unsent }, onOpen, onAdd, onRemove }:
           onClick={onOpen}
         >
           <MessageSquare className="text-primary" aria-hidden />
-          <FadeLabel>{text || 'Continue comment'}</FadeLabel>
+          <FadeLabel>{text || asked?.text || 'Continue comment'}</FadeLabel>
         </Button>
         {unsent && (
           <>
-            <span className="shrink-0 text-xs text-muted-foreground">{UNSENT[unsent]}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {blankQuestion ? 'Asked' : UNSENT[unsent]}
+            </span>
             {text.trim() && (
               <Button variant="ghost" size="xs" data-testid={`editor-note-add-${id}`} onClick={onAdd}>
                 Add

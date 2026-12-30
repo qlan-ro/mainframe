@@ -14,6 +14,8 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { useNativeFileAction } from '@/features/viewers/viewer-file-path';
 import { textFacts } from '@/features/viewers/viewer-status';
+import { reportPage } from '@/features/page-file/one-page';
+import { SaveToDownloads } from '@/features/page-file/SaveToDownloads';
 import { TabTool, ViewChoice } from '@/features/workspace-tab/TabButtons';
 import { desktopPreviewHtml } from './workspace-html-styles';
 import { WorkspaceDocument } from './WorkspaceDocument';
@@ -99,6 +101,14 @@ const textOf = (document: WorkspaceHtmlPreview) => ('report' in document ? docum
 
 const SEALED_PICTURE = 'The page is sealed off from the app, so it can’t be captured';
 
+const fileOf = (document: WorkspaceHtmlPreview) =>
+  'report' in document ? reportPage(document.report) : document.srcDoc;
+
+function savedAs(path: string, document: WorkspaceHtmlPreview) {
+  const [, title, ending] = /([^\\/]*)(\.html?)$/i.exec(path)!;
+  return { title: title!, ending: ending!, content: () => fileOf(document) };
+}
+
 type SourceStart = 'find' | 'comment';
 interface HtmlDocumentProps {
   tab: RunTab;
@@ -122,6 +132,13 @@ function HtmlDocument({ tab, path, view, inSource }: HtmlDocumentProps) {
         },
       }}
       capture={{ off: SEALED_PICTURE }}
+      menuItems={
+        <SaveToDownloads
+          testId="html-save"
+          page={'document' in state ? savedAs(path, state.document) : undefined}
+          reason="The page hasn’t loaded"
+        />
+      }
       facts={['document' in state && words(textOf(state.document))]}
       tools={
         <>

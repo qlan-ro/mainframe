@@ -25,6 +25,8 @@ pub struct PermissionManager {
     /// Requests clients were shown that are still open: waiting, or held by
     /// a Stop in flight.
     raised: HashMap<String, HashMap<String, String>>,
+    /// When each question shown goes on by itself; `None` waits for the person.
+    clocks: HashMap<String, HashMap<String, Option<i64>>>,
     interrupted_chats: HashSet<String>,
     cancelled_requests: HashMap<String, VecDeque<String>>,
     /// Requests a Stop in flight took: neither answerable nor settled yet.
@@ -113,6 +115,7 @@ impl PermissionManager {
     pub fn clear(&mut self, chat_id: &str) {
         self.pending_permissions.remove(chat_id);
         self.raised.remove(chat_id);
+        self.clocks.remove(chat_id);
         self.interrupted_chats.remove(chat_id);
     }
 
@@ -237,6 +240,7 @@ impl PermissionManager {
     }
 }
 
+mod clocks;
 mod restore;
 mod stop;
 use restore::unanswered_tool_call;

@@ -35,10 +35,11 @@ export function createBackgroundTasksApi(
     }
   }
 
-  function cancelDelegatedTask(chatId: string, taskId: string): Promise<void> {
+  /** The main agent hears of it at once, unless `silent` says everything is being stopped. */
+  function cancelDelegatedTask(chatId: string, taskId: string, { silent = false } = {}): Promise<void> {
     return http.requestEmpty(
       'POST',
-      `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}/delegated-tasks/${encodeURIComponent(taskId)}/cancel`,
+      `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}/delegated-tasks/${encodeURIComponent(taskId)}/cancel${silent ? '?silent=true' : ''}`,
     );
   }
 

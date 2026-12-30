@@ -39,14 +39,7 @@ it('indents a fork one step per level under a parent in its group', async () => 
     </SessionRowProviders>,
   );
   await screen.findByText('gamma');
-  const steps = (id: string) => {
-    let count = 0;
-    for (let el = row(id)!.parentElement; el; el = el.parentElement) {
-      if (el.dataset.testid?.startsWith('sessions-row-fork-nest')) count += 1;
-    }
-    return count;
-  };
-  expect(ids.map(steps)).toEqual([0, 1, 2]);
+  expect(ids.map((id) => row(id)!.dataset.depth)).toEqual([undefined, '1', '2']);
   expect(getChat).not.toHaveBeenCalled();
 });
 

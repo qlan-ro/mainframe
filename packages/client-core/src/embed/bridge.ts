@@ -228,6 +228,16 @@ export const embedRulesRequest = z.object({
   projectId: z.string().min(1),
 });
 
+/** Take back on a message the agent has not read: the phone removes it from the queue and puts it in its message box. */
+export const embedTakeBack = z.object({
+  version,
+  type: z.literal('take-back'),
+  chatId,
+  messageId: z.string().min(1),
+  content: z.string(),
+  attachmentIds: z.array(z.string()).optional(),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedSessionCommands>
   | z.output<typeof embedSessionConfig>
@@ -238,6 +248,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedFindState>
   | z.output<typeof embedPageState>
   | z.output<typeof embedSends>
+  | z.output<typeof embedTakeBack>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | {

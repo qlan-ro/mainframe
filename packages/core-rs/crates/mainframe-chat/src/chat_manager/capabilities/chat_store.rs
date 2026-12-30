@@ -243,7 +243,10 @@ pub trait ChatStore: Send + Sync {
         include_temporary: bool,
     ) -> Result<Vec<Chat>, SeamError>;
 
-    fn chats_reset_working_to_idle(&self) -> Result<i64, SeamError>;
+    /// Marks the chats a restart at `at` cut off; how many there were.
+    fn chats_reset_working_to_idle(&self, at: i64) -> Result<i64, SeamError>;
+    /// Active chats a limit or a restart stopped.
+    fn chats_stopped(&self) -> Result<Vec<String>, SeamError>;
 
     fn chats_add_mention(&self, chat_id: &str, mention: &SessionMention) -> Result<(), SeamError>;
 

@@ -96,6 +96,7 @@ fn live_task() -> mainframe_types::background_task::BackgroundTask {
         foreground: false,
         workflow_name: None,
         run_id: None,
+        port: None,
     }
 }
 

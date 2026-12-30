@@ -20,6 +20,7 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from '@/components/ui/code-block';
+import { PutInTerminal } from './PutInTerminal';
 import { REPLY_PATHS } from './reply-paths';
 import { ReplyPaths } from './ReplyPaths';
 import { textOf } from './text-of';
@@ -62,7 +63,12 @@ function Fence({ code, language, compact }: MarkdownCodeBlockProps) {
   const lines = useHighlightedCode(code, large ? '' : (language ?? ''));
   const [wrap, setWrap] = useState(isTouchTranscript);
   const short = compact && code.split('\n', 4).length <= 3;
-  const copy = <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />;
+  const actions = (
+    <>
+      {compact && <PutInTerminal code={code} language={language} />}
+      <CodeBlockCopyButton value={code} data-testid="chat-code-copy" />
+    </>
+  );
   return (
     <CodeBlock
       size="sm"
@@ -70,22 +76,22 @@ function Fence({ code, language, compact }: MarkdownCodeBlockProps) {
       data-testid="chat-code-block"
     >
       {short ? (
-        <CodeBlockActions>{copy}</CodeBlockActions>
+        <CodeBlockActions>{actions}</CodeBlockActions>
       ) : (
         <CodeBlockHeader>
           <CodeBlockTitle>{displayLanguage(language)}</CodeBlockTitle>
           <CodeBlockActions>
             <WrapToggle wrap={wrap} onToggle={() => setWrap(!wrap)} testId="chat-code-wrap" />
-            {copy}
+            {actions}
           </CodeBlockActions>
         </CodeBlockHeader>
       )}
       {large ? (
-        <CodeBlockContent className={short ? 'pe-10!' : undefined} wrap={short || wrap} data-plain>
+        <CodeBlockContent className={short ? 'pe-17!' : undefined} wrap={short || wrap} data-plain>
           {code}
         </CodeBlockContent>
       ) : (
-        <CodeBlockContent className={short ? 'pe-10!' : undefined} wrap={short || wrap} lineNumbers={!short}>
+        <CodeBlockContent className={short ? 'pe-17!' : undefined} wrap={short || wrap} lineNumbers={!short}>
           {lines.map((line, i) => (
             <CodeBlockLine key={i}>{line}</CodeBlockLine>
           ))}

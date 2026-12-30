@@ -53,6 +53,8 @@ pub struct CodexSessionState {
     pub send_generation: u64,
     pub last_provider_activity_ms: i64,
     pub turn_start_pending: bool,
+    /// Steers of the running turn the model has not read yet (`turn_steer`).
+    pub unread_steers: Vec<String>,
     pub running_tools: std::collections::HashSet<(String, String)>,
     pub current_turn_plan: Option<CurrentTurnPlan>,
     /// The request id of the open approval card for a finished turn's plan.
@@ -108,6 +110,10 @@ pub struct CodexSessionState {
 }
 
 impl CodexSessionState {
+    pub(crate) fn remember_compaction(&mut self, vendor_id: &str) {
+        self.compact_item_ids.insert(vendor_id.to_owned());
+    }
+
     pub(crate) fn blocks_idle_offload(&self) -> bool {
         self.turn_start_pending
             || self.current_turn_id.is_some()
@@ -135,6 +141,7 @@ impl CodexSessionState {
     /// mid-message.
     pub fn clear_transient(&mut self) {
         self.turn_start_pending = false;
+        self.unread_steers.clear();
         self.finished_plan = None;
         self.running_tools.clear();
         self.maintenance.finish(false);
