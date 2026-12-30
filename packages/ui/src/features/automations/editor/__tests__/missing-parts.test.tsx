@@ -199,10 +199,11 @@ it("puts the daemon's complaint about a trigger on that trigger", async () => {
 });
 
 it.each([
-  ['Create opens a new automation whose webhook has to connect', 'new' as const, { 'auto-1': ['w1'] }],
-  ['Save leaves a webhook alone that was saved before', 'edit' as const, {}],
-])('%s', async (_name, mode, webhooksToConnect) => {
-  open(mode, [notify('n1')], { triggers: [HOOK], gateway: { getAutomation: async () => ({}) as never } });
+  ['Create opens the new automation', 'new' as const, [], {}],
+  ['Create opens the new automation, whose webhook has to connect', 'new' as const, [HOOK], { 'auto-1': ['w1'] }],
+  ['Save leaves a webhook alone that was saved before', 'edit' as const, [HOOK], {}],
+])('%s', async (_name, mode, triggers, webhooksToConnect) => {
+  open(mode, [notify('n1')], { triggers, gateway: { getAutomation: async () => ({}) as never } });
   await userEvent.click(save());
   await waitFor(() => expect(useAutomationsNav.getState().editorTarget).toBeNull());
   expect(useAutomationsNav.getState()).toMatchObject({

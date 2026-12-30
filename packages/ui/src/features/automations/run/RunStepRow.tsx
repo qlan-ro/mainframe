@@ -132,7 +132,9 @@ export function RunStepRow({ node, context, place }: Props) {
       keptGoing={isKeptGoing(node)}
       open={open}
       toggle={hasDetails ? () => setChoice({ state, open: !open }) : undefined}
-      preview={open ? undefined : entry.kind === 'ask_me' ? lines.join(' · ') : lines[0]?.split('\n')[0]}
+      preview={
+        open ? undefined : entry.kind === 'ask_me' ? lines.join(' · ') : lines[0]?.split('\n')[0]?.replace(/^#+ /, '')
+      }
       trailing={<Duration entry={entry} live={state === 'running'} />}
     >
       {open && hasDetails && <Details node={node} result={result} id={id} context={context} />}

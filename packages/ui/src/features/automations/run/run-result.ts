@@ -1,6 +1,6 @@
 /** What a step gave back, in words. */
 import { formatBytes } from '@/features/viewers/viewer-status';
-import type { AutomationStep, AutomationTimelineEntry } from '../contract';
+import type { AutomationRunSummary, AutomationStep, AutomationTimelineEntry } from '../contract';
 import { innerSteps } from '../editor/confirm-step-loss';
 import type { StepNode } from './run-timeline';
 
@@ -41,6 +41,18 @@ function decode(raw?: string): unknown {
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** What the last agent of a finished run wrote, when that is a text. */
+export function reportOf(
+  run: AutomationRunSummary,
+  timeline: AutomationTimelineEntry[],
+): { stepId: string; text: string } | undefined {
+  if (run.status !== 'succeeded') return;
+  const agent = timeline.filter((entry) => entry.kind === 'ask_agent' && entry.stepRef === entry.stepId).pop();
+  const output = decode(agent?.outputPreview);
+  const text = object(output) && typeof output.result === 'string' ? output.result.trim() : '';
+  return agent && text ? { stepId: agent.stepId, text } : undefined;
 }
 
 const isScalar = (value: unknown) => ['string', 'number', 'boolean'].includes(typeof value);

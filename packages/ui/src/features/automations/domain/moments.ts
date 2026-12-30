@@ -31,6 +31,13 @@ export function formatPastMoment(at: number, now: number): string {
   return `${days === 0 ? 'today' : days === -1 ? 'yesterday' : formatDay(at, now)} at ${formatClock(at)}`;
 }
 
+/** "today at 9:00", "tomorrow at 9:00", "on Friday, December 18 at 9:00". */
+export function formatFirstRun(at: number, now: number): string {
+  const days = daysUntil(at, now);
+  const date = new Date(at).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  return `${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `on ${date}`} at ${formatClock(at)}`;
+}
+
 /** "Next run tomorrow at 9:00", and for a run every few hours the one after it. */
 export function describeNextRuns([first, second]: number[], now: number): string {
   if (first === undefined) return '';

@@ -16,14 +16,35 @@ function errorMessage(err: unknown): string | undefined {
 export interface DetailsHeaderActionsProps {
   automation: AutomationSummary;
   run?: AutomationRunSummary;
+  /** Its Overview offers the first run, so the bar doesn't. */
+  untried?: boolean;
 }
 
-function useActions(automation: AutomationSummary) {
-  const setEnabled = useAutomationsStore((s) => s.setEnabled);
+/** Starts a run and shows it. */
+export function useStartRun(automationId: string) {
   const startRun = useAutomationsStore((s) => s.startRun);
   const selectRun = useAutomationsNav((s) => s.selectRun);
-  const [toggling, setToggling] = useState(false);
   const [running, setRunning] = useState(false);
+
+  async function start(): Promise<void> {
+    if (running) return;
+    setRunning(true);
+    try {
+      const started = await startRun(automationId);
+      if (started) selectRun(started);
+    } catch (err) {
+      mfToast.error('Couldn’t start the run', { description: errorMessage(err) });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return { running, start };
+}
+
+function useToggle(automation: AutomationSummary) {
+  const setEnabled = useAutomationsStore((s) => s.setEnabled);
+  const [toggling, setToggling] = useState(false);
 
   async function handleToggle(next: boolean): Promise<void> {
     if (toggling) return;
@@ -37,20 +58,7 @@ function useActions(automation: AutomationSummary) {
     }
   }
 
-  async function handleRun(): Promise<void> {
-    if (running) return;
-    setRunning(true);
-    try {
-      const started = await startRun(automation.id);
-      if (started) selectRun(started);
-    } catch (err) {
-      mfToast.error('Couldn’t start the run', { description: errorMessage(err) });
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  return { running, toggling, handleRun, handleToggle };
+  return { toggling, handleToggle };
 }
 
 function useDelete(automation: AutomationSummary) {
@@ -77,22 +85,22 @@ function useDelete(automation: AutomationSummary) {
 
   return { handleDelete };
 }
-export function DetailsHeaderActions({ automation, run }: DetailsHeaderActionsProps) {
-  const { running, toggling, handleRun, handleToggle } = useActions(automation);
-
+export function DetailsHeaderActions({ automation, run, untried }: DetailsHeaderActionsProps) {
+  const { running, start } = useStartRun(automation.id);
+  const { toggling, handleToggle } = useToggle(automation);
   const started = useRef(-Infinity);
   return (
     <>
       {run && (run.status === 'running' || run.status === 'waiting') ? (
         <Stop key={run.id} id={run.id} started={started} />
-      ) : (
+      ) : untried ? null : (
         <Button
           variant="outline"
           data-testid="automations-details-run"
           busy={running}
           onClick={(e) => {
             started.current = e.timeStamp;
-            void handleRun();
+            void start();
           }}
         >
           <Play size={14} className="text-accent-ink" fill="currentColor" aria-hidden />

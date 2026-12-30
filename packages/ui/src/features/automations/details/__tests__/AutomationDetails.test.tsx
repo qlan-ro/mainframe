@@ -1,5 +1,5 @@
 /** The single per-automation view, driven through the nav and data stores the way the app drives it. */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -140,6 +140,7 @@ it('Edit opens the editor on top of details, keeping the automation and run to c
 });
 
 it('"Run now" starts a run of this automation and selects it in recent runs', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
   open({ startRun: async (id) => run('run-new', Date.now(), id) });
   await click('details-run');
   expect(await screen.findByTestId('automations-runs-row-run-new')).toHaveAttribute('aria-pressed', 'true');
@@ -147,6 +148,7 @@ it('"Run now" starts a run of this automation and selects it in recent runs', as
 
 // The answer to "Run now" is a snapshot from before the run's first step.
 it('a run that already stopped to ask stays "Question" when the answer to "Run now" lands after its update', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
   const waiting = { ...run('run-new', Date.now()), status: 'waiting' as const, finishedAt: null };
   useAutomationsStore.setState({ interactions: [{ id: 'i1', runId: 'run-new', status: 'pending' } as never] });
   open({
@@ -159,6 +161,38 @@ it('a run that already stopped to ask stays "Question" when the answer to "Run n
   const row = await screen.findByTestId('automations-runs-row-run-new');
   await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
   expect(row).toHaveTextContent('Question');
+});
+
+it('offers a first try of an automation that never ran, shows its report, and leads back to the request', async () => {
+  const step = { id: 's1', kind: 'ask_agent' as const, prompt: ['List what was merged'] };
+  const definition = { triggers: [], steps: [step] };
+  seed({ ...AUTOMATION, definition, nextRunAt: new Date(2099, 11, 18, 16, 0).getTime() });
+  const output = JSON.stringify({ chatId: 'c', result: '## 4 merged\n\n- Keep the draft' });
+  open({
+    startRun: async (id) => ({ ...run('try', Date.now(), id), trigger: { kind: 'manual' } }),
+    getRunTimeline: async () => [
+      { stepRef: 's1', stepId: 's1', kind: 'ask_agent', status: 'succeeded', outputPreview: output },
+    ],
+  });
+  expect(screen.getByTestId('automations-first-try')).toHaveTextContent(/on Friday, December 18 at/);
+  expect(screen.queryByTestId('automations-details-run')).not.toBeInTheDocument();
+  await click('first-try-run');
+  const report = await screen.findByTestId('automations-run-report');
+  expect(within(report).getByRole('heading', { name: '4 merged' })).toBeInTheDocument();
+  await click('run-change');
+  expect(nav().editorTarget).toEqual({ mode: 'edit', automationId: 'auto-1', focus: { key: 'step:s1' } });
+});
+
+it('a run that a trigger started shows its report without the question of a first try', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
+  const outputPreview = JSON.stringify({ result: 'Nothing merged' });
+  open({
+    getRunTimeline: async () => [
+      { stepRef: 's1', stepId: 's1', kind: 'ask_agent', status: 'succeeded', outputPreview },
+    ],
+  });
+  expect(await screen.findByTestId('automations-run-report')).toHaveTextContent('Nothing merged');
+  expect(screen.queryByTestId('automations-run-change')).not.toBeInTheDocument();
 });
 
 it('the switch disables an enabled automation', async () => {
@@ -219,7 +253,7 @@ it('opens finished steps folded on recent and older runs, and stays on Overview 
 it('shows a webhook that was just saved on the overview, not the latest run', async () => {
   const hook = { id: 'w1', kind: 'webhook' as const, hookId: 'hook-1' };
   seed({ ...AUTOMATION, definition: { triggers: [hook], steps: [] } }, [run('r1', 500)]);
-  nav().closeEditorToConnect('auto-1', ['w1']);
+  nav().closeEditorOnPage('auto-1', ['w1']);
   open({ registerWebhook: async () => ({ hookId: 'hook-1', url: 'http://127.0.0.1/hook-1', lastDeliveryAt: null }) });
   expect(await screen.findByTestId('automations-webhook-w1-url')).toHaveTextContent('http://127.0.0.1/hook-1');
   expect(nav().selectedRunId).toBeNull();
@@ -227,7 +261,7 @@ it('shows a webhook that was just saved on the overview, not the latest run', as
 
 it('shows the latest run while a webhook of another automation still has to connect', async () => {
   seed(AUTOMATION, [run('r1', 500)]);
-  nav().closeEditorToConnect('auto-2', ['w1']);
+  nav().closeEditorOnPage('auto-2', ['w1']);
   nav().openDetails('auto-1');
   open();
   await waitFor(() => expect(screen.getByTestId('automations-runs-row-r1')).toHaveAttribute('aria-pressed', 'true'));

@@ -40,8 +40,7 @@ function setup(
 const part = (name: string) => screen.findByTestId(`trig-webhook-${name}`);
 const card = () => screen.getByTestId('trig-webhook');
 
-const justSaved = (automationId: string) =>
-  useAutomationsNav.getState().closeEditorToConnect(automationId, [TRIGGER.id]);
+const justSaved = (automationId: string) => useAutomationsNav.getState().closeEditorOnPage(automationId, [TRIGGER.id]);
 
 beforeEach(resetAutomationsNav);
 afterEach(() => {
