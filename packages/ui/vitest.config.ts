@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
@@ -12,6 +13,7 @@ export default defineConfig({
     },
   },
   test: {
+    maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
     globals: true,
     env: { NODE_ENV: 'development' },
     exclude: ['node_modules/**', 'dist/**', 'src-tauri/**'],
@@ -33,7 +35,6 @@ export default defineConfig({
           include: ['src/**/*.test.tsx'],
         },
       },
-      '../client-core/vitest.config.ts',
       {
         extends: true,
         test: {
