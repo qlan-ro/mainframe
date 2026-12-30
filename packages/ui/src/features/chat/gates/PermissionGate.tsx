@@ -250,7 +250,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
         )}
         {folder && <RequestedFolder folder={folder} />}
         {detailsOpen && <Details text={detailsText} />}
-        {offersAlways && <GrantList grants={grants} />}
+        {offersAlways && <GrantList grants={grants} noteBelow={omitted.length > 0} />}
         <OmittedList omitted={omitted} offersAlways={offersAlways} />
         <OptionsFooter
           key={request.requestId}
