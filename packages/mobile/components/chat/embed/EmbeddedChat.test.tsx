@@ -112,7 +112,7 @@ it('keeps the transcript in the departing screen until unmount', () => {
   const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
   const slot = view.getByTestId('transcript-slot');
   const onBlur = focus.mock.lastCall?.[0]();
-  expect(activate).toHaveBeenCalledWith('fictional-garden', slot.dataset.host);
+  expect(activate).toHaveBeenCalledWith('fictional-garden', slot.dataset.host, undefined);
   onBlur?.();
   expect(release).not.toHaveBeenCalled();
 

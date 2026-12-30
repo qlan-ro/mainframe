@@ -29,6 +29,7 @@ export function useTranscriptBridge(
   chatId: string | undefined,
   display: TranscriptDisplay,
   generation: string,
+  bot?: string,
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
@@ -39,6 +40,7 @@ export function useTranscriptBridge(
   const initialized = usePreferenceDelivery(preferences, page, request);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
+    bot,
     display,
     generation,
     request,
@@ -165,6 +167,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
 
 type Selection = {
   chatId?: string;
+  bot?: string;
   display: TranscriptDisplay;
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
@@ -172,10 +175,12 @@ type Selection = {
   initialized: (generation: string, preferences: Preferences) => void;
 };
 
-function useChatSelection({ chatId, display, generation, request, setFailure, initialized }: Selection) {
+function useChatSelection({ chatId, bot, display, generation, request, setFailure, initialized }: Selection) {
   const latest = useRef(display);
+  const named = useRef(bot);
   useEffect(() => {
     latest.current = display;
+    named.current = bot;
   });
   const page = useRef(generation);
   const opened = useRef('');
@@ -192,7 +197,18 @@ function useChatSelection({ chatId, display, generation, request, setFailure, in
   useEffect(() => {
     if (!chatId) return;
     let active = true;
-    const selected = { chatId, generation, request, setFailure, initialized, display: latest, page, opened, endpoint };
+    const selected = {
+      chatId,
+      named,
+      generation,
+      request,
+      setFailure,
+      initialized,
+      display: latest,
+      page,
+      opened,
+      endpoint,
+    };
     switching.current = switching.current.then(() => selectChat(selected, () => active));
     return () => {
       active = false;
@@ -202,8 +218,9 @@ function useChatSelection({ chatId, display, generation, request, setFailure, in
   return { endpoint, opened };
 }
 
-type Selected = Omit<Selection, 'chatId' | 'display'> & {
+type Selected = Omit<Selection, 'chatId' | 'bot' | 'display'> & {
   chatId: string;
+  named: { current: string | undefined };
   display: { current: TranscriptDisplay };
   page: { current: string };
   opened: { current: string };
@@ -223,11 +240,12 @@ async function selectChat(selected: Selected, active: () => boolean) {
   if (config) endpoint.current = config.endpoint;
   const display = selected.display.current;
   const earlier = earlierSends(composerDraftKey(useServersStore.getState().activeId, chatId));
-  const sends = earlier.length ? { sends: earlier } : {};
+  const bot = selected.named.current;
+  const carried = { ...(earlier.length && { sends: earlier }), ...(bot && { bot }) };
   const outcome = await request(
     config
-      ? { type: 'init', config: { version: 1, ...config, chatId, ...display }, ...sends }
-      : { type: 'open-chat', chatId, ...sends },
+      ? { type: 'init', config: { version: 1, ...config, chatId, ...display }, ...carried }
+      : { type: 'open-chat', chatId, ...carried },
     active,
   ).catch(() => 'unavailable' as const);
   if (outcome === 'accepted') {

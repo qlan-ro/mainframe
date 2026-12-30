@@ -1,3 +1,5 @@
+import { BotLookProvider, StepsBar } from '@/features/chat/messages/bot/bot-look';
+import { useDirectBot } from '@/features/projects/bot-directory';
 import { startReconciling } from '@/features/chat/outbox/reconcile';
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
@@ -50,10 +52,14 @@ declare global {
 const postTakeBack = (chatId: string, { messageId, content, attachmentIds }: QueuedMessageRef) =>
   post({ type: 'take-back', chatId, messageId, content, ...(attachmentIds?.length && { attachmentIds }) });
 
+/** The app's word for a bot, until the page has read the project's bots itself. */
+const botNames = new Map<string, string>();
+
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
   const { chatId } = controller.getState();
   const items = useDelegatedGateSessions(port, chatId);
+  const bot = useDirectBot(chatId)?.name ?? botNames.get(chatId);
   return (
     <ActiveDaemonProvider>
       <DaemonPortProvider port={port}>
@@ -71,7 +77,16 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                         <PageController value={controller}>
                           <EmbedAgents>
                             <EmbedBotExchanges controller={controller}>
-                              <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                              <BotLookProvider chatId={chatId} name={bot}>
+                                <TranscriptThread
+                                  header={
+                                    <>
+                                      <EmbedFind chatId={chatId} />
+                                      <StepsBar />
+                                    </>
+                                  }
+                                />
+                              </BotLookProvider>
                             </EmbedBotExchanges>
                           </EmbedAgents>
                         </PageController>
@@ -154,9 +169,13 @@ function boot() {
     page: applyPageCommand,
     rules: receiveRules,
     initialConfig: parsed.success ? parsed.data : undefined,
-    openChat: chats.open,
+    openChat: (chatId, bot) => {
+      if (bot) botNames.set(chatId, bot);
+      return chats.open(chatId);
+    },
     showBot: botPage(root),
-    init: (config) => {
+    init: (config, bot) => {
+      if (bot) botNames.set(config.chatId, bot);
       const url = new URL(config.endpoint);
       port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
       restrictNavigation(url, openLink);

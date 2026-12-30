@@ -1,6 +1,6 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { EmbeddedComposer } from './EmbeddedComposer';
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -11,6 +11,8 @@ import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ComputerStrip } from '../ComputerStrip';
 import { StoppedStrip } from '../StoppedStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
+import { ChatBot } from '../chat-bot';
+import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
 import { KeyboardDock } from '../KeyboardDock';
@@ -43,6 +45,8 @@ export function EmbeddedChat({
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const { shared, ...standing } = useChatStanding(readOnly ? undefined : chat);
+  const opened = useContext(OpenedConversation)?.name;
+  const bot = opened ?? standing.bots?.bots.find((item) => item.chatId === chatId)?.name;
   const { theme } = useUniwind();
   const content = theme === 'dark' ? MV_DARK.content : MV_LIGHT.content;
   const hostName = useId();
@@ -55,34 +59,36 @@ export function EmbeddedChat({
   useFollowMove(chatId, chat, focused);
   useFocusEffect(
     useCallback(() => {
-      deactivate.current = activate(chatId, hostName);
-    }, [activate, chatId, hostName]),
+      deactivate.current = activate(chatId, hostName, bot);
+    }, [activate, chatId, hostName, bot]),
   );
   // Retain the transcript in the departing native screen until it unmounts.
   useEffect(() => () => deactivate.current?.(), []);
 
   return (
-    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
-      {page ? (
-        <PageBar page={page} chatTitle={chat?.title ?? 'this session'} onBack={back} onClose={close} />
-      ) : (
-        <ChatHeader
-          openedTask={openedTask}
-          readOnly={readOnly || !!standing.readOnly}
-          shared={shared}
-          fromChat={fromChat}
-          chat={chat}
-          isWorking={state.chatId === chatId && state.running}
-          onSearch={search.available && !search.searching ? search.open : undefined}
-        />
-      )}
-      {!page && <ChatQuotaPill adapterId={chat?.adapterId} />}
-      <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      <ChatDock {...{ chatId, chat, readOnly, search, standing }} covered={page !== null} command={find.command} />
-      {page?.kind === 'agent' && (
-        <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
-      )}
-    </SafeAreaView>
+    <ChatBot.Provider value={bot ?? null}>
+      <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
+        {page ? (
+          <PageBar page={page} chatTitle={chat?.title ?? 'this session'} onBack={back} onClose={close} />
+        ) : (
+          <ChatHeader
+            openedTask={openedTask}
+            readOnly={readOnly || !!standing.readOnly}
+            shared={shared}
+            fromChat={fromChat}
+            chat={chat}
+            isWorking={state.chatId === chatId && state.running}
+            onSearch={search.available && !search.searching ? search.open : undefined}
+          />
+        )}
+        {!page && <ChatQuotaPill adapterId={chat?.adapterId} />}
+        <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
+        <ChatDock {...{ chatId, chat, readOnly, search, standing }} covered={page !== null} command={find.command} />
+        {page?.kind === 'agent' && (
+          <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
+        )}
+      </SafeAreaView>
+    </ChatBot.Provider>
   );
 }
 

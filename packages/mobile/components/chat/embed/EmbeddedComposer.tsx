@@ -1,5 +1,6 @@
 import { ChatActivity } from '../activity/ChatActivity';
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { ChatBot } from '../chat-bot';
+import { useContext, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { GateDock } from './GateDock';
 import { Alert } from 'react-native';
 import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
@@ -238,12 +239,14 @@ export function EmbeddedComposer(props: Props) {
   const model = useComposerState(props);
   useTakeBack(model);
   const { current, voice, focused, state, editing, stop, draftKey } = model;
+  // A bot's request stands in the chat itself, over a message box that stays.
+  const inChat = useContext(ChatBot) !== null;
   return (
     <>
       {voice.panel}
       <GateDock
         focused={focused}
-        pending={current && state.gatePending && !editing}
+        pending={!inChat && current && state.gatePending && !editing}
         stop={stop}
         notes={<ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />}
         drawer={

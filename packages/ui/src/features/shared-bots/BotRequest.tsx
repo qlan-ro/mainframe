@@ -15,6 +15,8 @@ interface Props {
   ask: BotPermission;
   review: (permissionId: string) => Promise<ToolInput>;
   decide: (permissionId: string, decision: BotDecision) => Promise<void>;
+  /** Asks for the details again where `review` only hands them on. */
+  reload?: () => void;
 }
 
 function useToolInput(review: Props['review'], id: string) {
@@ -34,8 +36,9 @@ function useToolInput(review: Props['review'], id: string) {
 }
 
 /** What a shared bot asks its reader to allow, on the app's own permission card. */
-export function BotRequest({ ask, review, decide }: Props) {
-  const { input, retry } = useToolInput(review, ask.id);
+export function BotRequest({ ask, review, decide, reload }: Props) {
+  const { input, retry: again } = useToolInput(review, ask.id);
+  const retry = reload ?? again;
   const reply = useReplyOnce(({ behavior }) => decide(ask.id, behavior === 'allow' ? 'allow' : 'deny'));
   if (input === undefined)
     return (

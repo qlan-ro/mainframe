@@ -1,7 +1,8 @@
 import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
 import { useComposerSend } from './composer/useComposerSend';
-import { memo, useState, useRef, useCallback, type ReactNode } from 'react';
+import { ChatBot, useBotSheet } from './chat-bot';
+import { memo, useContext, useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -104,6 +105,8 @@ export const Composer = memo(function Composer({
 
   const [focused, setFocused] = useState(false);
   const replyPlaceholder = useReplyPlaceholder();
+  const bot = useContext(ChatBot);
+  const asked = useBotSheet((s) => s.view);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
@@ -136,6 +139,7 @@ export const Composer = memo(function Composer({
 
   const headed = Boolean(isEditing) || images.length > 0 || quote !== null;
   const compact = !focused && !isEditing && !hasContent && text.length === 0;
+  const row = compact || bot !== null;
   const attach = () => {
     keyboard.leave(focused);
     setSheetVisible(true);
@@ -164,6 +168,12 @@ export const Composer = memo(function Composer({
     setActiveSheet(view);
   };
 
+  useEffect(() => {
+    if (!bot || !asked) return;
+    useBotSheet.setState({ view: null });
+    setActiveSheet(asked);
+  }, [bot, asked]);
+
   return (
     <>
       {picker.isOpen && <ContextPickerList items={picker.items} onSelect={handleSelectItem} />}
@@ -178,7 +188,7 @@ export const Composer = memo(function Composer({
         >
           <View
             style={{
-              borderRadius: shared ? 16 : 18,
+              borderRadius: bot ? 23 : shared ? 16 : 18,
               backgroundColor: t.card,
               borderWidth: shared ? 1 : 0.5,
               borderColor: shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
@@ -203,11 +213,11 @@ export const Composer = memo(function Composer({
               />
             ) : null}
 
-            <View style={compact ? { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 } : undefined}>
-              {compact && <AttachButton touch onAttach={attach} />}
+            <View style={row ? { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 4 } : undefined}>
+              {row && !isEditing && <AttachButton touch onAttach={attach} />}
               <View
                 style={
-                  compact
+                  row
                     ? { flex: 1, minWidth: 0 }
                     : {
                         paddingHorizontal: BOX_INSET,
@@ -219,7 +229,8 @@ export const Composer = memo(function Composer({
                 <MessageField
                   ref={inputRef}
                   {...{ text, setText, shared, compact }}
-                  placeholder={quote ? 'Add a message…' : replyPlaceholder}
+                  line={bot !== null}
+                  placeholder={quote ? 'Add a message…' : bot ? `Message ${bot}` : replyPlaceholder}
                   onPaste={isEditing ? undefined : handlePaste}
                   onFocusChange={(on) => {
                     setFocused(on);
@@ -238,6 +249,7 @@ export const Composer = memo(function Composer({
                 hasContent={hasContent}
                 isEditing={!!isEditing}
                 compact={compact}
+                line={bot !== null}
                 onAttach={attach}
                 onOpenSheet={openConfigSheet}
                 onSend={() => handleSend()}

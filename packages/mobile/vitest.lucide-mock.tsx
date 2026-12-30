@@ -52,3 +52,5 @@ export const Pin = Icon;
 export const PinOff = Icon;
 export const Box = Icon;
 export const Archive = Icon;
+export const ArrowUp = Icon;
+export const Cpu = Icon;

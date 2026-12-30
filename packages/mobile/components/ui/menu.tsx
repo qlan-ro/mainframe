@@ -11,6 +11,8 @@ import { HEX_BLACK, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 
 export interface MenuRow {
   label: string;
+  /** What is set now, before the icon. */
+  value?: string;
   icon?: ReactNode;
   danger?: boolean;
   sep?: boolean;
@@ -98,7 +100,7 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
               key={row.label}
               testID={`${testID}-row-${row.label}`}
               accessibilityRole="menuitem"
-              accessibilityLabel={row.label}
+              accessibilityLabel={[row.label, row.value].filter(Boolean).join(', ')}
               onPress={() => {
                 onClose();
                 row.onPress?.();
@@ -108,6 +110,11 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
               }`}
             >
               <Text className={`text-mv-17 ${row.danger ? 'text-mv-red' : 'text-mv-text'}`}>{row.label}</Text>
+              {row.value ? (
+                <Text numberOfLines={1} className="ml-3 mr-2 flex-1 text-right text-mv-15 text-mv-text-3">
+                  {row.value}
+                </Text>
+              ) : null}
               {row.icon}
             </Pressable>
           );

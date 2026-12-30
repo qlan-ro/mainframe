@@ -221,6 +221,7 @@ The refresh token is kept in the device keychain. Access tokens and bot access t
 The phone follows these and answers what waits. It has no management screens.
 
 - **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over appears in Needs you and under its project. It can be declined there and taken over in Mainframe on a computer.
+- A bot's chat shows questions and answers only, with its steps behind a held answer. A request stands in the chat, also for a shared bot, whose answer the page hands back as `bot-answer`. Model, permissions and find are in the menu behind the bot's name. Its memory and instructions are changed on a computer.
 - A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
 - The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
 - The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.

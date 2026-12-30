@@ -19,8 +19,18 @@ export const WebView = forwardRef(function FakePage({ onMessage }: WebViewProps,
   useEffect(() => post({ type: 'ready' }), []);
   const act = (markdown: string) =>
     post({ type: 'message-actions', chatId: 'shared-bot', text: markdown.replaceAll('*', ''), markdown });
+  const request = chat?.request;
+  const answer = (value: string) => post({ type: 'bot-answer', id: 'ask1', answer: value });
   return (
     <div data-testid="fake-page">
+      {request && 'note' in request && <p>{request.note}</p>}
+      {request && 'id' in request && (
+        <div data-testid="request" data-attempt={request.attempt}>
+          {request.toolName} {request.input ? JSON.stringify(request.input) : 'loading'}
+          <button onClick={() => answer('allow')}>Allow once</button>
+          <button onClick={() => answer('deny')}>Reject</button>
+        </div>
+      )}
       {chat?.rows.map(({ id, text, stopped }) => (
         <p key={id} data-testid={`row-${id}`}>
           <span>{text}</span>

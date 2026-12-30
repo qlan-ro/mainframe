@@ -1,6 +1,7 @@
 import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import {
   EMBED_VERSION,
+  embedBotAnswer,
   embedFindState,
   embedLinkActions,
   embedMessageActions,
@@ -51,6 +52,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 }
 
 export type BridgeEvent =
+  | ReturnType<typeof embedBotAnswer.parse>
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedLinkActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
@@ -91,6 +93,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedMessageActions.safeParse(event).data;
       case 'link-actions':
         return embedLinkActions.safeParse(event).data;
+      case 'bot-answer':
+        return embedBotAnswer.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
       case 'commands':

@@ -1,6 +1,6 @@
 /**
  * How a chat with a bot looks: questions and answers only, with its steps one click away. Off by default, so sessions
- * and the phone keep the full transcript.
+ * keep the full transcript.
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
