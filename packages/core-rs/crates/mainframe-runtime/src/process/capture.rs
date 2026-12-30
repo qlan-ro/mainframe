@@ -12,6 +12,8 @@ use tokio::{
     sync::oneshot,
 };
 
+use super::reach::{Reach, kill_and_reap};
+
 /// Why a captured run did not complete. The child is killed and reaped on
 /// every error variant, and when the owning future is cancelled.
 #[derive(Debug, thiserror::Error)]
@@ -55,7 +57,20 @@ pub async fn run_captured_limited(
     stream_limit: usize,
 ) -> Result<Output, ExecError> {
     let child = spawn_piped(command, Stdio::null()).map_err(ExecError::Spawn)?;
-    capture(child, timeout, stream_limit).await
+    capture(child, timeout, stream_limit, Reach::Child).await
+}
+
+/// [`run_captured_limited`] in a process group of its own. A run that is cut
+/// short takes every process it started down with it; one that ends by itself
+/// leaves its background jobs running.
+pub async fn run_captured_group(
+    mut command: Command,
+    timeout: Option<Duration>,
+    stream_limit: usize,
+) -> Result<Output, ExecError> {
+    command.process_group(0);
+    let child = spawn_piped(command, Stdio::null()).map_err(ExecError::Spawn)?;
+    capture(child, timeout, stream_limit, Reach::Group).await
 }
 
 /// [`run_captured`] with `input` as the child's stdin.
@@ -73,15 +88,16 @@ pub async fn run_captured_with_input(
             }
         });
     }
-    capture(child, timeout, usize::MAX).await
+    capture(child, timeout, usize::MAX, Reach::Child).await
 }
 
 async fn capture(
     child: Child,
     timeout: Option<Duration>,
     stream_limit: usize,
+    reach: Reach,
 ) -> Result<Output, ExecError> {
-    let run = supervise(child, timeout, stream_limit, Overflow::Fail).await?;
+    let run = supervise(child, timeout, stream_limit, Overflow::Fail, reach).await?;
     Ok(Output {
         status: run.ended?,
         stdout: run.stdout,
@@ -99,7 +115,7 @@ pub async fn run_captured_prefix(
     limit: usize,
 ) -> io::Result<RetainedOutput> {
     let child = spawn_piped(command, Stdio::null())?;
-    let run = supervise(child, Some(timeout), limit, Overflow::Discard).await?;
+    let run = supervise(child, Some(timeout), limit, Overflow::Discard, Reach::Child).await?;
     let (timed_out, exit_code) = match run.ended {
         Ok(status) => (false, status.code()),
         Err(ExecError::Timeout) => (true, None),
@@ -146,9 +162,12 @@ async fn supervise(
     timeout: Option<Duration>,
     limit: usize,
     overflow: Overflow,
+    reach: Reach,
 ) -> io::Result<Run> {
     let (cancel, cancelled) = oneshot::channel::<()>();
-    let owner = tokio::spawn(own_capture(child, timeout, limit, overflow, cancelled));
+    let owner = tokio::spawn(own_capture(
+        child, timeout, limit, overflow, reach, cancelled,
+    ));
     let run = owner
         .await
         .map_err(|error| io::Error::other(error.to_string()))?;
@@ -161,6 +180,7 @@ async fn own_capture(
     timeout: Option<Duration>,
     limit: usize,
     overflow: Overflow,
+    reach: Reach,
     cancelled: oneshot::Receiver<()>,
 ) -> Run {
     let (mut stdout_pipe, mut stderr_pipe) = (child.stdout.take(), child.stderr.take());
@@ -190,11 +210,8 @@ async fn own_capture(
     if ended.is_ok() {
         keep_draining(stdout_pipe);
         keep_draining(stderr_pipe);
-    } else if let Err(error) = child.kill().await {
-        tracing::warn!(%error, "failed to kill and reap captured child");
-        if let Err(error) = child.wait().await {
-            tracing::warn!(%error, "failed to reap captured child");
-        }
+    } else {
+        kill_and_reap(&mut child, reach).await;
     }
     Run {
         ended,
