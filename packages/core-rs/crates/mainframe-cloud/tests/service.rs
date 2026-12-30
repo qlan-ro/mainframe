@@ -8,10 +8,11 @@ use reqwest::{Client, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use std::{
     net::TcpListener,
-    process::{Child, Command, Output, Stdio},
+    process::{Command, Output, Stdio},
     time::Duration,
 };
 use tempfile::TempDir;
+use tokio::{io::AsyncReadExt, process::Child, task::JoinHandle};
 
 struct Service {
     dir: TempDir,
@@ -20,16 +21,9 @@ struct Service {
 
 struct Running {
     child: Child,
+    log: JoinHandle<String>,
     base: String,
     http: Client,
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        // It already exited in the tests that stop it.
-        drop(self.child.kill());
-        drop(self.child.wait());
-    }
 }
 
 impl Service {
@@ -80,8 +74,19 @@ impl Service {
     }
 
     async fn start(&self) -> Running {
+        let mut child = tokio::process::Command::from(self.command(&[]))
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        let log = tokio::spawn(async move {
+            let mut log = String::new();
+            stdout.read_to_string(&mut log).await.unwrap();
+            log
+        });
         let running = Running {
-            child: self.command(&[]).spawn().unwrap(),
+            child,
+            log,
             base: format!("http://127.0.0.1:{}", self.port),
             http: Client::new(),
         };
@@ -120,21 +125,18 @@ impl Running {
     }
 
     fn terminate(&self) {
-        let id = i32::try_from(self.child.id()).unwrap();
+        let id = i32::try_from(self.child.id().unwrap()).unwrap();
         let process = rustix::process::Pid::from_raw(id).unwrap();
         rustix::process::kill_process(process, rustix::process::Signal::TERM).unwrap();
     }
 
     async fn finish(mut self) -> (bool, String) {
-        let log = self.child.stdout.take().unwrap();
-        let status = tokio::task::spawn_blocking(move || {
-            let log = std::io::read_to_string(log).unwrap();
-            (self.child.wait().unwrap().success(), log)
-        });
-        tokio::time::timeout(Duration::from_secs(20), status)
-            .await
-            .unwrap()
-            .unwrap()
+        tokio::time::timeout(Duration::from_secs(20), async {
+            let status = self.child.wait().await.unwrap();
+            (status.success(), self.log.await.unwrap())
+        })
+        .await
+        .unwrap()
     }
 }
 
