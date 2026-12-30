@@ -1,14 +1,14 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2322) minus e2e references
-(615). Unused: 1707._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2325) minus e2e references
+(615). Unused: 1710._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## chat (198)
+## chat (201)
 
 - `chat-agent-batch-`
 - `chat-agent-earlier-${…}`
@@ -84,6 +84,8 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2322) minus e2e ref
 - `chat-finished-${…}`
 - `chat-finished-opener`
 - `chat-footnote-link`
+- `chat-gate-fold`
+- `chat-gate-unfold`
 - `chat-header-bot`
 - `chat-header-note`
 - `chat-header-share-project`
@@ -182,6 +184,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2322) minus e2e ref
 - `chat-user-message-take-back`
 - `chat-user-message-unarchive`
 - `chat-user-message-unread`
+- `chat-user-message-uploading`
 - `chat-user-snippet-${…}`
 - `chat-user-snippet-copy-${…}`
 - `chat-user-snippet-expand-${…}`

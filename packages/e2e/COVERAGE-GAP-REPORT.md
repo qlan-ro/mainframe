@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2322 |
+| Defined | 2325 |
 | Referenced | 615 |
-| Unused | 1707 |
+| Unused | 1710 |
 | Dead selectors | 16 |
 
 ## Dead selectors
@@ -147,7 +147,7 @@ read in both directions._
 
 | Surface | Defined | Unused |
 |---|---|---|
-| chat | 308 | 198 |
+| chat | 311 | 201 |
 | composer | 153 | 105 |
 | automations | 101 | 90 |
 | artifact | 89 | 89 |
