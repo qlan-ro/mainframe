@@ -24,6 +24,7 @@
 import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { workspace } from '../helpers/tauri/page-objects.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { expectRowClosed, openRow, openRuns, openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
 
@@ -168,7 +169,7 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('editor-diff')).toBeVisible({ timeout: 10_000 });
-    await expect(diffTab).toContainText('index.ts');
+    await expect(workspace(page).activeTab()).toContainText('index.ts');
     // Modified side carries the Edit tool's new_string.
     await expect(diffTab).toContainText('changed by AI');
   });

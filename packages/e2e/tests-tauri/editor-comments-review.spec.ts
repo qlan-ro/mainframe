@@ -107,7 +107,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
   });
 
   test('only added notes count toward the message', async () => {
-    await expect(app.page.getByTestId('message-comments')).toContainText('1 comment in 1 file');
+    await expect(app.page.getByTestId('message-comments')).toHaveText('1 comment');
     await app.page.getByTestId('message-comments').click();
     const added = app.page.getByTestId(/^comment-jump-/);
     await expect(added).toHaveText(/Should this handle negative numbers\?/);
@@ -157,7 +157,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toBeVisible({ timeout: 5_000 });
     await expect(tile).toContainText('review.ts:2');
 
-    await expect(tile.getByTestId('composer-note-input')).toBeFocused();
+    await expect(page.getByTestId('composer-note-input')).toBeFocused();
     await page.getByTestId('composer-note-input').fill('Return early here');
     await page.getByTestId('composer-note-input').press('Enter');
     await expect(tile).toContainText('Return early');

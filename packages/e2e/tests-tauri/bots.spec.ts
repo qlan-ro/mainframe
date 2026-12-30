@@ -67,7 +67,7 @@ test.describe('§bots', () => {
     const { page } = app;
     await listed(page, 'Librarian').click();
     await expect(page.getByRole('region', { name: 'Conversation with Librarian' })).toBeVisible();
-    await expect(page.getByTestId('chat-header-title')).toContainText('Librarian');
+    await expect(page.getByTestId('chat-header-bot')).toContainText('Librarian');
     // A bot's chat stays where the bot is.
     await expect(page.getByTestId('session-action-hand-off')).toHaveCount(0);
 

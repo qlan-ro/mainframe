@@ -41,6 +41,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { writeFileSync } from 'fs';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { workspace } from '../helpers/tauri/page-objects.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
@@ -237,7 +238,7 @@ test.describe('§spotlight', () => {
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });
     const diffTab = page.getByTestId('diff-tab');
     await expect(diffTab).toBeVisible({ timeout: 10_000 });
-    await expect(diffTab).toContainText(DIRTY_FILE);
+    await expect(workspace(page).activeTab()).toContainText(DIRTY_FILE);
   });
 
   test('↑↓ moves the active row and Enter opens the selected file', async () => {
