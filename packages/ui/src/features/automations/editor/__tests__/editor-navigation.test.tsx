@@ -48,37 +48,42 @@ it('Cancel closes an unchanged editor at once, back to the run it was opened fro
   expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
 });
 
-it.each([
-  ['a renamed automation', () => type('!')],
-  ['another project', () => click('automations-editor-project-alpha')],
-])('Cancel asks before it drops %s, and keeps the draft when told to', async (_name, change) => {
-  open([NOTIFY]);
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await change();
-  await click('automations-editor-cancel');
-  expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Discard changes?' }));
-  expect(nav().editorTarget).not.toBeNull();
+const reopen = () => act(() => vi.mocked(mfToast.info).mock.lastCall![1]!.action!.onClick());
 
+it.each([
+  ['a renamed automation', () => type('!'), () => expect(screen.getByTestId('automations-editor-name'))],
+  [
+    'another project',
+    () => click('automations-editor-project-alpha'),
+    () => expect(screen.getByTestId('automations-editor-project')),
+  ],
+])('Cancel closes at once, and Reopen brings back %s', async (_name, change, field) => {
+  open([NOTIFY]);
+  await change();
+  const typed = screen.getByTestId('automations-editor').outerHTML;
   await click('automations-editor-cancel');
-  await waitFor(() => expect(nav().editorTarget).toBeNull());
+  expect(nav().editorTarget).toBeNull();
+  expect(vi.mocked(mfToast.info).mock.lastCall![0]).toBe('“Daily standup” wasn’t saved');
+
+  reopen();
+  field().toBeInTheDocument();
+  const stable = (html: string) => html.replace(/«[^»]*»|_r_\w+_|radix-[^"]*/g, '');
+  expect(stable(screen.getByTestId('automations-editor').outerHTML)).toBe(stable(typed));
+  expect(nav().editorDirty).toBe(true);
 });
 
-it('opening another automation or a new draft asks too, and a new draft starts over', async () => {
+it('a new draft starts over, and Reopen swaps it for the one it replaced', async () => {
   open();
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   await userEvent.type(request(), 'Half done');
-  act(() => nav().openDetails('auto-1'));
-  await waitFor(() => expect(requestConfirm).toHaveBeenCalledOnce());
-  expect(request()).toHaveValue('Half done');
-
   act(() => nav().openEditor({ mode: 'new' }));
   await waitFor(() => expect(request()).toHaveValue(''));
   expect(nav().editorDirty).toBe(false);
+  reopen();
+  expect(request()).toHaveValue('Half done');
 });
 
 it('changes survive a visit to another view, and still count as unsaved', async () => {
   open([NOTIFY]);
-  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
   await type('!');
   cleanup();
   render(<AutomationEditor />);
@@ -86,9 +91,10 @@ it('changes survive a visit to another view, and still count as unsaved', async 
 
   cleanup();
   act(() => nav().openDetails('auto-1'));
-  await waitFor(() => expect(nav().editorTarget).toBeNull());
-  expect(requestConfirm).toHaveBeenCalledOnce();
-  expect(nav().parkedEditor).toBeNull();
+  expect(nav()).toMatchObject({ editorTarget: null, parkedEditor: null });
+  reopen();
+  render(<AutomationEditor />);
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
 });
 
 /** Remounts the editor for each worker, as the window does. */

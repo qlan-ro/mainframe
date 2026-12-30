@@ -22,6 +22,7 @@ import { useConfigMenu } from '@/features/chat/composer/config-toolbar/use-confi
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { useNotesOwner } from '../../cloud/account';
 import { MemoryDialog } from '../../my-work/MemoryDialog';
+import { KeptForm } from '../../shared/KeptForm';
 import { useProjectSettings } from '../project-settings-store';
 
 type Panel = 'model' | 'permissions';
@@ -146,7 +147,9 @@ export function BotMenu({ bot, projectId }: { bot: ProjectBot; projectId?: strin
           anchor={() => trigger.current ?? undefined}
         />
       )}
-      {memory && <MemoryDialog key={JSON.stringify(accountId)} accountId={accountId} close={() => setMemory(false)} />}
+      <KeptForm open={memory} onOpen={() => setMemory(true)} onClose={() => setMemory(false)}>
+        {(close) => <MemoryDialog key={JSON.stringify(accountId)} accountId={accountId} close={close} />}
+      </KeptForm>
     </Popover>
   );
 }

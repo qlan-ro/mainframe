@@ -73,7 +73,7 @@ function NoteRow(props: RowProps) {
         ref={focus.button(index)}
         className="min-w-0 flex-1 text-left text-body wrap-anywhere outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:focus-line-inset"
         data-testid={'project-note-edit-' + note.id}
-        onClick={() => void edit.open(note)}
+        onClick={() => edit.open(note)}
       >
         {note.text}
       </button>

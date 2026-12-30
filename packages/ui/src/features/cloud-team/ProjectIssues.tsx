@@ -4,6 +4,7 @@ import { usePreload } from '@/lib/load-on-open';
 import { rememberMembers } from '../cloud/known';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError } from './cloud-errors';
+import { KeptForm } from '../shared/KeptForm';
 import { IssueCreateDialog, IssueDetailDialog } from './issue-dialogs';
 
 export interface ProjectIssuesProps {
@@ -107,37 +108,45 @@ function ProjectIssuesScoped({
   return (
     <>
       {children?.({ members, open, create: () => setCreateOpen(true) })}
-      {canCreate && (
-        <IssueCreateDialog
-          open={createOpen}
-          onOpenChange={setCreateOpen}
-          api={api}
-          project={project}
-          members={members}
-          onCreated={(created) => {
-            setFetched({ id: created.id, issue: created, error: '' });
-            onChanged();
-          }}
-        />
-      )}
-      {canShow && (
-        <IssueDetailDialog
-          open={selectedId !== null}
-          onOpenChange={(next) => !next && closeDetail()}
-          api={api}
-          project={project}
-          issue={activeIssue}
-          loadingIssue={loadingIssue}
-          loadError={loadError}
-          onRetryLoad={() => {
-            setFetched(null);
-            setAttempt((n) => n + 1);
-          }}
-          members={members}
-          onUpdated={(updated) => setFetched({ id: updated.id, issue: updated, error: '' })}
-          onChanged={onChanged}
-        />
-      )}
+      <KeptForm open={canCreate && createOpen} onOpen={() => setCreateOpen(true)} onClose={() => setCreateOpen(false)}>
+        {(close) => (
+          <IssueCreateDialog
+            open
+            onOpenChange={(next) => !next && close()}
+            api={api}
+            project={project}
+            members={members}
+            onCreated={(created) => {
+              setFetched({ id: created.id, issue: created, error: '' });
+              onChanged();
+            }}
+          />
+        )}
+      </KeptForm>
+      <KeptForm
+        open={canShow && selectedId !== null}
+        onOpen={() => selectedId && open(selectedId)}
+        onClose={closeDetail}
+      >
+        {(close) => (
+          <IssueDetailDialog
+            open
+            onOpenChange={(next) => !next && close()}
+            api={api}
+            project={project}
+            issue={activeIssue}
+            loadingIssue={loadingIssue}
+            loadError={loadError}
+            onRetryLoad={() => {
+              setFetched(null);
+              setAttempt((n) => n + 1);
+            }}
+            members={members}
+            onUpdated={(updated) => setFetched({ id: updated.id, issue: updated, error: '' })}
+            onChanged={onChanged}
+          />
+        )}
+      </KeptForm>
     </>
   );
 }

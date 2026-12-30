@@ -1,11 +1,12 @@
 import type { StepFailure } from '../editor/issue-focus';
 import { create } from 'zustand';
-import { requestDiscard } from '@/lib/confirm-discard';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
+import { showUnsaved } from '../../shared/unsaved-notice';
+import { editorOnScreen } from './editor-on-screen';
 import { useIntroducedWorkers } from './introduced-workers';
 
 /**
@@ -28,6 +29,8 @@ export interface ParkedEditor {
   target: AutomationsEditorTarget;
   opened: EditorState;
   state: EditorState;
+  /** From its notice: it replaces whatever the editor on screen shows. */
+  reopened?: boolean;
 }
 
 const EDITOR = 'automation-editor';
@@ -50,7 +53,7 @@ interface AutomationsNavState {
   detailsAutomationId: string | null;
   /** The recent runs's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
   selectedRunId: string | null;
-  /** Whether the open editor holds changes nobody saved. While it does, anything that replaces the editor asks first. */
+  /** Whether the open editor holds changes nobody saved. What replaces the editor then leaves a notice that reopens it. */
   editorDirty: boolean;
   setEditorDirty: (dirty: boolean) => void;
   parkedEditor: ParkedEditor | null;
@@ -69,7 +72,7 @@ interface AutomationsNavState {
   closeEditorToConnect: (automationId: string, triggerIds: string[]) => void;
   /** Whether this trigger was waiting to connect. It no longer is after the call. */
   takeWebhookToConnect: (automationId: string, triggerId: string) => boolean;
-  /** Closes on the person's request, asking first when there is something to lose. */
+  /** Closes on the person's request. Unsaved changes stay behind a notice for a while. */
   cancelEditor: () => void;
   openDescribe: () => void;
   closeDescribe: () => void;
@@ -169,10 +172,21 @@ function leave(
     set(next);
     return;
   }
-  void requestDiscard({
-    body: 'Your changes to this automation are not saved.',
-    testid: 'automations-discard-confirm',
-  }).then((discard) => {
-    if (discard) set({ ...next, editorDirty: false, parkedEditor: null });
-  });
+  const screen = editorOnScreen();
+  const editor = screen && screen.target === state.editorTarget ? screen : state.parkedEditor;
+  set({ ...next, editorDirty: false, parkedEditor: null });
+  if (editor) showUnsaved(`${nameOf(editor)} wasn’t saved`, () => reopen(editor));
+}
+
+const nameOf = ({ target, opened }: ParkedEditor) =>
+  target.mode === 'new' ? 'New automation' : `“${opened.draft.name}”`;
+
+/** Brings an editor back as it was. One that is open by then leaves the same way. */
+function reopen(editor: ParkedEditor): void {
+  if (editor.workerId !== getActiveDaemon().id) return waitingEditor.replace(editor.workerId, editor);
+  const parkedEditor = { ...editor, target: { ...editor.target }, reopened: true };
+  const nav = useAutomationsNav.getState();
+  leave(nav, useAutomationsNav.setState, { editorTarget: parkedEditor.target, describeOpen: false });
+  useAutomationsNav.setState({ parkedEditor, editorDirty: true });
+  nav.openHost();
 }

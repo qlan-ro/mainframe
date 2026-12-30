@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { CloudAway } from '../cloud/CloudAway';
-import { useDiscardGuard } from '../shared/use-discard-guard';
+import { useUnsavedForm } from '../shared/use-unsaved-form';
 import { formatCloudError, memberLabel, UNASSIGNED } from './cloud-errors';
 
 interface IssueCreateDialogProps {
@@ -50,14 +50,11 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
     requestIdRef.current = crypto.randomUUID();
   }
 
-  const { leave, keepOpen } = useDiscardGuard({
+  const { leave, keepOpen, shown } = useUnsavedForm({
     changed: title.trim() !== '' || description.trim() !== '' || assigneeId !== UNASSIGNED,
     saving: busy,
-    body: 'This task is not created yet.',
-    onClose: () => {
-      resetDraft();
-      onOpenChange(false);
-    },
+    notice: 'New task wasn’t saved',
+    onClose: () => onOpenChange(false),
   });
 
   async function submit() {
@@ -85,7 +82,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
+    <Dialog open={open && shown} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
       <DialogContent showCloseButton={false} data-testid="cloud-issues-create-dialog" onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>New task</DialogTitle>

@@ -15,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { CloudAway } from '../cloud/CloudAway';
-import { useDiscardGuard } from '../shared/use-discard-guard';
+import { useUnsavedForm } from '../shared/use-unsaved-form';
 import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { BotAudience } from './BotAudience';
 import { BotScope } from './BotScope';
@@ -125,10 +125,10 @@ interface Props {
 export function NewBotDialog({ id, template, close }: Props) {
   const bot = useNewBot(id, template, close);
   const { busy, audience } = bot;
-  const { leave, keepOpen } = useDiscardGuard({
+  const { leave, keepOpen, shown } = useUnsavedForm({
     changed: bot.text.changed,
     saving: busy,
-    body: 'This bot is not created yet.',
+    notice: 'New bot wasn’t saved',
     onClose: close,
   });
   const openSettings = useOpenSettingsHere();
@@ -138,7 +138,7 @@ export function NewBotDialog({ id, template, close }: Props) {
       void openSettings(id, 'workers');
     });
   return (
-    <Dialog open onOpenChange={(open) => !open && leave()}>
+    <Dialog open={shown} onOpenChange={(open) => !open && leave()}>
       <DialogContent
         showCloseButton={false}
         className="flex max-h-[90vh] flex-col"

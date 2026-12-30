@@ -1,7 +1,8 @@
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { useDiscardGuard } from '../../shared/use-discard-guard';
-import { useState } from 'react';
+import { useProjectSettings } from '../project-settings-store';
+import { useUnsavedForm } from '../../shared/use-unsaved-form';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReactNode } from 'react';
@@ -78,16 +79,32 @@ function Actions({ cancel, draft, fits, label, testId }: ActionsProps) {
   );
 }
 
+/** Reopen was pressed from another page, so the field opens as it comes up. */
+let reopened = false;
+
 export function InstructionsField(props: InstructionsFieldProps) {
   const { draft, latest, readOnly, note, editSlot } = props;
-  const [open, setOpen] = useState(false);
-  const { leave } = useDiscardGuard({
+  const [open, setOpen] = useState(() => reopened && draft.dirty);
+  useEffect(() => {
+    reopened = false;
+  });
+  const { leave } = useUnsavedForm({
     changed: draft.dirty,
     saving: draft.busy,
-    body: 'Your project instructions are not saved.',
+    notice: 'Project instructions weren’t saved',
     onClose: () => {
       draft.discard();
       setOpen(false);
+    },
+    putAway: () => {
+      const { text, change } = draft;
+      const { projectId, open: openSettings } = useProjectSettings.getState();
+      return () => {
+        reopened = true;
+        change(text);
+        setOpen(true);
+        if (projectId) openSettings(projectId, 'general');
+      };
     },
   });
   return (

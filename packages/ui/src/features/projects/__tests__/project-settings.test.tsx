@@ -1,13 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useProjectSettings } from '../project-settings-store';
 import { app, directory, fake } from './home-harness';
 import { ProjectSettingsPage } from '../settings/WithProjectSettings';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { Toaster } from '@/components/ui/sonner';
 
-beforeEach(() => void render(<ConfirmDialogHost />));
+beforeEach(() => void render(<Toaster />));
 
 beforeAll(async () => void (await ProjectSettingsPage.load()));
 
@@ -40,7 +39,7 @@ it('covers Home without closing its conversation, and gives the focus back on th
   expect(ask).toHaveFocus();
 });
 
-it('keeps an edit of the instructions when saving fails and when the person cancels discarding it', async () => {
+it('keeps an edit of the instructions when saving fails, and Reopen brings it back after Cancel', async () => {
   fake.save.mockRejectedValueOnce(new Error('Studio is offline'));
   show();
   await openSettings();
@@ -50,8 +49,8 @@ it('keeps an edit of the instructions when saving fails and when the person canc
   fireEvent.click(screen.getByText('Save instructions'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Studio is offline');
   fireEvent.click(screen.getByTestId('project-instructions-cancel'));
-  expect(useConfirmBridge.getState().pending?.body).toMatch(/not saved/);
-  act(() => useConfirmBridge.getState().resolve(false));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
   expect(instructions()).toHaveValue('Use British spelling');
 
   const saved = { ...directory, revision: 4, projectInstructions: 'Use British spelling' };
@@ -134,9 +133,9 @@ it('edits the person’s own instructions and memory apart from the project’s'
   expect(mine).toHaveValue('Private');
   fireEvent.change(mine, { target: { value: 'Reasons first' } });
   fireEvent.keyDown(mine, { key: 'Escape' });
-  expect(useConfirmBridge.getState().pending?.body).toBe('What you wrote here is not saved.');
-  act(() => useConfirmBridge.getState().resolve(false));
-  expect(mine).toHaveValue('Reasons first');
+  expect(await screen.findByText('My instructions weren’t saved')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(await screen.findByRole('textbox', { name: 'My instructions' })).toHaveValue('Reasons first');
   fake.save.mockResolvedValueOnce({ ...directory, revision: 4, myInstructions: 'Reasons first' });
   fireEvent.click(screen.getByTestId('my-instructions-save'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

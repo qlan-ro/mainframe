@@ -21,6 +21,7 @@ import { BoltIcon } from '@/components/ui/glyphs';
 import { ViewHeaderSlot } from '@/lib/view-header';
 import { cn } from '@/lib/utils';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { KeptFormsOutlet } from '../features/shared/KeptForm';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
 import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
@@ -240,6 +241,7 @@ function RuntimeBody({ port }: { port: number }) {
 
       <LazyReviewPanel />
       <TasksModalHost port={port} />
+      <KeptFormsOutlet />
       <AutomationsHost />
       <ArchiveWorktreeDialog />
       {!inProjectWorkspace() && <AutomationsRuntime />}

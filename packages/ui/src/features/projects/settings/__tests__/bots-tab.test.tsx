@@ -1,7 +1,8 @@
 /** The Bots tab against two workers: what it lists, and which worker each change reaches. */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { Toaster } from '@/components/ui/sonner';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { answerWorkerProject, useProjectQuestion } from '../../placement/choose-project';
@@ -115,15 +116,19 @@ it.each<[string, Response, string]>([
   fireEvent.click(screen.getByTestId('bot-edit-save'));
   expect(await screen.findByRole('alert')).toHaveTextContent(reason);
   expect(screen.getByLabelText('Instructions')).toHaveValue('Review copy.');
-  const reload = async (discard: boolean) => {
-    fireEvent.click(screen.getByTestId('bot-edit-reload'));
-    expect(useConfirmBridge.getState().pending?.title).toBe('Discard changes?');
-    await act(async () => useConfirmBridge.getState().resolve(discard));
-  };
-  await reload(false);
-  expect(screen.getByLabelText('Instructions')).toHaveValue('Review copy.');
-  await reload(true);
+  fireEvent.click(screen.getByTestId('bot-edit-reload'));
+  toast.dismiss();
   expect(await screen.findByLabelText('Instructions')).toHaveValue('Review designs.');
+});
+
+it('closes a changed bot at once, and Reopen shows its page as it was', async () => {
+  render(<Toaster />);
+  fireEvent.change(await editFinch(), { target: { value: 'Review type.' } });
+  fireEvent.click(screen.getByTestId('bot-edit-cancel'));
+  expect(screen.queryByTestId('bot-edit-finch')).toBeNull();
+  expect(await screen.findByText('Your changes to Finch weren’t saved')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(await screen.findByLabelText('Instructions')).toHaveValue('Review type.');
 });
 
 async function moveIris() {

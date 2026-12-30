@@ -1,8 +1,8 @@
 /** Text typed over a saved one on the General page, and what becomes of it when the person leaves. */
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { Toaster } from '@/components/ui/sonner';
 import { useProjectSettings } from '../../project-settings-store';
 import { resetNet, showSettings } from './worker-net';
 
@@ -46,21 +46,16 @@ it('reopens a note with what was typed, until it is saved or cancelled', async (
   expect(screen.queryByLabelText('Edit note')).toBeNull();
 });
 
-it('asks before another note takes the place of an unsaved edit', async () => {
+it('keeps an unsaved edit behind Reopen when another note takes its place', async () => {
+  render(<Toaster />);
   showSettings();
   await userEvent.click(await screen.findByText('The launch is in March'));
   type('The launch is in April');
   await userEvent.click(screen.getByText('Prices are in cents'));
-  expect(useConfirmBridge.getState().pending?.title).toBe('Discard changes?');
-  await act(async () => useConfirmBridge.getState().resolve(false));
-  expect(field()).toHaveValue('The launch is in April');
-
-  await userEvent.click(screen.getByText('Prices are in cents'));
-  await act(async () => useConfirmBridge.getState().resolve(true));
   expect(field()).toHaveValue('Prices are in cents');
-  await userEvent.click(screen.getByText('The launch is in March'));
-  expect(useConfirmBridge.getState().pending).toBeNull();
-  expect(field()).toHaveValue('The launch is in March');
+  expect(await screen.findByText('The other note wasn’t saved')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(field()).toHaveValue('The launch is in April');
 });
 
 it('says that another note has the same text, and returns to the note once it is saved', async () => {

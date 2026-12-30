@@ -1,4 +1,6 @@
 import type { ComponentProps } from 'react';
+import { toast } from 'sonner';
+import { KeptForm } from '../../../shared/KeptForm';
 import { storeDeletes, useDeletes } from '../../../undo-delete/pending';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -7,7 +9,7 @@ import type { Project } from '@qlan-ro/mainframe-types';
 import { TaskEditModal } from '../TaskEditModal';
 import { useTodosStore } from '../../use-todos-store';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { Toaster } from '@/components/ui/sonner';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
 
@@ -45,24 +47,20 @@ const TODO: Todo = {
 };
 
 function renderModal(props: Partial<ComponentProps<typeof TaskEditModal>> = {}) {
+  const { todo = null, allLabels = [], onClose = vi.fn(), ...rest } = props;
+  const shared = { port: 31415, projectId: 'proj-1', todo, allTodos: todo ? [todo] : [], allLabels, ...rest };
   return render(
     <>
-      <TaskEditModal
-        port={31415}
-        projectId="proj-1"
-        todo={props.todo ?? null}
-        allTodos={props.todo ? [props.todo] : []}
-        allLabels={props.allLabels ?? []}
-        projects={props.projects}
-        onClose={props.onClose ?? vi.fn()}
-        onStartSession={props.onStartSession}
-      />
-      <ConfirmDialogHost />
+      <KeptForm open onOpen={() => {}} onClose={onClose}>
+        {(close) => <TaskEditModal {...shared} onClose={close} />}
+      </KeptForm>
+      <Toaster />
     </>,
   );
 }
 
 beforeEach(() => {
+  toast.dismiss();
   vi.clearAllMocks();
   useTodosStore.setState({ entries: {} });
   useUiPrefs.setState({ dialogSizes: sizes });
@@ -179,20 +177,21 @@ describe('TaskEditModal — leaving', () => {
     storeDeletes([]);
   });
 
-  it('closes at once when nothing changed, and asks when something did', async () => {
+  it('closes at once, and says so when something changed', async () => {
     const onClose = vi.fn();
-    renderModal({ todo: TODO, onClose });
+    const first = renderModal({ todo: TODO, onClose });
     await userEvent.type(screen.getByTestId('tasks-edit-body'), '!');
     await userEvent.type(screen.getByTestId('tasks-edit-body'), '{Backspace}');
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
 
+    first.unmount();
+    renderModal({ todo: TODO, onClose });
+
     await userEvent.type(screen.getByTestId('tasks-edit-body'), ' More.');
     await userEvent.keyboard('{Escape}');
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Discard changes?');
-    expect(onClose).toHaveBeenCalledOnce();
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(onClose).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('“Long task” wasn’t saved')).toBeInTheDocument();
   });
 
   it.each([

@@ -29,7 +29,7 @@ import { TaskProjectChips } from './TaskProjectChips';
 import { TaskAttachments } from './TaskAttachments';
 import { TaskMetaFields } from './TaskMetaFields';
 import { TaskSelectFields } from './TaskSelectFields';
-import { useDiscardGuard } from '@/features/shared/use-discard-guard';
+import { useUnsavedForm } from '@/features/shared/use-unsaved-form';
 import { useTaskForm } from './use-task-form';
 
 interface ModalFooterProps {
@@ -112,17 +112,17 @@ export function TaskEditModal({
   const [projectId, setProjectId] = useState(initialProjectId);
   const form = useTaskForm({ port, projectId, todo, allLabels, onClose });
   const { fields, set } = form;
-  const { leave, keepOpen } = useDiscardGuard({
+  const { leave, keepOpen, shown } = useUnsavedForm({
     changed: form.changed || projectId !== initialProjectId,
     saving: form.saving,
-    body: 'What you wrote in this task is not saved.',
+    notice: todo ? `“${todo.title}” wasn’t saved` : 'New task wasn’t saved',
     onClose,
   });
   const projectName = projects.find((p) => p.id === projectId)?.name ?? 'this project';
   const showProjectField = todo == null && projects.length > 1;
 
   return (
-    <Dialog open onOpenChange={(next) => !next && leave()}>
+    <Dialog open={shown} onOpenChange={(next) => !next && leave()}>
       <DialogContent
         showCloseButton={false}
         resizeKey="tasks-sidebar-edit"

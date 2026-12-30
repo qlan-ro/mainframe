@@ -6,6 +6,7 @@ import { mfToast } from '@/lib/toast';
 import { NewBotDialog } from '../projects/NewBotDialog';
 import { PublishTemplateDialog } from './PublishTemplateDialog';
 import { TemplateList } from './TemplateList';
+import { KeptForm } from '../shared/KeptForm';
 import { formatCloudError } from '../cloud-team/cloud-errors';
 
 export interface BotTemplatesProps {
@@ -95,7 +96,9 @@ export function BotTemplates(props: BotTemplatesProps) {
           onConflictReload={reload}
         />
       )}
-      {copyTarget && <NewBotDialog id={localId} template={copyTarget} close={() => setCopyTarget(null)} />}
+      <KeptForm open={!!copyTarget} onOpen={() => setCopyTarget(copyTarget)} onClose={() => setCopyTarget(null)}>
+        {(close) => <NewBotDialog id={localId} template={copyTarget!} close={close} />}
+      </KeptForm>
     </>
   );
 }

@@ -68,7 +68,7 @@ function useSkillsOn(
 function usePrivateEdit(row: BotRow) {
   const { workerId, projectId } = row.place!;
   const current = useCurrentBot(row);
-  const { edit, remember, clear } = usePrivateDraft(JSON.stringify([workerId, projectId, row.id]), workerId);
+  const { edit, remember, clear, putAway } = usePrivateDraft(JSON.stringify([workerId, projectId, row.id]), workerId);
   const bot = edit?.base ?? current.bot;
   const draft = edit?.draft ?? (bot && editOf(bot));
   const worker = edit?.worker ?? workerId;
@@ -83,6 +83,7 @@ function usePrivateEdit(row: BotRow) {
     draft,
     worker,
     clear,
+    putAway,
     setWorker: (target: string) => draft && change(draft, target),
     setDraft: (next: BotEdit) => change(next, worker),
     reload: () => {
@@ -96,7 +97,7 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
   const port = useDaemonPort();
   const adapters = useAdapters();
   const preferred = useSettingsStore((s) => s.general.defaultAdapterId);
-  const { bot, draft, setDraft, worker, setWorker, clear, error, setError, reload } = usePrivateEdit(row);
+  const { bot, draft, setDraft, worker, setWorker, clear, putAway, error, setError, reload } = usePrivateEdit(row);
   const [busy, setBusy] = useState(false);
   const adapterId = bot?.adapterId ?? resolveDefaultAdapterId(preferred, adapters);
   const available = useSkillsOn({ row, origin, projectName, worker, adapterId }, !!draft?.skills.length);
@@ -140,7 +141,7 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
         : undefined,
     error,
     reload,
-    clear,
+    putAway,
     save,
   };
 }
