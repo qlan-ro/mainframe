@@ -61,12 +61,7 @@ function SearchBody(props: BodyProps) {
     () => new Map(destinations.projects.map((p) => [p.id, p.name])),
     [destinations.projects],
   );
-  const searches = term.length > 1;
-  const chatIds = useMemo(
-    () => (searches ? history?.rows?.map((session) => session.remoteId ?? session.id) : undefined),
-    [searches, history?.rows],
-  );
-  const bookmarks = useAllBookmarks(port, chatIds, revision);
+  const bookmarks = useAllBookmarks(port, term.length > 1, revision);
   const results = useSpotlightResults({
     parsed,
     bookmarks: bookmarkRows(bookmarks.rows, { term, sessions, projects: projectNames }),
@@ -89,7 +84,7 @@ function SearchBody(props: BodyProps) {
   const rows = [...results.rows, ...conversationRows(conversation.matches, { term, projects: projectNames }, pick)];
   const reason = history?.failed
     ? 'The worker didn’t answer'
-    : [...conversation.notices, ...(bookmarks.failed ? ['Some bookmarks couldn’t be read.'] : [])].join(' ');
+    : [...conversation.notices, ...(bookmarks.failed ? ['The bookmarks couldn’t be read.'] : [])].join(' ');
   const notice = reason ? (
     <div className="px-3">
       <StateRow
