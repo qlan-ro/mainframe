@@ -6,8 +6,8 @@ use mainframe_types::launch::{LaunchConfiguration, LaunchSource};
 const FILES: [&str; 4] = [
     "compose.yaml",
     "compose.yml",
-    "docker-compose.yaml",
     "docker-compose.yml",
+    "docker-compose.yaml",
 ];
 
 pub(super) async fn read(root: &Path) -> Vec<LaunchConfiguration> {
@@ -21,7 +21,8 @@ pub(super) async fn read(root: &Path) -> Vec<LaunchConfiguration> {
 }
 
 fn launch(file: &str, service: String) -> LaunchConfiguration {
-    let args = ["compose", "-f", file, "up", &service].map(str::to_owned);
+    // Without `-f`, which would leave out the project's override file.
+    let args = ["compose", "up", &service].map(str::to_owned);
     let source = LaunchSource {
         file: file.to_owned(),
         title: service.clone(),

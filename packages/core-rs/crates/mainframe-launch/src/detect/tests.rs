@@ -69,15 +69,10 @@ async fn lists_the_start_scripts_of_every_package_first_then_the_rest_and_the_se
         row(
             "postgres compose.yaml",
             true,
-            "docker compose -f compose.yaml up postgres",
+            "docker compose up postgres",
             None,
         ),
-        row(
-            "mail compose.yaml",
-            true,
-            "docker compose -f compose.yaml up mail",
-            None,
-        ),
+        row("mail compose.yaml", true, "docker compose up mail", None),
     ];
     assert_eq!(detected(root).await, expected);
 }
