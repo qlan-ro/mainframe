@@ -253,7 +253,7 @@ async fn remove(ctx: &AppCtx, found: &Found, users: &[WorktreeUser]) -> Result<(
         .await
         .map_err(|error| ApiError::Conflict(error.to_string()))?;
     let agreed = AgreedLoss {
-        linked,
+        linked: linked.without_built(),
         ..Default::default()
     };
     let (path, branch) = (&target.real_path, target.branch.as_deref());

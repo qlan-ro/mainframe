@@ -61,6 +61,16 @@ async fn names_every_ignored_file_that_would_be_lost_also_beside_a_project_in_a_
     let lost = [".env", "app/longer.db", "app/other.db"];
     assert_eq!(changed_copies(app, worktree, &kept).await.unwrap(), lost);
 
+    // Found to be the same above, so only a changed file is read again.
+    let locked = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(tree.join("data/3"), mode).unwrap();
+    };
+    locked(0o000);
+    let again = changed_copies(app, worktree, &kept).await;
+    locked(0o644);
+    assert_eq!(again.unwrap(), lost);
+
     write(&tree, "data/new", "rows");
     let found = changed_copies(app, worktree, &kept).await.unwrap();
     assert_eq!(found[lost.len()..], ["data/"]);

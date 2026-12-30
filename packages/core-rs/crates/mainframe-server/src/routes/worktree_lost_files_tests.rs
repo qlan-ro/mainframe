@@ -119,6 +119,44 @@ async fn an_archive_and_the_branch_menu_keep_a_worktree_until_its_lost_files_wer
 }
 
 #[tokio::test]
+async fn a_file_that_appears_after_the_branch_menu_s_last_check_keeps_the_worktree() {
+    use super::delete_guard::{Refusal, forced, remove, review};
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "a_file_that_appears_after_the_branch_menu_s_last_check_keeps_the_worktree",
+    ) {
+        return;
+    }
+    let (ctx, project, repo) = project().await;
+    write(repo.path(), ".gitignore", "*.db\n");
+    commit(repo.path(), "base");
+    let (chat, worktree) = session_in_worktree(&ctx, &project, "numbers").await;
+    ctx.chat.chat_manager.archive_chat(&chat, false).await;
+    write(&worktree, "results.db", "rows");
+    let root = repo.path().to_str().unwrap();
+    let found = crate::routes::worktree::delete_target::registered_worktree(
+        root,
+        worktree.to_str().unwrap(),
+        None,
+    );
+    let found = found.await.ok().unwrap();
+
+    for late in [Some("later.db"), None] {
+        let seen = review(&ctx, root, &found).await.ok().unwrap();
+        let Err(Refusal::Loss { token, .. }) = forced(&seen, None) else {
+            panic!("nothing named the files");
+        };
+        let force = forced(&seen, token.as_deref()).ok().unwrap();
+        if let Some(file) = late {
+            write(&worktree, file, "rows");
+        }
+        let removed = remove(root, &found, &seen, Default::default(), force).await;
+        assert_eq!(removed.is_ok(), late.is_none());
+        assert_eq!(worktree.exists(), late.is_some());
+    }
+}
+
+#[tokio::test]
 async fn a_linked_page_in_a_build_folder_stays_and_what_else_is_linked_there_is_named() {
     if crate::test_support::git_fixture::ran_in_git_fixture(
         module_path!(),
@@ -146,15 +184,22 @@ async fn a_linked_page_in_a_build_folder_stays_and_what_else_is_linked_there_is_
     assert_eq!(check["linkedFiles"][0]["path"], "target/report/index.html");
     let named = serde_json::json!(["target/release/app"]);
     assert_eq!(check["changedCopies"], named);
-    assert_eq!(
-        listed(&ctx).await["bench"],
-        "target/release/app changed here"
-    );
+    let body = serde_json::json!({ "changedCopies": [] });
+    assert_eq!(archive(&ctx, &chat, Some(body)).await, "ignored_files");
+    ctx.chat.chat_manager.unarchive_chat(&chat);
+
+    // "Free up space" names nothing before it deletes, but a program can be built again.
+    write(&worktree, "target/prod.env", "KEY=2");
+    super::space::age(&worktree);
+    let text = "See target/report/index.html and target/prod.env, then start target/release/app.";
+    every_session_says(&ctx, text).await;
+    assert_eq!(listed(&ctx).await["bench"], "target/prod.env changed here");
     let (status, _) = free_up(&ctx, worktree.to_str().unwrap()).await;
     assert_eq!(status, StatusCode::CONFLICT);
-
-    let body = serde_json::json!({ "changedCopies": named });
-    assert_eq!(archive(&ctx, &chat, Some(body)).await, "removed");
+    std::fs::remove_file(worktree.join("target/prod.env")).unwrap();
+    assert_eq!(listed(&ctx).await["bench"], serde_json::Value::Null);
+    let (status, body) = free_up(&ctx, worktree.to_str().unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let page = "target/report/index.html";
     assert_eq!(text_of(&ctx, &project, &chat, page).await, "12 ms");
 }

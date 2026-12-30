@@ -8,7 +8,7 @@ use mainframe_git::GitTimeout;
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
-use super::linked_kinds::{Fate, fate, is_page};
+use super::linked_kinds::{Fate, fate, is_built, is_page};
 use super::worktree::run_worktree_git;
 
 /// A page names its pictures and styles; one much larger than this is data, not a report.
@@ -40,6 +40,12 @@ impl LinkedFiles {
         self.lost.dedup();
         let kept: BTreeSet<_> = self.kept.iter().map(|file| &file.path).collect();
         self.lost.retain(|path| !kept.contains(path));
+    }
+
+    /// Without the lost files that a build makes again. Secrets stay named.
+    pub fn without_built(mut self) -> Self {
+        self.lost.retain(|path| !is_built(Path::new(path)));
+        self
     }
 }
 

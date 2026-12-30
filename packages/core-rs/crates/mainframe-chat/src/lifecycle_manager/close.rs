@@ -42,6 +42,40 @@ impl ChatLifecycleManager {
             .await;
     }
 
+    /// Stops what could still write in the chat's folder, so a copy of a file there is its last
+    /// version. True when `worktree_goes` but another chat uses the worktree too.
+    pub(crate) async fn release_for_archive(
+        &self,
+        chat_id: &str,
+        worktree_goes: bool,
+        stop: &ArchiveStop,
+    ) -> bool {
+        let chat = &stop.chat;
+        self.shared.orchestration.revoke(chat_id);
+        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
+        let mut shared = false;
+        if let Some(path) = worktree_path.clone().filter(|_| worktree_goes) {
+            shared = self
+                .shared
+                .worktree_used_by_another_chat(chat_id, &path)
+                .await;
+            if !shared {
+                // Tracked tasks stopped with the session; this sweeps what else writes in the worktree.
+                self.shared
+                    .deps
+                    .kill_tasks_for_chat(chat_id, Some(path), None)
+                    .await;
+            }
+        }
+        let project_path = chat
+            .as_ref()
+            .and_then(|c| self.shared.deps.chat_project_path(c));
+        let effective_path = worktree_path.or_else(|| project_path.clone());
+        self.release_launch_scope(chat_id, chat, &project_path, &effective_path)
+            .await;
+        shared
+    }
+
     /// Marks the stopped chat archived. The in-memory per-chat state is dropped
     /// afterwards by the facade's `ChatTeardown`. Returns what became of the
     /// worktree when `delete_worktree` asked for its removal, with what may go along.
@@ -51,49 +85,19 @@ impl ChatLifecycleManager {
         delete_worktree: Option<AgreedLoss>,
         stop: ArchiveStop,
     ) -> Option<WorktreeRemoval> {
-        let ArchiveStop { chat } = stop;
-        self.shared.orchestration.revoke(chat_id);
-        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
-        let shared = match &worktree_path {
-            Some(path) if delete_worktree.is_some() => {
-                self.shared
-                    .worktree_used_by_another_chat(chat_id, path)
-                    .await
-            }
-            _ => true,
-        };
-        if let Some(path) = worktree_path.clone().filter(|_| !shared) {
-            // Tracked tasks stopped with the session; this sweeps what else writes in the worktree.
-            self.shared
-                .deps
-                .kill_tasks_for_chat(chat_id, Some(path), None)
-                .await;
-        }
-
-        let project_path = chat
-            .as_ref()
-            .and_then(|c| self.shared.deps.chat_project_path(c));
-        let effective_path = worktree_path.or_else(|| project_path.clone());
-
-        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
-            .await;
-
         let mut removal = None;
-        if let (Some(agreed), Some(chat), Some(project_path)) =
-            (&delete_worktree, &chat, &project_path)
+        if let (Some(agreed), Some(chat)) = (&delete_worktree, &stop.chat)
+            && let Some(project_path) = self.shared.deps.chat_project_path(chat)
             && let Some(wt) = &chat.worktree_path
         {
             let branch = chat.branch_name.as_deref();
-            // Asked again: another chat can attach to the worktree while this one tears down.
-            removal = Some(if shared {
-                WorktreeRemoval::InUse
-            } else {
+            // Checks again who uses it: another chat can attach while this one tears down.
+            removal = Some(
                 self.shared
-                    .remove_unshared_worktree(chat_id, project_path, wt, branch, agreed)
-                    .await
-            });
+                    .remove_unshared_worktree(chat_id, &project_path, wt, branch, agreed)
+                    .await,
+            );
         }
-
         self.finish_archive(chat_id);
         removal
     }

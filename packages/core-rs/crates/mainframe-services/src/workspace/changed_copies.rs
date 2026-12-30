@@ -1,11 +1,14 @@
 //! Ignored files of a worktree that the project hasn't got, or has otherwise, such as its own `.env`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{self, BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::SystemTime;
 
 use mainframe_git::{GitTimeout, exec_git};
+use mainframe_types::sync::LockExt as _;
 
 use super::ignored::{every_ignored, folder_in_repository, is_env};
 use super::linked_files::LinkedFiles;
@@ -114,7 +117,15 @@ fn differing(
     Ok(changed)
 }
 
-/// Whether `project` has `file` with the same contents as `here`.
+/// The size and time of a file and of its counterpart.
+type Seen = [(u64, SystemTime); 2];
+
+/// Files found to be the same: a delete asks several times about folders that can be large.
+static KNOWN_SAME: LazyLock<Mutex<HashMap<[PathBuf; 2], Seen>>> = LazyLock::new(Mutex::default);
+const MAX_KNOWN: usize = 50_000;
+
+/// Whether `project` has `file` with the same contents as `here`. Files it found to be the same
+/// are not read again while their sizes and times stay as they were.
 fn same(here: &Path, project: Option<&Path>, file: &Path) -> io::Result<bool> {
     let Some(there) = project.map(|project| project.join(file)) else {
         return Ok(false);
@@ -123,9 +134,30 @@ fn same(here: &Path, project: Option<&Path>, file: &Path) -> io::Result<bool> {
     let Some(other) = there.metadata().ok().filter(|other| other.is_file()) else {
         return Ok(false);
     };
-    if other.len() != here.metadata()?.len() {
+    let own = here.metadata()?;
+    if other.len() != own.len() {
         return Ok(false);
     }
+    let seen = [
+        (own.len(), own.modified()?),
+        (other.len(), other.modified()?),
+    ];
+    let pair = [here.to_path_buf(), there];
+    if KNOWN_SAME.lock_recover().get(&pair) == Some(&seen) {
+        return Ok(true);
+    }
+    let equal = same_contents(&pair)?;
+    if equal {
+        let mut known = KNOWN_SAME.lock_recover();
+        if known.len() >= MAX_KNOWN {
+            known.clear();
+        }
+        known.insert(pair, seen);
+    }
+    Ok(equal)
+}
+
+fn same_contents([here, there]: &[PathBuf; 2]) -> io::Result<bool> {
     let (mut here, mut there) = (
         BufReader::new(File::open(here)?),
         BufReader::new(File::open(there)?),

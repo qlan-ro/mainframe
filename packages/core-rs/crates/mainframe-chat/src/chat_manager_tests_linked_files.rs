@@ -1,5 +1,6 @@
 //! The files a chat links to that only the worktree has, when the worktree goes.
 use super::*;
+use crate::test_support::FakeSession;
 use mainframe_services::workspace::{forget_files, kept_copies};
 use std::path::{Path, PathBuf};
 
@@ -162,4 +163,62 @@ async fn a_session_above_many_worktrees_is_read_once_until_it_says_more() {
     std::fs::write(transcript.path(), "1 and more").unwrap();
     let found = mgr.linked_files_in(&trees[0].1).await.unwrap();
     assert_eq!(found.kept[0].path, "later.html");
+}
+
+#[tokio::test]
+async fn an_archive_keeps_the_last_version_of_what_only_the_side_chat_links_to() {
+    let (dir, wt) = repository();
+    std::fs::write(dir.path().join(".gitignore"), "target/\n").unwrap();
+    let report = dir.path().join("target/report.html");
+    std::fs::create_dir(dir.path().join("target")).unwrap();
+    std::fs::write(&report, "<p>half").unwrap();
+    // Without a provider session the parent says nothing.
+    let mut parent = worktree_chat(&format!("aside-{}", std::process::id()), &wt);
+    let mut side = worktree_chat("side", &wt);
+    side.temporary = true;
+    side.parent_chat_id = Some(Some(parent.id.clone()));
+    side.vendor_session_id = Some("side".into());
+    parent.side_chat_id = Some("side".into());
+    let id = parent.id.clone();
+    let deps = FakeDeps::with_chats(vec![parent, side]);
+    deps.set_history(vec![says("See target/report.html")]);
+    *deps.workspace.written_until_sweep.lock().unwrap() = Some((report, "<p>whole".into()));
+    let mgr = ChatManager::new(deps.clone());
+    let asked = mgr.linked_files_in(&wt).await.unwrap();
+    assert_eq!(asked.kept[0].path, "target/report.html");
+
+    let removal = mgr.archive_chat(&id, true).await;
+
+    let kept = mgr.shared.deps.kept_files_dir(&id);
+    let copy = copy_of(&kept, "target/report.html").await;
+    let copy = copy.map(|copy| std::fs::read_to_string(copy).unwrap());
+    forget_files(&kept).await.unwrap();
+    assert_eq!(removal, Some(WorktreeRemoval::Removed));
+    assert_eq!(copy.as_deref(), Some("<p>whole"));
+}
+
+#[tokio::test]
+async fn a_working_chat_is_asked_for_what_it_says_now_and_not_for_what_its_transcript_said() {
+    let (dir, wt) = repository();
+    std::fs::write(dir.path().join("first.html"), "1").unwrap();
+    std::fs::write(dir.path().join("second.html"), "2").unwrap();
+    let transcript = tempfile::NamedTempFile::new().unwrap();
+    let mut chat = worktree_chat("solo", &wt);
+    chat.vendor_session_id = Some("s1".into());
+    let deps = FakeDeps::with_chats(vec![chat.clone()]);
+    deps.set_history_sources(vec![transcript.path().into()]);
+    deps.set_history(vec![says("See first.html")]);
+    let mgr = ChatManager::new(deps.clone());
+    let linked = async || {
+        let found = mgr.linked_files_in(&wt).await.unwrap();
+        found.kept.into_iter().map(|file| file.path).next()
+    };
+    assert_eq!(linked().await.as_deref(), Some("first.html"));
+
+    chat.process_state = Some(Some(ProcessState::Working));
+    seed_active(&mgr, "solo", chat, Arc::new(FakeSession::spawned()));
+    let mut messages = mgr.shared.messages.lock().unwrap();
+    messages.append("solo", says("See second.html"));
+    drop(messages);
+    assert_eq!(linked().await.as_deref(), Some("second.html"));
 }

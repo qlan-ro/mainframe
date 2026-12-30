@@ -1,5 +1,6 @@
 use super::*;
-use mainframe_services::workspace::{AgreedLoss, WorktreeRemoval};
+use crate::chat_manager::KeepError;
+use mainframe_services::workspace::{AgreedLoss, LinkedFiles, WorktreeRemoval};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
 use mainframe_types::seam_error::SeamError;
@@ -148,6 +149,11 @@ impl ChatManager {
             Some((path, _)) => self.helper_works_in(path).await,
             None => false,
         };
+        // Its transcript can't be found any more once it is discarded.
+        let side_links = match (&worktree, &side_chat_id) {
+            (Some((path, _)), Some(side)) if !in_use => self.links_of(path, side).await,
+            _ => Ok(LinkedFiles::default()),
+        };
         self.end_agent_calls(chat_id).await;
         if let Some(side_chat_id) = side_chat_id
             && let Err(err) = self.discard_chat(&side_chat_id).await
@@ -155,7 +161,14 @@ impl ChatManager {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
         self.archive_finished_helpers(chat_id).await;
-        let (goes, kept) = self.goes_or_kept(chat_id, worktree, in_use).await;
+        let goes = worktree.is_some() && !in_use;
+        let shared = self
+            .lifecycle
+            .release_for_archive(chat_id, goes, &stopped)
+            .await;
+        let (goes, kept) = self
+            .goes_or_kept(chat_id, worktree, in_use || shared, side_links)
+            .await;
         let removal = self
             .lifecycle
             .finish_archive_chat(chat_id, goes, stopped)
@@ -207,6 +220,7 @@ impl ChatManager {
         chat_id: &str,
         worktree: Option<(String, &[String])>,
         in_use: bool,
+        side_links: Result<LinkedFiles, KeepError>,
     ) -> (Option<AgreedLoss>, Option<WorktreeRemoval>) {
         let Some((worktree, named)) = worktree else {
             return (None, None);
@@ -219,7 +233,11 @@ impl ChatManager {
             ..Default::default()
         };
         if tokio::fs::metadata(&worktree).await.is_ok() {
-            match self.keep_linked_files_of(&worktree).await {
+            let linked = match side_links {
+                Ok(links) => self.keep_links_for_archive(&worktree, chat_id, links).await,
+                Err(error) => Err(error),
+            };
+            match linked {
                 Ok(linked) => agreed.linked = linked,
                 Err(error) => {
                     tracing::warn!(chat_id, %error, "keeping the worktree for its linked files");

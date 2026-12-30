@@ -57,7 +57,9 @@ impl ChatManager {
     pub(super) async fn conversation_texts(&self, chat_id: &str) -> Result<Texts, AdapterError> {
         mainframe_adapter_api::transcript_lookup::scope_if_needed(async {
             let _reading = self.texts.reading.acquire(chat_id).await;
-            if let Some((read, texts)) = self.texts.get(chat_id)
+            // Its transcript lags behind what it says.
+            if !self.is_chat_working(chat_id)
+                && let Some((read, texts)) = self.texts.get(chat_id)
                 && self.transcript_unchanged(chat_id, &read).await
             {
                 self.texts.put(chat_id, Some(read), &texts);

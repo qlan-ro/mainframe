@@ -26,6 +26,10 @@ use crate::respond::ApiError;
 pub(super) struct Review {
     pub users: Vec<WorktreeUser>,
     lost: Option<String>,
+    /// The ignored files `lost` names.
+    ignored: Vec<String>,
+    /// Nothing but `ignored` is lost, so git's own checks can still run.
+    git_agrees: bool,
     /// `None` when git could not read the losses, or they hold work it cannot
     /// name, so nothing can acknowledge them.
     token: Option<String>,
@@ -82,6 +86,8 @@ pub(super) async fn review(
     Ok(Review {
         users,
         lost,
+        ignored,
+        git_agrees: open == 0 && losses.is_empty(),
         token,
         branch_tip: identity.and_then(|identity| identity.branch_tip),
         locked,
@@ -144,12 +150,16 @@ impl IntoResponse for Refusal {
     }
 }
 
-/// Whether the delete may skip git's checks: only for the exact losses the token names.
+/// Whether the delete may skip git's checks: only for the exact losses the token names. Ignored
+/// files alone need no skipping, unless git refused before.
 pub(super) fn forced(review: &Review, acknowledged: Option<&str>) -> Result<bool, Refusal> {
     let matches = |token: Option<String>| token.is_some() && token.as_deref() == acknowledged;
+    if review.git_agrees && matches(refused_token(review)) {
+        return Ok(true);
+    }
     match &review.lost {
-        None => Ok(matches(refused_token(review))),
-        Some(_) if matches(review.token.clone()) => Ok(true),
+        None => Ok(false),
+        Some(_) if matches(review.token.clone()) => Ok(!review.git_agrees),
         Some(lost) => Err(Refusal::Loss {
             message: lost.clone(),
             token: review.token.clone(),
@@ -183,7 +193,7 @@ pub(super) async fn remove(
     if !force {
         let agreed = AgreedLoss {
             linked,
-            ..Default::default()
+            named: review.ignored.clone(),
         };
         let rule = BranchRule::Copied;
         let kept = remove_worktree_keeping_work(project_path, path, branch, rule, &agreed).await;

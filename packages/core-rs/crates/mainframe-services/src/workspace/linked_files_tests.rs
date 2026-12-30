@@ -36,6 +36,7 @@ fn worktree() -> (tempfile::TempDir, String) {
         ".dev.vars",
         "key.pem",
         "keys/id_ed25519",
+        "deploy/prod.env",
     ] {
         write(secret, "secret");
     }
@@ -82,8 +83,7 @@ async fn finds_the_linked_files_git_does_not_keep_and_what_a_page_shows() {
 #[tokio::test]
 async fn a_secret_or_a_built_program_gets_no_copy_and_is_named_as_lost() {
     let (_dir, path) = worktree();
-    let secrets =
-        "The keys are in credentials.json, .npmrc, .dev.vars, key.pem and keys/id_ed25519.";
+    let secrets = "The keys are in credentials.json, .npmrc, .dev.vars, key.pem, keys/id_ed25519 and deploy/prod.env.";
     let build = "See target/bench/index.html, then run target/release/app.";
     for (text, kept, lost) in [
         ("../secret and qa/ and gone.md", &[][..], &[][..]),
@@ -100,6 +100,7 @@ async fn a_secret_or_a_built_program_gets_no_copy_and_is_named_as_lost() {
                 ".dev.vars",
                 ".npmrc",
                 "credentials.json",
+                "deploy/prod.env",
                 "key.pem",
                 "keys/id_ed25519",
             ],

@@ -28,7 +28,7 @@ const SECRETS: [&str; 10] = [
     "secrets.yaml",
     "secrets.yml",
 ];
-const SECRET_KINDS: [&str; 6] = ["jks", "key", "keystore", "p12", "pem", "pfx"];
+const SECRET_KINDS: [&str; 7] = ["env", "jks", "key", "keystore", "p12", "pem", "pfx"];
 const SECRET_STARTS: [&str; 5] = [".dev.vars", "id_dsa", "id_ecdsa", "id_ed25519", "id_rsa"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -38,20 +38,26 @@ pub(super) enum Fate {
     Goes,
 }
 
+/// A program or another product of a build, which can be made again.
+pub(super) fn is_built(path: &Path) -> bool {
+    within(path, BUILT) && !is_secret(path)
+}
+
+fn within(path: &Path, folder: &str) -> bool {
+    let mut parts = path.components();
+    parts.any(|part| matches!(part, Component::Normal(name) if name == folder))
+}
+
 /// `None` for packages. `on_page` is a file a page shows, not one the chat itself links to.
 pub(super) fn fate(path: &Path, on_page: bool) -> Option<Fate> {
-    let within = |folder: &str| {
-        let mut parts = path.components();
-        parts.any(|part| matches!(part, Component::Normal(name) if name == folder))
-    };
-    if within(PACKAGES) {
+    if within(path, PACKAGES) {
         return None;
     }
     let kind = kind_of(path);
     let shown = PAGES.contains(&kind.as_str())
         || DOCUMENTS.contains(&kind.as_str())
         || (on_page && PAGE_PARTS.contains(&kind.as_str()));
-    if is_secret(path) || (within(BUILT) && !shown) {
+    if is_secret(path) || (within(path, BUILT) && !shown) {
         return Some(Fate::Goes);
     }
     Some(Fate::Stays)

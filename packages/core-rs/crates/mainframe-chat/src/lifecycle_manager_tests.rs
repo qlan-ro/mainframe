@@ -69,6 +69,8 @@ async fn archiving_kills_the_chats_work_and_the_last_chat_of_a_scope_releases_it
 
         let stopped = mgr.stop_for_archive("c1").await.unwrap();
         let delete_worktree = delete.then(Default::default);
+        let shared = mgr.release_for_archive("c1", delete, &stopped).await;
+        assert!(!shared, "{case}");
         mgr.finish_archive_chat("c1", delete_worktree, stopped)
             .await;
 
