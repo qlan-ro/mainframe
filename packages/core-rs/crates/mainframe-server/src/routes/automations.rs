@@ -21,6 +21,7 @@ use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::{RequestJson, parse_body};
 
 mod errors;
+mod news;
 mod timeline;
 pub(crate) use errors::engine_error;
 
@@ -226,6 +227,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/automations", get(list).post(create))
         .route("/api/automation-schedule/preview", post(preview))
+        .route("/api/automation-news", get(news::list))
+        .route("/api/automations/{id}/news-seen", post(news::mark_seen))
         .route(
             "/api/automations/{id}",
             get(get_one).put(update).delete(remove),

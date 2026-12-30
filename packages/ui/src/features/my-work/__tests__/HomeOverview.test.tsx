@@ -1,6 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { useAutomationNews } from '../../automations/data/use-automation-news';
+import { createFakeGateway } from '../../automations/data/__tests__/fake-gateway';
+import { useAutomationsStore } from '../../automations/data/use-automations-store';
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject } from '../../cloud/workspace';
 import { ownerProject } from '../../cloud-team/__tests__/fixtures';
@@ -265,4 +268,35 @@ it('tells matching tasks apart over the rows below, and adds the typed text when
   await user.keyboard('{Enter}');
   expect(rows('Today')).toHaveLength(1);
   expect(today().getByRole('checkbox', { name: 'Complete refund' })).toBeVisible();
+});
+
+it('says under Activity what automations did, until it is dismissed, and lists an agent that asks', async () => {
+  const user = userEvent.setup();
+  const markNewsSeen = vi.fn(async () => {});
+  useAutomationsStore.setState({ gateway: createFakeGateway({ markNewsSeen }) });
+  const at = Date.now();
+  const row = (automationId: string, automationName: string) => ({ automationId, automationName, projectId: null, at });
+  useAutomationNews.setState({
+    news: [
+      { ...row('a1', 'Update the packages'), kind: 'failed', runId: 'r1', text: '3 tests broke' },
+      { ...row('a2', 'Back up the shop data'), kind: 'missed', reason: 'asleep' },
+      { ...row('a3', 'Review the changes'), kind: 'done', runId: 'r3', text: '2 remarks' },
+    ],
+    asking: [
+      { chatId: 'c1', automationName: 'Sort bug reports', projectId: 'desk', reason: 'question', text: 'Close it?' },
+    ],
+  });
+  renderHome();
+  const activity = within(screen.getByRole('region', { name: 'Activity' }));
+  expect(activity.getByText('3 automations')).toBeVisible();
+  expect(activity.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    expect.stringContaining('Update the packagesFailed: 3 tests broke'),
+    expect.stringContaining('Back up the shop dataDidn’t run, because the Mac was asleep'),
+    expect.stringContaining('Review the changes2 remarks'),
+  ]);
+  expect(rows('Needs you')[0]).toHaveTextContent(/Sort bug reports.*Asks: Close it\?.*Fieldnotes/);
+
+  await user.click(activity.getByRole('button', { name: 'Dismiss Update the packages' }));
+  expect(activity.queryByText('Update the packages')).toBeNull();
+  expect(markNewsSeen).toHaveBeenCalledWith('a1');
 });

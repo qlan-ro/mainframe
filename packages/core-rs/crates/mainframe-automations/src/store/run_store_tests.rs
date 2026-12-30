@@ -13,6 +13,7 @@ use super::{
 
 fn schedule_trigger() -> RunTriggerContext {
     RunTriggerContext {
+        late: None,
         kind: RunTriggerKind::Schedule,
         trigger_id: Some("t1".to_string()),
         scheduled_for: Some("2026-07-12T09:00:00".to_string()),

@@ -111,6 +111,7 @@ impl Action for HttpRequestAction {
             let url = reqwest::Url::parse(&input.url).map_err(|err| {
                 invalid(format!("url '{}' is not a valid URL ({err})", input.url))
             })?;
+            let host = url.host_str().unwrap_or_default().to_string();
             let timeout_ms = input.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
             if timeout_ms == 0 || timeout_ms > MAX_TIMEOUT_MS {
                 return Err(invalid(format!(
@@ -141,24 +142,42 @@ impl Action for HttpRequestAction {
                 }
             };
 
-            let response = request.headers(headers).send().await.map_err(|err| {
-                ActionError(format!("HTTP request to {} failed: {err}", input.url))
-            })?;
+            let response = request
+                .headers(headers)
+                .send()
+                .await
+                .map_err(|err| no_answer(&host, &input.url, &err))?;
             let status = response.status().as_u16();
-            let body = response.text().await.map_err(|err| {
-                ActionError(format!("HTTP request to {} failed: {err}", input.url))
-            })?;
+            let body = response
+                .text()
+                .await
+                .map_err(|err| no_answer(&host, &input.url, &err))?;
             if status >= 400 {
-                let snippet = body_snippet(&body);
-                return Err(ActionError(format!(
-                    "HTTP {status} from {}: {snippet}",
-                    input.url
-                )));
+                return Err(refused(&host, &input.url, status, &body));
             }
 
             Ok(response_outputs(status, body))
         })
     }
+}
+
+/// The first line is for the person. The second says what happened on the wire.
+fn no_answer(host: &str, url: &str, err: &reqwest::Error) -> ActionError {
+    ActionError(format!(
+        "{host} didn’t answer\nHTTP request to {url} failed: {err}"
+    ))
+}
+
+fn refused(host: &str, url: &str, status: u16, body: &str) -> ActionError {
+    let what = if status < 500 {
+        "didn’t accept the request"
+    } else {
+        "answered with an error"
+    };
+    let snippet = body_snippet(body);
+    ActionError(format!(
+        "{host} {what}\nHTTP {status} from {url}: {snippet}"
+    ))
 }
 
 fn build_headers(input: Option<&BTreeMap<String, String>>) -> Result<HeaderMap, ActionError> {

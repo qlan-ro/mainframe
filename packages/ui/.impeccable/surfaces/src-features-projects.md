@@ -24,9 +24,9 @@ The coordinator's name in the chat's header opens a menu with its model, permiss
 ## Home
 
 - Only space parts the groups of the Overview, each under a small grey name. A link to the full view is blue and stands right behind the name. Needs you lies on a pale amber ground while something is in it.
-- Overview starts with Needs you, which is left out while nothing waits. Then come News, Today, Assigned to me and the latest artifacts of every project. The sidebar counts what Needs you lists.
+- Overview starts with Needs you, which is left out while nothing waits. Then come Activity, Today, Assigned to me and the latest artifacts of every project. The sidebar counts what Needs you lists.
 - A row under Needs you says what is asked in one line and which project it belongs to, and opens the question itself. Point at a long command to read all of it.
-- News holds what teammates did that asks nothing: a session shared, an artifact published, access that ended. Each row stays until it is opened or dismissed, and none of them count. It is left out while empty.
+- Activity starts with what automations did since yesterday, one row each: failures, then what did not run and why, then results in one line. Runs started by hand are left out. What teammates did follows: a session shared, an artifact published, access that ended. Each row stays until it is opened or dismissed, and none of them count. An automation whose agent asks something is in Needs you. It is left out while empty.
 - Today keeps personal items on this device. Checking a team task marks it done for everyone. Checked items stay below the open ones. Click a personal title to edit it. Add an item is the last row of the list. Typing there lists matching open tasks over the rows below, each with whose it is and its project.
 - Chat is the personal assistant. It never shows as a session.
 

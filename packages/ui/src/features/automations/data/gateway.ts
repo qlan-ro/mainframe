@@ -11,6 +11,7 @@ import type {
   ActionCatalogEntry,
   AutomationCreateInput,
   AutomationInteractionSummary,
+  AutomationNewsAnswer,
   AutomationRunSummary,
   AutomationSummary,
   AutomationTimelineEntry,
@@ -52,6 +53,10 @@ export interface AutomationsGateway {
   getRunTimeline(runId: string): Promise<AutomationTimelineEntry[]>;
   /** One step's whole result, for an `outputPreview` that only says how long it is. */
   getStepOutput(runId: string, stepRef: string): Promise<string>;
+
+  /** What ran, or should have, since yesterday, and the runs whose agent may be asking something. */
+  getNews(): Promise<AutomationNewsAnswer>;
+  markNewsSeen(automationId: string): Promise<void>;
 
   listInteractions(): Promise<AutomationInteractionSummary[]>;
   respondInteraction(id: string, response: Record<string, unknown>): Promise<void>;

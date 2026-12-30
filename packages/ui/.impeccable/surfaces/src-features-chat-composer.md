@@ -78,6 +78,7 @@ If Claude exits before echo or no echo arrives in 30 seconds, mark the head Unce
 - The app's own terminal commands open its menus. They are offered at the start of a message, when what is typed begins their name. The keyboard is back in the box after the choice.
 - ⇧⌘↵ or the + menu sends the message to the side chat. It leaves the box once the side chat's copy is safe. Drafts, side chats and bot chats don't offer it.
 - A picture over 5 MB is made smaller, with its shape kept and its short side at least 1000 pixels where it was. The card says "Made smaller" until it has a note. Other files over 5 MB are refused.
+- A file taken out of the message box is also removed from the worker when an earlier try, or the phone, had uploaded it. A file that went out with a message stays.
 - Text copied in another session is pasted as a quote card that names the session, under the ⌘Z and ⇧⌘V rules of a long paste. One word, such as a path, stays text. The sent quote links to the message, unless the session is on another worker.
 - ⇧⌘T makes selected words a task, here and in the transcript. The words leave the box only after the task is saved, and Undo puts them back. With nothing selected it opens the quick task as before. The task's link goes to those words in the message and marks them, or to the message when it no longer says them.
 

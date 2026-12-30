@@ -1,4 +1,4 @@
-import type { StepFailure } from '../editor/issue-focus';
+import type { IssueFocusRequest } from '../editor/issue-focus';
 import { create } from 'zustand';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
@@ -16,8 +16,7 @@ import { isSaving, leftWhileSaving } from './running-saves';
  * target can start pre-filled instead of empty.
  */
 export type AutomationsEditorTarget =
-  | { mode: 'new'; draft?: AutomationCreateInput }
-  | { mode: 'edit'; automationId: string; failure?: { key: string; failure: StepFailure } };
+  { mode: 'new'; draft?: AutomationCreateInput } | { mode: 'edit'; automationId: string; focus?: IssueFocusRequest };
 
 export interface EditorState {
   draft: DraftState;
@@ -69,8 +68,8 @@ interface AutomationsNavState {
    * that shows them does it, so a signing secret never leaves that page.
    */
   webhooksToConnect: Record<string, string[]>;
-  /** Closes the saved editor on the automation's own page, which connects these webhook triggers. */
-  closeEditorToConnect: (automationId: string, triggerIds: string[]) => void;
+  /** Closes the saved editor on the automation's Overview, which connects these webhook triggers. */
+  closeEditorOnPage: (automationId: string, triggerIds: string[]) => void;
   /** Whether this trigger was waiting to connect. It no longer is after the call. */
   takeWebhookToConnect: (automationId: string, triggerId: string) => boolean;
   /** Closes on the person's request. Unsaved changes stay behind a notice for a while. */
@@ -115,7 +114,7 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
     closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
     webhooksToConnect: {},
-    closeEditorToConnect: (detailsAutomationId, triggerIds) =>
+    closeEditorOnPage: (detailsAutomationId, triggerIds) =>
       set((s) => ({
         editorTarget: null,
         editorDirty: false,

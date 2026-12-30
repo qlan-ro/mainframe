@@ -17,6 +17,7 @@ import { resetBotDirectories } from '@/features/projects/bot-directory';
  */
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { resetAutomationsNav } from '@/features/automations/data/use-automations-nav';
+import { resetAutomationNews } from '@/features/automations/data/use-automation-news';
 import { resetAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { useUnreadStore } from '@/store/unread-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -70,6 +71,7 @@ export function resetDaemonScopedStores(): void {
   resetProjectsStore();
   resetBotDirectories();
   resetAutomationsStore();
+  resetAutomationNews();
   resetAutomationsNav();
 
   useSetupAdvisorStore.setState({

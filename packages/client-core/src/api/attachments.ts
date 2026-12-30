@@ -25,7 +25,9 @@ export interface LoadedAttachment {
   originalPath?: string;
 }
 
-export function createAttachmentsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
+export function createAttachmentsApi(
+  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
+) {
   /**
    * Composer attachment upload. Files are uploaded to the daemon's attachment
    * store (POST /api/chats/:id/attachments) which returns stable ids; the prompt
@@ -52,5 +54,12 @@ export function createAttachmentsApi(http: Pick<ReturnType<typeof createHttpClie
       `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}`,
     );
 
-  return { saveAttachments, uploadAttachments, getAttachment };
+  /** For a file taken out of the message box. The daemon keeps one that a message took, and answers 409. */
+  const removeAttachment = (port: number, chatId: string, attachmentId: string): Promise<void> =>
+    http.requestEmpty(
+      'DELETE',
+      `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    );
+
+  return { saveAttachments, uploadAttachments, getAttachment, removeAttachment };
 }

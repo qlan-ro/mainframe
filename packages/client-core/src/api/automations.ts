@@ -12,6 +12,7 @@ import type {
   ActionCatalogEntry,
   AutomationCreateInput,
   AutomationInteractionSummary,
+  AutomationNewsAnswer,
   AutomationRunSummary,
   AutomationSummary,
   AutomationTimelineEntry,
@@ -109,6 +110,11 @@ function automationRuns(http: Http, b: () => string) {
   const cancelAutomationRun = (runId: string): Promise<void> =>
     http.requestEmpty('POST', `${b()}/automation-runs/${encodeURIComponent(runId)}/cancel`);
 
+  const getAutomationNews = (): Promise<AutomationNewsAnswer> => http.request('GET', `${b()}/automation-news`);
+
+  const markAutomationNewsSeen = (id: string): Promise<void> =>
+    http.requestEmpty('POST', `${b()}/automations/${encodeURIComponent(id)}/news-seen`);
+
   const listAutomationInteractions = (): Promise<AutomationInteractionSummary[]> =>
     http.request('GET', `${b()}/automation-interactions`);
 
@@ -123,6 +129,8 @@ function automationRuns(http: Http, b: () => string) {
     getAutomationRun,
     getAutomationStepOutput,
     cancelAutomationRun,
+    getAutomationNews,
+    markAutomationNewsSeen,
     listAutomationInteractions,
     respondAutomationInteraction,
     listAutomationActions,

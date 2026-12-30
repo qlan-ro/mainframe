@@ -228,6 +228,25 @@ async fn a_waiting_session_says_all_of_what_it_asks_until_it_is_answered() {
 }
 
 #[tokio::test]
+async fn a_file_request_names_the_file_from_the_folder_the_session_works_in() {
+    for (worktree, file, text) in [
+        (None, "/tmp/test/src/a.rs", "Edit src/a.rs"),
+        (None, "/tmp/tests/a.rs", "Edit /tmp/tests/a.rs"),
+        (Some("/tmp/wt"), "/tmp/wt/src/a.rs", "Edit src/a.rs"),
+        (Some("/tmp/wt"), "/tmp/test/a.rs", "Edit /tmp/test/a.rs"),
+    ] {
+        let mgr = ChatManager::new(FakeDeps::arc());
+        let mut chat = working_chat("c1", Some("t"), true);
+        chat.worktree_path = worktree.map(str::to_owned);
+        seed_active(&mgr, "c1", chat.clone(), RecSession::new("c1", true, true));
+        let input = json!({ "file_path": file });
+        raise(&mgr, "Edit", serde_json::from_value(input).unwrap());
+        let shown = mgr.enrich_all(vec![chat]).remove(0);
+        assert_eq!(shown.waiting_text.as_deref(), Some(text), "{worktree:?}");
+    }
+}
+
+#[tokio::test]
 async fn review_only_requests_cannot_be_approved_even_with_an_exact_echo() {
     let long = "a".repeat(81);
     for (tool, command, reason) in [

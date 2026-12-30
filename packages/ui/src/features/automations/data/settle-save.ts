@@ -73,6 +73,6 @@ export function settleSave(save: EndedSave): void {
   const parkedEditor = newerThan(save, editorOnScreen()?.target === target ? editorOnScreen() : nav.parkedEditor);
   if (parkedEditor) {
     useAutomationsNav.setState({ editorTarget: parkedEditor.target, parkedEditor, editorDirty: true });
-  } else if (toConnect.length > 0) nav.closeEditorToConnect(stored.id, toConnect);
+  } else if (target.mode === 'new' || toConnect.length > 0) nav.closeEditorOnPage(stored.id, toConnect);
   else nav.closeEditor();
 }

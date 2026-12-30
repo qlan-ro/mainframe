@@ -74,7 +74,7 @@ export function RunRow(props: Props) {
     ['skipped', 'upcoming', 'unstarted'].includes(status) && 'text-muted-foreground',
   );
   return (
-    <div data-testid={testId}>
+    <div id={testId} data-testid={testId}>
       {toggle ? (
         <button
           type="button"

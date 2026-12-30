@@ -17,7 +17,13 @@ impl SessionSinkImpl {
         self.record_turn_error(detail, duplicate);
     }
 
-    pub(super) fn notify_turn_error(&self) {
+    /// The phone hears how the automation ended, not how one of its agents did. Ask before the turn's
+    /// end is told: that ends the step.
+    pub(super) fn in_automation_step(&self) -> bool {
+        self.shared.automation_steps.contains_key(&self.chat_id)
+    }
+
+    pub(super) fn notify_turn_error(&self, in_automation: bool) {
         self.emit_display();
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();
@@ -31,6 +37,9 @@ impl SessionSinkImpl {
                     level: ChatNotificationLevel::Error,
                     kind: Some(ChatNotificationKind::SessionError),
                 });
+                if in_automation {
+                    return;
+                }
                 shared.deps.send_push(PushOut {
                     chat_id: chat_id.clone(),
                     title: "Session Error".to_string(),
@@ -60,7 +69,12 @@ impl SessionSinkImpl {
         }
     }
 
-    pub(super) fn notify_result_complete(&self, text: Option<String>, cost: Option<f64>) {
+    pub(super) fn notify_result_complete(
+        &self,
+        text: Option<String>,
+        cost: Option<f64>,
+        in_automation: bool,
+    ) {
         let body = text.unwrap_or_else(|| {
             cost.map_or_else(
                 || "Session finished".to_owned(),
@@ -79,6 +93,9 @@ impl SessionSinkImpl {
                     level: ChatNotificationLevel::Success,
                     kind: Some(ChatNotificationKind::TaskComplete),
                 });
+                if in_automation {
+                    return;
+                }
                 shared.deps.send_push(PushOut {
                     chat_id: chat_id.clone(),
                     title: "Task Complete".to_string(),

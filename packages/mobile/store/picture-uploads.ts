@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { removeAttachment } from '../lib/api';
 import { uploadPicture, type Picture } from '../lib/upload-picture';
 import { useComposerDrafts } from './composer-drafts';
 import { useServersStore } from './servers';
@@ -61,6 +62,17 @@ async function work() {
     await run(...next);
   }
   busy = false;
+}
+
+/** The person takes a picture out of the message: the worker forgets it when it was there already. */
+export function forgetPicture(draftKey: string, uri: string) {
+  const id = idOf(draftKey, uri);
+  const job = jobs.get(id);
+  const stored = usePictureUploads.getState()[id]?.id;
+  if (!job || !stored || taken.has(id)) return;
+  removeAttachment(job.chatId, stored, () => {
+    if (useServersStore.getState().activeId !== job.serverId) throw new Error('Another computer is open');
+  }).catch((error) => console.warn('[pictures] a removed picture stays with its chat', error));
 }
 
 /** The pictures of a chat's draft as it now is: new ones go out, removed ones stop. */

@@ -73,6 +73,12 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       const project = projectId && names.local(projectId);
       return { title: item.interaction.title, ask: 'Automation waiting for you', project };
     }
+    case 'agent':
+      return {
+        title: item.automationName,
+        ask: requestAsk(item.reason, item.text) ?? 'Waiting for your answer',
+        project: (item.projectId && names.local(item.projectId)) || undefined,
+      };
     case 'proposal':
       return {
         title: item.row.question,

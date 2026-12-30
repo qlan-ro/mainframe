@@ -24,6 +24,7 @@ const EFFORTS_TO_HIGH: &[EffortLevel] = &[EffortLevel::Low, EffortLevel::Medium,
 pub(super) struct ModelSpec {
     pub(super) id: &'static str,
     pub(super) label: &'static str,
+    /// What it is good for, short enough for one line of the phone's list.
     pub(super) description: Option<&'static str>,
     pub(super) context_window: i64,
     pub(super) efforts: &'static [EffortLevel],
@@ -38,7 +39,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "default",
         label: "Use CLI setting",
-        description: Some("Let Claude Code choose the model."),
+        description: Some("Let Claude Code choose"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: true,
@@ -47,7 +48,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-opus-5-5",
         label: "Opus 5.5",
-        description: None,
+        description: Some("Most capable for hard work"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: true,
@@ -56,7 +57,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-opus-5",
         label: "Opus 5",
-        description: None,
+        description: Some("Earlier Opus"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: true,
@@ -65,7 +66,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-fable-5-2",
         label: "Fable 5.2",
-        description: None,
+        description: Some("Strong at long tasks"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: true,
@@ -74,7 +75,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-fable-5-1",
         label: "Fable 5.1",
-        description: None,
+        description: Some("Earlier Fable"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: false,
@@ -83,7 +84,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-fable-5",
         label: "Fable 5",
-        description: None,
+        description: Some("Earlier Fable"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: false,
@@ -92,7 +93,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-sonnet-5-5",
         label: "Sonnet 5.5",
-        description: None,
+        description: Some("Best for everyday tasks"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: false,
@@ -101,7 +102,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-sonnet-5",
         label: "Sonnet 5",
-        description: None,
+        description: Some("Earlier Sonnet"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: false,
@@ -110,7 +111,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-haiku-5-5",
         label: "Haiku 5.5",
-        description: None,
+        description: Some("Fastest for quick answers"),
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
         fast: false,
@@ -119,7 +120,7 @@ pub(super) const CURRENT_MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "claude-haiku-4-5-20251001",
         label: "Haiku 4.5",
-        description: None,
+        description: Some("Earlier Haiku"),
         context_window: DEFAULT_CONTEXT_WINDOW,
         efforts: &[],
         fast: false,

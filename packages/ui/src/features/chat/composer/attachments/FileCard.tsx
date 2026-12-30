@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AttachmentPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { Button } from '@/components/ui/button';
-import { formatBytes } from '@/features/viewers/viewer-status';
+import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
 import { fileExtMeta } from '../../messages/file-ext-colors';
 import { PastedTextPreview } from '../../messages/PastedTextPreview';
 import { PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
@@ -16,6 +16,8 @@ import { useDraftContent } from '../draft-content/draft-content-store';
 import { NoteCard, type NoteOpen } from '../draft-content/NoteCard';
 import { useNoteOn } from '../draft-content/use-note-on';
 import { useImageSize } from '../draft-content/use-image-size';
+import { useChatExtras } from '../../runtime/chat-extras';
+import { forgetUpload } from '../../outbox/forget-upload';
 import type { InsertPasteAsText } from './use-long-text-paste';
 
 const PASTE_START = 600;
@@ -99,7 +101,9 @@ export function FileCard({
 }: { threadId: string; insertAsText?: InsertPasteAsText } & NoteOpen) {
   const id = useAuiState((s) => s.attachment.id);
   const name = useAuiState((s) => s.attachment.name);
-  const file = useAuiState((s) => s.attachment.file);
+  const attachment = useAuiState((s) => s.attachment);
+  const { file } = attachment;
+  const port = useChatExtras()?.port;
   const isImage = useAuiState((s) => s.attachment.type === 'image');
   const src = useAttachmentSrc();
   const facts = useFileFacts(isImage, src);
@@ -130,7 +134,10 @@ export function FileCard({
           <RemoveTileButton
             data-testid="composer-attachment-remove"
             label={`Remove ${name}`}
-            onClick={() => useDraftContent.getState().remove(threadId, id)}
+            onClick={() => {
+              useDraftContent.getState().remove(threadId, id);
+              if (port) forgetUpload(port, threadId, attachment);
+            }}
           />
         </AttachmentPrimitive.Remove>
       }

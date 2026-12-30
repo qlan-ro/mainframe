@@ -25,6 +25,16 @@ impl super::ChatManager {
             .await
     }
 
+    /// Whether an automation step waits for this chat. Its turns send the phone no notice then.
+    pub fn set_automation_step(&self, chat_id: &str, waits: bool) {
+        let steps = &self.shared.automation_steps;
+        if waits {
+            steps.insert(chat_id.to_owned(), ());
+        } else {
+            steps.remove(chat_id);
+        }
+    }
+
     /// Tells the person something in the chat, as one line of Mainframe's own.
     pub fn notice(&self, chat_id: &str, text: &str) {
         self.permission_handler.notice(chat_id, text);

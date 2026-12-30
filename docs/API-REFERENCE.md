@@ -356,6 +356,7 @@ the parent's `chat.updated` too.
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
 | `POST /api/chats/{id}/html-previews/{previewId}?toolCallId=` | Issue a preview document ticket for the publishing chat and tool call. Returns 400 for invalid IDs and 404 for a missing or mismatched preview. | Standard daemon authentication (bearer token for remote callers). No body. | `{ ticket }` in the API response envelope |
+| `GET /api/chats/{id}/html-previews/{previewId}?toolCallId=` | The page as the agent wrote it, for Copy file and Save to Downloads. Same refusals as the ticket. | Standard daemon authentication. | `{ html }` in the API response envelope, with `Cache-Control: no-store` |
 | `GET /api/html-preview-document/{previewId}?ticket=` | Redeem a ticket for its preview. Returns 404 for a missing, invalid, expired, used or mismatched ticket, or a missing preview. | Single-use ticket valid for 60 seconds. No bearer token required. | Raw `text/html; charset=utf-8` with a sandboxing CSP and `Cache-Control: no-store` |
 
 ### Chats — Commands
@@ -430,6 +431,7 @@ Source: `routes/attachments.rs`.
 |---|---|---|---|
 | `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata. Only PNG, JPEG, GIF and WebP get `kind: "image"`; the agent gets the path of every other file |
 | `GET /api/chats/{chatId}/attachments/{attachmentId}` | Serve an attachment's bytes | — | Raw bytes, `Content-Type` from `mediaType` |
+| `DELETE /api/chats/{chatId}/attachments/{attachmentId}` | Remove a file that was uploaded and then taken out of the message box | — | `ok_empty`, also when it is not there; `409` when a message took it, and it stays |
 
 `data` is base64; count/size/media-type limits are enforced server-side (over
 the 30 MB body cap, see [Transport](#transport)).
@@ -688,7 +690,9 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | `POST /api/automations/{id}/webhooks/{triggerId}/register` | Connect a webhook trigger. Stores its HMAC secret the first time, then answers with the same one | — | Webhook credentials |
 | `POST /api/automations/{id}/runs` | Start a run manually | Optional run inputs | `202 Accepted`, run summary |
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
-| `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step |
+| `GET /api/automation-news` | What automations did by themselves since yesterday, and the runs whose agent sessions are open | — | `{ news, waiting }`; one row per automation: failures, then missed runs, then results |
+| `POST /api/automations/{id}/news-seen` | Hide what this automation did so far | — | `ok_empty` |
+| `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step. A failed action step has `sent`: each field as text parts, with `{ empty: { stepId, name } }` for a value that was missing. Stored credential values are masked in `sent`, `error` and the outputs |
 | `GET /api/automation-runs/{id}/output` | Get the whole result of one step | Query `step`: the step reference from the run detail | `{ output }`, or `413` when the result is over 1 MB |
 | `POST /api/automation-runs/{id}/cancel` | Cancel a running run | — | `ok_empty` |
 | `GET /api/automation-interactions` | List pending human-in-the-loop interactions | — | Interaction list |
@@ -789,8 +793,11 @@ the top-level chat's `delegatedWaiting`.
 
 A delegated child's permission push carries `data.chatId` = the nearest
 ancestor that is not itself a task chat (the chat whose `delegate_task` card
-holds the gate) and `data.taskChatId` = the child that asked. Every other
-push carries only its own `chatId`.
+holds the gate) and `data.taskChatId` = the child that asked. A failed
+automation run pushes `data.type` = `automation_failed` with `runId` and
+`automationId`, without a sound and without a `chatId`. Every other push
+carries only its own `chatId`. While an automation step waits for its agent,
+that chat pushes neither its result nor its error.
 
 Cancelling a held message (behind the normal auth layer):
 

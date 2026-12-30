@@ -129,7 +129,7 @@ export const Composer = memo(function Composer({
     focus: focusInput,
   });
   const { text, images, setText, setImages } = edit;
-  const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(images, setImages);
+  const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(draftKey, images, setImages);
 
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);

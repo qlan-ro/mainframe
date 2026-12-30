@@ -1,11 +1,5 @@
 /** The facts below a file. The tab already says its name and kind. */
-
-/** KB below 1 MB, without a trailing ".0"; MB with one decimal from there. */
-export function formatBytes(bytes: number): string {
-  const MB = 1024 * 1024;
-  if (bytes >= MB) return `${(bytes / MB).toFixed(1)} MB`;
-  return `${(bytes / 1024).toFixed(1).replace(/\.0$/, '')} KB`;
-}
+import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 

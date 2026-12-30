@@ -23,7 +23,8 @@ vi.mock('expo-notifications', () => ({
   getLastNotificationResponse: () => expo.waiting,
   clearLastNotificationResponse: expo.cleared,
 }));
-vi.mock('../open-push', () => ({ openPushedChat: open }));
+const openRun = vi.hoisted(() => vi.fn(async (_runId: string, _workerId?: string) => {}));
+vi.mock('../open-push', () => ({ openPushedChat: open, openPushedRun: openRun }));
 vi.mock('../../store/servers', () => ({ activeServer: () => ({ workerId: 'w1' }) }));
 
 import { useChatsStore } from '../../store/chats';
@@ -47,11 +48,17 @@ it('opens the chat of the tap that started the app, once', () => {
   expect(expo.cleared).toHaveBeenCalledOnce();
 });
 
-it('opens each later tap, and nothing for a push without a chat', () => {
+it('opens each later tap: a chat, or the run of an automation that failed', () => {
   setupNotificationHandlers();
-  expo.listener?.(tap('n2', { runId: 'r' }));
+  expo.listener?.(tap('n2', { type: 'automation_failed', runId: 'r', automationId: 'a', workerId: 'w1' }));
+  expo.listener?.(tap('n6', { chatId: 'of-run', runId: 'r' }));
+  expo.listener?.(tap('n7', {}));
   expo.listener?.(tap('n3', { chatId: 'parent', taskChatId: 'child', workerId: 'w1' }));
-  expect(open.mock.calls).toEqual([['child', 'w1']]);
+  expect(open.mock.calls).toEqual([
+    ['of-run', undefined],
+    ['child', 'w1'],
+  ]);
+  expect(openRun.mock.calls).toEqual([['r', 'w1']]);
 });
 
 it.each<[string, object, boolean]>([
@@ -65,6 +72,11 @@ it.each<[string, object, boolean]>([
   useChatsStore.getState().focusChat('a');
   const { shouldShowBanner, shouldPlaySound } = await expo.handle!(tap('n4', data).notification);
   expect([shouldShowBanner, shouldPlaySound]).toEqual([shown, shown]);
+});
+
+it('shows a failed automation without a sound', async () => {
+  const shown = await expo.handle!(tap('n8', { type: 'automation_failed', runId: 'r' }).notification);
+  expect(shown).toMatchObject({ shouldShowBanner: true, shouldPlaySound: false });
 });
 
 it('shows a push for a chat that is no longer on screen', async () => {

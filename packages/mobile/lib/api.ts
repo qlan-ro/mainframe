@@ -1,5 +1,6 @@
 import type { GeneralConfigPatch, LaunchConfiguration, SwitchProviderBody } from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
+import { createAutomationsApi } from '@qlan-ro/mainframe-client-core/api/automations';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
@@ -164,6 +165,9 @@ export const uploadAttachments = (
   assertActiveServer?: () => void,
 ) => withDaemon((http) => createAttachmentsApi(http).saveAttachments(0, chatId, attachments), assertActiveServer);
 
+export const removeAttachment = (chatId: string, attachmentId: string, assertActiveServer?: () => void) =>
+  withDaemon((http) => createAttachmentsApi(http).removeAttachment(0, chatId, attachmentId), assertActiveServer);
+
 export const getQueuedAttachment = (chatId: string, attachmentId: string) =>
   withDaemon((http) => createAttachmentsApi(http).getAttachment(0, chatId, attachmentId));
 
@@ -180,6 +184,15 @@ export const searchFiles = (projectId: string, query: string, limit = 20, chatId
   withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, chatId, limit)).then(
     (files) => files.map(({ name, path, type }) => ({ name, path, type })),
   );
+
+export const getAutomationRun = (runId: string) =>
+  withDaemon((http) => createAutomationsApi(http).getAutomationRun(runId));
+export const getAutomation = (id: string) => withDaemon((http) => createAutomationsApi(http).getAutomation(id));
+export const listAutomationActions = () => withDaemon((http) => createAutomationsApi(http).listAutomationActions());
+export const startAutomationRun = (id: string) =>
+  withDaemon((http) => createAutomationsApi(http).startAutomationRun(id));
+export const cancelAutomationRun = (runId: string) =>
+  withDaemon((http) => createAutomationsApi(http).cancelAutomationRun(runId));
 
 export const cancelDelegatedTask = (chatId: string, taskId: string) =>
   withDaemon((http, fetchChecked) => createBackgroundTasksApi(http, fetchChecked).cancelDelegatedTask(chatId, taskId));

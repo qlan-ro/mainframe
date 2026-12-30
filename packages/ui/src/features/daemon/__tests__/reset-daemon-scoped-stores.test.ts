@@ -77,7 +77,7 @@ function fillFromOtherDaemon() {
     catalog: [{ id: 'run_command' } as never],
     credentials: ['GitHub'],
   });
-  useAutomationsNav.getState().closeEditorToConnect('a1', ['t1']);
+  useAutomationsNav.getState().closeEditorOnPage('a1', ['t1']);
   useAutomationsNav.getState().selectRun('r1');
   useAutomationsNav.getState().openEditor({ mode: 'edit', automationId: 'a1' });
 }

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use mainframe_types::BoxFuture;
+use serde_json::{Map, Value};
 
 use crate::domain::{AskAgentStep, AskMeStep, NotifyStep, RunActionStep};
 use crate::engine::{AgentVerb, NotifyVerb, RunActionVerb, StepOutcome, VerbContext, VerbPorts};
@@ -46,5 +47,13 @@ impl VerbPorts for EngineVerbPorts {
         ctx: VerbContext<'a>,
     ) -> BoxFuture<'a, StepOutcome> {
         Box::pin(self.notify.execute(step, ctx))
+    }
+
+    fn masked_outputs<'a>(
+        &'a self,
+        run_id: &'a str,
+        outputs: &'a Map<String, Value>,
+    ) -> BoxFuture<'a, Option<Map<String, Value>>> {
+        Box::pin(self.run_action.masked_outputs(outputs, None, run_id))
     }
 }

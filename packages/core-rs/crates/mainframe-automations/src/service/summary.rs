@@ -135,10 +135,10 @@ impl AutomationsEngine {
                 now.timestamp_millis(),
             )
             && !self
-                .runs
-                .fired(
-                    record.id.clone(),
-                    format!("{}|{}", trigger.id, scheduled_for_string(&slot)),
+                .automations
+                .settled(
+                    &record.id,
+                    &format!("{}|{}", trigger.id, scheduled_for_string(&slot)),
                 )
                 .await?
         {

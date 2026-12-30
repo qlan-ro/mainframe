@@ -19,7 +19,7 @@ const alert = vi.spyOn(Alert, 'alert');
 
 function useDraftImages() {
   const [images, setImages] = useState<SelectedImage[]>([]);
-  return { images, ...useComposerImages(images, setImages) };
+  return { images, ...useComposerImages('draft', images, setImages) };
 }
 
 beforeEach(() => alert.mockClear());

@@ -172,7 +172,7 @@ export function AutomationEditor() {
   const { save, saving } = useSaveAutomation(editor);
   const { projectId, saveIssues, existing } = editor;
   const [focus, setFocus] = useState<IssueFocusRequest | null>(
-    editorTarget?.mode === 'edit' ? (editorTarget.failure ?? null) : null,
+    editorTarget?.mode === 'edit' ? (editorTarget.focus ?? null) : null,
   );
   const draft = useMemo(
     () => (editorTarget?.mode === 'edit' ? editor.draft : named(editor.draft, catalog)),

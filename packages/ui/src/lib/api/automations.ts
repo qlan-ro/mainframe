@@ -21,6 +21,8 @@ export const {
   getAutomationRun,
   getAutomationStepOutput,
   cancelAutomationRun,
+  getAutomationNews,
+  markAutomationNewsSeen,
   listAutomationInteractions,
   respondAutomationInteraction,
   listAutomationActions,

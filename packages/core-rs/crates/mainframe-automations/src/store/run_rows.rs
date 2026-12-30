@@ -104,6 +104,7 @@ pub(crate) fn finalize_corrupt_run(conn: &Connection, run_id: &str) -> Result<()
             trigger_id: None,
             scheduled_for: None,
             payload: None,
+            late: None,
         },
         steps: std::collections::BTreeMap::new(),
         wake_at: None,

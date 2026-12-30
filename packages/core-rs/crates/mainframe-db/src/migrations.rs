@@ -275,6 +275,16 @@ const MIGRATIONS: &[Migration] = &[
     column!(105, "todos", "source", "TEXT"),
     // When the person last wrote in the chat, on any device.
     column!(106, "chats", "last_written_at", "TEXT"),
+    // The latest scheduled time that passed without a run, and why.
+    column!(107, "automations", "missed_at", "INTEGER"),
+    column!(108, "automations", "missed_reason", "TEXT"),
+    // Up to when the person has seen what the automation did.
+    column!(
+        109,
+        "automations",
+        "news_seen_at",
+        "INTEGER NOT NULL DEFAULT 0"
+    ),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

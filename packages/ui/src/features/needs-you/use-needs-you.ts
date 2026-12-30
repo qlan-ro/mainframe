@@ -1,3 +1,4 @@
+import { useAutomationNews } from '../automations/data/use-automation-news';
 import { useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useAutomationsStore } from '../automations/data/use-automations-store';
@@ -19,6 +20,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   const threads = useThreadItems();
   const workers = useWorkerSessions((s) => s.workers);
   const interactions = useAutomationsStore((s) => s.interactions);
+  const agents = useAutomationNews((s) => s.asking);
   const work = useSharedWork();
   const { libraries } = useSharedLibraries();
   const handOffs = useWaitingHandOffs();
@@ -40,6 +42,7 @@ export function useNeedsYou(): NeedsYouItem[] {
     elsewhere,
     botChats,
     interactions,
+    agents,
     projects,
     issues,
     libraries,

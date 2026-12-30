@@ -49,8 +49,6 @@ pub struct AgentRequest {
     pub timeout_minutes: Option<u32>,
     /// `expects`, engine-opaque to the port (parsing/retry is engine-side).
     pub expects: Vec<ExpectedOutput>,
-    /// Image/file paths handed to the session alongside the prompt.
-    pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

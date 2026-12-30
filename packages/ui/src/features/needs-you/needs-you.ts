@@ -1,3 +1,4 @@
+import type { AskingAgent } from '../automations/data/use-automation-news';
 import type { AutomationInteractionSummary, CredentialRequest } from '@qlan-ro/mainframe-types';
 import { shownProjectName } from '@/store/project-names';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
@@ -28,6 +29,8 @@ export type NeedsYouItem =
   /** The person's own conversation with a shared bot. */
   | ({ kind: 'bot'; id: string } & WaitingBotChat)
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
+  /** An agent inside an automation's run asks something. */
+  | ({ kind: 'agent'; id: string } & AskingAgent)
   | ({ kind: 'proposal'; id: string } & Proposal)
   /** A change to a stored credential, or the use of one, that this person has to approve. */
   | { kind: 'credential'; id: string; request: CredentialRequest }
@@ -49,6 +52,7 @@ export interface NeedsYouSources {
   elsewhere?: readonly WaitingSession[];
   botChats?: readonly WaitingBotChat[];
   interactions: readonly AutomationInteractionSummary[];
+  agents?: readonly AskingAgent[];
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
   libraries?: readonly SharedLibrary[];
@@ -139,6 +143,7 @@ export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
     ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
+    ...(sources.agents ?? []).map((agent) => ({ kind: 'agent' as const, id: agent.chatId, ...agent })),
     ...requestedReviews(libraries),
     ...(handOffs ? waitingHandOffs(handOffs) : []),
     ...outdatedDrafts(libraries, drafts),
@@ -168,6 +173,7 @@ export function neededIn(
     }
     if (item.kind === 'bot') return item.localId === localId;
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
+    if (item.kind === 'agent') return item.projectId === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
     if (item.kind === 'credential') return item.request.grant?.projectId === localId;

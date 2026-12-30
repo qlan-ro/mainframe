@@ -25,6 +25,17 @@ pub struct Notification {
 #[error("{0}")]
 pub struct NotifyError(pub String);
 
+/// A run that failed, for the person who is not at the computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailureNotice {
+    pub run_id: String,
+    pub automation_id: String,
+    pub title: String,
+    pub body: String,
+}
+
 pub trait Notifier: Send + Sync {
+    /// Returns at once: the run is over, and nothing waits for the delivery.
+    fn run_failed(&self, notice: FailureNotice);
     fn notify(&self, notification: Notification) -> BoxFuture<'_, Result<(), NotifyError>>;
 }
