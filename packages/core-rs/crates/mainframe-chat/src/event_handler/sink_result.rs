@@ -1,4 +1,5 @@
 use super::failure_text::{error_text, failure_reason, pause_reason};
+use super::sink_limit::stopped_by;
 use super::*;
 use mainframe_db::chats::TurnResult;
 use mainframe_types::stopped::StoppedBy;
@@ -33,6 +34,7 @@ impl SessionSinkImpl {
         let Some(source) = self.result_source(&cell.lock_recover()) else {
             return;
         };
+        let in_step = self.in_automation_step();
         // Adapters swallow maintenance results, so this ends a real turn.
         if self.shared.maintenance.active(&self.chat_id) {
             self.promote_working();
@@ -58,9 +60,7 @@ impl SessionSinkImpl {
         let kept = reason == ChatUpdatedReason::Completed && !temporary;
         let answer = if kept { text.clone() } else { None };
         let turn = self.turn_result(&data, remaining, reason, answer, temporary);
-        let turn = stopped
-            .into_iter()
-            .fold(turn, super::sink_limit::stopped_by);
+        let turn = stopped.into_iter().fold(turn, stopped_by);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
         let completed =
@@ -70,8 +70,8 @@ impl SessionSinkImpl {
         self.emit_turn_duration(&cell);
         match reason {
             ChatUpdatedReason::Error if limited => self.notify_limit(&cell),
-            ChatUpdatedReason::Error => self.notify_turn_error(),
-            ChatUpdatedReason::Completed => self.notify_result_complete(text, cost),
+            ChatUpdatedReason::Error => self.notify_turn_error(in_step),
+            ChatUpdatedReason::Completed => self.notify_result_complete(text, cost, in_step),
             ChatUpdatedReason::Interrupted => {}
         }
         if held_queue {

@@ -43,6 +43,8 @@ pub(crate) struct ChatShared {
     pub(crate) history_failures: Mutex<HashMap<String, (tokio::time::Instant, String)>>,
     storage_errors: Mutex<HashMap<String, std::time::Instant>>,
     pub(crate) limits: crate::event_handler::Limits,
+    /// The chats an automation step waits for.
+    pub(crate) automation_steps: DashMap<String, ()>,
 }
 
 impl ChatShared {
@@ -85,6 +87,7 @@ impl ChatShared {
             credential_waits: std::sync::OnceLock::new(),
             history_failures: Default::default(),
             storage_errors: Mutex::new(HashMap::new()),
+            automation_steps: DashMap::new(),
             limits: Default::default(),
         })
     }
@@ -284,17 +287,13 @@ mod storage_tests {
             std::time::Instant::now() - std::time::Duration::from_secs(11),
         );
         shared.report_storage_error(Some("a"), &error);
-        let ids: Vec<_> = deps
-            .events()
-            .into_iter()
+        let events = deps.events().into_iter();
+        let ids: Vec<_> = events
             .map(|event| match event {
-                DaemonEvent::Error { chat_id, .. } => chat_id,
+                DaemonEvent::Error { chat_id, .. } => chat_id.unwrap(),
                 _ => panic!("expected error"),
             })
             .collect();
-        assert_eq!(
-            ids,
-            vec![Some("a".into()), Some("b".into()), Some("a".into())]
-        );
+        assert_eq!(ids, ["a", "b", "a"]);
     }
 }

@@ -149,6 +149,7 @@ impl SessionSinkImpl {
         expected: bool,
         failure: &str,
     ) {
+        let in_automation = self.in_automation_step();
         if let Some(cell) = &cell {
             let was_working =
                 cell.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
@@ -183,7 +184,7 @@ impl SessionSinkImpl {
                 )
                 .emit(chat, reason);
             if reason == Some(ChatUpdatedReason::Error) {
-                self.notify_turn_error();
+                self.notify_turn_error(in_automation);
             }
             if reason.is_some() {
                 self.notify_surface(ChatSurfaceEvent::TurnFinished {

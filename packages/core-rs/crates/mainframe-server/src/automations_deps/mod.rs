@@ -130,4 +130,7 @@ mod project_root_tests;
 mod held_start_tests;
 
 #[cfg(test)]
+mod failure_push_tests;
+
+#[cfg(test)]
 mod permission_mode_tests;

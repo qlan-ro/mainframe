@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use mainframe_automations::ports::{
-    AutomationEvent, CuratedEvent, EventSink, EventSource, Notification, Notifier, NotifyError,
+    AutomationEvent, CuratedEvent, EventSink, EventSource, FailureNotice, Notification, Notifier,
+    NotifyError,
 };
 use mainframe_services::push::{PushMessage, PushPriority, PushService};
 use mainframe_types::BoxFuture;
@@ -26,6 +27,24 @@ impl DaemonNotifier {
 }
 
 impl Notifier for DaemonNotifier {
+    /// Only the phone: the desktop hears of it through `automation.completed`.
+    fn run_failed(&self, notice: FailureNotice) {
+        let push = self.push.clone();
+        tokio::spawn(async move {
+            let message = PushMessage {
+                title: notice.title,
+                body: notice.body,
+                data: serde_json::json!({
+                    "type": "automation_failed",
+                    "runId": notice.run_id,
+                    "automationId": notice.automation_id,
+                }),
+                priority: PushPriority::Default,
+            };
+            push.send_push(message).await;
+        });
+    }
+
     fn notify(&self, notification: Notification) -> BoxFuture<'_, Result<(), NotifyError>> {
         Box::pin(async move {
             let message = PushMessage {

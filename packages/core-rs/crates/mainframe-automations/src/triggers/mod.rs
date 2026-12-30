@@ -4,6 +4,7 @@
 //! crate; the server's webhook route maps them onto HTTP statuses.
 
 pub(crate) mod completion;
+mod failure_notice;
 pub(crate) mod fire;
 mod missed;
 pub(crate) mod router;
