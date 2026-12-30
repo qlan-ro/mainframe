@@ -33,11 +33,11 @@ pub(super) async fn search_files(
         },
     )
     .await;
-    for rel in files {
-        if folder.is_some_and(|folder| !Path::new(&rel).starts_with(folder)) {
+    for rel in files.iter() {
+        if folder.is_some_and(|folder| !Path::new(rel).starts_with(folder)) {
             continue;
         }
-        if let Some((rank, hit)) = file_hit(&rel, &query, viewable)
+        if let Some((rank, hit)) = file_hit(rel, &query, viewable)
             && ranked_hits[rank].len() < limit
         {
             ranked_hits[rank].push(hit);
