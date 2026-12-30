@@ -11,13 +11,15 @@ import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
-import { watchPlace } from '@/features/sessions/new-thread/draft-place';
+import { watchBox } from '@/features/sessions/new-thread/draft-place';
+import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { readDraft } from '../runtime/take-drafts';
 import { bringAside } from '../outbox/aside';
 import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import type { UploadAttachmentItem } from '@/lib/api/attachments';
 import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from './attachment-adapter';
-import { composeDraft, referenceId } from './draft-content/compose-message';
+import { composeDraft, referenceId, taskId } from './draft-content/compose-message';
+import { draftItemsOf, useDraftContent } from './draft-content/draft-content-store';
 import { itemsOf } from './draft-content/draft-rest';
 import { emptyComposer } from './send/outgoing-draft';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
@@ -31,21 +33,36 @@ type LiveAttachments = readonly Attachment[];
 
 const ONLY_A_QUESTION = 'Remove attachments, quotes, notes and references before you ask a bot.';
 
-/** The question with the quotes, notes and files beside it, as a message to a session carries them. */
+/** The question with the task, quotes, notes and files beside it, as a message to a session carries them. */
 function readQuestion(threadId: string, question: string, attachments: LiveAttachments) {
-  const { rest } = readDraft(threadId, []);
+  const { rest, setup, incomplete } = readDraft(threadId, []);
+  const task = setup?.task;
   const items = itemsOf(rest);
   const files = attachments.map(({ id, name, type }) => ({ id, name, image: type === 'image' }));
   const composed = composeDraft(question, rest?.bound.references ?? {}, items, {
     files,
-    targets: rest?.file ? [referenceId(rest.file)] : [],
+    targets: [...(task ? [taskId(task)] : []), ...(rest?.file ? [referenceId(rest.file)] : [])],
+    prompt: task?.prompt,
   });
   const all = [...composed.attachments, ...attachments.map(toCompleteAttachment)];
-  return {
-    text: composed.body.trim(),
-    uploads: toUploadItems(all),
-    complete: toUploadItems(all).length === all.length,
-  };
+  const uploads = toUploadItems(all);
+  return { text: composed.body.trim(), uploads, complete: !incomplete && uploads.length === all.length };
+}
+
+/** Starting the session takes the task's card away. A question that then fails leaves the task as a quote. */
+async function keepingTask(threadId: string, here: () => boolean, send: () => Promise<void>) {
+  const task = getDraftConfig(threadId)?.task;
+  try {
+    await send();
+  } catch (error) {
+    if (task && here() && !getDraftConfig(threadId)) {
+      const content = useDraftContent.getState();
+      const note = draftItemsOf(threadId).find(({ id }) => id === taskId(task));
+      if (note) content.remove(threadId, note.id);
+      content.add(threadId, [{ kind: 'quote', quote: task.prompt, note: note?.note ?? '' }], true);
+    }
+    throw error;
+  }
 }
 
 function hasExtraContent(threadId: string) {
@@ -179,7 +196,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     if (typeof target === 'string') return reject(target);
     const { bot, sharedSend, choice, chosen, question } = target;
 
-    const here = watchPlace(threadId);
+    const here = watchBox(threadId);
     const items = itemsAt(threadId);
     setFailure(null);
     const consult = async () => {
@@ -196,7 +213,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
         bringAside(chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId);
       }
     };
-    run(mentions, draft, consult, reject);
+    run(mentions, draft, () => keepingTask(threadId, here, consult), reject);
   };
   const current = failure && failure.choice === selected?.choice && (failure.draft || failure.text === text);
   return { submit, pending, failure: current ? failure : null };

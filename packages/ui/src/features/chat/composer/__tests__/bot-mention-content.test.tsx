@@ -6,12 +6,20 @@ import type { AssistantRuntime } from '@assistant-ui/react';
 import { searchFiles } from '@/lib/api/files';
 import { BotMentionProvider } from '../bot-mentions';
 import { useDraftContent } from '../draft-content/draft-content-store';
+import { taskId } from '../draft-content/compose-message';
+import { handoffDraft, takeStash } from '../../runtime/draft-stash';
+import { clearDraftConfig, setDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
 const FINCH = { id: 'finch-id', name: 'Finch', shared: false };
 const SCOPE = { workerId: 'local', projectId: 'p' };
 
+const TASK = { title: 'Fix the coupon', prompt: 'Expired coupons still work at checkout.' };
+
 beforeEach(() => {
+  clearDraftConfig('thread-1');
+  useDraftContent.setState({ byThread: {} });
+  takeStash('thread-1');
   setFieldMode('textarea');
   vi.mocked(searchFiles).mockResolvedValue([]);
 });
@@ -46,4 +54,40 @@ it('takes the quote and the file in the message box along to a bot on this worke
   expect(onConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, question, undefined, undefined, [brief]);
   expect(useDraftContent.getState().byThread['thread-1'] ?? []).toEqual([]);
   expect(runtime.thread.composer.getState().attachments).toEqual([]);
+});
+
+async function askFinch(onConsult: () => Promise<void>) {
+  render(
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} onConsult={onConsult} takesContent>
+      <Harness />
+    </BotMentionProvider>,
+  );
+  const field = await findField();
+  act(() => field.focus());
+  typeInto(field, '@Finch');
+  await screen.findByTestId('composer-bot-item-finch-id');
+  pressKey(field, 'Enter');
+  await waitFor(() => expect(screen.queryByTestId('composer-bot-item-finch-id')).toBeNull());
+  typeInto(field, 'Worth doing?');
+}
+const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+it('takes the task and its note along', async () => {
+  setDraftConfig('thread-1', { projectId: 'p', adapterId: 'claude', task: TASK });
+  const target = { on: 'task', id: taskId(TASK), name: TASK.title } as const;
+  useDraftContent.getState().noteOn('thread-1', target, 'Only for guests');
+  const onConsult = vi.fn(async () => {});
+  await askFinch(onConsult);
+  send();
+  const asked = `Worth doing?\n\n**Notes**\n\n- Task \`${TASK.title}\`: Only for guests\n\n${TASK.prompt}`;
+  await waitFor(() => expect(onConsult).toHaveBeenCalledExactlyOnceWith(FINCH.id, asked));
+});
+
+it('asks nothing while a file of the draft is missing', async () => {
+  const onConsult = vi.fn(async () => {});
+  await askFinch(onConsult);
+  act(() => handoffDraft('thread-1', { text: '', attachments: [], incomplete: true }));
+  send();
+  expect(await screen.findByRole('alert')).toHaveTextContent('One of the files couldn’t be read');
+  expect(onConsult).not.toHaveBeenCalled();
 });

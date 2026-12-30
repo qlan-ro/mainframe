@@ -21,6 +21,9 @@ import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { resetBotDirectories } from '../../bot-directory';
 import { BotWorkspace } from '../../BotWorkspace';
 import { attentionSession } from '../consult-chats';
+import { patchDraftConfig } from '../../../sessions/runtime/draft-config';
+import { taskId } from '@/features/chat/composer/draft-content/compose-message';
+import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useExchangeAnchors } from '../exchange-anchors';
 
 vi.mock('@/lib/api/project-bots', () => ({
@@ -97,7 +100,7 @@ it('asks from an ordinary session, sending only the question, and shows it in th
 it('starts the session first when the question comes from a draft, then asks from its new chat', async () => {
   mount(<Session />);
   const draft = await openDraft();
-  await ask('Which date is right?');
+  const field = await ask('Which date is right?');
   const chatId = aui().threads.item({ id: draft }).getState().remoteId;
   expect(createAcpSession).toHaveBeenCalledTimes(1);
   expect(chatId).toMatch(/^chat-/);
@@ -106,6 +109,7 @@ it('starts the session first when the question comes from a draft, then asks fro
   ]);
   expect(prompt).not.toHaveBeenCalled();
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('@Finch Which date is right?');
+  expect(fieldText(field)).toBe('');
 });
 
 it('keeps the question and shows the worker’s reason for refusing it', async () => {
@@ -127,4 +131,26 @@ it('sends nothing when the draft’s session can’t start', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this session. Nothing was sent.');
   expect(fieldText(field)).toContain('Which date is right?');
   expect(api.consult).not.toHaveBeenCalled();
+});
+
+it('still has the draft’s task and its note when the question fails after the session started', async () => {
+  api.consult.mockRejectedValueOnce(new Error('offline'));
+  mount(<Session />);
+  const draft = await openDraft();
+  const task = { title: 'Fix the coupon', prompt: 'Expired coupons still work.' };
+  act(() => {
+    patchDraftConfig(draft, { task });
+    useDraftContent.getState().noteOn(draft, { on: 'task', id: taskId(task), name: task.title }, 'Only for guests');
+  });
+  const field = await ask('Worth doing?');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t send your question');
+  await act(async () => void pressKey(field, 'Enter'));
+  await flush();
+  const questions = api.consult.mock.calls.map(([, , , request]) => request.question);
+  expect(questions).toEqual([
+    `Worth doing?\n\n**Notes**\n\n- Task \`${task.title}\`: Only for guests\n\n${task.prompt}`,
+    `> ${task.prompt}\n\nOnly for guests\n\nWorth doing?`,
+  ]);
+  expect(fieldText(field)).toBe('');
+  expect(useDraftContent.getState().byThread[draft] ?? []).toEqual([]);
 });
