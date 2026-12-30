@@ -123,3 +123,28 @@ it('shows and stops the server of the worktree its chat works in, not the projec
   act(() => result.current.stop('web'));
   expect(api.stopLaunch).toHaveBeenCalledWith('p1', 'web', 'chat-a');
 });
+
+it('lists six start scripts, the services and what has run, and every script on request', async () => {
+  const script = (name: string, start: boolean) => ({
+    ...web,
+    name,
+    source: { file: 'package.json', title: name, start },
+  });
+  const starts = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `dev ${name}`);
+  const postgres = { ...web, name: 'postgres', source: { file: 'compose.yaml', title: 'postgres', start: true } };
+  const others = [script('build', false), script('test', false)];
+  api.getLaunchConfigs.mockResolvedValueOnce([...starts.map((name) => script(name, true)), ...others, postgres]);
+  const statuses = { test: 'failed' };
+  api.getLaunchStatus.mockResolvedValueOnce({ statuses, tunnelUrls: {}, effectivePath: '/p2' });
+  const { result } = renderHook(() => useLaunchConfigs('p2', 'chat'));
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  const names = () => result.current.configs.map(({ name }) => name);
+  const short = [...starts.slice(0, 6), 'test', 'postgres'];
+  expect(names()).toEqual(short);
+  expect(result.current.more).toBe('All 9 scripts…');
+  act(() => result.current.toggle());
+  expect(names()).toEqual([...starts, 'build', 'test', 'postgres']);
+  expect(result.current.more).toBe('Show fewer');
+  act(() => result.current.toggle());
+  expect(names()).toEqual(short);
+});

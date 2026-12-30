@@ -104,6 +104,7 @@ function LaunchItems({ paneId, projectId, configs, configsState, scopeStatuses, 
           {list.more}
         </DropdownMenuItem>
       )}
+      {list.from && <p className="px-2.5 py-1 text-xs text-muted-foreground">{list.from}</p>}
     </>
   );
 }

@@ -173,6 +173,7 @@ function LaunchRows() {
         {list.more && (
           <PickerRow testid="workspace-picker-launch-all" icon={null} label={list.more} onClick={list.toggle} />
         )}
+        {list.from && <p className="px-2 py-1 text-xs text-muted-foreground">{list.from}</p>}
         {failure}
       </>
     );

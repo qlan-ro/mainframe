@@ -1,4 +1,4 @@
-import type { GeneralConfigPatch, SwitchProviderBody } from '@qlan-ro/mainframe-types';
+import type { GeneralConfigPatch, LaunchConfiguration, SwitchProviderBody } from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
@@ -134,6 +134,7 @@ export interface LaunchConfigRow {
   name: string;
   command: string;
   preview: boolean;
+  source?: LaunchConfiguration['source'];
   /** Runs without a config, which was removed or deleted with its worktree: it can only be stopped. */
   unlisted?: boolean;
 }
@@ -144,6 +145,7 @@ export const getLaunchConfigs = (projectId: string, chatId?: string): Promise<La
       name: config.name,
       command: `${config.runtimeExecutable} ${config.runtimeArgs.join(' ')}`,
       preview: config.preview === true,
+      source: config.source,
     })),
   );
 
