@@ -15,6 +15,7 @@ export default defineConfig({
     globals: true,
     env: { NODE_ENV: 'development' },
     exclude: ['node_modules/**', 'dist/**', 'src-tauri/**'],
+    pool: 'threads',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
