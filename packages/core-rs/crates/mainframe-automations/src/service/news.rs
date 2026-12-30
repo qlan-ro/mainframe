@@ -81,7 +81,9 @@ fn news_of(automation: &AutomationRecord, run: Option<&RunRecord>, after: i64) -
         text: None,
         reason: None,
     };
-    let failed = run.is_some_and(|run| run.status == RunStatus::Failed);
+    // The person started such a run, so it is no news to them.
+    let by_hand = |run: &RunRecord| run.checkpoint.trigger.kind == RunTriggerKind::Manual;
+    let failed = run.is_some_and(|run| run.status == RunStatus::Failed && !by_hand(run));
     let missed = automation.missed.filter(|missed| {
         let done_later = run.is_some_and(|run| run.started_at > missed.due_at);
         missed.due_at > after && !failed && !done_later
@@ -92,8 +94,7 @@ fn news_of(automation: &AutomationRecord, run: Option<&RunRecord>, after: i64) -
             ..row(Kind::Missed, missed.due_at)
         });
     }
-    // The person started this one, so it is no news to them.
-    let run = run.filter(|run| run.checkpoint.trigger.kind != RunTriggerKind::Manual)?;
+    let run = run.filter(|run| !by_hand(run))?;
     let kind = if failed { Kind::Failed } else { Kind::Done };
     Some(News {
         run_id: Some(run.id.clone()),

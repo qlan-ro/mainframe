@@ -54,7 +54,7 @@ async fn a_result_too_long_for_the_timeline_is_read_whole_up_to_a_limit() {
 }
 
 /// The token is stored under a name no step uses: a person typed it into one step, and a file an
-/// earlier step read holds it too.
+/// earlier step read holds it too, which a third one copies.
 #[tokio::test]
 async fn a_failed_step_shows_what_it_sent_and_never_a_stored_token() {
     let h = automations_ctx().await;
@@ -68,6 +68,7 @@ async fn a_failed_step_shows_what_it_sent_and_never_a_stored_token() {
     let missing = json!({ "token": { "stepId": "f1", "output": "content", "field": "packages" } });
     body["definition"]["steps"] = json!([
         { "id": "f1", "kind": "run_action", "actionId": "files.read", "params": { "path": [file] } },
+        { "id": "v1", "kind": "set_variable", "name": "copy", "value": [read] },
         { "id": "h1", "kind": "run_action", "actionId": "http.request", "params": {
             "method": ["POST"],
             "url": [format!("nowhere://{token}/log?"), read],
@@ -80,6 +81,8 @@ async fn a_failed_step_shows_what_it_sent_and_never_a_stored_token() {
     let view = format!("GET /api/automation-runs/{run}");
     let shown = h.client.data(&view, "").await;
     let failed = &shown["timeline"][1];
+    let copied = shown["timeline"][2]["outputPreview"].as_str();
+    assert_eq!(copied, Some(r#"{"value":"key=••••••"}"#));
     let empty = json!({ "empty": { "stepId": "f1", "name": "packages" } });
     assert_eq!(
         failed["sent"],
@@ -96,7 +99,7 @@ async fn a_failed_step_shows_what_it_sent_and_never_a_stored_token() {
             .unwrap()
             .contains("nowhere://••••••")
     );
-    let whole = h.client.data(&format!("{view}/output?step=f1"), "").await;
+    let whole = h.client.data(&format!("{view}/output?step=v1"), "").await;
     let list = h.runs(&id).await;
     let stored = h.engine.get_run(&run).await.unwrap().unwrap().checkpoint;
     assert_eq!(stored.steps["h1"].status, StepStatus::Failed);

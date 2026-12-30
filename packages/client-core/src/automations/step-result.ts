@@ -59,6 +59,7 @@ const MAIN = new Set(['output', 'result']);
 /** The text or list a step is for stands on its own; anything beside it gets its name. */
 function outputLines(entries: [string, unknown][]): string[] {
   return entries.flatMap(([key, value]) => {
+    if (key === 'prNumber' && typeof value === 'number') return [`#${value}`];
     if (key === 'exitCode') return [`Exit code ${inWords(value)}`];
     const main = entries.length === 1 || MAIN.has(key);
     if (main && Array.isArray(value)) return listLines(value);

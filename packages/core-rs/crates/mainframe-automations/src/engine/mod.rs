@@ -131,6 +131,14 @@ pub trait VerbPorts: Send + Sync {
         step: &'a NotifyStep,
         ctx: VerbContext<'a>,
     ) -> BoxFuture<'a, StepOutcome>;
+    /// `outputs` with stored credential values masked, or `None` when they hold none.
+    fn masked_outputs<'a>(
+        &'a self,
+        _run_id: &'a str,
+        _outputs: &'a Map<String, Value>,
+    ) -> BoxFuture<'a, Option<Map<String, Value>>> {
+        Box::pin(async { None })
+    }
 }
 
 #[cfg(test)]

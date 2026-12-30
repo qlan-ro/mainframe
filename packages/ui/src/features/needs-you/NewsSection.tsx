@@ -58,8 +58,10 @@ function NewsList({ items, label, inProject = false }: ListProps) {
 export function HomeActivitySection({ items }: Props) {
   const automations = useAutomationNews((s) => s.news);
   if (!items.length && !automations.length) return null;
+  const { length } = automations;
+  const detail = length > 0 ? `${length} ${length === 1 ? 'automation' : 'automations'}` : undefined;
   return (
-    <OverviewSection title="Activity" testId="news">
+    <OverviewSection title="Activity" testId="news" detail={detail}>
       <AutomationNewsList items={automations} />
       <NewsList label="From teammates" items={items} />
     </OverviewSection>

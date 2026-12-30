@@ -89,3 +89,21 @@ async fn a_run_started_by_hand_settles_the_failure_before_it() {
     ran(&engine, &id, RunTriggerKind::Manual, None).await;
     assert!(engine.news().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_failure_by_hand_does_not_hide_the_run_missed_after_it() {
+    let (engine, _sink, _dir) = engine().await;
+    let id = create(&engine, "Back up").await;
+    ran(&engine, &id, RunTriggerKind::Manual, Some("broke")).await;
+    let missed = MissedRun {
+        due_at: epoch_ms_now() + 1,
+        reason: Some(MissReason::Asleep),
+    };
+    let let_go = engine
+        .automations
+        .let_go(&id, vec!["t|1".into()], Some(missed));
+    let_go.await.unwrap();
+    let rows = engine.news().await.unwrap();
+    let kinds: Vec<_> = rows.iter().map(|row| row.kind).collect();
+    assert_eq!(kinds, [Kind::Missed]);
+}

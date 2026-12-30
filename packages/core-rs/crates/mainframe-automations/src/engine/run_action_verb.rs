@@ -116,7 +116,10 @@ impl RunActionVerb {
                     .into_iter()
                     .map(|(name, value)| (name, value.to_json()))
                     .collect();
-                self.mask_outputs(&outputs, used, ctx).await;
+                if let Some(masked) = self.masked_outputs(&outputs, used, ctx.run_id).await {
+                    self.stamp(ctx, move |entry| entry.masked_outputs = Some(masked))
+                        .await;
+                }
                 StepOutcome::Completed { outputs }
             }
             Err(err) => StepOutcome::Failed {

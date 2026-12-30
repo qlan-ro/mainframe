@@ -41,28 +41,26 @@ impl RunActionVerb {
         mask.text(error)
     }
 
-    pub(super) async fn mask_outputs(
+    /// `None` when `outputs` hold no stored value.
+    pub(crate) async fn masked_outputs(
         &self,
         outputs: &Map<String, Value>,
         used: Option<&Credentials>,
-        ctx: &VerbContext<'_>,
-    ) {
+        run_id: &str,
+    ) -> Option<Map<String, Value>> {
         let stored = self.credentials.all().await.unwrap_or_else(|err| {
-            tracing::warn!(run_id = ctx.run_id, error = %err, "a step's result is searched only for its own token");
+            tracing::warn!(run_id, error = %err, "a step's result is searched only for its own token");
             Vec::new()
         });
         let mask = SecretMask::new(stored.iter().chain(used));
         let Value::Object(masked) = mask.json(&Value::Object(outputs.clone())) else {
-            return;
+            return None;
         };
-        if masked != *outputs {
-            self.stamp(ctx, move |entry| entry.masked_outputs = Some(masked))
-                .await;
-        }
+        (masked != *outputs).then_some(masked)
     }
 
     /// Writes onto the `running` entry, which the walk's own commit then keeps.
-    async fn stamp(
+    pub(super) async fn stamp(
         &self,
         ctx: &VerbContext<'_>,
         change: impl FnOnce(&mut CheckpointStep) + Send + 'static,

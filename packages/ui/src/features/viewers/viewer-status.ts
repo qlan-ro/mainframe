@@ -1,7 +1,6 @@
 /** The facts below a file. The tab already says its name and kind. */
 import { formatBytes } from '@qlan-ro/mainframe-client-core/format-bytes';
 
-/** KB below 1 MB, without a trailing ".0"; MB with one decimal from there. */
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 interface PictureFacts {

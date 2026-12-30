@@ -30,6 +30,11 @@ it.each<[string, ReturnType<typeof read>, string[]]>([
   ['a command that prints a list', read({ output: ['a.ts', 'b.ts'], exitCode: 0 }), ['a.ts', 'b.ts', 'Exit code 0']],
   ['a silent command', read({ output: '', exitCode: 0 }), ['Exit code 0']],
   ['a list of named items', read({ prs: [{ number: 7, title: 'Fix login' }] }), ['#7 Fix login']],
+  [
+    'a pull request, by its number',
+    read({ prNumber: 412, prUrl: 'https://x/pull/412' }),
+    ['#412', 'PR URL: https://x/pull/412'],
+  ],
   ['an empty list', read({ prs: [] }), ['No items']],
   [
     'an agent, with what it was asked to report',

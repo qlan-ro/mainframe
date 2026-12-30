@@ -288,6 +288,7 @@ it('says under Activity what automations did, until it is dismissed, and lists a
   });
   renderHome();
   const activity = within(screen.getByRole('region', { name: 'Activity' }));
+  expect(activity.getByText('3 automations')).toBeVisible();
   expect(activity.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     expect.stringContaining('Update the packagesFailed: 3 tests broke'),
     expect.stringContaining('Back up the shop dataDidn’t run, because the Mac was asleep'),
