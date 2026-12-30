@@ -30,13 +30,33 @@ function stubStreamdownHtmlPlugins(): Plugin {
   };
 }
 
+/** The phone's page never opens the virtualized list (`transcriptScroller` starts as 'plain' there), so it ships without it. */
+function leaveOutVirtualList(): Plugin {
+  const list = resolve(import.meta.dirname, './src/features/chat/thread/VirtualMessages.tsx');
+  return {
+    name: 'mainframe:leave-out-virtual-list',
+    enforce: 'pre',
+    async resolveId(source, importer) {
+      if (!source.endsWith('/VirtualMessages')) return null;
+      const found = await this.resolve(source, importer, { skipSelf: true });
+      return found?.id === list ? resolve(import.meta.dirname, './build-stubs/virtual-messages-unused.js') : found;
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   publicDir: mode === 'transcript-embed' ? false : undefined,
   base: './',
   // React Compiler (infer mode) memoizes every component and hook it can prove
   // safe; opt one out with a `'use no memo'` directive plus a one-line reason.
-  plugins: [stubStreamdownHtmlPlugins(), tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] })],
+  plugins: [
+    stubStreamdownHtmlPlugins(),
+    mode === 'transcript-embed' && leaveOutVirtualList(),
+    tailwindcss(),
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+  ],
   resolve: {
     alias: { '@': resolve(import.meta.dirname, './src') },
   },
