@@ -231,16 +231,13 @@ export async function pickSecondFolder() {
   await flush();
   expect(screen.getByTestId('composer-folder-picker')).toHaveTextContent('api');
 }
-/** What picking an existing worktree in the branch menu does (DraftBranchPicker). */
-export async function pickWorktree() {
-  act(() => patchDraftConfig(main(), environmentPatch({ kind: 'worktree', path: WORKTREE, branch: 'feature' })));
+/** What the branch menu does (DraftBranchPicker). */
+async function pickPlace(place: Parameters<typeof environmentPatch>[0]) {
+  act(() => patchDraftConfig(main(), environmentPatch(place)));
   await flush();
 }
-/** What the branch menu does to leave a worktree: back to the folder picked before. */
-export async function leaveWorktree() {
-  act(() => patchDraftConfig(main(), environmentPatch({ kind: 'local' })));
-  await flush();
-}
+export const pickWorktree = () => pickPlace({ kind: 'worktree', path: WORKTREE, branch: 'feature' });
+export const leaveWorktree = () => pickPlace({ kind: 'local' });
 /** What Undo does after a pick (`moveDraft`). */
 export async function pickThenUndo() {
   const before = getDraftConfig(main())!;
