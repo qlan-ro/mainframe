@@ -4,6 +4,7 @@ import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { remoteDaemonsLoaded } from '@/features/daemon/use-daemon-registry';
 import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { pollWhileVisible } from '../published-artifacts/requests';
+import { useIsDeleted } from '../undo-delete/pending';
 import { useDraftVisibility } from './availability';
 import { errorMessage } from './draft-files';
 import { keepDraftNames, knownDrafts, rememberDrafts } from './draft-names';
@@ -80,12 +81,13 @@ function useShelves(sources: DraftSource[], projectId: string) {
 export function useDrafts(projectId: string) {
   const sources = useDraftSources(projectId);
   const visible = useDraftVisibility(projectId);
+  const discarded = useIsDeleted('draft');
   const { shelves, finding, load } = useShelves(sources, projectId);
   const drafts = shelves
     .flatMap((shelf): DraftEntry[] =>
       shelf
         ? shelf.drafts
-            .filter((draft) => visible(draft, shelf.source.projectId))
+            .filter((draft) => visible(draft, shelf.source.projectId) && !discarded(shelf.source.workerId, draft.id))
             .map((draft) => ({ draft, source: shelf.source, offline: shelf.offline === true }))
         : [],
     )

@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { updateTodo, type Todo } from '@/lib/api/todos';
+import { storeDeletes, useDeletes } from '../../undo-delete/pending';
 import { TaskPage } from '../TaskPage';
 import { useTodosStore } from '../use-todos-store';
 import { useTasksModal } from '../use-tasks-modal';
@@ -13,7 +13,6 @@ vi.mock('@/lib/api/todos', () => ({
   listAttachments: vi.fn().mockResolvedValue([{ id: 'img', filename: 'plant.png', mimeType: 'image/png' }]),
   getAttachment: vi.fn().mockResolvedValue({ data: 'YWJj' }),
   updateTodo: vi.fn().mockResolvedValue(undefined),
-  deleteTodo: vi.fn().mockResolvedValue(undefined),
 }));
 
 const todo: Todo = {
@@ -39,7 +38,6 @@ async function readTask(task = todo) {
   render(
     <TooltipProvider>
       <TaskPage port={31543} todo={task} close={close} start={vi.fn()} edit={vi.fn()} />
-      <ConfirmDialogHost />
     </TooltipProvider>,
   );
   return close;
@@ -54,12 +52,12 @@ it('shows labels and read-only images and opens the dependency in the same proje
   expect(useTasksModal.getState().edit).toEqual({ projectId: 'plot', todoId: 'source' });
 });
 
-it('asks before deleting from the reading view', async () => {
+it('deletes from the reading view at once and closes it', async () => {
   const close = await readTask();
   await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  expect(close).not.toHaveBeenCalled();
-  await userEvent.click(await screen.findByTestId('tasks-delete-confirm-confirm'));
   expect(close).toHaveBeenCalledOnce();
+  expect(useDeletes.getState().items).toMatchObject([{ kind: 'task', scope: 'plot', key: 'garden' }]);
+  storeDeletes([]);
 });
 
 it.each([

@@ -8,7 +8,7 @@ const app = vi.hoisted(() => ({
   deleteItem: vi.fn(),
   stageDiscard: vi.fn(),
   takeDiscard: vi.fn(),
-  unregisterSideChat: vi.fn(),
+  discardSideChat: vi.fn(),
 }));
 vi.mock('../../runtime/chat-extras', () => ({ useChatExtras: () => app.chat && { state: { chatConfig: app.chat } } }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -20,7 +20,7 @@ vi.mock('@/lib/api/chats', () => ({
   discardChat: vi.fn(async () => undefined),
 }));
 vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideChatScope: () => app.sideChat }));
-vi.mock('@/features/side-chat/side-chat-ids', () => ({ unregisterSideChat: app.unregisterSideChat }));
+vi.mock('@/features/side-chat/discard-side-chat', () => ({ discardSideChat: app.discardSideChat }));
 vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { delete: app.deleteItem } }) }));
 vi.mock('@/features/sessions/runtime/archive-confirm-bridge', () => ({
   stageDiscard: app.stageDiscard,
@@ -119,11 +119,7 @@ it('discards a side chat itself: inside its scope the thread list item is still 
   app.sideChat = { parentChatId: 'chat-9', sideChatId: 'side-9' };
   show({ id: 'side-9', transcriptMissing: true, temporary: true });
   await press('delete');
-  expect(useConfirmBridge.getState().pending?.title).toBe('Discard this side chat?');
-  expect(api.discardChat).not.toHaveBeenCalled();
-  await agree();
-  expect(api.discardChat).toHaveBeenCalledExactlyOnceWith(31415, 'side-9');
-  expect(app.unregisterSideChat).toHaveBeenCalledExactlyOnceWith('side-9');
+  expect(app.discardSideChat).toHaveBeenCalledExactlyOnceWith('side-9', 'chat-9');
   expect(app.deleteItem).not.toHaveBeenCalled();
   expect(app.stageDiscard).not.toHaveBeenCalled();
   expect(api.archiveChat).not.toHaveBeenCalled();

@@ -1,8 +1,8 @@
 ---
 version: 1
-slug: "src-layout-surfaces-workspacesurface-tsx"
-primary_target: "src/layout/surfaces/WorkspaceSurface.tsx"
-related_targets: ["src/features/preview","src/features/workspace-chat","src/features/side-chat"]
+slug: 'src-layout-surfaces-workspacesurface-tsx'
+primary_target: 'src/layout/surfaces/WorkspaceSurface.tsx'
+related_targets: ['src/features/preview', 'src/features/workspace-chat', 'src/features/side-chat']
 ---
 
 # Workspace
@@ -12,7 +12,7 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Give every tab except a chat the same two lines: buttons under the tabs, facts under the content. A button that can’t work here stays grey and says why.
 - Reserve the workspace pane while its contents load so the transcript keeps its width.
 - Keep the saved workspace layout when a session falls outside recent history. Restore it when the session reopens.
-- Preserve drafts on close. A side chat that waits for an answer turns its header button steady amber, named “Side chat needs you”; a pulse means it works. An empty one says what it can and cannot see. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
+- Preserve drafts on close. A side chat that waits for an answer turns its header button steady amber, named “Side chat needs you”; a pulse means it works. An empty one says what it can and cannot see. Discarding a side chat closes it at once, with Undo; it is deleted ten seconds later. Hide native preview webviews during the panel slide.
 - The empty card and the + menu list the launch configurations with a live one’s status. Picking a stopped one starts it, and picking a live one opens its console. The card’s rows have their own Stop. In the + menu, use the Stop on the tab that opens. With none set up, both offer Set up launch configurations. Both offer the same shortcuts and end with the last tab closed in this session. Choosing a terminal or URL… moves the keyboard into the new tab. The empty pane also lists changed filenames with folders alongside.
 - Comment takes a line, a block, a row, a line of output, a page element or the selection. Capture takes a dragged part as a picture, or everything on screen with Enter. On a web page and a picture Comment also takes a dragged part. The button is blue while it is on, and Escape ends it.
 - Both open the same note box right beside what was picked: “Add a note…”, the place at its foot, and Add to message (⌘↩). The place is what the person can see there: the lines where line numbers show, the block in a rendered document (“Paragraph 1”), “2 lines of output”, the element’s selector or “Region 360 × 40”. The note may stay empty for a picture or output. Esc drops the pick. Each one becomes a card in the message box.

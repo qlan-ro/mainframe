@@ -112,7 +112,6 @@ it('adds and removes notes that a private project keeps on this Mac', async () =
   leave();
   await openSettings();
   fireEvent.click(screen.getByRole('button', { name: 'Remove note: 21 March' }));
-  fireEvent.click(await screen.findByTestId('project-knowledge-confirm-confirm'));
   await waitFor(() => expect(within(screen.getByTestId('project-knowledge')).queryByRole('list')).toBeNull());
 });
 

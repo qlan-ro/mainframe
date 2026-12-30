@@ -11,7 +11,6 @@ import {
   type DecideArtifactDraftInput,
   type EditArtifactDraftInput,
   type MarkArtifactPublishedInput,
-  deleteArtifactDraft,
   editArtifactDraft,
   getArtifactDraft,
   getPreviousArtifactDraft,
@@ -37,8 +36,6 @@ export interface DraftSource {
   get(draftId: string): Promise<ArtifactDraft>;
   edit(draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
   markPublished(draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
-  /** Deletes the draft. A version published from it stays. */
-  remove(draftId: string): Promise<void>;
   /** The files an agent's undecided change replaced. */
   previous(draftId: string): Promise<ArtifactDraftPrevious>;
   undo(draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
@@ -66,7 +63,6 @@ export function activeDraftSource(workerId: string, projectId: string): DraftSou
     get: (draftId) => getArtifactDraft(projectId, draftId),
     edit: (draftId, input) => editArtifactDraft(projectId, draftId, input),
     markPublished: (draftId, input) => markArtifactPublished(projectId, draftId, input),
-    remove: (draftId) => deleteArtifactDraft(projectId, draftId),
     previous: (draftId) => getPreviousArtifactDraft(projectId, draftId),
     undo: (draftId, input) => undoAgentChange(projectId, draftId, input),
     keep: (draftId, input) => keepAgentChange(projectId, draftId, input),
@@ -108,7 +104,6 @@ export function linkedDraftSource(activeId: string, projectId: string, link: Dra
     edit: async (draftId, input) => own(await (await ready()).edit(link.projectId, draftId, input), draftId),
     markPublished: async (draftId, input) =>
       own(await (await ready()).markPublished(link.projectId, draftId, input), draftId),
-    remove: async (draftId) => (await ready()).remove(link.projectId, draftId),
     previous: async (draftId) => (await ready()).previous(link.projectId, draftId),
     undo: async (draftId, input) => own(await (await ready()).undo(link.projectId, draftId, input), draftId),
     keep: async (draftId, input) => own(await (await ready()).keep(link.projectId, draftId, input), draftId),

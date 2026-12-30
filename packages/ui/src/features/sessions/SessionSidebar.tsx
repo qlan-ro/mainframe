@@ -27,6 +27,7 @@ import { SessionLineageProvider, useSessionLineageValue } from './SessionLineage
 import { SessionsSection } from './SessionsSection';
 import { useDraftRow } from './sidebar/use-draft-row';
 import { SidebarNav } from './SidebarNav';
+import { useIsDeleted } from '../undo-delete/pending';
 import { useTagRegistry } from './tags/use-tag-registry';
 import { useProjects } from './use-projects';
 import type { SessionItem } from './view-model/chat-to-thread-custom';
@@ -41,10 +42,26 @@ import { useListedSessions } from '../projects/consults/consult-chats';
 /** Projects are chosen in the project tree, so no session is filtered by project here. */
 const EVERY_PROJECT: ReadonlySet<string> = new Set();
 
-function useTagChoices(items: SessionItem[]): TagChoices {
+interface OnWorker {
+  workerId: string;
+  item: SessionItem;
+}
+
+function useTagChoices(own: SessionItem[], elsewhere: OnWorker[]): TagChoices {
   const registry = useTagRegistry(useDaemonPort());
-  const names = useMemo(() => tagsInUse(items, EVERY_PROJECT), [items]);
-  const synthetic = useMemo(() => SYNTHETIC_TAGS.filter((kind) => hasSynthetic(items, kind)), [items]);
+  const deleted = useIsDeleted('tag');
+  const { workerId: active } = registry;
+  const names = useMemo(() => {
+    const left = ({ workerId, item }: OnWorker) => ({
+      ...item,
+      custom: { ...item.custom, tags: item.custom.tags.filter((name) => !deleted(workerId, name)) },
+    });
+    return tagsInUse([...own.map((item) => ({ workerId: active, item })), ...elsewhere].map(left), EVERY_PROJECT);
+  }, [own, elsewhere, deleted, active]);
+  const synthetic = useMemo(() => {
+    const items = [...own, ...elsewhere.map(({ item }) => item)];
+    return SYNTHETIC_TAGS.filter((kind) => hasSynthetic(items, kind));
+  }, [own, elsewhere]);
   return { names, synthetic, registry };
 }
 
@@ -80,7 +97,10 @@ export function SessionSidebar() {
   // filter from one absent from the loaded set entirely (archived/deleted).
   const lineage = useSessionLineageValue(allItems, groups);
   const draft = useDraftRow(allItems);
-  const tags = useTagChoices([...allItems, ...workers.map((r) => r.session!.item)]);
+  const tags = useTagChoices(
+    allItems,
+    workers.map((r) => r.session!),
+  );
 
   return (
     <>

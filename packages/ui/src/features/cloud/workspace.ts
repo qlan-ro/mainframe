@@ -201,6 +201,15 @@ export function projectAccess(localId: string, workerId?: string) {
   return project ? { account, project } : null;
 }
 
+/** The same by the shared project's own id. `null` when this account isn't in it. */
+export function sharedAccess(projectId: string) {
+  const account = useCloudAccount.getState().account;
+  const current = useShared.getState();
+  if (!account || current.account !== account || !current.snapshot) return undefined;
+  const project = current.snapshot.projects.find((p) => p.id === projectId);
+  return project ? { account, project } : null;
+}
+
 /** This person's seat in a shared project, as Cloud last said. */
 export function seatIn(account: Account, projectId: string) {
   const { account: current, draftMemberships } = useShared.getState();

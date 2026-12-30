@@ -3,16 +3,16 @@
  *
  * Unlike Repeat, a branch here is authored, not derived from an item list —
  * "Branch 1"/"Branch 2" are positional labels, not data. Removing a branch
- * that already holds steps needs a confirm.
+ * that already holds steps offers Undo.
  */
 import { X } from 'lucide-react';
 import { onFirstClick } from '@/lib/first-click';
 import type { ActionCatalogEntry, AutomationStep, ParallelBlock } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
-import { confirmStepLoss } from './confirm-step-loss';
 import { AddButton } from '../parts/AddButton';
 import { Recipe } from './Recipe';
+import { useBranchRemoved } from './remove-branch';
 
 export interface ParallelBodyProps {
   step: ParallelBlock;
@@ -69,6 +69,7 @@ function Branch({ stepId, index, branch, canRemove, onChange, onRemove, tokens, 
 
 export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }: ParallelBodyProps) {
   const branches = step.branches;
+  const branchRemoved = useBranchRemoved();
 
   function setBranch(index: number, next: AutomationStep[]) {
     const arr = branches.slice();
@@ -76,12 +77,15 @@ export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }:
     onChange({ branches: arr });
   }
 
-  async function removeBranch(index: number) {
+  function removeBranch(index: number) {
     const steps = branches[index] ?? [];
-    const testid = `automations-parallel-remove-confirm-${step.id}-${index}`;
-    if (await confirmStepLoss({ what: 'branch', name: `Branch ${index + 1}`, steps, testid })) {
-      onChange({ branches: branches.filter((_, i) => i !== index) });
-    }
+    onChange({ branches: branches.filter((_, i) => i !== index) });
+    if (steps.length === 0) return;
+    branchRemoved(`Branch ${index + 1}`, step.id, (now) =>
+      now.kind === 'parallel'
+        ? { ...now, branches: [...now.branches.slice(0, index), steps, ...now.branches.slice(index)] }
+        : now,
+    );
   }
 
   return (
@@ -94,7 +98,7 @@ export function ParallelBody({ step, onChange, tokens, catalog, issues, depth }:
           branch={branch}
           canRemove={branches.length > 2}
           onChange={(next) => setBranch(i, next)}
-          onRemove={() => void removeBranch(i)}
+          onRemove={() => removeBranch(i)}
           tokens={tokens}
           catalog={catalog}
           issues={issues}

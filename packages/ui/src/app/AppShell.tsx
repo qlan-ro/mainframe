@@ -63,6 +63,9 @@ const RequestToasts = lazy(() =>
 const CredentialRequestToasts = lazy(() =>
   import('@/features/credentials/CredentialRequestToasts').then((m) => ({ default: m.CredentialRequestToasts })),
 );
+const ResumeDeletes = lazy(() =>
+  import('@/features/undo-delete/ResumeDeletes').then((m) => ({ default: m.ResumeDeletes })),
+);
 const TaskResultToasts = lazy(() =>
   import('@/features/chat/orchestration/TaskResultToasts').then((m) => ({ default: m.TaskResultToasts })),
 );
@@ -218,6 +221,7 @@ function RuntimeBody({ port }: { port: number }) {
         <Suspense key={port} fallback={null}>
           <RequestToasts port={port} />
           <TaskResultToasts port={port} />
+          <ResumeDeletes />
           <CredentialRequestToasts />
         </Suspense>
       )}

@@ -14,7 +14,6 @@ vi.mock('@/lib/api/todos', () => ({
   createTodo: vi.fn(),
   updateTodo: vi.fn(),
   moveTodo: vi.fn(),
-  deleteTodo: vi.fn(),
   uploadAttachment: vi.fn(),
 }));
 

@@ -1,12 +1,13 @@
 import { ConversationMenuSlot } from '../ConversationMenu';
 /**
  * SideChatTabBody — the side chat in its workspace tab: the identity its thread
- * reads, and the one action that deletes it, which asks first.
+ * reads, and the one action that deletes it.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { mfToast } from '@/lib/toast';
+import { useDeletes } from '@/features/undo-delete/pending';
 import { useLayoutStore } from '@/store/layout';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
@@ -30,8 +31,7 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p1', path: '/proj' }] }),
 }));
-const discardChat = vi.fn(async (..._args: unknown[]) => undefined);
-vi.mock('@/lib/api/chats', () => ({ discardChat: (...args: unknown[]) => discardChat(...args) }));
+vi.mock('@/lib/api/chats', () => ({}));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
   useDaemonPort: () => 31415,
   useKnownDaemonPort: () => 31415,
@@ -81,7 +81,6 @@ function show() {
 }
 
 beforeEach(() => {
-  discardChat.mockReset().mockResolvedValue(undefined);
   __resetSideChatRegistryForTests();
   registerSideChat('side-1', 'parent-1');
   useLayoutStore.setState({
@@ -113,31 +112,16 @@ it.each([true, false])('is the side chat of its parent, whose files it opens, th
   expect(paths).toEqual(['/wt/parent/src/a.ts']);
 });
 
-it('is deleted with its tab by Discard alone, once confirmed and done', async () => {
-  const failed = vi.fn();
-  const discard = async (ok: boolean) => {
-    fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
-    fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
-    const asked = discardChat.mock.calls.length;
-    // As the dialog does: the question stays open until the deletion is through.
-    const { pending, resolve } = useConfirmBridge.getState();
-    await act(async () => (ok ? pending?.action?.().then(() => resolve(true), failed) : resolve(false)));
-    return discardChat.mock.calls.slice(asked);
-  };
+it('closes at once by Discard, comes back open by Undo, and is deleted only later', async () => {
+  const raised = vi.spyOn(mfToast, 'success');
   show();
-  expect(await discard(false)).toEqual([]);
-  expect(open()).toEqual(['side-1']);
-
-  discardChat.mockRejectedValueOnce(new Error('daemon is away'));
-  expect(await discard(true)).toEqual([[31415, 'side-1']]);
-  expect(failed).toHaveBeenCalledExactlyOnceWith(new Error('daemon is away'));
-  expect(useConfirmBridge.getState().pending?.title).toBe('Discard this side chat?');
-  act(() => useConfirmBridge.getState().resolve(false));
+  fireEvent.keyDown(screen.getByTestId('workspace-actions-chat-side-1'), { key: 'Enter' });
+  fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
+  expect(open()).toEqual([]);
+  const [title, options] = raised.mock.calls[0]!;
+  expect(title).toBe('Discarded “Side chat of Fix the parser”');
+  act(() => options!.action!.onClick());
   expect(open()).toEqual(['side-1']);
   expect(isRegisteredSideChatId('side-1')).toBe(true);
-
-  expect(await discard(true)).toEqual([[31415, 'side-1']]);
-  expect(open()).toEqual([]);
-  expect(isRegisteredSideChatId('side-1')).toBe(false);
-  expect(discardChat).toHaveBeenCalledTimes(2);
+  expect(useDeletes.getState().items).toEqual([]);
 });

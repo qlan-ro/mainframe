@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { resetDaemonScopedStores } from '@/features/daemon/reset-daemon-scoped-stores';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getActiveDaemon, setActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { mfToast } from '@/lib/toast';
 import { buildLocalTarget } from '@/lib/daemon/local-target';
 
 import type { AutomationStep, AutomationSummary } from '../../contract';
@@ -20,7 +21,9 @@ vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
 const active = vi.hoisted(() => ({ projectId: undefined as string | undefined }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active }));
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({
+  mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn(), dismissIfActive: vi.fn() },
+}));
 
 import { CATALOG, open } from './editor-harness';
 const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
@@ -152,4 +155,23 @@ it('what was typed during a save waits for its worker when the save ends after a
 
   switchTo('local');
   expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!?');
+});
+
+it('removes a branch at once, and Undo puts it back among what was edited since', async () => {
+  const say = (id: string): AutomationStep => ({ id, kind: 'notify', message: [id] });
+  const parallel: AutomationStep = { id: 'p1', kind: 'parallel', branches: [[say('a')], [say('b')], [say('c')]] };
+  const sent = open([{ id: 'r1', kind: 'retry', maxAttempts: 3, steps: [parallel] }]);
+  await click('automations-step-setup-r1');
+  await click('automations-step-setup-p1');
+  await click('automations-parallel-branch-remove-p1-1');
+  expect(requestConfirm).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('automations-step-b')).toBeNull();
+  const [title, options] = vi.mocked(mfToast.success).mock.lastCall!;
+  expect(title).toBe('Removed “Branch 2”');
+
+  await type('!');
+  act(() => options!.action!.onClick());
+  await click('automations-editor-save');
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ name: 'Daily standup!', definition: { steps: [{ steps: [parallel] }] } });
 });

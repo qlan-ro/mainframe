@@ -14,7 +14,7 @@
  *   TagRegistryRow.tsx      — one registry row (`CommandItem`) or its rename input
  *   TagRegistryItemMenu.tsx — right-click menu on a registry row (rename/recolor/delete)
  *   TagRecolorPanel.tsx     — palette swatch picker
- *   TagRegistryList.tsx     — asks before a delete
+ *   TagRegistryList.tsx     — the registry rows
  *   features/sessions/tags/validate-tag-name.ts — client-side name validation
  *   SessionContextMenu.tsx  — row context-menu item `sessions-ctx-tags`
  *   SessionMetaCard.tsx     — the applied tags, on the row's hover card
@@ -42,8 +42,6 @@
  *   sessions-tag-rename-input        — inline rename input (replaces the registry row)
  *   sessions-tag-recolor-panel       — recolor swatch panel root
  *   sessions-tag-color-<c>           — a palette swatch button (TAG_PALETTE from mainframe-types)
- *   sessions-tag-delete-confirm      — delete confirm dialog root
- *   sessions-tag-delete-confirm-cancel / -confirm — dialog buttons
  *   sessions-meta-card-tags          — applied tags on the row's hover card
  *   sessions-tag-filter-<name>       — a tag's chip in the View menu
  *
@@ -326,7 +324,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await expect.poll(() => viewMenuTagColor(page, TAG_A_RENAMED), { timeout: 15_000 }).toBe(redSwatchColor);
   });
 
-  test('delete confirm dialog: Cancel keeps the tag in the registry', async () => {
+  test('Undo keeps a deleted tag in the registry', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
@@ -334,13 +332,10 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await openRegistryItemMenu(page, TAG_B);
     await page.getByTestId('sessions-tag-registry-delete').click();
 
-    const confirmDialog = page.getByTestId('sessions-tag-delete-confirm');
-    await expect(confirmDialog).toHaveRole('alertdialog');
-    await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await expect(confirmDialog).toContainText(TAG_B);
-
-    await page.getByTestId('sessions-tag-delete-confirm-cancel').click();
-    await expect(confirmDialog).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId(`sessions-tag-registry-row-${TAG_B}`)).toHaveCount(0, { timeout: 5_000 });
+    await page.getByRole('button', { name: 'Undo' }).click();
+    // A click outside closes the menu.
+    await openViaContextMenu(page, row);
 
     await expect(page.getByTestId(`sessions-tag-registry-row-${TAG_B}`)).toBeVisible({ timeout: 5_000 });
 
@@ -350,19 +345,13 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
   // Deletes TAG_A_RENAMED (TAG_A's post-rename name — see the recolor test's
   // note). It is still applied to the seeded chat, so this exercises the full
   // cascade: registry row → hover card → filter menu item.
-  test('delete confirm dialog: OK removes the tag from the registry, the row, and the filter menu', async () => {
+  test('delete removes the tag from the registry, the row, and the filter menu', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
 
     await openViaContextMenu(page, row);
     await openRegistryItemMenu(page, TAG_A_RENAMED);
     await page.getByTestId('sessions-tag-registry-delete').click();
-
-    const confirmDialog = page.getByTestId('sessions-tag-delete-confirm');
-    await expect(confirmDialog).toHaveRole('alertdialog');
-    await expect(confirmDialog).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId('sessions-tag-delete-confirm-confirm').click();
-    await expect(confirmDialog).toHaveCount(0, { timeout: 5_000 });
 
     await expect(page.getByTestId(`sessions-tag-registry-row-${TAG_A_RENAMED}`)).toHaveCount(0, { timeout: 5_000 });
 

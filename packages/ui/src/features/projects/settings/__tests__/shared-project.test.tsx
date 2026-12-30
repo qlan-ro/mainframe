@@ -275,7 +275,6 @@ it('keeps what the owner wrote before sharing in view, and shares the instructio
   expect(cloud.writes[0]?.body).toEqual({ revision: 0, instructions: 'Write in British English.' });
   expect(screen.queryByTestId('project-instructions-own')).toBeNull();
   await userEvent.click(within(notes).getByRole('button', { name: /^Remove note/ }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Remove note' }));
   await waitFor(() => expect(screen.queryByTestId('project-knowledge-own')).toBeNull());
   expect(cloud.writes).toHaveLength(1);
 });

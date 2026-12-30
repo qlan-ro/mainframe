@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { storeDeletes, useDeletes } from '../../undo-delete/pending';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Todo } from '@/lib/api/todos';
 
-const mockRemove = vi.fn();
 const mockMove = vi.fn();
 const mockSetFilters = vi.fn();
 // Stable identity: the board's load effect depends on it.
@@ -22,7 +22,6 @@ vi.mock('../use-todos-store', () => ({
       filters: mockFilters,
       sort: { key: 'priority', dir: 'asc' },
       move: mockMove,
-      remove: mockRemove,
       setFilters: mockSetFilters,
       setSort: vi.fn(),
     };
@@ -157,7 +156,7 @@ describe('TasksBoard — project scope', () => {
     expect(screen.queryByTestId('tasks-card-project-1')).toBeNull();
   });
 
-  it('a merged board shows every card avatar, and asks before it deletes a card in its own project', async () => {
+  it('a merged board shows every card avatar, and deletes a card in its own project', async () => {
     mockTodos = [TODO_A, TODO_B];
     renderBoard(['proj-1', 'proj-2']);
     expect(screen.getByTestId('tasks-card-project-1')).toBeInTheDocument();
@@ -165,14 +164,8 @@ describe('TasksBoard — project scope', () => {
 
     await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
     await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(mockRemove).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByTestId('tasks-card-menu-2'));
-    await userEvent.click(screen.getByTestId('tasks-card-delete-2'));
-    await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    expect(mockRemove).toHaveBeenCalledExactlyOnceWith(31415, 'todo-b', 'proj-2');
+    expect(useDeletes.getState().items).toMatchObject([{ kind: 'task', scope: 'proj-2', key: 'todo-b' }]);
+    storeDeletes([]);
   });
 });
 

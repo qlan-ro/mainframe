@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
+import { storeDeletes, useDeletes } from '../../../undo-delete/pending';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { TaskEditModal } from '../TaskEditModal';
@@ -14,7 +15,6 @@ vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
   createTodo: vi.fn(async (_port: number, input: object) => ({ id: 'new-task', ...input })),
   updateTodo: vi.fn(async (_port: number, id: string, input: object) => ({ id, ...input })),
-  deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
   uploadAttachment: vi.fn().mockResolvedValue(undefined),
 }));
@@ -170,18 +170,13 @@ describe('TaskEditModal — pasted images', () => {
 });
 
 describe('TaskEditModal — leaving', () => {
-  it('asks before it deletes the task, by name', async () => {
+  it('deletes the task at once and closes', async () => {
     const onClose = vi.fn();
     renderModal({ todo: TODO, onClose });
     await userEvent.click(screen.getByTestId('tasks-edit-delete'));
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete task?');
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
-    expect(todosApi.deleteTodo).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByTestId('tasks-edit-delete'));
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete task' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(vi.mocked(todosApi.deleteTodo).mock.calls[0]?.slice(0, 2)).toEqual([31415, 'task-1']);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(useDeletes.getState().items).toMatchObject([{ kind: 'task', key: 'task-1' }]);
+    storeDeletes([]);
   });
 
   it('closes at once when nothing changed, and asks when something did', async () => {

@@ -22,7 +22,6 @@ export const {
   createArtifactDraft,
   getArtifactDraft,
   editArtifactDraft,
-  deleteArtifactDraft,
   getPreviousArtifactDraft,
   undoAgentChange,
   keepAgentChange,
