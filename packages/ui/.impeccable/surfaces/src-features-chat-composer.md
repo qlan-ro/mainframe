@@ -58,11 +58,19 @@ If Claude exits before echo or no echo arrives in 30 seconds, mark the head Unce
 - Say the place once over the rules “Always allow” saves. Changes that forbid, or that go elsewhere, get their own line above them, in the order they are saved.
 - The plan card follows the composer's permission mode until one is picked on the card. Question buttons run Back, Skip question, Skip the rest, then Next or Submit on the right.
 - Keep previous answers when skipping the rest. Number keys must leave the choices alone when the message box has text.
-- A request toast leads with Allow once, never with Reject. When it cannot show the whole request, Open session leads. A folded group names its requests by kind.
+- A request toast leads with Allow once, never with Reject. When it cannot show the whole request, Open session leads. A command stands above the agent's note and what Always allow saves. A folded group names its requests by kind.
 - A permission's heading says what will happen: the file it changes with its line counts, or how many files when there are several, or Run a command. A Codex request that names no file says so. Changed lines show unfolded in the transcript's own diff. A written file shows no counts, because the lines it replaces are unknown.
 - Display approval text in full stored order. Keep allowing actions locked until the end has appeared. Recheck if the text grows. Manual confirmation is available only when the scroll region has no client rectangles.
 - Give the read dialog a title, labelled scroll region at least 64 px high and reserved footer. Return focus to Show or the first available answer. If the request disappears, focus the next gate as a whole or the thread.
 - The embed keeps gates in the shared footer. Its native host owns composition.
+
+## While a message is written
+
+- Every box is saved as it changes and comes back after any restart, except in a temporary chat. Files come back as names only. The session's row shows a pencil.
+- A request that comes within ten seconds of the last key is one amber line above the box, with Answer. The whole card opens on Answer or once the box is empty. A bot's chat keeps its card among the messages.
+- Requests and failures from other sessions wait until the message is sent, the box is left or half a minute passes. One notice then says who waits and what failed. A finished task shows only its mark.
+- ⌘L goes to the box and, pressed there, to the request. Numbers press its answers in order. After an answer the caret is back in the box.
+- ⌘S or the + menu sets the message aside with its files and quotes, in one row above the field. It comes back after the next send, by its row or by ⌘S. There is one at a time.
 
 ## Touch mode
 
