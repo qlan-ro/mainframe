@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2323) minus e2e references
-(614). Unused: 1709._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2322) minus e2e references
+(615). Unused: 1707._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -670,7 +670,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2323) minus e2e ref
 - `cloud-team-transfer-${…}`
 - `cloud-team-withdraw-${…}`
 
-## tasks (80)
+## tasks (77)
 
 - `tasks-board-loading`
 - `tasks-board-loading-retry`
@@ -681,10 +681,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2323) minus e2e ref
 - `tasks-edit-project`
 - `tasks-edit-status-`
 - `tasks-empty-clear`
-- `tasks-filter-`
-- `tasks-filter-clear-search`
-- `tasks-filter-options-`
-- `tasks-filter-remove-`
+- `tasks-filter-options-project`
 - `tasks-github-banner`
 - `tasks-github-banner-dismiss`
 - `tasks-github-banner-report`
@@ -753,7 +750,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2323) minus e2e ref
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## bot (64)
+## bot (65)
 
 - `bot-answer`
 - `bot-audience`
@@ -788,6 +785,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2323) minus e2e ref
 - `bot-scope-project`
 - `bot-see-steps-${…}`
 - `bot-session-${…}`
+- `bot-setup`
 - `bot-share-${…}`
 - `bot-skill-${…}`
 - `bot-skill-remove-${…}`

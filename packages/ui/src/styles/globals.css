@@ -60,6 +60,7 @@
   --sidebar-ring: var(--focus);
   --hairline-strong: #cfcfd4;
   --chrome-chip: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  --board: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --chrome-press: #e2e2e6;
   --chrome-selected: color-mix(in srgb, var(--foreground) 5%, var(--sidebar));
   --text-selection: rgba(10,132,255,.26);
@@ -119,6 +120,7 @@
   --sidebar-ring: var(--focus);
   --hairline-strong: #454549;
   --chrome-chip: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  --board: color-mix(in srgb, var(--foreground) 4%, var(--background));
   --chrome-press: #303033;
   --chrome-selected: color-mix(in srgb, var(--foreground) 5%, var(--sidebar));
   --text-selection: rgba(10,132,255,.42);

@@ -14,28 +14,30 @@ it('names both branches of a rebase that stopped, and the one a file was deleted
   render(popover());
   expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('Rebasing fix/quota onto main');
   expect(['a', 'b', 'c'].map((name) => get(`conflict-file-${name}.ts`).textContent)).toEqual([
-    'a.ts',
-    'b.tsdeleted in main',
-    'c.tsdeleted in fix/quota',
+    'a.tsC',
+    'b.tsdeleted in mainC',
+    'c.tsdeleted in fix/quotaC',
   ]);
 });
 
 it.each([
-  ['Merge / rebase conflicts', undefined, ['a.tssrc', 'b.tssrc']],
-  ['Merge conflicts', 'merge', ['a.tssrc']],
-  ['Rebase conflicts', 'rebase', ['a.tssrc']],
+  ['Merge / rebase conflicts', undefined, ['src/a.ts', 'src/b.ts']],
+  ['Merge conflicts', 'merge', ['src/a.ts']],
+  ['Rebase conflicts', 'rebase', ['src/a.ts']],
   ['Merge in progress', 'merge', []],
   ['Rebase in progress', 'rebase', []],
 ] as const)('swaps the menu for "%s", and closes it after an abort', async (header, activeOperation, files) => {
   const status = ['UU', 'AA']
-    .map((code, index) => ({ path: files[index]?.replace(/src$/, '').replace(/^/, 'src/') ?? '', status: code }))
+    .map((code, index) => ({ path: files[index] ?? '', status: code }))
     .filter(({ path }) => !!path);
   git.getGitStatus.mockResolvedValueOnce([...status, { path: 'src/edited.ts', status: 'M' }]);
   git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation });
   const onOpenChange = vi.fn();
   render(popover({ onOpenChange }));
   expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent(header);
-  expect(screen.queryAllByTestId(/^git-conflict-file-/).map((file) => file.textContent)).toEqual(files);
+  expect(screen.queryAllByTestId(/^git-conflict-file-/).map((file) => file.textContent)).toEqual(
+    files.map((path) => `${path}C`),
+  );
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
 
   expect(get('conflict-abort')).not.toHaveFocus();

@@ -60,6 +60,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-hairline-strong: var(--hairline-strong);
+  --color-board: var(--board);
   --color-chrome-chip: var(--chrome-chip);
   --color-chrome-press: var(--chrome-press);
   --color-chrome-selected: var(--chrome-selected);

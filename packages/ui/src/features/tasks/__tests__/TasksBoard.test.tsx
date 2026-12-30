@@ -295,7 +295,7 @@ describe('TasksBoard — project filter and shared tasks', () => {
     ['one project of this worker', { projects: ['proj-2'] }, ['todo-b']],
     ['a shared project', { projects: [ownerProject.id] }, [sampleIssue.title]],
     ['a project that has gone', { projects: ['gone'] }, [sampleIssue.title, 'todo-a', 'todo-b']],
-    ['a type, which shared tasks do not have', { types: ['feature'] }, ['todo-a', 'todo-b']],
+    ['the person on a team task', { search: 'olivia' }, [sampleIssue.title]],
   ])('narrows to %s', (_, filters, titles) => {
     share();
     mockTodos = [TODO_A, TODO_B];

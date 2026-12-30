@@ -38,6 +38,7 @@ The coordinator's name in the chat's header opens a menu with its model, permiss
 
 ## Bots
 
+- New bot asks for a name and instructions. One line below says what the bot gets, such as “Claude Code · This Mac · This project · No skills”. A press opens Provider, Runs on, Available in and Skills, and it opens by itself while one of them stops Create, such as a worker that didn’t answer. It stays open once the person works in it. A worker known to be offline says so in the line. “Who can use it” stays in sight for the owner of a shared project.
 - The Bots button opens a menu beside the project: Your bots, then Shared bots, then Bot settings, which opens the project's settings on Bots. A row only says what differs: another worker, Offline, or In all projects. A shared bot's one-line purpose is its tooltip. New bot starts private to the person.
 - Each bot has one conversation per person. The open conversation has its own row even when the project is folded.
 - A bot's chat stays on its worker, so Hand off is off there and says so.
@@ -82,7 +83,7 @@ On the phone, a shared bot's conversation follows the same rules on a screen of 
 ## Tasks
 
 - A card shows the title first. Its second line omits Feature and Medium. A linked session opens from the card. Otherwise Start appears on hover or focus. Right-click or open the menu to move the task or publish it to the linked GitHub repository.
-- Filter opens a submenu for each available field. Each selection appears beside Filter and can be cleared there. Filter turns blue while any is on, and Clear filters stands at the end of its menu.
+- Search finds a word of a task from its beginning: title, number, type, priority, label, resolution, or the person on a team task. Project is the only filter menu. It shows how many projects are chosen, and Clear beside it resets the projects and the search.
 - Open a task to read its description, labels, dependencies and images. Status, type and priority save immediately. Edit opens the full form. Start session leaves the message unsent. The worker remembers which sessions belong to the task.
 - On a saved task, choose Won’t fix, Duplicate or Invalid under Status to move the task to Done. Its card shows the reason in place of priority. Reopening clears the reason and keeps the task type. GitHub calls both Won’t fix and Invalid “Not planned”.
 - Quick task saves the text, project and remaining images separately for each worker, even across restarts. Enter in a single title creates it. Paste a list and press ⌘↵ to create the tasks together. A failed save keeps the unfinished work. When the saved draft can't be opened, Quick task still opens, says so, and keeps what is written until Mainframe quits.

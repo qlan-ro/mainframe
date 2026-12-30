@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { WINDOW_CLOSE, WINDOW_TITLE } from '@/components/ui/dialog-window';
 
 interface Props {
   title: string;
@@ -20,14 +21,14 @@ export function PickerFrame({ title, action, missing, confirm, cancel, dismiss, 
     <Dialog open onOpenChange={(open) => !open && dismiss()}>
       <DialogContent
         data-testid="directory-picker"
-        className="flex max-h-[70vh] flex-col gap-0 p-0"
-        showCloseButton={false}
+        className="flex max-h-[70vh] flex-col gap-0"
+        closeButtonClassName={WINDOW_CLOSE}
       >
-        <DialogHeader className="shrink-0 border-b px-4 py-3">
-          <DialogTitle fade>{title}</DialogTitle>
-        </DialogHeader>
+        <DialogTitle fade className={WINDOW_TITLE}>
+          {title}
+        </DialogTitle>
         {children}
-        <DialogFooter className="shrink-0 flex-row items-center justify-between gap-3 border-t px-4 py-3 sm:justify-between">
+        <DialogFooter className="mt-5 shrink-0 flex-row items-center justify-between gap-3 sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-3">{footer}</div>
           <div className="flex shrink-0 items-center gap-2">
             <Button variant="outline" data-testid="directory-picker-cancel" onClick={cancel}>

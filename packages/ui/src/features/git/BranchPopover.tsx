@@ -182,7 +182,7 @@ function ScopedPopover({
         {trigger && (triggerLabel ? <Hint label={triggerLabel}>{trigger}</Hint> : trigger)}
         <DropdownMenuContent
           data-testid="git-branch-popover"
-          className="w-[300px]"
+          className="w-78 p-0"
           align="start"
           side="bottom"
           sideOffset={4}

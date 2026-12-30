@@ -214,7 +214,7 @@ function ComposerCard({
               <div
                 className={cn(
                   'relative grid max-h-48 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0',
-                  line ? '-mb-1 flex-1 self-center pt-0.5' : !second && 'min-h-13',
+                  line ? '-mb-1 flex-1 self-center pt-0.5' : !second && 'min-h-13 @min-[400px]/composer:-mx-1',
                 )}
               >
                 {voice}
@@ -236,6 +236,7 @@ function ComposerCard({
                 className={cn(
                   'min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2',
                   second && SECOND_TOOLBAR,
+                  !second && !line && '-ml-0.5 w-auto @min-[400px]/composer:-ml-1.5',
                   line && 'w-auto shrink-0 flex-nowrap',
                 )}
               >

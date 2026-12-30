@@ -61,7 +61,7 @@ export function TaskBoardView({
   }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[repeat(3,minmax(14rem,1fr))] gap-px overflow-auto bg-border">
+    <div className="grid min-h-0 flex-1 grid-cols-[repeat(3,minmax(13rem,1fr))] gap-1 overflow-auto px-1.5">
       {COLUMNS.map((status) => (
         <TaskColumn
           entry={status === 'open' ? entry : undefined}

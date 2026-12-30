@@ -55,11 +55,14 @@ it('picks real provider skills, marks one the provider dropped, and retries with
   expect(close).not.toHaveBeenCalled();
   expect(useConfirmBridge.getState().pending?.body).toBe('This bot is not created yet.');
   act(() => useConfirmBridge.getState().resolve(false));
+  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · This project · No skills' }));
   for (const name of ['design-review', 'a11y-check']) {
     await user.click(screen.getByTestId('bot-skills-add'));
     await user.click(await screen.findByTestId(`bot-skills-option-${name}`));
   }
   expect(skills).toHaveBeenCalledWith(41000, 'p', 'claude');
+  await user.click(screen.getByRole('button', { name: 'Claude Code · This Mac · This project · 2 skills' }));
+  expect(screen.queryByTestId('bot-skills')).toBeNull();
 
   await user.click(screen.getByTestId('bot-create'));
   expect(await screen.findByRole('alert')).toHaveTextContent('a11y-check');
@@ -92,6 +95,7 @@ it('shows a failed skill list with a retry, and creates without skills when none
       <NewBotDialog id="p" close={vi.fn()} />
     </DaemonPortProvider>,
   );
+  await user.click(screen.getByTestId('bot-setup'));
   await user.click(screen.getByTestId('bot-skills-add'));
   await user.keyboard('{Escape}');
   await user.click(await screen.findByTestId('bot-skills-retry'));
@@ -115,6 +119,7 @@ it('keeps the keyboard in the search field, so Enter adds the highlighted skill 
       <NewBotDialog id="p" close={vi.fn()} />
     </DaemonPortProvider>,
   );
+  await user.click(screen.getByTestId('bot-setup'));
   await user.click(screen.getByTestId('bot-skills-add'));
   await screen.findByTestId('bot-skills-option-a11y-check');
   await user.tab();

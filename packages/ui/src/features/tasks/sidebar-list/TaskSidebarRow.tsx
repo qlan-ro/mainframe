@@ -1,6 +1,6 @@
 /**
- * TaskSidebarRow — one of this person's own tasks in the sidebar list: `#n` in
- * mono, and Start / Edit on hover. The row itself opens the edit modal.
+ * TaskSidebarRow — one of this person's own tasks in the sidebar list, with its
+ * number at the end and Start / Edit there on hover. The row opens the task.
  *
  * data-testid: tasks-sidebar-row-<n> / -cycle-<n> / -start-<n> / -edit-<n>.
  */
@@ -27,7 +27,7 @@ export function TaskSidebarRow({ todo, project, onCycle, onEdit, onStart }: Task
       id={number}
       status={status}
       title={title}
-      lead={<span className="w-8 shrink-0 font-mono text-xs text-accent-ink tabular-nums">#{number}</span>}
+      tail={`#${number}`}
       project={project}
       onCycle={() => onCycle(todo)}
       onOpen={() => onEdit(todo)}

@@ -127,10 +127,10 @@ function EffortHeading({ label, side }: EffortHeadingProps) {
 function NoLevels({ testId, levels }: { testId: string; levels: EffortLevel[] }) {
   return (
     <div data-testid={testId} data-look="off">
-      <div className="flex h-[25px] items-center justify-center rounded-[13px] bg-picker-track text-meta text-picker-sub">
+      <div className="h-[25px] rounded-[13px] bg-picker-track" />
+      <div className="mt-1.5 h-4 text-meta/4 text-picker-sub">
         {levels.length === 0 ? 'No effort levels' : `${effortName(levels[0]!)} is the only level`}
       </div>
-      <div className="mt-1.5 h-4" />
     </div>
   );
 }

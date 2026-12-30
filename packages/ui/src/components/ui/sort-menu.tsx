@@ -27,7 +27,7 @@ export function SortMenu<Key extends string>({ sort, options, testId, onChange }
       <SelectTrigger
         data-testid={testId}
         size="sm"
-        className="w-48 max-w-full [&>:last-child]:ml-auto"
+        className="max-w-full border-transparent font-medium shadow-none hover:bg-accent dark:bg-transparent dark:hover:bg-accent"
         aria-label="Sort order"
       >
         <ArrowUpDown aria-hidden />

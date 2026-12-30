@@ -5,11 +5,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { hasBinding, projectAccess, refreshCloud } from '../cloud/workspace';
 import { TaskProjectBadge } from './TaskProjectBadge';
 import { useTodosStore } from './use-todos-store';
-import type { FilterOption } from './FilterMenu';
+import type { ProjectOption } from './ProjectFilter';
 
 interface Props {
   port: number;
-  projects: FilterOption[];
+  projects: ProjectOption[];
 }
 
 /** Adds tasks from the board. A quiet row until it is used, then a field that stays for the next one. */
@@ -20,7 +20,7 @@ export function BoardEntry({ port, projects }: Props) {
     <button
       type="button"
       data-testid="tasks-new-row"
-      className="flex h-8 shrink-0 items-center gap-2 rounded-md px-[11px] text-sm text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:focus-line-inset"
+      className="flex h-8 shrink-0 items-center gap-2 rounded-md px-[11px] text-sm text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:focus-line-inset"
       onClick={() => setOpen(true)}
     >
       <Plus aria-hidden className="size-4" />
@@ -90,7 +90,7 @@ function EntryField({ close, ...props }: Props & { close: () => void }) {
         if (!title.trim() && !choosing && !currentTarget.contains(relatedTarget)) close();
       }}
     >
-      <div className="flex h-8 items-center gap-2 rounded-md border border-input bg-muted/50 pr-1 pl-2.5 focus-within:focus-line-inset">
+      <div className="flex h-8 items-center gap-2 rounded-md border border-input bg-card pr-1 pl-2.5 focus-within:focus-line-inset">
         <Plus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={input}

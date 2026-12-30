@@ -63,10 +63,11 @@ export function GitHubSyncControl(): React.ReactElement {
 
   if (link === null) return <LinkButton onClick={() => openDialog({ kind: 'link' })} />;
 
+  const state = running ? 'syncing…' : syncedAgo(link.lastSyncedAt, now);
   return (
     <>
       <DropdownMenu>
-        <Hint label={running ? 'A sync run is in progress' : 'GitHub sync options'}>
+        <Hint label={running ? 'A sync run is in progress' : `GitHub sync options · ${state}`}>
           <DropdownMenuTrigger asChild>
             <button
               data-testid="tasks-github-pill"
@@ -75,12 +76,10 @@ export function GitHubSyncControl(): React.ReactElement {
             >
               <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
               <span className="text-xs text-foreground">{`${link.owner}/${link.repo}`}</span>
-              <span className="text-xs text-muted-foreground" aria-hidden>
+              <span className="text-xs text-muted-foreground @max-[52rem]/view-header:hidden" aria-hidden>
                 ·
               </span>
-              <span className="text-xs text-muted-foreground">
-                {running ? 'syncing…' : syncedAgo(link.lastSyncedAt, now)}
-              </span>
+              <span className="text-xs text-muted-foreground @max-[52rem]/view-header:sr-only">{state}</span>
               <ChevronDown size={11} className="shrink-0 text-muted-foreground" aria-hidden />
             </button>
           </DropdownMenuTrigger>

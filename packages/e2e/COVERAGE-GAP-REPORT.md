@@ -13,10 +13,10 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2323 |
-| Referenced | 614 |
-| Unused | 1709 |
-| Dead selectors | 20 |
+| Defined | 2322 |
+| Referenced | 615 |
+| Unused | 1707 |
+| Dead selectors | 16 |
 
 ## Dead selectors
 
@@ -32,10 +32,6 @@ read in both directions._
 - `tasks-edit-priority-high` — referenced by: tasks.spec.ts
 - `tasks-edit-priority-low` — referenced by: tasks.spec.ts
 - `tasks-edit-status-in_progress` — referenced by: tasks.spec.ts
-- `tasks-filter-opt-critical` — referenced by: tasks.spec.ts
-- `tasks-filter-priority` — referenced by: tasks.spec.ts
-- `tasks-filter-remove-priority` — referenced by: tasks.spec.ts
-- `tasks-filter-remove-project` — referenced by: project-page.spec.ts, tasks-projects.spec.ts
 - `tasks-sort-number-asc` — referenced by: tasks.spec.ts
 - `tasks-sort-priority-asc` — referenced by: tasks.spec.ts
 - `viewer-csv-find` — referenced by: viewers.spec.ts
@@ -94,7 +90,7 @@ read in both directions._
 | plan-clear-context.spec.ts | 6 | 1 |
 | port-guard.ts | 0 | 0 |
 | preview.spec.ts | 35 | 0 |
-| project-page.spec.ts | 12 | 1 |
+| project-page.spec.ts | 13 | 0 |
 | projects.ts | 11 | 0 |
 | provider-switch.spec.ts | 7 | 0 |
 | raw-ws-client.ts | 0 | 0 |
@@ -120,8 +116,8 @@ read in both directions._
 | sidebar-view.spec.ts | 34 | 0 |
 | spotlight.spec.ts | 38 | 2 |
 | stress-matrix.spec.ts | 12 | 0 |
-| tasks-projects.spec.ts | 19 | 1 |
-| tasks.spec.ts | 166 | 12 |
+| tasks-projects.spec.ts | 18 | 0 |
+| tasks.spec.ts | 164 | 7 |
 | testids.ts | 0 | 0 |
 | title-bar.spec.ts | 19 | 0 |
 | todos.ts | 0 | 0 |
@@ -157,8 +153,8 @@ read in both directions._
 | artifact | 89 | 89 |
 | project | 104 | 82 |
 | cloud | 80 | 80 |
-| tasks | 122 | 80 |
-| bot | 69 | 64 |
+| tasks | 120 | 77 |
+| bot | 70 | 65 |
 | shared | 61 | 61 |
 | worker | 51 | 48 |
 | session | 82 | 44 |

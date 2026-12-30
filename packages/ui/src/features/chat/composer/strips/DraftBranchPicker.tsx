@@ -189,7 +189,7 @@ function branchMenu(
       align="start"
       side="top"
       sideOffset={6}
-      className="w-75 gap-0 p-1"
+      className="w-78 gap-0 p-0"
     >
       <DraftBranchMenu
         data={data}

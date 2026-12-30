@@ -3,11 +3,16 @@
  * which asks first. Shown for an active merge/rebase operation. No in-app
  * conflict editor.
  */
+import type { ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
-import { ConflictFileName } from './ConflictFileName';
+import { DeletedIn } from './ConflictFileName';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
+import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { WINDOW_TITLE, WindowScroll } from '@/components/ui/dialog-window';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { cn } from '@/lib/utils';
 import { requestGitConfirm } from './git-confirm';
 
 export interface ConflictViewProps {
@@ -23,7 +28,7 @@ export interface ConflictViewProps {
   onAborted: () => void;
 }
 
-export function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' | 'rebase'): string {
+function conflictTitle(hasConflicts: boolean, activeOperation?: 'merge' | 'rebase'): string {
   if (!activeOperation) return 'Merge / rebase conflicts';
   return `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} ${hasConflicts ? 'conflicts' : 'in progress'}`;
 }
@@ -40,90 +45,83 @@ function confirmAbort(label: string, operation: string, action: () => Promise<vo
   });
 }
 
-export function ConflictView({
-  branches,
-  onOpenFile,
-  conflictFiles,
-  activeOperation,
-  onAskAgent,
-  onAbort,
-  onAborted,
-}: ConflictViewProps) {
-  const hasConflicts = conflictFiles.length > 0;
-  const operationInProgress = !hasConflicts && activeOperation;
-
-  const rebasing = activeOperation === 'rebase';
-  const operation = activeOperation ?? 'operation';
-  const abortLabel = activeOperation ? `Abort ${activeOperation}` : 'Abort';
-
+/** What to do about it, for each state the operation can be in. */
+function advice(conflicts: boolean, operation: 'merge' | 'rebase' | undefined, agent: boolean): ReactNode {
+  const rebasing = operation === 'rebase';
+  if (!conflicts && operation)
+    return `A ${operation} is in progress. ${rebasing ? 'Continue' : 'Finish'} it in Review, ask an agent to do it, or abort to return to the previous state.`;
+  if (agent)
+    return 'Press a file to open it. The agent gets a message with these files. You can read and change it before you send it.';
   return (
-    <div data-testid="git-conflict-view" className="min-w-[280px]">
-      {/* No rounded-t here — the parent card (PANEL_CARD_SHELL) is overflow-hidden with
-          the matching rounded corner, so this header bleeds edge-to-edge under it
-          per the design's edge-to-edge danger header (finding 10.1). */}
-      <div className="flex items-center gap-2 border-b border-fail/15 bg-fail/6 px-3 py-2">
-        <AlertTriangle size={14} className="shrink-0 text-fail" />
-        <span className="text-sm font-semibold text-fail">{conflictTitle(hasConflicts, activeOperation)}</span>
+    <>
+      Press a file to open it. No session is open in this folder. Open one and ask its agent to resolve these files, or
+      resolve them in your editor, mark them with <code className="font-mono whitespace-nowrap">git add</code> and{' '}
+      {rebasing ? 'continue the rebase' : 'commit'}.
+    </>
+  );
+}
+
+function ConflictFiles({ conflictFiles, branches, onOpenFile }: ConflictViewProps) {
+  return (
+    <WindowScroll className="mt-3 max-h-64">
+      {conflictFiles.map((file) => (
+        <Button
+          key={file.path}
+          data-testid={`git-conflict-file-${file.path}`}
+          variant="ghost"
+          className="flex h-6.5 w-full justify-start gap-3 px-[7px] font-normal focus-visible:focus-line-inset"
+          onClick={() => {
+            onOpenFile?.();
+            emitSurfaceIntent({ type: 'open-file', path: file.path });
+          }}
+        >
+          <FadeLabel fadeStart className="flex-1">
+            {file.path}
+          </FadeLabel>
+          <DeletedIn status={file.status} branches={branches} />
+          <span aria-hidden className="font-mono text-meta font-semibold text-fail">
+            C
+          </span>
+        </Button>
+      ))}
+    </WindowScroll>
+  );
+}
+
+export function ConflictView(props: ConflictViewProps) {
+  const { branches, conflictFiles, activeOperation, onAskAgent, onAbort, onAborted } = props;
+  const hasConflicts = conflictFiles.length > 0;
+  const abortLabel = activeOperation ? `Abort ${activeOperation}` : 'Abort';
+  const joins =
+    branches &&
+    (activeOperation === 'rebase'
+      ? `Rebasing ${branches.from} onto ${branches.into}`
+      : `Merging ${branches.from} into ${branches.into}`);
+  return (
+    <div data-testid="git-conflict-view" className="flex min-w-0 flex-col">
+      <DialogTitle className={cn('flex flex-wrap items-center gap-x-2.5', WINDOW_TITLE)}>
+        {conflictTitle(hasConflicts, activeOperation)}
         {hasConflicts && (
-          <span className="shrink-0 rounded-full border border-fail/30 px-1.5 py-0.5 font-mono text-xs font-bold text-fail">
+          <span className="flex items-center gap-1.5 text-body font-semibold text-fail tabular-nums">
+            <AlertTriangle aria-hidden className="size-4" />
             {conflictFiles.length}
           </span>
         )}
-      </div>
-
-      {branches && (
-        <p className="break-words px-3 pt-2 text-sm">
-          {rebasing
-            ? `Rebasing ${branches.from} onto ${branches.into}`
-            : `Merging ${branches.from} into ${branches.into}`}
-        </p>
-      )}
-      {operationInProgress ? (
-        <div className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">
-          A {activeOperation} is in progress. {rebasing ? 'Continue' : 'Finish'} it in Review, ask an agent to do it, or
-          abort to return to the previous state.
+      </DialogTitle>
+      <DialogDescription asChild>
+        <div className="mt-1 flex flex-col gap-1 text-body/5">
+          {joins && <p className="wrap-anywhere text-foreground">{joins}</p>}
+          <p>{advice(hasConflicts, activeOperation, !!onAskAgent)}</p>
         </div>
-      ) : (
-        <>
-          <div className="max-h-40 overflow-y-auto py-1">
-            {conflictFiles.map((f) => (
-              <Button
-                key={f.path}
-                data-testid={`git-conflict-file-${f.path}`}
-                variant="ghost"
-                className="flex w-full justify-start"
-                onClick={() => {
-                  onOpenFile?.();
-                  emitSurfaceIntent({ type: 'open-file', path: f.path });
-                }}
-              >
-                <ConflictFileName file={f} branches={branches} />
-              </Button>
-            ))}
-          </div>
-
-          <div className="border-t border-border px-3 py-2">
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {onAskAgent ? (
-                'Press a file to open it. The agent gets a message with these files; you can change it before you send it.'
-              ) : (
-                <>
-                  Press a file to open it. No session is open in this folder. Open one and ask its agent to resolve
-                  these files, or resolve them in your editor, mark them with{' '}
-                  <code className="font-mono whitespace-nowrap">git add</code> and{' '}
-                  {rebasing ? 'continue the rebase' : 'commit'}.
-                </>
-              )}
-            </p>
-          </div>
-        </>
-      )}
-
-      <div className="flex flex-wrap justify-end gap-2 border-t border-border px-3 py-2">
+      </DialogDescription>
+      {hasConflicts && <ConflictFiles {...props} />}
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button
           data-testid="git-conflict-abort"
           variant="outline"
-          onClick={() => void confirmAbort(abortLabel, operation, onAbort).then((ok) => ok && onAborted())}
+          onClick={() =>
+            void confirmAbort(abortLabel, activeOperation ?? 'operation', onAbort).then((ok) => ok && onAborted())
+          }
         >
           {abortLabel}
         </Button>

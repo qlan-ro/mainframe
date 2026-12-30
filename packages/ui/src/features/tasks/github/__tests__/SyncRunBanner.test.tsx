@@ -48,6 +48,7 @@ describe('SyncRunBanner', () => {
   it.each([
     ['there is no lastRun', null, false],
     ['it was dismissed', RUN_FIXTURE, true],
+    ['the run overwrote nothing', { ...RUN_FIXTURE, overwrites: 0 }, false],
   ])('renders nothing when %s', (_name, lastRun, bannerDismissed) => {
     storeState = { lastRun, bannerDismissed };
     const { container } = render(<SyncRunBanner />);

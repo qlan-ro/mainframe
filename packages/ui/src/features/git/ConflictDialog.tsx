@@ -1,10 +1,11 @@
 import { useRef } from 'react';
 import type { BranchListResult } from '@qlan-ro/mainframe-types';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { WINDOW_CLOSE } from '@/components/ui/dialog-window';
 import type { BranchPopoverProps } from './BranchPopover';
 import { conflictMessage } from './conflict-message';
 import type { ConflictFile } from '@qlan-ro/mainframe-types';
-import { ConflictView, conflictTitle } from './ConflictView';
+import { ConflictView } from './ConflictView';
 
 interface ConflictDialogProps {
   open: boolean;
@@ -38,8 +39,8 @@ export function ConflictDialog(props: ConflictDialogProps) {
       }}
     >
       <DialogContent
-        className="gap-0 p-0 sm:max-w-sm"
-        closeButtonClassName="top-1"
+        className="gap-0"
+        closeButtonClassName={WINDOW_CLOSE}
         onOpenAutoFocus={(event) => {
           askedAgent.current = false;
           focusDialog(event);
@@ -50,8 +51,6 @@ export function ConflictDialog(props: ConflictDialogProps) {
           agentComposer?.focus();
         }}
       >
-        <DialogTitle className="sr-only">{conflictTitle(conflictFiles.length > 0, operation)}</DialogTitle>
-        <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
         <ConflictView
           branches={branches?.operationBranches}
           onOpenFile={close}

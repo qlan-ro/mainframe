@@ -78,7 +78,9 @@ test.describe('§project-page', () => {
     await openProjectPage(page, busy.projectId);
     await page.getByTestId('project-tasks-all').click();
     await expect(page.getByTestId('tasks-board')).toContainText('Oil the hinges');
-    await expect(page.getByTestId('tasks-filter-remove-project')).toContainText(path.basename(busy.projectPath));
+    await expect(page.getByTestId('tasks-filter-project')).toHaveAccessibleName(
+      `Project: ${path.basename(busy.projectPath)}`,
+    );
     await openChats(page);
     await expect(page.getByTestId('project-overview')).toBeVisible();
   });

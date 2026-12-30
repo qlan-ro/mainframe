@@ -13,7 +13,7 @@ import { skillsReady, useAvailableSkills } from './bot-skills/use-bot-skills';
 import { addSpecialist } from './bot-directory';
 import { createOnWorker, workerProject } from './placement/open-placed';
 import { defaultWorkerOf, usePlacement } from './placement/placement-store';
-import { workerApi, workerLabel } from './placement/worker-client';
+import { workerApi, workerLabel, WorkerUnavailable } from './placement/worker-client';
 import { useWorkerChoices } from './placement/WorkerSelect';
 import { useCreationWorker } from './use-creation-worker';
 
@@ -22,19 +22,21 @@ function useRunsOn(activeId: string) {
   const choices = useWorkerChoices();
   const preferred = usePlacement(defaultWorkerOf);
   const [picked, setPicked] = useState<string>();
+  const [refused, setRefused] = useState<string>();
   const worker = picked ?? (choices.some((c) => c.id === preferred) ? preferred : activeId);
-  return { here: activeId, choices, worker, setWorker: setPicked };
+  const refuse = () => setRefused(worker);
+  return { here: activeId, choices, worker, setWorker: setPicked, unavailable: refused === worker, refuse };
 }
 
 /** Starts on the template's provider while it is installed, then on the person's own default. */
 function useProvider(wanted?: string | null) {
-  const adapters = useAdapters().filter((a) => a.installed);
+  const known = useAdapters();
+  const adapters = known.filter((a) => a.installed);
   const preferred = useSettingsStore((s) => s.general.defaultAdapterId);
-  const [adapter, setAdapter] = useState(() => {
-    const known = [wanted, preferred].find((id) => adapters.some((a) => a.id === id));
-    return resolveDefaultAdapterId(known ?? undefined, adapters);
-  });
-  return { adapters, adapter, setAdapter };
+  const [picked, setAdapter] = useState<string>();
+  const first = [wanted, preferred].find((id) => adapters.some((a) => a.id === id));
+  const adapter = picked ?? resolveDefaultAdapterId(first, adapters);
+  return { adapters, adapter, setAdapter, loading: !known.length };
 }
 
 interface SkillsAt {
@@ -64,7 +66,7 @@ function useWorkerSkills({ projectId, projectName, worker, here, adapter, first 
 }
 
 /** Runs `create` once at a time, and closes the form when it made something. */
-function useSubmit(create: () => Promise<unknown>, close: () => void, failed: () => void) {
+function useSubmit(create: () => Promise<unknown>, close: () => void, failed: (error: unknown) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit() {
@@ -75,7 +77,7 @@ function useSubmit(create: () => Promise<unknown>, close: () => void, failed: ()
       if (await create()) return close();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'Couldn’t create bot.');
-      failed();
+      failed(e);
     }
     setBusy(false);
   }
@@ -129,8 +131,10 @@ export function useNewBot(id: string, template: CloudBotTemplate | undefined, cl
     if (worker === here) return addSpecialist(port, id, input);
     return createOnWorker(worker, { workerId: here, projectId: id }, projectName, input);
   }
-  const reloadSkills = () => skills.selected.length > 0 && skills.available.reload();
-  const { busy, error, submit } = useSubmit(create, close, reloadSkills);
+  const { busy, error, submit } = useSubmit(create, close, (e) => {
+    if (!everyone && e instanceof WorkerUnavailable) runsOn.refuse();
+    if (skills.selected.length) skills.available.reload();
+  });
   const audience = shared && { shared, forAll, change: setForAll };
   const scope = canReuse ? { personal, change: setPersonal } : undefined;
   return { text, provider, runsOn, audience, everyone, scope, skills, busy, error, ready, submit };

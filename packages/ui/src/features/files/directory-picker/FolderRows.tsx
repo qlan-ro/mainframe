@@ -1,4 +1,4 @@
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Folder } from 'lucide-react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useNow } from '@/lib/use-now';
@@ -37,10 +37,10 @@ export const rowId = (listId: string, path: string) => `${listId}-${path}`;
 
 export function FolderRows({ groups, listId, ...row }: Props) {
   return (
-    <div role="listbox" id={listId} aria-label="Folders" aria-multiselectable className="px-2 pb-2">
+    <div role="listbox" id={listId} aria-label="Folders" aria-multiselectable>
       {groups.map(({ title, items }) => (
-        <div role={title ? 'group' : 'presentation'} aria-label={title} key={title ?? ''}>
-          {title && <SectionHeader className="px-2">{title}</SectionHeader>}
+        <div role={title ? 'group' : 'presentation'} aria-label={title} key={title ?? ''} className="not-first:mt-3">
+          {title && <SectionHeader>{title}</SectionHeader>}
           {items.map((item) => (
             <FolderRow key={item.path} item={item} listId={listId} {...row} />
           ))}
@@ -66,7 +66,7 @@ function FolderRow({ item, listId, active, picked, existing, located, home, onAc
       aria-disabled={here}
       data-testid={'directory-picker-row-' + path}
       className={cn(
-        'flex h-7.5 cursor-default items-center gap-2 rounded-md px-2 text-sm',
+        'flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-sm',
         isPicked && 'bg-chrome-selected',
         isActive && !isPicked && 'bg-accent',
       )}
@@ -75,6 +75,7 @@ function FolderRow({ item, listId, active, picked, existing, located, home, onAc
       onMouseMove={() => !isActive && onActive(path)}
       onClick={() => choose(path)}
     >
+      <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <FadeLabel className={cn('max-w-3/5 shrink-0', isPicked && 'font-medium', here && 'text-muted-foreground')}>
         {folderName(path)}
       </FadeLabel>
