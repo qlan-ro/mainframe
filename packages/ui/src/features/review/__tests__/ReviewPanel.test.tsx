@@ -231,7 +231,6 @@ it('says it is loading, then that it failed, without counts, and loads again on 
 
 it.each([
   ['close', []],
-  ['commit-cancel', []],
   ['open-in-workspace', [{ type: 'open-file', path: 'README.md' }]],
 ])('closes from %s, its header holding the only close button', async (button, intents) => {
   const emitted: object[] = [];

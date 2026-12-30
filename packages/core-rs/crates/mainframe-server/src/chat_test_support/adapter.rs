@@ -83,6 +83,13 @@ impl Adapter for StubAdapter {
         })
     }
     fn kill_all(&self) {}
+    fn write_short(
+        &self,
+        prompt: String,
+        _binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        self.writer.write(prompt)
+    }
     /// A live stub's `Task` launches sub-agents, as Claude's do.
     fn get_tool_categories(&self) -> Option<ToolCategories> {
         self.live.as_ref().map(|_| ToolCategories {

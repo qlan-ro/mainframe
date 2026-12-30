@@ -287,6 +287,7 @@ for the raw-error-message `500` this file uses on git failures.
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
+| `POST /api/projects/{id}/git/commit-message` | A message for the uncommitted changes in the style of the last commits, written by the chat's small model from the session. `message` is null without a chat or a change, when the model gave none, when titles by a model are off, or when a stored credential can't be read. Files named like a secret go to the model by name only, and stored credential values are masked | `{ chatId }` |
 | `POST /api/projects/{id}/git/undo-commit` | Take back the newest commit, as `git reset --soft` does: its files stay staged. A first commit leaves its branch empty. `409` when something newer was committed, a merge or rebase is under way, a remote has the commit, it finished a merge, or it is a first commit on no branch | `{ commit }`, the full id |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
@@ -407,6 +408,7 @@ never answers a permission, a plan, a form of another program or a secret.
 | Method & Path | Purpose | Body | Response |
 |---|---|---|---|
 | `POST /api/chats/{id}/questions/{requestId}/wait` | Stop a question's clock, so it waits for the person | None | `ok_empty`; `404` when it has none |
+| `POST /api/chats/{id}/catch-up` | Where the session stands, written by its small model from the whole chat. Only after a person's press; it doesn't follow the setting for titles | None | `{ done?, open?, decided? }`, or null when nothing could be written; `404` for an unknown chat |
 | `POST /api/chats/{id}/read` | The person saw the chat on one of their devices. Clears `Chat.unreadAt` for all of them, unless the chat ended again after `unreadAt` | `{ unreadAt }`, the mark that device showed | `ok_empty`; `404` for an unknown chat |
 | `POST /api/chats/{id}/decisions/{decisionId}` | Send the agent another answer and take the decision off the list. It joins a running turn, else starts one | `{ answer }` | `ok_empty`; `400` for an empty answer; `404` when it is no longer listed; `409` when it could not be sent |
 

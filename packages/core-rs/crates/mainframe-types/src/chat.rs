@@ -1,3 +1,4 @@
+mod catch_up;
 mod unpersisted;
 use std::collections::HashMap;
 
@@ -142,6 +143,7 @@ pub enum DisplayStatus {
     Waiting,
 }
 
+pub use catch_up::CatchUp;
 pub use wire::Chat;
 mod wire;
 

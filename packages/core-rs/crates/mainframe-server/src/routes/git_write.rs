@@ -29,9 +29,11 @@ use super::git::{ChatIdQuery, git_error_message, resolve_git_path};
 
 mod branch_identity;
 mod commit;
+mod commit_message;
 mod operations;
 use branch_identity::{delete_branch, rename_branch};
 use commit::{commit, continue_rebase, undo_commit};
+use commit_message::commit_message;
 use operations::{abort, merge, preview_merge, rebase};
 
 // ── body schemas ─────────────────────────────────────────────────────────────
@@ -272,6 +274,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{id}/git/branches", get(branches))
         .route("/api/projects/{id}/git/checkout", post(checkout))
         .route("/api/projects/{id}/git/commit", post(commit))
+        .route(
+            "/api/projects/{id}/git/commit-message",
+            post(commit_message),
+        )
         .route("/api/projects/{id}/git/undo-commit", post(undo_commit))
         .route("/api/projects/{id}/git/branch", post(create_branch))
         .route("/api/projects/{id}/git/fetch", post(fetch))

@@ -90,7 +90,9 @@ Open Activity agents with their live transcript steps and status. Use the task t
 
 - List files without a folder first. Then show each folder once, above its files. A long folder fades at its start. Review opens on the first file in that order.
 - Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
-- A finished commit closes Review, and a notice counts the files and repeats the message. A failed one keeps Review open and says why.
+- Review opens with a commit message written from the session and the changes, in the style of the last commits. “Written from this session” and a button to write it again stand under the box. Typing before it arrives keeps the person's own text. When nothing could be written, the box is empty and says nothing about it.
+- “Commit and push” is the second button. Review then stays and says “Committed and pushed”, where the commit is now, and offers “Create pull request”, which opens GitHub's page for it: Mainframe creates none itself. The main branch and other hosts have no such button. When only the push failed, it says that the commit stands, why, and offers “Push again”.
+- A finished commit without a push closes Review, and a notice counts the files and repeats the message. A failed one keeps Review open and says why.
 - Keep files that need no reading at the end, one pinned row for moved files and one for generated ones. A file counts as moved only when its content is the same in both places, staged or not, and then once. Neither kind is counted in “viewed”.
 - A commit takes only the files on screen. If they changed since the list loaded, nothing is committed, the list updates and the message stays.
 - With a stopped rebase, the column has no message. A hint says where the files go, and the button is "Continue rebase". Another conflict is progress, not an error: the column names the files. Branch then says its changes show once the rebase is finished.

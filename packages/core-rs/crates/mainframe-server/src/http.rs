@@ -178,6 +178,7 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: Option<&str>) {
 /// The per-chat lifecycle and action routes under `/api/chats`, with the worktree routes.
 fn chat_routes() -> Router<Arc<AppCtx>> {
     Router::new()
+        .merge(routes::catch_up::router())
         .merge(routes::chats::router())
         .merge(routes::chat_discard::router())
         .merge(routes::worktree::router())

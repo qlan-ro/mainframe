@@ -68,7 +68,7 @@
  *                                  that changes no files); "Continue rebase" while one is stopped
  *   review-commit-hint           — what a stopped rebase or a merge without files will do
  *   review-rebase-stopped        — the files of the next conflict the rebase stopped at
- *   review-commit-cancel         — Cancel button (pre-commit)
+ *   review-commit-push           — Commit and push button (pre-commit)
  *   review-commit-error          — commit failure message
  *   chat-user-review-comment     — the parsed review-comment message card
  *   chat-user-review-comment-L<n> — a single comment section within that card
@@ -322,7 +322,7 @@ test.describe('§review-panel — commit rail', () => {
   });
 });
 
-// ─── Close controls (Cancel / header X / Escape) ──────────────────────────────
+// ─── Close controls (header X / Escape) ──────────────────────────────
 
 test.describe('§review-panel — close controls', () => {
   let app: TauriAppFixture;
@@ -338,13 +338,6 @@ test.describe('§review-panel — close controls', () => {
   test.afterAll(async () => {
     cleanupTauriProject(project);
     await closeTauriApp(app);
-  });
-
-  test('the commit rail Cancel button closes the panel', async () => {
-    const { page } = app;
-    await openReview(page);
-    await page.getByTestId('review-commit-cancel').click();
-    await expect(page.getByTestId('review-modal')).toHaveCount(0);
   });
 
   test('the header close button closes the panel', async () => {

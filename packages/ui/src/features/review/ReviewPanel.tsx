@@ -15,6 +15,7 @@ import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
 import { useNoteSession } from '@/features/editor/inline-comments/use-file-notes';
 import { DEFAULT_SCOPE } from './review-scope-view';
+import { useCommitMessage } from './use-commit-message';
 import { useReviewCommit } from './use-review-commit';
 import { useReviewFiles } from './use-review-files';
 import { useReviewNotes } from './use-review-notes';
@@ -72,8 +73,7 @@ export function ReviewPanel() {
     reviewOpen,
   );
   const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(listed);
-  const [message, setMessage] = useState('');
-  const { commit, continueRebase, ...attempt } = useReviewCommit({
+  const { commit, commitAndPush, push, continueRebase, ...attempt } = useReviewCommit({
     session: notesSession,
     open: reviewOpen,
     port,
@@ -90,12 +90,25 @@ export function ReviewPanel() {
     setScope(DEFAULT_SCOPE);
     clearSelection();
     clearViewed();
-    setMessage('');
   }, [reviewOpen, notesSession, clearSelection, clearViewed]);
+
+  const nothingLeft = attempt.end !== null && files.length === 0;
+  useEffect(() => {
+    if (nothingLeft) clearSelection();
+  }, [nothingLeft, clearSelection]);
 
   const rebasing = activeOperation === 'rebase';
   const comparisonWaits = rebasing && scope === 'branch';
   const fileCount = pending || loadError || comparisonWaits ? null : review.count;
+
+  const written = useCommitMessage({
+    session: notesSession,
+    open: reviewOpen,
+    wanted: Boolean(fileCount) && scope === 'uncommitted' && !activeOperation,
+    port,
+    projectId,
+    chatId,
+  });
 
   function handleClose() {
     setReviewOpen(false);
@@ -117,7 +130,7 @@ export function ReviewPanel() {
   function handleSubmit() {
     if (treeState === undefined) return;
     if (rebasing) return continueRebase(treeState);
-    commit(message.trim(), treeState, review.count);
+    commit(written.message.trim(), treeState, review.count);
   }
 
   return (
@@ -198,10 +211,13 @@ export function ReviewPanel() {
               unviewedCount={listed.length - viewedCount}
               ready={treeState !== undefined}
               activeOperation={activeOperation}
-              message={message}
-              onMessageChange={setMessage}
+              written={written}
               onSubmit={handleSubmit}
-              onCancel={handleClose}
+              onCommitAndPush={() =>
+                treeState !== undefined && commitAndPush(written.message.trim(), treeState, review.count)
+              }
+              onPush={push}
+              onClose={handleClose}
               {...attempt}
             />
           )}

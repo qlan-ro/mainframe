@@ -1,8 +1,12 @@
-/** Commits from Review, and continues a stopped rebase. A finished one closes Review and says so in a notice. */
+/**
+ * Commits from Review, and continues a stopped rebase. A finished one closes Review and says so in a notice.
+ * After "Commit and push" Review stays, to say where the commit is and offer the pull request.
+ */
 import { useEffect, useRef, useState } from 'react';
 import { gitCommit, gitContinueRebase, gitUndoCommit } from '@/lib/api/git';
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
+import { pushCommitted, type CommitEnd } from './review-push';
 import { announceTreeChange } from './use-tree-signals';
 
 interface CommitState {
@@ -10,9 +14,12 @@ interface CommitState {
   /** The files of the next conflict the rebase stopped at. */
   conflicts: readonly string[] | null;
   error: string | null;
+  /** Set once the changes are committed and were to be pushed. */
+  end: CommitEnd | null;
 }
 
 interface Outcome {
+  end?: CommitEnd;
   /** Set when there is more to do. Otherwise the work is finished. */
   conflicts?: readonly string[];
   toast: () => void;
@@ -32,6 +39,9 @@ interface ReviewCommitOptions {
 export interface ReviewCommit extends CommitState {
   /** `fileCount` is 0 for a merge that changes nothing. */
   commit: (message: string, treeState: string, fileCount: number) => void;
+  commitAndPush: (message: string, treeState: string, fileCount: number) => void;
+  /** Again, after a failed push. */
+  push: () => void;
   continueRebase: (treeState: string) => void;
 }
 
@@ -48,7 +58,7 @@ async function undoCommit(undo: () => Promise<void>) {
   announceTreeChange();
 }
 
-const IDLE: CommitState = { busy: false, conflicts: null, error: null };
+const IDLE: CommitState = { busy: false, conflicts: null, error: null, end: null };
 
 /** Runs one request at a time and says how it went where the person is by then. */
 function useAttempt(open: boolean, session: string, onFinished: () => void) {
@@ -67,13 +77,14 @@ function useAttempt(open: boolean, session: string, onFinished: () => void) {
 
   async function attempt(ask: () => Promise<Outcome>, failure: string) {
     const asked = visit.current;
-    setState({ ...IDLE, busy: true });
+    setState((before) => ({ ...IDLE, busy: true, end: before.end }));
     try {
       const outcome = await ask();
       const here = visit.current === asked;
-      if (here) setState({ ...IDLE, conflicts: outcome.conflicts ?? null });
-      if (!here || !outcome.conflicts) outcome.toast();
-      if (here && !outcome.conflicts) onFinished();
+      const stays = here && (outcome.conflicts || outcome.end);
+      if (here) setState({ ...IDLE, conflicts: outcome.conflicts ?? null, end: outcome.end ?? null });
+      if (!stays) outcome.toast();
+      if (here && !stays) onFinished();
     } catch (err: unknown) {
       console.warn('[review]', failure, err);
       const error = err instanceof Error ? err.message : failure;
@@ -87,6 +98,13 @@ function useAttempt(open: boolean, session: string, onFinished: () => void) {
   return { state, attempt };
 }
 
+const filesOf = (count: number) => (count ? `${count} ${count === 1 ? 'file' : 'files'}` : null);
+
+function pushToast({ files, place, reason }: CommitEnd) {
+  if (place) mfToast.success('Committed and pushed', { description: `${files ?? 'The merge'}, now on ${place}` });
+  else mfToast.error('Committed, but couldn’t push', { description: reason });
+}
+
 export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
   const { session, open, port, projectId, chatId, draftFolder, onFinished } = options;
   const { state, attempt } = useAttempt(open, session, onFinished);
@@ -95,7 +113,7 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
   function commit(message: string, treeState: string, fileCount: number) {
     if (!projectId) return;
     const subject = message.split('\n', 1)[0];
-    const title = fileCount ? `Committed ${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : 'Merge finished';
+    const title = fileCount ? `Committed ${filesOf(fileCount)}` : 'Merge finished';
     void attempt(async () => {
       const { commit, canUndo } = await gitCommit(port, projectId, message, treeState, checkout);
       const undo = {
@@ -106,6 +124,29 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
       const action = canUndo ? undo : undefined;
       return { toast: () => mfToast.success(title, { description: subject, action, duration }) };
     }, `Couldn’t commit “${subject}”`);
+  }
+
+  function pushed(files: string | null): Promise<Outcome> {
+    const push = pushCommitted(port, projectId!, checkout);
+    return push.then((result) => {
+      const end = { files, ...result };
+      return { end, toast: () => pushToast(end) };
+    });
+  }
+
+  function commitAndPush(message: string, treeState: string, fileCount: number) {
+    if (!projectId) return;
+    void attempt(
+      async () => {
+        await gitCommit(port, projectId, message, treeState, checkout);
+        return pushed(filesOf(fileCount));
+      },
+      `Couldn’t commit “${message.split('\n', 1)[0]}”`,
+    );
+  }
+
+  function push() {
+    if (projectId && state.end) void attempt(() => pushed(state.end!.files), 'Couldn’t push');
   }
 
   function continueRebase(treeState: string) {
@@ -119,5 +160,5 @@ export function useReviewCommit(options: ReviewCommitOptions): ReviewCommit {
     }, 'Couldn’t continue the rebase');
   }
 
-  return { ...state, commit, continueRebase };
+  return { ...state, commit, commitAndPush, push, continueRebase };
 }

@@ -20,6 +20,7 @@ pub mod chat_seams;
 pub(crate) mod chat_test_support;
 mod chat_tuning;
 mod chat_viewers;
+mod chat_writing;
 mod cli_defaults;
 pub mod cli_update;
 mod codex_home;

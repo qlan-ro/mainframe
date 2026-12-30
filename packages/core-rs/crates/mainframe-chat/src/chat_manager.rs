@@ -115,6 +115,7 @@ mod small_model;
 mod task_links;
 mod task_result_retry;
 pub use resume_history::HistoryRetry;
+pub use small_model::AskedBy;
 mod read_only;
 mod release_forks;
 mod send;

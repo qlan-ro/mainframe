@@ -65,6 +65,7 @@ pub use import::{continuation_status, discard_continuation, import_continuation}
 pub use network::{GitNetwork, fetch_destination};
 pub use remote::{RemoteAddress, SourceRemote, source_remote};
 pub use remote_tips::advertise_remote;
+pub(crate) use secrets::named_like_a_secret;
 pub use stream::{
     BundleFile, MAX_STREAM_BYTES, load_continuation, read_continuation, stream_length,
     write_continuation,
