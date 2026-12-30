@@ -22,13 +22,17 @@ export function useNoteEdit(projectId: string, update: (note: Note, text: string
     },
     [key],
   );
-  function open(note: Note) {
+  function leaveOther() {
     const other = peekDraft(key);
-    if (!unchanged(key))
-      showUnsaved('The other note wasn’t saved', () => {
-        setClicked(other?.noteId);
-        putDraft(key, other);
-      });
+    if (unchanged(key)) return;
+    showUnsaved('The other note wasn’t saved', () => {
+      leaveOther();
+      setClicked(other?.noteId);
+      putDraft(key, other);
+    });
+  }
+  function open(note: Note) {
+    leaveOther();
     setClicked(note.id);
     putDraft(key, { noteId: note.id, text: note.text, base: note.text });
   }

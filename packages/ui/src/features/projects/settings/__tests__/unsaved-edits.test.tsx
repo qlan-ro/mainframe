@@ -54,8 +54,12 @@ it('keeps an unsaved edit behind Reopen when another note takes its place', asyn
   await userEvent.click(screen.getByText('Prices are in cents'));
   expect(field()).toHaveValue('Prices are in cents');
   expect(await screen.findByText('The other note wasn’t saved')).toBeInTheDocument();
+  type('Prices are in euros');
   await userEvent.click(screen.getByRole('button', { name: 'Reopen' }));
   expect(field()).toHaveValue('The launch is in April');
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Reopen' })).toHaveLength(1));
+  await userEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(field()).toHaveValue('Prices are in euros');
 });
 
 it('says that another note has the same text, and returns to the note once it is saved', async () => {
