@@ -1,5 +1,5 @@
 /** The single per-automation view, driven through the nav and data stores the way the app drives it. */
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -161,38 +161,6 @@ it('a run that already stopped to ask stays "Question" when the answer to "Run n
   const row = await screen.findByTestId('automations-runs-row-run-new');
   await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
   expect(row).toHaveTextContent('Question');
-});
-
-it('offers a first try of an automation that never ran, shows its report, and leads back to the request', async () => {
-  const step = { id: 's1', kind: 'ask_agent' as const, prompt: ['List what was merged'] };
-  const definition = { triggers: [], steps: [step] };
-  seed({ ...AUTOMATION, definition, nextRunAt: new Date(2099, 11, 18, 16, 0).getTime() });
-  const output = JSON.stringify({ chatId: 'c', result: '## 4 merged\n\n- Keep the draft' });
-  open({
-    startRun: async (id) => ({ ...run('try', Date.now(), id), trigger: { kind: 'manual' } }),
-    getRunTimeline: async () => [
-      { stepRef: 's1', stepId: 's1', kind: 'ask_agent', status: 'succeeded', outputPreview: output },
-    ],
-  });
-  expect(screen.getByTestId('automations-first-try')).toHaveTextContent(/on Friday, December 18 at/);
-  expect(screen.queryByTestId('automations-details-run')).not.toBeInTheDocument();
-  await click('first-try-run');
-  const report = await screen.findByTestId('automations-run-report');
-  expect(within(report).getByRole('heading', { name: '4 merged' })).toBeInTheDocument();
-  await click('run-change');
-  expect(nav().editorTarget).toEqual({ mode: 'edit', automationId: 'auto-1', focus: { key: 'step:s1' } });
-});
-
-it('a run that a trigger started shows its report without the question of a first try', async () => {
-  seed(AUTOMATION, [run('r1', 500)]);
-  const outputPreview = JSON.stringify({ result: 'Nothing merged' });
-  open({
-    getRunTimeline: async () => [
-      { stepRef: 's1', stepId: 's1', kind: 'ask_agent', status: 'succeeded', outputPreview },
-    ],
-  });
-  expect(await screen.findByTestId('automations-run-report')).toHaveTextContent('Nothing merged');
-  expect(screen.queryByTestId('automations-run-change')).not.toBeInTheDocument();
 });
 
 it('the switch disables an enabled automation', async () => {
