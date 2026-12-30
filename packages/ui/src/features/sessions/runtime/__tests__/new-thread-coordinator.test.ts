@@ -104,7 +104,34 @@ it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
     'a new worktree, made once the chat exists',
     PENDING_WORKTREE,
     ['claude', DRAFT],
-    [[PORT, 'chat-1', 'main', 'feat/new']],
+    [[PORT, 'chat-1', 'main', 'feat/new', undefined]],
+  ],
+  [
+    'a new worktree with what its form showed, less what was left unticked',
+    {
+      ...PENDING_WORKTREE,
+      worktreeContents: {
+        projectId: DRAFT.projectId,
+        files: ['.env'],
+        copy: true,
+        commands: ['pnpm install'],
+        run: false,
+      },
+    },
+    ['claude', DRAFT],
+    [[PORT, 'chat-1', 'main', 'feat/new', { copyFiles: ['.env'], commands: [] }]],
+  ],
+  [
+    'a new worktree, not with what the form showed for another folder',
+    {
+      ...PENDING_WORKTREE,
+      worktreeContents: {
+        ...{ projectId: DRAFT.projectId, files: ['.env'], copy: true, commands: ['pnpm install'], run: false },
+        folder: '/srv/other',
+      },
+    },
+    ['claude', DRAFT],
+    [[PORT, 'chat-1', 'main', 'feat/new', undefined]],
   ],
   [
     'no project, whatever worktree it still holds',

@@ -120,6 +120,8 @@ mod rebind;
 mod update;
 mod worktree;
 
+pub use enable::NewWorktree;
+
 #[cfg(test)]
 #[path = "config_manager_tests.rs"]
 mod tests;

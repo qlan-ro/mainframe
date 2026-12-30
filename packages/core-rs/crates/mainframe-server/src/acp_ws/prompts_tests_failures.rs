@@ -36,6 +36,10 @@ impl PromptPort for Failing {
         true
     }
 
+    fn ready<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     fn submit<'a>(
         &'a self,
         session: &'a str,

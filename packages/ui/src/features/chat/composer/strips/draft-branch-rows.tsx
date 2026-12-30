@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FolderPlus } from 'lucide-react';
 import { CommandGroup, CommandItem, CommandSeparator } from '@/components/ui/command';
 import { FadeLabel } from '@/components/ui/fade-label';
@@ -47,6 +48,8 @@ export interface DraftBranchMenuProps {
   onManage: () => void;
   lastUse: (path: string) => FolderUse;
   onCreateWorktree: (name: string) => void;
+  /** What a new worktree gets besides its branch, under the list. */
+  contents?: ReactNode;
 }
 
 export const branchValue = (name: string) => `branch:${name}`;

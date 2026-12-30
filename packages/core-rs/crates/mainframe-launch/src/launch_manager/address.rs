@@ -1,5 +1,7 @@
 //! Finds the local address a script prints once its page is up.
 
+use mainframe_runtime::ansi::strip_ansi;
+
 /// Longer than any address with the colour codes a server puts in it.
 const KEEP: usize = 1024;
 
@@ -18,7 +20,7 @@ impl AddressWatch {
             return None;
         }
         self.recent.push_str(chunk);
-        let port = local_port(&without_colour(&self.recent));
+        let port = local_port(&strip_ansi(&self.recent));
         self.done = port.is_some();
         let excess = self.recent.len().saturating_sub(KEEP);
         let cut = self.recent.ceil_char_boundary(excess);
@@ -36,17 +38,6 @@ fn local_port(text: &str) -> Option<u16> {
         let end = port.find(|c: char| !c.is_ascii_digit())?;
         port[..end].parse().ok().filter(|port| *port > 0)
     })
-}
-
-/// Drops `ESC [ … letter`, which servers also put inside the address.
-fn without_colour(text: &str) -> String {
-    let mut parts = text.split("\u{1b}[");
-    let mut plain = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let end = part.find(|c: char| c.is_ascii_alphabetic());
-        plain.push_str(end.map_or("", |end| &part[end + 1..]));
-    }
-    plain
 }
 
 #[cfg(test)]

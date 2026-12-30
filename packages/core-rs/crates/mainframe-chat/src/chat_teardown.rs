@@ -25,6 +25,7 @@ use crate::worktree_offer::WorktreeOfferRegistry;
 /// | message cache    | release | release | unpin  | release |
 /// | permission state | forget  | clear   | keep   | forget  |
 /// | worktree offers  | forget  | forget  | forget | keep    |
+/// | worktree setup   | stop    | stop    | stop   | keep    |
 /// | release tokens   | forget  | forget  | forget | forget  |
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TeardownMode {
@@ -48,6 +49,7 @@ pub(crate) struct ChatTeardown {
     pub messages: Arc<Mutex<MessageCache>>,
     pub permissions: Arc<Mutex<PermissionManager>>,
     pub worktree_offers: Arc<WorktreeOfferRegistry>,
+    pub worktree_setups: crate::worktree_setup::WorktreeSetups,
     pub event_handler: Arc<EventHandler>,
 }
 
@@ -75,6 +77,7 @@ impl ChatTeardown {
         }
         if mode != TeardownMode::Offload {
             self.worktree_offers.forget(chat_id);
+            self.worktree_setups.drop_chat(chat_id);
         }
         self.event_handler.clear_display_state(chat_id);
     }

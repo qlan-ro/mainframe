@@ -60,6 +60,10 @@ impl PromptDesk {
         let admission = {
             let _turn = turn.guard().await;
             let _entered = entry.guard().await;
+            tokio::select! {
+                () = self.port.ready(session) => {}
+                () = self.until_withdrawn(session, id) => {}
+            }
             let invocation = match &prompt.slash {
                 // A withdrawn prompt frees the gate instead of holding the Stop behind it.
                 Some(slash) => tokio::select! {

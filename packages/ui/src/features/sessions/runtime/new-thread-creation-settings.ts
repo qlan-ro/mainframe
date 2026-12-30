@@ -51,8 +51,15 @@ export async function applyDraftTuning(port: number, chatId: string, cfg: Initia
 export async function applyPendingWorktree(port: number, chatId: string, cfg: DraftCfg): Promise<void> {
   if (!cfg.pendingWorktree || cfg.projectId == null || cfg.temporary === true) return;
   const { baseBranch, branchName } = cfg.pendingWorktree;
+  const shown = cfg.worktreeContents;
+  // A form that was open for another folder says nothing about this one.
+  const contents = shown?.projectId === cfg.projectId &&
+    shown.folder === cfg.boundProjectPath && {
+      copyFiles: shown.copy ? shown.files : [],
+      commands: shown.run ? shown.commands : [],
+    };
   try {
-    await enableWorktree(port, chatId, baseBranch, branchName);
+    await enableWorktree(port, chatId, baseBranch, branchName, contents || undefined);
   } catch (err) {
     const reason = err instanceof Error && err.message ? err.message : String(err);
     throw new Error(`Couldn't create worktree "${branchName}": ${reason}`);

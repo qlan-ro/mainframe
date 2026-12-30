@@ -3,6 +3,7 @@ import type { AdapterProcess } from './adapter.js';
 import type { UIZone } from './plugin.js';
 import type { LaunchProcessStatus } from './launch.js';
 import type { AutomationRunSummary, AutomationInteractionSummary } from './automation.js';
+import type { WorktreeSetup } from './worktree-setup.js';
 import type { WorktreeSwitchOffer, WorktreeOfferOutcome } from './worktree-offer.js';
 import type { DelegatedTask } from './orchestration.js';
 
@@ -104,6 +105,8 @@ export type DaemonEvent =
   | { type: 'provider.cli.updated'; status: import('./cli-update.js').ProviderCliStatus }
   | { type: 'provider.setup.updated'; status: import('./provider-setup.js').LocalProviderStatus }
   | { type: 'chat.prDetected'; chatId: string; pr: import('./adapter.js').DetectedPr }
+  /** `null` once nothing waits for it. */
+  | { type: 'worktree.setup'; chatId: string; setup: WorktreeSetup | null }
   | { type: 'worktree.offer.raised'; chatId: string; offer: WorktreeSwitchOffer }
   | { type: 'worktree.offer.resolved'; chatId: string; worktreePath: string; outcome: WorktreeOfferOutcome }
   | { type: 'worktree.offer.snapshot'; chatId: string; offers: WorktreeSwitchOffer[] }

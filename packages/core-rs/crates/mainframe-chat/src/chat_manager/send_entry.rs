@@ -12,6 +12,7 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<(), SendError> {
+        self.worktree_setups.ready(chat_id).await;
         self.send_message_with_queue_id(chat_id, content, attachment_ids, command)
             .await
             .map(|_| ())

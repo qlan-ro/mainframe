@@ -204,10 +204,18 @@ function worktreeManagement(
     });
 
   /** Isolate the active session into a new worktree on `branchName` forked from `baseBranch`. */
-  const enableWorktree = (port: number, chatId: string, baseBranch: string, branchName: string): Promise<void> =>
+  const enableWorktree = (
+    port: number,
+    chatId: string,
+    baseBranch: string,
+    branchName: string,
+    /** Without it, the worktree gets what is kept for the project. */
+    contents?: { copyFiles: string[]; commands: string[] },
+  ): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/enable-worktree`, {
       baseBranch,
       branchName,
+      ...contents,
     });
 
   /** Attach the active session to an existing worktree at `worktreePath` on `branchName`. */

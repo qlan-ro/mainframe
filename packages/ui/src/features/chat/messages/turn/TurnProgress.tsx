@@ -8,6 +8,8 @@ import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
 import { QUIET_MS, THINKING, visibleTailId, type TurnPhase } from '../../thread/turn-phase';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
+import { useWorktreeSetup } from './use-worktree-setup';
+import { WorktreeSetupRow } from './WorktreeSetupRow';
 import { useTailStep } from './use-slice-steps';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
@@ -59,6 +61,8 @@ export function useStepThinking(stepKey: string) {
 
 export function TurnProgress() {
   const phase = useContext(TailPhase);
+  const setup = useWorktreeSetup();
+  if (setup) return <WorktreeSetupRow {...setup} />;
   return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 

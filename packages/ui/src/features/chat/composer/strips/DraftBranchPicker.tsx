@@ -27,6 +27,7 @@ import { useComposerHandoff } from '../use-composer-handoff';
 import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnvironment } from './draft-environment';
 import { TriggerLabel } from './draft-branch-labels';
 import { DraftBranchMenu } from './DraftBranchMenu';
+import { NewWorktreeContents } from './NewWorktreeContents';
 import { useProjectBranch } from './project-branches';
 import { confirmSwitch } from '@/features/git/confirm-switch';
 import { useFolderSessions } from './use-folder-sessions';
@@ -176,6 +177,7 @@ function branchMenu(
   actions: ReturnType<typeof worktreeActions>,
 ) {
   const { data, worktrees, env, checked, canUseGit, lastUse, current, set, setOpen } = picker;
+  const { port, projectId, selectedFolder, localId } = picker;
   const { openManager, toggleNewWorktree, toggleTemporary } = actions;
   return (
     <PopoverContent
@@ -206,6 +208,7 @@ function branchMenu(
           setOpen(false);
         }}
         onManage={openManager}
+        contents={<NewWorktreeContents port={port} projectId={projectId} folder={selectedFolder} localId={localId} />}
       />
     </PopoverContent>
   );

@@ -142,7 +142,8 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "launch.port.timeout")]
     LaunchPortTimeout(LaunchPort),
-    /// The run printed the address of its page.
+    #[serde(rename = "worktree.setup")]
+    WorktreeSetup(crate::worktree_setup::WorktreeSetupUpdate),
     #[serde(rename = "launch.page")]
     LaunchPage(LaunchPort),
     #[serde(rename = "launch.scopeReleased")]

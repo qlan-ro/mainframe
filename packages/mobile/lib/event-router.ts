@@ -44,6 +44,7 @@ const eventDisposition = {
   'provider.cli.updated': 'native',
   'provider.setup.updated': 'none',
   'chat.prDetected': 'native',
+  'worktree.setup': 'embed',
   'worktree.offer.raised': 'embed',
   'worktree.offer.resolved': 'embed',
   'worktree.offer.snapshot': 'embed',

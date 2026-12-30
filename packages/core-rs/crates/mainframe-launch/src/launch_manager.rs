@@ -174,7 +174,7 @@ mod tests;
 
 mod address;
 mod construction;
-mod env;
+pub(crate) mod env;
 mod lifecycle;
 mod process;
 mod pty;

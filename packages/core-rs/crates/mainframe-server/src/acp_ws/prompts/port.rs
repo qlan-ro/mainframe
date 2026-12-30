@@ -20,6 +20,9 @@ pub trait PromptPort: Send + Sync {
     /// Whether `session` names a chat.
     fn knows(&self, session: &str) -> bool;
 
+    /// Resolves once the session's new worktree is set up, or nobody waits for it.
+    fn ready<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
+
     fn submit<'a>(
         &'a self,
         session: &'a str,
@@ -85,6 +88,10 @@ pub(super) struct ChatPort {
 impl PromptPort for ChatPort {
     fn knows(&self, session: &str) -> bool {
         self.manager.get_chat(session).is_some()
+    }
+
+    fn ready<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(self.manager.worktree_setups().ready(session))
     }
 
     fn submit<'a>(

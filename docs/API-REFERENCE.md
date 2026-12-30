@@ -481,7 +481,12 @@ Source: `routes/worktree.rs`.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{id}/git/worktrees` | List a project's git worktrees | — | Worktree list |
-| `POST /api/chats/{id}/enable-worktree` | Move a chat onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
+| `POST /api/chats/{id}/enable-worktree` | Move a chat onto a new worktree | `{ baseBranch, branchName, copyFiles?, commands? }`; without the last two it gets what is kept for the project | `ok_empty`, `409` if the chat is mid-turn |
+| `GET /api/chats/{id}/worktree-setup` | The commands the chat's first message waits for | none | `{ status: 'running' \| 'failed', startedAt, output, exitCode? }`, `null` when nothing waits |
+| `POST /api/chats/{id}/worktree-setup/retry` | Run them again after a failure | none | Empty success |
+| `POST /api/chats/{id}/worktree-setup/start` | Let the message go out now; commands that still run go on | none | Empty success |
+| `GET /api/projects/{id}/worktree-setup` | What a new worktree gets: the files Git ignores, ticked per `.worktreeinclude`, and the commands to run | `?chatId=` or `?folder=` | `{ files: { path, copied }[], commands, lockFile }` |
+| `PUT /api/projects/{id}/worktree-setup` | Keep another choice | `{ copyFiles?: string[], commands?: string }`, one command per line | Empty success |
 | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
@@ -915,6 +920,7 @@ reaches everyone.
 | `launch.tunnel` | `projectId`, `effectivePath`, `name`, `url` |
 | `launch.tunnel.failed` | `projectId`, `effectivePath`, `name`, `error` |
 | `launch.port.timeout` | `projectId`, `effectivePath`, `name`, `port` |
+| `worktree.setup` | `chatId`, `setup` (`null` once nothing waits). Sent to every client |
 | `launch.page` | `projectId`, `effectivePath`, `name`, `port`. Sent once per run, when a launch with a `source` prints a local address |
 | `launch.scopeReleased` | `projectId`, `effectivePath` |
 | `sessions.external.count` | `projectId`, `count` |

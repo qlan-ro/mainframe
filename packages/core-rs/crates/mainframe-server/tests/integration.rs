@@ -267,6 +267,8 @@ mod workflow_agent_files_route;
 mod workflow_runs_history;
 #[path = "worktree_delete_order.rs"]
 mod worktree_delete_order;
+#[path = "worktree_setup.rs"]
+mod worktree_setup;
 #[path = "worktree_teardown_shared_port_tunnel.rs"]
 mod worktree_teardown_shared_port_tunnel;
 #[path = "ws_integration.rs"]
