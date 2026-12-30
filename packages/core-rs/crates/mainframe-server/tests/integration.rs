@@ -135,6 +135,8 @@ mod http_integration;
 mod image_payload_sharing;
 #[path = "image_wire_golden.rs"]
 mod image_wire_golden;
+#[path = "launch_detected.rs"]
+mod launch_detected;
 #[path = "launch_port_in_use.rs"]
 mod launch_port_in_use;
 #[path = "live_vs_cold_reload_golden.rs"]
@@ -265,6 +267,8 @@ mod workflow_agent_files_route;
 mod workflow_runs_history;
 #[path = "worktree_delete_order.rs"]
 mod worktree_delete_order;
+#[path = "worktree_setup.rs"]
+mod worktree_setup;
 #[path = "worktree_teardown_shared_port_tunnel.rs"]
 mod worktree_teardown_shared_port_tunnel;
 #[path = "ws_integration.rs"]

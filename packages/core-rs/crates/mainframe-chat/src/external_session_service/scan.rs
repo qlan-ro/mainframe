@@ -16,10 +16,12 @@ pub(super) async fn scan_page_impl<D: ExternalSessionDeps>(
 
     let adapter_ids = deps.external_session_adapter_ids();
     let exclude_ids = deps.get_imported_session_ids()?;
+    let worktrees = deps.list_worktrees(&project).await;
+    let folders = import::session_folders(&worktrees, project);
 
     // Count-only: each adapter returns its total without enriching.
     if limit <= 0 {
-        return count_sessions(deps, project_id, &project, &adapter_ids, &exclude_ids).await;
+        return count_sessions(deps, project_id, &folders, &adapter_ids, &exclude_ids).await;
     }
 
     // Over-fetch each adapter's prefix [0, offset+limit), then merge-sort across
@@ -30,7 +32,7 @@ pub(super) async fn scan_page_impl<D: ExternalSessionDeps>(
     let mut total = 0;
     for adapter_id in &adapter_ids {
         match deps
-            .list_external_sessions(adapter_id, &project, &exclude_ids, 0, prefix_limit)
+            .list_external_sessions(adapter_id, &folders, &exclude_ids, 0, prefix_limit)
             .await
         {
             Ok(mut page) => {
@@ -174,14 +176,14 @@ pub(super) fn strip_xml_tags(text: &str) -> String {
 async fn count_sessions<D: ExternalSessionDeps>(
     deps: &D,
     project_id: &str,
-    project: &str,
+    folders: &SessionFolders,
     adapter_ids: &[String],
     exclude_ids: &[String],
 ) -> Result<ExternalSessionPage, SeamError> {
     let mut total = 0;
     for adapter_id in adapter_ids {
         match deps
-            .list_external_sessions(adapter_id, project, exclude_ids, 0, 0)
+            .list_external_sessions(adapter_id, folders, exclude_ids, 0, 0)
             .await
         {
             Ok(page) => total += page.total,

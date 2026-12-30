@@ -11,10 +11,14 @@ import { convertAcpItems } from '../../view-model/convert-acp-item';
 import { workerLink } from '@/features/session-moves/worker-identity';
 import { SystemMessage } from '../SystemMessage';
 
-const state = vi.hoisted(() => ({ meta: {} }));
+const state = vi.hoisted(() => ({ meta: {}, text: '' }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (value: unknown) => unknown) => selector({ message: { id: 'm' } }),
-  MessagePrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div>, Parts: () => null },
+  MessagePrimitive: {
+    Root: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Parts: ({ components }: { components: { Text: (part: { text: string }) => ReactNode } }) =>
+      state.text ? <components.Text text={state.text} /> : null,
+  },
 }));
 vi.mock('../../view-model/message-data', async (original) => ({
   ...(await original<object>()),
@@ -167,4 +171,13 @@ it.each([
   show(switched({ moved }));
   expect(screen.getByTestId('chat-moved-note-seg_1').textContent).toBe(text);
   expect(screen.queryByText(/Switched to/)).toBeNull();
+});
+
+it('shows what a new worktree could not get as a failure with its reason', () => {
+  state.text = 'Couldn’t copy .env.test. No permission to read it.';
+  show({});
+  state.text = '';
+  const pill = screen.getByTestId('chat-worktree-failure');
+  expect(pill.textContent).toContain('Couldn’t copy .env.test.');
+  expect(pill.textContent).toContain('No permission to read it.');
 });

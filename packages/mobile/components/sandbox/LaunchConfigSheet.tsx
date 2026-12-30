@@ -1,6 +1,6 @@
 import type { LaunchConfigRow } from '../../lib/api';
 import { useMemo } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { Play, Square, RotateCcw } from 'lucide-react-native';
@@ -18,6 +18,9 @@ interface LaunchConfigSheetProps {
   /** Whether `configs` is the project's list, or it is still being read or couldn't be. */
   state?: 'loading' | 'ready' | 'failed';
   onReload?: () => void;
+  /** What the row that shows or hides the rest says; none when every config is listed. */
+  more?: string | null;
+  onMore?: () => void;
   visible: boolean;
   onClose: () => void;
   onRun: (name: string) => void;
@@ -83,11 +86,29 @@ function LaunchRow({ item, status, onRun, onStop, onRestart }: RowActions & { it
   );
 }
 
+function MoreRow({ label, onPress }: { label: string; onPress?: () => void }) {
+  return (
+    <>
+      <Divider />
+      <Pressable
+        testID="launch-config-more"
+        accessibilityRole="button"
+        onPress={onPress}
+        className="min-h-11 justify-center px-3.5 active:opacity-60"
+      >
+        <Text className="text-mv-15 text-mv-text-3">{label}</Text>
+      </Pressable>
+    </>
+  );
+}
+
 export function LaunchConfigSheet({
   scope,
   configs,
   state = 'ready',
   onReload = () => {},
+  more,
+  onMore,
   visible,
   onClose,
   onRun,
@@ -114,6 +135,7 @@ export function LaunchConfigSheet({
             />
           )}
           ItemSeparatorComponent={Divider}
+          ListFooterComponent={more ? <MoreRow label={more} onPress={onMore} /> : undefined}
           ListEmptyComponent={<LaunchListNotice state={state} onRetry={onReload} />}
         />
       </View>

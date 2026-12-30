@@ -1,5 +1,7 @@
 //! `chat_send`: message an existing chat now, after its turn, or into it.
 
+use std::sync::Arc;
+
 use mainframe_types::chat::ChatStatus;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -64,7 +66,7 @@ impl Validate for Input {
 }
 
 pub(super) async fn run(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     args: Value,
 ) -> Result<Value, ToolError> {
@@ -84,7 +86,7 @@ pub(super) async fn run(
                 "The chat has no active turn to steer.",
             ));
         }
-        (ChatState::Idle, _) => {
+        (ChatState::Idle, _) if svc.port.awaits_setup(&target.id).is_none() => {
             svc.port.send(&target.id, &body).await?;
             ("started", None)
         }
@@ -101,6 +103,7 @@ pub(super) async fn run(
                 body,
                 &input.message,
             );
+            svc.flush_after_setup(&target.id);
             ("queued", Some(id))
         }
     };

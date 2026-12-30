@@ -13,6 +13,15 @@ const projectPath = (id: DraftPlace['projectId']) =>
 /** A draft with no folder picked runs in its project's own. */
 export const folderOf = ({ projectId, boundProjectPath }: DraftPlace) => boundProjectPath ?? projectPath(projectId);
 
+/** What the new worktree's form showed for the folder the draft runs in; a form for another folder says nothing. */
+export function contentsHere(draft: DraftCfg): DraftCfg['worktreeContents'] {
+  const shown = draft.worktreeContents;
+  const here =
+    shown?.projectId === draft.projectId &&
+    folderOf({ projectId: shown.projectId, boundProjectPath: shown.folder }) === folderOf(draft);
+  return here ? shown : undefined;
+}
+
 /** A branch checked out in place, a temporary session and a worktree's new name leave the files where they are. */
 export function samePlace(a: DraftPlace, b: DraftPlace): boolean {
   return (

@@ -157,6 +157,7 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
   const { rows, exactTree } = searchRows(props, query);
   const { branches, error, retry } = rows.data;
   const temporary = props.env.kind === 'temporary';
+  const withContents = props.env.kind === 'new-worktree' && query === '';
   const { reset, ...selection } = useSelectedRow(rows);
   return (
     <Command shouldFilter={false} {...selection} className="rounded-none! bg-transparent p-0">
@@ -180,7 +181,11 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
           />
         )}
         <CommandList
-          className={cn(MENU_GROUPS, 'max-h-[calc(var(--radix-popover-content-available-height,100vh)-5.75rem)]')}
+          className={cn(
+            MENU_GROUPS,
+            'max-h-[calc(var(--radix-popover-content-available-height,100vh)-5.75rem)]',
+            withContents && 'max-h-[calc(var(--radix-popover-content-available-height,100vh)-12.75rem)]',
+          )}
         >
           <div className="px-2 empty:hidden">
             {error ? (
@@ -212,6 +217,7 @@ export function DraftBranchMenu(props: DraftBranchMenuProps) {
           <ManageRow {...rows} />
         </CommandList>
       </div>
+      {withContents && props.contents}
     </Command>
   );
 }

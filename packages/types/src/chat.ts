@@ -117,6 +117,8 @@ export interface Chat extends UnattendedQuestions {
   /** What cut the last run off, while the chat waits to go on. */
   stoppedBy?: StoppedBy;
   lastAnswer?: string;
+  /** When the session was brought in from the terminal: what is older was said there. */
+  importedAt?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;

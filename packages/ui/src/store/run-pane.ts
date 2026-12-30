@@ -35,6 +35,8 @@ export interface RunTab {
   config?: string;
   /** Resolved dev-server port for a preview tab (the webview loads localhost:port). */
   port?: number;
+  /** A launch without a launch.json: a `console` until its page is up, a `preview` from then on. */
+  detected?: true;
   /** `preview` and `console`: what the launch runs. */
   command?: string;
   /** `terminal`: the folder it was opened in, with ~ for the home folder. */

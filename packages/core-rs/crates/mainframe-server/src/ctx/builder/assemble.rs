@@ -3,6 +3,7 @@ use crate::credentials::CredentialService;
 use crate::provider_setup::ProviderSetup;
 use crate::voice::{VoiceConfig, VoiceService};
 use crate::worker_role::personal_worker_from_env as from_env;
+use mainframe_launch::command_env;
 
 #[derive(Debug, thiserror::Error)]
 #[error("missing application context dependency: {0}")]
@@ -66,6 +67,8 @@ impl AppCtxBuilder {
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
         let credentials = required!(self, credentials);
+        let chat_manager = required!(self, chat_manager);
+        (chat_manager.worktree_setups()).run_with(command_env(&core.resolved_path));
         Ok(AppCtx {
             services: services_ctx(
                 &core,
@@ -89,7 +92,7 @@ impl AppCtxBuilder {
                 tunnel_url: required!(self, tunnel_url),
             },
             chat: ChatCtx::new(
-                required!(self, chat_manager),
+                chat_manager,
                 required!(self, facade_hub),
                 required!(self, orchestration),
                 required!(self, facade_heartbeat_interval_ms),

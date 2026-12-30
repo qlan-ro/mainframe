@@ -1,6 +1,8 @@
 //! Path helpers for discovering Claude's own external session JSONL files under
 //! `<Claude folder>/projects/<encoded>/`.
 
+use mainframe_types::paths::{SessionFolders, encode_claude_project_path};
+
 /// basename (minus `.jsonl`) is a UUID — skips progress.jsonl, queue-operation.jsonl, etc.
 pub(crate) fn is_uuid_jsonl(filename: &str) -> bool {
     let Some(stem) = filename.strip_suffix(".jsonl") else {
@@ -20,10 +22,10 @@ pub(crate) async fn canonicalize_project_path(p: &str) -> String {
     }
 }
 
-/// Discover every encoded dir under the projects root whose prefix matches the project.
-pub(crate) async fn discover_project_dirs(project_path: &str) -> Vec<String> {
+/// Discover every encoded dir under the projects root whose prefix matches one of the folders.
+pub(crate) async fn discover_project_dirs(folders: &SessionFolders) -> Vec<String> {
     let root = crate::transcript::claude_projects_root();
-    let encoded_prefix = mainframe_types::paths::encode_claude_project_path(project_path);
+    let prefixes: Vec<String> = folders.all().map(encode_claude_project_path).collect();
     let mut entries = match tokio::fs::read_dir(&root).await {
         Ok(e) => e,
         Err(_) => return Vec::new(), // no Claude session dir for this project
@@ -31,7 +33,11 @@ pub(crate) async fn discover_project_dirs(project_path: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == encoded_prefix || name.starts_with(&format!("{encoded_prefix}-")) {
+        let own = |prefix: &String| {
+            let rest = name.strip_prefix(prefix.as_str());
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+        };
+        if prefixes.iter().any(own) {
             out.push(root.join(&name).to_string_lossy().to_string());
         }
     }

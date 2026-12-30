@@ -3,6 +3,7 @@ use super::*;
 use mainframe_runtime::sync::FlightClaim;
 use mainframe_types::chat::ResolvedTuning;
 use mainframe_types::sync::LockExt as _;
+use mainframe_types::worktree_setup::WorktreeChoice;
 use tokio::sync::OwnedMutexGuard;
 
 impl ChatManager {
@@ -76,10 +77,26 @@ impl ChatManager {
         base_branch: &str,
         branch_name: &str,
     ) -> Result<(), ConfigError> {
-        let _held = self.claim_rebind(chat_id).await?;
-        self.config
-            .enable_worktree(chat_id, base_branch, branch_name)
+        let kept = WorktreeChoice::default();
+        self.enable_chosen_worktree(chat_id, base_branch, branch_name, kept)
             .await
+    }
+
+    /// `enable_worktree` with what a person chose for the new worktree.
+    pub async fn enable_chosen_worktree(
+        &self,
+        chat_id: &str,
+        base_branch: &str,
+        branch_name: &str,
+        choice: WorktreeChoice,
+    ) -> Result<(), ConfigError> {
+        let _held = self.claim_rebind(chat_id).await?;
+        let created = self
+            .config
+            .enable_worktree(chat_id, base_branch, branch_name)
+            .await?;
+        self.set_up_worktree(chat_id, created, choice).await;
+        Ok(())
     }
 
     /// `enable_worktree` that reuses `branch_name` when it already exists; see
@@ -91,9 +108,13 @@ impl ChatManager {
         branch_name: &str,
     ) -> Result<(), ConfigError> {
         let _held = self.claim_rebind(chat_id).await?;
-        self.config
+        let created = self
+            .config
             .enable_or_reuse_worktree(chat_id, base_branch, branch_name)
-            .await
+            .await?;
+        self.set_up_worktree(chat_id, created, WorktreeChoice::default())
+            .await;
+        Ok(())
     }
 
     pub async fn attach_worktree(
@@ -163,7 +184,15 @@ impl ChatManager {
             .fork_to_worktree(chat_id, base_branch, branch_name)
             .await?;
         if let Err(error) = self
-            .enable_worktree(&new_chat_id, base_branch, branch_name)
+            .enable_chosen_worktree(
+                &new_chat_id,
+                base_branch,
+                branch_name,
+                WorktreeChoice {
+                    attended: true,
+                    ..Default::default()
+                },
+            )
             .await
         {
             if let Err(cleanup) = self.discard_chat(&new_chat_id).await {

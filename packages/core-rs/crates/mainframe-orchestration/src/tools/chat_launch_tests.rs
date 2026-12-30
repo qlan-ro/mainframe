@@ -169,3 +169,31 @@ async fn failed_first_prompt_retires_only_the_new_worktree() {
         assert_eq!(port.lock().retired, [("launched1".into(), delete)]);
     }
 }
+
+#[tokio::test]
+async fn messages_to_a_chat_whose_worktree_is_being_set_up_wait_in_order() {
+    let port = FakePort::new();
+    working_caller(&port, ExecutionMode::Default);
+    let (svc, ctx) = service_with(port.clone(), "caller");
+    let (done, setup) = tokio::sync::watch::channel(false);
+    port.lock().setup = Some(setup);
+    let out = run(&svc, &ctx, json!({ "prompt": "first" })).await.unwrap();
+    assert_eq!(out["promptDelivery"], "queued");
+    let args = json!({ "chatId": out["chatId"], "message": "second" });
+    let send = crate::tools::Tool::ChatSend.run(&svc, &ctx, args);
+    assert_eq!(send.await.unwrap()["delivery"], "queued");
+    svc.try_flush(out["chatId"].as_str().unwrap()).await;
+    assert!(port.lock().sent.is_empty());
+
+    done.send_replace(true);
+    let sent = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while port.lock().sent.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    });
+    sent.await.expect("nothing was sent");
+    let state = port.lock();
+    let body = &state.sent[0].1;
+    let order = [body.find("first"), body.find("second")];
+    assert!(order[0].is_some() && order[0] < order[1], "{body}");
+}

@@ -21,6 +21,7 @@ export function DraftTask({ threadId, task, ...open }: { threadId: string; task:
       }
       title={task.title}
       where={[task.title, task.detail].filter(Boolean).join(' · ')}
+      remark={task.issue ? task.detail : undefined}
       preview={
         <div className="px-1 text-body wrap-anywhere">
           {task.title}

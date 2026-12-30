@@ -2,6 +2,7 @@
 //! child gets only the prompt; its result comes back as a tool result (wait
 //! mode) or as one message once the parent is idle (async mode).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_computer::AppRequest;
@@ -42,7 +43,8 @@ pub(super) fn definition() -> ToolDef {
             of polling. mode wait blocks until the task finishes, the child needs a permission \
             answer, or timeoutMs passes, but each call actually blocks for well under a \
             minute: waitReturned timeout before timeoutMs has elapsed does not cancel the \
-            task, call task_status with the returned taskId to keep waiting. Reuse \
+            task, call task_status with the returned taskId to keep waiting. Status queued means \
+            its new worktree is still being set up. Reuse \
             clientRequestId when retrying so the task is not started twice.",
         input_schema: object_schema(
             json!({
@@ -134,7 +136,7 @@ impl Validate for Input {
 }
 
 pub(super) async fn run(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     args: Value,
 ) -> Result<Value, ToolError> {
@@ -168,7 +170,7 @@ pub(super) async fn run(
 /// Starts the child that works on a Computer Use goal, with the approval the
 /// caller holds.
 pub(super) async fn start_goal(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     caller: &ChatView,
     driver: Driver,

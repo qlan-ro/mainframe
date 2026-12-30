@@ -34,6 +34,8 @@ export interface MarkerPillProps {
   receipt?: string;
   state?: 'done' | 'running' | 'failed';
   hint?: string;
+  /** Why it failed, in grey after the label. */
+  reason?: string;
   activityId?: string;
   /** The calls its closed card holds, for a jump to open it. */
   activityGroup?: string;
@@ -71,6 +73,7 @@ function PillLine(props: MarkerPillProps) {
           </>
         )}
       </TraceTitle>
+      {props.reason && <TraceDescription className="-ml-1 truncate">{props.reason}</TraceDescription>}
       {(receipt || state === 'running') && (
         <TraceDescription className="inline-flex items-center gap-1 text-inherit">
           <span aria-hidden className="mr-0.5">

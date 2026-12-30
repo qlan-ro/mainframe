@@ -2,6 +2,7 @@
 //! extraction, and the outcome-to-`Result` mapping shared by all four
 //! `mod.rs` entry points.
 
+use mainframe_runtime::ansi::strip_ansi;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -74,44 +75,6 @@ async fn spawn_and_capture(spec: CommandSpec, timeout_ms: u64, path: &str) -> Cl
             }
         }
     }
-}
-
-/// Strips CSI (`ESC [ … final-byte`) and OSC (`ESC ] … BEL|ST`) escapes, plus
-/// any other bare two-character escape — no ANSI crate is in the workspace
-/// allowlist, so this is hand-rolled. `pub(crate)` so `probe_parse` (which
-/// strips the CLI's TUI probe output the same way) can reuse it.
-pub(crate) fn strip_ansi(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '\u{1b}' {
-            out.push(c);
-            continue;
-        }
-        match chars.peek() {
-            Some('[') => {
-                chars.next();
-                for next in chars.by_ref() {
-                    if next.is_ascii_alphabetic() || next == '@' || next == '~' {
-                        break;
-                    }
-                }
-            }
-            Some(']') => {
-                chars.next();
-                for next in chars.by_ref() {
-                    if next == '\u{7}' {
-                        break;
-                    }
-                }
-            }
-            Some(_) => {
-                chars.next();
-            }
-            None => {}
-        }
-    }
-    out
 }
 
 /// Last `n` chars of `s`, on a char boundary.

@@ -86,6 +86,7 @@ pub mod turn_context;
 pub mod unattended;
 pub mod validation;
 pub mod worktree_offer;
+pub mod worktree_setup;
 
 /// A boxed `Send` future, the return type of the daemon's async trait methods.
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;

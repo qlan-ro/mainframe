@@ -132,8 +132,12 @@ async fn resolve_home(
         (None, None) => None,
         _ => return Err(invalid("worktreePath and branchName go together")),
     };
-    if !meta.input_folders.is_empty() && (meta.project_id.is_none() || worktree.is_some()) {
-        return Err(invalid("inputFolders need a projectId and no worktree"));
+    let unplaced =
+        meta.project_id.is_none() || (worktree.is_some() && meta.bound_project_path.is_none());
+    if !meta.input_folders.is_empty() && unplaced {
+        return Err(invalid(
+            "inputFolders need a projectId, and with a worktree its boundProjectPath",
+        ));
     }
     if meta.bound_project_path.is_some() && worktree.is_none() {
         return Err(invalid("boundProjectPath needs a worktree"));

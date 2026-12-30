@@ -3,8 +3,9 @@ import { vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Todo } from '@/lib/api/todos';
 
-const api = vi.hoisted(() => ({ listTodos: vi.fn(), getGitBranch: vi.fn() }));
+const api = vi.hoisted(() => ({ listTodos: vi.fn(), listPairs: vi.fn(), getGitBranch: vi.fn() }));
 vi.mock('@/lib/api/todos', () => ({ listTodos: api.listTodos }));
+vi.mock('@/lib/api/todos-github', () => ({ listPairs: api.listPairs }));
 vi.mock('@/lib/api/git', () => ({ getGitBranch: api.getGitBranch }));
 vi.mock('../../runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
 const projects = vi.hoisted(() => ({ list: [] as { id: string; name: string; path?: string }[] }));
@@ -74,6 +75,7 @@ export const rows = (name: 'recent' | 'tasks') =>
     .map((row) => row.textContent);
 export const click = (id: string) => fireEvent.click(screen.getByTestId(`sessions-welcome-${id}`));
 
+export const draftTask = () => useDraftConfigStore.getState().drafts.get('local-1')?.task;
 export const patch = (change: Partial<DraftCfg>) => patchDraftConfig('local-1', change);
 
 export async function show() {
@@ -90,6 +92,7 @@ export function resetNewSession() {
     { id: 'p2', name: 'ledger-api' },
   ];
   api.listTodos.mockResolvedValue([]);
+  api.listPairs.mockResolvedValue([]);
   api.getGitBranch.mockResolvedValue({ branch: 'main' });
   useDraftConfigStore.setState({ drafts: new Map() });
   useDirectory.setState({ entries: new Map() });

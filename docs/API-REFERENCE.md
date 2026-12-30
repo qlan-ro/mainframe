@@ -481,7 +481,12 @@ Source: `routes/worktree.rs`.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{id}/git/worktrees` | List a project's git worktrees | — | Worktree list |
-| `POST /api/chats/{id}/enable-worktree` | Move a chat onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
+| `POST /api/chats/{id}/enable-worktree` | Move a chat onto a new worktree | `{ baseBranch, branchName, copyFiles?, commands? }`; without the last two it gets what is kept for the project | `ok_empty`, `409` if the chat is mid-turn |
+| `GET /api/chats/{id}/worktree-setup` | The commands the chat's first message waits for | none | `{ status: 'running' \| 'failed', startedAt, output, exitCode? }`, `null` when nothing waits |
+| `POST /api/chats/{id}/worktree-setup/retry` | Run them again after a failure | none | Empty success |
+| `POST /api/chats/{id}/worktree-setup/start` | Let the message go out now; commands that still run go on | none | Empty success |
+| `GET /api/projects/{id}/worktree-setup` | What a new worktree gets: the files Git ignores, ticked per `.worktreeinclude`, and the commands to run | `?chatId=` or `?folder=` | `{ files: { path, copied }[], commands, lockFile }` |
+| `PUT /api/projects/{id}/worktree-setup` | Keep another choice | `{ copyFiles?: string[], commands?: string }`, one command per line | Empty success |
 | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
@@ -522,7 +527,7 @@ discovered on disk.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{projectId}/external-sessions` | Paginated list of discovered external sessions; also kicks off a background disk scan | `?offset=&limit=` (limit capped 0–200) | Page of sessions |
-| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat. It keeps `name` as its title; without one it is titled from `title`, the first prompt | `{ sessionId, adapterId, name?, title?, createdAt?, modifiedAt? }` | Imported chat |
+| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat. It keeps `name` as its title; without one it is titled from `title`, the first prompt. The chat's `importedAt` says when | `{ sessionId, adapterId, name?, title?, createdAt?, modifiedAt? }` | Imported chat |
 
 ### Session Transcripts
 
@@ -614,14 +619,15 @@ out-of-palette value fails to parse and 400s.
 ### Launch (Per-Project Process Control)
 
 Source: `routes/launch.rs`. Runs whatever a project's `.mainframe/launch.json`
-declares (dev servers, watchers, ...) as supervised child processes. The
+declares (dev servers, watchers, ...) as supervised child processes, or what its
+`package.json` and compose files offer when it has no such file. The
 config is always read fresh from disk on every call — a client's request body
 is never trusted as the source of truth for what to run.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
-| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` or `?folder=` | Configuration list, `[]` if no `launch.json` |
+| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer, pages }` |
+| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations. Without that file, the scripts of the `package.json` files and the services of the compose file, each with a `source` | `?chatId=` or `?folder=` | Configuration list, `[]` if there is nothing to launch |
 | `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` or `?folder=`, or `?unsentSession=true` with an optional `?folder=` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
 | `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` or `?folder=` | `ok_empty` |
 
@@ -914,6 +920,8 @@ reaches everyone.
 | `launch.tunnel` | `projectId`, `effectivePath`, `name`, `url` |
 | `launch.tunnel.failed` | `projectId`, `effectivePath`, `name`, `error` |
 | `launch.port.timeout` | `projectId`, `effectivePath`, `name`, `port` |
+| `worktree.setup` | `chatId`, `setup` (`null` once nothing waits). Sent to every client |
+| `launch.page` | `projectId`, `effectivePath`, `name`, `port`. Sent once per run, when a launch with a `source` prints a local address |
 | `launch.scopeReleased` | `projectId`, `effectivePath` |
 | `sessions.external.count` | `projectId`, `count` |
 | `chat.notification` (connection-global) | `title`, `body`, `level`, `kind?` |

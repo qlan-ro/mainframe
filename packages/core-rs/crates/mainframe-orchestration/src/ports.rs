@@ -207,6 +207,8 @@ pub trait OrchestrationPort: Send + Sync {
     /// with: the caller never learns its id, so it must not stay behind, nor
     /// may a worktree made for it (`delete_worktree`).
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
+    /// Resolves once `chat_id`'s new worktree is set up; `None` when no send waits for that.
+    fn awaits_setup(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
     /// Queues a result for the next turn boundary, marking its owed tasks `queued`.

@@ -50,11 +50,16 @@ impl ChatManager {
 
         let collab = Collaborators::build(&shared, &self_ref);
 
+        let emitter = shared.deps.clone();
+        let worktree_setups = crate::worktree_setup::WorktreeSetups::new(Arc::new(move |event| {
+            emitter.emit_event(event);
+        }));
         let teardown = Arc::new(crate::chat_teardown::ChatTeardown {
             active_chats: shared.active_chats.clone(),
             messages: shared.messages.clone(),
             permissions: shared.permissions.clone(),
             worktree_offers: collab.worktree_offers.clone(),
+            worktree_setups: worktree_setups.clone(),
             event_handler: collab.event_handler.clone(),
         });
 
@@ -86,6 +91,7 @@ impl ChatManager {
             limit_sweep: Mutex::new(None),
             external_sessions: None,
             worktree_offers: collab.worktree_offers,
+            worktree_setups,
             self_ref,
             handoff_locks: mainframe_runtime::sync::KeyedMutex::default(),
             teardown,
@@ -127,6 +133,7 @@ impl ChatManager {
             /* expected */
             let _ = self.shared.manager.set(Arc::downgrade(self));
         }
+        self.report_setups();
         self.start_compaction_scanner();
         self.start_limit_sweep();
     }

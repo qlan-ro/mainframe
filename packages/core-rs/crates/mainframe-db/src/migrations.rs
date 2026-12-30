@@ -266,6 +266,8 @@ const MIGRATIONS: &[Migration] = &[
     column!(100, "chats", "stopped_by", "TEXT"),
     // What went on without the person's answer, as JSON.
     column!(101, "chats", "decided_alone", "TEXT"),
+    // When the session was brought in from the terminal.
+    column!(102, "chats", "imported_at", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

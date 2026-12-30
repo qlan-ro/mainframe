@@ -21,7 +21,8 @@ export default function SandboxScreen() {
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const pagerRef = useRef<PagerView>(null);
   const previewRefreshRef = useRef<(() => void) | null>(null);
-  const { configs: launchConfigs, scope, state: launchState, reload } = useLaunchConfigs(projectId, chatId);
+  const launch = useLaunchConfigs(projectId, chatId);
+  const { configs: launchConfigs, scope, state: launchState, reload } = launch;
   const { start, stop, restart } = useLaunchActions(projectId, chatId);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -199,6 +200,8 @@ export default function SandboxScreen() {
         configs={launchConfigs}
         state={launchState}
         onReload={reload}
+        more={launch.more}
+        onMore={launch.toggle}
         visible={launchSheetVisible}
         onClose={() => setLaunchSheetVisible(false)}
         onRun={(name) => handleRun(name)}

@@ -190,6 +190,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
+    fn awaits_setup(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>> {
+        self.chats.worktree_setups().held(chat_id)
+    }
+
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats

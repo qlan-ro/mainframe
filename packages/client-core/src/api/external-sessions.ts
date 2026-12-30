@@ -17,6 +17,9 @@ export interface ImportExternalSessionBody {
   title?: string;
   createdAt?: string;
   modifiedAt?: string;
+  /** Where it ran: a linked worktree of the project there becomes the chat's. */
+  cwd?: string;
+  model?: string;
 }
 
 export function createExternalSessionsApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {

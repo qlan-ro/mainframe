@@ -4,11 +4,12 @@ import { PlayIcon } from '@/components/ui/glyphs';
 import { Hint } from '@/components/ui/hint';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { LAUNCH_ROW, LAUNCH_VALUE_AWAY, LaunchStop } from '@/features/run/LaunchStop';
+import { LaunchName, useLaunchList } from '@/features/run/launch-list';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
 import { StateRow } from '@/features/shared/StateRow';
 import { cn } from '@/lib/utils';
 import { deriveLaunchRows, type LaunchRow } from './launch-view';
-import { PanelRow, PanelSection } from './PanelSection';
+import { PanelNote, PanelRow, PanelSection } from './PanelSection';
 import { useFocusReturn } from './use-row-focus';
 
 function LaunchValue({ row }: { row: LaunchRow }) {
@@ -73,7 +74,7 @@ function LaunchRowView({ row, disabled, onActivate, onStop, onRestart }: LaunchR
           aria-label={`${action}${STATUS_LABEL[row.status]}`}
           disabled={disabled}
           onClick={onActivate}
-          label={row.name}
+          label={<LaunchName config={row.config} />}
           value={<LaunchValue row={row} />}
         />
       </Hint>
@@ -131,12 +132,13 @@ export function LaunchSection({ port }: { port: number }) {
     handleStop,
     refetch,
   } = useLaunchActions(port, projectId, chatId, draftFolder);
-  const rows = deriveLaunchRows(configs, scopeStatuses, selectedConfigName);
-  if (rows.length === 0 && (projectId == null || configsState !== 'failed')) return null;
+  const list = useLaunchList(configs, scopeStatuses);
+  const rows = deriveLaunchRows(list.shown, scopeStatuses, selectedConfigName);
+  if (configs.length === 0 && (projectId == null || configsState !== 'failed')) return null;
 
   return (
     <PanelSection section="launch" data-testid="session-panel-card-launch">
-      {rows.length === 0 ? (
+      {configs.length === 0 ? (
         <LaunchesFailed onRetry={refetch} />
       ) : (
         rows.map((row) => (
@@ -150,6 +152,16 @@ export function LaunchSection({ port }: { port: number }) {
           />
         ))
       )}
+      {list.more && (
+        <PanelRow
+          data-testid="session-panel-launch-all"
+          aria-expanded={list.all}
+          className="text-muted-foreground"
+          label={list.more}
+          onClick={list.toggle}
+        />
+      )}
+      {list.from && <PanelNote className="min-h-6 text-xs text-muted-foreground">{list.from}</PanelNote>}
     </PanelSection>
   );
 }

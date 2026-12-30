@@ -1,5 +1,7 @@
 //! Which tools there are, and who sees which.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use super::{
@@ -175,7 +177,7 @@ impl Tool {
 
     pub(crate) async fn run(
         self,
-        svc: &OrchestrationService,
+        svc: &Arc<OrchestrationService>,
         ctx: &CallCtx,
         args: Value,
     ) -> Result<Value, ToolError> {

@@ -48,3 +48,11 @@ export function hasTimeMarker(messages: readonly Timed[], index: number): boolea
   // A gap of 30 minutes shows a marker whether or not the day changed; a shorter one only across midnight.
   return date.getTime() - previous.getTime() >= GAP_MS || date.getDate() !== previous.getDate();
 }
+
+/** When `messages[index]` was sent, if it is the last one from before a session came in from the terminal. */
+export function endOfTerminal(messages: readonly Timed[], index: number, importedAt: number): number | null {
+  const sent = valid(messages[index])?.getTime();
+  if (sent === undefined || sent > importedAt) return null;
+  const next = messages[index + 1];
+  return !next || (valid(next)?.getTime() ?? 0) > importedAt ? sent : null;
+}

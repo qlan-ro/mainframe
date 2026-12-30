@@ -31,6 +31,8 @@ pub mod db;
 mod default_adapter;
 pub mod external_mcp;
 mod fs_utils;
+#[cfg(test)]
+mod git_test_support;
 pub mod http;
 pub(crate) mod input_error;
 mod local_app;

@@ -70,8 +70,8 @@ export const TaskCard = React.memo(function TaskCard({
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="shrink-0 text-accent-ink tabular-nums">#{todo.number}</span>
         {project && <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />}
-        <TaskFacts todo={todo} attachmentCount={attachmentCount} />
         {linked && <PairGlyph todo={todo} />}
+        <TaskFacts todo={todo} attachmentCount={attachmentCount} />
         <TaskCardActions {...{ todo, menu, onMenu, onMove, onDelete, onStartSession }} />
       </div>
     </div>

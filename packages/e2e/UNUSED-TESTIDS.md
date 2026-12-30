@@ -1,14 +1,14 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e references
-(613). Unused: 1717._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2347) minus e2e references
+(613). Unused: 1734._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## chat (207)
+## chat (215)
 
 - `chat-agent-batch-`
 - `chat-agent-earlier-${…}`
@@ -155,6 +155,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `chat-session-place-link`
 - `chat-step-text`
 - `chat-task-stop-${…}`
+- `chat-terminal-divider`
 - `chat-thought-${…}`
 - `chat-thread-area`
 - `chat-thread-fade-bottom`
@@ -217,8 +218,15 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `chat-workflow-upnext`
 - `chat-workflow-upnext-${…}`
 - `chat-workflow-upnext-toggle`
+- `chat-worktree-failure`
+- `chat-worktree-setup`
+- `chat-worktree-setup-failed`
+- `chat-worktree-setup-output`
+- `chat-worktree-setup-retry`
+- `chat-worktree-setup-start-anyway`
+- `chat-worktree-setup-start-now`
 
-## composer (109)
+## composer (115)
 
 - `composer-activity-gate-toggle`
 - `composer-activity-open`
@@ -264,6 +272,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `composer-folder-menu`
 - `composer-folder-option-${…}`
 - `composer-folder-picker`
+- `composer-folder-worktree-note`
 - `composer-input-folder-option`
 - `composer-input-folders`
 - `composer-left-note`
@@ -326,8 +335,13 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `composer-unsent-unsaved`
 - `composer-where`
 - `composer-worktree-busy`
+- `composer-worktree-commands`
+- `composer-worktree-contents`
+- `composer-worktree-copy`
+- `composer-worktree-file-${…}`
 - `composer-worktree-open-folder`
 - `composer-worktree-retry`
+- `composer-worktree-run`
 - `composer-worktree-suggestion`
 
 ## artifact (88)
@@ -941,7 +955,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `worker-setup-without`
 - `worker-try-`
 
-## session (44)
+## session (45)
 
 - `session-action-project`
 - `session-action-share`
@@ -968,6 +982,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `session-panel-bookmark-remove`
 - `session-panel-bookmarks`
 - `session-panel-context-file-${…}`
+- `session-panel-launch-all`
 - `session-panel-launch-restart-`
 - `session-panel-launch-retry`
 - `session-panel-launch-spinner-${…}`
@@ -1141,6 +1156,40 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `run-state`
 - `run-terminal-${…}`
 
+## workspace (31)
+
+- `workspace-agent-export`
+- `workspace-agent-history-${…}`
+- `workspace-agent-report-${…}`
+- `workspace-agent-retry-${…}`
+- `workspace-agent-run-retry-${…}`
+- `workspace-agent-steps-omitted-${…}`
+- `workspace-agent-stop-${…}`
+- `workspace-chat-export`
+- `workspace-chat-retry-${…}`
+- `workspace-chat-unlisted-${…}`
+- `workspace-close-files`
+- `workspace-close-others`
+- `workspace-close-tab`
+- `workspace-keep-tab`
+- `workspace-more-${…}`
+- `workspace-more-search`
+- `workspace-pane-close-${…}`
+- `workspace-pane-launch-all-${…}`
+- `workspace-pane-launch-retry-${…}`
+- `workspace-pane-open-url-${…}`
+- `workspace-pane-reopen`
+- `workspace-pane-set-up-launch-${…}`
+- `workspace-picker-launch-all`
+- `workspace-picker-launch-retry`
+- `workspace-picker-launch-stop-${…}`
+- `workspace-picker-recent-${…}`
+- `workspace-picker-reopen`
+- `workspace-picker-set-up-launch`
+- `workspace-tab-state-${…}`
+- `workspace-tab-title-${…}`
+- `workspace-tab-unsaved-${…}`
+
 ## sessions (30)
 
 - `sessions-archive-cancel`
@@ -1173,38 +1222,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2330) minus e2e ref
 - `sessions-welcome-tasks-all`
 - `sessions-welcome-tasks-retry`
 - `sessions-welcome-tile`
-
-## workspace (29)
-
-- `workspace-agent-export`
-- `workspace-agent-history-${…}`
-- `workspace-agent-report-${…}`
-- `workspace-agent-retry-${…}`
-- `workspace-agent-run-retry-${…}`
-- `workspace-agent-steps-omitted-${…}`
-- `workspace-agent-stop-${…}`
-- `workspace-chat-export`
-- `workspace-chat-retry-${…}`
-- `workspace-chat-unlisted-${…}`
-- `workspace-close-files`
-- `workspace-close-others`
-- `workspace-close-tab`
-- `workspace-keep-tab`
-- `workspace-more-${…}`
-- `workspace-more-search`
-- `workspace-pane-close-${…}`
-- `workspace-pane-launch-retry-${…}`
-- `workspace-pane-open-url-${…}`
-- `workspace-pane-reopen`
-- `workspace-pane-set-up-launch-${…}`
-- `workspace-picker-launch-retry`
-- `workspace-picker-launch-stop-${…}`
-- `workspace-picker-recent-${…}`
-- `workspace-picker-reopen`
-- `workspace-picker-set-up-launch`
-- `workspace-tab-state-${…}`
-- `workspace-tab-title-${…}`
-- `workspace-tab-unsaved-${…}`
 
 ## hand (27)
 

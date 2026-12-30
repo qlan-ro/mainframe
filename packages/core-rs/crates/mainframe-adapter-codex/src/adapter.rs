@@ -9,16 +9,13 @@ use mainframe_adapter_api::{
 };
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
-use mainframe_types::adapter::{
-    AdapterCapabilities, AdapterModel, ExternalSessionPage, ForkSource, SessionOptions,
-};
+use mainframe_types::adapter::{AdapterCapabilities, AdapterModel, ForkSource, SessionOptions};
 use mainframe_types::display::ToolCategories;
 use mainframe_types::settings_kv::SettingsKv;
 use mainframe_types::transcript::TranscriptLocation;
 
 use crate::configured_cli::ConfiguredCli;
 use crate::context_window::catalog_context_window;
-use crate::external_sessions::list_external_sessions;
 use crate::fork::{fork_supported, fork_unavailable_reason_for};
 use crate::fork_pin::pin_fork_point;
 use crate::plan_mode_handler::CodexPlanModeHandler;
@@ -119,18 +116,6 @@ impl CodexAdapter {
     pub fn with_settings(mut self, settings: Arc<dyn SettingsKv>) -> Self {
         self.cli = ConfiguredCli::new(settings);
         self
-    }
-
-    /// Codex sessions are imported by scanning rollout JSONL on disk (#430), so this
-    /// delegates to the disk scanner instead of the removed `thread/list` RPC.
-    pub async fn list_external_sessions(
-        &self,
-        project_path: &str,
-        exclude_session_ids: &[String],
-        offset: Option<usize>,
-        limit: Option<usize>,
-    ) -> ExternalSessionPage {
-        list_external_sessions(project_path, exclude_session_ids, offset, limit, None).await
     }
 
     async fn load_models(&self, executable: &str) -> Vec<AdapterModel> {

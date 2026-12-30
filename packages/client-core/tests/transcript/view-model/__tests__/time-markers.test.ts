@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTimeMarker, timeMarker } from '../../../../src/transcript/view-model/time-markers';
+import { endOfTerminal, hasTimeMarker, timeMarker } from '../../../../src/transcript/view-model/time-markers';
 
 const at = (iso: string) => ({ createdAt: new Date(iso) });
 const NOW = new Date('2026-11-24T20:00:00');
@@ -52,5 +52,20 @@ describe('hasTimeMarker', () => {
     const messages = [...times.slice(0, 3), {}, ...times.slice(3)];
     for (let index = 0; index < messages.length; index++)
       expect(hasTimeMarker(messages, index)).toBe(timeMarker(messages, index, true, NOW) !== null);
+  });
+});
+
+describe('endOfTerminal', () => {
+  const imported = Date.parse('2026-11-24T10:00:00');
+  const terminal = [at('2026-11-24T07:00:00'), at('2026-11-24T08:00:00')];
+  const ends = (messages: { createdAt?: Date }[]) =>
+    messages.flatMap((_, index) => endOfTerminal(messages, index, imported) ?? []);
+  it.each([
+    ['the last message until one is sent here', terminal],
+    ['the last one before those sent here', [...terminal, at('2026-11-24T10:05:00'), at('2026-11-24T10:06:00')]],
+  ])('is %s', (_what, messages) => expect(ends(messages)).toEqual([Date.parse('2026-11-24T08:00:00')]));
+
+  it('is nowhere while only messages sent here are loaded', () => {
+    expect(ends([at('2026-11-24T10:05:00')])).toEqual([]);
   });
 });

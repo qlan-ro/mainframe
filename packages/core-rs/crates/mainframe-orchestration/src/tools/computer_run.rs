@@ -1,6 +1,7 @@
 //! `computer_run`: gives one goal in one Mac app to the model the person
 //! chose. The approval is asked for and held by the calling chat.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_computer::ComputerError;
@@ -73,7 +74,7 @@ impl Validate for Input {
 }
 
 pub(super) async fn run(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     args: Value,
 ) -> Result<Value, ToolError> {

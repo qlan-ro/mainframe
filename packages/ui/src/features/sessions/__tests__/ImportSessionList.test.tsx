@@ -23,6 +23,8 @@ const RENAMED: ExternalSession = {
   name: 'Budget review',
   createdAt: '2026-01-01T00:00:00.000Z',
   modifiedAt: '2026-01-02T00:00:00.000Z',
+  cwd: '/p/.worktrees/budget',
+  model: 'claude-opus-5-5',
 };
 
 function open() {
@@ -38,7 +40,7 @@ function open() {
   return onDone;
 }
 
-it('imports a renamed session under the name the list shows', async () => {
+it('imports a renamed session under the name the list shows, with where it ran and its model', async () => {
   const onDone = open();
   expect(await screen.findByText('Budget review')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('import-session-btn'));
@@ -46,7 +48,12 @@ it('imports a renamed session under the name the list shows', async () => {
   expect(importExternalSession).toHaveBeenCalledExactlyOnceWith(
     1,
     'p1',
-    expect.objectContaining({ sessionId: 's1', name: 'Budget review' }),
+    expect.objectContaining({
+      sessionId: 's1',
+      name: 'Budget review',
+      cwd: '/p/.worktrees/budget',
+      model: 'claude-opus-5-5',
+    }),
   );
 });
 

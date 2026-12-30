@@ -135,6 +135,7 @@ fn parse_configuration(item: &Value) -> Result<LaunchConfiguration, Vec<&'static
 
     if issues.is_empty() {
         Ok(LaunchConfiguration {
+            source: None,
             name,
             runtime_executable,
             runtime_args,

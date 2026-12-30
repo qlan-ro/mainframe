@@ -129,6 +129,7 @@ mod transcript_refresh;
 mod unarchive;
 mod unattended;
 mod update;
+mod worktree_setup;
 mod worktree_users;
 
 pub use capabilities::{
@@ -184,6 +185,7 @@ pub struct ChatManager {
     limit_sweep: Mutex<Option<tokio::task::JoinHandle<()>>>,
     external_sessions: Option<Arc<dyn ExternalSessionFacade>>,
     worktree_offers: Arc<WorktreeOfferRegistry>,
+    worktree_setups: crate::worktree_setup::WorktreeSetups,
     self_ref: Arc<std::sync::OnceLock<std::sync::Weak<ChatManager>>>,
     /// One lock per chat, held across `prepare_handoff`'s check-then-insert
     /// (`handoff_send.rs`), so two sends racing for the same chat cannot
