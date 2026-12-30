@@ -160,7 +160,7 @@ it('asks before closing a draft tab and drops only the edits the person discards
   const view = render(
     <>
       <WorkspaceTabPill tab={tab} pane={pane} configs={[]} scopeStatuses={{}} onStop={() => undefined} />
-      <ArtifactTab target={target} tabId={tab.id} />
+      <ArtifactTab target={target} tabId={tab.id} visible />
       <ConfirmDialogHost />
     </>,
   );
@@ -189,7 +189,7 @@ it('Close others asks once about unsaved edits, and closes every other tab or no
   render(
     <>
       <WorkspaceTabPill tab={kept} pane={pane} configs={[]} scopeStatuses={{}} onStop={() => undefined} />
-      <ArtifactTab target={target} tabId={brief.id} />
+      <ArtifactTab target={target} tabId={brief.id} visible />
       <ConfirmDialogHost />
     </>,
   );
