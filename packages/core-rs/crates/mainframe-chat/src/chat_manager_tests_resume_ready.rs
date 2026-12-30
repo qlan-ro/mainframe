@@ -39,6 +39,7 @@ async fn transcript_ready_returns_before_metadata_but_after_permission_and_resyn
         .unwrap(),
     ];
     let (deps, manager, scan, surface) = fixture(vec![message]);
+    deps.set_asked_calls("c1", &["pending-call".into()]).unwrap();
     tokio::time::timeout(Duration::from_secs(1), manager.resume_transcript("c1"))
         .await
         .unwrap();

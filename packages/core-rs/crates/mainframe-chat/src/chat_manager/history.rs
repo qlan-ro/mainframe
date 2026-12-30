@@ -138,9 +138,7 @@ impl ChatManager {
             messages.set_and_snapshot(chat_id, history)
         };
         self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, &stored[active_from.min(stored.len())..]);
+            .restore_request(chat_id, &stored[active_from.min(stored.len())..]);
         self.shared.mark_history_restored(chat_id);
         stored
     }

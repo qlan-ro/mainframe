@@ -285,6 +285,8 @@ const MIGRATIONS: &[Migration] = &[
         "news_seen_at",
         "INTEGER NOT NULL DEFAULT 0"
     ),
+    // The tool calls waiting for the person's permission, as JSON.
+    column!(110, "chats", "asked_calls", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

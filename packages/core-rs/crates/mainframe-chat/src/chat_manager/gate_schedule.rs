@@ -6,8 +6,10 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use mainframe_types::adapter::ControlRequest;
+use mainframe_types::chat::ChatMessage;
 use mainframe_types::sync::LockExt as _;
 
 use super::ChatShared;
@@ -27,6 +29,7 @@ impl ChatShared {
                 .collect();
             (pending, raised)
         };
+        self.remember_asked(chat_id);
         let lanes = self.task_lanes(chat_id, &pending);
         let mut heads = HashSet::new();
         let due: Vec<&ControlRequest> = pending
@@ -55,6 +58,29 @@ impl ChatShared {
                 }
             })
             .collect()
+    }
+
+    /// Stores which calls wait for the person. An app that is closing answers
+    /// nothing, so what waited then still waits after it.
+    pub(crate) fn remember_asked(&self, chat_id: &str) {
+        if self.stopping.load(Ordering::SeqCst) {
+            return;
+        }
+        let pending = self.permissions.lock_recover().pending(chat_id);
+        let calls: Vec<String> = pending.into_iter().map(|r| r.tool_use_id).collect();
+        storage_event!(self, Some(chat_id); self.deps.set_asked_calls(chat_id, &calls));
+    }
+
+    pub(crate) fn asked_calls(&self, chat_id: &str) -> Vec<String> {
+        storage_event!(self, Some(chat_id); self.deps.asked_calls(chat_id), Vec::new())
+    }
+
+    /// Asks again what `messages`, the history of a chat with no live
+    /// session, leave waiting for the person.
+    pub(crate) fn restore_request(&self, chat_id: &str, messages: &[ChatMessage]) {
+        let asked = self.asked_calls(chat_id);
+        let mut permissions = self.permissions.lock_recover();
+        permissions.restore_pending_permission(chat_id, messages, &asked);
     }
 
     /// Whether the turn waits on a request of its own: one still waiting, or

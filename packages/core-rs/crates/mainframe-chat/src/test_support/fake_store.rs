@@ -24,6 +24,7 @@ use crate::test_support::test_chat;
 pub(crate) struct FakeChatStore {
     pub(crate) idle_claim_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) idle_db: OnceLock<mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager>>,
+    pub(crate) asked_calls: Mutex<HashMap<String, Vec<String>>>,
     pub(crate) list_failure: Mutex<Option<String>>,
     claude_costs: Mutex<HashMap<(String, String), f64>>,
     pub(crate) write_failure: Mutex<Option<String>>,

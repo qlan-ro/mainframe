@@ -1,10 +1,10 @@
-//! Finds the tool call a chat without a live session still waits on.
+//! Finds the tool call that the history of a chat without a live session leaves open.
 use std::collections::HashSet;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 
-pub(super) type ToolCall<'a> = (
+pub(crate) type ToolCall<'a> = (
     &'a str,
     &'a str,
     &'a std::collections::HashMap<String, serde_json::Value>,
@@ -12,7 +12,7 @@ pub(super) type ToolCall<'a> = (
 
 /// The newest top-level tool call of the last turn that no result answered,
 /// unless it is a question. A prompt still waiting in the queue is not a turn.
-pub(super) fn unanswered_tool_call(messages: &[ChatMessage]) -> Option<ToolCall<'_>> {
+pub(crate) fn unanswered_tool_call(messages: &[ChatMessage]) -> Option<ToolCall<'_>> {
     let mut answered_tool_use_ids: HashSet<&str> = HashSet::new();
     for msg in messages.iter().rev().filter(|msg| !is_queued(msg)) {
         if ends_permission_search(msg) {

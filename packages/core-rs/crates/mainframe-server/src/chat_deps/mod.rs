@@ -85,6 +85,7 @@ impl ChatManagerDeps for DaemonChatDeps {
 }
 
 mod adapters;
+mod asked_calls;
 mod bridges;
 mod build;
 mod codex_home;

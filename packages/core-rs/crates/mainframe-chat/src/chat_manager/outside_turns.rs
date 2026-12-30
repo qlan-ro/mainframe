@@ -3,6 +3,7 @@
 use super::*;
 use crate::history_validation::{HistoryValidation, SeenTranscript};
 use crate::message_cache::SharedHistory;
+use crate::permission_manager::unanswered_tool_call;
 use crate::scheduled_work::pending;
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::time::now_ms;
@@ -73,7 +74,8 @@ impl ChatManager {
         }
         // Codex reads as empty when its helper cannot start: keep what is shown.
         let active = &history[active_from.min(history.len())..];
-        let finished = !active.is_empty() && !leaves_a_tool_open(chat_id, active);
+        // An open call means the other client's turn is still at work.
+        let finished = !active.is_empty() && unanswered_tool_call(active).is_none();
         finished.then_some((history, active_from))
     }
 
@@ -106,12 +108,4 @@ impl ChatManager {
                 .is_ok_and(|queue| queue.is_empty())
             && !self.shared.has_live_tasks(chat_id)
     }
-}
-
-/// Whether the other client's turn is still at work: its open call would come
-/// back here as a permission request nobody can answer.
-fn leaves_a_tool_open(chat_id: &str, active: &[ChatMessage]) -> bool {
-    let mut restored = PermissionManager::default();
-    restored.restore_pending_permission(chat_id, active);
-    restored.has_pending(chat_id)
 }

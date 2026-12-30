@@ -69,6 +69,7 @@ impl ChatPermissionHandler {
             let session = started.lock_recover().session.clone();
             if let Some(session) = session {
                 session.respond_to_permission(response).await?;
+                self.shared.remember_asked(chat_id);
             }
         }
         Ok(())

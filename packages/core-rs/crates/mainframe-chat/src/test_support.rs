@@ -3,6 +3,7 @@ pub use mainframe_adapter_api::test_support::FakeSession;
 pub use crate::test_support_chat::{ChatBuilder, test_chat};
 
 mod fake_adapters;
+mod fake_asked_calls;
 mod fake_deps;
 mod fake_events;
 mod fake_idle_store;

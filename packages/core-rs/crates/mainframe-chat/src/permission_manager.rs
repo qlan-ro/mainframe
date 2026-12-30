@@ -216,14 +216,23 @@ impl PermissionManager {
     }
 
     /// A request found unanswered in the history of a chat with no live
-    /// session is shown as it was, under an id of its own.
-    pub(crate) fn restore_pending_permission(&mut self, chat_id: &str, messages: &[ChatMessage]) {
+    /// session is shown as it was, under an id of its own. A plan always waits
+    /// for the person; any other call only when it is one of those `asked`.
+    pub(crate) fn restore_pending_permission(
+        &mut self,
+        chat_id: &str,
+        messages: &[ChatMessage],
+        asked: &[String],
+    ) {
         if self.has_pending(chat_id) {
             return;
         }
         let Some((name, id, input)) = unanswered_tool_call(messages) else {
             return;
         };
+        if name != "ExitPlanMode" && !asked.iter().any(|call| call == id) {
+            return;
+        }
         // A tool call id is unique only within its session.
         let request_id = format!("{RESTORED_PREFIX}{chat_id}-{id}");
         let restored = ControlRequest {
@@ -243,7 +252,7 @@ impl PermissionManager {
 mod clocks;
 mod restore;
 mod stop;
-use restore::unanswered_tool_call;
+pub(crate) use restore::unanswered_tool_call;
 pub(crate) use stop::Withdrawal;
 
 #[cfg(test)]

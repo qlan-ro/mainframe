@@ -137,8 +137,8 @@ mod worktree_setup;
 mod worktree_users;
 
 pub use capabilities::{
-    AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, QueueGrant, QueueGrantPort,
-    ReadOnly, WorkspacePort,
+    AdapterPort, AskedCalls, ChatStore, EventEmitter, ProjectPaths, Pusher, QueueGrant,
+    QueueGrantPort, ReadOnly, WorkspacePort,
 };
 pub use deps::ChatManagerDeps;
 pub use errors::{
