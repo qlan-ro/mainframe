@@ -1,7 +1,7 @@
 //! One file's text or bytes: from where the chat works, or from what stayed of its deleted worktree.
 use super::external::{Source, read_file};
 use super::*;
-use crate::routes::git_scope::kept_file;
+use crate::routes::kept_file::kept_file;
 
 pub(super) async fn file_content(
     State(ctx): State<Arc<AppCtx>>,

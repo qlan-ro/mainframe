@@ -172,6 +172,13 @@ describe('getFileForView', () => {
     expect(fetchMock()).toHaveBeenCalledTimes(1);
   });
 
+  it('says where the copy of a file from a deleted worktree is', async () => {
+    const absolutePath = '/data/kept-files/chat-1/qa/a.md';
+    fetchMock().mockResolvedValue(ok({ ...content('12 cases'), kept: true, absolutePath }));
+    const file = await files.getFileForView(PORT, 'p1', 'qa/a.md', 'chat-1');
+    expect(file).toEqual({ content: '12 cases', external: true, keptAt: absolutePath });
+  });
+
   it.each([
     { id: 'local', baseUrl: 'https://another.test' },
     { id: 'next', baseUrl: BASE },

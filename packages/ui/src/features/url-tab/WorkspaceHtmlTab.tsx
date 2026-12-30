@@ -123,7 +123,7 @@ function HtmlDocument({ tab, path, view, inSource }: HtmlDocumentProps) {
   const { state, loaded, failed, reload } = useDocument(tab, path);
   const ready = state.status === 'ready';
   return (
-    <KeptFile value={'document' in state && state.document.kept === true}>
+    <KeptFile value={'document' in state && state.document.kept ? state.document.absolutePath : undefined}>
       <ViewerShell
         path={path}
         comment={{

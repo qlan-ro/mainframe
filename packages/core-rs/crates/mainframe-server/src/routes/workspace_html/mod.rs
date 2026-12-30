@@ -21,7 +21,8 @@ use crate::ctx::AppCtx;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::files::is_html;
-use crate::routes::git_scope::{ResolvedGitScope, kept_file, resolve_work_scope};
+use crate::routes::git_scope::{ResolvedGitScope, resolve_work_scope};
+use crate::routes::kept_file::kept_file;
 
 mod assets;
 mod css;
@@ -151,7 +152,7 @@ impl Request {
             && let Some((scope, path)) =
                 kept_file(ctx, project, self.chat_id.as_deref(), &self.path).await
         {
-            self.path = path;
+            self.path = format!("{}/{path}", scope.path);
             return Ok((Some(scope), true));
         }
         Ok((self.scope(ctx).await?, false))

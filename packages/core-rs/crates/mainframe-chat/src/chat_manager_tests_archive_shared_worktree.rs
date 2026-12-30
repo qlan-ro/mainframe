@@ -1,9 +1,11 @@
 //! Archiving with `delete_worktree` while another live chat shares the worktree.
 use super::*;
-use mainframe_services::workspace::{WorktreeRemoval, forget_files, noted_worktree};
+use mainframe_services::workspace::WorktreeRemoval;
 
 #[path = "chat_manager_tests_archive_stop.rs"]
 mod archive_stop;
+#[path = "chat_manager_tests_linked_files.rs"]
+mod linked_files;
 
 fn worktree_chat(id: &str, wt: &str) -> Chat {
     std::fs::create_dir_all("/tmp/test").expect("create the fake project dir");
@@ -52,63 +54,6 @@ async fn archiving_the_only_chat_on_a_worktree_with_delete_removes_it() {
     assert_eq!(removed.len(), 1, "{removed:?}");
     assert_eq!(removed[0].1, wt);
     assert_eq!(removed[0].2, "feat/shared");
-}
-
-fn says(text: &str) -> ChatMessage {
-    ChatMessage {
-        id: "m1".into(),
-        chat_id: "solo".into(),
-        r#type: ChatMessageType::Assistant,
-        content: vec![MessageContent::Leaf(
-            mainframe_types::content::LeafContent::Text {
-                text: text.into(),
-                parent_tool_use_id: None,
-            },
-        )],
-        timestamp: "2026-01-01T00:00:00Z".into(),
-        metadata: None,
-    }
-}
-
-#[tokio::test]
-async fn a_linked_report_git_ignores_outlives_the_worktree_and_one_that_cannot_be_read_keeps_it() {
-    let (dir, wt) = fake_worktree();
-    std::fs::remove_dir(dir.path().join(".git")).unwrap();
-    let init = std::process::Command::new("git")
-        .args(["init", "-q", &wt])
-        .status();
-    assert!(init.unwrap().success());
-    let report = dir.path().join("report.html");
-    std::fs::write(&report, "<p>12 cases").unwrap();
-    let mut chat = worktree_chat("solo", &wt);
-    chat.id = format!("solo-{}", std::process::id());
-    chat.vendor_session_id = Some("s1".into());
-    let id = chat.id.clone();
-    let deps = FakeDeps::with_chats(vec![chat]);
-    deps.set_history(vec![says("Details are in [the report](report.html).")]);
-    let mgr = ChatManager::new(deps.clone());
-    let kept = mgr.shared.deps.kept_files_dir(&id);
-
-    std::fs::create_dir_all(kept.join("report.html")).unwrap();
-    assert_eq!(
-        mgr.archive_chat(&id, true).await,
-        Some(WorktreeRemoval::LinkedFiles)
-    );
-    assert!(removed(&deps).is_empty());
-
-    std::fs::remove_dir_all(&kept).unwrap();
-    mgr.unarchive_chat(&id);
-    assert_eq!(
-        mgr.archive_chat(&id, true).await,
-        Some(WorktreeRemoval::Removed)
-    );
-    let copy = std::fs::read_to_string(kept.join("report.html")).unwrap();
-    let from = noted_worktree(&kept).await;
-    forget_files(&kept).await.unwrap();
-    assert_eq!(copy, "<p>12 cases");
-    assert_eq!(from, Some(wt));
-    assert!(!kept.exists());
-    assert_eq!(noted_worktree(&kept).await, None);
 }
 
 fn removed(deps: &FakeDeps) -> Vec<(String, String, String)> {

@@ -28,7 +28,8 @@ pub use ignored::{
     keep_ignored,
 };
 pub use linked_files::{
-    LinkedFile, forget_files, keep_files, linked_files, note_worktree, noted_worktree,
+    LinkedFile, files_linked_from_outside, forget_files, keep_files, linked_files, note_worktree,
+    noted_worktree, passed_on_from,
 };
 pub use removal_target::{LinkedWorktree, RemovalIdentity, linked_worktree, removal_identity};
 pub use safe_remove::{

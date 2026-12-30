@@ -1,6 +1,6 @@
 //! Which open chats run inside a worktree.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::chat_manager::ChatShared;
@@ -116,6 +116,28 @@ impl ChatShared {
                 && (worktree == path || resolved(worktree).await == root)
             {
                 found.push(chat);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The sessions above `chats` that asked for them, directly or through another, archived ones too.
+    pub(crate) fn askers_of(&self, chats: &[Chat]) -> Result<Vec<Chat>, SeamError> {
+        let all = self.deps.chats_list_all()?;
+        let mut known: HashSet<String> = chats.iter().map(|chat| chat.id.clone()).collect();
+        let (mut waiting, mut found) = (chats.to_vec(), Vec::new());
+        while let Some(chat) = waiting.pop() {
+            let parent = chat.parent_chat_id.flatten();
+            for id in [parent, chat.orchestration.created_by_chat_id]
+                .into_iter()
+                .flatten()
+            {
+                if known.insert(id.clone())
+                    && let Some(asker) = all.iter().find(|chat| chat.id == id)
+                {
+                    waiting.push(asker.clone());
+                    found.push(asker.clone());
+                }
             }
         }
         Ok(found)

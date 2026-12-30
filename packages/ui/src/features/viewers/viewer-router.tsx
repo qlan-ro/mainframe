@@ -62,7 +62,7 @@ interface ViewerRouterProps {
 type LoadState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; kind: ViewerKind; content: string | null; kept?: boolean }
+  | { status: 'ready'; kind: ViewerKind; content: string | null; keptAt?: string }
   | { status: 'error'; message: string };
 
 export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProps) {
@@ -106,7 +106,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         const isBinary = kind === 'image' || kind === 'pdf';
 
         const place = folderScope(chatId, draftFolder);
-        const { content: raw, kept } = await getFileForView(port, projectId, path, place, { base64: isBinary });
+        const { content: raw, keptAt } = await getFileForView(port, projectId, path, place, { base64: isBinary });
 
         if (cancelled) return;
 
@@ -120,9 +120,9 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
 
         if (kind === 'image') {
           const ext = (path.split('.').pop() ?? '').toLowerCase();
-          setState({ status: 'ready', kind, content: imageDataUrl(ext, content), kept });
+          setState({ status: 'ready', kind, content: imageDataUrl(ext, content), keptAt });
         } else {
-          setState({ status: 'ready', kind, content, kept });
+          setState({ status: 'ready', kind, content, keptAt });
         }
       } catch (err) {
         if (!cancelled) {
@@ -155,13 +155,13 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
     );
   }
 
-  const { kind, content, kept = false } = state;
+  const { kind, content, keptAt } = state;
 
   if (kind === 'code') {
     return renderCode ? <>{renderCode(path)}</> : <UnsupportedViewer path={path} />;
   }
   return (
-    <KeptFile value={kept}>
+    <KeptFile value={keptAt}>
       <ContentViewer kind={kind} content={content} path={path} />
     </KeptFile>
   );

@@ -27,11 +27,28 @@ pub struct LinkedFile {
 
 /// The files in the worktree that `texts` name and git doesn't track, and what a named page shows.
 pub async fn linked_files(worktree: &str, texts: &[String]) -> io::Result<Vec<LinkedFile>> {
+    find(worktree, texts, Some(Path::new(""))).await
+}
+
+/// The same for a chat that works somewhere else: only absolute links lead into the worktree.
+pub async fn files_linked_from_outside(
+    worktree: &str,
+    texts: &[String],
+) -> io::Result<Vec<LinkedFile>> {
+    find(worktree, texts, None).await
+}
+
+/// `start` is the folder relative links begin at.
+async fn find(
+    worktree: &str,
+    texts: &[String],
+    start: Option<&Path>,
+) -> io::Result<Vec<LinkedFile>> {
     let root = tokio::fs::canonicalize(worktree).await?;
     let bases = [Path::new(worktree), root.as_path()];
     let mut named = BTreeSet::new();
     for text in texts {
-        collect(text, &bases, Path::new(""), &mut named).await;
+        collect(text, &bases, start, &mut named).await;
     }
     let mut files = untracked(worktree, &named).await?;
     let mut shown = BTreeSet::new();
@@ -40,7 +57,7 @@ pub async fn linked_files(worktree: &str, texts: &[String]) -> io::Result<Vec<Li
         if tokio::fs::metadata(&at).await?.len() <= MAX_PAGE_BYTES {
             let text = String::from_utf8_lossy(&tokio::fs::read(&at).await?).into_owned();
             let folder = Path::new(page).parent().unwrap_or(Path::new(""));
-            collect(&text, &bases, folder, &mut shown).await;
+            collect(&text, &bases, Some(folder), &mut shown).await;
         }
     }
     files.extend(untracked(worktree, &shown).await?);
@@ -75,6 +92,12 @@ pub async fn keep_files(worktree: &str, files: &[LinkedFile], kept: &Path) -> io
         tokio::fs::rename(&part, &to).await?;
     }
     Ok(())
+}
+
+/// Where a chat keeps what it links to in the worktree of another session, by its old absolute path.
+pub fn passed_on_from(kept: &Path, path: &Path) -> PathBuf {
+    kept.join(".worktrees")
+        .join(path.strip_prefix("/").unwrap_or(path))
 }
 
 /// Beside the copies, so it can't take the name of one.
@@ -119,7 +142,7 @@ fn is_page(path: &str) -> bool {
 }
 
 /// Adds every word of `text` that is a file inside one of `bases`, whose links start at `folder`.
-async fn collect(text: &str, bases: &[&Path], folder: &Path, found: &mut BTreeSet<String>) {
+async fn collect(text: &str, bases: &[&Path], folder: Option<&Path>, found: &mut BTreeSet<String>) {
     let mut tried = BTreeSet::new();
     for word in words(text) {
         if !tried.insert(word) {
@@ -168,7 +191,7 @@ fn candidates(word: &str) -> Vec<String> {
 }
 
 /// `path` relative to the worktree, when it is a file there and not a link out of it.
-async fn inside(path: &str, bases: &[&Path], folder: &Path) -> Option<String> {
+async fn inside(path: &str, bases: &[&Path], folder: Option<&Path>) -> Option<String> {
     let [given, root] = bases else { return None };
     let path = Path::new(path);
     let relative = match path.is_absolute() {
@@ -177,7 +200,7 @@ async fn inside(path: &str, bases: &[&Path], folder: &Path) -> Option<String> {
             .or_else(|_| path.strip_prefix(root))
             .ok()?
             .to_path_buf(),
-        false => folder.join(path),
+        false => folder?.join(path),
     };
     let mut clean = PathBuf::new();
     for part in relative.components() {

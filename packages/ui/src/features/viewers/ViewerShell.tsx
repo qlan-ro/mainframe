@@ -25,7 +25,7 @@ export function ViewerShell({ path, facts, end, menuItems, ...frame }: ViewerShe
     <TabFrame
       {...frame}
       testId="viewer-shell"
-      menu={<FileMenu path={path}>{menuItems}</FileMenu>}
+      menu={<FileMenu path={kept ?? path}>{menuItems}</FileMenu>}
       facts={[kept ? 'Kept from the worktree' : folderOf(path), ...facts]}
       end={both}
     />

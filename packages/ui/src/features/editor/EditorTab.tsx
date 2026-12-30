@@ -168,9 +168,9 @@ function EditorFile(props: EditorFileProps) {
       </div>
     );
   }
-  const outsideProject = state.external && !state.kept && props.identity.projectId !== undefined;
+  const outsideProject = state.external && !state.keptAt && props.identity.projectId !== undefined;
   return (
-    <KeptFile value={state.kept ?? false}>
+    <KeptFile value={state.keptAt}>
       <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
         {saveError !== null && <SaveErrorBanner message={saveError} />}
         {watch.deletedOnDisk && <DeletedOnDiskBanner />}

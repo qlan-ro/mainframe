@@ -56,6 +56,7 @@ pub(crate) mod git_scope;
 pub mod git_write;
 pub mod health;
 pub mod html_previews;
+pub(crate) mod kept_file;
 pub mod launch;
 pub mod lsp_routes;
 pub mod mcp;

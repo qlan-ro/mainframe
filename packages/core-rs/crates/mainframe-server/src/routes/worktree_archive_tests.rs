@@ -3,7 +3,7 @@ use super::shared_project::{git, new_chat, register_project};
 use super::*;
 
 use crate::worktree_base_tests::{project, stored_chat};
-use mainframe_services::workspace::{WorktreeRemoval, note_worktree};
+use mainframe_services::workspace::{WorktreeRemoval, note_worktree, passed_on_from};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
@@ -189,6 +189,21 @@ async fn an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay() {
     let (_, body) = open_file(&ctx, &project, &chat, "qa/report.html").await;
     assert_eq!(body["data"]["content"], "newer");
     assert_ne!(body["data"]["kept"], true);
+
+    let page = preview(&ctx, &project, &chat, &format!("{path}/qa/report.html")).await;
+    assert!(page.contains("12 cases"), "{page}");
+
+    let lead = new_chat(&ctx, &project).await;
+    let link = format!("{path}/qa/report.html");
+    assert_eq!(
+        open_file(&ctx, &project, &lead, &link).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, &lead);
+    let copy = passed_on_from(&kept, std::path::Path::new(&link));
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    std::fs::write(&copy, "12 cases").unwrap();
+    kept_report_opens(&ctx, &project, &lead, &link).await;
 }
 
 async fn kept_report_opens(ctx: &Arc<AppCtx>, project: &str, chat: &str, file: &str) {
@@ -196,6 +211,35 @@ async fn kept_report_opens(ctx: &Arc<AppCtx>, project: &str, chat: &str, file: &
     assert_eq!(status, StatusCode::OK, "{file}: {body}");
     assert_eq!(body["data"]["content"], "12 cases");
     assert_eq!(body["data"]["kept"], true);
+    let copy = body["data"]["absolutePath"].as_str().unwrap();
+    assert_eq!(std::fs::read_to_string(copy).unwrap(), "12 cases");
+}
+
+/// Opens the page and redeems its ticket, as a tab does.
+async fn preview(ctx: &Arc<AppCtx>, project: &str, chat: &str, path: &str) -> String {
+    use tower::ServiceExt as _;
+    let app = crate::routes::workspace_html::router().with_state(ctx.clone());
+    let post = async |uri: String, body: serde_json::Value| {
+        let request = axum::http::Request::post(uri)
+            .header("content-type", "application/json")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                [127, 0, 0, 1],
+                1,
+            ))))
+            .body(axum::body::Body::from(body.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await;
+        String::from_utf8(bytes.unwrap().to_vec()).unwrap()
+    };
+    let target = serde_json::json!({
+        "projectId": project, "chatId": chat, "path": path, "purpose": "preview",
+    });
+    let grant = post("/api/workspace-html".into(), target).await;
+    let grant: serde_json::Value = serde_json::from_str(&grant).unwrap();
+    let id = grant["data"]["documentId"].as_str().expect("a document");
+    let ticket = serde_json::json!({ "ticket": grant["data"]["ticket"] });
+    post(format!("/api/workspace-html/{id}"), ticket).await
 }
 
 async fn open_file(

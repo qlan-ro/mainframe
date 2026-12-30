@@ -19,6 +19,7 @@ pub(super) async fn read_file(
     source: Source,
 ) -> Response {
     let external = matches!(source, Source::External);
+    let copy = path.as_ref().to_string_lossy().into_owned();
     let limit = if is_base64 || is_html(path.as_ref()) {
         10 * MIB
     } else {
@@ -31,7 +32,10 @@ pub(super) async fn read_file(
     let mut data = serde_json::json!({ "path": display_path });
     match source {
         Source::Project { contained } => data["contained"] = contained.into(),
-        Source::Kept => data["kept"] = true.into(),
+        Source::Kept => {
+            data["kept"] = true.into();
+            data["absolutePath"] = copy.into();
+        }
         Source::External => {}
     }
     if is_base64 {
