@@ -16,8 +16,8 @@
     "eas-build-post-install": "bash scripts/eas-post-install.sh"
   },
   "dependencies": {
-    "@dr.pogodin/react-native-fs": "2.42.0",
-    "@dr.pogodin/react-native-static-server": "0.29.0",
+    "@dr.pogodin/react-native-fs": "2.40.4",
+    "@dr.pogodin/react-native-static-server": "0.28.1",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@qlan-ro/mainframe-client-core": "workspace:*",
     "@qlan-ro/mainframe-types": "workspace:*",
