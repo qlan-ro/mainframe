@@ -4,8 +4,12 @@ import { useAui, useAuiEvent } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import { LONG_TEXT_THRESHOLD, PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
 import { FILE_SIZE_LIMIT_MB, MAX_ATTACHMENT_SIZE, withId } from '../attachment-adapter';
-import { useDraftContent } from '../draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent, type DraftQuote } from '../draft-content/draft-content-store';
+import { useSideAwareChatId, useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { pastedAnswer } from '../../copied-answer';
 import { readLiveComposerState } from '../read-live-composer-state';
+
+type Composer = ReturnType<typeof useAui>['composer'];
 
 const FIELD = '[data-mf-composer-input]';
 let lastPaste = 0;
@@ -29,7 +33,7 @@ function makePasteFile(text: string): File | undefined {
   return new File([text], `pasted-text-${lastPaste}.txt`, { type: PASTED_TEXT_MEDIA_TYPE });
 }
 
-function usePasteUndo(composer: ReturnType<typeof useAui>['composer'], threadId?: string) {
+function usePasteUndo(composer: Composer, threadId?: string) {
   const history = useRef<{ after: string; run: () => void; active: () => boolean }[]>([]);
   useEffect(() => {
     history.current = [];
@@ -71,7 +75,7 @@ function usePasteUndo(composer: ReturnType<typeof useAui>['composer'], threadId?
 }
 
 function asText(
-  composer: ReturnType<typeof useAui>['composer'],
+  composer: Composer,
   threadId: string | undefined,
   remember: ReturnType<typeof usePasteUndo>['remember'],
 ): InsertPasteAsText {
@@ -111,10 +115,46 @@ function usePasteKeys(undo: ReturnType<typeof usePasteUndo>['undo']) {
   return { insertPlain, reset, onKeyDownCapture };
 }
 
+function attachPaste(
+  composer: Composer,
+  threadId: string | undefined,
+  remember: ReturnType<typeof usePasteUndo>['remember'],
+  file: File,
+) {
+  const before = readLiveComposerState(composer).text;
+  const current = watchPlace(threadId ?? '');
+  const added = composer.addAttachment(file);
+  remember(
+    before,
+    before,
+    () => {
+      void added
+        .then(() => {
+          if (!current()) return;
+          const attachment = readLiveComposerState(composer).attachments.find((entry) => entry.file === file);
+          if (attachment) return composer.attachment({ id: attachment.id }).remove();
+        })
+        .catch(() => {});
+    },
+    () => readLiveComposerState(composer).attachments.some((entry) => entry.file === file),
+  );
+  void added.catch(() => {});
+}
+
+/** Adds the quote to the message. Answers with how to take it back, and whether it is still there. */
+function placeQuote(threadId: string, quote: Omit<DraftQuote, 'id'>): [() => void, () => boolean] {
+  const id = crypto.randomUUID();
+  const { restore, remove } = useDraftContent.getState();
+  restore(threadId, [{ ...quote, id }], 'below');
+  return [() => remove(threadId, id), () => draftItemsOf(threadId).some((item) => item.id === id)];
+}
+
 export function useLongTextPaste(threadId?: string) {
   const { composer, thread } = useAui();
   const { remember, undo, clear } = usePasteUndo(composer, threadId);
   const { insertPlain, reset, onKeyDownCapture } = usePasteKeys(undo);
+  const own = useSideAwareChatId();
+  const chatId = useSideChatScope()?.parentChatId ?? own ?? undefined;
   const handlers = {
     onKeyDownCapture,
     onInputCapture: clear,
@@ -123,6 +163,15 @@ export function useLongTextPaste(threadId?: string) {
     onPasteCapture(event: ClipboardEvent) {
       if (insertPlain.current || event.defaultPrevented) return;
       if (!(event.target instanceof Element) || !event.target.closest(FIELD)) return;
+      const plain = event.clipboardData.files.length ? '' : event.clipboardData.getData('text/plain');
+      const answer = threadId && pastedAnswer(plain, chatId);
+      if (answer) {
+        event.preventDefault();
+        event.stopPropagation();
+        const { text } = readLiveComposerState(composer);
+        remember(text, text, ...placeQuote(threadId, answer));
+        return;
+      }
       if (!thread.getState().capabilities.attachments) return;
       const text = longClipboardText(event.clipboardData);
       if (!text) return;
@@ -130,24 +179,7 @@ export function useLongTextPaste(threadId?: string) {
       event.stopPropagation();
       const file = makePasteFile(text);
       if (!file) return;
-      const before = readLiveComposerState(composer).text;
-      const current = watchPlace(threadId ?? '');
-      const added = composer.addAttachment(file);
-      remember(
-        before,
-        before,
-        () => {
-          void added
-            .then(() => {
-              if (!current()) return;
-              const attachment = readLiveComposerState(composer).attachments.find((entry) => entry.file === file);
-              if (attachment) return composer.attachment({ id: attachment.id }).remove();
-            })
-            .catch(() => {});
-        },
-        () => readLiveComposerState(composer).attachments.some((entry) => entry.file === file),
-      );
-      void added.catch(() => {});
+      attachPaste(composer, threadId, remember, file);
     },
   };
   return {

@@ -16,6 +16,7 @@
  */
 import { useContext, type AnchorHTMLAttributes, type ReactElement } from 'react';
 import { classifyLocalhostUrl, isTunnelEligiblePort } from '@qlan-ro/mainframe-types';
+import { parseSessionLink } from '@qlan-ro/mainframe-client-core/api/session-link';
 import { parseFileHref } from '@/lib/files/file-href';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useTunnelDaemonPort } from '@/store/port-tunnels';
@@ -25,6 +26,7 @@ import { FromAnotherWorker } from '../links/another-worker';
 import { FootnoteLink } from '../links/FootnoteLink';
 import { InertLink } from '../links/InertLink';
 import { LocalServerLink } from '../links/LocalServerLink';
+import { SessionPlaceLink } from '../links/SessionPlaceLink';
 import { WebLink } from '../links/WebLink';
 
 interface LocalhostLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
@@ -60,6 +62,9 @@ export function SmartLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorEle
         }}
       />
     );
+  const place = parseSessionLink(href);
+  if (place && elsewhere) return <>{props.children}</>;
+  if (place) return <SessionPlaceLink {...props} href={href} place={place} />;
   const fileTarget = parseFileHref(href);
   const localhost = classifyLocalhostUrl(href);
   if (elsewhere && (fileTarget || localhost)) return <InertLink href={href} {...props} />;

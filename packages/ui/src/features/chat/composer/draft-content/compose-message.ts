@@ -8,9 +8,11 @@
  * is the review card; beside anything else they follow the text as Markdown.
  */
 import type { CompleteAttachment } from '@assistant-ui/react';
+import { fromSession } from '@qlan-ro/mainframe-client-core/api/session-link';
 import { formatReviews, type LineCommentInput } from '@/lib/editor/format-line-comment';
 import { formatCaptures } from '@/features/run/format-captures';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { sourceAt } from '../../thread/quote-source';
 import { prependSessionReferences } from '../../session-references/reference-line';
 import { expandSessionMentions } from '../../session-references/session-mention';
 import type { DraftCapture, DraftCodeNote, DraftItem, DraftNote, DraftQuote } from './draft-content-store';
@@ -38,13 +40,18 @@ const isQuote = (item: DraftItem): item is DraftQuote => item.kind === 'quote';
 const isNote = (item: DraftItem): item is DraftNote => item.kind === 'note' && item.note.trim() !== '';
 const joined = (...parts: (string | undefined)[]) => parts.filter((part) => part?.trim()).join('\n\n');
 
-const quoted = ({ quote, note }: DraftQuote) =>
+const origin = ({ from }: DraftQuote) =>
+  from
+    ? `\n\n${sourceAt(fromSession(from.title, from.place), from.at === undefined ? undefined : new Date(from.at))}`
+    : '';
+
+const quoted = (item: DraftQuote) =>
   joined(
-    quote
+    (item.quote + origin(item))
       .split('\n')
       .map((line) => `> ${line}`)
       .join('\n'),
-    note,
+    item.note,
   );
 
 /** A command stays on line 1, the only place the agent looks for one. */

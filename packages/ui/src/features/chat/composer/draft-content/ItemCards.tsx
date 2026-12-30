@@ -17,7 +17,7 @@ import { ExtensionLead, IconLead, RemoveTileButton, ThumbLead } from './DraftTil
 import { NoteCard, oneLine, type NoteCardProps, type NoteOpen } from './NoteCard';
 
 type CardOf<T> = { item: T; threadId: string } & NoteOpen;
-type Shown = Pick<NoteCardProps, 'testId' | 'lead' | 'title' | 'where' | 'preview'> & { subject: string };
+type Shown = Pick<NoteCardProps, 'testId' | 'lead' | 'title' | 'where' | 'remark' | 'preview'> & { subject: string };
 
 function ItemCard({ item, threadId, editing, setEditing, ...shown }: CardOf<DraftItem> & Shown) {
   const { setNote, remove } = useDraftContent.getState();
@@ -83,7 +83,7 @@ export function CodeCard(card: CardOf<DraftCodeNote>) {
 }
 
 export function QuoteCard(card: CardOf<DraftQuote>) {
-  const { quote, source, markdown } = card.item;
+  const { quote, source, markdown, from } = card.item;
   const shown = (markdown && plainReply(quote)) || quote;
   const main = findMainChat(quote)?.title;
   const title = main ?? `“${oneLine(shown).slice(0, 200)}”`;
@@ -98,6 +98,7 @@ export function QuoteCard(card: CardOf<DraftQuote>) {
       }
       title={title}
       subject={main ?? 'this quote'}
+      remark={from && `From “${from.title}”`}
       where={[title, source].filter(Boolean).join(' · ')}
       preview={
         <div className="space-y-1 rounded-md bg-muted px-3 py-2">

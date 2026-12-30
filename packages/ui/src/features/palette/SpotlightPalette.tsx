@@ -11,20 +11,15 @@ import { PendingPick, usePendingPick, useConversationPick } from './use-conversa
 import { useAui } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { useOverlaysStore } from '@/store/overlays';
-import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useUiPrefs } from '@/store/ui-prefs';
 import { useDirectoryEntries, useOpenBot } from '@/features/projects/bot-directory';
 import { threadItemsToSessionItems } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { takeTurn } from '@/features/sessions/navigation-turn';
+import { showChat } from '@/features/sessions/open-session-place';
 import { withoutTaskChats } from '@/features/sessions/view-model/task-chats';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
 import type { Destinations } from './destination-rows';
-function showChat() {
-  useUiPrefs.getState().setSidebarView('chats');
-  emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
-}
 
 function useDestinations(): Destinations {
   const { projects } = useProjects();

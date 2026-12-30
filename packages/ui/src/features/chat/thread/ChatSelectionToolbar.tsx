@@ -10,6 +10,7 @@ import { useChatExtras } from '../runtime/chat-extras';
 import { useAddQuote } from '../composer/draft-content/use-add-to-draft';
 import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
 import { useLinkRightClick } from './use-link-right-click';
+import { useRememberCopiedSelection } from './use-remember-copy';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
@@ -23,6 +24,7 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
   // Switching tabs keeps the selection of the tab that is now hidden.
   const visible = useContext(ConversationVisibility);
   useLinkRightClick();
+  useRememberCopiedSelection();
 
   const handleQuote = () => {
     const text = window.getSelection()?.toString().trim();

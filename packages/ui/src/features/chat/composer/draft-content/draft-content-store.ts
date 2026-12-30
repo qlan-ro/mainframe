@@ -6,6 +6,7 @@
  * reused for another new session. A move takes checkout-specific items out for Undo.
  */
 import { create } from 'zustand';
+import type { SessionPlace } from '@qlan-ro/mainframe-client-core/api/session-link';
 
 interface ItemBase {
   id: string;
@@ -31,6 +32,14 @@ export interface DraftCodeNote extends ItemBase {
   lineContent: string;
 }
 
+/** The session a quote was copied in. The message says so to the agent too. */
+export interface QuoteOrigin {
+  title: string;
+  /** None when the link would not open here: the session is on another worker. */
+  place?: SessionPlace;
+  at?: number;
+}
+
 export interface DraftQuote extends ItemBase {
   kind: 'quote';
   quote: string;
@@ -38,6 +47,7 @@ export interface DraftQuote extends ItemBase {
   source?: string;
   /** A reply's own markdown, which the card shows as plain text. Sent as it is. */
   markdown?: boolean;
+  from?: QuoteOrigin;
 }
 
 /** The note on a card whose content another store holds. Its id is that content's. */

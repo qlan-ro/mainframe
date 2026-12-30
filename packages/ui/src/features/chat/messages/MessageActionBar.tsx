@@ -20,6 +20,7 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { quoteSource } from '../thread/quote-source';
+import { useRememberCopy } from '../thread/use-remember-copy';
 import { useQuoteMessage } from './use-quote-message';
 import { useTurnSelector } from './turn/turn-context';
 import { ReadAloudAction } from '@/features/voice/ReadAloudAction';
@@ -39,6 +40,8 @@ const COPIED_MS = 3000;
 /** Copies the whole reply, which the primitive can't: it knows one message. */
 const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
   const replyText = useReplyText();
+  const remember = useRememberCopy();
+  const id = useMessageId();
   const [status, setStatus] = useState('');
   const copied = status === 'Copied';
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -47,6 +50,7 @@ const CopyButton: FC<{ nativeCopy?: () => void }> = ({ nativeCopy }) => {
     try {
       const text = replyText();
       await navigator.clipboard.writeText(text);
+      remember(text, id, true);
       setStatus('Copied');
     } catch {
       setStatus('Copy failed');

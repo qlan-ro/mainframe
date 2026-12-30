@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Harness, settle } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { rememberCopy } from '../../copied-answer';
 import { useDraftContent } from '../draft-content/draft-content-store';
 import { FIELD_MODES, fieldText, findField, pressKey, setFieldMode, typeInto } from './composer-field-driver';
 
@@ -83,3 +84,28 @@ it.each([
 
   expect(undo(field).defaultPrevented).toBe(false);
 });
+
+it.each(FIELD_MODES)(
+  'an answer copied in another session becomes a card that names it, and undo takes it back (%s)',
+  async (mode) => {
+    setFieldMode(mode);
+    render(<Harness />);
+    const field = await findField();
+    typeInto(field, DRAFT);
+    const answer = 'Refunds show up a day late.\n\nThe bank sends its file at 6:00.';
+    rememberCopy({ text: answer, chatId: 'chat-2', title: 'Why refunds show up late', messageId: 'a1' });
+
+    expect(paste(field, answer.replace('\n\n', '\n'))).toBe(false);
+    const card = await screen.findByTestId('composer-quote-card');
+    expect(card).toHaveTextContent('“Refunds show up a day late. The bank sends its file at 6:00.”From “Why refunds');
+    expect(fieldText(field)).toBe(DRAFT);
+
+    undo(field);
+    await waitFor(() => expect(screen.queryByTestId('composer-quote-card')).toBeNull());
+    expect(fieldText(field)).toBe(DRAFT);
+
+    pressKey(field, 'v', { metaKey: true, shiftKey: true });
+    paste(field, answer);
+    expect(screen.queryByTestId('composer-quote-card')).toBeNull();
+  },
+);
