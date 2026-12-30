@@ -27,7 +27,7 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
       onClose={onClose}
       scroll
       testID="delegated-tasks-sheet"
-      header={<SheetTitle title="Delegated tasks" onClose={onClose} testID="delegated-tasks-sheet-title" />}
+      header={<SheetTitle title="Sub-agents" onClose={onClose} testID="delegated-tasks-sheet-title" />}
     >
       {rows.map((row, i) => (
         <SheetRow

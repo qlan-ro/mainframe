@@ -62,7 +62,7 @@ export function ActiveTasksStrip({ chatId }: { chatId: string }) {
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
         toggleTestID="chat-tasks-toggle"
-        accessibilityLabel={expanded ? 'Hide delegated tasks' : 'Show delegated tasks'}
+        accessibilityLabel={expanded ? 'Hide sub-agents' : 'Show sub-agents'}
       />
       {expanded && open.map((row) => <TaskRow key={row.taskId} row={row} />)}
     </TrayCard>

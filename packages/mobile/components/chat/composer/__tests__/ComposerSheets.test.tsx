@@ -97,7 +97,7 @@ describe('ComposerSheets', () => {
 describe('the models behind the newest ones', () => {
   const named = (id: string, label: string, rest: object = {}) => ({ id, label, supportedEfforts: [], ...rest });
   const models = [
-    named('default', 'Use CLI setting', { description: 'Let Claude Code choose the model.' }),
+    named('default', 'Use Claude Code’s setting', { description: 'Let Claude Code choose the model.' }),
     named('opus-5-5', 'Opus 5.5'),
     named('opus', 'Opus 5.5 (1M)', { description: 'Opus 5.5 with 1M context · Most capable for hard work' }),
     named('opus-5', 'Opus 5'),

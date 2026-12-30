@@ -206,7 +206,7 @@ describe('ModelSheetBody', () => {
       );
 
       expect(getByTestId('model-sheet-provider-switch-note').textContent).toBe(
-        'Switching keeps this chat. The new provider gets its history with your next message.',
+        'Switching keeps this session. The new provider gets its history with your next message.',
       );
     });
   });

@@ -17,7 +17,7 @@ export function AllTasks({ chatId, rows }: { chatId: string; rows: DelegatedTask
         onPress={() => setOpen(true)}
         style={{ minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 8, justifyContent: 'center' }}
       >
-        <Text style={{ color: t.accentInk, fontSize: 15, fontWeight: '500' }}>All tasks</Text>
+        <Text style={{ color: t.accentInk, fontSize: 15, fontWeight: '500' }}>All sub-agents</Text>
       </Pressable>
       <DelegatedTasksSheet visible={open} onClose={() => setOpen(false)} chatId={chatId} rows={rows} />
     </>

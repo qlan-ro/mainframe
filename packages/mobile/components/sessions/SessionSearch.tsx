@@ -38,7 +38,7 @@ export function SessionSearchBar({ value, onChange, onCancel, testID }: FieldPro
             autoCorrect={false}
             returnKeyType="search"
             clearButtonMode="while-editing"
-            placeholder="Name, pull request or words from the chat"
+            placeholder="Name, pull request or words from the session"
             placeholderTextColor={t.text3}
             value={value}
             onChangeText={onChange}
@@ -138,10 +138,10 @@ function Status({ groups, reading, partial }: Pick<ResultsProps, 'groups' | 'rea
     return (
       <View className="flex-row items-center gap-2 px-8 py-2">
         <Spin size={13} />
-        <Text className="text-mv-14 text-mv-text-3">Looking in the chats…</Text>
+        <Text className="text-mv-14 text-mv-text-3">Looking in the sessions…</Text>
       </View>
     );
-  const note = partial ? 'Some chats couldn’t be read.' : groups.length ? undefined : 'No session matches.';
+  const note = partial ? 'Some sessions couldn’t be read.' : groups.length ? undefined : 'No session matches.';
   return note ? (
     <Text accessibilityLiveRegion="polite" className="px-8 py-2 text-mv-14 text-mv-text-3">
       {note}

@@ -13,7 +13,7 @@
       "buildNumber": "23",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Mainframe connects to your local development daemon",
+        "NSLocalNetworkUsageDescription": "Mainframe connects to the workers on your network",
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -39,15 +39,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for chats.",
+          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for sessions.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Mainframe attaches photos from your library to agent chats.",
-          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for chats.",
+          "photosPermission": "Mainframe attaches photos from your library to sessions.",
+          "cameraPermission": "Mainframe uses the camera to scan pairing codes and take photos for sessions.",
           "microphonePermission": "Mainframe uses the microphone when you start voice."
         }
       ],

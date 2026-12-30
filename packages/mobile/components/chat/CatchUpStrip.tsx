@@ -25,7 +25,7 @@ export function CatchUpStrip({ chat }: { chat: Chat | undefined }) {
   return line ? <Strip key={`${chat.id} ${chat.lastWrittenAt}`} chatId={chat.id} line={line} /> : null;
 }
 
-const LINES = { asking: 'Reading the whole chat…', failed: 'Couldn’t catch you up', shown: 'Where this stands' };
+const LINES = { asking: 'Reading the whole session…', failed: 'Couldn’t catch you up', shown: 'Where this stands' };
 
 function Strip({ chatId, line }: { chatId: string; line: string }) {
   const t = useTrayTheme();

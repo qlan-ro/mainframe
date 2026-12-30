@@ -13,7 +13,7 @@ const requiresUnlock = () => Platform.OS === 'ios' || (Platform.OS === 'android'
 
 export async function registerActions() {
   if (!requiresUnlock()) return;
-  const reject = { identifier: 'reject', buttonTitle: 'Reject', options: { ...options, isDestructive: true } };
+  const reject = { identifier: 'reject', buttonTitle: 'Deny', options: { ...options, isDestructive: true } };
   await Notifications.setNotificationCategoryAsync(REVIEW, [reject]);
   await Notifications.setNotificationCategoryAsync(COMMAND, [
     { identifier: 'allow-once', buttonTitle: 'Allow once', options },
@@ -65,5 +65,5 @@ export async function replyToRequest(content: Content, action: 'allow-once' | 'r
   const decision = notificationDecision(content, action);
   if (!decision || !requiresUnlock()) throw new Error('Open the session to answer.');
   await sendDecision(decision);
-  showToast(action === 'allow-once' ? 'Allowed once' : 'Request rejected');
+  showToast(action === 'allow-once' ? 'Allowed once' : 'Request denied');
 }

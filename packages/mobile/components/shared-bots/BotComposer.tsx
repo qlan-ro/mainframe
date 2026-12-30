@@ -63,7 +63,7 @@ export function BotComposer({ draft, botName, audience, busy, send, stop, voice 
       <View className="gap-1.5 bg-mv-content px-3 pb-6 pt-1.5">
         {!panelNamesReaders && (
           <Text testID="shared-bot-audience" className="px-2 text-mv-13 text-mv-text-2">
-            {audience} can read this conversation.
+            {audience} can read this chat.
           </Text>
         )}
         <View className="flex-row items-end rounded-[23px] border border-mv-border-h bg-mv-card pl-4 pr-1">

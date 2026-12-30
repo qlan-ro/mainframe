@@ -74,7 +74,7 @@ it('takes no answer when the worker asks for something else by now', async () =>
   open();
   expect(await screen.findByText('rm -rf dist')).toBeVisible();
   expect(screen.queryByText('Allow once')).toBeNull();
-  expect(screen.queryByText('Reject')).toBeNull();
+  expect(screen.queryByText('Deny')).toBeNull();
 });
 
 it('takes no answer when the worker asks to edit another file by now', async () => {
@@ -84,15 +84,15 @@ it('takes no answer when the worker asks to edit another file by now', async () 
   expect(screen.getByText('Wants to edit a.ts')).toBeVisible();
   expect(await screen.findByText('Needs your permission')).toBeVisible();
   expect(screen.queryByText('Wants to edit a.ts')).toBeNull();
-  expect(screen.queryByText('Reject')).toBeNull();
+  expect(screen.queryByText('Deny')).toBeNull();
 });
 
 it('keeps the buttons when the answer doesn’t arrive', async () => {
   worker.send.mockRejectedValue(new TypeError('offline'));
   open();
-  fireEvent.click(screen.getByText('Reject'));
+  fireEvent.click(screen.getByText('Deny'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t send your answer');
-  await waitFor(() => expect(screen.getByText('Reject').closest('button')).toBeEnabled());
+  await waitFor(() => expect(screen.getByText('Deny').closest('button')).toBeEnabled());
 });
 
 it('shows a question without buttons, and nothing for a proposal', async () => {

@@ -25,7 +25,7 @@ export const PUSH_CHOICES: readonly Choice[] = [
   },
   {
     id: 'task-complete',
-    label: 'A task is done',
+    label: 'Session finished',
     read: (c) => c.chat.taskComplete,
     patch: (taskComplete) => ({ chat: { taskComplete } }),
   },

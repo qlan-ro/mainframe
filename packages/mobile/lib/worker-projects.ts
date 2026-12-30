@@ -262,7 +262,7 @@ async function verifyBot(http: WorkerHttp['http'], conversation: Conversation) {
   const { bots } = await createProjectBotsApi(http).list(0, conversation.projectId);
   const current = bots.find((item) => item.id === conversation.botId);
   if (!current || current.chatId !== conversation.chatId || current.shared !== conversation.shared) {
-    throw new ConversationUnavailableError('Conversation changed');
+    throw new ConversationUnavailableError('The chat changed');
   }
 }
 
@@ -275,7 +275,7 @@ export async function readWorkerChat(server: Server, origin: string, conversatio
   check();
   const moved = chat.id !== conversation.chatId || chat.projectId !== conversation.projectId;
   if (moved || chat.status === 'archived' || (chat.delegation && conversation.kind !== 'session')) {
-    throw new ConversationUnavailableError('Conversation unavailable');
+    throw new ConversationUnavailableError('The session is unavailable');
   }
   return chat;
 }

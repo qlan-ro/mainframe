@@ -93,7 +93,7 @@ function headerTitle(
           numberOfLines={1}
           style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}
         >
-          {opened?.title ?? title ?? chat?.title ?? (openedTask ? 'Delegated task' : 'Untitled session')}
+          {opened?.title ?? title ?? chat?.title ?? (openedTask ? 'Sub-agent' : 'Untitled session')}
         </Text>
       </View>
       {opened && !session ? (

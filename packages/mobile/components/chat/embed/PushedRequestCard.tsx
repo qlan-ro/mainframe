@@ -18,7 +18,7 @@ const KINDS = {
 
 const ANSWERED = {
   allowed: 'Allowed once',
-  rejected: 'Rejected',
+  rejected: 'Denied',
   answered: 'Somebody has answered this already',
 };
 
@@ -81,7 +81,7 @@ function Answers({ request }: { request: PushedRequest }) {
           testID="pushed-reject"
           onPress={() => void answerPushedRequest(request, 'reject')}
         >
-          Reject
+          Deny
         </Btn>
       )}
       {request.allow && (

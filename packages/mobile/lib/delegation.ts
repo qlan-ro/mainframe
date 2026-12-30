@@ -24,10 +24,10 @@ export function activeTasks(rows: readonly DelegatedTaskRow[]): DelegatedTaskRow
 }
 
 function tasks(n: number): string {
-  return `${n} ${n === 1 ? 'task' : 'tasks'}`;
+  return `${n} ${n === 1 ? 'sub-agent' : 'sub-agents'}`;
 }
 
-/** `N tasks running · M waiting` over open tasks; finished ones are not counted. */
+/** `N sub-agents running · M waiting` over open tasks; finished ones are not counted. */
 export function activeTasksLabel(rows: readonly DelegatedTaskRow[]): string {
   const waiting = rows.filter((row) => taskActivity(row) === 'waiting').length;
   const running = rows.filter((row) => taskActivity(row) === 'running').length;

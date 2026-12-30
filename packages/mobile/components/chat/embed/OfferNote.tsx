@@ -11,7 +11,7 @@ export function TakeBack({ takeBack }: Pick<StandingOffer, 'takeBack'>) {
     setBusy(true);
     takeBack()
       .catch((error: unknown) =>
-        Alert.alert('Couldn’t take the chat back', error instanceof Error ? error.message : undefined),
+        Alert.alert('Couldn’t take the session back', error instanceof Error ? error.message : undefined),
       )
       .finally(() => setBusy(false));
   };

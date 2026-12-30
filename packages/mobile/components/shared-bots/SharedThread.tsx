@@ -23,7 +23,7 @@ type Props = { account: Account; entry: SharedProject; bot: SharedBot; sessionId
 
 const NOTICE: Record<'loading' | 'offline', string> = {
   loading: 'Checking access…',
-  offline: 'Waiting for the bot’s worker. The conversation is hidden until it answers and access is checked again.',
+  offline: 'Waiting for the bot’s worker. The chat is hidden until it answers and access is checked again.',
 };
 
 function Notice({ state }: { state: Exclude<SessionState, { status: 'ready' }> }) {
@@ -41,7 +41,7 @@ function Notice({ state }: { state: Exclude<SessionState, { status: 'ready' }> }
 
 /** Why this conversation takes no message. `starter` is set when someone else started it. */
 function readOnlyNote({ name, removedAt }: SharedBot, session: BotSession | undefined, starter?: string) {
-  if (removedAt) return `The project owner removed ${name}. You can still read this conversation.`;
+  if (removedAt) return `The project owner removed ${name}. You can still read this chat.`;
   if (starter) return `Started by ${starter} · Read only. You can’t send messages, approve or stop this run.`;
   return session?.kind === 'consult' ? `You asked ${name} this from a session.` : undefined;
 }
@@ -107,7 +107,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
             />
           ) : (
             <Text testID="shared-bot-empty" className="p-4 text-mv-15 text-mv-text-2">
-              {`Ask ${bot.name} something. This is your own conversation with the shared bot.`}
+              {`Ask ${bot.name} something. This is your own chat with the shared bot.`}
             </Text>
           )}
         </View>

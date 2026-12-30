@@ -43,6 +43,8 @@ it('says once that a task result was not delivered, and offers its retry at once
   useChatsStore.setState({ chats: [{ id: 'parent', title: 'Parent', agentOutbox: [stalled] } as unknown as Chat] });
   render(<AgentOutboxChip chatId="parent" />);
   expect(screen.getAllByText(/not delivered/)).toHaveLength(1);
-  expect(screen.getByTestId('chat-agent-outbox-stalled-toggle').textContent).toContain('Task result not delivered');
+  expect(screen.getByTestId('chat-agent-outbox-stalled-toggle').textContent).toContain(
+    'Sub-agent’s result not delivered',
+  );
   expect(screen.getByTestId('chat-agent-outbox-retry-r1')).toBeTruthy();
 });

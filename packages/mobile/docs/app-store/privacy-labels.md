@@ -42,7 +42,7 @@ in the iOS Keychain on device).
   the worker sends the new title to Cloud. Messages, file names and
   paths never go to Cloud.
 - No ads, no data sale, no tracking across apps.
-- Push notification content (e.g. "Task complete") transits Expo's push
+- Push notification content (e.g. "Session finished") transits Expo's push
   service and APNs to reach the device; it is not stored by the
   developer.
 

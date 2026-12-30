@@ -63,7 +63,7 @@ it('counts tasks that end together and ignores other chats', () => {
   renderHook(() => useTaskResultToasts('parent', true));
   setChats([task('a', 'completed'), task('b', 'failed'), task('x', 'completed', 'other')]);
   expect(showToast).toHaveBeenCalledTimes(1);
-  expect(showToast).toHaveBeenCalledWith('2 delegated tasks finished');
+  expect(showToast).toHaveBeenCalledWith('2 sub-agents finished');
 });
 
 it('takes a fresh baseline after a server switch', () => {

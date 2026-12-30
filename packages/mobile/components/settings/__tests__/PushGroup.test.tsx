@@ -73,7 +73,7 @@ async function worker(url: string, init: { method?: string; body?: string } = {}
 
 const setStatus = (status: ServerStatus) => act(() => void useServersStore.getState().setStatus('north', status));
 const push = (name: string) => screen.getByRole('switch', { name });
-const NAMES = ['An agent needs you', 'A task is done', 'A session failed'];
+const NAMES = ['An agent needs you', 'Session finished', 'A session failed'];
 const needs = (on: boolean) => ({
   permission: { toolRequest: on, userQuestion: on, planApproval: on },
   chat: { attentionRequest: on },
