@@ -183,6 +183,7 @@ mod routes_git_diff_submodule;
 mod routes_git_folders;
 #[path = "routes_git_remotes.rs"]
 mod routes_git_remotes;
+mod routes_git_undo_commit;
 #[path = "routes_git_write.rs"]
 mod routes_git_write;
 #[path = "routes_own_files.rs"]

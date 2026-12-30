@@ -4,8 +4,9 @@ import { useReviewCommit } from '../use-review-commit';
 
 const gitCommit = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+const gitUndoCommit = vi.hoisted(() => vi.fn());
 const gitContinueRebase = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api/git', () => ({ gitCommit, gitContinueRebase }));
+vi.mock('@/lib/api/git', () => ({ gitCommit, gitUndoCommit, gitContinueRebase }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 
 type Panel = Parameters<typeof useReviewCommit>[0];
@@ -67,3 +68,25 @@ it.each([
     expect(toast.error).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  ['takes the commit back', undefined, 'success', ['Commit undone', expect.anything()]],
+  [
+    'says why it stays',
+    new Error('This commit is already pushed, so it stays.'),
+    'error',
+    ['Couldn’t undo the commit', { description: 'This commit is already pushed, so it stays.' }],
+  ],
+] as const)('Undo in the notice %s', async (_does, refusal, kind, said) => {
+  if (refusal) gitUndoCommit.mockRejectedValueOnce(refusal);
+  else gitUndoCommit.mockResolvedValueOnce(undefined);
+  gitCommit.mockResolvedValue({ commit: 'abc', canUndo: true });
+  const { result } = renderHook(() => useReviewCommit(chat1));
+  await act(async () => result.current.commit('fix: the page', 'tree-1', 2));
+  const { action } = toast.success.mock.calls[0]![1];
+  expect(action.label).toBe('Undo');
+  toast.success.mockClear();
+  await act(async () => action.onClick());
+  expect(gitUndoCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'abc', 'chat-1');
+  expect(toast[kind]).toHaveBeenCalledExactlyOnceWith(...said);
+});

@@ -286,6 +286,7 @@ for the raw-error-message `500` this file uses on git failures.
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
+| `POST /api/projects/{id}/git/undo-commit` | Take back the newest commit, as `git reset --soft` does: its files stay staged. A first commit leaves its branch empty. `409` when something newer was committed, a merge or rebase is under way, a remote has the commit, it finished a merge, or it is a first commit on no branch | `{ commit }`, the full id |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
 | `POST /api/projects/{id}/git/pull` | Pull | `{ remote?, branch?, localBranch? }` |
