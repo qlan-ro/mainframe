@@ -356,6 +356,7 @@ the parent's `chat.updated` too.
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
 | `POST /api/chats/{id}/html-previews/{previewId}?toolCallId=` | Issue a preview document ticket for the publishing chat and tool call. Returns 400 for invalid IDs and 404 for a missing or mismatched preview. | Standard daemon authentication (bearer token for remote callers). No body. | `{ ticket }` in the API response envelope |
+| `GET /api/chats/{id}/html-previews/{previewId}?toolCallId=` | The page as the agent wrote it, for Copy file and Save to Downloads. Same refusals as the ticket. | Standard daemon authentication. | `{ html }` in the API response envelope, with `Cache-Control: no-store` |
 | `GET /api/html-preview-document/{previewId}?ticket=` | Redeem a ticket for its preview. Returns 404 for a missing, invalid, expired, used or mismatched ticket, or a missing preview. | Single-use ticket valid for 60 seconds. No bearer token required. | Raw `text/html; charset=utf-8` with a sandboxing CSP and `Cache-Control: no-store` |
 
 ### Chats — Commands
