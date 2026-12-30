@@ -4,6 +4,7 @@ import {
   API,
   changed,
   failFirstMessage,
+  leaveWorktree,
   NOTES,
   openFile,
   panel,
@@ -79,7 +80,7 @@ it('never saves an edit into the folder picked after it', async () => {
   await save();
   expect(changed()).toEqual({ [inWorktree]: `for worktree ${textOf(inWorktree)}` });
 
-  await pickSecondFolder();
+  await leaveWorktree();
   await openFile(NOTES);
   expect(text()).toBe(`for api ${textOf(inApi)}`);
   await save();

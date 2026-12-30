@@ -236,6 +236,11 @@ export async function pickWorktree() {
   act(() => patchDraftConfig(main(), environmentPatch({ kind: 'worktree', path: WORKTREE, branch: 'feature' })));
   await flush();
 }
+/** What the branch menu does to leave a worktree: back to the folder picked before. */
+export async function leaveWorktree() {
+  act(() => patchDraftConfig(main(), environmentPatch({ kind: 'local' })));
+  await flush();
+}
 /** What Undo does after a pick (`moveDraft`). */
 export async function pickThenUndo() {
   const before = getDraftConfig(main())!;
