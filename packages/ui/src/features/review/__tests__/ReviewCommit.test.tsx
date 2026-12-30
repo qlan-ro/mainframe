@@ -87,6 +87,7 @@ it('finishes a merge that changes no files', async () => {
 });
 
 it('continues a stopped rebase without a message, through another conflict, to its end', async () => {
+  git.getWorkingDiff.mockReturnValue(new Promise(() => {}));
   let load!: (tree: object) => void;
   git.getGitWorkingTree.mockReturnValueOnce(new Promise((done) => (load = done)));
   renderPanel();
@@ -103,7 +104,9 @@ it('continues a stopped rebase without a message, through another conflict, to i
   git.gitContinueRebase.mockResolvedValueOnce({ status: 'conflict', conflicts: ['src/b.ts'], message: 'CONFLICT' });
   await userEvent.click(screen.getByRole('button', { name: 'Continue rebase' }));
   await waitFor(() => expect(rows()).toEqual(['Mb.tssrc']));
-  expect(screen.getByRole('status')).toHaveTextContent(/The rebase stopped at another conflict\..*src\/b\.ts$/);
+  const stopped = byId('rebase-stopped');
+  expect(screen.getAllByRole('status')).toContain(stopped);
+  expect(stopped).toHaveTextContent(/The rebase stopped at another conflict\..*src\/b\.ts$/);
   expect(byId('file-row-src/b.ts')).toHaveAttribute('aria-current', 'true');
   missing('review-commit-error');
 
