@@ -14,7 +14,8 @@ use axum::routing::{get, post};
 use futures_util::StreamExt as _;
 use mainframe_chat::WorktreeUser;
 use mainframe_services::workspace::{
-    BranchRule, WorktreeRemoval, free_space, get_worktrees, remove_worktree_keeping_work,
+    AgreedLoss, BranchRule, WorktreeRemoval, free_space, get_worktrees, has_checkout,
+    remove_worktree_keeping_work,
 };
 use mainframe_types::sync::LockExt as _;
 use serde::{Deserialize, Serialize};
@@ -55,8 +56,8 @@ pub struct SpaceReport(pub(super) Mutex<Report>);
 #[derive(Clone)]
 pub(super) struct Found {
     pub root: String,
-    /// The repository's first checkout.
-    pub main: String,
+    /// The repository's first checkout. A bare one has none.
+    pub main: Option<String>,
     /// With links resolved.
     pub path: String,
 }
@@ -79,7 +80,9 @@ async fn all_worktrees(ctx: &AppCtx) -> Result<Vec<Found>, ApiError> {
             continue;
         }
         let mut listed = get_worktrees(&root).await.into_iter();
-        let Some(main) = listed.next() else { continue };
+        let Some(first) = listed.next() else { continue };
+        let bare = has_checkout(&first.path).await == Some(false);
+        let main = (!bare).then_some(first.path);
         for worktree in listed {
             // expected: git lists a worktree whose folder is gone until it is pruned
             let Ok(real) = tokio::fs::canonicalize(&worktree.path).await else {
@@ -87,7 +90,7 @@ async fn all_worktrees(ctx: &AppCtx) -> Result<Vec<Found>, ApiError> {
             };
             found.entry(real.clone()).or_insert_with(|| Found {
                 root: root.clone(),
-                main: main.path.clone(),
+                main: main.clone(),
                 path: real.to_string_lossy().into_owned(),
             });
         }
@@ -193,6 +196,7 @@ async fn delete(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response,
     stop_everything_in(&ctx, &found, &before.users).await?;
     let users = space_review::users(&ctx, &found.path).await?;
     refuse(space_review::work_in(&ctx, &found, &users).await?)?;
+    refuse(space_review::ignored_work_in(&ctx, &found, true).await)?;
     remove(&ctx, &found, &users).await?;
     let mut report = ctx.chat.worktree_space.0.lock_recover();
     if let Some((_, Some(worktrees))) = &mut report.measured {
@@ -244,22 +248,25 @@ async fn remove(ctx: &AppCtx, found: &Found, users: &[WorktreeUser]) -> Result<(
     }
     let target = registered_worktree(&found.root, &found.path, None).await?;
     let chats = chats_of(ctx, &found.path).await?;
-    manager
+    let linked = manager
         .keep_linked_files_of(&found.path)
         .await
         .map_err(|error| ApiError::Conflict(error.to_string()))?;
-    let branch = target.branch.as_deref();
-    let removal =
-        remove_worktree_keeping_work(&found.root, &target.real_path, branch, BranchRule::Keep)
-            .await;
-    if !matches!(
-        removal,
-        WorktreeRemoval::Removed | WorktreeRemoval::BranchKept
-    ) {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            "Git refused to delete it",
-        ));
+    let agreed = AgreedLoss {
+        linked,
+        ..Default::default()
+    };
+    let (path, branch) = (&target.real_path, target.branch.as_deref());
+    let kept =
+        match remove_worktree_keeping_work(&found.root, path, branch, BranchRule::Keep, &agreed)
+            .await
+        {
+            WorktreeRemoval::Removed | WorktreeRemoval::BranchKept => None,
+            WorktreeRemoval::IgnoredFiles => Some("an ignored file changed here just now"),
+            _ => Some("Git refused to delete it"),
+        };
+    if let Some(reason) = kept {
+        return Err(ApiError::new(StatusCode::CONFLICT, reason));
     }
     for chat in chats {
         manager.emit_worktree_deleted(&chat.id);

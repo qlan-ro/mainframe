@@ -169,3 +169,15 @@ it('keeps the row out of the list after the archive completes', async () => {
   expect(local.changes).toEqual([ARCHIVED]);
   expect(screen.queryByTestId('sessions-row')).toBeNull();
 });
+
+it.each([false, true])('tells the worker which lost files the person agreed to (remote %s)', async (remote) => {
+  const worker = remote ? den : local;
+  worker.chats[0]!.worktreePath = '/garden/.worktrees/plans';
+  await archive(remote);
+  await act(async () =>
+    useArchivePrompt.getState().resolve({ deleteWorktree: true, changedCopies: ['.env', 'prod.db'] }),
+  );
+  await pass(100);
+  const path = `/api/chats/${worker.chats[0]!.id}/archive`;
+  expect(worker.changes).toEqual([`POST ${path} {"changedCopies":[".env","prod.db"]}`]);
+});

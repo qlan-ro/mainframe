@@ -1,5 +1,6 @@
 use std::process::Command;
 
+use super::super::kept_files::{forget_files, keep_files, kept_copies};
 use super::*;
 
 fn worktree() -> (tempfile::TempDir, String) {
@@ -29,14 +30,35 @@ fn worktree() -> (tempfile::TempDir, String) {
     write("qa/unnamed.png", "unnamed");
     write(".env", "KEY=1");
     write("app/.env.local", "KEY=1");
+    for secret in [
+        "credentials.json",
+        ".npmrc",
+        ".dev.vars",
+        "key.pem",
+        "keys/id_ed25519",
+    ] {
+        write(secret, "secret");
+    }
     write("node_modules/x/index.js", "x");
     write("target/release/app", "x");
+    write(
+        "target/bench/index.html",
+        "<link href='style.css'><img src='plot.svg'>",
+    );
+    write("target/bench/style.css", "p {}");
+    write("target/bench/plot.svg", "<svg>");
     let path = dir.path().to_str().unwrap().to_string();
     (dir, path)
 }
 
+async fn linked(path: &str, text: &str) -> LinkedFiles {
+    let paths = WorktreePaths::of(path, []).await.unwrap();
+    linked_files(&paths, &[text.into()]).await.unwrap()
+}
+
+/// What stays with the chat.
 async fn named(path: &str, text: String) -> Vec<String> {
-    let files = linked_files(path, &[text]).await.unwrap();
+    let files = linked(path, &text).await.kept;
     files.into_iter().map(|file| file.path).collect()
 }
 
@@ -55,13 +77,45 @@ async fn finds_the_linked_files_git_does_not_keep_and_what_a_page_shows() {
         named(&path, encoded).await,
         ["qa/my notes.md", "qa/unnamed.png"]
     );
-    for text in [
-        "../secret and qa/ and gone.md",
-        "Put the key in .env, or `app/.env.local`.",
-        "node_modules/x/index.js",
-        "It is at target/release/app",
+}
+
+#[tokio::test]
+async fn a_secret_or_a_built_program_gets_no_copy_and_is_named_as_lost() {
+    let (_dir, path) = worktree();
+    let secrets =
+        "The keys are in credentials.json, .npmrc, .dev.vars, key.pem and keys/id_ed25519.";
+    let build = "See target/bench/index.html, then run target/release/app.";
+    for (text, kept, lost) in [
+        ("../secret and qa/ and gone.md", &[][..], &[][..]),
+        ("node_modules/x/index.js", &[], &[]),
+        (
+            "Put the key in .env, or `app/.env.local`.",
+            &[],
+            &[".env", "app/.env.local"],
+        ),
+        (
+            secrets,
+            &[],
+            &[
+                ".dev.vars",
+                ".npmrc",
+                "credentials.json",
+                "key.pem",
+                "keys/id_ed25519",
+            ],
+        ),
+        (
+            build,
+            &[
+                "target/bench/index.html",
+                "target/bench/plot.svg",
+                "target/bench/style.css",
+            ],
+            &["target/release/app"],
+        ),
     ] {
-        assert!(named(&path, text.into()).await.is_empty(), "{text}");
+        assert_eq!(named(&path, text.into()).await, kept, "{text}");
+        assert_eq!(linked(&path, text).await.lost, lost, "{text}");
     }
 }
 
@@ -75,18 +129,26 @@ async fn a_link_out_of_the_worktree_is_not_copied() {
 }
 
 #[tokio::test]
-async fn keeps_each_file_at_its_own_path_and_refuses_what_it_cannot_read() {
+async fn copies_open_until_forgotten_and_a_file_that_cannot_be_read_fails() {
     let (_dir, path) = worktree();
-    let kept = tempfile::tempdir().unwrap();
-    let files = linked_files(&path, &["qa/report.html".into()])
-        .await
-        .unwrap();
-    keep_files(&path, &files, kept.path()).await.unwrap();
-    let copy = std::fs::read_to_string(kept.path().join("qa/shots/1.png")).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let kept = data.path().join("chat");
+    let paths = WorktreePaths::of(&path, []).await.unwrap();
+    let files = linked(&path, "qa/report.html").await.kept;
+    keep_files(&paths, false, &files, &kept).await.unwrap();
+    let picture = Path::new(&path).join("qa/shots/1.png");
+    let copies = kept_copies(&kept, &picture).await;
+    let copy = std::fs::read_to_string(kept.join(&copies[0])).unwrap();
     assert_eq!(copy, "one");
+    // The chat works somewhere else, where the same words mean another file.
+    let relative = kept_copies(&kept, Path::new("qa/shots/1.png")).await;
+    assert!(relative.is_empty());
     let gone = LinkedFile {
         path: "qa/gone.png".into(),
         size: 3,
     };
-    assert!(keep_files(&path, &[gone], kept.path()).await.is_err());
+    assert!(keep_files(&paths, true, &[gone], &kept).await.is_err());
+    forget_files(&kept).await.unwrap();
+    assert!(kept_copies(&kept, &picture).await.is_empty());
+    assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), 0);
 }

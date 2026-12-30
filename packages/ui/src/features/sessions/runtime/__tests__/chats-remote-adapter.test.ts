@@ -176,18 +176,18 @@ it.each(['archive', 'delete'] as const)('%s does what was staged for that chat, 
     return { archived: vi.mocked(archiveChat).mock.calls, discarded: vi.mocked(discardChat).mock.calls };
   };
   stageArchiveChoice('keeps-worktree', { deleteWorktree: false });
-  stageArchiveChoice('drops-worktree', { deleteWorktree: true });
+  stageArchiveChoice('drops-worktree', { deleteWorktree: true, changedCopies: ['.env'] });
   stageDiscard('temporary');
   stageLocalOnlyRemoval('ghost');
   expect(await run()).toEqual({
     archived: [
-      [PORT, 'plain', false],
-      [PORT, 'keeps-worktree', false],
-      [PORT, 'drops-worktree', true],
+      [PORT, 'plain', false, undefined],
+      [PORT, 'keeps-worktree', false, undefined],
+      [PORT, 'drops-worktree', true, ['.env']],
     ],
     discarded: [[PORT, 'temporary']],
   });
-  expect(await run()).toEqual({ archived: ids.map((id) => [PORT, id, false]), discarded: [] });
+  expect(await run()).toEqual({ archived: ids.map((id) => [PORT, id, false, undefined]), discarded: [] });
 });
 
 it.each<[string, 'removed' | 'in_use' | null, unknown[][]]>([

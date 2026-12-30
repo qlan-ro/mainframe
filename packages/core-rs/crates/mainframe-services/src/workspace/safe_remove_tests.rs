@@ -55,6 +55,7 @@ async fn remove(repo: &Path, wt: &Path, branch: Option<&str>) -> WorktreeRemoval
         wt.to_str().unwrap(),
         branch,
         BranchRule::Saved,
+        &AgreedLoss::default(),
     )
     .await
 }

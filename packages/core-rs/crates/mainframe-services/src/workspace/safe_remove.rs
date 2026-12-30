@@ -4,7 +4,9 @@ use mainframe_git::GitTimeout;
 use serde::Serialize;
 
 use super::branch_delete::{BranchAt, branch_tip, delete_branch_at};
+use super::changed_copies::changed_copies;
 use super::default_branch::{LooseCommit, branch_work, default_branch};
+use super::linked_files::LinkedFiles;
 use super::removal_hazards::OWN_REFS;
 use super::removal_target::head_ref;
 use super::worktree::{branch_exists, run_worktree_git, run_worktree_remove, short_branch};
@@ -24,6 +26,8 @@ pub enum WorktreeRemoval {
     UnpushedCommits,
     /// A file the chat links to is in no commit and could not be copied.
     LinkedFiles,
+    /// Ignored files that are nowhere else, and that the person wasn't told of.
+    IgnoredFiles,
     /// Git refused, or the directory could not be checked.
     Refused,
 }
@@ -87,13 +91,23 @@ pub enum BranchRule {
     Keep,
 }
 
-/// Removes the worktree only when it is clean, and its branch only as `rule`
-/// allows. A worktree switched away from `branch_name` loses no branch.
+/// The ignored files a removal may take along although they are nowhere else.
+#[derive(Debug, Clone, Default)]
+pub struct AgreedLoss {
+    /// What the worktree's sessions link to. Its `kept` files have copies by now.
+    pub linked: LinkedFiles,
+    /// What the person was told goes, as [`changed_copies`] names it.
+    pub named: Vec<String>,
+}
+
+/// Removes the worktree only when it is clean and has no more ignored files than `agreed`, and its
+/// branch only as `rule` allows. A worktree switched away from `branch_name` loses no branch.
 pub async fn remove_worktree_keeping_work(
     project_path: &str,
     worktree_path: &str,
     branch_name: Option<&str>,
     rule: BranchRule,
+    agreed: &AgreedLoss,
 ) -> WorktreeRemoval {
     let head = head_ref(worktree_path).await;
     let checked_out = head.as_deref().map(short_branch);
@@ -102,6 +116,11 @@ pub async fn remove_worktree_keeping_work(
     if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
         if let Some(kept) = unsaved_work(worktree_path).await.first() {
             return kept.kept_as();
+        }
+        match changed_copies(project_path, worktree_path, &agreed.linked).await {
+            Some(lost) if lost.iter().all(|file| agreed.named.contains(file)) => {}
+            Some(_) => return WorktreeRemoval::IgnoredFiles,
+            None => return WorktreeRemoval::Refused,
         }
         let remove = ["worktree", "remove", "--", worktree_path];
         if let Err(error) = run_worktree_remove(&remove, project_path).await {

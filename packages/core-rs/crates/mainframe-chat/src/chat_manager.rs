@@ -55,6 +55,7 @@ mod capabilities;
 mod codex_idle_mapping_tests;
 mod config_api;
 pub(crate) mod construct;
+mod conversation_texts;
 mod delete;
 mod delivery;
 mod deps;
@@ -194,6 +195,7 @@ pub struct ChatManager {
     /// (`handoff_send.rs`), so two sends racing for the same chat cannot
     /// both build and record a handoff.
     handoff_locks: mainframe_runtime::sync::KeyedMutex,
+    texts: conversation_texts::ConversationTexts,
     teardown: Arc<crate::chat_teardown::ChatTeardown>,
 }
 

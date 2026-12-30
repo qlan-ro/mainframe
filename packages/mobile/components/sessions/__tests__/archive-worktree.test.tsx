@@ -117,11 +117,16 @@ it.each([
   expect(archives()).toEqual(['POST /api/chats/Plans/archive-idle']);
 });
 
-it('says how many linked files stay beyond those it names', async () => {
+it('names every file that stays and every one that is lost, and sends the lost ones with the archive', async () => {
   const linkedFiles = Array.from({ length: 9 }, (_, n) => ({ path: `qa/${n}.png`, size: 1 }));
-  await ask({ ...safe, linkedFiles });
-  expect(screen.getAllByText(/^qa\//)).toHaveLength(5);
-  expect(screen.getByText('and 4 more')).toBeVisible();
+  const changedCopies = ['.env', '.env.local', 'a.log', 'b.log', 'c.log', 'prod.db'];
+  await ask({ ...safe, linkedFiles, changedCopies });
+  expect(screen.getAllByText(/^qa\//)).toHaveLength(9);
+  expect(screen.getByText('6 ignored files are only here. They go too')).toBeVisible();
+  for (const file of changedCopies) expect(screen.getByText(file)).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Delete worktree' }));
+  await press('Archive and delete worktree');
+  expect(worker.agreed).toEqual({ changedCopies });
 });
 
 it('archives and keeps the worktree while the check still runs', async () => {

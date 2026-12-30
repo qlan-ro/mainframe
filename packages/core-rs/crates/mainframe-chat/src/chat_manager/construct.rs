@@ -94,6 +94,7 @@ impl ChatManager {
             worktree_setups,
             self_ref,
             handoff_locks: mainframe_runtime::sync::KeyedMutex::default(),
+            texts: Default::default(),
             teardown,
         }
     }

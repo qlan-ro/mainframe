@@ -53,12 +53,13 @@ pub trait WorkspacePort: Send + Sync {
         session: Option<Arc<dyn AdapterSession>>,
     ) -> BoxFuture<'a, ()>;
 
-    /// Never forced: a worktree or branch holding unsaved work is kept.
+    /// Never forced: a worktree or branch holding unsaved work, or ignored files not in `agreed`, is kept.
     fn remove_worktree<'a>(
         &'a self,
         project_path: &'a str,
         worktree_path: &'a str,
         branch_name: Option<&'a str>,
+        agreed: &'a mainframe_services::workspace::AgreedLoss,
     ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval>;
 
     fn stop_launch_processes<'a>(

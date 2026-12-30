@@ -16,7 +16,7 @@ async fn call(
     read(app.oneshot(request).await.unwrap()).await.unwrap()
 }
 
-async fn delete(ctx: &Arc<AppCtx>, path: &str) -> (StatusCode, serde_json::Value) {
+pub(super) async fn delete(ctx: &Arc<AppCtx>, path: &str) -> (StatusCode, serde_json::Value) {
     let body = serde_json::json!({ "path": path }).to_string();
     let request = axum::http::Request::post("/api/worktrees/delete").body(body.into());
     call(ctx, request.unwrap()).await
@@ -41,7 +41,7 @@ async fn measured(ctx: &Arc<AppCtx>, query: &str) -> serde_json::Value {
 }
 
 /// By title: the reason a worktree stays, or null.
-async fn listed(ctx: &Arc<AppCtx>) -> serde_json::Map<String, serde_json::Value> {
+pub(super) async fn listed(ctx: &Arc<AppCtx>) -> serde_json::Map<String, serde_json::Value> {
     *ctx.chat.worktree_space.0.lock().unwrap() = Default::default();
     let row = |row: &serde_json::Value| {
         (
@@ -77,7 +77,7 @@ async fn a_reading_that_fails_is_said_once_and_only_a_retry_starts_another() {
     assert_eq!(again.as_array().unwrap().len(), 1);
 }
 
-fn age(folder: &FilePath) {
+pub(super) fn age(folder: &FilePath) {
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         if path.join("objects").exists() {
@@ -94,7 +94,11 @@ fn age(folder: &FilePath) {
 }
 
 /// A session with a worktree nobody touched for a month.
-async fn old_session(ctx: &Arc<AppCtx>, project: &str, title: &'static str) -> (String, PathBuf) {
+pub(super) async fn old_session(
+    ctx: &Arc<AppCtx>,
+    project: &str,
+    title: &'static str,
+) -> (String, PathBuf) {
     let chat = new_chat(ctx, project).await;
     let manager = &ctx.chat.chat_manager;
     manager
@@ -113,7 +117,7 @@ async fn old_session(ctx: &Arc<AppCtx>, project: &str, title: &'static str) -> (
     (chat, path)
 }
 
-fn commit(cwd: &FilePath, file: &str) {
+pub(super) fn commit(cwd: &FilePath, file: &str) {
     std::fs::write(cwd.join(file), file).unwrap();
     git(cwd, &["add", "."]);
     git(cwd, &["commit", "-q", "-m", file]);

@@ -1,5 +1,6 @@
 use std::process::Command;
 
+use super::super::linked_files::LinkedFile;
 use super::*;
 
 fn git(cwd: &Path, args: &[&str]) {
@@ -20,7 +21,7 @@ async fn names_every_ignored_file_that_would_be_lost_also_beside_a_project_in_a_
     write(
         &repo,
         ".gitignore",
-        ".env\n*.db\ndata/\nnode_modules\nqa/\n",
+        ".env\n*.db\ndata/\nnode_modules\nqa/\npruned/\n",
     );
     write(&repo, "app/a.txt", "a");
     git(&repo, &["init", "-q"]);
@@ -49,14 +50,31 @@ async fn names_every_ignored_file_that_would_be_lost_also_beside_a_project_in_a_
 
     let app = repo.join("app");
     let (app, worktree) = (app.to_str().unwrap(), tree.to_str().unwrap());
-    let kept = [LinkedFile {
-        path: "qa/report.html".into(),
-        size: 1,
-    }];
+    let kept = LinkedFiles {
+        kept: vec![LinkedFile {
+            path: "qa/report.html".into(),
+            size: 1,
+        }],
+        // The project has the same one.
+        lost: vec!["app/same.db".into()],
+    };
     let lost = [".env", "app/longer.db", "app/other.db"];
     assert_eq!(changed_copies(app, worktree, &kept).await.unwrap(), lost);
 
     write(&tree, "data/new", "rows");
     let found = changed_copies(app, worktree, &kept).await.unwrap();
     assert_eq!(found[lost.len()..], ["data/"]);
+    std::fs::remove_file(tree.join("data/new")).unwrap();
+
+    // As a database does, which grows by whole pages.
+    write(&tree, "data/7", "ROWS");
+    let found = changed_copies(app, worktree, &kept).await.unwrap();
+    assert_eq!(found[lost.len()..], ["data/"]);
+    write(&tree, "data/7", "rows");
+
+    // Left of a worktree that Git pruned. Git doesn't stop at it, so it goes too.
+    write(&tree, "pruned/old/.git", "gitdir: /gone/worktrees/old");
+    write(&tree, "pruned/notes.db", "rows");
+    let found = changed_copies(app, worktree, &kept).await.unwrap();
+    assert_eq!(found[lost.len()..], ["pruned/"]);
 }

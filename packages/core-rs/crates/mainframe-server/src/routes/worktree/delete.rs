@@ -10,7 +10,7 @@ use mainframe_services::workspace::WorktreeRemoval;
 
 use super::delete_guard::{self, Refusal};
 use super::delete_target::registered_worktree;
-use super::delete_text::{CHANGED, STILL_RUNNING};
+use super::delete_text::{CHANGED, STILL_RUNNING, kept_because};
 use crate::ctx::AppCtx;
 use crate::respond::ApiError;
 
@@ -60,26 +60,27 @@ pub(super) async fn validate_and_delete_worktree(
     if !cm.live_sessions_of(&now.users).is_empty() {
         return Err(ApiError::new(StatusCode::CONFLICT, STILL_RUNNING).into());
     }
-    cm.keep_linked_files_of(&found.real_path)
+    let linked = cm
+        .keep_linked_files_of(&found.real_path)
         .await
-        .map_err(|error| ApiError::Conflict(format!("The worktree was kept: {error}.")))?;
-    let removed = delete_guard::remove(project_path, &found, &now, force).await;
+        .map_err(|error| ApiError::Conflict(kept_because(error)))?;
+    let removed = delete_guard::remove(project_path, &found, &now, linked, force).await;
     // expected: an unreadable path reads as present, so its chats stay bound
     let gone = !tokio::fs::try_exists(&found.real_path)
         .await
         .unwrap_or(true);
     if removed.is_ok() || gone {
-        let chats: BTreeSet<&str> = now
-            .users
-            .iter()
-            .map(|user| user.chat_id.as_str())
-            .chain(same_project.iter().map(String::as_str))
-            .collect();
-        for chat_id in chats {
-            cm.emit_worktree_deleted(chat_id);
-        }
+        announce(ctx, &now.users, &same_project);
     }
     removed
+}
+
+fn announce(ctx: &AppCtx, users: &[WorktreeUser], same_project: &[String]) {
+    let users = users.iter().map(|user| user.chat_id.as_str());
+    let others = same_project.iter().map(String::as_str);
+    for chat_id in users.chain(others).collect::<BTreeSet<_>>() {
+        ctx.chat.chat_manager.emit_worktree_deleted(chat_id);
+    }
 }
 
 async fn kill_worktree_tasks(ctx: &Arc<AppCtx>, users: &[WorktreeUser]) {

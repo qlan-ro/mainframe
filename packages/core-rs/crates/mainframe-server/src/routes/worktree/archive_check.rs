@@ -1,5 +1,6 @@
 //! What an archive that deletes the worktree would do, before the person decides.
 
+use super::delete_text::UNLISTED;
 use super::*;
 use crate::respond::ApiError;
 use mainframe_services::workspace::{
@@ -27,7 +28,8 @@ struct Check {
     helpers: usize,
     /// Files the chat links to that git doesn't keep. They stay with the session.
     linked_files: Vec<LinkedFile>,
-    /// Ignored files, like `.env`, that the project lacks or has otherwise. They go with the worktree.
+    /// Ignored files, like `.env`, that the project lacks or has otherwise, and linked ones that get
+    /// no copy. They go with the worktree.
     changed_copies: Vec<String>,
 }
 
@@ -129,14 +131,18 @@ async fn describe_losses(
     }
     let manager = &ctx.chat.chat_manager;
     check.helpers = manager.finished_helpers(&chat.id)?.len();
-    match manager.linked_files_in(&found.real_path).await {
-        Ok(files) => check.linked_files = files,
-        Err(error) => check.reason = Some(error.to_string()),
-    }
-    match changed_copies(project, &found.real_path, &check.linked_files).await {
+    let linked = match manager.linked_files_in(&found.real_path).await {
+        Ok(linked) => linked,
+        Err(error) => {
+            check.reason = Some(error.to_string());
+            return Ok(());
+        }
+    };
+    match changed_copies(project, &found.real_path, &linked).await {
         Some(copies) => check.changed_copies = copies,
-        None => check.reason = Some("git couldn’t list its ignored files".into()),
+        None => check.reason = Some(UNLISTED.into()),
     }
+    check.linked_files = linked.kept;
     Ok(())
 }
 

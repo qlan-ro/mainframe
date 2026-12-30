@@ -1,5 +1,5 @@
 /** The keep-or-delete-worktree prompt, over the real archive bridge. */
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { requestWorktreeArchiveChoice, useArchivePrompt } from '../runtime/archive-confirm-bridge';
@@ -22,7 +22,7 @@ vi.mock('../../projects/placement/worker-client', () => ({ workerApi: async () =
 it.each([
   ['cancel', 'cancel'],
   ['keep-worktree', { deleteWorktree: false }],
-  ['delete-worktree', { deleteWorktree: true }],
+  ['delete-worktree', { deleteWorktree: true, changedCopies: [] }],
 ])('asks only while an archive waits, and answers it once with %s', async (button, answer) => {
   const resolve = vi.fn(useArchivePrompt.getInitialState().resolve);
   useArchivePrompt.setState({ resolve });
@@ -44,6 +44,22 @@ it.each([
   await userEvent.click(screen.getByTestId(`sessions-archive-${button}`));
   expect(await choice).toEqual(answer);
   expect(resolve).toHaveBeenCalledExactlyOnceWith(answer);
+});
+
+it('names every lost file, and hands them over with the choice to delete', async () => {
+  const lost = ['.env', '.env.local', 'a.log', 'data/', 'prod.db', 'target/release/app'];
+  check.mockResolvedValue({ ...merged, changedCopies: lost });
+  render(<ArchiveWorktreeDialog />);
+  let choice!: ReturnType<typeof requestWorktreeArchiveChoice>;
+  act(() => {
+    choice = requestWorktreeArchiveChoice('chat-3', '/wt/c1');
+  });
+  const list = await screen.findByRole('list', { name: /only here. They go too/ });
+  const named = within(list).getAllByRole('listitem');
+  expect(named.map((item) => item.textContent)).toEqual(lost);
+  await userEvent.click(screen.getByRole('checkbox'));
+  await userEvent.click(screen.getByRole('button', { name: 'Archive and delete worktree' }));
+  expect(await choice).toEqual({ deleteWorktree: true, changedCopies: lost });
 });
 
 it('keeps a shared worktree and warns about stopping a waiting session', async () => {

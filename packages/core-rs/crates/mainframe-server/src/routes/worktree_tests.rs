@@ -208,3 +208,6 @@ async fn archive_check_reports_shared_dirty_and_clean_without_removing() {
 
 #[path = "worktree_space_tests.rs"]
 mod space;
+
+#[path = "worktree_lost_files_tests.rs"]
+mod lost_files;

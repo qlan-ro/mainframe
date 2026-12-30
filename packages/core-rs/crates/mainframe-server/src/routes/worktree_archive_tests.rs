@@ -3,11 +3,11 @@ use super::shared_project::{git, new_chat, register_project};
 use super::*;
 
 use crate::worktree_base_tests::{project, stored_chat};
-use mainframe_services::workspace::{WorktreeRemoval, note_worktree, passed_on_from};
+use mainframe_services::workspace::{WorktreePaths, WorktreeRemoval, keep_files, linked_files};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
-async fn answer(ctx: &Arc<AppCtx>, chat: &str) -> serde_json::Value {
+pub(super) async fn answer(ctx: &Arc<AppCtx>, chat: &str) -> serde_json::Value {
     let response = archive_check::check(State(ctx.clone()), Path(chat.to_owned()))
         .await
         .unwrap();
@@ -155,8 +155,22 @@ async fn an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay() {
         serde_json::json!(["Round the badge count"])
     );
 
-    let removal = manager.try_archive_chat(&chat, true).await.unwrap();
-    assert_eq!(removal, Some(WorktreeRemoval::BranchKept));
+    let report = worktree.join("qa/report.html");
+    std::fs::create_dir(worktree.join("qa")).unwrap();
+    std::fs::write(&report, "12 cases").unwrap();
+    let lead = new_chat(&ctx, &project).await;
+    let paths = WorktreePaths::of(&path, []).await.unwrap();
+    let linked = linked_files(&paths, &["qa/report.html".into()]).await;
+    let linked = linked.unwrap().kept;
+    for (session, own) in [(&chat, true), (&lead, false)] {
+        let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, session);
+        keep_files(&paths, own, &linked, &kept).await.unwrap();
+    }
+    std::fs::remove_dir_all(worktree.join("qa")).unwrap();
+
+    let named = [".env".to_owned()];
+    let removal = manager.archive_chat_and_worktree(&chat, &named).await;
+    assert_eq!(removal.unwrap(), Some(WorktreeRemoval::BranchKept));
     git(repo.path(), &["show", "badge:badge.txt"]);
     git(
         repo.path(),
@@ -169,10 +183,6 @@ async fn an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay() {
     );
     git(repo.path(), &["show", "stash:badge.txt"]);
 
-    let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, &chat);
-    std::fs::create_dir_all(kept.join("qa")).unwrap();
-    std::fs::write(kept.join("qa/report.html"), "12 cases").unwrap();
-    note_worktree(&kept, &path).await.unwrap();
     for file in ["qa/report.html", &format!("{path}/qa/report.html")] {
         kept_report_opens(&ctx, &project, &chat, file).await;
     }
@@ -193,17 +203,13 @@ async fn an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay() {
     let page = preview(&ctx, &project, &chat, &format!("{path}/qa/report.html")).await;
     assert!(page.contains("12 cases"), "{page}");
 
-    let lead = new_chat(&ctx, &project).await;
     let link = format!("{path}/qa/report.html");
+    kept_report_opens(&ctx, &project, &lead, &link).await;
+    let stranger = new_chat(&ctx, &project).await;
     assert_eq!(
-        open_file(&ctx, &project, &lead, &link).await.0,
+        open_file(&ctx, &project, &stranger, &link).await.0,
         StatusCode::NOT_FOUND
     );
-    let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, &lead);
-    let copy = passed_on_from(&kept, std::path::Path::new(&link));
-    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
-    std::fs::write(&copy, "12 cases").unwrap();
-    kept_report_opens(&ctx, &project, &lead, &link).await;
 }
 
 async fn kept_report_opens(ctx: &Arc<AppCtx>, project: &str, chat: &str, file: &str) {
@@ -242,7 +248,7 @@ async fn preview(ctx: &Arc<AppCtx>, project: &str, chat: &str, path: &str) -> St
     post(format!("/api/workspace-html/{id}"), ticket).await
 }
 
-async fn open_file(
+pub(super) async fn open_file(
     ctx: &Arc<AppCtx>,
     project: &str,
     chat: &str,

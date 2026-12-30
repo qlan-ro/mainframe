@@ -49,7 +49,8 @@ async function remove(workerId: string, item: SessionItem): Promise<boolean> {
   const busy = archiveStopsWork(item);
   const choice = await requestWorktreeArchiveChoice(id, custom.worktreePath, workerId, title, busy);
   if (choice === 'cancel') return false;
-  const { worktree } = await (await workerApi(workerId)).sessions.archive(id, choice.deleteWorktree);
+  const { sessions } = await workerApi(workerId);
+  const { worktree } = await sessions.archive(id, choice.deleteWorktree, choice.changedCopies);
   const notice = worktreeRemovalNotice(worktree);
   if (notice) mfToast.warning(notice.title, { description: notice.body });
   return true;

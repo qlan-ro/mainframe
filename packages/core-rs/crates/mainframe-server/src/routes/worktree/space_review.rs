@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use mainframe_chat::WorktreeUser;
 use mainframe_services::workspace::{
-    RemovalLoss, changed_copies, folder_space, work_lost_by_removal,
+    LinkedFiles, RemovalLoss, changed_copies, folder_space, work_lost_by_removal,
 };
 use mainframe_types::chat::Chat;
 use serde::Serialize;
@@ -48,6 +48,9 @@ pub(super) async fn review(ctx: &AppCtx, found: &Found) -> Result<Review, ApiErr
     let space = folder_space(&found.path).await;
     let mut stays = work_in(ctx, found, &users).await?;
     if stays.is_none() {
+        stays = ignored_work_in(ctx, found, false).await;
+    }
+    if stays.is_none() {
         stays = match &space {
             Err(error) => {
                 tracing::warn!(%error, path = %found.path, "could not measure the worktree");
@@ -58,6 +61,9 @@ pub(super) async fn review(ctx: &AppCtx, found: &Found) -> Result<Review, ApiErr
                 used_this_week: true,
             }),
         };
+    }
+    if stays.is_none() {
+        stays = ignored_work_in(ctx, found, true).await;
     }
     Ok(Review {
         title: title(found, chats),
@@ -133,34 +139,44 @@ pub(super) async fn work_in(
     {
         return Ok(Stays::because(in_short(loss)));
     }
-    Ok(ignored_work_in(ctx, found).await)
+    Ok(None)
 }
 
-/// Ignored files that only this worktree has, except those its sessions keep.
-async fn ignored_work_in(ctx: &AppCtx, found: &Found) -> Option<Stays> {
-    for project in BTreeSet::from([&found.main, &found.root]) {
-        let mut copies = changed_copies(project, &found.path, &[]).await;
-        if copies.as_ref().is_some_and(|copies| !copies.is_empty()) {
-            // Reading the sessions takes long, and most worktrees don't need it.
-            copies = match ctx.chat.chat_manager.linked_files_in(&found.path).await {
-                Ok(linked) => changed_copies(project, &found.path, &linked).await,
-                Err(error) => {
-                    tracing::warn!(%error, path = %found.path, "could not read the worktree's sessions");
-                    return Stays::because("its session can’t be read");
-                }
-            };
-        }
-        match copies.as_deref() {
-            None => return Stays::because("Git can’t check it"),
-            Some([]) => {}
-            Some([file]) => return Stays::because(format!("{file} changed here")),
-            Some(files) => {
-                let count = files.len();
-                return Stays::because(format!("{count} ignored files changed here"));
+/// Ignored files that only this worktree has, except those its sessions keep. Reading the sessions
+/// takes long: without `linked` that waits until a file would be lost.
+pub(super) async fn ignored_work_in(ctx: &AppCtx, found: &Found, linked: bool) -> Option<Stays> {
+    let mut lost = only_here(found, &LinkedFiles::default()).await;
+    if linked || lost.as_ref().is_some_and(|lost| !lost.is_empty()) {
+        lost = match ctx.chat.chat_manager.linked_files_in(&found.path).await {
+            Ok(linked) => only_here(found, &linked).await,
+            Err(error) => {
+                tracing::warn!(%error, path = %found.path, "could not read the worktree's sessions");
+                return Stays::because("its session can’t be read");
             }
+        };
+    }
+    let Some(lost) = lost else {
+        return Stays::because("Git can’t check it");
+    };
+    let mut lost = lost.iter();
+    match (lost.next(), lost.len()) {
+        (None, _) => None,
+        (Some(file), 0) => Stays::because(format!("{file} changed here")),
+        (Some(_), more) => {
+            let count = more + 1;
+            Stays::because(format!("{count} ignored files changed here"))
         }
     }
-    None
+}
+
+/// What the project or the repository's first checkout lacks or has otherwise.
+async fn only_here(found: &Found, linked: &LinkedFiles) -> Option<BTreeSet<String>> {
+    let mut lost = BTreeSet::new();
+    let projects: BTreeSet<_> = found.main.iter().chain([&found.root]).collect();
+    for project in projects {
+        lost.extend(changed_copies(project, &found.path, linked).await?);
+    }
+    Some(lost)
 }
 
 async fn holds_a_project(ctx: &AppCtx, worktree: &str) -> Result<bool, ApiError> {
