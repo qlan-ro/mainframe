@@ -227,12 +227,11 @@ impl PermissionManager {
         if self.has_pending(chat_id) {
             return;
         }
-        let Some((name, id, input)) = unanswered_tool_call(messages) else {
+        let waits =
+            |name: &str, id: &str| name == "ExitPlanMode" || asked.iter().any(|call| call == id);
+        let Some((name, id, input)) = unanswered_tool_call(messages, waits) else {
             return;
         };
-        if name != "ExitPlanMode" && !asked.iter().any(|call| call == id) {
-            return;
-        }
         // A tool call id is unique only within its session.
         let request_id = format!("{RESTORED_PREFIX}{chat_id}-{id}");
         let restored = ControlRequest {

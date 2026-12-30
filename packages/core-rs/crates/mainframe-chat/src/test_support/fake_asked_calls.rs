@@ -12,6 +12,10 @@ impl AskedCalls for FakeDeps {
     }
     fn set_asked_calls(&self, chat_id: &str, calls: &[String]) -> Result<(), SeamError> {
         crate::test_support::storage_call("set_asked_calls");
+        let hook = self.store.asked_write_hook.lock_recover().take();
+        if let Some(hook) = hook {
+            hook();
+        }
         let mut asked = self.store.asked_calls.lock_recover();
         asked.insert(chat_id.to_owned(), calls.to_vec());
         Ok(())

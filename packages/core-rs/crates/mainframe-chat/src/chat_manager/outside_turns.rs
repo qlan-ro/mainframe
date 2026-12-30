@@ -75,7 +75,7 @@ impl ChatManager {
         // Codex reads as empty when its helper cannot start: keep what is shown.
         let active = &history[active_from.min(history.len())..];
         // An open call means the other client's turn is still at work.
-        let finished = !active.is_empty() && unanswered_tool_call(active).is_none();
+        let finished = !active.is_empty() && unanswered_tool_call(active, |_, _| true).is_none();
         finished.then_some((history, active_from))
     }
 

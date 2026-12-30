@@ -10,15 +10,19 @@ pub(crate) type ToolCall<'a> = (
     &'a std::collections::HashMap<String, serde_json::Value>,
 );
 
-/// The newest top-level tool call of the last turn that no result answered,
-/// unless it is a question. A prompt still waiting in the queue is not a turn.
-pub(crate) fn unanswered_tool_call(messages: &[ChatMessage]) -> Option<ToolCall<'_>> {
+/// The newest top-level tool call of the last turn that no result answered and
+/// that `wanted` takes by name and id. Never a question. A prompt still
+/// waiting in the queue is not a turn.
+pub(crate) fn unanswered_tool_call(
+    messages: &[ChatMessage],
+    wanted: impl Fn(&str, &str) -> bool,
+) -> Option<ToolCall<'_>> {
     let mut answered_tool_use_ids: HashSet<&str> = HashSet::new();
     for msg in messages.iter().rev().filter(|msg| !is_queued(msg)) {
         if ends_permission_search(msg) {
             return None;
         }
-        for block in &msg.content {
+        for block in msg.content.iter().rev() {
             match block {
                 MessageContent::Node(MessageContentNode::ToolResult {
                     tool_use_id,
@@ -41,7 +45,9 @@ pub(crate) fn unanswered_tool_call(messages: &[ChatMessage]) -> Option<ToolCall<
                 }) => {
                     let open =
                         name != "AskUserQuestion" && !answered_tool_use_ids.contains(id.as_str());
-                    return open.then_some((name.as_str(), id.as_str(), input));
+                    if open && wanted(name, id) {
+                        return Some((name.as_str(), id.as_str(), input));
+                    }
                 }
                 _ => {}
             }

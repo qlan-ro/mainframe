@@ -5,8 +5,8 @@
 //! waits on is always on screen.
 
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::ChatMessage;
@@ -63,6 +63,9 @@ impl ChatShared {
     /// Stores which calls wait for the person. An app that is closing answers
     /// nothing, so what waited then still waits after it.
     pub(crate) fn remember_asked(&self, chat_id: &str) {
+        /// Held from the read to the write, so an older list never lands last.
+        static STORING: Mutex<()> = Mutex::new(());
+        let _storing = STORING.lock_recover();
         if self.stopping.load(Ordering::SeqCst) {
             return;
         }
