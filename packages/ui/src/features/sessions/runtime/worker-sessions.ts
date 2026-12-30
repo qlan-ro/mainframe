@@ -17,6 +17,7 @@ const KEY = 'mf:worker-sessions';
 const VERSION = 1;
 const KEPT = 100;
 const SAVE_MS = 2000;
+const SAVE_ANSWER_MS = 60_000;
 
 export type WorkerBot = Pick<ProjectBot, 'name' | 'coordinator'>;
 
@@ -77,7 +78,9 @@ function lean(item: SessionItem): SessionItem {
   return { ...item, custom };
 }
 
+let savedAt = 0;
 function save(): void {
+  savedAt = Date.now();
   const workers = Object.fromEntries(
     Object.entries(useWorkerSessions.getState().workers).map(([id, { items, projects, bots, answeredAt }]) => {
       const latest = [...items].sort((a, b) => b.custom.updatedAt - a.custom.updatedAt).slice(0, KEPT);
@@ -120,6 +123,12 @@ function put(workerId: string, change: (entry: WorkerEntry | undefined) => Worke
 }
 
 const same = <T>(next: T, before: T | undefined): T => (before !== undefined && sameData(next, before) ? before : next);
+
+/** It answered without a new list. Kept once a minute, for a restart. */
+export function noteAnswer(workerId: string): void {
+  answered.set(workerId, Date.now());
+  if (Date.now() - savedAt > SAVE_ANSWER_MS) saveSoon();
+}
 
 export function recordWorker(workerId: string, list: WorkerList): void {
   answered.set(workerId, Date.now());

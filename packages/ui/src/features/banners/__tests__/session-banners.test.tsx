@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: START });
   useWorkerSessions.setState({ workers: {} });
   setHostForTesting(new FakeHostBridge());
+  useSettingsStore.getState().loadGeneral({});
   banners = vi.spyOn(getHost(), 'notify').mockResolvedValue();
   list([chat('a'), chat('b'), chat('c')]);
   stop = watchSessions();
@@ -101,4 +102,18 @@ it('tells what ended on a worker that was away meanwhile', () => {
   list([ended('a')], 'studio');
   vi.advanceTimersByTime(SHARED_MS);
   expect(banners.mock.calls).toEqual([['Session a', 'Finished', { workerId: 'studio', chatId: 'a' }]]);
+});
+
+it('keeps what happens until the switches are known, then tells only what they allow', () => {
+  useSettingsStore.setState({ generalLoaded: false });
+  list([ended('a'), chat('b')]);
+  vi.advanceTimersByTime(SHARED_MS);
+  list([ended('a'), asks('b', 'pnpm test')]);
+  vi.advanceTimersByTime(SHARED_MS);
+  expect(banners).not.toHaveBeenCalled();
+  useSettingsStore.getState().loadGeneral({ notifications: { chat: { taskComplete: false } } });
+  vi.advanceTimersByTime(SHARED_MS);
+  expect(banners.mock.calls).toEqual([
+    ['Session b', 'Permission to run pnpm test', { workerId: 'local', chatId: 'b' }],
+  ]);
 });

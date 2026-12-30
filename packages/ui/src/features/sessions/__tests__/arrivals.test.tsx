@@ -6,7 +6,9 @@ import { BannerHost } from '@/features/banners/BannerHost';
 import { composeDraft } from '@/features/chat/composer/draft-content/compose-message';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { getHost, resetHostForTesting } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { takeTurn } from '../navigation-turn';
 import { SelectedTextHost } from '../new-thread/SelectedTextHost';
 import { resetWorkerRetries } from '../runtime/worker-feed';
 import { useWorkerSessions } from '../runtime/worker-sessions';
@@ -57,6 +59,7 @@ async function started() {
 afterEach(() => {
   cleanup();
   resetHostForTesting();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -102,4 +105,33 @@ it('quotes a text that was selected while the app started', async () => {
   start();
   await vi.waitFor(() => expect(Object.keys(useDraftContent.getState().byThread)).toHaveLength(1));
   expect(onScreen()).toBe('local/draft');
+});
+
+it.each(['local', 'studio'])('says so when the session of a pressed banner is gone from %s', async (workerId) => {
+  const error = vi.spyOn(mfToast, 'error').mockReturnValue();
+  await started();
+  await vi.waitFor(() => expect(useWorkerSessions.getState().workers.studio?.online).toBe(true));
+  arrive('banner', { workerId, chatId: 'archived-elsewhere' });
+  await vi.waitFor(() =>
+    expect(error).toHaveBeenCalledExactlyOnceWith('Couldn’t open the session', {
+      description: 'It is no longer in the list.',
+    }),
+  );
+  expect(onScreen()).toBe('local/own');
+});
+
+it('offers a selected text again when something else was picked while its session opened', async () => {
+  const error = vi.spyOn(mfToast, 'error').mockReturnValue();
+  await started();
+  arrive('text', { text: 'The total is wrong.', from: 'Mail', shortened: false });
+  await vi.waitFor(() => expect(useUiPrefs.getState().sidebarView).toBe('chats'));
+  await Promise.resolve();
+  takeTurn();
+  await vi.waitFor(() => expect(error).toHaveBeenCalledWith('The selected text wasn’t added', expect.anything()));
+  expect(useDraftContent.getState().byThread).toEqual({});
+  act(() => error.mock.lastCall![1]!.action!.onClick());
+  await vi.waitFor(() => {
+    const [threadId] = Object.keys(useDraftContent.getState().byThread);
+    expect(threadId && draftItemsOf(threadId)).toMatchObject([{ quote: 'The total is wrong.', app: 'Mail' }]);
+  });
 });

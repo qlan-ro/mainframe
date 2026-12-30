@@ -1,7 +1,7 @@
 /** Fills the worker index: the active worker's own list, and a feed for each of the others. */
 import { useEffect, useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import { useIsConnected } from '@/app/ConnectionStatusContext';
+import { useIsConnected, useReconnectPhase } from '@/app/ConnectionStatusContext';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
@@ -47,6 +47,7 @@ function useRecordActive(workerId: string): void {
   const directories = useDirectoryEntries();
   const ready = useOwnListReady();
   const connected = useIsConnected();
+  const offline = useReconnectPhase() === 'offline';
   useEffect(() => {
     if (!ready || !connected) return;
     const items = listedThreadItemsToSessionItems(threads).flatMap(({ remoteId, ...item }) =>
@@ -60,8 +61,8 @@ function useRecordActive(workerId: string): void {
     recordWorker(workerId, { items, projects: underOwnNames(projects), bots });
   }, [ready, connected, workerId, threads, projects, directories]);
   useEffect(() => {
-    if (!connected && workerId !== LOCAL_WORKER) markOffline(workerId);
-  }, [connected, workerId]);
+    if (offline && workerId !== LOCAL_WORKER) markOffline(workerId);
+  }, [offline, workerId]);
 }
 
 /** A session picked on another worker has arrived once it is the open one. */

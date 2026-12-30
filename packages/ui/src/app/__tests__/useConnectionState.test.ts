@@ -6,6 +6,7 @@ import { resetHostForTesting, setHostForTesting } from '../../lib/host';
 import { getActiveDaemon, setActiveDaemon } from '../../lib/daemon/active-daemon';
 import { consumeBootFetch } from '../../lib/daemon/boot-preflight';
 import { startBootChatPrewarm } from '../../features/sessions/runtime/boot-chat-prewarm';
+import { markOffline, recordWorker, useWorkerSessions } from '../../features/sessions/runtime/worker-sessions';
 import { prewarmBeforeMount } from '../boot-local';
 import { BOOT_POLL_INTERVAL_MS, BOOT_POLL_WINDOW_MS, useConnectionState } from '../useConnectionState';
 
@@ -204,4 +205,18 @@ it('stays connected to a project gateway through ticket renewal', async () => {
   setActiveDaemon({ ...worker, token: 'next' });
   await advance(POLL_MS);
   expect(result.current.state).toBe('connected');
+});
+
+it('knows when a remote worker last answered, however long its list was quiet', async () => {
+  await boot();
+  setActiveDaemon({ id: 'r', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  recordWorker('r', { items: [], projects: [], bots: {} });
+  await advance(3_600_000);
+  const lastAnswer = Date.now();
+  health.mockRejectedValue(refused);
+  await advance(20_000);
+  const saved = JSON.parse(localStorage.getItem('mf:worker-sessions')!).workers.r;
+  expect(lastAnswer - saved.answeredAt).toBeLessThan(70_000);
+  markOffline('r');
+  expect(lastAnswer - useWorkerSessions.getState().workers.r!.answeredAt!).toBeLessThan(POLL_MS * 2);
 });

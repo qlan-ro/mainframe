@@ -13,6 +13,7 @@ use crate::{arrivals, daemon_port, DAEMON};
 const KIND: &str = "quit";
 /// A page that is up takes the question at once.
 const TAKEN_WITHIN: Duration = Duration::from_secs(5);
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
 static ASKING: AtomicBool = AtomicBool::new(false);
 
@@ -27,8 +28,8 @@ pub(super) fn ask(app: &AppHandle) {
         let asked = match found.await.ok().flatten() {
             Some(work) => {
                 arrivals::arrive(&app, KIND, work);
-                tokio::time::sleep(TAKEN_WITHIN).await;
-                arrivals::take_arrival(KIND.into()).is_none()
+                taken(|| arrivals::is_waiting(KIND)).await
+                    || arrivals::take_arrival(KIND.into()).is_none()
             }
             None => false,
         };
@@ -37,6 +38,18 @@ pub(super) fn ask(app: &AppHandle) {
             quit_now(app);
         }
     });
+}
+
+/// Ends as soon as the page has the question: until then another ⌘Q is ignored.
+async fn taken(is_waiting: impl Fn() -> bool) -> bool {
+    let deadline = tokio::time::Instant::now() + TAKEN_WITHIN;
+    while is_waiting() {
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(LOOK_AGAIN).await;
+    }
+    true
 }
 
 /// What a quit stops: `None` for nothing, for a daemon that outlives the app and for one that does not say.
@@ -58,6 +71,7 @@ fn would_stop(port: u16, owns: impl Fn(u32) -> bool) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
 
     use super::*;
 
@@ -90,5 +104,13 @@ mod tests {
             let work = would_stop(daemon(body), |pid| pid == owner);
             assert_eq!(work.is_some(), asks, "{body} for {owner}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_wait_ends_when_the_page_takes_the_question() {
+        let looks = AtomicUsize::new(0);
+        let started = std::time::Instant::now();
+        assert!(taken(|| looks.fetch_add(1, Ordering::Relaxed) < 2).await);
+        assert!(started.elapsed() < TAKEN_WITHIN / 2);
     }
 }

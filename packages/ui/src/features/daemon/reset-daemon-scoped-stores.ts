@@ -53,6 +53,7 @@ export function resetDaemonScopedStores(): void {
     providers: {},
     selectedProvider: null,
     general: structuredClone(GENERAL_DEFAULTS),
+    generalLoaded: false,
     loading: true,
   });
 

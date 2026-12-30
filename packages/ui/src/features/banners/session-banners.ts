@@ -73,14 +73,39 @@ function tellEnds(ends: readonly Ended[]): void {
   raiseBanner(`${sessions(failed.length)} failed${rest}`, `Failed: ${names(failed)}`, opens);
 }
 
+/** The switches of the active worker are known. Until then nothing is told and nothing is lost. */
+const switchesKnown = () => useSettingsStore.getState().generalLoaded;
+
+function collectEnds() {
+  let ends: Ended[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tell = () => {
+    if (!timer && switchesKnown()) tellEnds(ends.splice(0));
+  };
+  return {
+    tell,
+    add(end: Ended) {
+      ends.push(end);
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        tell();
+      }, SHARED_MS);
+    },
+    stop() {
+      clearTimeout(timer);
+      ends = [];
+    },
+  };
+}
+
 /** Follows every worker's list from now on. What waits or ended before is not news. */
 export function watchSessions(): () => void {
   const startedAt = Date.now();
   const asks = new Map<string, string>();
   const known = new Set<string>();
   const seen = new Set<string>();
-  let ends: Ended[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ends = collectEnds();
+  let heard: Readonly<Record<string, WorkerEntry>> = {};
 
   const read = (workerId: string, entry: WorkerEntry, item: SessionItem) => {
     const key = JSON.stringify([workerId, item.id]);
@@ -94,27 +119,29 @@ export function watchSessions(): () => void {
     const end = key + unreadAt;
     if (!unreadAt || Date.parse(unreadAt) < startedAt || seen.has(end)) return;
     seen.add(end);
-    if (attentionSession(workerId, item.id) !== item.id) return;
-    ends.push({ workerId, chatId: item.id, unreadAt });
-    timer ??= setTimeout(() => {
-      timer = undefined;
-      tellEnds(ends.splice(0));
-    }, SHARED_MS);
+    if (attentionSession(workerId, item.id) === item.id) ends.add({ workerId, chatId: item.id, unreadAt });
   };
 
-  const readAll = (workers: Readonly<Record<string, WorkerEntry>>, before: typeof workers) => {
-    for (const [workerId, entry] of Object.entries(workers)) {
+  const hear = () => {
+    if (!switchesKnown()) return;
+    const before = heard;
+    heard = useWorkerSessions.getState().workers;
+    for (const [workerId, entry] of Object.entries(heard)) {
       const last = before[workerId];
       if (!entry.online || entry === last) continue;
       const old = new Set(last?.online ? last.items : []);
       for (const item of entry.items) if (!old.has(item)) read(workerId, entry, item);
     }
   };
-  readAll(useWorkerSessions.getState().workers, {});
-  const stop = useWorkerSessions.subscribe(({ workers }, { workers: before }) => readAll(workers, before));
-  return () => {
-    stop();
-    clearTimeout(timer);
-    ends = [];
-  };
+  hear();
+  const stops = [
+    useWorkerSessions.subscribe(hear),
+    useSettingsStore.subscribe(({ generalLoaded }, before) => {
+      if (!generalLoaded || before.generalLoaded) return;
+      hear();
+      ends.tell();
+    }),
+    ends.stop,
+  ];
+  return () => stops.forEach((stop) => stop());
 }

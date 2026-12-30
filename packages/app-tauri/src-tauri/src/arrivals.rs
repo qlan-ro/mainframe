@@ -22,6 +22,11 @@ pub fn arrive(app: &AppHandle, kind: &'static str, value: Value) {
     crate::main_window::bring_forward(app);
 }
 
+/// The page has not taken it yet.
+pub fn is_waiting(kind: &str) -> bool {
+    waiting().contains_key(kind)
+}
+
 #[tauri::command]
 pub fn take_arrival(kind: String) -> Option<Value> {
     waiting().remove(&kind)
