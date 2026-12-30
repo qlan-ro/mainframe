@@ -17,6 +17,8 @@ export interface KeptForm {
   onClose: () => void;
   /** What parts of it that leave the screen had typed (`useKeptState`). */
   typed: Map<string, unknown>;
+  /** What its notice would say if it closed now. Unset while nothing would be lost. */
+  unsaved: { notice?: string };
   endNotice?: () => void;
 }
 
@@ -33,7 +35,7 @@ export function openForm(id: string, opened: Opened): void {
   const now = get(id);
   if (now?.shown) return put(id, { ...now, ...opened });
   now?.endNotice?.();
-  put(id, { ...opened, turn: crypto.randomUUID(), shown: true, typed: new Map() });
+  put(id, { ...opened, turn: crypto.randomUUID(), shown: true, typed: new Map(), unsaved: {} });
 }
 
 /** Closes it, unless it waits for Reopen. */
@@ -60,6 +62,13 @@ function keepForm(id: string, notice: string): void {
   put(id, { ...now, shown: false, endNotice: showUnsaved(notice, reopen, () => put(id)) });
 }
 
+/** Another item takes its place: what was typed in it waits for Reopen. */
+export function replaceForm(id: string): void {
+  const now = get(id);
+  if (now?.shown && now.unsaved.notice) keepForm(id, now.unsaved.notice);
+  else closeForm(id);
+}
+
 export function dropForms(): void {
   for (const form of Object.values(useKeptForms.getState())) form?.endNotice?.();
   useKeptForms.setState({}, true);
@@ -71,7 +80,11 @@ export const KeptFormId = createContext<string | null>(null);
 export function useKeptForm() {
   const id = useContext(KeptFormId);
   const shown = useKeptForms((s) => (id && s[id] ? s[id].shown : true));
-  return { shown, keep: (notice: string) => id !== null && keepForm(id, notice) };
+  const tell = (notice?: string) => {
+    const form = id ? get(id) : undefined;
+    if (form) form.unsaved.notice = notice;
+  };
+  return { shown, tell, keep: (notice: string) => id !== null && keepForm(id, notice) };
 }
 
 /** State of a part that leaves the screen with its form and has to be there after Reopen. */

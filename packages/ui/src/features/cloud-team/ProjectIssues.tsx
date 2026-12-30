@@ -124,6 +124,7 @@ function ProjectIssuesScoped({
         )}
       </KeptForm>
       <KeptForm
+        id={`issue:${selectedId}`}
         open={canShow && selectedId !== null}
         onOpen={() => selectedId && open(selectedId)}
         onClose={closeDetail}

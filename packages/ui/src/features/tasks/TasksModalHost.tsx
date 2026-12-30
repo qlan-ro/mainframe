@@ -86,7 +86,12 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
 
   return (
     <>
-      <KeptForm open={edit != null} onOpen={() => edit && openEdit(edit)} onClose={closeEdit}>
+      <KeptForm
+        id={`task:${edit?.todoId ?? 'new'}`}
+        open={edit != null}
+        onOpen={() => edit && openEdit(edit)}
+        onClose={closeEdit}
+      >
         {(close) => <TaskEditHost key={edit!.todoId} port={port} edit={edit!} onClose={close} />}
       </KeptForm>
       {shared && <SharedTaskDialog />}

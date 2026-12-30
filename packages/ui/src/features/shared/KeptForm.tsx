@@ -1,7 +1,18 @@
-import { Fragment, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
-import { closeForm, closeFromInside, dropForms, KeptFormId, openForm, useKeptForms, useKeptOutlet } from './kept-forms';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  closeForm,
+  closeFromInside,
+  dropForms,
+  KeptFormId,
+  openForm,
+  replaceForm,
+  useKeptForms,
+  useKeptOutlet,
+} from './kept-forms';
 
 interface Props {
+  /** Names the item it edits, so another one opened meanwhile leaves its text alone. */
+  id?: string;
   open: boolean;
   /** Reopen was pressed. */
   onOpen: () => void;
@@ -20,10 +31,14 @@ function Form({ id }: { id: string }) {
 }
 
 /** A form its notice can reopen with everything typed. Forms close through `useUnsavedForm`. */
-export function KeptForm({ open, onOpen, onClose, children }: Props) {
-  const [id] = useState(() => crypto.randomUUID());
+export function KeptForm({ id: item, open, onOpen, onClose, children }: Props) {
+  const own = useId();
+  const id = item ?? own;
+  const last = useRef(id);
   const outlet = useKeptOutlet((s) => s.mounted);
   useLayoutEffect(() => {
+    if (open && last.current !== id) replaceForm(last.current);
+    last.current = id;
     if (open) openForm(id, { form: children(() => closeFromInside(id)), onOpen, onClose });
     else closeForm(id);
   });

@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { useKeptForm } from './kept-forms';
 import { showUnsaved } from './unsaved-notice';
 
@@ -15,7 +16,8 @@ interface Options {
 
 /** Closes a form at once. A changed one leaves a notice that reopens it with everything typed. */
 export function useUnsavedForm({ changed, saving, notice, onClose, putAway }: Options) {
-  const { shown, keep } = useKeptForm();
+  const { shown, keep, tell } = useKeptForm();
+  useLayoutEffect(() => tell(changed && !saving && !putAway ? notice : undefined));
   function leave(next: () => void = onClose): void {
     if (saving) return;
     if (changed && putAway) showUnsaved(notice, putAway());

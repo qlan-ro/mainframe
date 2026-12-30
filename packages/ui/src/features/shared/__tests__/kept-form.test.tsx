@@ -97,3 +97,35 @@ it('lets go of what was typed with the notice', async () => {
   press('New bot');
   expect(field()).toHaveValue('');
 });
+
+function Items() {
+  const [item, setItem] = useState<string | null>(null);
+  return (
+    <>
+      <button onClick={() => setItem('A')}>Open A</button>
+      <button onClick={() => setItem('B')}>Open B</button>
+      <KeptForm id={'item:' + item} open={item !== null} onOpen={() => setItem(item)} onClose={() => setItem(null)}>
+        {(close) => <NameForm close={close} />}
+      </KeptForm>
+      <KeptFormsOutlet />
+      <Toaster />
+    </>
+  );
+}
+
+it('keeps what was typed in one item while another is open, and swaps them without a loss', async () => {
+  render(<Items />);
+  press('Open A');
+  fireEvent.change(field()!, { target: { value: 'Text of A' } });
+  press('Cancel');
+  press('Open B');
+  expect(field()).toHaveValue('');
+  fireEvent.change(field()!, { target: { value: 'Text of B' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+  expect(field()).toHaveValue('Text of A');
+  press('Save');
+  expect(field()).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  press('Reopen');
+  expect(field()).toHaveValue('Text of B');
+});
