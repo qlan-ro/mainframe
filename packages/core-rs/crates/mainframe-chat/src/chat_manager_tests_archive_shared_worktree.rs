@@ -1,6 +1,6 @@
 //! Archiving with `delete_worktree` while another live chat shares the worktree.
 use super::*;
-use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_services::workspace::{WorktreeRemoval, forget_files, noted_worktree};
 
 #[path = "chat_manager_tests_archive_stop.rs"]
 mod archive_stop;
@@ -103,8 +103,12 @@ async fn a_linked_report_git_ignores_outlives_the_worktree_and_one_that_cannot_b
         Some(WorktreeRemoval::Removed)
     );
     let copy = std::fs::read_to_string(kept.join("report.html")).unwrap();
-    std::fs::remove_dir_all(&kept).unwrap();
+    let from = noted_worktree(&kept).await;
+    forget_files(&kept).await.unwrap();
     assert_eq!(copy, "<p>12 cases");
+    assert_eq!(from, Some(wt));
+    assert!(!kept.exists());
+    assert_eq!(noted_worktree(&kept).await, None);
 }
 
 fn removed(deps: &FakeDeps) -> Vec<(String, String, String)> {

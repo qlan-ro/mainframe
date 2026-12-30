@@ -8,12 +8,15 @@ use mainframe_git::GitTimeout;
 use percent_encoding::percent_decode_str;
 use serde::Serialize;
 
+use super::ignored::is_env;
 use super::worktree::run_worktree_git;
 
 /// A page names its pictures and styles; one much larger than this is data, not a report.
 const MAX_PAGE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_COPY_BYTES: u64 = 500 * 1024 * 1024;
 const PATHS_PER_CALL: usize = 200;
+/// Folders that packages and builds fill. What is in them can be made again.
+const MADE: [&str; 2] = ["node_modules", "target"];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct LinkedFile {
@@ -72,6 +75,40 @@ pub async fn keep_files(worktree: &str, files: &[LinkedFile], kept: &Path) -> io
         tokio::fs::rename(&part, &to).await?;
     }
     Ok(())
+}
+
+/// Beside the copies, so it can't take the name of one.
+fn note_of(kept: &Path) -> PathBuf {
+    let mut note = kept.as_os_str().to_owned();
+    note.push(".worktree");
+    note.into()
+}
+
+/// Notes where the chat's links point, which outlives the chat's own record of its worktree.
+pub async fn note_worktree(kept: &Path, worktree: &str) -> io::Result<()> {
+    tokio::fs::write(note_of(kept), worktree).await
+}
+
+/// The deleted worktree the files in `kept` come from. `None` when nothing was kept.
+pub async fn noted_worktree(kept: &Path) -> Option<String> {
+    // expected: most chats have no kept files
+    tokio::fs::read_to_string(note_of(kept)).await.ok()
+}
+
+/// Deletes the copies and the note.
+pub async fn forget_files(kept: &Path) -> io::Result<()> {
+    let gone = |done: io::Result<()>| match done {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    };
+    gone(tokio::fs::remove_file(note_of(kept)).await)?;
+    gone(tokio::fs::remove_dir_all(kept).await)
+}
+
+/// Whether the file is worth a copy: no secrets, and nothing a build makes again.
+fn is_kept(path: &Path) -> bool {
+    let made = |part: Component| MADE.iter().any(|folder| part.as_os_str() == *folder);
+    !is_env(&path.to_string_lossy()) && !path.components().any(made)
 }
 
 fn is_page(path: &str) -> bool {
@@ -153,7 +190,8 @@ async fn inside(path: &str, bases: &[&Path], folder: &Path) -> Option<String> {
     }
     let real = tokio::fs::canonicalize(root.join(&clean)).await.ok()?;
     let is_file = tokio::fs::metadata(&real).await.ok()?.is_file();
-    (is_file && real.starts_with(root)).then(|| clean.to_string_lossy().into_owned())
+    let target = real.strip_prefix(root).ok()?;
+    (is_file && is_kept(&clean) && is_kept(target)).then(|| clean.to_string_lossy().into_owned())
 }
 
 /// Those of `paths` git doesn't track, ignored or not.

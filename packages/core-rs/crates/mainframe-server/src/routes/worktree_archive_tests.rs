@@ -3,7 +3,7 @@ use super::shared_project::{git, new_chat, register_project};
 use super::*;
 
 use crate::worktree_base_tests::{project, stored_chat};
-use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_services::workspace::{WorktreeRemoval, note_worktree};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
@@ -172,18 +172,30 @@ async fn an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay() {
     let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, &chat);
     std::fs::create_dir_all(kept.join("qa")).unwrap();
     std::fs::write(kept.join("qa/report.html"), "12 cases").unwrap();
-    for (file, status) in [
-        ("qa/report.html".to_owned(), StatusCode::OK),
-        (format!("{path}/qa/report.html"), StatusCode::OK),
-        ("../../mainframe.db".to_owned(), StatusCode::NOT_FOUND),
-    ] {
-        let (found, body) = open_file(&ctx, &project, &chat, &file).await;
-        assert_eq!(found, status, "{file}: {body}");
-        if status == StatusCode::OK {
-            assert_eq!(body["data"]["content"], "12 cases");
-            assert_eq!(body["data"]["kept"], true);
-        }
+    note_worktree(&kept, &path).await.unwrap();
+    for file in ["qa/report.html", &format!("{path}/qa/report.html")] {
+        kept_report_opens(&ctx, &project, &chat, file).await;
     }
+    let (status, _) = open_file(&ctx, &project, &chat, "../../mainframe.db").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    manager.unarchive_chat(&chat);
+    manager.continue_in_project_root(&chat).await.unwrap();
+    for file in ["qa/report.html", &format!("{path}/qa/report.html")] {
+        kept_report_opens(&ctx, &project, &chat, file).await;
+    }
+    std::fs::create_dir(repo.path().join("qa")).unwrap();
+    std::fs::write(repo.path().join("qa/report.html"), "newer").unwrap();
+    let (_, body) = open_file(&ctx, &project, &chat, "qa/report.html").await;
+    assert_eq!(body["data"]["content"], "newer");
+    assert_ne!(body["data"]["kept"], true);
+}
+
+async fn kept_report_opens(ctx: &Arc<AppCtx>, project: &str, chat: &str, file: &str) {
+    let (status, body) = open_file(ctx, project, chat, file).await;
+    assert_eq!(status, StatusCode::OK, "{file}: {body}");
+    assert_eq!(body["data"]["content"], "12 cases");
+    assert_eq!(body["data"]["kept"], true);
 }
 
 async fn open_file(

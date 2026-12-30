@@ -43,7 +43,8 @@ struct WorktreeSpace {
 
 #[derive(Default)]
 pub(super) struct Report {
-    measured: Option<(Instant, Vec<WorktreeSpace>)>,
+    /// `None` in it when the last reading failed.
+    measured: Option<(Instant, Option<Vec<WorktreeSpace>>)>,
     measuring: bool,
 }
 
@@ -128,15 +129,22 @@ struct SpaceQuery {
 }
 
 async fn space(State(ctx): State<Arc<AppCtx>>, Query(query): Query<SpaceQuery>) -> Response {
-    let good_for = if query.fresh { FRESH } else { GOOD_FOR };
     let mut report = ctx.chat.worktree_space.0.lock_recover();
-    let good = |(at, _): &(Instant, _)| at.elapsed() < good_for;
+    let good = |(at, found): &(Instant, Option<_>)| {
+        let good_for = match (found, query.fresh) {
+            (Some(_), false) => GOOD_FOR,
+            (Some(_), true) | (None, false) => FRESH,
+            // Asking again is a retry.
+            (None, true) => Duration::ZERO,
+        };
+        at.elapsed() < good_for
+    };
     if !report.measuring && !report.measured.as_ref().is_some_and(good) {
         report.measuring = true;
         let ctx = ctx.clone();
         tokio::spawn(async move { keep_report(&ctx).await });
     }
-    let worktrees = report.measured.as_ref().map(|(_, worktrees)| worktrees);
+    let worktrees = report.measured.as_ref().map(|(_, found)| found);
     ok(serde_json::json!({ "measuring": report.measuring, "worktrees": worktrees }))
 }
 
@@ -148,11 +156,18 @@ async fn keep_report(ctx: &Arc<AppCtx>) {
     let measured = work.await;
     let mut report = ctx.chat.worktree_space.0.lock_recover();
     report.measuring = false;
-    match measured {
-        Ok(Ok(worktrees)) => report.measured = Some((Instant::now(), worktrees)),
-        Ok(Err(error)) => tracing::warn!(?error, "could not measure the worktrees"),
-        Err(error) => tracing::warn!(%error, "measuring the worktrees stopped"),
-    }
+    let found = match measured {
+        Ok(Ok(worktrees)) => Some(worktrees),
+        Ok(Err(error)) => {
+            tracing::warn!(?error, "could not measure the worktrees");
+            None
+        }
+        Err(error) => {
+            tracing::warn!(%error, "measuring the worktrees stopped");
+            None
+        }
+    };
+    report.measured = Some((Instant::now(), found));
 }
 
 #[derive(Deserialize)]
@@ -180,7 +195,7 @@ async fn delete(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response,
     refuse(space_review::work_in(&ctx, &found, &users).await?)?;
     remove(&ctx, &found, &users).await?;
     let mut report = ctx.chat.worktree_space.0.lock_recover();
-    if let Some((_, worktrees)) = &mut report.measured {
+    if let Some((_, Some(worktrees))) = &mut report.measured {
         worktrees.retain(|worktree| worktree.path != found.path);
     }
     Ok(ok_empty())

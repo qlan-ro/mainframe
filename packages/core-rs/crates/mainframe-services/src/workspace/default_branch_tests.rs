@@ -181,7 +181,11 @@ async fn a_merge_on_the_server_counts_once_origin_is_read_and_its_deleted_branch
     );
 
     let base = default_branch(local).await.unwrap();
-    refresh_default_branch(local, &base).await;
+    assert!(refresh_default_branch(local, &base).await);
+    assert!(
+        !refresh_default_branch(local, &base).await,
+        "nothing is new"
+    );
     git(&repo, &["fetch", "-q", "--prune", "origin"]);
     assert_eq!(work(&repo).await.missing, []);
 }

@@ -27,7 +27,9 @@ pub use ignored::{
     CopyFailure, INCLUDE_FILE, copy_ignored, default_copies, folder_in_repository, ignored_files,
     keep_ignored,
 };
-pub use linked_files::{LinkedFile, keep_files, linked_files};
+pub use linked_files::{
+    LinkedFile, forget_files, keep_files, linked_files, note_worktree, noted_worktree,
+};
 pub use removal_target::{LinkedWorktree, RemovalIdentity, linked_worktree, removal_identity};
 pub use safe_remove::{
     BranchRule, RemovalLoss, WorktreeRemoval, remove_worktree_keeping_work, work_lost_by_removal,

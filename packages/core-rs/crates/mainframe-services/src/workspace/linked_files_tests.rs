@@ -17,7 +17,7 @@ fn worktree() -> (tempfile::TempDir, String) {
         std::fs::write(at, text).unwrap();
     };
     git(&["init", "-q"]);
-    write(".gitignore", "qa/\n.env\nnode_modules/\n");
+    write(".gitignore", "qa/\n.env\nnode_modules/\ntarget/\n");
     write("src/a.ts", "tracked");
     git(&["add", "."]);
     write(
@@ -28,7 +28,9 @@ fn worktree() -> (tempfile::TempDir, String) {
     write("qa/my notes.md", "notes");
     write("qa/unnamed.png", "unnamed");
     write(".env", "KEY=1");
+    write("app/.env.local", "KEY=1");
     write("node_modules/x/index.js", "x");
+    write("target/release/app", "x");
     let path = dir.path().to_str().unwrap().to_string();
     (dir, path)
 }
@@ -53,11 +55,14 @@ async fn finds_the_linked_files_git_does_not_keep_and_what_a_page_shows() {
         named(&path, encoded).await,
         ["qa/my notes.md", "qa/unnamed.png"]
     );
-    assert!(
-        named(&path, "../secret and qa/ and gone.md".into())
-            .await
-            .is_empty()
-    );
+    for text in [
+        "../secret and qa/ and gone.md",
+        "Put the key in .env, or `app/.env.local`.",
+        "node_modules/x/index.js",
+        "It is at target/release/app",
+    ] {
+        assert!(named(&path, text.into()).await.is_empty(), "{text}");
+    }
 }
 
 #[cfg(unix)]

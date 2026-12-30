@@ -2,7 +2,7 @@
 use super::*;
 use crate::transcript_presence::reconcile_transcript_presence;
 use mainframe_adapter_api::AdapterError;
-use mainframe_services::workspace::{LinkedFile, keep_files, linked_files};
+use mainframe_services::workspace::{LinkedFile, keep_files, linked_files, note_worktree};
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
 
@@ -35,12 +35,13 @@ impl ChatManager {
     pub async fn keep_linked_files_of(&self, worktree: &str) -> Result<(), KeepError> {
         for (chat, files) in self.linked_by_chat(worktree).await? {
             let kept = self.shared.deps.kept_files_dir(&chat.id);
-            keep_files(worktree, &files, &kept)
-                .await
-                .map_err(|source| KeepError::Copy {
-                    chat: name(&chat),
-                    source,
-                })?;
+            let failed = |source| KeepError::Copy {
+                chat: name(&chat),
+                source,
+            };
+            keep_files(worktree, &files, &kept).await.map_err(failed)?;
+            let linked_to = chat.worktree_path.as_deref().unwrap_or(worktree);
+            note_worktree(&kept, linked_to).await.map_err(failed)?;
         }
         Ok(())
     }

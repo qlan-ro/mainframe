@@ -5,10 +5,11 @@
 //! fallback to the primary folder.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use axum::http::StatusCode;
 use mainframe_acp::session_setup::same_path;
-use mainframe_services::workspace::ScopeError;
+use mainframe_services::workspace::{ScopeError, noted_worktree};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -140,6 +141,7 @@ pub(crate) async fn resolve_work_scope(
 }
 
 /// A file kept from the chat's deleted worktree: the folder it is in now, and its path there.
+/// The chat may have moved on to the project's own folder since.
 pub(crate) async fn kept_file(
     ctx: &AppCtx,
     project_id: &str,
@@ -148,24 +150,36 @@ pub(crate) async fn kept_file(
 ) -> Option<(ResolvedGitScope, String)> {
     let id = chat_id?.to_owned();
     let chat = ctx.core.db.call(move |db| db.chats.get(&id)).await.ok()??;
-    let worktree = chat
-        .worktree_path
-        .filter(|_| chat.project_id == project_id)?;
+    if chat.project_id != project_id {
+        return None;
+    }
     let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, &chat.id);
-    let path = std::path::Path::new(path);
-    let inside = match path.is_absolute() {
-        true => path
-            .strip_prefix(&worktree)
-            .or_else(|_| path.strip_prefix(&kept))
-            .ok()?,
-        false => path,
+    let noted = noted_worktree(&kept).await;
+    let worktrees = [chat.worktree_path.as_deref(), noted.as_deref()];
+    let worktrees: Vec<&str> = worktrees.into_iter().flatten().collect();
+    let here = match &chat.worktree_path {
+        Some(worktree) => worktree.clone(),
+        None if noted.is_some() => ctx.effective_path(project_id, chat_id).await?,
+        None => return None,
     };
-    if tokio::fs::try_exists(std::path::Path::new(&worktree).join(inside))
-        .await
-        .unwrap_or(true)
+    let path = Path::new(path);
+    // An absolute path replaces `here`.
+    let copy = path.strip_prefix(&kept).ok();
+    if copy.is_none()
+        && tokio::fs::try_exists(Path::new(&here).join(path))
+            .await
+            .unwrap_or(true)
     {
         return None;
     }
+    let mut inside = worktrees
+        .iter()
+        .filter_map(|root| path.strip_prefix(root).ok());
+    let inside = match copy.or_else(|| inside.next()) {
+        Some(inside) => inside,
+        None if path.is_relative() => path,
+        None => return None,
+    };
     let (kept, inside) = (kept.to_str()?.to_owned(), inside.to_str()?.to_owned());
     mainframe_runtime::fs::resolve_and_validate_path(&kept, &inside).await?;
     let scope = ResolvedGitScope {

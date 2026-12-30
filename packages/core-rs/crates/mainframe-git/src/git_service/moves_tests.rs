@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use crate::git_service::test_support::{init_repo, real_service, sh};
 
 #[tokio::test]
@@ -50,4 +52,33 @@ async fn a_file_moved_without_git_names_where_it_was_when_only_one_can_be_meant(
         assert_eq!(moved, expected, "{case}");
         assert_eq!(tree.files.len(), listed, "{case}");
     }
+}
+
+#[tokio::test]
+async fn a_moved_folder_of_thousands_of_files_is_paired_at_once() {
+    const FILES: usize = 2000;
+    let tmp = tempfile::tempdir().unwrap();
+    init_repo(tmp.path()).await;
+    std::fs::create_dir(tmp.path().join("old")).unwrap();
+    for n in 0..FILES {
+        std::fs::write(tmp.path().join(format!("old/{n}.txt")), format!("{n:05}")).unwrap();
+    }
+    sh(tmp.path(), "git add .; git commit -qm files; mv old new").await;
+    let svc = real_service(tmp.path());
+    let mut tree = svc.working_tree().await.unwrap();
+
+    let started = Instant::now();
+    svc.name_moves(&mut tree).await;
+    let took = started.elapsed();
+
+    let moved = tree.files.iter().filter_map(|file| {
+        let old = file.entry.old_path.as_deref()?;
+        Some((
+            old.strip_prefix("old/")?,
+            file.entry.path.strip_prefix("new/")?,
+        ))
+    });
+    assert_eq!(moved.filter(|(old, new)| old == new).count(), FILES);
+    // Comparing every file with every other one takes minutes.
+    assert!(took < Duration::from_secs(15), "{took:?}");
 }

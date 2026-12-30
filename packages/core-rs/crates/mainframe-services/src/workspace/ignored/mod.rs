@@ -79,7 +79,7 @@ pub async fn default_copies(project: &str) -> Result<Vec<String>, GitExecError> 
     Ok(copied.map(|(file, _)| file).collect())
 }
 
-fn is_env(file: &str) -> bool {
+pub(super) fn is_env(file: &str) -> bool {
     file.rsplit('/')
         .next()
         .is_some_and(|name| name.starts_with(".env"))

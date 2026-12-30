@@ -22,26 +22,59 @@ async fn delete(ctx: &Arc<AppCtx>, path: &str) -> (StatusCode, serde_json::Value
     call(ctx, request.unwrap()).await
 }
 
+async fn space(ctx: &Arc<AppCtx>, query: &str) -> serde_json::Value {
+    let uri = format!("/api/worktrees/space{query}");
+    let request = axum::http::Request::get(uri).body(axum::body::Body::empty());
+    let (status, body) = call(ctx, request.unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["data"].clone()
+}
+
+/// Asks as the app does: once with `query`, and again while the folders are read.
+async fn measured(ctx: &Arc<AppCtx>, query: &str) -> serde_json::Value {
+    let mut report = space(ctx, query).await;
+    while report["measuring"] == true {
+        tokio::task::yield_now().await;
+        report = space(ctx, "").await;
+    }
+    report["worktrees"].clone()
+}
+
 /// By title: the reason a worktree stays, or null.
 async fn listed(ctx: &Arc<AppCtx>) -> serde_json::Map<String, serde_json::Value> {
     *ctx.chat.worktree_space.0.lock().unwrap() = Default::default();
-    loop {
-        let request =
-            axum::http::Request::get("/api/worktrees/space").body(axum::body::Body::empty());
-        let (status, body) = call(ctx, request.unwrap()).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        if let Some(rows) = body["data"]["worktrees"].as_array() {
-            let row = |row: &serde_json::Value| {
-                (
-                    row["title"].as_str().unwrap().to_owned(),
-                    row["stays"]["reason"].clone(),
-                )
-            };
-            return rows.iter().map(row).collect();
-        }
-        assert_eq!(body["data"]["measuring"], true, "{body}");
-        tokio::task::yield_now().await;
+    let row = |row: &serde_json::Value| {
+        (
+            row["title"].as_str().unwrap().to_owned(),
+            row["stays"]["reason"].clone(),
+        )
+    };
+    let rows = measured(ctx, "").await;
+    rows.as_array().unwrap().iter().map(row).collect()
+}
+
+#[tokio::test]
+async fn a_reading_that_fails_is_said_once_and_only_a_retry_starts_another() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "a_reading_that_fails_is_said_once_and_only_a_retry_starts_another",
+    ) {
+        return;
     }
+    let (ctx, project, _repo) = project().await;
+    old_session(&ctx, &project, "saved").await;
+    let rename = async |from: &str, to: &str| {
+        let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+        let run = move |d: &mainframe_db::DatabaseManager| Ok(d.connection().execute(&sql, [])?);
+        ctx.core.db.call(run).await.unwrap();
+    };
+    rename("chats", "gone").await;
+    let failed = tokio::time::timeout(Duration::from_secs(30), measured(&ctx, "?fresh=true"));
+    assert!(failed.await.unwrap().is_null());
+    rename("gone", "chats").await;
+    assert!(measured(&ctx, "").await.is_null());
+    let again = measured(&ctx, "?fresh=true").await;
+    assert_eq!(again.as_array().unwrap().len(), 1);
 }
 
 fn age(folder: &FilePath) {

@@ -51,9 +51,7 @@ impl WorkspacePort for DaemonChatDeps {
         Box::pin(async move {
             self.attachments.delete_chat(chat_id).await;
             let kept = crate::own_files::kept_files_dir(&self.data_dir, chat_id);
-            if let Err(error) = tokio::fs::remove_dir_all(&kept).await
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
+            if let Err(error) = mainframe_services::workspace::forget_files(&kept).await {
                 tracing::warn!(chat_id, %error, "could not delete the files kept with the chat");
             }
         })

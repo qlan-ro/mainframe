@@ -3,8 +3,8 @@
 use super::*;
 use crate::respond::ApiError;
 use mainframe_services::workspace::{
-    BranchWork, LinkedFile, LooseCommit, RemovalLoss, branch_tip, branch_work, changed_copies,
-    default_branch, refresh_default_branch, work_lost_by_removal,
+    BranchWork, LinkedFile, LooseCommit, branch_tip, branch_work, changed_copies, default_branch,
+    refresh_default_branch, work_lost_by_removal,
 };
 use serde::Serialize;
 
@@ -62,7 +62,7 @@ pub(super) async fn check(
         }
     };
     let mut check = Check {
-        reason: blocker(&ctx, &chat, &project, &found, branch).await?,
+        reason: blocker(&ctx, &chat, &project, &found).await?,
         path,
         ..Default::default()
     };
@@ -81,13 +81,12 @@ fn stays_because(error: &ApiError) -> String {
     }
 }
 
-/// The first thing that keeps the worktree, whatever its branch holds.
+/// The first thing that keeps the worktree. What its branch holds is compared later, once.
 async fn blocker(
     ctx: &AppCtx,
     chat: &mainframe_types::chat::Chat,
     project: &str,
     found: &delete_target::RegisteredWorktree,
-    branch: Option<&str>,
 ) -> Result<Option<String>, ApiError> {
     let users = ctx
         .chat
@@ -105,11 +104,9 @@ async fn blocker(
             false => "another open session uses it".into(),
         }));
     }
-    let losses = work_lost_by_removal(project, &found.real_path, branch).await;
-    Ok(losses
-        .iter()
-        .find(|loss| !matches!(loss, RemovalLoss::BranchCommits(_)))
-        .map(|loss| delete_text::describe(loss, branch.unwrap_or_default())))
+    let losses = work_lost_by_removal(project, &found.real_path, None).await;
+    let first = losses.first();
+    Ok(first.map(|loss| delete_text::describe(loss, "")))
 }
 
 async fn describe_losses(
@@ -157,6 +154,8 @@ async fn compared(project: &str, branch: &str) -> Option<BranchWork> {
     let Some(base) = default_branch(project).await else {
         return Some(work);
     };
-    refresh_default_branch(project, &base).await;
+    if !refresh_default_branch(project, &base).await {
+        return Some(work);
+    }
     branch_work(project, branch, &tip).await
 }

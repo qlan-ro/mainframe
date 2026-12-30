@@ -38,12 +38,13 @@ pub(super) fn describe(work: &RemovalLoss, branch: &str) -> String {
         ),
         RemovalLoss::BranchCommits(commits) => {
             let newest = commits.first().map_or("", |commit| &commit.subject);
+            let verb = if commits.len() == 1 { "is" } else { "are" };
             let more = match commits.len().saturating_sub(1) {
                 0 => String::new(),
                 more => format!(" and {more} more"),
             };
             format!(
-                "branch {branch} has {} that is nowhere else: “{newest}”{more}",
+                "branch {branch} has {} that {verb} nowhere else: “{newest}”{more}",
                 counted(commits.len() as u64, "commit")
             )
         }

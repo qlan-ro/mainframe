@@ -1,6 +1,7 @@
 //! A move that nobody staged: git lists it as a deleted file and a new one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::path::Path;
 
 use super::tree_state::{ListedFile, WorkingTree};
@@ -34,6 +35,7 @@ impl<E: GitExec> GitService<E> {
             return Ok(Vec::new());
         }
         let known = self.staged_content(&tree.files, &gone).await?;
+        let sizes: HashSet<u64> = known.iter().map(|(_, size)| *size).collect();
         let root = Path::new(&tree.root);
         let mut same_size = Vec::new();
         for index in new {
@@ -42,7 +44,7 @@ impl<E: GitExec> GitService<E> {
             let Ok(meta) = tokio::fs::symlink_metadata(&path).await else {
                 continue;
             };
-            if meta.is_file() && known.iter().any(|(_, size)| *size == meta.len()) {
+            if meta.is_file() && sizes.contains(&meta.len()) {
                 same_size.push((index, path.to_string_lossy().into_owned()));
             }
         }
@@ -98,26 +100,34 @@ fn with_status(files: &[ListedFile], status: &str) -> Vec<usize> {
 /// the name decides, and without that nobody can say which of them moved.
 fn pairs(files: &[ListedFile], gone: Vec<Side>, new: Vec<Side>) -> Vec<(usize, usize)> {
     let name = |side: &Side| Path::new(&files[side.index].entry.path).file_name();
-    let mut moves: HashMap<usize, usize> = HashMap::new();
-    for by_name in [true, false] {
-        for file in &new {
-            let free = |old: &&Side| !moves.values().any(|index| *index == old.index);
-            let fits = |old: &&Side| old.oid == file.oid && (!by_name || name(old) == name(file));
-            let rivals = new.iter().filter(|other| {
-                !moves.contains_key(&other.index)
-                    && other.oid == file.oid
-                    && (!by_name || name(other) == name(file))
-            });
-            let mut olds = gone.iter().filter(free).filter(fits);
-            if let (Some(old), None) = (olds.next(), olds.next())
-                && !moves.contains_key(&file.index)
-                && rivals.count() == 1
-            {
-                moves.insert(file.index, old.index);
-            }
-        }
+    let mut moves = one_to_one(&gone, &new, |side| (side.oid.as_str(), name(side)));
+    let paired: HashSet<usize> = moves.iter().flat_map(|(new, old)| [*new, *old]).collect();
+    let left = |side: &&Side| !paired.contains(&side.index);
+    let (gone, new) = (gone.iter().filter(left), new.iter().filter(left));
+    moves.extend(one_to_one(gone, new, |side| side.oid.as_str()));
+    moves
+}
+
+/// The new and the old file of each `key` that exactly one of either has.
+fn one_to_one<'a, K: Eq + Hash>(
+    gone: impl IntoIterator<Item = &'a Side>,
+    new: impl IntoIterator<Item = &'a Side>,
+    key: impl Fn(&'a Side) -> K,
+) -> Vec<(usize, usize)> {
+    let mut groups: HashMap<K, [Vec<usize>; 2]> = HashMap::new();
+    for side in gone {
+        groups.entry(key(side)).or_default()[0].push(side.index);
     }
-    moves.into_iter().collect()
+    for side in new {
+        groups.entry(key(side)).or_default()[1].push(side.index);
+    }
+    let found = groups.into_values().filter_map(|[old, new]| {
+        let ([old], [new]) = (old.as_slice(), new.as_slice()) else {
+            return None;
+        };
+        Some((*new, *old))
+    });
+    found.collect()
 }
 
 #[cfg(test)]

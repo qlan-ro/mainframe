@@ -12,7 +12,7 @@ use super::worktree::{get_worktrees, run_worktree_git, short_branch};
 
 /// Beyond these a branch is not replayed, and its commits count as missing.
 const MAX_BRANCH_COMMITS: usize = 100;
-const FETCH_LIMIT: Duration = Duration::from_secs(10);
+const FETCH_LIMIT: Duration = Duration::from_secs(5);
 
 /// A commit a removal has to keep, as the person knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,11 +55,7 @@ pub async fn default_branch(project_path: &str) -> Option<DefaultBranch> {
             format!("refs/remotes/origin/{name}"),
             format!("refs/heads/{name}"),
         ] {
-            let verify = ["rev-parse", "--verify", "--quiet", &copy];
-            if run_worktree_git(&verify, project_path, GitTimeout::Default)
-                .await
-                .is_ok()
-            {
+            if ref_tip(project_path, &copy).await.is_some() {
                 refs.push(copy);
             }
         }
@@ -71,16 +67,25 @@ pub async fn default_branch(project_path: &str) -> Option<DefaultBranch> {
 }
 
 /// Brings origin's copy of the default branch up to date, so a merge made on the server is seen.
-pub async fn refresh_default_branch(project_path: &str, base: &DefaultBranch) {
+/// Whether that copy moved.
+pub async fn refresh_default_branch(project_path: &str, base: &DefaultBranch) -> bool {
     let origin = format!("refs/remotes/origin/{}", base.name);
     if !base.refs.contains(&origin) {
-        return;
+        return false;
     }
+    let before = ref_tip(project_path, &origin).await;
     let fetch = ["fetch", "--quiet", "--no-tags", "origin", &base.name];
     if let Err(error) = run_worktree_git(&fetch, project_path, GitTimeout::After(FETCH_LIMIT)).await
     {
         tracing::debug!(%error, path = %project_path, "could not refresh the default branch");
     }
+    ref_tip(project_path, &origin).await != before
+}
+
+async fn ref_tip(project_path: &str, name: &str) -> Option<String> {
+    let verify = ["rev-parse", "--verify", "--quiet", name];
+    let tip = run_worktree_git(&verify, project_path, GitTimeout::Default).await;
+    tip.ok()
 }
 
 /// Where the commits of a branch at `tip` are besides the branch itself.
