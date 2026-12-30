@@ -22,6 +22,7 @@ export function pollWhileVisible(refresh: () => void) {
 export function useRead<T>(load: () => Promise<T>, live = false) {
   const [result, setResult] = useState<{ load: typeof load; value?: T; error?: string }>();
   const [attempt, retry] = useState(0);
+  const refresh = useRef<() => void>(null);
   useEffect(() => {
     let current = true;
     let running = false;
@@ -48,13 +49,19 @@ export function useRead<T>(load: () => Promise<T>, live = false) {
           running = false;
         });
     }
+    refresh.current = fetchLatest;
     fetchLatest();
-    const stop = live ? pollWhileVisible(fetchLatest) : undefined;
     return () => {
       current = false;
-      stop?.();
+      refresh.current = null;
     };
-  }, [load, attempt, live]);
+  }, [load, attempt]);
+  useEffect(() => {
+    if (!live) return;
+    const read = () => refresh.current?.();
+    if (!document.hidden) read();
+    return pollWhileVisible(read);
+  }, [live]);
   return { ...(result?.load === load ? result : {}), retry: () => retry((n) => n + 1) };
 }
 

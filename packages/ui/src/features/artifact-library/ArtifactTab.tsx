@@ -3,7 +3,13 @@ import type { ArtifactLocation } from '@/store/artifact-tab';
 import { ArtifactLibrary } from './ArtifactLibrary';
 import { ArtifactTabContext } from './tab-context';
 
-export default function ArtifactTab({ target, tabId }: { target: ArtifactLocation; tabId: string }) {
+interface Props {
+  target: ArtifactLocation;
+  tabId: string;
+  visible: boolean;
+}
+
+export default function ArtifactTab({ target, tabId, visible }: Props) {
   function close() {
     const { run, closeRunTab } = useLayoutStore.getState();
     const pane = run?.panes.find((p) => p.tabs.some((t) => t.id === tabId));
@@ -12,6 +18,7 @@ export default function ArtifactTab({ target, tabId }: { target: ArtifactLocatio
   return (
     <ArtifactTabContext value={target}>
       <ArtifactLibrary
+        visible={visible}
         projectId={target.projectId}
         initialDraftId={'draftId' in target ? target.draftId : undefined}
         initialVersion={'artifactId' in target ? { artifactId: target.artifactId, version: target.version } : undefined}
