@@ -88,7 +88,12 @@ async fn lists_what_git_ignores_without_packages_and_ticks_the_env_files() {
 
 #[tokio::test]
 async fn a_choice_is_kept_in_the_projects_own_include_file_beside_its_patterns() {
-    let project = Project::new(&[".env.local", ".env.test", "certs/dev.pem"]);
+    let project = Project::new(&[
+        ".env.local",
+        ".env.test",
+        "certs/dev.pem",
+        "node_modules/a/.env",
+    ]);
     let path = project.path();
     keep_ignored(&path, &owned(&["certs/dev.pem"]))
         .await
@@ -127,7 +132,13 @@ async fn copies_only_ignored_files_of_the_project_and_says_why_one_was_not() {
         ".git/config",
     ]);
 
-    let failures = copy_ignored(&project.path(), tree.to_str().unwrap(), &asked).await;
+    let failures = copy_ignored(
+        &project.path(),
+        tree.to_str().unwrap(),
+        Path::new(""),
+        &asked,
+    )
+    .await;
 
     let read = |file: &str| std::fs::read_to_string(tree.join(file)).ok();
     assert_eq!(read(".env.local").as_deref(), Some(".env.local"));
@@ -164,9 +175,45 @@ async fn nothing_goes_through_a_link_or_onto_a_branch_that_would_commit_it() {
     std::fs::write(tree.join(".gitignore"), "certs\ncerts/\n").unwrap();
 
     let asked = owned(&["certs/dev.pem", ".env.local"]);
-    let failures = copy_ignored(&project.path(), tree.to_str().unwrap(), &asked).await;
+    let failures = copy_ignored(
+        &project.path(),
+        tree.to_str().unwrap(),
+        Path::new(""),
+        &asked,
+    )
+    .await;
 
     assert_eq!(failures.len(), 2, "{failures:?}");
     assert_eq!(std::fs::read_dir(elsewhere).unwrap().count(), 0);
+    assert!(!tree.join(".env.local").exists());
+}
+
+/// Git reads an exclude file, and the patterns in it, from the repository's root.
+#[tokio::test]
+async fn a_project_inside_a_repository_keeps_its_choice_and_gets_its_files_in_its_own_folder() {
+    let project = Project::new(&[
+        ".env",
+        "apps/web/.env.local",
+        "apps/web/.env.test",
+        "apps/web/certs/dev.pem",
+    ]);
+    let web = project.root().join("apps/web");
+    let web = web.to_str().unwrap();
+    let ticked = || async { default_copies(web).await.unwrap() };
+    assert_eq!(ticked().await, [".env.local", ".env.test"]);
+
+    let wanted = owned(&[".env.local", "certs/dev.pem"]);
+    keep_ignored(web, &wanted).await.unwrap();
+    assert_eq!(ticked().await, wanted);
+    project.write("apps/web/.worktreeinclude", ".env*\n");
+    keep_ignored(web, &wanted).await.unwrap();
+    assert_eq!(ticked().await, wanted);
+
+    let tree = project.worktree();
+    let folder = folder_in_repository(web).await.unwrap();
+    let failures = copy_ignored(web, tree.to_str().unwrap(), &folder, &wanted).await;
+    assert_eq!(failures, []);
+    assert!(tree.join("apps/web/.env.local").exists());
+    assert!(tree.join("apps/web/certs/dev.pem").exists());
     assert!(!tree.join(".env.local").exists());
 }

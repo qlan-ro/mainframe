@@ -170,6 +170,10 @@ impl OrchestrationPort for FakePort {
         })
     }
 
+    fn awaits_setup(&self, _: &str) -> Option<BoxFuture<'static, ()>> {
+        self.lock().awaits_setup()
+    }
+
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             let hook = self.lock().before_send.clone();

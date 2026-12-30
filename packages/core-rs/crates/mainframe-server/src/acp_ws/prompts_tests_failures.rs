@@ -36,8 +36,8 @@ impl PromptPort for Failing {
         true
     }
 
-    fn ready<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn held(&self, _: &str) -> Option<BoxFuture<'static, ()>> {
+        None
     }
 
     fn submit<'a>(

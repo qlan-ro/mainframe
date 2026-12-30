@@ -12,35 +12,44 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use crate::support;
-use support::facade::{FacadeServer, connect, request, spawn_facade_server};
+use support::facade::{FacadeServer, connect, read_until, request, spawn_facade_server};
 use support::helpers::{init_repo, run_git};
 use support::tool_timing_adapter::ToolTimingAdapter;
 
 struct Shop {
     facade: FacadeServer,
-    repo: tempfile::TempDir,
+    _repo: tempfile::TempDir,
+    path: std::path::PathBuf,
     project: String,
 }
 
 impl Shop {
     async fn new() -> Self {
+        Self::at("").await
+    }
+
+    /// The project is `folder` of the repository.
+    async fn at(folder: &str) -> Self {
         let facade = spawn_facade_server(Arc::new(ToolTimingAdapter::default())).await;
         let repo = init_repo();
-        std::fs::write(repo.path().join(".gitignore"), ".env*\n").unwrap();
-        std::fs::write(repo.path().join("pnpm-lock.yaml"), "").unwrap();
+        let shop = repo.path().join(folder);
+        std::fs::create_dir_all(&shop).unwrap();
+        std::fs::write(shop.join(".gitignore"), ".env*\n").unwrap();
+        std::fs::write(shop.join("pnpm-lock.yaml"), "").unwrap();
         run_git(repo.path(), &["add", "."]);
         let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
         run_git(
             repo.path(),
             &[&who[..], &["commit", "-qm", "files"]].concat(),
         );
-        std::fs::write(repo.path().join(".env.local"), "TOKEN=1").unwrap();
-        std::fs::write(repo.path().join(".env.test"), "TOKEN=2").unwrap();
-        let path = repo.path().to_string_lossy().into_owned();
+        std::fs::write(shop.join(".env.local"), "TOKEN=1").unwrap();
+        std::fs::write(shop.join(".env.test"), "TOKEN=2").unwrap();
+        let path = shop.to_string_lossy().into_owned();
         let project = facade.server.create_project(&path).await;
         Self {
             facade,
-            repo,
+            _repo: repo,
+            path: shop,
             project,
         }
     }
@@ -75,7 +84,7 @@ impl Shop {
     }
 
     fn tree(&self, branch: &str) -> std::path::PathBuf {
-        self.repo.path().join(".worktrees").join(branch)
+        self.path.join(".worktrees").join(branch)
     }
 }
 
@@ -150,17 +159,35 @@ async fn the_first_message_waits_for_the_commands_until_someone_starts_anyway() 
     assert_eq!(failed["output"], "$ echo no token; exit 7\nno token");
 
     let prompt = json!({ "sessionId": chat, "prompt": [{ "type": "text", "text": "Go" }] });
-    let mut sent = std::pin::pin!(request(&mut ws, 1, "session/prompt", prompt));
-    let early = tokio::time::timeout(std::time::Duration::from_millis(500), &mut sent).await;
+    let prompt = |id: i64| json!({ "jsonrpc": "2.0", "id": id, "method": "session/prompt", "params": prompt });
+    ws.send_json(&prompt(1)).await;
+    ws.send_json(&prompt(2)).await;
+    // Coming back to the session while its messages wait.
+    let resume = json!({ "sessionId": chat, "cwd": cwd, "mcpServers": [] });
+    let shown = request(&mut ws, 3, "session/resume", resume).await;
+    assert!(shown["error"].is_null(), "{shown}");
+    let answered = |frame: &Value| frame["id"] == 1 || frame["id"] == 2;
+    let wait = std::time::Duration::from_millis(500);
+    let early = tokio::time::timeout(wait, read_until(&mut ws, answered)).await;
     assert!(early.is_err(), "it went out: {early:?}");
     let start = format!("{path}/start");
     shop.call(reqwest::Method::POST, &start, json!(null)).await;
-    let sent = tokio::time::timeout(std::time::Duration::from_secs(20), sent).await;
-    let sent = sent.expect("the message still waits");
+    let sent = read_until(&mut ws, |frame| frame["id"] == 1).await;
     assert!(sent["error"].is_null(), "{sent}");
     let chats = &shop.facade.server.ctx.chat.chat_manager;
     let shown = chats.get_messages(&chat).await;
     let shown = serde_json::to_string(&*shown).unwrap();
     let failure = "Couldn’t copy .env.gone. It is no longer in your folder.";
     assert!(shown.contains(failure), "{shown}");
+}
+
+#[tokio::test]
+async fn a_project_inside_a_repository_is_set_up_in_its_own_folder_of_the_worktree() {
+    let shop = Shop::at("apps/web").await;
+    let choice = json!({ "commands": ["echo ran > .env.ran"] });
+    let chat = shop.chat_in_worktree("four", choice).await;
+    let setups = &shop.facade.server.ctx.chat.chat_manager;
+    setups.worktree_setups().ready(&chat).await;
+    let web = shop.tree("four").join("apps/web");
+    assert!(has(&web, ".env.local") && has(&web, ".env.ran"));
 }

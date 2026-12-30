@@ -18,8 +18,9 @@ pub const INCLUDE_FILE: &str = ".worktreeinclude";
 /// A folder with more ignored files than this is output or packages.
 const MAX_IN_FOLDER: usize = 20;
 const MAX_LISTED: usize = 200;
+const PACKAGES: &str = "node_modules";
 const OUTPUT: [&str; 8] = [
-    "node_modules",
+    PACKAGES,
     "dist",
     "build",
     "out",
@@ -35,11 +36,16 @@ const OUTPUT: [&str; 8] = [
 pub async fn ignored_files(project: &str) -> Result<BTreeMap<String, bool>, GitExecError> {
     let root = Path::new(project);
     let mut files = BTreeMap::new();
-    for entry in ignored(project, &["--exclude-standard", "--directory"]).await? {
+    let mut args = vec!["ls-files", "-z", "--others", "--ignored"];
+    args.extend(["--exclude-standard", "--directory"]);
+    let out = exec_git(&args, project, GitTimeout::Default).await?;
+    for entry in split(&out) {
         match entry.strip_suffix('/') {
             None => {
                 files.insert(entry, false);
             }
+            // Git names the project itself too when it ignores all of it.
+            Some(".") => {}
             Some(folder) if !is_output(folder) => {
                 let inside = files_in(root, folder).await;
                 files.extend(inside.into_iter().map(|file| (file, false)));
@@ -94,9 +100,30 @@ async fn kept_files(project: &str) -> Result<Option<HashSet<String>>, GitExecErr
     if !has_include_file(project).await {
         return Ok(None);
     }
+    let git_dir = exec_git(
+        &["rev-parse", "--absolute-git-dir"],
+        project,
+        GitTimeout::Default,
+    )
+    .await?;
+    // The project as the top level, so a project below its repository's root
+    // has its patterns read from its own folder.
+    let git_dir = format!("--git-dir={}", git_dir.trim_end_matches('\n'));
     let from = format!("--exclude-from={INCLUDE_FILE}");
-    let named = ignored(project, &[&from]).await?;
-    only_ignored(project, named).await.map(Some)
+    let mut args = vec![git_dir.as_str(), "--work-tree=."];
+    args.extend(["ls-files", "-z", "--others", "--ignored", &from]);
+    let out = exec_git(&args, project, GitTimeout::Default).await?;
+    let named = split(&out).filter(|file| !file.split('/').any(|part| part == PACKAGES));
+    only_ignored(project, named.collect()).await.map(Some)
+}
+
+/// `project`'s folder below the root of its repository, so also of a worktree.
+/// Empty for a project that is the repository.
+pub async fn folder_in_repository(project: &str) -> Result<PathBuf, GitExecError> {
+    let args = ["rev-parse", "--show-prefix"];
+    let folder = exec_git(&args, project, GitTimeout::Default).await?;
+    let folder = folder.trim_end_matches('\n').trim_end_matches('/');
+    Ok(PathBuf::from(folder))
 }
 
 /// Those of `files` that Git ignores and does not track.
@@ -111,13 +138,6 @@ async fn only_ignored(project: &str, files: Vec<String>) -> Result<HashSet<Strin
         kept.extend(split(&out));
     }
     Ok(kept)
-}
-
-async fn ignored(project: &str, which: &[&str]) -> Result<Vec<String>, GitExecError> {
-    let mut args = vec!["ls-files", "-z", "--others", "--ignored"];
-    args.extend(which);
-    let out = exec_git(&args, project, GitTimeout::Default).await?;
-    Ok(split(&out).collect())
 }
 
 fn split(out: &str) -> impl Iterator<Item = String> + '_ {

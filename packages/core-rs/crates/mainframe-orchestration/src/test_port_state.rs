@@ -71,6 +71,8 @@ pub struct FakeState {
     pub queued_tasks: Option<crate::test_tasks::FakeTasks>,
     /// `(chat, task)` results still unsent in a parent's queue, so withdrawable.
     pub unsent_results: Vec<(String, String)>,
+    /// Whether every chat's new worktree is set up, when chats have one.
+    pub setup: Option<tokio::sync::watch::Receiver<bool>>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
     /// Awaited at the start of every withdrawal, as the parent's queue lock is.
@@ -78,6 +80,14 @@ pub struct FakeState {
 }
 
 impl FakeState {
+    pub(crate) fn awaits_setup(&self) -> Option<BoxFuture<'static, ()>> {
+        let mut setup = self.setup.clone()?;
+        let waits = !*setup.borrow();
+        waits.then(|| -> BoxFuture<'static, ()> {
+            Box::pin(async move { drop(setup.wait_for(|done| *done).await) })
+        })
+    }
+
     pub(crate) fn launch(&mut self, request: LaunchRequest) -> ChatView {
         let id = format!("launched{}", self.launched.len() + 1);
         let mut chat = chat_view(&id);

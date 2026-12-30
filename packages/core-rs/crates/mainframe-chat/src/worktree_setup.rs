@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use mainframe_types::BoxFuture;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::worktree_setup::{WorktreeSetup, WorktreeSetupStatus, WorktreeSetupUpdate};
@@ -27,7 +28,7 @@ const REPORT_EVERY: Duration = Duration::from_millis(250);
 
 pub(crate) struct NewSetup {
     pub chat_id: String,
-    pub worktree: PathBuf,
+    pub folder: PathBuf,
     pub commands: Vec<String>,
     pub attended: bool,
 }
@@ -89,11 +90,25 @@ impl WorktreeSetups {
         (!*run.open.borrow()).then_some(state)
     }
 
-    /// Resolves once `chat_id`'s messages may go out, at once for most.
-    pub async fn ready(&self, chat_id: &str) {
-        let Some(run) = self.run(chat_id) else { return };
+    /// Resolves once `chat_id`'s messages may go out; `None` when they may now.
+    pub fn held(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>> {
+        let run = self.run(chat_id)?;
         let mut open = run.open.subscribe();
-        let _ = open.wait_for(|open| *open).await; /* expected */ // `run` holds the sender.
+        let held = !*open.borrow();
+        held.then(|| -> BoxFuture<'static, ()> {
+            Box::pin(async move {
+                let _ = open.wait_for(|open| *open).await; /* expected */
+                // `run` holds the sender.
+                drop(run);
+            })
+        })
+    }
+
+    /// [`Self::held`] for a caller that waits either way.
+    pub async fn ready(&self, chat_id: &str) {
+        if let Some(held) = self.held(chat_id) {
+            held.await;
+        }
     }
 
     /// Runs the commands again after a failure.
@@ -164,7 +179,7 @@ impl WorktreeSetups {
             self.printed(&run, &output);
             let env = self.env.get().cloned().unwrap_or_default();
             let mut last = tokio::time::Instant::now();
-            let exit = command::run(line, &run.setup.worktree, env, |chunk| {
+            let exit = command::run(line, &run.setup.folder, env, |chunk| {
                 output.push(chunk);
                 if last.elapsed() >= REPORT_EVERY {
                     last = tokio::time::Instant::now();

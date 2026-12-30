@@ -13,9 +13,14 @@ pub struct CopyFailure {
     pub reason: String,
 }
 
-/// Copies `files`, which Git ignores in `project`, to the same places in
+/// Copies `files`, which Git ignores in `project`, to `project`'s `folder` in
 /// `worktree`. A file that is there already stays as it is.
-pub async fn copy_ignored(project: &str, worktree: &str, files: &[String]) -> Vec<CopyFailure> {
+pub async fn copy_ignored(
+    project: &str,
+    worktree: &str,
+    folder: &Path,
+    files: &[String],
+) -> Vec<CopyFailure> {
     let (inside, outside): (Vec<_>, Vec<_>) = files.iter().cloned().partition(|f| is_inside(f));
     let mut failures: Vec<_> = outside
         .into_iter()
@@ -24,7 +29,7 @@ pub async fn copy_ignored(project: &str, worktree: &str, files: &[String]) -> Ve
     let ignored = only_ignored(project, inside.clone())
         .await
         .unwrap_or_default();
-    let safe = ignored_there(worktree, &inside).await;
+    let safe = ignored_there(worktree, folder, &inside).await;
     for file in inside {
         let copied = if !ignored.contains(&file) {
             // Asking for one that is gone names it as such.
@@ -35,7 +40,7 @@ pub async fn copy_ignored(project: &str, worktree: &str, files: &[String]) -> Ve
         } else if !safe.contains(&file) {
             Err("Git doesn’t ignore it on this branch.".to_owned())
         } else {
-            copy(Path::new(project), Path::new(worktree), &file)
+            copy(Path::new(project), Path::new(worktree), folder, &file)
                 .await
                 .map_err(|error| reason(&error))
         };
@@ -64,10 +69,11 @@ fn is_inside(file: &str) -> bool {
 
 /// Which of them the worktree's own branch ignores: a copy that it does not
 /// would show up as a new file, ready to be committed.
-async fn ignored_there(worktree: &str, files: &[String]) -> HashSet<String> {
+async fn ignored_there(worktree: &str, folder: &Path, files: &[String]) -> HashSet<String> {
     let mut ignored = HashSet::new();
     for file in files {
-        let args = ["check-ignore", "-q", "--", file];
+        let there = folder.join(file);
+        let args = ["check-ignore", "-q", "--", &there.to_string_lossy()];
         match exec_git(&args, worktree, GitTimeout::Default).await {
             Ok(_) => {
                 ignored.insert(file.clone());
@@ -79,12 +85,12 @@ async fn ignored_there(worktree: &str, files: &[String]) -> HashSet<String> {
     ignored
 }
 
-async fn copy(project: &Path, worktree: &Path, file: &str) -> std::io::Result<()> {
+async fn copy(project: &Path, worktree: &Path, folder: &Path, file: &str) -> std::io::Result<()> {
     let from = tokio::fs::canonicalize(project.join(file)).await?;
     if !from.starts_with(tokio::fs::canonicalize(project).await?) {
         return Err(Error::other("It is a link that leads out of the project."));
     }
-    let to = place(worktree, file).await?;
+    let to = place(worktree, &folder.join(file)).await?;
     if tokio::fs::symlink_metadata(&to).await.is_ok() {
         return Ok(());
     }
@@ -93,9 +99,9 @@ async fn copy(project: &Path, worktree: &Path, file: &str) -> std::io::Result<()
 
 /// Where the copy goes, with its folders made. The branch can hold a link
 /// where the file's folder is, which would lead the copy somewhere else.
-async fn place(worktree: &Path, file: &str) -> std::io::Result<PathBuf> {
+async fn place(worktree: &Path, file: &Path) -> std::io::Result<PathBuf> {
     let mut at = worktree.to_path_buf();
-    let folders = Path::new(file).parent().unwrap_or(Path::new(""));
+    let folders = file.parent().unwrap_or(Path::new(""));
     for folder in folders.components() {
         at.push(folder);
         match tokio::fs::symlink_metadata(&at).await {

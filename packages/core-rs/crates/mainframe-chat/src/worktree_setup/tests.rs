@@ -35,7 +35,7 @@ impl Fixture {
     fn begin(&self, commands: &[&str], attended: bool) {
         self.setups.begin(NewSetup {
             chat_id: "chat".to_owned(),
-            worktree: self.folder.path().to_owned(),
+            folder: self.folder.path().to_owned(),
             commands: commands.iter().map(|line| (*line).to_owned()).collect(),
             attended,
         });

@@ -1,8 +1,11 @@
 //! What a session's new worktree gets before the first message goes out.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use mainframe_services::workspace::{copy_ignored, default_copies, keep_commands, kept_commands};
+use mainframe_services::workspace::{
+    copy_ignored, default_copies, folder_in_repository, keep_commands, kept_commands,
+};
 use mainframe_types::worktree_setup::WorktreeChoice;
 
 use super::ChatManager;
@@ -42,7 +45,13 @@ impl ChatManager {
                 Vec::new()
             }),
         };
-        for failure in copy_ignored(&project, &path, &copies).await {
+        let folder = folder_in_repository(&project)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(chat_id, %error, "the project's place in its repository is unknown");
+                PathBuf::new()
+            });
+        for failure in copy_ignored(&project, &path, &folder, &copies).await {
             let text = format!("Couldn’t copy {}. {}", failure.file, failure.reason);
             self.permission_handler.notice(chat_id, &text);
         }
@@ -59,7 +68,7 @@ impl ChatManager {
         let commands = choice.commands.or(kept).unwrap_or_default();
         self.worktree_setups.begin(NewSetup {
             chat_id: chat_id.to_owned(),
-            worktree: path.into(),
+            folder: Path::new(&path).join(folder),
             commands,
             attended: choice.attended,
         });

@@ -14,7 +14,8 @@ pub use branch_delete::{BranchAt, branch_tip};
 pub use branch_ref::is_branch_start_point;
 pub use git_exclude::hide_worktree_dir;
 pub use ignored::{
-    CopyFailure, INCLUDE_FILE, copy_ignored, default_copies, ignored_files, keep_ignored,
+    CopyFailure, INCLUDE_FILE, copy_ignored, default_copies, folder_in_repository, ignored_files,
+    keep_ignored,
 };
 pub use removal_target::{LinkedWorktree, RemovalIdentity, linked_worktree, removal_identity};
 pub use safe_remove::{
