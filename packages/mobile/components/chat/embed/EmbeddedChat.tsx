@@ -35,6 +35,7 @@ import { useChatStanding } from '../../../hooks/useChatStanding';
 import { useFollowMove } from '../../../hooks/useFollowMove';
 import { useChatFind } from './useChatFind';
 import { useChatPage } from './useChatPage';
+import { useGoOn } from './useGoOn';
 import { ReadingBar } from '../../voice/ReadingBar';
 
 export function EmbeddedChat({
@@ -58,7 +59,7 @@ export function EmbeddedChat({
   const hostName = useId();
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
-  const { activate, state, failure, retry, find, pages } = useTranscriptHost();
+  const { activate, state, failure, retry, request, find, pages } = useTranscriptHost();
   const search = useChatFind(chatId, focused, find);
   const { page, back, close, stop } = useChatPage(chatId, pages, focused && !readOnly && !standing.readOnly);
   useTaskResultToasts(chatId, focused);
@@ -95,6 +96,7 @@ export function EmbeddedChat({
           covered={page !== null}
           transcript={state}
           command={find.command}
+          request={request}
         />
         {page?.kind === 'agent' && (
           <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
@@ -114,12 +116,25 @@ type DockProps = {
   search: ReturnType<typeof useChatFind>;
   standing: Omit<ReturnType<typeof useChatStanding>, 'shared'>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
+  request: ReturnType<typeof useTranscriptHost>['request'];
 };
 
-function ChatDock({ chatId, chat, readOnly, covered, transcript, search, standing: state, command }: DockProps) {
+function ChatDock({
+  chatId,
+  chat,
+  readOnly,
+  covered,
+  transcript,
+  search,
+  standing: state,
+  command,
+  request,
+}: DockProps) {
   const { readOnly: stopped, offer, ...standing } = state;
   const computer = useChatComputer(chatId);
   const current = transcript.chatId === chatId;
+  const idle = current && transcript.canSend && !transcript.running && !transcript.stopping;
+  const goOn = useGoOn(chatId, computer, request);
   return (
     <KeyboardDock>
       {search.searching && (
@@ -135,7 +150,10 @@ function ChatDock({ chatId, chat, readOnly, covered, transcript, search, standin
       )}
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar or the page to close. */}
       <View style={search.searching || covered ? styles.hidden : styles.dockBody}>
-        <ComputerStrip {...computer} />
+        <ComputerStrip
+          {...computer}
+          onContinue={idle && !readOnly && !stopped && !chat?.stoppedBy ? goOn : undefined}
+        />
         {!readOnly && !stopped && <StoppedStrip chat={chat} />}
         {!readOnly && !stopped && <CatchUpStrip chat={chat} />}
         <ReadingBar chatId={chatId} />

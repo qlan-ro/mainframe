@@ -101,13 +101,20 @@ impl State {
         Ok(())
     }
 
-    pub(crate) fn note(&mut self, chat_id: &str, how: End) {
-        self.change(chat_id, |past| match how {
+    pub(crate) fn note(&mut self, session: &Session, how: End) {
+        let app = session.grant().map(|grant| grant.app.name);
+        self.change(&session.chat_id, |past| match how {
             End::Released => past.ended = None,
-            End::Answered(answer) => past.answer = Some(answer),
+            End::Answered(answer) => {
+                if answer == Err(ComputerError::Expired) {
+                    let reason = StopReason::NotAnswered;
+                    past.ended = Some(ComputerState::Stopped { reason, app });
+                }
+                past.answer = Some(answer);
+            }
             End::Disconnected => past.ended = Some(ComputerState::Disconnected),
             End::Stopped(reason) => {
-                past.ended = Some(ComputerState::Stopped { reason });
+                past.ended = Some(ComputerState::Stopped { reason, app });
                 past.stopped_by_person |= reason == StopReason::Person;
             }
         });
@@ -125,6 +132,9 @@ impl State {
         let mut shown = false;
         self.change(chat_id, |past| {
             past.stopped_by_person = false;
+            // They are back, so the next call asks them again.
+            past.answer
+                .take_if(|answer| *answer == Err(ComputerError::Expired));
             shown = past.ended.take().is_some();
         });
         shown

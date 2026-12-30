@@ -167,8 +167,11 @@ impl Rig {
     }
 
     pub(super) async fn until_stopped(&self, chat: &str, reason: StopReason) {
-        self.until(chat, |s| *s == ComputerState::Stopped { reason })
-            .await;
+        self.until(
+            chat,
+            |s| matches!(s, ComputerState::Stopped { reason: r, .. } if *r == reason),
+        )
+        .await;
     }
 
     pub(super) fn questions_received(&self) -> Vec<u64> {

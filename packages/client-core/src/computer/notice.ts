@@ -7,15 +7,28 @@ export type ComputerNotice =
   | { kind: 'active'; app: string; mode: ComputerMode }
   | { kind: 'ended'; text: string };
 
-const STOPPED: Record<ComputerStopReason, string> = {
-  person: 'You stopped Computer Use. The agent can ask again after your next message.',
-  appQuit: 'The app quit, so Computer Use stopped. The agent can ask again.',
-  appReplaced: 'The app was replaced, so Computer Use stopped. The agent can ask again.',
-  screenLocked: 'The Mac’s screen was locked, so Computer Use stopped. The agent can ask again once it’s unlocked.',
-  processEnded: 'This chat’s session ended, so Computer Use stopped. The agent can ask again.',
-};
+/** What Continue sends. The agent then asks for the app again, and the person approves it as before. */
+export const CONTINUE_TEXT = 'Continue where you stopped.';
 
-const DISCONNECTED = 'The helper disconnected, so Computer Use stopped. The agent can ask again once it’s back.';
+/** Why the chat lost `app`, or never got the one it asked for. */
+function stoppedText(reason: ComputerStopReason, app: string | undefined): string {
+  switch (reason) {
+    case 'person':
+      return app ? `You pressed Stop, so the agent lost ${app}` : 'You pressed Stop when it asked for an app';
+    case 'appQuit':
+      return `${app ?? 'The app'} quit, so the agent lost it`;
+    case 'appReplaced':
+      return `${app ?? 'The app'} was replaced, so the agent lost it`;
+    case 'screenLocked':
+      return app ? `The Mac was locked, so the agent lost ${app}` : 'The Mac was locked when it asked for an app';
+    case 'processEnded':
+      return `The agent’s session ended, so it lost ${app ?? 'its app'}`;
+    case 'notAnswered':
+      return 'Nobody answered when it asked for an app';
+    default:
+      return `The agent lost ${app ?? 'its app'}`;
+  }
+}
 
 /** What to approve, and on whose screen ("the Mac’s"). */
 export function approveText(question: ComputerQuestion, whose: string, app?: string): string {
@@ -32,9 +45,9 @@ export function computerNotice(state: ComputerState | undefined): ComputerNotice
       if (state.pressWaiting) return { kind: 'waiting', question: 'press', app: state.app.name };
       return { kind: 'active', app: state.app.name, mode: state.mode };
     case 'stopped':
-      return { kind: 'ended', text: STOPPED[state.reason] ?? 'Computer Use stopped. The agent can ask again.' };
+      return { kind: 'ended', text: stoppedText(state.reason, state.app) };
     case 'disconnected':
-      return { kind: 'ended', text: DISCONNECTED };
+      return { kind: 'ended', text: 'The helper disconnected, so the agent lost its app' };
     default:
       return null;
   }
@@ -60,6 +73,10 @@ export function createReadEndings() {
       if (notice?.kind !== 'ended') return;
       read.set(chatId, notice.text);
       changed();
+    },
+    /** What was meant to go on did not, so the ending shows again. */
+    undo(chatId: string) {
+      if (read.delete(chatId)) changed();
     },
     saw(chatId: string, state: ComputerState | undefined) {
       if (state && computerNotice(state)?.kind !== 'ended' && read.delete(chatId)) changed();

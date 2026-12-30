@@ -253,7 +253,7 @@ impl ComputerUse {
                 session.take_leave();
             }
             state.session = None;
-            state.note(&session.chat_id, how.clone());
+            state.note(session, how.clone());
         }
         let why = loan::why(&how);
         session.finish(how);

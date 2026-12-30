@@ -201,7 +201,7 @@ async fn no_route_gives_or_widens_an_approval() {
     daemon.until(Some(chat), "stopped").await;
     attack(&daemon).await;
     daemon.client.data(&stop, &wish).await;
-    let stopped = json!({ "state": "stopped", "reason": "person" });
+    let stopped = json!({ "state": "stopped", "reason": "person", "app": "Notes" });
     assert_eq!(daemon.state().await, stopped);
     let received = daemon.helper.received();
     assert_eq!(received.iter().filter(|m| asked(m)).count(), 1);

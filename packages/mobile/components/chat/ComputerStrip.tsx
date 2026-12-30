@@ -20,8 +20,8 @@ function words(notice: ComputerNotice): { title: string; detail?: string } {
   return { title: approveText(notice.question, 'the Mac’s', notice.app), detail: 'You can only approve it there.' };
 }
 
-/** Above the composer: the Mac app the chat uses or asks for. The phone can stop it, never approve it. */
-export function ComputerStrip({ notice, stop, dismiss }: ChatComputer) {
+/** Above the composer: the Mac app the chat uses, asks for or lost. The phone can stop it, never approve it. */
+export function ComputerStrip({ notice, stop, dismiss, onContinue }: ChatComputer & { onContinue?: () => void }) {
   const t = useTrayTheme();
   const [stopping, setStopping] = useState(false);
   if (!notice) return null;
@@ -53,15 +53,22 @@ export function ComputerStrip({ notice, stop, dismiss }: ChatComputer) {
       >
         <MousePointerClick size={TRAY_ICON} color={notice.kind === 'waiting' ? t.amber : t.text3} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text accessibilityLiveRegion="polite" style={{ color: ended ? t.text2 : t.text, fontSize: 15 }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: t.text, fontSize: 15 }}>
             {title}
           </Text>
           {detail && <Text style={{ color: t.text3, fontSize: 13 }}>{detail}</Text>}
         </View>
         {ended ? (
-          <Btn small testID="chat-computer-dismiss" onPress={dismiss}>
-            Dismiss
-          </Btn>
+          <>
+            {onContinue && (
+              <Btn small kind="tinted" testID="chat-computer-continue" onPress={onContinue}>
+                Continue
+              </Btn>
+            )}
+            <Btn small testID="chat-computer-dismiss" onPress={dismiss}>
+              Dismiss
+            </Btn>
+          </>
         ) : (
           <Btn
             small
