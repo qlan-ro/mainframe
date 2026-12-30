@@ -55,6 +55,7 @@ vi.mock('../../../store/projects', () => ({
 vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     request,
+    tellUploads: () => {},
     failure: null,
     state: {
       chatId: 'chat-1',

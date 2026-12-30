@@ -46,8 +46,7 @@ function show(host: ChatActionHost, record: OutboxRecord, queueing?: boolean): v
     type: 'local.message.queued',
     pending: { ...bubbleOf(record, queueing), ...(steered && { steered }) },
   });
-  if (!steer) return;
-  // A steer's queue row can list it before its prompt is answered: the bubble learns the row's id from its key.
+  // A queue row or the transcript can show it before its prompt is answered: the bubble learns that id from its key.
   void keyedMessageId(record.chat, record.key).then((messageId) =>
     host.dispatch({ type: 'local.message.keyed', clientId: record.id, messageId }),
   );

@@ -193,6 +193,7 @@ it('returns a steered message the agent has not read to the message box, below w
   take.mockResolvedValueOnce({ outcome: 'cancelled', message: row });
   const takeBack = await screen.findByTestId('chat-user-message-take-back', {}, { timeout: 2000 });
   await act(async () => fireEvent.click(takeBack));
+  await waitFor(() => expect(take).toHaveBeenCalled());
   await act(async () => acp.emitQueueState(chat, []));
   await waitFor(() => expect(text()).toBe(`Next: the port\n\n${WORDS}`));
   expect(screen.queryByTestId('chat-user-message-unread')).toBeNull();

@@ -12,6 +12,7 @@ vi.mock('../../../../lib/api/chats', () => ({
 
 import { recordsOf } from '@/features/chat/outbox/outbox';
 import { keyedMessageId } from '../keyed-message-id';
+import { projectChatThreadMessages } from '../project-messages';
 import { STAGED } from './acp-plane-kit';
 import { CHAT_ID, flushMicrotasks, makeController, makeMsg } from './acp-test-kit';
 
@@ -56,6 +57,8 @@ it('shows a send once when the transcript settled it before its prompt was answe
   const key = prompt!.request.idempotencyKey!;
   const messageId = await keyedMessageId(CHAT_ID, key);
   acpClient.emitUpdate(CHAT_ID, echo(messageId, 'list the files'));
+  await flushMicrotasks();
+  expect(projectChatThreadMessages(ctrl.getState()).map((message) => message.id)).toEqual([messageId]);
   await vi.waitFor(() => expect(recordsOf(CHAT_ID).filter((record) => record.key === key)).toEqual([]));
 
   prompt!.insert(messageId);
