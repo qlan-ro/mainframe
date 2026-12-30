@@ -90,7 +90,7 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
             .len()
             > MAX_FORK_BODY_BYTES
     {
-        return Err(invalid("Check the session title and size of the session."));
+        return Err(invalid("Check the session’s title and size."));
     }
     let too_long = |text: &Option<String>, max| {
         text.as_ref()

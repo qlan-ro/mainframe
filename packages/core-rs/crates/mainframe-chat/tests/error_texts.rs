@@ -68,6 +68,13 @@ fn lifecycle_errors() {
             "Commit or stash your changes before forking"
         )
     );
+    assert_eq!(
+        wire(&E::Closing("c1".into())),
+        pair(
+            StatusKind::Conflict,
+            "This session is being archived or removed"
+        )
+    );
 }
 
 #[test]
@@ -169,6 +176,16 @@ fn manager_errors() {
         pair(
             StatusKind::BadRequest,
             "cannot remove the hidden scratch project"
+        )
+    );
+    assert_eq!(
+        wire(&RemoveProjectError::SessionWouldNotStop {
+            chat_id: "c1".into(),
+            source: AdapterError::NotSpawned("s1".into()),
+        }),
+        pair(
+            StatusKind::Conflict,
+            "One of its sessions did not stop, so the project was not removed. Try again. (Session s1 not spawned)"
         )
     );
     assert_eq!(

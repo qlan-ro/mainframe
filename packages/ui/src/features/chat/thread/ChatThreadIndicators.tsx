@@ -14,7 +14,7 @@ export function LoadErrorBanner() {
     <div data-testid="chat-thread-load-error" className="my-8">
       <CenteredState
         state="failed"
-        message="Couldn’t load this session"
+        message="Couldn’t load the messages"
         reason={errorMessage(error)}
         onRetry={() => extras.retry()}
         testId="chat-thread-load-retry"
@@ -44,7 +44,7 @@ export function ChatThreadLoadingSpinner() {
     <div data-testid="chat-thread-loading" className="absolute inset-0 flex">
       <CenteredState
         state="loading"
-        message="Loading this session…"
+        message="Loading the messages…"
         onRetry={() => extras?.retry()}
         testId="chat-thread-loading-retry"
       />

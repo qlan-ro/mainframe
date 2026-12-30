@@ -117,7 +117,7 @@ export function DegradedChatCard() {
   };
 
   return (
-    <div data-testid="chat-degraded-card" className="flex w-full min-w-0 flex-col gap-3">
+    <div data-testid="chat-degraded-card" className="flex w-full min-w-0 flex-col gap-3 pb-3">
       {transcriptMissing && (
         <Cause
           title="Transcript deleted"

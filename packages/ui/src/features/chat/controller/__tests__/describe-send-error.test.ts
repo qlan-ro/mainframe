@@ -1,5 +1,5 @@
 import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { AttachmentsNotHonored, NotSentError } from '@qlan-ro/mainframe-client-core';
 import { afterEach, expect, it } from 'vitest';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { sendFailureReason, sendRefusal } from '../describe-send-error';
@@ -30,4 +30,11 @@ it('names the worker that did not take the message, and where to pair it again',
     'Studio can’t be reached. Check that it is online, then send again.',
   );
   expect(sendRefusal(new NotSentError('connection closed'))).toBe('the connection to Studio was lost.');
+  expect(sendRefusal(new AttachmentsNotHonored())).toBe(
+    'Studio can’t take attachments until Mainframe is updated there.',
+  );
+});
+
+it('names this computer’s own Mainframe once when it can’t take attachments', () => {
+  expect(sendRefusal(new AttachmentsNotHonored())).toBe('Mainframe can’t take attachments until it is updated.');
 });

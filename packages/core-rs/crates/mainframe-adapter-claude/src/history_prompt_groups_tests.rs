@@ -175,7 +175,7 @@ async fn task_event_follows_the_prompt_ancestry_without_labeling_meta_resumes() 
                     .as_str()
             })
     };
-    assert_eq!(event(LIMIT), Some("Background task finished"));
+    assert_eq!(event(LIMIT), Some("Background work finished"));
     assert_eq!(event("No response requested."), None);
     assert_eq!(event("Both checks finished."), None);
 }

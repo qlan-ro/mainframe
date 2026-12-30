@@ -140,7 +140,7 @@ it.each([
   expect(button()).toHaveAccessibleName(name);
   const inks = ['text-muted-foreground!', 'text-warning!', 'text-crit!'];
   expect(inks.filter((tone) => button().classList.contains(tone))).toEqual([ink]);
-  expect(screen.queryAllByRole('button', { name: 'Compact session' })).toHaveLength(compact ? 1 : 0);
+  expect(screen.queryAllByRole('button', { name: 'Compact' })).toHaveLength(compact ? 1 : 0);
 });
 
 it('opens the labelled card on click and closes it on Escape', async () => {
@@ -183,7 +183,7 @@ it.each<[string, string, string[], boolean]>([
   show({ ...at(97), saved: { adapterId } });
   await open();
 
-  expect(screen.queryAllByRole('button', { name: 'Compact session' })).toHaveLength(offered ? 1 : 0);
+  expect(screen.queryAllByRole('button', { name: 'Compact' })).toHaveLength(offered ? 1 : 0);
 });
 
 describe('what fills the window', () => {
@@ -220,7 +220,7 @@ describe('what fills the window', () => {
     show(turn);
     await open();
 
-    expect(screen.getByRole('button', { name: 'Compact session' })).toHaveAccessibleDescription(note);
+    expect(screen.getByRole('button', { name: 'Compact' })).toHaveAccessibleDescription(note);
   });
 
   it.each([
@@ -260,7 +260,7 @@ describe('what fills the window', () => {
     await open();
 
     expect(header()).toHaveTextContent(/^Context0%$/);
-    expect(screen.queryByRole('button', { name: 'Compact session' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Compact' })).toBeNull();
     expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });

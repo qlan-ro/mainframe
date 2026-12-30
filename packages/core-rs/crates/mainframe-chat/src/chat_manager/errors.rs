@@ -276,7 +276,7 @@ pub enum RemoveProjectError {
     ScratchProject,
     /// Nothing was removed; chats stopped before it stay stopped.
     #[error(
-        "The session of chat {chat_id} did not stop, so the project was not removed. Try again. ({source})"
+        "One of its sessions did not stop, so the project was not removed. Try again. ({source})"
     )]
     SessionWouldNotStop {
         chat_id: String,

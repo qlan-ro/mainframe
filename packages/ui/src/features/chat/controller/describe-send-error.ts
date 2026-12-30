@@ -84,7 +84,9 @@ const USER_FACING_PREFIXES = [
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
   if (error instanceof AttachmentsNotHonored)
-    return `${receiver()} can’t take attachments until Mainframe is updated there.`;
+    return isRemote()
+      ? `${receiver()} can’t take attachments until Mainframe is updated there.`
+      : 'Mainframe can’t take attachments until it is updated.';
   if (error instanceof TurnContextTooLarge) return 'your memory and project knowledge are too long to send with it.';
   if (error instanceof FileReferenceNotHonored || error instanceof ReferenceNotSent) return error.message;
   if (error instanceof NotSentError) return `the connection to ${receiver()} was lost.`;
