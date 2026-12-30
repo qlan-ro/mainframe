@@ -80,6 +80,26 @@ it('opens the address and makes a code with one press, and Cancel closes it agai
   expect(screen.getByTestId('pairing-start')).toHaveTextContent('Pair…');
 });
 
+it('takes no new press until the address of the last pairing is closed', async () => {
+  let fail = (_error: Error) => {};
+  let closed = (_saved: object) => {};
+  api.startTunnel.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  api.stopTunnel.mockReturnValueOnce(new Promise((resolve) => (closed = resolve)));
+  await openPane();
+  await click('pairing-start');
+  await click('pairing-cancel');
+  await act(async () => fail(new Error('stopped')));
+  await click('pairing-start');
+  expect(screen.getByTestId('pairing-start')).toHaveAttribute('aria-busy', 'true');
+  expect(has('pairing-cancel')).toBe(false);
+
+  await act(async () => closed({ saved: true }));
+  api.startTunnel.mockReturnValue(new Promise(() => {}));
+  await click('pairing-start');
+  expect(api.startTunnel).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Opening the address…')).toBeVisible();
+});
+
 it('closes the address it opened when the person leaves the page', async () => {
   api.startTunnel.mockReturnValue(new Promise(() => {}));
   const view = await openPane();

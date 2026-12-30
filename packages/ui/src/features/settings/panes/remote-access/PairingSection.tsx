@@ -111,6 +111,7 @@ export function PairingSection(props: Props) {
           data-testid={open ? 'pairing-cancel' : 'pairing-start'}
           error={error}
           disabledReason={off}
+          busy={!open && tunnel.togglingAction === 'stop'}
           onClick={open ? cancel : begin}
         >
           {open ? 'Cancel' : 'Pair…'}

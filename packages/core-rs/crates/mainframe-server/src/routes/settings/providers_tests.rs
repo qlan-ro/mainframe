@@ -1,6 +1,8 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
+use mainframe_adapter_api::RefreshDeps as _;
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings::ResolvedExecutableSource;
 
@@ -132,31 +134,29 @@ async fn a_worker_remembers_that_the_proxy_ran_after_it_stopped() {
         resolved_path: ctx.core.resolved_path.clone(),
     };
     let client = RouteClient::start(Arc::clone(&ctx)).await;
-    let catalog = |id: &str| -> DaemonEvent {
+    let catalog = |adapter: &str, id: &str| -> DaemonEvent {
         serde_json::from_value(json!({
-            "type": "adapter.models.updated", "adapterId": "claude", "modelsRevision": 1,
+            "type": "adapter.models.updated", "adapterId": adapter, "modelsRevision": 1,
             "models": [{ "id": id, "label": id }],
         }))
         .unwrap()
     };
-    let ever_ran = async || {
+    let ever_ran = async |adapter: &str| {
         let (_, body) = client.send("GET /api/settings/providers", json!({})).await;
-        body["data"]["claude"]["cliproxyEverRan"].clone()
+        body["data"][adapter]["cliproxyEverRan"].clone()
     };
 
-    mainframe_adapter_api::RefreshDeps::emit_event(&deps, catalog("opus"));
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(ever_ran().await, Value::Null);
-
-    mainframe_adapter_api::RefreshDeps::emit_event(&deps, catalog("cliproxy/kimi-k3"));
-    let remembered = async {
-        while ever_ran().await != "true" {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(5), remembered)
-        .await
-        .unwrap();
-    mainframe_adapter_api::RefreshDeps::emit_event(&deps, catalog("opus"));
-    assert_eq!(ever_ran().await, "true");
+    deps.emit_event(catalog("codex", "gpt"));
+    deps.emit_event(catalog("claude", "cliproxy/kimi-k3"));
+    let remembered = async || ever_ran("claude").await == "true";
+    poll_until(
+        Duration::from_secs(5),
+        Duration::from_millis(20),
+        remembered,
+    )
+    .await
+    .unwrap();
+    assert_eq!(ever_ran("codex").await, Value::Null);
+    deps.emit_event(catalog("claude", "opus"));
+    assert_eq!(ever_ran("claude").await, "true");
 }

@@ -85,12 +85,13 @@ async fn start_with(
         Err(error) => return fail_with(&error),
     };
 
-    // Fall back to the persisted config when the renderer omits a token — this
-    // happens when the user clicks "Start" on an already-configured named tunnel.
     let for_pairing = match parse_flag(&body, "pairing", "Invalid pairing") {
         Ok(flag) => flag,
         Err(error) => return fail_with(&error),
     };
+
+    // Fall back to the persisted config when the renderer omits a token — this
+    // happens when the user clicks "Start" on an already-configured named tunnel.
     let cfg = load_saved(store).await;
     let token = body_token
         .clone()

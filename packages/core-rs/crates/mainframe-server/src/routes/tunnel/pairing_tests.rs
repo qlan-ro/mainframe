@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use mainframe_runtime::test_support::poll_until;
 use serde_json::json;
 
 use super::super::tests::{FakeStore, body_of, ctx_running, ctx_with_stub};
@@ -19,6 +20,11 @@ async fn leave(ctx: &Arc<AppCtx>, store: &FakeStore) {
     let body = Some(json!({ "pairing": true }));
     let (status, _) = body_of(stop_with(ctx, body, store).await).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+async fn until(condition: impl AsyncFnMut() -> bool) {
+    let waited = poll_until(Duration::from_secs(5), Duration::from_millis(20), condition);
+    waited.await.unwrap();
 }
 
 fn running(ctx: &AppCtx) -> Option<String> {
@@ -88,10 +94,12 @@ async fn the_address_stays_once_a_device_paired_or_the_tunnel_was_turned_on() {
 #[tokio::test]
 async fn cancelling_while_the_address_still_opens_leaves_none_behind() {
     let dir = tempfile::tempdir().unwrap();
-    let ctx = ctx_running(dir.path(), "#!/bin/sh\nsleep 100\n");
+    let opening = dir.path().join("opening");
+    let script = format!("#!/bin/sh\ntouch '{}'\nsleep 100\n", opening.display());
+    let ctx = ctx_running(dir.path(), &script);
     let store = FakeStore::default();
     let (status, ()) = tokio::join!(pair(&ctx, &store), async {
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        until(async || opening.exists()).await;
         leave(&ctx, &store).await;
     });
     assert_ne!(status, StatusCode::OK);
@@ -105,11 +113,5 @@ async fn an_abandoned_address_closes_by_itself() {
     pair(&ctx, &FakeStore::default()).await;
     let id = ctx.infra.pairing_tunnel.claim(None);
     close_when_abandoned(ctx.clone(), id, Duration::from_millis(50));
-    for _ in 0..100 {
-        if running(&ctx).is_none() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("the address is still open");
+    until(async || running(&ctx).is_none()).await;
 }

@@ -147,7 +147,8 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
         }
         return { ok: false, error };
       } finally {
-        setTogglingAction(null);
+        // A stop can begin before the start it ends has answered.
+        setTogglingAction((action) => (action === 'start' ? null : action));
       }
     },
     [port, refresh],
@@ -177,7 +178,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
         await refresh();
         return { ok: false, error };
       } finally {
-        setTogglingAction(null);
+        setTogglingAction((action) => (action === 'stop' ? null : action));
       }
     },
     [port, refresh],
