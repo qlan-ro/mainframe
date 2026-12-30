@@ -126,29 +126,23 @@ impl AdapterPort for DaemonChatDeps {
         content: &'a str,
         binary: &'a str,
     ) -> BoxFuture<'a, Option<String>> {
-        // Route to the owning adapter's `generate_title`; an unregistered
-        // adapter id and an adapter error are logged separately so an operator
-        // can tell the two apart.
-        let Some(adapter) = self.adapters.get(adapter_id) else {
-            tracing::warn!(
-                adapter_id,
-                reason = "unknown_adapter",
-                "title generation skipped"
-            );
-            return Box::pin(async { None });
-        };
-        let content = content.to_string();
-        let binary = binary.to_string();
-        let adapter_id = adapter_id.to_string();
-        Box::pin(async move {
-            match adapter.generate_title(content, binary).await {
-                Ok(title) => title,
-                Err(err) => {
-                    tracing::warn!(error = %err, adapter_id, reason = "adapter_error", "title generation failed");
-                    None
-                }
-            }
-        })
+        Box::pin(super::small_model::title(
+            self.adapters.get(adapter_id),
+            adapter_id,
+            (content, binary),
+        ))
+    }
+    fn write_short<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        prompt: &'a str,
+        binary: &'a str,
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(super::small_model::text(
+            self.adapters.get(adapter_id),
+            adapter_id,
+            (prompt, binary),
+        ))
     }
     fn locate_transcript<'a>(
         &'a self,

@@ -111,6 +111,7 @@ mod read_state;
 mod reads;
 mod restart;
 mod resume_history;
+mod small_model;
 mod task_links;
 mod task_result_retry;
 pub use resume_history::HistoryRetry;

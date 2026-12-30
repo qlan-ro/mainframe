@@ -94,6 +94,7 @@ export function sessionRow(
     project: custom.noProject ? 'No project' : project,
     pinned: custom.pinned,
     failed: status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
+    failureReason: custom.failureReason,
     limit: limit && status === 'idle' ? limitWord(limit, now).replace(/^(at|on) /, 'Continues $1 ') : undefined,
     stillRuns: custom.servers?.map(({ command, port }) => `${command}, port ${port}`).join(' and ') || undefined,
     reason: 'reason' in custom ? stateWord(custom.reason) : undefined,

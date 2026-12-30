@@ -88,6 +88,7 @@ impl TurnResult {
             failure_reason: Some(self.failure_reason.clone()),
             stopped_by: Some(self.stopped_by.clone()),
             last_answer: Some(self.last_answer.clone()),
+            outcome: Some(None),
             unread_at: self.unread.then(|| Some(self.updated_at.clone())),
             updated_at: Some(self.updated_at.clone()),
             ..Default::default()

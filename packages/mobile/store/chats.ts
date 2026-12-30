@@ -42,6 +42,7 @@ const LIVE_SNAPSHOT_FIELDS = [
   'sideChatWaiting',
   'sideChatUpdatedAt',
   'lastAnswer',
+  'outcome',
   'unreadAt',
   'sideChatUnreadAt',
   'requiresFullReview',

@@ -42,8 +42,9 @@ export function peekRequest({ input, decisionReason }: ControlRequest): SessionP
   return { text: [asked, textOf(input.description), textOf(decisionReason)].filter((part) => part !== undefined) };
 }
 
-/** What a session that doesn't wait last said, or why it stopped. */
-export function peekChat({ failedAt, failureReason, lastAnswer }: Chat, failed: boolean): SessionPeek {
+/** What came out of a session that doesn't wait, else its last answer, or why it stopped. */
+export function peekChat({ failedAt, failureReason, outcome, lastAnswer }: Chat, failed: boolean): SessionPeek {
   if (failed && failedAt) return { text: [failureReason ?? 'The session stopped with an error.'] };
+  if (outcome) return { text: [outcome] };
   return { text: lastAnswer ? paragraphs(lastAnswer) : [] };
 }

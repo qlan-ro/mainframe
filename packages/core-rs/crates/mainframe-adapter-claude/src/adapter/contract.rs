@@ -233,6 +233,15 @@ impl Adapter for ClaudeAdapter {
         Box::pin(async move { generate_claude_title(&content, &binary, path.as_str()).await })
     }
 
+    fn write_short(
+        &self,
+        prompt: String,
+        binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        let path = self.resolved_path.clone();
+        Box::pin(async move { write_claude_text(&prompt, &binary, path.as_str()).await })
+    }
+
     fn locate_transcript(
         &self,
         session_id: String,

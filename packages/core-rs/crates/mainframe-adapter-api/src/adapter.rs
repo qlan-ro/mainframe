@@ -197,6 +197,15 @@ pub trait Adapter: Send + Sync {
         Box::pin(async { Ok(None) })
     }
 
+    /// What the model that writes titles answers to `prompt`, as plain text.
+    fn write_short(
+        &self,
+        _prompt: String,
+        _binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        Box::pin(async { Ok(None) })
+    }
+
     /// Absolute on-disk location of the CLI transcript for `session_id`.
     /// `Ok(None)` = the adapter cannot determine the layout — callers MUST treat
     /// it as "unknown" (hide the session, don't flag it), never as "missing".

@@ -15,18 +15,10 @@ use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::display::{DisplayMessage, ToolCategories};
 use mainframe_types::transcript::TranscriptLocation;
 
+use super::fake_pin::PinFailure;
 use super::fake_projection::ProjectorFn;
 use super::{FakeDeps, FakeSession};
 use crate::chat_manager::{AdapterForkInfo, AdapterPort};
-
-/// `pin_fork_point`'s configurable failure, for fork_chat's status-mapping tests.
-#[derive(Clone)]
-pub(crate) enum PinFailure {
-    Unsupported,
-    TranscriptMissing,
-    Failed(String),
-    PointNotFound(String),
-}
 
 #[derive(Default)]
 pub(crate) struct FakeAdapterPort {
@@ -59,6 +51,7 @@ pub(crate) struct FakeAdapterPort {
     pub(crate) generated_title: Mutex<Option<String>>,
     /// The `content` of every `generate_title` call, in order.
     pub(crate) generate_title_calls: Mutex<Vec<String>>,
+    pub(crate) short: super::fake_short_text::FakeShortText,
     /// When set, `generate_title` awaits `notified()` on it before returning.
     pub(crate) title_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// What `create_plan_mode_handler` returns.
@@ -207,6 +200,14 @@ impl AdapterPort for FakeDeps {
             result
         })
     }
+    fn write_short<'a>(
+        &'a self,
+        _adapter_id: &'a str,
+        prompt: &'a str,
+        _binary: &'a str,
+    ) -> BoxFuture<'a, Option<String>> {
+        self.adapters.short.write(prompt)
+    }
     fn on_provider_quota(&self, adapter_id: &str, quota: ProviderQuota) {
         // Mirror DaemonChatDeps: session-pushed quota sparse-merges (Push).
         if let Some(q) = self.adapters.quota.lock_recover().as_ref() {
@@ -274,21 +275,7 @@ impl AdapterPort for FakeDeps {
             .pin_requests
             .lock_recover()
             .push(request.clone());
-        Box::pin(async move {
-            match failure {
-                Some(PinFailure::Unsupported) => Err(ForkPinError::Unsupported),
-                Some(PinFailure::TranscriptMissing) => Err(ForkPinError::TranscriptMissing),
-                Some(PinFailure::Failed(message)) => Err(ForkPinError::Failed(message)),
-                Some(PinFailure::PointNotFound(reason)) => Err(ForkPinError::PointNotFound(reason)),
-                // A cut is echoed as the pinned turn so tests can see it
-                // survive into the stored pending fork.
-                None => Ok(ForkSource {
-                    source_session_id: request.source_session_id,
-                    resume_path: Some(format!("{}/snapshot.jsonl", request.dest_dir)),
-                    last_turn_id: request.cut.map(|cut| cut.vendor_message_id),
-                }),
-            }
-        })
+        Box::pin(async move { super::fake_pin::pinned(failure, request) })
     }
     fn adapter_info(&self, adapter_id: &str) -> Option<AdapterInfo> {
         self.adapters

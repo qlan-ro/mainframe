@@ -11,25 +11,25 @@ const WORKER_LINK = 'worker:';
 
 type Answer = { server: Server; has: boolean | 'unknown' };
 
-interface Target {
-  what: 'chat' | 'run';
-  id: string;
-}
+type Target = { what: 'chat' | 'run'; id: string } | { what: 'sessions' };
 
-function show({ what, id }: Target) {
+type PushedItem = Exclude<Target, { what: 'sessions' }>;
+
+function show(target: Target) {
   // Reset any pushed chat screens so the back stack stays
   // sessions → chat (rather than chat → chat → ... → chat).
   if (router.canDismiss()) router.dismissAll();
-  router.push(`/${what}/${id}`);
+  if (target.what === 'sessions') router.navigate('/(tabs)/sessions');
+  else router.push(`/${target.what}/${target.id}`);
 }
 
-async function ask(server: Server, { what, id }: Target): Promise<Answer> {
+async function ask(server: Server, { what, id }: PushedItem): Promise<Answer> {
   const has = await workerHas(server, what, id, new AbortController().signal).catch(() => 'unknown' as const);
   return { server, has };
 }
 
 /** The worker in use first: with one worker, or most of the time, nobody else is asked. */
-async function findWorker(target: Target, servers: Server[]): Promise<{ found?: Server; unknown: Server[] }> {
+async function findWorker(target: PushedItem, servers: Server[]): Promise<{ found?: Server; unknown: Server[] }> {
   const active = servers.find(({ id }) => id === useServersStore.getState().activeId);
   const first = active && (await ask(active, target));
   if (first?.has === true) return { found: active, unknown: [] };
@@ -65,15 +65,17 @@ async function namedWorker(workerId: string): Promise<Server | undefined> {
   return sentBy(workerId);
 }
 
-const refuse = ({ what }: Target, message: string) => Alert.alert(`Couldn’t open this ${what}`, message);
+const refuse = ({ what }: Target, message: string) =>
+  Alert.alert(`Couldn’t open ${what === 'sessions' ? 'these' : 'this'} ${what}`, message);
 let latest = 0;
 
 async function openOn(server: Server, target: Target) {
   const { activeId, disconnected } = useServersStore.getState();
+  const there = target.what === 'sessions' ? 'They are' : 'It is';
   if (disconnected.includes(server.id))
     return refuse(
       target,
-      `It is on ${server.label}, which is disconnected from this phone. Connect it in Settings first.`,
+      `${there} on ${server.label}, which is disconnected from this phone. Connect it in Settings first.`,
     );
   const tap = latest;
   if (server.id !== activeId) {
@@ -83,7 +85,7 @@ async function openOn(server: Server, target: Target) {
     );
     if (tap !== latest) return;
     if (!switched)
-      return refuse(target, `It is on ${server.label}, which can’t be reached now. Try again from Projects.`);
+      return refuse(target, `${there} on ${server.label}, which can’t be reached now. Try again from Projects.`);
   }
   show(target);
 }
@@ -97,13 +99,13 @@ export async function followMove({ to, chatId }: MovedTo, open: () => boolean): 
   const tap = latest;
   const server = await namedWorker(to.slice(WORKER_LINK.length));
   if (!server || useServersStore.getState().disconnected.includes(server.id)) return;
-  const target: Target = { what: 'chat', id: chatId };
+  const target: PushedItem = { what: 'chat', id: chatId };
   const { has } = await ask(server, target);
   if (has === true && tap === latest && open()) await openOn(server, target);
 }
 
 /** Opens what a push is about on the worker that sent it, or on the one that has it when the push doesn't say. */
-async function openPushed(target: Target, workerId?: string): Promise<void> {
+async function openPushed(target: PushedItem, workerId?: string): Promise<void> {
   const tap = ++latest;
   await ensureAuthReady();
   const named = workerId === undefined ? undefined : await namedWorker(workerId);
@@ -126,3 +128,13 @@ async function openPushed(target: Target, workerId?: string): Promise<void> {
 
 export const openPushedChat = (id: string, workerId?: string) => openPushed({ what: 'chat', id }, workerId);
 export const openPushedRun = (id: string, workerId?: string) => openPushed({ what: 'run', id }, workerId);
+
+/** Opens the list of sessions on the worker that sent the push, or on the one in use when that isn't known. */
+export async function openPushedSessions(workerId?: string): Promise<void> {
+  const tap = ++latest;
+  await ensureAuthReady();
+  const named = workerId === undefined ? undefined : await namedWorker(workerId);
+  if (tap !== latest) return;
+  if (named) await openOn(named, { what: 'sessions' });
+  else show({ what: 'sessions' });
+}

@@ -22,7 +22,7 @@ use crate::models::{
 };
 use crate::plan_mode_handler::ClaudePlanModeHandler;
 use crate::session::ClaudeSession;
-use crate::title_generator::generate_claude_title;
+use crate::title_generator::{generate_claude_title, write_claude_text};
 use crate::transcript::{get_session_jsonl_path, locate_claude_transcript};
 use mainframe_types::paths::encode_claude_project_path;
 

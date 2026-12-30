@@ -24,7 +24,8 @@ vi.mock('expo-notifications', () => ({
   clearLastNotificationResponse: expo.cleared,
 }));
 const openRun = vi.hoisted(() => vi.fn(async (_runId: string, _workerId?: string) => {}));
-vi.mock('../open-push', () => ({ openPushedChat: open, openPushedRun: openRun }));
+const openList = vi.hoisted(() => vi.fn(async (_workerId?: string) => {}));
+vi.mock('../open-push', () => ({ openPushedChat: open, openPushedRun: openRun, openPushedSessions: openList }));
 vi.mock('../../store/servers', () => ({ activeServer: () => ({ workerId: 'w1' }) }));
 
 import { useChatsStore } from '../../store/chats';
@@ -48,7 +49,7 @@ it('opens the chat of the tap that started the app, once', () => {
   expect(expo.cleared).toHaveBeenCalledOnce();
 });
 
-it('opens each later tap: a chat, or the run of an automation that failed', () => {
+it('opens each later tap: a chat, the list for several sessions, or the run of an automation that failed', () => {
   setupNotificationHandlers();
   expo.listener?.(tap('n2', { type: 'automation_failed', runId: 'r', automationId: 'a', workerId: 'w1' }));
   expo.listener?.(tap('n6', { chatId: 'of-run', runId: 'r' }));
@@ -58,6 +59,9 @@ it('opens each later tap: a chat, or the run of an automation that failed', () =
     ['of-run', undefined],
     ['child', 'w1'],
   ]);
+  expect(openList).not.toHaveBeenCalled();
+  expo.listener?.(tap('n8', { type: 'sessions_ended', workerId: 'w1' }));
+  expect(openList.mock.calls).toEqual([['w1']]);
   expect(openRun.mock.calls).toEqual([['r', 'w1']]);
 });
 

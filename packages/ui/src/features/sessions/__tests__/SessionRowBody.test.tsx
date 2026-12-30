@@ -97,6 +97,13 @@ it('shows the last answer after restarting without a live chat controller', () =
   expect(screen.getByText('The tests passed.')).toBeVisible();
 });
 
+it('says what came out in place of the start of the answer', () => {
+  const item = rowItem('told', { lastAnswer: 'I looked at the bundle first.', outcome: 'Now 286 kB.' });
+  render(<SessionActivity custom={item.custom} unread />);
+  expect(screen.getByText('Now 286 kB.')).toBeVisible();
+  expect(screen.queryByText('I looked at the bundle first.')).toBeNull();
+});
+
 it('says why a session failed and since when, instead of its last answer', () => {
   const failedAt = new Date(Date.now() - 5 * 60_000).toISOString();
   const item = rowItem('failed', { failedAt, failureReason: 'The usage limit was reached.', lastAnswer: 'Earlier' });

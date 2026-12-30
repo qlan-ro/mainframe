@@ -52,6 +52,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     sideChatRunning: chat.sideChatRunning ?? false,
     sideChatUpdatedAt: chat.sideChatUpdatedAt,
     lastAnswer: chat.lastAnswer,
+    outcome: chat.outcome,
     unreadAt: chat.unreadAt,
     sideChatUnreadAt: chat.sideChatUnreadAt,
     servers: chat.backgroundActivity?.tasks.flatMap(({ server }) => server ?? []),

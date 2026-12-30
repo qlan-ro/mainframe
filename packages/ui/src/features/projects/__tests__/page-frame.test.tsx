@@ -8,16 +8,18 @@ import { useProjectSettings } from '../project-settings-store';
 import { app, bot, directory, fake } from './home-harness';
 
 let width = 1200;
-let resized: () => void;
+const observers = new Set<() => void>();
+const resized = () => observers.forEach((report) => report());
 beforeEach(() => {
   width = 1200;
+  observers.clear();
   usePageSplit.setState({ chatWidth: 548 });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, 800));
   vi.stubGlobal(
     'ResizeObserver',
     class {
       constructor(report: (entries: object[]) => void) {
-        resized = () => report([{ contentRect: { width } }]);
+        observers.add(() => report([{ contentRect: { width } }]));
       }
       observe() {}
       unobserve() {}

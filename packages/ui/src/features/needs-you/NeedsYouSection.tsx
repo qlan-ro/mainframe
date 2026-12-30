@@ -120,6 +120,7 @@ function NeedRow({
       title={text}
       titleClassName={offline(item) ? 'text-muted-foreground' : undefined}
       lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
+      stacked={acrossProjects}
       onOpen={() => open(item)}
     />
   );

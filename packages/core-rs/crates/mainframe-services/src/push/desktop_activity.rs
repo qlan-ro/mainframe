@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tokio::task::JoinHandle;
 
-use super::{Inner, PushMessage, PushService, RequestNotice, STALENESS};
+use super::{HeldEnd, Inner, PushMessage, PushService, RequestNotice, STALENESS};
 
 /// Whether what a push asks for still waits for the user.
 pub type StillWaiting = Box<dyn Fn() -> bool + Send + Sync>;
@@ -16,17 +16,26 @@ pub(super) struct HeldPush {
     still_waiting: StillWaiting,
 }
 
+#[derive(Default)]
+struct Due {
+    requests: Vec<HeldPush>,
+    ended: Vec<HeldEnd>,
+}
+
 impl Inner {
     pub(super) fn desktop_active(&self) -> bool {
         !self.active_desktops.is_empty()
     }
 
     /// The held pushes once nobody is at a desktop any more.
-    fn take_due(&mut self) -> Vec<HeldPush> {
+    fn take_due(&mut self) -> Due {
         if self.desktop_active() {
-            return Vec::new();
+            return Due::default();
         }
-        std::mem::take(&mut self.held)
+        Due {
+            requests: std::mem::take(&mut self.held),
+            ended: std::mem::take(&mut self.ended),
+        }
     }
 }
 
@@ -100,8 +109,9 @@ impl PushService {
         }))
     }
 
-    fn release(self: &Arc<Self>, held: Vec<HeldPush>) {
-        let Some(rt) = self.rt.as_ref().filter(|_| !held.is_empty()) else {
+    fn release(self: &Arc<Self>, Due { requests, ended }: Due) {
+        let nothing = requests.is_empty() && ended.is_empty();
+        let Some(rt) = self.rt.as_ref().filter(|_| !nothing) else {
             return;
         };
         let service = Arc::clone(self);
@@ -110,12 +120,13 @@ impl PushService {
                 message,
                 notice,
                 still_waiting,
-            } in held
+            } in requests
             {
                 if still_waiting() {
                     service.send_waiting(message, still_waiting, notice).await;
                 }
             }
+            service.release_ended(ended).await;
         });
     }
 }

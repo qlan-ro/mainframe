@@ -62,6 +62,9 @@ impl Pusher for FakeDeps {
         self.send_push(msg);
         self.push.waiting.lock_recover().push(still_waiting);
     }
+    fn send_ended(&self, msg: PushOut, still_unread: StillWaiting) {
+        self.send_push_while_waiting(msg, still_unread);
+    }
     fn send_request(&self, msg: PushOut, still_waiting: StillWaiting, notice: RequestNotice) {
         self.send_push_while_waiting(msg, still_waiting);
         self.push.notices.lock_recover().push(notice);

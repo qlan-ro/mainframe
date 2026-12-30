@@ -218,7 +218,7 @@ Source: `routes/device.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/device/activity` | Report desktop foreground/background state, gating mobile push notifications | `{ state: "active" \| "idle" }` | `ok_empty` |
+| `POST /api/device/activity` | Report desktop foreground/background state, gating mobile push notifications. Requests and ended sessions wait until every desktop is idle; ended ones then share one notice | `{ state: "active" \| "idle" }` | `ok_empty` |
 
 ### Projects
 

@@ -58,6 +58,7 @@ function lean(item: SessionItem): SessionItem {
   const {
     agentOutbox: _held,
     lastAnswer: _preview,
+    outcome: _outcome,
     waitingText: _request,
     failureReason: _failure,
     ...custom

@@ -1,7 +1,7 @@
 import type { Chat, MovedTo } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const nav = vi.hoisted(() => ({ push: vi.fn(), canDismiss: () => true, dismissAll: vi.fn() }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), navigate: vi.fn(), canDismiss: () => true, dismissAll: vi.fn() }));
 const chatsOn = vi.hoisted(() => ({ current: {} as Record<string, string[] | 'offline'> }));
 const asked = vi.hoisted(() => [] as string[]);
 const alert = vi.hoisted(() => vi.fn());
@@ -35,7 +35,7 @@ vi.mock('../../store/servers', async () => {
 
 import { useChatsStore } from '../../store/chats';
 import { useServersStore } from '../../store/servers';
-import { followMove, openPushedChat, openPushedRun } from '../open-push';
+import { followMove, openPushedChat, openPushedRun, openPushedSessions } from '../open-push';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -62,6 +62,13 @@ it('switches to the worker that sent the push before it opens the chat', async (
   await openPushedChat('b');
   expect(switched).toHaveBeenCalledWith('south');
   expect(nav.push).toHaveBeenCalledWith('/chat/b');
+});
+
+it('opens the list of the worker several sessions ended on', async () => {
+  identities.current = { south: 'w-south' };
+  await openPushedSessions('w-south');
+  expect(switched).toHaveBeenCalledWith('south');
+  expect(nav.navigate).toHaveBeenCalledWith('/(tabs)/sessions');
 });
 
 it('opens a failed run on the worker that has it', async () => {

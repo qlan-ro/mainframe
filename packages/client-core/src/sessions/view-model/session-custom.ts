@@ -80,6 +80,8 @@ export interface SessionCustom {
   sideChatRunning?: boolean;
   sideChatUpdatedAt?: Chat['sideChatUpdatedAt'];
   lastAnswer?: string;
+  /** What came out of the last run, in one sentence. */
+  outcome?: string;
   /** Servers its agent left running. */
   servers?: RunningServer[];
   /** Where the chat went; this original is read-only. */

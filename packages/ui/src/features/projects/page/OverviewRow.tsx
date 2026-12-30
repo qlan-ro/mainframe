@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 export interface Lane {
   id: string;
   text: string;
+  /** Said before the text, in red. */
+  failed?: string;
   /** What the label's tooltip says instead of the text, when the text is only its start. */
   tooltip?: ReactNode;
   /** The lane's width on a wide page. One with another lane after it needs a fixed one to line up from row to row. */
@@ -26,15 +28,17 @@ interface OverviewRowProps {
   actions?: ReactNode;
   /** Absent for a row that opens nothing. */
   onOpen?: () => void;
+  /** Keeps the lanes under the title on a wide page too, for a lane that holds a sentence. */
+  stacked?: boolean;
 }
 
 const STRETCHED = "after:absolute after:inset-0 after:rounded-[7px] after:content-['']";
 
-const NARROW_WRAP = '@max-[34rem]/overview:whitespace-normal @max-[34rem]/overview:wrap-anywhere';
+const STACKED_WRAP = 'stacked:whitespace-normal stacked:wrap-anywhere';
 
 function RowTitle({ testId, title, titleClassName, unread, onOpen }: OverviewRowProps) {
   const text = (
-    <FadeLabel className={cn('relative z-1 block', NARROW_WRAP, unread && 'font-medium', titleClassName)}>
+    <FadeLabel className={cn('relative z-1 block', STACKED_WRAP, unread && 'font-medium', titleClassName)}>
       {title}
     </FadeLabel>
   );
@@ -53,8 +57,8 @@ function RowTitle({ testId, title, titleClassName, unread, onOpen }: OverviewRow
 }
 
 const GRID = {
-  icon: 'grid-cols-[1rem_minmax(0,1fr)_auto_auto] @max-[34rem]/overview:grid-cols-[1rem_minmax(0,1fr)_auto]',
-  plain: 'grid-cols-[minmax(0,1fr)_auto_auto] @max-[34rem]/overview:grid-cols-[minmax(0,1fr)_auto]',
+  icon: 'grid-cols-[1rem_minmax(0,1fr)_auto_auto] stacked:grid-cols-[1rem_minmax(0,1fr)_auto]',
+  plain: 'grid-cols-[minmax(0,1fr)_auto_auto] stacked:grid-cols-[minmax(0,1fr)_auto]',
 };
 
 function UnreadDot({ unread }: { unread: boolean }) {
@@ -63,8 +67,8 @@ function UnreadDot({ unread }: { unread: boolean }) {
       <span
         aria-hidden
         className={cn(
-          'size-2 shrink-0 self-center rounded-full @max-[34rem]/overview:ml-1.5 @max-[34rem]/overview:inline-block',
-          unread ? 'bg-accent-fill' : '@max-[34rem]/overview:hidden',
+          'size-2 shrink-0 self-center rounded-full stacked:ml-1.5 stacked:inline-block',
+          unread ? 'bg-accent-fill' : 'stacked:hidden',
         )}
       />
       {unread && <span className="sr-only">Unread</span>}
@@ -81,21 +85,23 @@ function Lanes({
   return (
     <span
       className={cn(
-        'col-[-2/-1] row-start-1 flex min-w-0 gap-3 text-meta text-muted-foreground tabular-nums @max-[34rem]/overview:row-start-2 @max-[34rem]/overview:block',
+        'col-[-2/-1] row-start-1 flex min-w-0 gap-3 text-meta text-muted-foreground tabular-nums stacked:row-start-2 stacked:block',
         className,
       )}
     >
-      {lanes.map(({ id, text, tooltip, className: width }) => (
+      {lanes.map(({ id, text, failed, tooltip, className: width }) => (
         <FadeLabel
           key={id}
           onClick={onOpen}
           tooltip={tooltip}
           className={cn(
-            "relative z-1 text-right @max-[34rem]/overview:inline @max-[34rem]/overview:not-first:not-empty:before:mx-1 @max-[34rem]/overview:not-first:not-empty:before:content-['·']",
-            NARROW_WRAP,
+            "relative z-1 text-right stacked:inline stacked:not-first:not-empty:before:mx-1 stacked:not-first:not-empty:before:content-['·']",
+            STACKED_WRAP,
             width,
           )}
         >
+          {failed && <span className="font-medium text-fail">{failed}</span>}
+          {failed && text && ' '}
           {text}
         </FadeLabel>
       ))}
@@ -106,19 +112,20 @@ function Lanes({
 
 /** One line on a wide page. On a narrow one the lanes move under the title, so nothing is cut or dropped. */
 export function OverviewRow(props: OverviewRowProps) {
-  const { testId, icon, lanes = [], unread, actions, onOpen } = props;
+  const { testId, icon, lanes = [], unread, actions, onOpen, stacked } = props;
   const plain = icon === undefined;
   return (
     <li
       data-testid={testId}
+      data-stacked={stacked || undefined}
       className={cn(
-        'group/row relative -mx-2 grid min-h-7.5 items-center gap-x-2.5 rounded-[7px] px-2 text-body @max-[34rem]/overview:py-1',
+        'group/row relative -mx-2 grid min-h-7.5 items-center gap-x-2.5 rounded-[7px] px-2 text-body stacked:py-1',
         plain ? GRID.plain : GRID.icon,
         (onOpen || actions) && 'hover:bg-sidebar-accent',
       )}
     >
       {!plain && (
-        <span className="flex h-5 items-center justify-center self-start text-muted-foreground @min-[34rem]/overview:self-center [&>svg]:size-4">
+        <span className="flex h-5 items-center justify-center self-center text-muted-foreground stacked:self-start [&>svg]:size-4">
           {icon}
         </span>
       )}
@@ -132,12 +139,12 @@ export function OverviewRow(props: OverviewRowProps) {
       >
         {actions}
       </span>
-      {lanes.some(({ text }) => text) && (
+      {lanes.some(({ text, failed }) => text || failed) && (
         <Lanes
           lanes={lanes}
           unread={unread}
           onOpen={onOpen}
-          className={plain ? '@max-[34rem]/overview:col-[1/-1]' : '@max-[34rem]/overview:col-[2/-1]'}
+          className={plain ? 'stacked:col-[1/-1]' : 'stacked:col-[2/-1]'}
         />
       )}
     </li>

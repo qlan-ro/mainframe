@@ -117,6 +117,8 @@ export interface Chat extends UnattendedQuestions {
   /** What cut the last run off, while the chat waits to go on. */
   stoppedBy?: StoppedBy;
   lastAnswer?: string;
+  /** What came out of the last run, in one sentence. Written when it ended while nobody looked. */
+  outcome?: string;
   /** When the session was brought in from the terminal: what is older was said there. */
   importedAt?: string;
   /** When the person last wrote in it or in its side chat, on any device. */

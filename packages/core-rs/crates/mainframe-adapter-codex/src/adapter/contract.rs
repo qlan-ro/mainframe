@@ -163,6 +163,15 @@ impl Adapter for CodexAdapter {
         Box::pin(async move { generate_codex_title(&content, &binary, path.as_str()).await })
     }
 
+    fn write_short(
+        &self,
+        prompt: String,
+        binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        let path = self.resolved_path.clone();
+        Box::pin(async move { write_codex_text(&prompt, &binary, path.as_str()).await })
+    }
+
     /// `locateTranscript(sessionId)` — Codex resolves the rollout from its state DB
     /// via the thread registry, so `project_path`/`session_file_path` are unused.
     fn locate_transcript(

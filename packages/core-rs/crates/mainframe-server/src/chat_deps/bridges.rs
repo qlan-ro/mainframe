@@ -188,6 +188,19 @@ impl Pusher for DaemonChatDeps {
     ) {
         self.spawn_push(msg, Some(waiting), Some(notice));
     }
+    fn send_ended(&self, msg: PushOut, still_unread: StillWaiting) {
+        let push = Arc::clone(&self.push);
+        let session = mainframe_services::push::EndedSession {
+            chat_id: msg.chat_id.clone(),
+            name: msg.title.clone(),
+            failed: msg.push_type == "error",
+        };
+        let db = self.db.clone();
+        tokio::spawn(async move {
+            let message = push_message(&db, msg).await;
+            push.send_ended(message, session, still_unread).await;
+        });
+    }
     fn send_push_while_waiting(&self, msg: PushOut, still_waiting: StillWaiting) {
         self.spawn_push(msg, Some(still_waiting), None);
     }

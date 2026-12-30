@@ -174,7 +174,7 @@ impl ChatShared {
         let sessions = if count == 1 { "session" } else { "sessions" };
         let resets = reset_words(resets_at, now_ms());
         let body = format!("{count} {sessions} stopped.{resets}");
-        let shared = Arc::clone(self);
+        let (shared, reader) = (Arc::clone(self), Arc::clone(self));
         let gate = crate::chat_manager::notifications::NotificationGate::Error;
         self.when_notification_enabled(gate, move || {
             shared.emit(DaemonEvent::ChatNotification {
@@ -184,13 +184,18 @@ impl ChatShared {
                 level: ChatNotificationLevel::Error,
                 kind: Some(ChatNotificationKind::SessionError),
             });
-            shared.deps.send_push(PushOut {
-                chat_id,
+            let push = PushOut {
+                chat_id: chat_id.clone(),
                 title,
                 body,
                 push_type: "error".to_string(),
                 priority: "high".to_string(),
-            });
+            };
+            let waits = move || {
+                let chat = reader.chat_or_db(&chat_id);
+                chat.is_some_and(|chat| chat.unread_at.is_some() && chat.stopped_by.is_some())
+            };
+            shared.deps.send_push_while_waiting(push, Box::new(waits));
         });
     }
 }

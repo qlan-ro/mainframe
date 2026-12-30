@@ -93,6 +93,7 @@ mod imported_history;
 mod scan;
 #[path = "../chat_deps_segments.rs"]
 mod segments;
+mod small_model;
 mod store;
 mod store_queue;
 mod tuning;
