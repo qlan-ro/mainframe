@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { clock } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import { Button } from '@/components/ui/button';
 import { waitForAnswer } from '@/lib/api/chats';
 import { errorMessage } from '@/lib/error-message';
+import { formatClock } from '@/lib/format-clock';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
@@ -44,7 +44,7 @@ export function QuestionClock(props: {
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-x-2 pr-4 pb-2', GATE_BODY_INSET)}>
       <span role="status" data-testid="chat-question-clock" className="text-meta text-muted-foreground">
-        No answer by {clock(goesOnAt)}: {whatHappens(questions)}.
+        No answer by {formatClock(goesOnAt)}: {whatHappens(questions)}.
       </span>
       <Button
         type="button"

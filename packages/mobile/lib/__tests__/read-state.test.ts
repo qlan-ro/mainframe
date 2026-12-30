@@ -99,3 +99,14 @@ it('reads the open session only while the app is in front and connected', async 
   h.daemon.listeners.forEach((listener) => listener());
   expect(told()).toEqual(['tests']);
 });
+
+it('reads a bot’s answer with the open session that asked for it, and no other', async () => {
+  const phone = await start();
+  phone.chats().setChats([
+    { ...phone.failed('answer'), askedByChatId: 'asker' },
+    { ...phone.failed('elsewhere'), askedByChatId: 'other' },
+  ]);
+  expect(told()).toEqual([]);
+  phone.chats().focusChat('asker');
+  expect(told()).toEqual(['answer']);
+});

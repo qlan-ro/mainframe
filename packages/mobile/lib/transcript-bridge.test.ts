@@ -145,6 +145,7 @@ it('accepts navigation only with valid source and destination chat IDs', () => {
   const event = { type: 'open-session', chatId: 'parent', targetChatId: 'child', kind: 'task' };
   expect(decode(event)).toMatchObject(event);
   expect(decode({ ...event, kind: 'fork' })).toMatchObject({ kind: 'fork' });
+  expect(decode({ ...event, kind: 'place' })).toMatchObject({ kind: 'place' });
   expect(decode({ ...event, kind: undefined })).toBeUndefined();
   expect(decode({ ...event, targetChatId: 'https://example.com' })).toBeUndefined();
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();

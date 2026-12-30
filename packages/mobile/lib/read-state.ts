@@ -25,10 +25,11 @@ function settle(): void {
   if (!daemonClient.connected) return;
   const { chats, focusedChatId } = useChatsStore.getState();
   const marks = readMarks(activeServer());
-  for (const { id, unreadAt } of chats) {
+  for (const { id, unreadAt, askedByChatId } of chats) {
     if (!unreadAt) continue;
     const fresh = isNew(marks, id, unreadAt);
-    if (fresh && (id !== focusedChatId || AppState.currentState !== 'active')) continue;
+    const seen = id === focusedChatId || (!!askedByChatId && askedByChatId === focusedChatId);
+    if (fresh && (!seen || AppState.currentState !== 'active')) continue;
     if (fresh) rememberRead(id, unreadAt);
     void tellWorker(id, unreadAt);
   }

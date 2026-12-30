@@ -4,6 +4,7 @@ import { renderTranscriptPage } from './transcript-page.test-utils';
 
 const rules = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../lib/project-rules', () => ({ projectRules: rules.read }));
+vi.mock('../../../lib/open-push', () => ({ openPushedChat: vi.fn() }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/auth', () => ({
   getActiveDaemonTarget: async () => ({ baseUrl: 'https://worker.example/', token: 'token', label: 'Studio' }),

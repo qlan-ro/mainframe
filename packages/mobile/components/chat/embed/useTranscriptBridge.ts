@@ -3,10 +3,12 @@ import { setComposerQuote } from '../../../store/composer-quote';
 import { useTakenBack } from '../../../store/taken-back';
 import { receiveSessionLists } from './session-lists';
 import { composerDraftKey, earlierSends } from '../../../store/composer-drafts';
+import { useChatsStore } from '../../../store/chats';
 import { useServersStore } from '../../../store/servers';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { getActiveDaemonTarget } from '../../../lib/auth';
+import { openPushedChat } from '../../../lib/open-push';
 import {
   decodeEmbedEvent,
   emptyTranscriptState,
@@ -156,7 +158,9 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
   if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
   receiveSessionLists(event, followed);
   if (event.type === 'open-session' && current && event.chatId === chatId && event.targetChatId !== chatId) {
-    router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
+    const listed = useChatsStore.getState().chats.some(({ id }) => id === event.targetChatId);
+    if (event.kind === 'place' && !listed) void openPushedChat(event.targetChatId);
+    else router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
   if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
   if (event.type === 'take-back' && current && event.chatId === chatId) useTakenBack.setState({ message: event });
