@@ -1,12 +1,15 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudNotice } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
 import { mfToast } from '@/lib/toast';
+import { useProjectsStore } from '@/store/projects';
 import { useFollowedShare } from '../../branch-view/navigation';
 import { useCloudAccount } from '../../cloud/account';
+import { SharedIssues } from '../../cloud/SharedWork';
 import { bindLocalProject } from '../../cloud/workspace';
-import { ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
+import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { ownerProject, sampleIssue, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { mine, published, renderHome, share, shares, update } from '../../my-work/__tests__/home-overview-harness';
 
 const from = { membershipId: 'mem-olivia', name: 'Olivia' };
@@ -82,6 +85,27 @@ it('opens the shared session and treats it as read', async () => {
   await user.click(await news().findByText('Pricing copy'));
   await waitFor(() => expect(useFollowedShare.getState().followed).toEqual({ localId: 'desk', share: shares[0] }));
   expect(screen.queryByText('Olivia shared it with you')).toBeNull();
+});
+
+it('opens the task a teammate finished, and its rows go once its comments are read', async () => {
+  const user = userEvent.setup();
+  renderHome();
+  const about = { itemId: sampleIssue.id };
+  const notices = [notice({ ...about, kind: 'done' }), notice({ ...about, id: 5, kind: 'comment' })];
+  const issue = { ...sampleIssue, status: 'done' as const };
+  await share({ notices, noticesCursor: 5, issues: [issue] });
+  bindLocalProject(account(), ownerProject, 'desk');
+  useProjectsStore.setState({ listed: true });
+  expect(await news().findByText('Olivia commented on it')).toBeVisible();
+  await user.click(news().getByText('Olivia finished it'));
+  render(
+    <DaemonPortProvider port={42231}>
+      <SharedIssues localId="desk">{() => null}</SharedIssues>
+    </DaemonPortProvider>,
+  );
+  expect(await screen.findByTestId('cloud-issues-comments')).toBeVisible();
+  await waitFor(() => expect(screen.queryByText('Olivia finished it')).toBeNull());
+  expect(screen.queryByText('Olivia commented on it')).toBeNull();
 });
 
 it('says so when the session is no longer shared', async () => {

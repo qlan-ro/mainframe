@@ -7,21 +7,21 @@ use crate::workers::{WORKERS, grant, registration};
 const URL: &str = "/v1/workspace";
 const SHARES: &str = "/v1/projects/northwind/shares";
 
-async fn cursor(client: &Client) -> i64 {
+pub(crate) async fn cursor(client: &Client) -> i64 {
     client.get(URL).await.data()["noticesCursor"]
         .as_i64()
         .unwrap()
 }
 
 /// The caller's notices after `since` and the next cursor.
-async fn news(client: &Client, since: i64) -> (Vec<Value>, i64) {
+pub(crate) async fn news(client: &Client, since: i64) -> (Vec<Value>, i64) {
     let reply = client.get(&format!("{URL}?since={since}")).await;
     let data = reply.data();
     let notices = data["notices"].as_array().unwrap().clone();
     (notices, data["noticesCursor"].as_i64().unwrap())
 }
 
-fn kinds(notices: &[Value]) -> Vec<&str> {
+pub(crate) fn kinds(notices: &[Value]) -> Vec<&str> {
     notices
         .iter()
         .map(|n| n["kind"].as_str().unwrap())

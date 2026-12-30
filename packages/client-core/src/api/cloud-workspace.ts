@@ -1,12 +1,12 @@
 import { cloudRequester, type CloudTransport, type CloudWorkspace } from './cloud';
 
-/** Something a teammate shared with this person or offered them. It carries no title. */
+/** Something a teammate shared with this person, offered them or did with their work. It carries no title. */
 export type CloudNotice = {
   id: number;
-  /** `chat` is a hand-off offer. */
-  kind: 'session' | 'artifact' | 'chat';
+  /** `chat` is a hand-off offer, `done` and `comment` are about a task, `review` is a finished one. */
+  kind: 'session' | 'artifact' | 'chat' | 'done' | 'comment' | 'review';
   projectId: string;
-  /** The share, artifact or offer to open. */
+  /** The share, artifact, offer, task or review to open. */
   itemId: string;
   from: { membershipId: string; name: string };
   createdAt: string;

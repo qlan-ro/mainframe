@@ -11,6 +11,7 @@ mod issues;
 mod knowledge;
 mod membership;
 mod notices;
+mod notices_of_your_own;
 mod revisions;
 mod service;
 mod settings;

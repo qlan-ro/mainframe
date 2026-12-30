@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CloudOff, Eye, FileText, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CloudOff, Eye, FileSearch, FileText, MessageSquare, type LucideIcon } from 'lucide-react';
 import { useNow } from '@/lib/use-now';
 import { useAutomationNews } from '../automations/data/use-automation-news';
 import { OverviewList, OverviewSection } from '../projects/page/OverviewSection';
@@ -12,7 +12,14 @@ import { DismissNotice } from './DismissNotice';
 import { describeNotice, type NoticeItem } from './notices';
 import { useOpenNotice } from './use-open-notice';
 
-const ICONS: Record<NoticeItem['kind'], LucideIcon> = { shared: Eye, published: FileText, ended: CloudOff };
+const ICONS: Record<NoticeItem['kind'], LucideIcon> = {
+  shared: Eye,
+  published: FileText,
+  done: CircleCheck,
+  comment: MessageSquare,
+  reviewed: FileSearch,
+  ended: CloudOff,
+};
 
 interface Props {
   items: readonly NoticeItem[];

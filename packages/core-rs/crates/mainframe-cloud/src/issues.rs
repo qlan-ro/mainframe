@@ -4,6 +4,7 @@ use serde::Deserialize;
 use crate::access::{Access, is_live_membership};
 use crate::error::ApiError;
 use crate::model::{Comment, Issue};
+use crate::notices::{self, Kind};
 use crate::store::{new_id, now};
 use crate::validate::{TEXT_MAX, TITLE_MAX, bounded_text, client_id, required_text};
 
@@ -183,6 +184,7 @@ pub(crate) fn update(
     if let Some(description) = patch.description {
         issue.description = bounded_text("description", &description, TEXT_MAX)?;
     }
+    let was_done = issue.status == "done";
     if let Some(status) = patch.status {
         check_status(&status)?;
         issue.status = status;
@@ -211,6 +213,9 @@ pub(crate) fn update(
             now()
         ],
     )?;
+    if issue.status == "done" && !was_done {
+        notices::theirs(tx, access, (Kind::Done, issue_id), &[&issue.author_id])?;
+    }
     get(tx, access, issue_id)
 }
 
@@ -244,7 +249,7 @@ pub(crate) fn add_comment(
     issue_id: &str,
     input: NewComment,
 ) -> Result<Comment, ApiError> {
-    get(tx, access, issue_id)?;
+    let issue = get(tx, access, issue_id)?;
     let request_id = client_id("requestId", &input.request_id)?;
     let body = required_text("body", &input.body, TEXT_MAX)?;
     let select = "SELECT id, issue_id, author_id, body, created_at FROM comments";
@@ -275,5 +280,8 @@ pub(crate) fn add_comment(
             now()
         ],
     )?;
+    let people = [Some(&issue.author_id), issue.assignee_id.as_ref()];
+    let people: Vec<&str> = people.into_iter().flatten().map(String::as_str).collect();
+    notices::theirs(tx, access, (Kind::Comment, issue_id), &people)?;
     Ok(tx.query_row(&format!("{select} WHERE id = ?1"), [&id], read_comment)?)
 }

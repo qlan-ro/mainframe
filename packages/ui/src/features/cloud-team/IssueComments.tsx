@@ -7,6 +7,8 @@ import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-cli
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useCloudAccount } from '../cloud/account';
+import { markNoticeRead } from '../cloud/notices';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError, formatDateTime, nameOrYou } from './cloud-errors';
 import { useReportUnsent, type Unsent } from './unsent';
@@ -51,6 +53,9 @@ export function IssueComments({
         if (!active) return;
         setComments(list);
         setStatus('ready');
+        const profileId = useCloudAccount.getState().account?.profile.id;
+        if (profileId)
+          for (const kind of ['done', 'comment'] as const) markNoticeRead(profileId, { kind, itemId: issueId });
       },
       (err) => {
         if (!active) return;
