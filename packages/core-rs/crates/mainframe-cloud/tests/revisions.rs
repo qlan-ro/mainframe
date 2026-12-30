@@ -99,7 +99,9 @@ async fn a_projects_revision_moves_with_its_artifacts_reviews_bots_and_hand_offs
     seen.moved("shared bot").await;
     let offer = offer(&t).await;
     seen.moved("hand-off").await;
+    assert!(seen.northwind.ends_with(".0"));
     let expiry = "UPDATE handoff_offers SET expires_at = '2020-01-01T00:00:00Z' WHERE id = ?1";
     h.sql(expiry, &[&offer]);
     seen.moved("expired hand-off").await;
+    assert!(seen.northwind.ends_with(".1"));
 }
