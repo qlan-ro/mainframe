@@ -10,7 +10,7 @@ const aliases: Record<string, string> = {
   'Show files in the chat': 'previews',
   'New chat scrolling': 'previews',
   'Ask with choices': 'system prompt',
-  'Pair a device': 'phone QR code generate pairing code',
+  'Pair a device': 'phone QR code generate pairing code temporary address',
   'Keep this Mac awake': 'sleep',
   'Model and effort': 'fast adaptive thinking ultracode',
   Mode: 'appearance theme',

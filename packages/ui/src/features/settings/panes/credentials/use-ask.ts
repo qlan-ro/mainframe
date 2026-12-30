@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CredentialChange } from '@qlan-ro/mainframe-types';
+import type { CredentialChange, CredentialRequest } from '@qlan-ro/mainframe-types';
 import { problemCode, problemText } from '@/features/credentials/problems';
 import { askFor, openRequest } from '@/features/credentials/requests';
 import { mfToast } from '@/lib/toast';
@@ -14,21 +14,21 @@ export function useAsk(worker: string) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<AskProblem | null>(null);
 
-  /** False when the worker refused the change. Once it is asked, a window that fails to open only says so. */
-  async function ask(change: CredentialChange): Promise<boolean> {
+  /** Null when the worker refused the change. Once it is asked, a window that fails to open only says so. */
+  async function ask(change: CredentialChange): Promise<CredentialRequest | null> {
     setBusy(true);
     setProblem(null);
     try {
       const request = await askFor(change);
       openRequest(request.id).catch((error: unknown) =>
         mfToast.error('The approval window didn’t open', {
-          description: `${problemText(error, worker)} The request waits on this page.`,
+          description: `${problemText(error, worker)} The request waits in Settings, Credentials.`,
         }),
       );
-      return true;
+      return request;
     } catch (error) {
       setProblem({ code: problemCode(error), text: problemText(error, worker) });
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }

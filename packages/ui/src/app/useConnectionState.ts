@@ -11,6 +11,7 @@ import {
 } from '../lib/daemon/boot-preflight';
 import { isOwnDaemon, startLocalHistory } from './boot-local';
 import { beginBootRestore } from '../features/sessions/runtime/boot-restore';
+import { noteAnswer } from '../features/sessions/runtime/worker-sessions';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
 
@@ -146,6 +147,7 @@ export function useConnectionState(): {
       setState(healthy ? 'connected' : 'disconnected');
       setFailure(reason);
       if (healthy) {
+        if (active?.kind === 'remote') noteAnswer(active.id);
         setReady(true); // one-way latch — never reset to false
         if (!seededRef.current) {
           seededRef.current = true;

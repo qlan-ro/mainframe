@@ -57,3 +57,4 @@ export const Box = Icon;
 export const Archive = Icon;
 export const ArrowUp = Icon;
 export const Cpu = Icon;
+export const KeyRound = Icon;

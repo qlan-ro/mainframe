@@ -235,16 +235,17 @@ it('calls the session modes what the composer calls them', () => {
 });
 
 it.each([
-  ['with both', true, proxy, '2 models available'],
-  ['with neither', false, [], 'Not detected'],
-  ['when the adapter does not say', undefined, [], 'Not detected'],
-])('offers the Auto mode and the proxy’s models only where supported: %s', (_name, autoMode, proxied, status) => {
-  show({ autoMode, models: [opus, ...proxied] });
+  ['with both', true, proxy, {}, '2 models available'],
+  ['with neither', false, [], {}, undefined],
+  ['when the adapter does not say', undefined, [], {}, undefined],
+  ['when the proxy ran before and stopped', true, [], { cliproxyEverRan: 'true' }, 'Not running'],
+])('offers the Auto mode and the proxy’s part only where they are: %s', (_name, autoMode, proxied, config, status) => {
+  show({ autoMode, config, models: [opus, ...proxied] });
   const offered = (name: string) => screen.queryByTestId(`settings-claude-${name}`) !== null;
   pick('Permissions', 'Interactive');
   expect(!!screen.queryByRole('option', { name: 'Auto' })).toBe(autoMode === true);
   expect(offered('cliproxy-small-fast-model-group')).toBe(proxied.length > 0);
-  expect(byId('cliproxy-status').textContent).toBe(status);
+  expect(screen.queryByTestId('settings-claude-cliproxy-status')?.textContent).toBe(status);
 });
 
 it('shows mixed plans, the Auto exception and the saved value after a partial failure', async () => {

@@ -3,7 +3,9 @@ use super::*;
 use crate::event_handler::failure_reason;
 use crate::segments::switch_rules::SwitchError;
 use mainframe_adapter_api::AdapterError;
-use mainframe_types::stopped::{CutOff, StoppedBy, switched_continuation};
+use mainframe_types::stopped::{
+    CutOff, StoppedBy, replaced_key_continuation, switched_continuation,
+};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::time::{now_iso8601, now_ms};
 use tracing::warn;
@@ -99,6 +101,16 @@ impl ChatManager {
         self.send_on(chat_id, &switched_continuation(now_ms()), stopped)
             .await?;
         Ok(())
+    }
+
+    /// Has an idle chat's agent use the credential again whose value the person
+    /// replaced. A chat that works meanwhile finds the new value by itself.
+    pub async fn retry_replaced_key(&self, chat_id: &str, name: &str) -> Result<(), SendError> {
+        if self.get_chat(chat_id).is_none_or(|chat| is_working(&chat)) {
+            return Ok(());
+        }
+        let text = replaced_key_continuation(name, now_ms());
+        self.send_agent_message(chat_id, &text).await
     }
 
     /// Whether a chat a limit stopped waits for the person instead of the reset.

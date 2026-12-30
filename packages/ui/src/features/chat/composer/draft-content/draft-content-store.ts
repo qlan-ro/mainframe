@@ -48,6 +48,8 @@ export interface DraftQuote extends ItemBase {
   /** A reply's own markdown, which the card shows as plain text. Sent as it is. */
   markdown?: boolean;
   from?: QuoteOrigin;
+  /** The app the text was selected in, empty when unknown. Only there for a text from another app. */
+  app?: string;
 }
 
 /** The note on a card whose content another store holds. Its id is that content's. */

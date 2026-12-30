@@ -7,6 +7,7 @@
 
 export type Unsubscribe = () => void;
 
+import type { Arrivals } from './arrivals.js';
 import type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 import type { AppInfoSchema, RegionSchema } from './host-contract.js';
 import type { z } from 'zod';
@@ -263,7 +264,15 @@ export interface HostBridge {
   shell: {
     openExternal(url: string): Promise<void>;
   };
-  notify(title: string, body?: string): Promise<void>;
+  /** A banner of the system, unless Mainframe is in front. A press on it arrives as a `banner` with `opens`. */
+  notify(title: string, body?: string, opens?: Arrivals['banner']): Promise<void>;
+  /** Quits at once, or closes only the window while the agents work on. */
+  quit: { now(): Promise<void>; closeWindow(): Promise<void> };
+  /** What the system or the shell hands the window. Each is kept until it is taken, once. */
+  arrivals: {
+    take<K extends keyof Arrivals>(kind: K): Promise<Arrivals[K] | null>;
+    onArrived(callback: (kind: keyof Arrivals) => void): Promise<Unsubscribe>;
+  };
   terminal: {
     create(opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle>;
   };

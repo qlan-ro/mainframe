@@ -1,4 +1,5 @@
 /** A message box read as the message it becomes, and emptied once that message is safe in the outbox. */
+import { letGoOfKey } from '@/features/credentials/pasted-key/held-keys';
 import type { AppendMessage, useAui } from '@assistant-ui/react';
 import { readDraft } from '../../runtime/take-drafts';
 import { clearPlaced } from '../../outbox/outbox';
@@ -62,4 +63,5 @@ export function emptyComposer(
   useDraftContent.getState().clear(threadId);
   useSessionReferences.getState().clear(threadId);
   useFileReferences.getState().clear(threadId, chosen);
+  letGoOfKey(threadId);
 }

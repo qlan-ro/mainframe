@@ -1,11 +1,32 @@
 import { useEffect } from 'react';
-import { WifiOffIcon } from 'lucide-react';
+import { CloudOffIcon, WifiOffIcon } from 'lucide-react';
+import { useHasInternet } from '@/lib/internet';
 import { GuestHeader } from '../../chat/thread/GuestHeader';
-import { GuestNotice } from '../../chat/thread/GuestNotice';
+import { GuestNotice, type Notice } from '../../chat/thread/GuestNotice';
 import { useWorkerLabel } from '../../projects/placement/use-worker-label';
 import type { SessionRef } from '../navigation-turn';
-import { useWorkerSessions } from '../runtime/worker-sessions';
+import { useWorkerSessions, workingOn, type WorkerEntry } from '../runtime/worker-sessions';
+import { agents, silentSince } from '../../daemon/offline-text';
 import { useOpenWorkerSession } from '../sidebar/use-open-worker-session';
+
+/** Whose trouble it is, and what was going on there. */
+function awayNotice(worker: string, entry: WorkerEntry | undefined, online: boolean): Notice {
+  const working = workingOn(entry);
+  if (!online)
+    return {
+      icon: <WifiOffIcon />,
+      title: 'This Mac has no internet',
+      text: working
+        ? `${agents(working)} working on ${worker}, and can go on without you. This opens when you are back online.`
+        : `This session is on ${worker}. It opens when you are back online.`,
+    };
+  const then = working ? `${agents(working)} working then. ` : '';
+  return {
+    icon: <CloudOffIcon />,
+    title: silentSince(worker, entry?.answeredAt),
+    text: `${then}It may be asleep, switched off or without internet.`,
+  };
+}
 
 /** Stands in for a session whose worker is offline, and opens it once that worker answers again. */
 export function AwaySession({ away }: { away: SessionRef }) {
@@ -20,6 +41,7 @@ export function AwaySession({ away }: { away: SessionRef }) {
     [away, open, workerId],
   );
   const worker = useWorkerLabel(workerId);
+  const online = useHasInternet();
   const title = entry?.bots[chatId]?.name ?? entry?.items.find(({ id }) => id === chatId)?.title;
   return (
     <div className="flex flex-col">
@@ -29,12 +51,7 @@ export function AwaySession({ away }: { away: SessionRef }) {
         projectId={projectId}
         projectName={entry?.projects.find(({ id }) => id === projectId)?.name}
       />
-      <GuestNotice
-        icon={<WifiOffIcon />}
-        testId="away-session"
-        title={`${worker} is offline`}
-        text={`This session stays there and opens again when ${worker} is back.`}
-      />
+      <GuestNotice testId="away-session" {...awayNotice(worker, entry, online)} />
     </div>
   );
 }

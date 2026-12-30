@@ -65,9 +65,12 @@ export class TauriAdapter implements HostBridge {
     openExternal: (url: string): Promise<void> => bridge.openExternal(url),
   };
 
-  notify(title: string, body?: string): Promise<void> {
-    return bridge.showNotification(title, body);
+  notify(...banner: Parameters<HostBridge['notify']>): Promise<void> {
+    return bridge.showBanner(...banner);
   }
+
+  arrivals: HostBridge['arrivals'] = bridge.arrivals;
+  quit: HostBridge['quit'] = bridge.quit;
 
   terminal = {
     create: (opts: TerminalOpts, handlers: TerminalHandlers): Promise<TerminalHandle> => createTerminal(opts, handlers),

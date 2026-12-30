@@ -46,6 +46,7 @@ export * from './automation-domain/index.js';
 export * from './smart-actions/index.js';
 export * from './api.js';
 export * from './host/host-contract.js';
+export * from './host/arrivals.js';
 export * from './host/host-bridge.js';
 export * from './host/external-schemes.js';
 export * from './host/daemon-target.js';

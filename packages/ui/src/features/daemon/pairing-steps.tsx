@@ -112,9 +112,8 @@ export function Step1Body({
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            On the server, open{' '}
-            <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong> (or{' '}
-            <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
+            On the server, open <strong className="font-semibold text-foreground">Connections → Pair…</strong> (or{' '}
+            <code className="font-mono">mainframe-daemon pair</code>). A code works for 5 minutes.
           </p>
         )}
       </div>

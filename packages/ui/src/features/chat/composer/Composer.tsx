@@ -49,6 +49,8 @@ import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { ComputerStrip } from './strips/ComputerRow';
+import { PastedKeyNotice } from '@/features/credentials/pasted-key/PastedKeyNotice';
+import { usePastedKey } from '@/features/credentials/pasted-key/use-pasted-key';
 import { TopStrip } from './strips/TopStrip';
 import {
   ComposerVoiceButton,
@@ -131,6 +133,7 @@ function ComposerCard({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
+  const pasted = usePastedKey(threadId, { textarea: textareaRef, bridge: chipField });
   const setAside = useSetAside(cardBody, { textarea: textareaRef, bridge: chipField });
   const { submit, pending, failure } = useSubmitBotMention(chipField, send);
   useWordsToTask(textareaRef, chipField);
@@ -181,114 +184,117 @@ function ComposerCard({
   );
   const botNotice = <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />;
   return (
-    <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
-      <ComposerPrimitive.Root
-        {...longTextPaste.handlers}
-        ref={cardRef}
-        data-testid="chat-composer"
-        data-focus-home="[data-mf-composer-input]"
-        onSubmit={(e) => {
-          // Load-bearing, not boilerplate: aui composes its own onSubmit
-          // (which calls composer.send()) with ours via checkForDefaultPrevented,
-          // so dropping this preventDefault double-sends every Enter.
-          e.preventDefault();
-          if (canSend) submit(canSteer ? preferred : 'queue');
-        }}
-        className={cn(
-          'relative z-1 min-h-0 min-w-0 overflow-y-auto transition-colors',
-          second ? SECOND_CARD : 'rounded-[16px] bg-card shadow-card',
-          'has-[[data-slot=input-group-control]:focus-visible]:focus-line-inset has-[textarea:focus-visible]:focus-line-inset',
-          chipField && 'has-[[contenteditable=true]:focus-visible]:focus-line-inset',
-        )}
-      >
-        <ComposerPrimitive.AttachmentDropzone asChild>
-          <InputGroup
-            {...typing}
-            ref={cardBody}
-            data-testid="composer-dropzone"
-            showControlFocus={false}
-            className={cn(
-              'items-stretch rounded-[inherit] border-0 text-foreground shadow-none dark:bg-transparent',
-              second
-                ? 'px-2 pt-1.5 pb-1'
-                : 'px-3 pt-2.5 pb-2 @max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
-              'data-[dragging]:bg-sidebar-selection data-[dragging]:ring-2 data-[dragging]:ring-primary data-[dragging]:ring-inset',
-            )}
-          >
-            <InputGroupAddon
-              align="block-start"
-              focusControl={chipField?.focus}
+    <>
+      {pasted && <PastedKeyNotice pasted={pasted} attach={longTextPaste.attachLong} />}
+      <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
+        <ComposerPrimitive.Root
+          {...longTextPaste.handlers}
+          ref={cardRef}
+          data-testid="chat-composer"
+          data-focus-home="[data-mf-composer-input]"
+          onSubmit={(e) => {
+            // Load-bearing, not boilerplate: aui composes its own onSubmit
+            // (which calls composer.send()) with ours via checkForDefaultPrevented,
+            // so dropping this preventDefault double-sends every Enter.
+            e.preventDefault();
+            if (canSend) submit(canSteer ? preferred : 'queue');
+          }}
+          className={cn(
+            'relative z-1 min-h-0 min-w-0 overflow-y-auto transition-colors',
+            second ? SECOND_CARD : 'rounded-[16px] bg-card shadow-card',
+            'has-[[data-slot=input-group-control]:focus-visible]:focus-line-inset has-[textarea:focus-visible]:focus-line-inset',
+            chipField && 'has-[[contenteditable=true]:focus-visible]:focus-line-inset',
+          )}
+        >
+          <ComposerPrimitive.AttachmentDropzone asChild>
+            <InputGroup
+              {...typing}
+              ref={cardBody}
+              data-testid="composer-dropzone"
+              showControlFocus={false}
               className={cn(
-                'block p-0 text-sm text-inherit font-normal [&_button]:cursor-default',
-                line && 'px-1 empty:hidden',
+                'items-stretch rounded-[inherit] border-0 text-foreground shadow-none dark:bg-transparent',
+                second
+                  ? 'px-2 pt-1.5 pb-1'
+                  : 'px-3 pt-2.5 pb-2 @max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
+                'data-[dragging]:bg-sidebar-selection data-[dragging]:ring-2 data-[dragging]:ring-primary data-[dragging]:ring-inset',
               )}
             >
-              {variant !== 'side' && <ComposerVoicePanel />}
-              <QueuedRows />
-              <KnowledgeAudience />
-              <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
-            </InputGroupAddon>
-
-            {line && botNotice}
-            <div className={line ? 'flex min-w-0 items-end gap-1' : 'contents'}>
-              {line && addMenu}
-              {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-              <div
-                className={cn(
-                  'relative grid max-h-48 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0',
-                  line ? '-mb-1 flex-1 self-center pt-0.5' : !second && 'min-h-13 @min-[400px]/composer:-mx-1',
-                )}
-              >
-                {voice}
-                <div className="col-start-1 row-start-1 min-w-0">
-                  <ComposerField
-                    bridge={chipField}
-                    textareaRef={textareaRef}
-                    placeholder={voice ? '' : placeholder}
-                    onKeyDown={handleInputKeyDown}
-                    onEnter={sendFromKeyboard}
-                    onShiftTab={cyclePermission}
-                  />
-                </div>
-              </div>
-              {!line && botNotice}
               <InputGroupAddon
-                align="block-end"
-                data-testid="chat-composer-toolbar"
+                align="block-start"
                 focusControl={chipField?.focus}
                 className={cn(
-                  'min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2',
-                  second && SECOND_TOOLBAR,
-                  !second && !line && '-ml-0.5 w-auto @min-[400px]/composer:-ml-1.5',
-                  line && 'w-auto shrink-0 flex-nowrap',
+                  'block p-0 text-sm text-inherit font-normal [&_button]:cursor-default',
+                  line && 'px-1 empty:hidden',
                 )}
               >
-                {!line && addMenu}
-                <ComposerToolbar
-                  ref={toolbarRef}
-                  variant={variant}
-                  bare={line}
-                  context={<ComposerContext quiet={line} />}
-                  actions={
-                    <>
-                      {second && variant !== 'side' && <BottomStrip inside />}
-                      {variant !== 'side' && <ComposerVoiceButton />}
-                      <SendControls
-                        live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
-                        instead={variant !== 'side' && dictation}
-                        submit={submit}
-                        pending={pending}
-                        needsProject={needsProject}
-                        bridge={chipField}
-                      />
-                    </>
-                  }
-                />
+                {variant !== 'side' && <ComposerVoicePanel />}
+                <QueuedRows />
+                <KnowledgeAudience />
+                <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
               </InputGroupAddon>
-            </div>
-          </InputGroup>
-        </ComposerPrimitive.AttachmentDropzone>
-      </ComposerPrimitive.Root>
-    </ComposerTriggers>
+
+              {line && botNotice}
+              <div className={line ? 'flex min-w-0 items-end gap-1' : 'contents'}>
+                {line && addMenu}
+                {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
+                <div
+                  className={cn(
+                    'relative grid max-h-48 min-w-0 overflow-y-auto @max-[400px]/composer:min-h-0',
+                    line ? '-mb-1 flex-1 self-center pt-0.5' : !second && 'min-h-13 @min-[400px]/composer:-mx-1',
+                  )}
+                >
+                  {voice}
+                  <div className="col-start-1 row-start-1 min-w-0">
+                    <ComposerField
+                      bridge={chipField}
+                      textareaRef={textareaRef}
+                      placeholder={voice ? '' : placeholder}
+                      onKeyDown={handleInputKeyDown}
+                      onEnter={sendFromKeyboard}
+                      onShiftTab={cyclePermission}
+                    />
+                  </div>
+                </div>
+                {!line && botNotice}
+                <InputGroupAddon
+                  align="block-end"
+                  data-testid="chat-composer-toolbar"
+                  focusControl={chipField?.focus}
+                  className={cn(
+                    'min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[321px]/composer:flex-wrap @max-[321px]/composer:gap-x-0 @max-[321px]/composer:gap-y-2',
+                    second && SECOND_TOOLBAR,
+                    !second && !line && '-ml-0.5 w-auto @min-[400px]/composer:-ml-1.5',
+                    line && 'w-auto shrink-0 flex-nowrap',
+                  )}
+                >
+                  {!line && addMenu}
+                  <ComposerToolbar
+                    ref={toolbarRef}
+                    variant={variant}
+                    bare={line}
+                    context={<ComposerContext quiet={line} />}
+                    actions={
+                      <>
+                        {second && variant !== 'side' && <BottomStrip inside />}
+                        {variant !== 'side' && <ComposerVoiceButton />}
+                        <SendControls
+                          live={canSend && variant !== 'side' && <ComposerVoiceButton live />}
+                          instead={variant !== 'side' && dictation}
+                          submit={submit}
+                          pending={pending}
+                          needsProject={needsProject}
+                          bridge={chipField}
+                        />
+                      </>
+                    }
+                  />
+                </InputGroupAddon>
+              </div>
+            </InputGroup>
+          </ComposerPrimitive.AttachmentDropzone>
+        </ComposerPrimitive.Root>
+      </ComposerTriggers>
+    </>
   );
 }

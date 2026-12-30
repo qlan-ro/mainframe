@@ -242,7 +242,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   const picked = useIsPicked(session);
   const move = moveMark(useMove(item.remoteId ?? item.id, workerId));
   const state = move === 'stopped' ? 'needs-you' : row.state;
-  const where = `on ${workerInSentence(label)}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
+  const where = `on ${workerInSentence(label)}${item.custom.pinned ? ', pinned' : ''}`;
   return (
     <Menu session={session} offline={row.offline} onRename={() => setRenaming(true)}>
       <SidebarMenuItem
@@ -272,12 +272,14 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
               />
             </SidebarMenuButton>
           </HoverCardTrigger>
-          {!row.offline && (
-            <HoverCardContent side="right" align="start">
-              <p className="line-clamp-2 break-words text-body">{row.title}</p>
+          <HoverCardContent side="right" align="start">
+            <p className="line-clamp-2 break-words text-body">{row.title}</p>
+            {row.offline ? (
+              <p className="text-meta text-muted-foreground">{label} is offline</p>
+            ) : (
               <SessionActivity custom={item.custom} unread={row.state === 'unread'} />
-            </HoverCardContent>
-          )}
+            )}
+          </HoverCardContent>
         </HoverCard>
       </SidebarMenuItem>
     </Menu>

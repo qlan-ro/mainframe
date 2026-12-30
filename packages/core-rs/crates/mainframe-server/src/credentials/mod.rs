@@ -22,6 +22,7 @@ mod automation_view;
 mod canonical;
 mod change;
 mod decide;
+mod env_keys;
 mod failure;
 mod fields;
 mod key;
@@ -39,6 +40,7 @@ pub(crate) use attention::ChatAttention;
 pub use canonical::approval_bytes;
 pub use change::Change;
 pub use decide::{Applied, Approval, SentValue};
+pub(crate) use env_keys::{EnvKeyFailure, EnvKeyRequest};
 pub use failure::CredentialFailure;
 pub(crate) use failure::storage_status;
 pub use fields::{
@@ -79,6 +81,7 @@ pub struct CredentialService {
     db: Db,
     store: Arc<SecureCredentialStore>,
     pending: Arc<pending::PendingRequests>,
+    env_keys: env_keys::EnvKeys,
     attention: OnceLock<Arc<dyn ChatAttention>>,
     /// One change at a time, so a value and its row never come from two.
     changes: tokio::sync::Mutex<()>,
@@ -106,6 +109,7 @@ impl CredentialService {
             db,
             store,
             pending: Arc::default(),
+            env_keys: env_keys::EnvKeys::default(),
             attention: OnceLock::new(),
             changes: tokio::sync::Mutex::default(),
         })

@@ -200,6 +200,7 @@ async fn pair(State(ctx): State<Arc<AppCtx>>, Extension(auth): Extension<Pairing
             failed_attempts: 0,
         },
     );
+    ctx.infra.pairing_tunnel.renew();
     ok(json!({ "pairingCode": code }))
 }
 

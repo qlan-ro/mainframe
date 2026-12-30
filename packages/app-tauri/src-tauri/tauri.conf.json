@@ -16,6 +16,7 @@
         "label": "main",
         "create": false,
         "dragDropEnabled": false,
+        "backgroundThrottling": "throttle",
         "title": "Mainframe",
         "width": 1400,
         "height": 900,

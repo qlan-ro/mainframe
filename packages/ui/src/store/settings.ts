@@ -27,6 +27,8 @@ interface SettingsState {
   selectedProvider: string | null;
   providers: Record<string, ProviderConfig>;
   general: GeneralConfig;
+  /** `general` is the active worker's own, not the defaults that stand in until it answers. */
+  generalLoaded: boolean;
   loading: boolean;
   setActiveTab: (tab: SettingsTab) => void;
   setSelectedProvider: (id: string | null) => void;
@@ -64,12 +66,13 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   selectedProvider: null,
   providers: {},
   general: structuredClone(GENERAL_DEFAULTS),
+  generalLoaded: false,
   loading: false,
   setActiveTab: (tab) => set({ activeTab: tab, search: '' }),
   setSelectedProvider: (id) => set({ selectedProvider: id }),
   setProviderConfig: (adapterId, config) => set((s) => ({ providers: { ...s.providers, [adapterId]: config } })),
   loadProviders: (providers) => set({ providers }),
-  loadGeneral: (general) => set({ general: mergeGeneral(GENERAL_DEFAULTS, general) }),
+  loadGeneral: (general) => set({ general: mergeGeneral(GENERAL_DEFAULTS, general), generalLoaded: true }),
   patchGeneral: (patch) => set((s) => ({ general: mergeGeneral(s.general, patch) })),
   setLoading: (loading) => set({ loading }),
   setNotifications: (notifications) => set((s) => ({ general: { ...s.general, notifications } })),

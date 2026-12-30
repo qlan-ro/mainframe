@@ -33,7 +33,8 @@ import { useThreadItems } from '../runtime/use-thread-items';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '../../../lib/daemon/ws-client';
-import { getHost } from '../../../lib/host';
+import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
+import { raiseBanner } from '../../banners/raise-banner';
 import { useMountedConversations } from '../../workspace-chat/mounted-conversations';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
@@ -113,12 +114,7 @@ export function useSessionListRouter(): void {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
       },
-      // Also for the session on screen: the person may be looking at another app.
-      onOsNotify: (title, body) => {
-        void getHost()
-          .notify(title, body)
-          .catch((err: unknown) => console.warn('[sessions/useSessionListRouter] notify failed', err));
-      },
+      onOsNotify: (title, body, chatId) => raiseBanner(title, body, { workerId: getActiveDaemon().id, chatId }),
     });
     // Events are not replayed: a gate opened, a run ended or a chat created while
     // the socket was down reaches the list only by asking again.

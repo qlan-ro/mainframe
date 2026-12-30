@@ -32,7 +32,7 @@ export interface MarkerPillProps {
   keepIcon?: boolean;
   defaultOpen?: boolean;
   label: string;
-  target?: string;
+  target?: ReactNode;
   mono?: boolean;
   receipt?: string;
   state?: 'done' | 'running' | 'failed';

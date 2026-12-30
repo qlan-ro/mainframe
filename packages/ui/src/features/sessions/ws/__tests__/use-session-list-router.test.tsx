@@ -30,7 +30,7 @@ import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useReadMarks } from '../../read-marks';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
-it.each<[name: string, event: DaemonEvent, reads: string[], banners?: string[][]]>([
+it.each<[name: string, event: DaemonEvent, reads: string[], banners?: unknown[][]]>([
   ['a created chat', { type: 'chat.created', chat: CHAT }, ['c1'], []],
   ['an ended chat', { type: 'chat.ended', chatId: 'c1' }, ['c1'], []],
   ['a chat that works', updated({}), ['c1']],
@@ -48,7 +48,12 @@ it.each<[name: string, event: DaemonEvent, reads: string[], banners?: string[][]
   ['an unrelated event', { type: 'context.updated', chatId: 'c1' }, []],
   ['a notification', notification('c1'), []],
   ['a finished task', notification('c1', 'task_complete'), []],
-  ['an attention request', notification('c1', 'attention_request'), [], [['Title', 'Body']]],
+  [
+    'an attention request',
+    notification('c1', 'attention_request'),
+    [],
+    [['Title', 'Body', { workerId: 'local', chatId: 'c1' }]],
+  ],
 ])('reads the chat of %s, and shows the OS banner', (_name, event, reads, banners = []) => {
   open(null, []);
   emit(event);

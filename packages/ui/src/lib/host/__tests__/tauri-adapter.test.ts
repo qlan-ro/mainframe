@@ -7,9 +7,6 @@ const shell = vi.hoisted(() => {
   Object.assign(window, { __TAURI_INTERNALS__: {} });
   return {
     invoke: vi.fn(),
-    sendNotification: vi.fn(),
-    isPermissionGranted: vi.fn(),
-    requestPermission: vi.fn(),
     startDragging: vi.fn(),
   };
 });
@@ -25,11 +22,6 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 }));
 vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: (url: string) => shell.invoke('plugin:opener|open_url', { url }),
-}));
-vi.mock('@tauri-apps/plugin-notification', () => ({
-  sendNotification: shell.sendNotification,
-  isPermissionGranted: shell.isPermissionGranted,
-  requestPermission: shell.requestPermission,
 }));
 
 const host = new TauriAdapter();
@@ -95,6 +87,12 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     undefined,
     ['computer_helper_open_permission', { permission: 'accessibility' }],
   ],
+  [
+    'a banner',
+    () => host.notify('Studio is offline', '2 agents were working there'),
+    undefined,
+    ['show_banner', { title: 'Studio is offline', body: '2 agents were working there', opens: null }],
+  ],
 ])('%s runs its shell command and returns the answer', async (_name, call, answer, command) => {
   shell.invoke.mockResolvedValue(answer);
   expect(await call()).toEqual(answer);
@@ -112,23 +110,6 @@ it.each([
 ])('reads the shell’s daemon status %s as %s', async (raw, status) => {
   shell.invoke.mockResolvedValue(raw);
   expect(await host.daemon.status()).toBe(status);
-});
-
-it.each([
-  ['sends at once when permission is granted', true, undefined, 0, 1],
-  ['asks for permission first, then sends', false, 'granted', 1, 1],
-  ['warns and sends nothing when permission is denied', false, 'denied', 1, 0],
-])('notify %s', async (_name, granted, answer, asked, sent) => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  shell.isPermissionGranted.mockResolvedValue(granted);
-  shell.requestPermission.mockResolvedValue(answer);
-
-  await host.notify('Claude needs your attention', 'Which database?');
-  expect(shell.requestPermission).toHaveBeenCalledTimes(asked);
-  const notification = { title: 'Claude needs your attention', body: 'Which database?' };
-  expect(shell.sendNotification.mock.calls).toEqual(Array(sent).fill([notification]));
-  expect(warn).toHaveBeenCalledTimes(1 - sent);
-  warn.mockRestore();
 });
 
 it('drags the window from a drag region, but not from an island that opts out', () => {

@@ -137,29 +137,41 @@ impl super::ChatManager {
     /// Tells the user that the chat's agent waits for a stored credential, also
     /// with a banner on the computer: only Mainframe on a Mac can approve it.
     pub fn announce_credential_request(&self, chat_id: &str) {
-        const TOOL: &str = "credential_request";
-        const TITLE: &str = "Approval needed on your Mac";
-        const BODY: &str =
-            "An agent wants to use a stored credential. Approve it in Mainframe on your Mac.";
+        self.announce_key(
+            chat_id,
+            "credential_request",
+            "Approval needed on your Mac",
+            "An agent wants to use a stored credential. Approve it in Mainframe on your Mac."
+                .to_string(),
+        );
+    }
+
+    /// Tells the user that the chat's agent needs `name` in `.env.local`.
+    pub fn announce_env_key(&self, chat_id: &str, name: &str) {
+        let body = format!("An agent needs {name}. Open the session to fill it in.");
+        self.announce_key(chat_id, "env_key_request", "Key needed", body);
+    }
+
+    fn announce_key(&self, chat_id: &str, tool: &'static str, title: &'static str, body: String) {
         self.emit_chat_updated(chat_id);
         let (shared, chat_id) = (self.shared.clone(), chat_id.to_string());
-        let gate = NotificationGate::Permission(TOOL.into());
+        let gate = NotificationGate::Permission(tool.into());
         let still_waiting = self.shared.still_waiting(&chat_id, |shared, chat_id| {
             shared.credential_chats().contains(chat_id)
         });
         self.shared.when_notification_enabled(gate, move || {
             shared.emit(DaemonEvent::ChatNotification {
                 chat_id: chat_id.clone(),
-                title: TITLE.into(),
-                body: BODY.into(),
+                title: title.into(),
+                body: body.clone(),
                 level: ChatNotificationLevel::Success,
                 kind: Some(ChatNotificationKind::AttentionRequest),
             });
             let push = crate::event_handler::PushOut {
                 chat_id,
-                title: TITLE.into(),
-                body: BODY.into(),
-                push_type: TOOL.into(),
+                title: title.into(),
+                body,
+                push_type: tool.into(),
                 priority: "high".into(),
             };
             shared.deps.send_push_while_waiting(push, still_waiting);

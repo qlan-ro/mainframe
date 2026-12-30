@@ -288,8 +288,8 @@ are browsed in the session panel's Skills section._
 | SE5 | Providers | P1 | Providers | settings-nav-providers, settings-pane-providers, settings-provider-header-${…} | update in the closed row, session defaults persist, only Claude offers Ask with choices |
 | SE6 | Updates | P2 | General | settings-pane-general, settings-updates-channel-group | installed version and channel appear under Updates |
 | SE7 | Remote Access — named tunnel | P0 | Connections, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
-| SE8 | Remote Access — quick tunnel | P1 | no named config | quick-tunnel-toggle | present and enabled; starting it is out of scope for a mocked-CLI spec |
-| SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | five-minute countdown after tunnel verification, a replacement code invalidates the first |
+| SE8 | Remote Access — quick tunnel | P1 | a paired device, no named config | quick-tunnel-toggle | absent until the first device paired; starting it is out of scope for a mocked-CLI spec |
+| SE9 | Remote Access — pairing | P1 | remote-access tab | pairing-start, pairing-cancel, pairing-code-copy | opens an address by itself, renews the code, and Cancel or leaving closes that address again |
 | SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Show or hide the sidebar |
 | SE11 | Tasks, Automations, Setup Advisor | P0 | app running | sidebar-action-tasks, title-bar-more, title-bar-more-automations, title-bar-more-advisor | each takes over the sidebar until Back |
 | SK1 | Skills in Context | P1 | session panel open | session-panel-skill-${…}, session-panel-skills-manage | the only place that lists a session's skills |

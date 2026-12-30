@@ -104,6 +104,43 @@ pub fn switched_continuation(at: i64) -> String {
     )
 }
 
+/// The message that sends an agent on after it asked for a key its program
+/// reads from `.env.local`. It says that the key is there, never what it is.
+#[must_use]
+pub fn env_key_continuation(name: &str, filled: bool, at: i64) -> String {
+    let (after, words) = if filled {
+        (
+            "env",
+            format!(
+                "The user filled in {name} in .env.local, in the folder you work in. Go on. Don't \
+                 open or print that file: its values must stay out of the chat."
+            ),
+        )
+    } else {
+        (
+            "env-skipped",
+            format!("The user didn't fill in {name}. Go on without it, or say what needs it."),
+        )
+    };
+    format!(
+        "<mainframe-continue after=\"{after}\" at=\"{at}\" by=\"person\" key=\"{name}\">\n{words}\n</mainframe-continue>"
+    )
+}
+
+/// The message that has an agent use a credential again whose value a service
+/// refused and the person replaced. One attempt, so two refusals never loop.
+#[must_use]
+pub fn replaced_key_continuation(name: &str, at: i64) -> String {
+    let words = format!(
+        "The user replaced the value of the credential “{name}”. Make the request it was refused \
+         for once more. If it is refused again, stop and say so."
+    );
+    let key = name.replace('"', "&quot;");
+    format!(
+        "<mainframe-continue after=\"key\" at=\"{at}\" by=\"person\" key=\"{key}\">\n{words}\n</mainframe-continue>"
+    )
+}
+
 fn continue_message(after: &str, at: i64, by_itself: bool, words: &str) -> String {
     let by = if by_itself { "itself" } else { "person" };
     format!(

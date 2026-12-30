@@ -43,7 +43,7 @@ export interface SessionListRouterDeps {
    * client and is deliberately NOT deduped here — the daemon already deduped at
    * the source (plan D8), so a second raise here would only drop legitimate ones.
    */
-  onOsNotify?: (title: string, body: string) => void;
+  onOsNotify?: (title: string, body: string, chatId: string) => void;
 }
 
 export interface SessionListRouterHandle {
@@ -92,7 +92,9 @@ export class SessionListRouter {
         return;
 
       case 'chat.notification':
-        if (event.kind === 'attention_request') this.deps.onOsNotify?.(event.title, event.body);
+        if (event.kind === 'attention_request') {
+          this.deps.onOsNotify?.(event.title, event.body, event.chatId);
+        }
         return;
 
       default: {

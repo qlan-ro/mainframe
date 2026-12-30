@@ -1,7 +1,7 @@
 import { Segmented } from '@/components/ui/segmented';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { useId, useState } from 'react';
-import type { Credential, CredentialAccess, CredentialChange } from '@qlan-ro/mainframe-types';
+import type { Credential, CredentialAccess, CredentialChange, CredentialRequest } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -60,11 +60,12 @@ interface Props {
   worker: string;
   /** New values go into a file that other programs can read. */
   inFile: boolean;
+  onAsked?: (request: CredentialRequest) => void;
   onClose: () => void;
 }
 
 /** Everything about a credential but its value: the approval window asks for that. */
-export function CredentialForm({ kind, credential, worker, inFile, onClose }: Props) {
+export function CredentialForm({ kind, credential, worker, inFile, onAsked, onClose }: Props) {
   const [name, setName] = useState(credential?.name ?? '');
   const [hosts, setHosts] = useState(credential?.hosts.join('\n') ?? '');
   const [access, setAccess] = useState<CredentialAccess>(credential?.access ?? 'read');
@@ -77,7 +78,11 @@ export function CredentialForm({ kind, credential, worker, inFile, onClose }: Pr
   const hostProblem = about(['invalid_hosts']);
 
   async function submit() {
-    if (complete && !busy && (await ask(changeFrom(kind, credential, name, hosts, access)))) onClose();
+    if (!complete || busy) return;
+    const request = await ask(changeFrom(kind, credential, name, hosts, access));
+    if (!request) return;
+    onAsked?.(request);
+    onClose();
   }
 
   return (

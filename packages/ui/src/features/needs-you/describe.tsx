@@ -30,7 +30,7 @@ export interface NeedsYouText {
 const offerAsk = ({ offer, from }: IncomingOffer) =>
   offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
 
-function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
+export function requestAsk(reason: SessionCustom['waitingReason'], text: string | undefined): string | undefined {
   if (reason === 'plan') return 'Plan ready to review';
   if (reason === 'question') return text ? `Asks: ${text}` : 'Question';
   if (reason === 'permission') return text ? permissionAsk(text) : 'Permission';

@@ -11,6 +11,8 @@ use crate::{daemon_port, presence, PreviewManager, TerminalManager, DAEMON};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+mod question;
+#[cfg(target_os = "macos")]
 pub use macos::install_native_quit;
 
 #[repr(u8)]
@@ -55,6 +57,11 @@ impl Shutdown {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn begun(&self) -> bool {
+        self.0.load(Ordering::Acquire) != Phase::Running as u8
+    }
+
     fn finish(&self) {
         self.0.store(Phase::Ready as u8, Ordering::Release);
     }
@@ -94,8 +101,18 @@ pub fn on_run_event(app: &AppHandle, event: RunEvent) {
             close_personal_worker_forwards(app);
         }
         #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => crate::main_window::bring_forward(app),
+        #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => crate::app_links::opened(app, &urls),
         _ => {}
+    }
+}
+
+/// The answer to "Quit now", and a quit that stops nothing.
+#[tauri::command]
+pub fn quit_now(app: AppHandle) {
+    if matches!(SHUTDOWN.request(false), Request::Start) {
+        start(&app, Exit::Quit(0));
     }
 }
 

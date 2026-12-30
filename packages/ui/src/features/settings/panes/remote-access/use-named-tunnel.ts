@@ -86,7 +86,7 @@ export function useStartStop(
 ) {
   return useCallback(async () => {
     setSaveError(null);
-    if (tunnel.running) {
+    if (tunnel.kept) {
       const result = await tunnel.stop();
       if (result.ok && !result.saved) {
         setSaveError(notSavedMessage('Stopped, but it will start again when the daemon restarts', result.saveError));

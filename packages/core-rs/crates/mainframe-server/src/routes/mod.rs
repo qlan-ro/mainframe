@@ -47,6 +47,7 @@ pub mod context;
 pub mod credentials;
 pub mod delegated_tasks;
 pub mod device;
+pub mod env_keys;
 #[cfg(test)]
 pub(crate) mod expo_test_support;
 pub mod external_sessions;
@@ -75,6 +76,7 @@ mod project_place;
 pub mod projects;
 mod projects_named;
 pub mod provider_setup;
+pub(crate) mod quit;
 pub mod quota;
 pub(crate) mod recent_folders;
 #[cfg(test)]

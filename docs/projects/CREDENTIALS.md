@@ -267,7 +267,25 @@ A server can still return the value in a form nobody recognizes. The approved ho
 
 An agent can also guess. It sees whether a text was removed, so if a server repeats what the agent sends, the agent can try values until one is replaced. That finds a value of a few characters and no longer one. Use generated keys, not short passwords.
 
+**A refused value.** An answer of 401 tells the agent to say so and end its turn. The desktop app then offers to replace the value through the normal `replace_value` approval, and afterwards calls `POST /api/credentials/{id}/retry/{chat}`. The daemon sends the idle chat one message that asks for one more attempt. Nothing retries by itself after that: a second refusal needs the person again.
+
 The log has the chat, the credential's name, the host, the method and the status. It never has the path, the query, the headers or the body.
+
+## Keys a program reads
+
+`env_key_request {name}` is for a key that tests or a server read from their environment. It returns at once with `asked`, and the agent ends its turn. The person types the key into one field above the message box, on the Mac or the phone.
+
+| Route | Answer |
+|---|---|
+| `GET /api/env-keys?chatId=` | `EnvKeyRequest[]`: `{id, chatId, name, git}` |
+| `POST /api/env-keys/{id}` with `{value}` | Writes the key, then sends the agent on. Needs loopback or HTTPS. |
+| `DELETE /api/env-keys/{id}` | Sends the agent on without the key. |
+
+The daemon writes only `.env.local` in the folder the session works in, resolved as for its agent. It refuses a file that Git tracks. If no rule ignores the file, it adds one to `.git/info/exclude` and checks again. It refuses a link or anything else that isn't an ordinary file, keeps the other lines byte for byte and makes the file readable by its owner only. No answer, error, log line or message has the value or the file's content. The message to the agent says only that the key is there.
+
+This is weaker than a stored credential: every program and agent that runs as the same user can open the file, and the card says so. The requests live in memory. After a restart the agent has to ask again. A message the person sends in the session ends its requests too, without a word to the agent about them.
+
+Both answers end the request before the agent hears of them. If it can't be told, they fail with `agent_not_told` (409), whose text says that the key is saved and that the person has to tell the agent to go on. Clients then drop the card. After any other refusal of a key the request still waits.
 
 ## Using a value inside the daemon
 
