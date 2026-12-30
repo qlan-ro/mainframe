@@ -131,7 +131,11 @@ async fn only_old_worktrees_whose_work_is_on_a_branch_can_go_and_their_branch_st
     let (ctx, project, repo) = project().await;
     std::fs::create_dir(repo.path().join("app")).unwrap();
     std::fs::write(repo.path().join("app/main.txt"), "app").unwrap();
-    std::fs::write(repo.path().join(".gitignore"), ".env\n").unwrap();
+    std::fs::write(
+        repo.path().join(".gitignore"),
+        ".env\ndata/\n*.db\n.DS_Store\n",
+    )
+    .unwrap();
     commit(repo.path(), "base");
     std::fs::write(repo.path().join(".env"), "KEY=1").unwrap();
     // The same repository again, as a project in a subfolder.
@@ -139,6 +143,9 @@ async fn only_old_worktrees_whose_work_is_on_a_branch_can_go_and_their_branch_st
 
     let (saved, saved_at) = old_session(&ctx, &app, "saved").await;
     commit(&saved_at, "only-on-this-branch");
+    std::fs::write(saved_at.join(".env"), "KEY=1").unwrap();
+    std::fs::write(saved_at.join(".DS_Store"), "icons").unwrap();
+    age(&saved_at);
     let (_, dirty) = old_session(&ctx, &project, "dirty").await;
     std::fs::write(dirty.join("new"), "work").unwrap();
     age(&dirty);
@@ -148,6 +155,20 @@ async fn only_old_worktrees_whose_work_is_on_a_branch_can_go_and_their_branch_st
     let (_, env) = old_session(&ctx, &project, "env").await;
     std::fs::write(env.join(".env"), "KEY=2").unwrap();
     age(&env);
+    let (_, named) = old_session(&ctx, &project, "named").await;
+    std::fs::write(named.join(".worktreeinclude"), "local.json\n").unwrap();
+    commit(&named, "which-files-to-copy");
+    std::fs::write(named.join(".env"), "KEY=2").unwrap();
+    age(&named);
+    let (_, database) = old_session(&ctx, &project, "database").await;
+    std::fs::write(database.join("app/dev.db"), "rows").unwrap();
+    age(&database);
+    let (_, many) = old_session(&ctx, &project, "many").await;
+    std::fs::create_dir(many.join("data")).unwrap();
+    for n in 0..30 {
+        std::fs::write(many.join(format!("data/{n}.csv")), "rows").unwrap();
+    }
+    age(&many);
     let (_, fresh) = old_session(&ctx, &project, "fresh").await;
     std::fs::write(fresh.join(".env"), "KEY=1").unwrap();
     // Not Mainframe's: outside the project's folder and without a session.
@@ -174,12 +195,15 @@ async fn only_old_worktrees_whose_work_is_on_a_branch_can_go_and_their_branch_st
             "dirty": "1 file not committed",
             "detached": "1 commit on no branch",
             "env": ".env changed here",
+            "named": ".env changed here",
+            "database": "app/dev.db changed here",
+            "many": "data/ changed here",
             "fresh": "used this week",
             "outside": null,
         })
     );
 
-    for kept in [&dirty, &detached, &env, &fresh] {
+    for kept in [&dirty, &detached, &env, &named, &database, &many, &fresh] {
         let (status, body) = delete(&ctx, kept.to_str().unwrap()).await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert!(kept.join(".git").exists());

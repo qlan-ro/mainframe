@@ -44,7 +44,7 @@ export interface WorktreeCheck {
   helpers: number;
   /** Files the chat links to that git doesn't keep. They stay with the session. */
   linkedFiles: { path: string; size: number }[];
-  /** Ignored files, like .env, that differ from the project's and go with the worktree. */
+  /** Ignored files, like .env, that the project hasn't got or has otherwise. They go with the worktree. */
   changedCopies: string[];
 }
 
@@ -75,13 +75,20 @@ function whatGoes({ base, helpers, unmergedCount }: WorktreeCheck): string {
   return `${saved} The branch and ${along} go too.`;
 }
 
+const NAMED_COPIES = 3;
+
+function lostCopies(copies: string[]): string {
+  if (copies.length === 0) return '';
+  const more = copies.length - NAMED_COPIES;
+  const names = copies.slice(0, NAMED_COPIES).join(', ') + (more > 0 ? ` and ${more} more` : '');
+  return ` Its own ${names} ${copies.length === 1 ? 'goes' : 'go'} with it.`;
+}
+
 /** Whether an archive may offer to delete the worktree at `path`. Without a usable answer it may not. */
 export function worktreeVerdict(check: WorktreeCheck | null, path: string): WorktreeVerdict {
   if (check?.path !== path || check.reason === '') return stays('Mainframe couldn’t check it.');
   if (check.reason) return stays(`${check.reason[0]!.toUpperCase()}${check.reason.slice(1)}.`);
-  const copies = check.changedCopies;
-  const lost =
-    copies.length === 0 ? '' : ` Its own ${copies.join(', ')} ${copies.length === 1 ? 'goes' : 'go'} with it.`;
+  const lost = lostCopies(check.changedCopies);
   const files = check.linkedFiles;
   if (!check.keepBranch) return { safe: true, message: whatGoes(check) + lost, files };
   const kept = `The branch stays, so you keep ${check.unmergedCount === 1 ? 'it' : 'them'}.`;

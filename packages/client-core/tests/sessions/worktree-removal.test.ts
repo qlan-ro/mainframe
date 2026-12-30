@@ -61,6 +61,16 @@ it.each([
     },
   ],
   [
+    'merged work and ignored files that are nowhere else',
+    { ...clean, changedCopies: ['.env', 'data/dev.db', 'notes/a.md', 'notes/b.md', 'notes/c.md'] },
+    {
+      safe: true,
+      message:
+        'All its work is in main. The branch goes too. Its own .env, data/dev.db, notes/a.md and 2 more go with it.',
+      files: [],
+    },
+  ],
+  [
     'a shared worktree',
     { ...clean, reason: 'another open session uses it' },
     { safe: false, message: 'Another open session uses it.', files: [] },

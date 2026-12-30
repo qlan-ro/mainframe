@@ -34,8 +34,27 @@ const OUTPUT: [&str; 8] = [
 /// whether a new worktree gets it: what `.worktreeinclude` names, or the
 /// `.env` files when there is no such file.
 pub async fn ignored_files(project: &str) -> Result<BTreeMap<String, bool>, GitExecError> {
+    let mut files = every_ignored(project).await?.files;
+    while files.len() > MAX_LISTED {
+        let Some(last) = files.iter().rfind(|(_, copied)| !**copied) else {
+            break;
+        };
+        let last = last.0.clone();
+        files.remove(&last);
+    }
+    Ok(files)
+}
+
+pub(super) struct Ignored {
+    /// As [`ignored_files`] names them, however many there are.
+    pub files: BTreeMap<String, bool>,
+    /// Ignored folders with more than [`MAX_IN_FOLDER`] files, which `files` leaves out.
+    pub crowded: Vec<String>,
+}
+
+pub(super) async fn every_ignored(project: &str) -> Result<Ignored, GitExecError> {
     let root = Path::new(project);
-    let mut files = BTreeMap::new();
+    let (mut files, mut crowded) = (BTreeMap::new(), Vec::new());
     let mut args = vec!["ls-files", "-z", "--others", "--ignored"];
     args.extend(["--exclude-standard", "--directory"]);
     let out = exec_git(&args, project, GitTimeout::Default).await?;
@@ -46,10 +65,10 @@ pub async fn ignored_files(project: &str) -> Result<BTreeMap<String, bool>, GitE
             }
             // Git names the project itself too when it ignores all of it.
             Some(".") => {}
-            Some(folder) if !is_output(folder) => {
-                let inside = files_in(root, folder).await;
-                files.extend(inside.into_iter().map(|file| (file, false)));
-            }
+            Some(folder) if !is_output(folder) => match files_in(root, folder).await {
+                Some(inside) => files.extend(inside.into_iter().map(|file| (file, false))),
+                None => crowded.push(folder.to_owned()),
+            },
             Some(_) => {}
         }
     }
@@ -62,14 +81,7 @@ pub async fn ignored_files(project: &str) -> Result<BTreeMap<String, bool>, GitE
             }
         }
     }
-    while files.len() > MAX_LISTED {
-        let Some(last) = files.iter().rfind(|(_, copied)| !**copied) else {
-            break;
-        };
-        let last = last.0.clone();
-        files.remove(&last);
-    }
-    Ok(files)
+    Ok(Ignored { files, crowded })
 }
 
 /// The files a new worktree gets when nobody says which.
@@ -146,8 +158,8 @@ fn split(out: &str) -> impl Iterator<Item = String> + '_ {
         .map(str::to_owned)
 }
 
-/// The files of a folder that is ignored as a whole, none when it holds many.
-async fn files_in(root: &Path, folder: &str) -> Vec<String> {
+/// The files of a folder that is ignored as a whole. `None` when it holds many.
+async fn files_in(root: &Path, folder: &str) -> Option<Vec<String>> {
     let mut found = Vec::new();
     let mut waiting = vec![PathBuf::from(folder)];
     while let Some(folder) = waiting.pop() {
@@ -159,7 +171,7 @@ async fn files_in(root: &Path, folder: &str) -> Vec<String> {
             // `file_type` does not follow a link.
             match entry.file_type().await {
                 // A repository of its own, such as another worktree.
-                _ if entry.file_name() == ".git" => return Vec::new(),
+                _ if entry.file_name() == ".git" => return Some(Vec::new()),
                 Ok(kind) if kind.is_dir() && !is_output(&path.to_string_lossy()) => {
                     waiting.push(path);
                 }
@@ -167,11 +179,11 @@ async fn files_in(root: &Path, folder: &str) -> Vec<String> {
                 _ => {}
             }
             if found.len() + waiting.len() > MAX_IN_FOLDER {
-                return Vec::new();
+                return None;
             }
         }
     }
-    found
+    Some(found)
 }
 
 #[cfg(test)]

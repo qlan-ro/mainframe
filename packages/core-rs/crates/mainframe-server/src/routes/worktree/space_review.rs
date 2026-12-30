@@ -1,5 +1,6 @@
 //! Whether a worktree can go when its branch stays, and the few words that say why not.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -132,22 +133,34 @@ pub(super) async fn work_in(
     {
         return Ok(Stays::because(in_short(loss)));
     }
-    for project in [&found.main, &found.root] {
-        let Some(copies) = changed_copies(project, &found.path).await else {
-            return Ok(Stays::because("Git can’t check it"));
-        };
-        match copies.as_slice() {
-            [] => {}
-            [file] => return Ok(Stays::because(format!("{file} changed here"))),
-            files => {
+    Ok(ignored_work_in(ctx, found).await)
+}
+
+/// Ignored files that only this worktree has, except those its sessions keep.
+async fn ignored_work_in(ctx: &AppCtx, found: &Found) -> Option<Stays> {
+    for project in BTreeSet::from([&found.main, &found.root]) {
+        let mut copies = changed_copies(project, &found.path, &[]).await;
+        if copies.as_ref().is_some_and(|copies| !copies.is_empty()) {
+            // Reading the sessions takes long, and most worktrees don't need it.
+            copies = match ctx.chat.chat_manager.linked_files_in(&found.path).await {
+                Ok(linked) => changed_copies(project, &found.path, &linked).await,
+                Err(error) => {
+                    tracing::warn!(%error, path = %found.path, "could not read the worktree's sessions");
+                    return Stays::because("its session can’t be read");
+                }
+            };
+        }
+        match copies.as_deref() {
+            None => return Stays::because("Git can’t check it"),
+            Some([]) => {}
+            Some([file]) => return Stays::because(format!("{file} changed here")),
+            Some(files) => {
                 let count = files.len();
-                return Ok(Stays::because(format!(
-                    "{count} ignored files changed here"
-                )));
+                return Stays::because(format!("{count} ignored files changed here"));
             }
         }
     }
-    Ok(None)
+    None
 }
 
 async fn holds_a_project(ctx: &AppCtx, worktree: &str) -> Result<bool, ApiError> {

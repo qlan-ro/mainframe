@@ -27,7 +27,7 @@ struct Check {
     helpers: usize,
     /// Files the chat links to that git doesn't keep. They stay with the session.
     linked_files: Vec<LinkedFile>,
-    /// Ignored files, like `.env`, that differ from the project's own and go with the worktree.
+    /// Ignored files, like `.env`, that the project lacks or has otherwise. They go with the worktree.
     changed_copies: Vec<String>,
 }
 
@@ -133,14 +133,10 @@ async fn describe_losses(
         Ok(files) => check.linked_files = files,
         Err(error) => check.reason = Some(error.to_string()),
     }
-    let Some(copies) = changed_copies(project, &found.real_path).await else {
-        check.reason = Some("git couldn’t list its ignored files".into());
-        return Ok(());
-    };
-    check.changed_copies = copies
-        .into_iter()
-        .filter(|path| !check.linked_files.iter().any(|file| file.path == *path))
-        .collect();
+    match changed_copies(project, &found.real_path, &check.linked_files).await {
+        Some(copies) => check.changed_copies = copies,
+        None => check.reason = Some("git couldn’t list its ignored files".into()),
+    }
     Ok(())
 }
 
