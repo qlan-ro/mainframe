@@ -42,6 +42,8 @@ export interface SessionCustom {
    */
   noProject: boolean;
   createdAt?: number;
+  /** When it was brought in from the terminal; absent for one started here. */
+  importedAt?: Chat['importedAt'];
   updatedAt: number;
   /** The chat this one was forked from, or absent/null for a chat with no parent (todo #343). */
   parentChatId?: string | null;
