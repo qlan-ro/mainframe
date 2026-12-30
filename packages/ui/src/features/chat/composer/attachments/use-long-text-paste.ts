@@ -1,6 +1,8 @@
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useAui, useAuiEvent } from '@assistant-ui/react';
+import { holdKey } from '@/features/credentials/pasted-key/held-keys';
+import { looksLikeKey } from '@/features/credentials/pasted-key/looks-like-key';
 import { mfToast } from '@/lib/toast';
 import { LONG_TEXT_THRESHOLD, PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
 import { FILE_SIZE_LIMIT_MB, MAX_ATTACHMENT_SIZE, withId } from '../attachment-adapter';
@@ -149,6 +151,16 @@ function placeQuote(threadId: string, quote: Omit<DraftQuote, 'id'>): [() => voi
   return [() => remove(threadId, id), () => draftItemsOf(threadId).some((item) => item.id === id)];
 }
 
+/** A pasted key stays out of the message, also as a file or as plain text. */
+function holdBack(event: ClipboardEvent, threadId: string): boolean {
+  const text = event.clipboardData.getData('text/plain');
+  if (!looksLikeKey(text)) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  holdKey(threadId, { text });
+  return true;
+}
+
 export function useLongTextPaste(threadId?: string) {
   const { composer, thread } = useAui();
   const { remember, undo, clear } = usePasteUndo(composer, threadId);
@@ -161,8 +173,10 @@ export function useLongTextPaste(threadId?: string) {
     onKeyUpCapture: reset,
     onBlurCapture: reset,
     onPasteCapture(event: ClipboardEvent) {
-      if (insertPlain.current || event.defaultPrevented) return;
+      if (event.defaultPrevented) return;
       if (!(event.target instanceof Element) || !event.target.closest(FIELD)) return;
+      if (threadId && holdBack(event, threadId)) return;
+      if (insertPlain.current) return;
       const plain = event.clipboardData.files.length ? '' : event.clipboardData.getData('text/plain');
       const answer = threadId && pastedAnswer(plain, chatId);
       if (answer) {
@@ -184,6 +198,13 @@ export function useLongTextPaste(threadId?: string) {
   };
   return {
     handlers,
+    /** Attaches a text too long for the field. False for one that fits. */
+    attachLong: (text: string) => {
+      if (text.length <= LONG_TEXT_THRESHOLD || !thread.getState().capabilities.attachments) return false;
+      const file = makePasteFile(text);
+      if (file) attachPaste(composer, threadId, remember, file);
+      return true;
+    },
     insertAsText: asText(composer, threadId, remember),
   };
 }
