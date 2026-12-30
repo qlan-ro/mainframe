@@ -254,6 +254,9 @@ pub struct AutomationTimelineEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_preview: Option<String>,
     pub error: Option<String>,
+    /// What a failed action step sent or ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<AutomationSentField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,4 +265,27 @@ pub struct AutomationTimelineEntry {
     pub started_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<i64>,
+}
+
+/// One field of an action step, with the values of that run filled in. Stored credential values
+/// are masked before this is made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutomationSentField {
+    pub key: String,
+    pub parts: Vec<AutomationSentPart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AutomationSentPart {
+    Text(String),
+    Empty { empty: AutomationMissingValue },
+}
+
+/// A value that was not there. `step_id` names where it should have come from, as in a `TokenRef`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationMissingValue {
+    pub step_id: String,
+    pub name: String,
 }

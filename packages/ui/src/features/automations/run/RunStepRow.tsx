@@ -12,6 +12,7 @@ import { RunInlineForm } from './RunInlineForm';
 import { RunRow, StateMark } from './RunRow';
 import { readResult, type StepResult } from './run-result';
 import { RunResult } from './RunResult';
+import { RunSent } from './RunSent';
 import { formatDuration, isKeptGoing, nodeLabel, type StepNode } from './run-timeline';
 import type { RowState } from './status-meta';
 import type { WholeResults } from './use-whole-results';
@@ -64,6 +65,7 @@ function Details({
       )}
       <RawOutput raw={result.raw} id={id} />
       {error && <StepError error={error} id={id} />}
+      {!!node.entry.sent?.length && <RunSent sent={node.entry.sent} step={node.step} context={context} id={id} />}
       <div className="flex flex-wrap gap-2 py-1 empty:hidden">
         {error && node.step && context.onEditStep && (
           <Button
@@ -122,7 +124,7 @@ export function RunStepRow({ node, context, place }: Props) {
   }
   const result = readResult(node);
   const { lines } = result;
-  const hasDetails = !!(lines.length || entry.error || entry.chatId);
+  const hasDetails = !!(lines.length || entry.error || entry.sent?.length || entry.chatId);
   return (
     <RunRow
       testId={id}
@@ -144,12 +146,14 @@ export function RunStepRow({ node, context, place }: Props) {
 
 function StepError({ error, id }: { error: string; id: string }) {
   return (
-    <div data-testid={`${id}-error`} className="text-body wrap-anywhere text-fail">
+    <div data-testid={`${id}-error`} className="flex flex-wrap gap-x-3 text-body wrap-anywhere text-fail">
       {error.split('\n')[0]}
       {error.includes('\n') && (
-        <details>
-          <summary data-testid={`${id}-details`}>Details</summary>
-          <pre className="whitespace-pre-wrap">{error}</pre>
+        <details className="text-muted-foreground open:basis-full">
+          <summary className="cursor-pointer focus-visible:focus-line-inset" data-testid={`${id}-details`}>
+            Details
+          </summary>
+          <pre className="whitespace-pre-wrap">{error.slice(error.indexOf('\n') + 1)}</pre>
         </details>
       )}
     </div>

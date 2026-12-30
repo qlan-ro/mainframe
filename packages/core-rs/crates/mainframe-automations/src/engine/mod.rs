@@ -20,6 +20,7 @@ pub(crate) use out_of_band::SettleError;
 mod out_of_band_settle_tests;
 pub(crate) mod run_action_verb;
 mod run_locks;
+mod sent;
 pub(crate) mod walk;
 
 pub use advance::{Interpreter, InterpreterDeps};

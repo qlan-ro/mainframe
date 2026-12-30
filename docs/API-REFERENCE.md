@@ -690,7 +690,7 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
 | `GET /api/automation-news` | What automations did by themselves since yesterday, and the runs whose agent sessions are open | — | `{ news, waiting }`; one row per automation: failures, then missed runs, then results |
 | `POST /api/automations/{id}/news-seen` | Hide what this automation did so far | — | `ok_empty` |
-| `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step |
+| `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step. A failed action step has `sent`: each field as text parts, with `{ empty: { stepId, name } }` for a value that was missing. Stored credential values are masked in `sent`, `error` and the outputs |
 | `GET /api/automation-runs/{id}/output` | Get the whole result of one step | Query `step`: the step reference from the run detail | `{ output }`, or `413` when the result is over 1 MB |
 | `POST /api/automation-runs/{id}/cancel` | Cancel a running run | — | `ok_empty` |
 | `GET /api/automation-interactions` | List pending human-in-the-loop interactions | — | Interaction list |

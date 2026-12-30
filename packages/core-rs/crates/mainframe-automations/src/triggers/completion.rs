@@ -101,7 +101,7 @@ pub(crate) fn summarize_run_result(run: &RunRecord) -> String {
         .values()
         .filter(|e| !e.kind.is_engine_marker())
         .max_by_key(|e| (e.finished_at, e.started_at));
-    let Some(outputs) = last.and_then(|entry| entry.outputs.as_ref()) else {
+    let Some(outputs) = last.and_then(|entry| entry.shown_outputs()) else {
         return String::new();
     };
     let mut values = outputs.values();

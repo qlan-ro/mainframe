@@ -56,7 +56,7 @@ export function useAutomationToasts(): void {
         case 'automation.completed': {
           if (event.status === 'succeeded') break;
           mfToast.error(`${event.automationName} failed`, {
-            description: event.result,
+            description: event.result.split('\n')[0],
             action: viewRunAction(event.automationId, event.runId),
           });
           break;

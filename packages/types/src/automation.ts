@@ -360,6 +360,15 @@ export interface AutomationNewsAnswer {
 
 export type AutomationStepStatus = 'running' | 'succeeded' | 'failed' | 'waiting' | 'skipped';
 
+/** One field of an action step, with the values of that run filled in. */
+export interface AutomationSentField {
+  key: string;
+  parts: AutomationSentPart[];
+}
+
+/** Text, or a value that was not there. `stepId` names where it should have come from, as in a `TokenRef`. */
+export type AutomationSentPart = string | { empty: { stepId: string; name: string } };
+
 export interface AutomationTimelineEntry {
   stepRef: string;
   stepId: string;
@@ -367,6 +376,8 @@ export interface AutomationTimelineEntry {
   status: AutomationStepStatus;
   outputPreview?: string;
   error?: string | null;
+  /** What a failed action step sent or ran. Stored credential values are masked. */
+  sent?: AutomationSentField[];
   chatId?: string;
   interactionId?: string;
   startedAt?: number;

@@ -1982,6 +1982,7 @@ dependencies = [
 name = "mainframe-automations"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "chrono-tz",
  "croner",
@@ -1995,6 +1996,7 @@ dependencies = [
  "mainframe-runtime",
  "mainframe-types",
  "nanoid",
+ "percent-encoding",
  "rand 0.10.5",
  "reqwest",
  "rusqlite",

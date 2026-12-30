@@ -108,7 +108,7 @@ fn result_line(run: &RunRecord) -> String {
     let answer = answers
         .filter(|step| step.kind == StepKind::AskAgent)
         .max_by_key(|step| step.finished_at)
-        .and_then(|step| step.outputs.as_ref()?.get("result")?.as_str())
+        .and_then(|step| step.shown_outputs()?.get("result")?.as_str())
         .filter(|_| run.status == RunStatus::Succeeded);
     let whole = answer.map_or_else(|| summarize_run_result(run), str::to_string);
     let line = whole

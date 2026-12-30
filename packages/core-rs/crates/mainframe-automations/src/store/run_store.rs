@@ -237,6 +237,7 @@ impl RunStore {
                 let tx = conn.transaction()?;
                 let mut checkpoint = assert_not_terminal(&tx, &run_id)?.checkpoint;
                 checkpoint.wake_at = None;
+                checkpoint.drop_secrets();
                 if error.is_some() {
                     checkpoint.error = error;
                 }

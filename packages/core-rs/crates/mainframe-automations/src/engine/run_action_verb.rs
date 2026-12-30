@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
-use crate::actions::{ActionCtx, ActionRegistry, known_manifest};
-use crate::credentials::RefreshingCredentialStore;
+use crate::actions::{ActionCtx, ActionError, ActionOutputs, ActionRegistry, known_manifest};
+use crate::credentials::{Credentials, RefreshingCredentialStore};
 use crate::domain::scoped_walk::agents_before;
 use crate::domain::{ChipPart, ChipText, RunActionStep};
 use crate::ports::{FileGuard, ProjectRegistry};
@@ -24,10 +24,10 @@ pub struct RunActionVerb {
     registry: Arc<ActionRegistry>,
     /// Wraps the raw store with expiry-refresh — the only consumer that
     /// needs it (a step is where an expired GitHub App token would 401).
-    credentials: Arc<RefreshingCredentialStore>,
+    pub(super) credentials: Arc<RefreshingCredentialStore>,
     projects: Arc<dyn ProjectRegistry>,
     files: Arc<dyn FileGuard>,
-    runs: RunStore,
+    pub(super) runs: RunStore,
     automations: AutomationStore,
 }
 
@@ -98,14 +98,30 @@ impl RunActionVerb {
             files: self.files.clone(),
         };
 
-        match action.execute(&input, &action_ctx).await {
-            Ok(outputs) => StepOutcome::Completed {
-                outputs: outputs
+        let result = action.execute(&input, &action_ctx).await;
+        let used = action_ctx.creds.as_ref();
+        self.settle(step, result, used, &ctx).await
+    }
+
+    async fn settle(
+        &self,
+        step: &RunActionStep,
+        result: Result<ActionOutputs, ActionError>,
+        used: Option<&Credentials>,
+        ctx: &VerbContext<'_>,
+    ) -> StepOutcome {
+        match result {
+            Ok(outputs) => {
+                let outputs: Map<String, Value> = outputs
                     .into_iter()
                     .map(|(name, value)| (name, value.to_json()))
-                    .collect(),
+                    .collect();
+                self.mask_outputs(&outputs, used, ctx).await;
+                StepOutcome::Completed { outputs }
+            }
+            Err(err) => StepOutcome::Failed {
+                error: self.keep_sent(step, &err.0, used, ctx).await,
             },
-            Err(err) => StepOutcome::Failed { error: err.0 },
         }
     }
 

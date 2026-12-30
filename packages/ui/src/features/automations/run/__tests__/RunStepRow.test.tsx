@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationStep, AutomationTimelineEntry } from '../../contract';
-import { RunStepRow } from '../RunStepRow';
+import { RunStepRow, type RunRowContext } from '../RunStepRow';
 
 const TEST_ID = 'automations-run-step-s1';
 
-function renderRow(entry: Partial<AutomationTimelineEntry>, { step = null }: { step?: AutomationStep | null } = {}) {
+type Setup = { step?: AutomationStep | null } & Partial<Pick<RunRowContext, 'catalog' | 'definition'>>;
+
+function renderRow(entry: Partial<AutomationTimelineEntry>, { step = null, ...context }: Setup = {}) {
   const own: AutomationTimelineEntry = {
     stepRef: 's1',
     stepId: 's1',
@@ -19,7 +21,7 @@ function renderRow(entry: Partial<AutomationTimelineEntry>, { step = null }: { s
   render(
     <RunStepRow
       node={{ type: 'step', ref: 's1', entry: own, step }}
-      context={{ catalog: [], interactions: [], ...handlers }}
+      context={{ catalog: [], interactions: [], ...context, ...handlers }}
     />,
   );
   return handlers;
@@ -65,6 +67,26 @@ describe('details', () => {
   it('opens by itself on a failure, showing the error', () => {
     renderRow({ status: 'failed', error: 'boom' });
     expect(screen.getByTestId(`${TEST_ID}-error`)).toHaveTextContent('boom');
+  });
+
+  it('says what a failed step sent, and which earlier step left a value out', () => {
+    const agent: AutomationStep = { id: 'a1', kind: 'ask_agent', prompt: [] };
+    const step: AutomationStep = { id: 's1', kind: 'run_action', actionId: 'http.request', params: {} };
+    const field = (key: string, label: string) => ({ key, label, control: 'text' as const });
+    const http = { id: 'http.request', title: 'HTTP request', fields: [field('url', 'URL'), field('body', 'Body')] };
+    const packages = { empty: { stepId: 'a1', name: 'packages' } };
+    const sent = [
+      { key: 'body', parts: ['{"packages": ', packages, '}'] },
+      { key: 'url', parts: ['https://releases.example.dev/log'] },
+    ];
+    renderRow(
+      { kind: 'run_action', status: 'failed', error: 'It said no\nHTTP 400', sent },
+      { step, catalog: [http as never], definition: { triggers: [], steps: [agent, step] } },
+    );
+    expect(screen.getByTestId(`${TEST_ID}-sent`)).toHaveTextContent(
+      'What the step sentURLhttps://releases.example.dev/logBody{"packages": empty}' +
+        'packages should come from step 1, Ask agent, but its answer has no value with that name.',
+    );
   });
 
   it('keeps a succeeded step closed until toggled', async () => {

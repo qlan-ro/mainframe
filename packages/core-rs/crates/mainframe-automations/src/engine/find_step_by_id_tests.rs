@@ -128,6 +128,8 @@ async fn seed_running(h: &Harness, run_id: &str, step_ref: &str, step_id: &str, 
                     chat_id: None,
                     interaction_id: None,
                     wake_at: None,
+                    sent: Vec::new(),
+                    masked_outputs: None,
                 },
             );
         })

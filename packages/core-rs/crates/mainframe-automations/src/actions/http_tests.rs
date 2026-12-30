@@ -185,7 +185,7 @@ fn exchanges(server: &str) -> Vec<Value> {
         json!({
             "name": "a failed status fails the step with the body", "action": "http.request",
             "params": {"url": format!("{server}/boom")}, "target": "GET /boom",
-            "answer": [500, "kaboom"], "outcome": format!("HTTP 500 from {server}/boom: kaboom")
+            "answer": [500, "kaboom"], "outcome": format!("127.0.0.1 answered with an error\nHTTP 500 from {server}/boom: kaboom")
         }),
     ]
 }

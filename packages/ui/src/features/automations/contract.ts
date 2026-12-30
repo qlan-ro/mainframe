@@ -51,6 +51,8 @@ export type {
   AutomationNews,
   AutomationNewsAnswer,
   AutomationStepStatus,
+  AutomationSentField,
+  AutomationSentPart,
   AutomationTimelineEntry,
   AutomationInteractionStatus,
   AutomationInteractionSummary,
