@@ -56,8 +56,9 @@ export function useReplyOnce(send: ReplyFn): ReplyFn {
  */
 export function GateSlot({ question = false, children }: { question?: boolean; children: ReactNode }) {
   const slot = useRef<HTMLDivElement>(null);
-  const { folded, fold, unfold, pull } = useGateFold(slot);
+  const { folded, head, fold, unfold, pull } = useGateFold(slot);
   const touch = isTouchTranscript();
+  const again = `Show the ${question ? 'question' : 'request'} again`;
   return (
     <div
       ref={slot}
@@ -79,7 +80,11 @@ export function GateSlot({ question = false, children }: { question?: boolean; c
       <GateGuard>
         {touch ? (
           <div className="relative">
-            {folded ? <GateLine onUnfold={unfold} /> : <GateHandle onFold={fold} />}
+            {folded ? (
+              <GateLine label={head ? `${again}: ${head}` : again} onUnfold={unfold} />
+            ) : (
+              <GateHandle onFold={fold} />
+            )}
             <div inert={folded}>{children}</div>
           </div>
         ) : (

@@ -71,6 +71,22 @@ describe('on a phone', () => {
     expect(screen.getByLabelText('Other answer')).toHaveValue('after lunch');
   });
 
+  it.each([
+    ['AskUserQuestion', QUESTION, 'Show the question again: Pick'],
+    [
+      'ExitPlanMode',
+      { plan: '# Move the cart\n\n1. step' },
+      'Show the request again: Plan · ready to implement. Move the cart',
+    ],
+    ['Bash', { command: 'ls' }, 'Show the request again: Permission required · Bash. Run a command'],
+  ])('names what waits in the line of a %s request, and keeps the focus on the card', (toolName, input, name) => {
+    show(gate(input, { toolName }));
+    click('chat-gate-fold');
+    expect(screen.getByRole('button', { name })).toHaveFocus();
+    click('chat-gate-unfold');
+    expect(screen.getByRole('button', { name: 'Put the request away to read the chat' })).toHaveFocus();
+  });
+
   it('stays open after a short pull or a pull on its answers, and opens the next request whole', () => {
     const { next } = show(gate(QUESTION, { toolName: 'AskUserQuestion' }));
     pull(screen.getByTestId('chat-gate-fold'), 12);

@@ -46,8 +46,10 @@ export async function submitSend(controller: Controller, command: SendCommand) {
   const { key, images, attachmentIds, uploading } = command;
   const { chatId } = controller.getState();
   const ids = attachmentIds?.length === images?.length ? attachmentIds : undefined;
-  if (images?.length && (ids || uploading)) expectPhoneUpload({ key, chatId, attachmentIds: ids });
-  const waits = chatAwaitsPhoneUpload(chatId) && !ids;
+  const fromPhone = !!images?.length && (!!ids || !!uploading);
+  const behind = chatAwaitsPhoneUpload(chatId);
+  if (fromPhone || behind) expectPhoneUpload({ key, chatId, attachmentIds: ids, placeOnly: !fromPhone });
+  const waits = behind || (fromPhone && !ids);
   const sent = write(controller, command)
     .then(
       () => true as const,

@@ -19,13 +19,13 @@ export function GateHandle({ onFold }: { onFold: () => void }) {
 }
 
 /** Lies over the one line a request was put away to: a tap anywhere on it brings the card back. */
-export function GateLine({ onUnfold }: { onUnfold: () => void }) {
+export function GateLine({ label, onUnfold }: { label: string; onUnfold: () => void }) {
   return (
     <button
       type="button"
       data-gate-line
       data-testid="chat-gate-unfold"
-      aria-label="Show the request again"
+      aria-label={label}
       aria-expanded={false}
       onClick={onUnfold}
       className="absolute inset-0 z-30 flex items-center justify-end rounded-[16px] pr-4 text-accent-ink"

@@ -13,7 +13,7 @@ import { reportUnsent } from '../outbox/report-unsent';
 import type { ChatActionHost } from './chat-actions';
 import { sendErrorMessage, sendFailureReason, sendRefusal, sendRemedyOf } from './describe-send-error';
 import { keyedMessageId } from './keyed-message-id';
-import { awaitsPhoneUpload } from './phone-uploads';
+import { chatAwaitsPhoneUpload } from './phone-uploads';
 import { uploadOnce } from './upload-once';
 import { assertLive, StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 
@@ -54,8 +54,8 @@ function show(host: ChatActionHost, record: OutboxRecord, queueing?: boolean): v
 export async function deliver(host: ChatActionHost, first: OutboxRecord, how: Delivery = {}): Promise<void> {
   const { id } = first;
   let active = first;
-  // No queue row shows it before it is out, which its pictures can hold up for minutes.
-  const held = how.queueing && awaitsPhoneUpload(id);
+  // No queue row shows it before it is out, which pictures in its chat can hold up for minutes.
+  const held = how.queueing && chatAwaitsPhoneUpload(first.chat);
   show(host, first, how.queueing && !held);
   if (!first.queued && !how.attempt) host.dispatch({ type: 'run.started', optimistic: true });
   const attempt = how.attempt ?? host.beginSend();

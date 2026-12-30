@@ -139,7 +139,7 @@ it('shows a held message again when the page that was sending it is gone, under 
 
 const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
 async function openChat(running = false) {
-  const rig = makeController(CHAT_ID);
+  const rig = makeController(CHAT_ID, { capabilities: { queuedPrompts: true } });
   await rig.ctrl.load();
   if (running) rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
   installBridge({ init: () => rig.ctrl, openChat: () => rig.ctrl });
@@ -150,19 +150,30 @@ async function openChat(running = false) {
   return { ...rig, send, says, receive, prompts: () => rig.acpClient.promptCalls.map(({ text }) => text) };
 }
 
-it('frees the phone’s box while its pictures are under way, and gives the agent both messages in order', async () => {
-  const { send, says, prompts, acpClient } = await openChat();
+it('frees the phone’s box while its pictures are under way, and gives the agent all messages in order', async () => {
+  const { send, says, prompts, acpClient, ctrl } = await openChat();
+  // Each looks for its turn every 250 ms: sent at these moments, the second looks before the first does.
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   await send('pictures', { images: [image, image], uploading: true });
-  await send('after', {});
+  await pause(200);
+  await send('first', {});
+  await pause(150);
+  await send('second', {});
+  await send('third', { images: [image], attachmentIds: ['three'] });
   expect(results().slice(1)).toEqual([
     { requestId: 'pictures', ok: true },
-    { requestId: 'after', ok: true },
+    { requestId: 'first', ok: true },
+    { requestId: 'second', ok: true },
+    { requestId: 'third', ok: true },
   ]);
+  // No queue row shows them yet, so the chat must.
+  const { first, second, third } = ctrl.getState().pendingUserMessages;
+  expect([first, second, third].map((message) => message?.queueing)).toEqual([undefined, undefined, undefined]);
   await says({});
   expect(prompts()).toEqual([]);
 
   await says({ attachmentIds: ['one', 'two'] });
-  await vi.waitFor(() => expect(prompts()).toEqual(['pictures', 'after']), { timeout: 3000 });
+  await vi.waitFor(() => expect(prompts()).toEqual(['pictures', 'first', 'second', 'third']), { timeout: 3000 });
   expect(JSON.stringify(acpClient.promptCalls[0])).toContain('"attachmentIds":["one","two"]');
   expect(uploadAttachments).not.toHaveBeenCalled();
 });
