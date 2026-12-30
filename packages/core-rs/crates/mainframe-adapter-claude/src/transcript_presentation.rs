@@ -34,6 +34,8 @@ pub(crate) struct ClaudePresentation {
     queued: VecDeque<UserPrompt>,
     /// What notifications that came while this turn ran said ended.
     ended: Vec<TurnCompletion>,
+    /// What the wakes of turns that said nothing said ended, for the next reply.
+    unanswered: Vec<TurnCompletion>,
     /// A turn began, by a visible prompt or a wake, and has not ended.
     awaiting: bool,
     /// Each background launch's work, by call (`ends::launched_work`).
@@ -42,6 +44,8 @@ pub(crate) struct ClaudePresentation {
     tasks: HashMap<String, String>,
     /// Tasks the turn itself waits on: their end wakes nothing.
     foreground: HashSet<String>,
+    /// Tasks a sub-agent started: their end goes to it, not to this agent.
+    nested: HashSet<String>,
 }
 struct Epoch {
     session: String,
@@ -106,7 +110,8 @@ impl ClaudePresentation {
             metadata.turn_group = Some(prompt.identity.group_key(&epoch.session));
         }
         let woke = wake.and_then(|prompt| prompt.end.clone());
-        metadata.ended_tasks = ends::once_each(woke.into_iter().chain(self.ended.iter().cloned()));
+        let ended = self.unanswered.iter().cloned().chain(woke);
+        metadata.ended_tasks = ends::once_each(ended.chain(self.ended.iter().cloned()));
     }
 
     /// A turn is in progress: its output has begun, or what it answers was sent.
@@ -152,8 +157,7 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn finish(&mut self, event: &Value, sink: &dyn SessionSink) {
-        // A notification that came while the turn ran wakes the next one.
-        self.prompt = self.queued.pop_front();
+        self.next_wake();
         self.ended.clear();
         self.awaiting = false;
         let Some(mut epoch) = self.epoch.take() else {

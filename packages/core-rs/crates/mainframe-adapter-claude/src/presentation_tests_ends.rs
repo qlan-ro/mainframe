@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::support::*;
 
-const SESSION: &str = "provider-session";
+pub(super) const SESSION: &str = "provider-session";
 
 fn prompt(id: &str) -> Value {
     json!({"type":"user","session_id":SESSION,"promptId":id,"message":{"content":"Go"}})
@@ -24,7 +24,7 @@ fn launch(id: &str, call: &str) -> Value {
         "description":"Start the dev server","run_in_background":true}}]}})
 }
 
-fn task_started(task: &str, call: &str) -> Value {
+pub(super) fn task_started(task: &str, call: &str) -> Value {
     json!({"type":"system","subtype":"task_started","session_id":SESSION,"task_id":task,
         "tool_use_id":call,"description":"Start the dev server","task_type":"local_bash"})
 }
@@ -133,7 +133,7 @@ async fn a_notification_inside_a_running_turn_ends_work_and_wakes_the_turn_after
 }
 
 /// A task's end as CLI 2.1.358 streams it: a system event, and no `user` line when it wakes an idle agent.
-fn task_ended(task: &str, call: &str, summary: &str) -> Value {
+pub(super) fn task_ended(task: &str, call: &str, summary: &str) -> Value {
     json!({"type":"system","subtype":"task_notification","session_id":SESSION,"uuid":format!("end-{task}"),
         "task_id":task,"tool_use_id":call,"status":"completed","summary":summary})
 }
@@ -145,12 +145,14 @@ fn taken_in(task: &str, call: &str) -> Value {
         <tool-use-id>{call}</tool-use-id><status>completed</status><summary>{task} done</summary></task-notification>")}})
 }
 
-fn init() -> Value {
+pub(super) fn init() -> Value {
     json!({"type":"system","subtype":"init","session_id":SESSION})
 }
 
 /// What woke the agent for each message, and which of them share a provider turn.
-fn wakes(events: impl IntoIterator<Item = Value>) -> (Vec<Option<String>>, Vec<Option<String>>) {
+pub(super) fn wakes(
+    events: impl IntoIterator<Item = Value>,
+) -> (Vec<Option<String>>, Vec<Option<String>>) {
     let session = session();
     let sink = RecordingSink::default();
     for event in events {
@@ -161,7 +163,7 @@ fn wakes(events: impl IntoIterator<Item = Value>) -> (Vec<Option<String>>, Vec<O
     (events, groups)
 }
 
-fn said(event: &str) -> Option<String> {
+pub(super) fn said(event: &str) -> Option<String> {
     Some(event.to_string())
 }
 

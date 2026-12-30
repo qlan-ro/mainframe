@@ -120,15 +120,17 @@ async fn a_notification_inside_a_running_turn_keeps_the_turn_and_lands_under_its
 
 /// `entry` as the CLI streams it. A notification that wakes an idle agent has no `user` line.
 fn streamed(entry: &Value) -> Vec<Value> {
-    let Some(summary) = entry["message"]["content"].as_str() else {
+    let Some(body) = entry["message"]["content"].as_str() else {
         return vec![entry.clone()];
     };
-    let (_, summary) = summary.split_once("<summary>").unwrap();
-    let (summary, _) = summary.split_once("</summary>").unwrap();
+    let field = |tag: &str| {
+        let (_, rest) = body.split_once(&format!("<{tag}>")).unwrap();
+        rest.split_once(&format!("</{tag}>")).unwrap().0
+    };
     // The CLI gives the event a uuid of its own; it only has to tell one wake from another.
     let ended = json!({"type": "system", "subtype": "task_notification", "sessionId": SESSION,
-        "uuid": entry["uuid"], "task_id": entry["uuid"], "tool_use_id": "toolu_bg",
-        "status": "completed", "summary": summary});
+        "uuid": entry["uuid"], "task_id": entry["uuid"], "tool_use_id": field("tool-use-id"),
+        "status": "completed", "summary": field("summary")});
     vec![
         ended,
         json!({"type": "system", "subtype": "init", "sessionId": SESSION}),
@@ -174,4 +176,76 @@ async fn each_notification_that_wakes_an_idle_agent_opens_a_turn_live_as_after_a
     let (live, history) = (turns_of(&live), turns_of(&history));
     assert_eq!(live.len(), 3, "the prompt's turn and one per notification");
     assert_turns_eq(&live, &history, "turns woken by notifications");
+}
+
+/// The turns `live` streams, once they are the ones `disk` reloads.
+async fn same_turns(live: &[Value], disk: &[Value], what: &str) -> Vec<Vec<EncodedItem>> {
+    let transcript: String = disk.iter().map(|entry| format!("{entry}\n")).collect();
+    let live = claude_runs::run_live(live);
+    let history = claude_runs::run_history(SESSION, &transcript, &[]).await;
+    let turns_of = |display| {
+        without_presented_facts(without_live_presentation(stream_turns(
+            display,
+            Level::Full,
+        )))
+    };
+    let (live, history) = (turns_of(&live), turns_of(&history));
+    assert_turns_eq(&live, &history, what);
+    live
+}
+
+#[tokio::test]
+async fn a_notification_the_running_turn_took_in_ends_its_task_live_as_after_a_reload() {
+    let [prompt, launch, launched, notified, reply, _] = entries().try_into().unwrap();
+    // The CLI stores the one it took in as an attachment, and streams it as an echo.
+    let mut stored = json!({"type": "attachment", "attachment": {"type": "queued_command",
+        "commandMode": "task-notification", "prompt": notified["message"]["content"]}});
+    for key in ["uuid", "parentUuid", "sessionId", "timestamp"] {
+        stored[key] = notified[key].clone();
+    }
+    let mut echo = notified.clone();
+    echo["isReplay"] = json!(true);
+    let ended = streamed(&notified).remove(0);
+    let before = [prompt, launch, launched];
+    let live = [&before[..], &[ended, echo, reply.clone()]].concat();
+    let disk = [&before[..], &[stored, reply]].concat();
+    let turns = same_turns(&live, &disk, "a notification taken in").await;
+    assert_eq!(turns.len(), 1);
+    assert_eq!(
+        turn_meta(turns[0].last().unwrap())["completes"][0]["call"],
+        "toolu_bg"
+    );
+}
+
+#[tokio::test]
+async fn one_reply_to_two_notifications_ends_both_tasks_live_as_after_a_reload() {
+    let notified = |id: &str| {
+        json!(format!(
+            "<task-notification><task-id>{id}</task-id><tool-use-id>call-{id}</tool-use-id><status>completed</status><summary>{id} passed</summary></task-notification>"
+        ))
+    };
+    let end = Some("end_turn");
+    let disk = [
+        entry("u1", None, "user", text("Run the checks."), None),
+        entry("a1", Some("u1"), "assistant", text("Started."), end),
+        entry("tests", Some("a1"), "user", notified("tests"), None),
+        entry("build", Some("tests"), "user", notified("build"), None),
+        entry("b1", Some("build"), "assistant", text("All green."), end),
+    ];
+    // The first turn says nothing; only its result says that it ran.
+    let silent =
+        json!({"type": "result", "subtype": "success", "is_error": false, "sessionId": SESSION});
+    let mut live: Vec<Value> = disk.iter().flat_map(streamed).collect();
+    let second = live.iter().position(|event| event["uuid"] == "build");
+    live.insert(second.unwrap(), silent);
+    let turns = same_turns(&live, &disk, "one reply to two notifications").await;
+    assert_eq!(turns.len(), 2);
+    let completes = turn_meta(&turns[1][0])["completes"].clone();
+    let calls: Vec<&Value> = completes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|end| &end["call"])
+        .collect();
+    assert_eq!(calls, ["call-tests", "call-build"]);
 }

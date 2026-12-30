@@ -1,7 +1,9 @@
 use super::*;
 use mainframe_types::transcript_presentation::{
-    PRESENTATION_CONTEXT_KEY, PresentationState, PresentationUpdate, TranscriptPresentation,
+    ENDED_TASKS_KEY, HIDDEN_PROMPT_EVENT_KEY, PRESENTATION_CONTEXT_KEY, PresentationState,
+    PresentationUpdate, TURN_GROUP_KEY, TranscriptPresentation,
 };
+use serde_json::Value;
 
 pub(super) fn apply_update(current: &mut TranscriptPresentation, update: &TranscriptPresentation) {
     if !update.is_valid()
@@ -53,11 +55,30 @@ fn update_message_presentation(message: &mut ChatMessage, update: &PresentationU
     }
 }
 
+/// The turn a message belongs to and what woke it: a streamed block carries the
+/// same as its completed message, or it would open a container of its own.
+pub(super) fn turn_stamps(metadata: &MessageMetadata) -> HashMap<String, Value> {
+    let mut stamps = HashMap::new();
+    if let Some(group) = &metadata.turn_group {
+        stamps.insert(TURN_GROUP_KEY.into(), Value::String(group.clone()));
+    }
+    if let Some(event) = &metadata.hidden_prompt_event {
+        stamps.insert(HIDDEN_PROMPT_EVENT_KEY.into(), Value::String(event.clone()));
+    }
+    if !metadata.ended_tasks.is_empty()
+        && let Ok(ended) = serde_json::to_value(&metadata.ended_tasks)
+    {
+        stamps.insert(ENDED_TASKS_KEY.into(), ended);
+    }
+    stamps
+}
+
 impl SessionSinkImpl {
     pub(super) fn partial_with_presentation(
         &self,
         id: &str,
         content: Vec<MessageContent>,
+        metadata: Option<MessageMetadata>,
         presentation: TranscriptPresentation,
     ) {
         // Child completions remain available; the existing overlay slot belongs to the parent.
@@ -82,6 +103,7 @@ impl SessionSinkImpl {
             id,
             content,
             Some(presentation),
+            metadata.as_ref().map(turn_stamps).unwrap_or_default(),
         );
         self.emit_display();
     }

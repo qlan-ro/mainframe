@@ -147,3 +147,26 @@ async fn a_notification_inside_a_running_turn_ends_work_without_opening_a_turn()
         .count();
     assert_eq!(replies, 3);
 }
+
+#[tokio::test]
+async fn a_notification_the_running_turn_took_in_ends_work_and_wakes_nothing() {
+    let taken_in = json!({"type":"attachment","uuid":"n1","attachment":{"type":"queued_command",
+        "commandMode":"task-notification","prompt":"<task-notification><task-id>task-2</task-id><status>completed</status><summary>Server ready</summary></task-notification>"}});
+    let messages = load(vec![
+        prompt("p1"),
+        background_command("a1", "toolu_bg"),
+        launched("r1", "toolu_bg", "task-2"),
+        taken_in,
+        said("a2", "end_turn"),
+        said("f1", "end_turn"),
+    ])
+    .await;
+    let ended = json!([{"call":"toolu_bg","status":"completed","kind":"command",
+        "label":"Start the dev server"}]);
+    assert_eq!(meta(&messages, "a2", ENDED_TASKS_KEY), Some(&ended));
+    // It is over with the turn that took it in.
+    assert_eq!(meta(&messages, "f1", ENDED_TASKS_KEY), None);
+    for id in ["a2", "f1"] {
+        assert_eq!(meta(&messages, id, HIDDEN_PROMPT_EVENT_KEY), None, "{id}");
+    }
+}

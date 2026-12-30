@@ -74,6 +74,15 @@ pub(crate) fn notified_end(entry: &Value) -> Option<NotifiedEnd> {
     )
 }
 
+/// [`notified_end`] of a notification a running turn took in, which the CLI
+/// stores as an attachment.
+pub(crate) fn taken_in_end(entry: &Value) -> Option<NotifiedEnd> {
+    let attachment = entry.get("attachment")?;
+    (text_field(attachment, "commandMode") == Some("task-notification"))
+        .then(|| serde_json::json!({"message": {"content": attachment["prompt"]}}))
+        .and_then(|notification| notified_end(&notification))
+}
+
 /// [`notified_end`] of the CLI's `system/task_notification`.
 pub(crate) fn system_end(event: &Value) -> Option<NotifiedEnd> {
     end_of(

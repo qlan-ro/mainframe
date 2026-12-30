@@ -45,6 +45,38 @@ impl ClaudePresentation {
         self.ended.extend(end);
         self.queued.extend(wake.filter(|_| !taken_in));
     }
+
+    /// The turn in progress has no message yet, though one may be streaming.
+    fn said_nothing(&self) -> bool {
+        (self.epoch.as_ref()).is_none_or(|epoch| epoch.sources.values().all(Vec::is_empty))
+    }
+
+    /// The turn is over: a notification that waited wakes the next one.
+    pub(super) fn next_wake(&mut self) {
+        let silent = self.said_nothing();
+        let over = std::mem::replace(&mut self.prompt, self.queued.pop_front());
+        if silent {
+            self.unanswered.extend(over.and_then(|prompt| prompt.end));
+        } else {
+            self.unanswered.clear();
+        }
+    }
+
+    /// A typed prompt's turn runs before the one a waiting notification wakes.
+    fn typed_first(&mut self) {
+        self.unanswered.clear();
+        if self.said_nothing()
+            && let Some(wake) = self.prompt.take_if(|prompt| prompt.event.is_some())
+        {
+            self.queued.push_front(wake);
+        }
+    }
+
+    /// The CLI is idle, which it says only when nothing waits: no wake is left.
+    fn idle(&mut self) {
+        self.prompt.take_if(|prompt| prompt.event.is_some());
+        self.queued.clear();
+    }
 }
 
 impl UserPrompt {
@@ -75,17 +107,26 @@ pub(crate) fn observe_system(session: &crate::session::ClaudeSession, event: &Va
             presentation.awaiting |=
                 (presentation.prompt.as_ref()).is_some_and(|p| p.event.is_some());
         }
-        Some("task_started") if event["is_backgrounded"] == false => {
-            presentation.foreground.insert(task.to_string());
+        Some("session_state_changed") if event["state"] == "idle" => presentation.idle(),
+        Some("task_started") => {
+            if event["is_backgrounded"] == false {
+                presentation.foreground.insert(task.to_string());
+            }
+            if text(event, "parent_task_id").is_some() {
+                presentation.nested.insert(task.to_string());
+            }
         }
         Some("task_updated") if event["patch"]["is_backgrounded"] == true => {
             presentation.foreground.remove(task);
         }
-        Some("task_notification") if !presentation.foreground.remove(task) => {
+        Some("task_notification")
+            if !presentation.foreground.remove(task) && !presentation.nested.contains(task) =>
+        {
             let end = ends::system_end(event).and_then(|end| presentation.live_end(end));
             let summary = ends::summary_or_status(text(event, "summary"), text(event, "status"));
             let wake = UserPrompt::of_wake(event, Some(summary), end);
-            if presentation.in_turn() {
+            let waiting = (presentation.prompt.as_ref()).is_some_and(|p| p.event.is_some());
+            if waiting || presentation.in_turn() {
                 presentation.queued.extend(wake);
             } else {
                 presentation.prompt = wake;
@@ -114,6 +155,9 @@ pub(crate) fn observe_user(
         let end = ends::notified_end(event).and_then(|end| presentation.live_end(end));
         presentation.notified(event, summary, end, replay);
         return;
+    }
+    if summary.is_none() && !continuation {
+        state.presentation.typed_first();
     }
     if replay || (!continuation && state.presentation.epoch.is_some()) {
         state.presentation.invalidate(sink);

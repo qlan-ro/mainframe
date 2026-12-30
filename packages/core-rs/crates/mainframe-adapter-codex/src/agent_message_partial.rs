@@ -167,7 +167,7 @@ pub(crate) fn handle_agent_message_delta(
     if let Some((item_id, text)) = state.agent_message_partial.accumulate(delta) {
         let content = vec![text_block(&text)];
         match presentation {
-            Some(p) => sink.on_message_partial_with_presentation(&item_id, content, p),
+            Some(p) => sink.on_message_partial_with_presentation(&item_id, content, None, p),
             None => sink.on_message_partial(&item_id, content),
         }
     }
