@@ -34,6 +34,14 @@ it('says what the rule does and takes, and saves another one', async () => {
   expect(await screen.findByText('No chat goes by itself. They take 2.8 GB now.')).toBeVisible();
 });
 
+it('asks for a choice when Claude’s own number can’t be used', async () => {
+  const saved = worker(0);
+  expect(await screen.findByText(/^The number in Claude’s settings isn’t valid\./)).toBeVisible();
+  expect(screen.queryByText(/0 (years|days)/)).toBeNull();
+  await choose(/^1 year/);
+  await waitFor(() => expect(saved).toEqual([{ keepDays: 365 }]));
+});
+
 it('keeps a number written by hand in view, and says why a change was refused', async () => {
   worker(90, 'Claude’s settings.json isn’t valid, so it was left as it is');
   expect(await screen.findByRole('combobox')).toHaveTextContent('90 days');

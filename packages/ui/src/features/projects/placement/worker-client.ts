@@ -55,6 +55,8 @@ import { LOCAL_WORKER } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
 const TIMEOUT_MS = 8000;
+/** It compares branches, copies files and deletes a folder of any size. */
+const ARCHIVE_TIMEOUT_MS = 120_000;
 
 export class WorkerUnavailable extends Error {
   override name = 'WorkerUnavailable';
@@ -102,14 +104,14 @@ async function targetOf(workerId: string): Promise<Target> {
   return { baseUrl: target.baseUrl, token: target.token, label };
 }
 
-function timedFetch(label: string): ClientFetch {
+function timedFetch(label: string, timeoutMs = TIMEOUT_MS): ClientFetch {
   return async (url, init) => {
     const controller = new AbortController();
     const signal = init.signal as AbortSignal | undefined;
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(abort, TIMEOUT_MS);
+    const timer = setTimeout(abort, timeoutMs);
     try {
       // `keepalive` lets a deletion get through while the window closes.
       const keepalive = init.method !== 'GET' && !init.body;
@@ -209,7 +211,9 @@ export interface WorkerApi {
 export async function workerApi(workerId: string): Promise<WorkerApi> {
   const target = await targetOf(workerId);
   const request = timedFetch(target.label);
-  const http = createHttpClient({ getBaseUrl: () => target.baseUrl, getToken: () => target.token }, request);
+  const config = { getBaseUrl: () => target.baseUrl, getToken: () => target.token };
+  const http = createHttpClient(config, request);
+  const archiving = createHttpClient(config, timedFetch(target.label, ARCHIVE_TIMEOUT_MS));
   const projects = createProjectsApi(http, request);
   const bots = createProjectBotsApi(http);
   const artifacts = createArtifactsApi(http);
@@ -241,10 +245,10 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
     },
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
-    archiveCheck: (id) => call(createChatsApi(http, browserQuery, (url) => url).checkArchive(0, id)),
+    archiveCheck: (id) => call(createChatsApi(archiving, browserQuery, (url) => url).checkArchive(0, id)),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
-    sessions: workerSessionsApi(http, target, call),
+    sessions: workerSessionsApi(http, archiving, target, call),
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
     handoffs: (projectId, homeChatId) => call(bots.handoffs(0, projectId, homeChatId)),

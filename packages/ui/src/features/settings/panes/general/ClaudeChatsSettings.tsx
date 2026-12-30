@@ -19,6 +19,7 @@ const OFFERED = [
 /** The three choices, and the number of days the person wrote into Claude's settings themselves. */
 function options(days: number) {
   if (OFFERED.some(({ id }) => id === String(days))) return OFFERED;
+  if (days === 0) return [{ id: '0', label: 'Not valid', description: 'Set in Claude’s settings.' }, ...OFFERED];
   return [{ id: String(days), label: keptFor(days), description: 'Set in Claude’s settings.' }, ...OFFERED];
 }
 
@@ -41,6 +42,11 @@ function useClaudeChats(port: number) {
   return { chats, failed, set };
 }
 
+function ruleFor(days: number) {
+  if (days === 0) return 'The number in Claude’s settings isn’t valid. Choose how long to keep chats.';
+  return keptAlways(days) ? 'No chat goes by itself.' : `A chat goes ${keptFor(days)} after its last use.`;
+}
+
 export function ClaudeChatsSettings({ port }: { port: number }) {
   const { chats, failed, set } = useClaudeChats(port);
   const [pending, setPending] = useState<number>();
@@ -61,7 +67,7 @@ export function ClaudeChatsSettings({ port }: { port: number }) {
       setPending(undefined);
     }
   }
-  const rule = keptAlways(days) ? 'No chat goes by itself.' : `A chat goes ${keptFor(days)} after its last use.`;
+  const rule = ruleFor(days);
   return (
     <PickerRow
       label={LABEL}

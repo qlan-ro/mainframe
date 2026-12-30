@@ -64,7 +64,7 @@ function useClaudeRule(port: number, active: boolean) {
 
 function whyGone(adapterId: string, kept: number | undefined) {
   if (adapterId !== 'claude') return 'This session’s transcript was deleted from disk by the CLI’s cleanup.';
-  if (kept === undefined) return 'Claude deletes a chat some time after its last use.';
+  if (!kept) return 'Claude deletes a chat some time after its last use.';
   if (keptAlways(kept)) return 'Claude deleted this chat before it was told to keep them.';
   return `Claude deletes a chat ${keptFor(kept)} after its last use.`;
 }
