@@ -8,7 +8,7 @@ import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { mfToast } from '@/lib/toast';
 import { uploadAttachment, type Todo, type TodoPriority, type TodoType } from '@/lib/api/todos';
 import { statusInput, type TaskState } from '../task-names';
-import { confirmDeleteTask } from '../confirm-delete-task';
+import { deleteTask } from '../delete-task';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
 import { withTypedLabels } from './label-options';
 import { readBase64, rejectFile, type PendingAttachment } from './use-task-attachments';
@@ -88,7 +88,7 @@ function usePendingAttachments() {
 }
 
 export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Options) {
-  const { create, update, remove } = useTodosStore();
+  const { create, update } = useTodosStore();
   const [initial] = useState(() => fieldsOf(todo));
   const [fields, setFields] = useState(initial);
   const [requestId] = useState(() => crypto.randomUUID());
@@ -135,8 +135,10 @@ export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Optio
     }
   }
 
-  async function destroy() {
-    if (todo && (await confirmDeleteTask(todo, () => remove(port, todo.id, projectId)))) onClose();
+  function destroy() {
+    if (!todo) return;
+    deleteTask(todo);
+    onClose();
   }
 
   const changed = pending.length > 0 || JSON.stringify(fields) !== JSON.stringify(initial);

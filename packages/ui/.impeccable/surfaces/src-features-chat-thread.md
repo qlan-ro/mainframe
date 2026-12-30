@@ -70,7 +70,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 
 - Group consecutive agents. When all have ended the group folds, and failed ones stay visible under it. While an individual row is closed, a second line shows its current step. Open it for usage counts, the expandable request, steps and result.
 
-- Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
+- A delegated task that ended well shows no toast: its result stands in the chat that gave it. Muting Delegated chat results silences the Failed and Stopped toasts too. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
 - Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. A delegated task's tab shows its status in its row's words, also when the session list leaves the task out. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
 - Use recorded Claude outcomes and usage. Distinguish unknown outcomes before and after loading. Resume opens the original agent. Only show a round's report inline when matched to that round.
 - An agent card's Stop appears only while the daemon offers a stop for that task on this window's connection, and says Stopped only once the agent is seen to end. An unconfirmed stop after 10 seconds offers Stop again.

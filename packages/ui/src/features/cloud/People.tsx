@@ -5,18 +5,15 @@ import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { TeamSettings } from '../cloud-team/TeamSettings';
 import { useWaitingDevices } from '../device-trust';
-import { keepOwnNotes, ownNotes } from '../projects/knowledge-command';
-import { keepOwnMemory } from '../projects/PrivateMemory';
 import { TabAction } from '../projects/settings/tab-action';
 import { knownAs, useCopies } from '../projects/shared-copy';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { cloudConfigured } from './account';
 import { CloudSignIn } from './CloudAccess';
-import { rememberProject, type Ended } from './known';
-import { shareInstructions } from './project-knowledge';
+import type { Ended } from './known';
 import { SavedNotice } from './SavedNotice';
 import { useCloudView } from './view';
-import { bindLocalProject, endedBy, hasBinding, refreshCloud } from './workspace';
+import { endedBy, refreshCloud } from './workspace';
 
 function SyncStatus({ failed }: { failed: boolean }) {
   return failed ? (
@@ -32,7 +29,7 @@ function SyncStatus({ failed }: { failed: boolean }) {
   );
 }
 
-function SignInFirst({ linked }: { linked: boolean }) {
+function SignInFirst() {
   const [login, setLogin] = useState(false);
   const close = useCallback(() => setLogin(false), []);
   return (
@@ -40,36 +37,30 @@ function SignInFirst({ linked }: { linked: boolean }) {
       <TabAction>
         <Button size="sm" data-testid="project-sign-in" onClick={() => setLogin(true)}>
           <Cloud />
-          {linked ? 'Sign in…' : 'Sign in to invite people…'}
+          Sign in…
         </Button>
       </TabAction>
       <p className="text-xs text-muted-foreground">
-        {linked
-          ? 'Sign in to Mainframe Cloud to see who is in this project.'
-          : 'Only you can see this project. Inviting someone needs a Mainframe Cloud account.'}{' '}
-        Your local projects keep working either way.
+        Sign in to Mainframe Cloud to see who is in this project. Your local projects keep working either way.
       </p>
       {login && <CloudSignIn close={close} />}
     </>
   );
 }
 
-/** The Members tab of one local project, in every state of the Cloud connection. */
-export function People({ local, instructions = '' }: { local: Pick<Project, 'id' | 'name'>; instructions?: string }) {
+/** The Members tab of a project that was shared once, in every state of the Cloud connection. */
+export function People({ local }: { local: Pick<Project, 'id'> }) {
   const view = useCloudView();
   const port = useKnownDaemonPort();
   const account = view.state === 'live' ? view.account : null;
   const copies = useCopies(local.id);
   const project = 'known' in view ? knownAs(view.known, copies) : null;
   const devices = useWaitingDevices(port, account ? project?.id : undefined);
-  if (view.state === 'signed-out') {
-    const linked = copies.some(({ projectId, workerId }) => hasBinding(null, projectId, workerId));
-    return cloudConfigured() ? <SignInFirst linked={linked} /> : null;
-  }
+  if (view.state === 'signed-out') return cloudConfigured() ? <SignInFirst /> : null;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
-  if (!project && hasBinding(known, local.id)) return <AccessEnded how={endedBy(known, local.id)} />;
-  const saved = project ? known.members[project.membershipId] : undefined;
+  if (!project) return <AccessEnded how={endedBy(known, local.id)} />;
+  const saved = known.members[project.membershipId];
   return (
     <div className="grid grid-cols-1 gap-3">
       {view.state === 'saved' && <SavedNotice reason={view.reason} savedAt={saved?.savedAt ?? known.savedAt} />}
@@ -77,27 +68,9 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
         key={known.profile.id}
         api={account?.api ?? null}
         saved={saved}
-        local={{ id: local.id, name: local.name }}
         project={project}
         devices={devices}
-        setup={
-          account
-            ? {
-                instructions: instructions.trim(),
-                notes: ownNotes(local.id).length,
-                share: (created, text) => shareInstructions({ account, project: created }, text),
-              }
-            : undefined
-        }
         onChanged={() => void refreshCloud()}
-        onPromoted={(created) => {
-          if (!account) return;
-          keepOwnNotes(local.id);
-          keepOwnMemory(account.profile.id, local.id);
-          bindLocalProject(account, created, local.id);
-          rememberProject(created);
-          void refreshCloud();
-        }}
       />
     </div>
   );

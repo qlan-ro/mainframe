@@ -14,6 +14,7 @@ import {
   raised,
   raisedWith,
   renderPopover,
+  standing,
   type,
   untilIdle,
 } from './branch-popover-fixture';
@@ -85,6 +86,28 @@ it.each<[action: string, api: 'gitPull' | 'gitMerge', reply: object, toasts: str
   expect(git[api]).toHaveBeenCalledTimes(1);
   expect(raised).toEqual(toasts);
   expect(git.getGitBranches).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['checkout', 'gitCheckout', 'Couldn’t switch to feat/login'],
+  ['pull', 'gitPull', 'Couldn’t pull feat/login'],
+  ['push', 'gitPush', 'Couldn’t push feat/login'],
+] as const)('keeps one notice while %s fails, and takes it away when it works', async (action, api, notice) => {
+  git[api].mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('timeout'));
+  const view = await renderPopover();
+  const attempt = async (call: number) => {
+    run(action);
+    if (action === 'push') view.rerender(popover({ open: false }));
+    await waitFor(() => expect(raised).toHaveLength(call));
+    view.rerender(popover());
+    await screen.findByTestId('git-branch-row-main');
+    await untilIdle();
+  };
+  await attempt(1);
+  await attempt(2);
+  expect(standing()).toEqual([notice]);
+  await attempt(3);
+  expect(standing()).toEqual([]);
 });
 
 it('refuses to pull a branch that tracks no remote', async () => {

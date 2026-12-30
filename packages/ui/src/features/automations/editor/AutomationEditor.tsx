@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import type { ActionCatalogEntry, AutomationCreateInput, AutomationSummary } from '../contract';
+import type { ActionCatalogEntry, AutomationCreateInput, AutomationStep, AutomationSummary } from '../contract';
 import { saveOnce, settleSave, useSaving } from '../data/settle-save';
 import { useAutomationsNav, type AutomationsEditorTarget } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -22,6 +22,7 @@ import { EditorHeader } from './EditorHeader';
 import { IssueFocusContext, type IssueFocusRequest } from './issue-focus';
 import { Recipe } from './Recipe';
 import { saveIssuesFrom } from './save-issues';
+import { BranchRemovedContext, useBranchUndo } from './remove-branch';
 import { useEditorDraft } from './use-editor-draft';
 import { useSchedules } from './use-schedules';
 import { WhenCard } from './WhenCard';
@@ -65,6 +66,9 @@ function EditorBody({
   const { draft, updateDraft } = editor;
   const catalog = useAutomationsStore((s) => s.catalog);
   const { triggers } = draft.definition;
+  const editSteps = (edit: (steps: AutomationStep[]) => AutomationStep[]) =>
+    updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, edit(d.definition.steps), catalog) }));
+  const branchRemoved = useBranchUndo(editSteps);
   const scopeTokens = useMemo(() => builtinTokens().concat(triggerTokens(triggers)), [triggers]);
 
   return (
@@ -89,15 +93,17 @@ function EditorBody({
         issues={issues}
       />
       <h3 className="mb-2 text-label font-medium text-muted-foreground">Steps</h3>
-      <Recipe
-        steps={draft.definition.steps}
-        onChange={(steps) => updateDraft((d) => ({ ...d, definition: applyStepsEdit(d.definition, steps, catalog) }))}
-        tokens={scopeTokens}
-        catalog={catalog}
-        issues={issues}
-        startAt={editor.startAt}
-        testId="automations-recipe-root"
-      />
+      <BranchRemovedContext value={branchRemoved}>
+        <Recipe
+          steps={draft.definition.steps}
+          onChange={(steps) => editSteps(() => steps)}
+          tokens={scopeTokens}
+          catalog={catalog}
+          issues={issues}
+          startAt={editor.startAt}
+          testId="automations-recipe-root"
+        />
+      </BranchRemovedContext>
     </div>
   );
 }

@@ -89,7 +89,6 @@ it('If: conditions start from a value in scope, and joining them with and/or app
 });
 
 it('If: Otherwise shows when it has steps, and opening an empty one changes nothing', async () => {
-  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
   const steps = renderRecipe([ifBlock({ otherwise: [{ id: 'n1', kind: 'notify', message: [] }] })]);
   expect(field('recipe-b1-otherwise')).toContainElement(field('step-n1'));
   expect(screen.getByText('Otherwise')).toBeInTheDocument();
@@ -105,7 +104,7 @@ it('If: Otherwise shows when it has steps, and opening an empty one changes noth
 
   await click('automations-if-remove-otherwise-b1');
   expect(query('recipe-b1-otherwise')).not.toBeInTheDocument();
-  expect(requestConfirm).toHaveBeenCalledOnce();
+  expect(requestConfirm).not.toHaveBeenCalled();
 });
 
 // The engine fails a loop that uses up its passes, so the ceiling must be visible and a cleared one must reach validation as 0.
@@ -225,40 +224,14 @@ const NESTED = ifBlock({
   then: [note('n1')],
   otherwise: [{ ...parallel([note('n2')], [note('n3')]), id: 'p1' }],
 });
-const HOLDS = (name: string, count: string, what: string, them = 'them') =>
-  `${name} has ${count} in it. Removing the ${what} removes ${them} too. This can't be undone.`;
+const HOLDS = (name: string, count: string, them = 'them') =>
+  `${name} has ${count} in it. Removing the block removes ${them} too. This can't be undone.`;
 it.each<[string, AutomationStep, string, string, AutomationStep[]]>([
-  ['an If', NESTED, 'step-delete-c1', HOLDS('“If … otherwise”', '4 steps', 'block'), []],
-  ['a Repeat', repeat({ steps: [NESTED] }), 'step-delete-b1', HOLDS('“Repeat for each”', '5 steps', 'block'), []],
-  [
-    'a Loop',
-    { ...LOOP, steps: [note('n1')] },
-    'step-delete-b1',
-    HOLDS('“Repeat while / until”', '1 step', 'block', 'it'),
-    [],
-  ],
-  ['a Retry', retry('a', 'b'), 'step-delete-b1', HOLDS('“Retry on failure”', '2 steps', 'block'), []],
-  [
-    'a Parallel',
-    parallel([note('n1')], [note('n2')]),
-    'step-delete-b1',
-    HOLDS('“Run in parallel”', '2 steps', 'block'),
-    [],
-  ],
-  [
-    'an Otherwise',
-    ifBlock({ then: [note('n9')], otherwise: [NESTED] }),
-    'if-remove-otherwise-b1',
-    HOLDS('Otherwise', '5 steps', 'branch'),
-    [ifBlock({ then: [note('n9')] })],
-  ],
-  [
-    'a branch',
-    parallel([NESTED], [], []),
-    'parallel-branch-remove-b1-0',
-    HOLDS('Branch 1', '5 steps', 'branch'),
-    [parallel([], [])],
-  ],
+  ['an If', NESTED, 'step-delete-c1', HOLDS('“If … otherwise”', '4 steps'), []],
+  ['a Repeat', repeat({ steps: [NESTED] }), 'step-delete-b1', HOLDS('“Repeat for each”', '5 steps'), []],
+  ['a Loop', { ...LOOP, steps: [note('n1')] }, 'step-delete-b1', HOLDS('“Repeat while / until”', '1 step', 'it'), []],
+  ['a Retry', retry('a', 'b'), 'step-delete-b1', HOLDS('“Retry on failure”', '2 steps'), []],
+  ['a Parallel', parallel([note('n1')], [note('n2')]), 'step-delete-b1', HOLDS('“Run in parallel”', '2 steps'), []],
 ])('asks before removing %s that holds steps, and says how many', async (_name, block, bin, body, left) => {
   const steps = renderRecipe([block]);
   vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);

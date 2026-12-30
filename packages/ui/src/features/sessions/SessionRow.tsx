@@ -27,6 +27,8 @@ import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionActions } from '@/features/session-actions/SessionActions';
 import { SessionContextMenu } from './SessionContextMenu';
 import { SessionActivity } from './SessionActivity';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { useIsDeleted } from '../undo-delete/pending';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
 import { SessionRowRename } from './SessionRowRename';
@@ -62,6 +64,8 @@ function SessionRowInner({
   depth = 0,
 }: SessionRowProps) {
   const { custom } = item;
+  const tagDeleted = useIsDeleted('tag');
+  const worker = useActiveWorkerId();
   const aui = useAui();
   const lineage = useForkLineageRow(item, depth);
   const { allItems } = useSessionLineage();
@@ -242,7 +246,7 @@ function SessionRowInner({
                 worktreeMissing={custom.worktreeMissing}
                 transcriptMissing={custom.transcriptMissing}
                 detectedPrs={custom.detectedPrs}
-                tags={custom.tags}
+                tags={custom.tags.filter((name) => !tagDeleted(worker, name))}
                 colorOf={colorOf}
                 parentState={lineage.parentState}
                 onOpenParent={openParent}

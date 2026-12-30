@@ -14,7 +14,7 @@ import { useSandboxStore } from '@/store/sandbox';
 import { useLaunchActions } from '../use-launch-actions';
 
 vi.mock('@/lib/api/launch');
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), dismissIfActive: vi.fn() } }));
 vi.mock('@/store/terminal-cleanup', () => ({ killAndDisposeCachedTerminals: vi.fn() }));
 
 const SCOPE = 'proj-B:/ws/b';
@@ -111,11 +111,17 @@ it('seeds the tunnel URLs, and the buffered output of a process that has shown n
   ]);
 });
 
-it('says why the daemon refused a start', async () => {
-  vi.mocked(startLaunchConfig).mockRejectedValue(new Error('Port 5357 is already in use.'));
+it('says why the daemon refused a start, until a start works', async () => {
+  vi.mocked(startLaunchConfig).mockRejectedValueOnce(new Error('Port 5357 is already in use.'));
   const result = await launch();
   await act(async () => result.current.handleLaunch(dev));
-  expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Failed to start "dev": Port 5357 is already in use.');
+  expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Failed to start "dev": Port 5357 is already in use.', {
+    id: expect.any(String),
+  });
+  expect(mfToast.dismissIfActive).not.toHaveBeenCalled();
+  await act(async () => result.current.handleLaunch(dev));
+  const { id } = vi.mocked(mfToast.error).mock.lastCall![1]!;
+  expect(mfToast.dismissIfActive).toHaveBeenCalledExactlyOnceWith(id);
 });
 
 it('selects the config last started in this scope, and reads the daemon again after a start and a stop', async () => {

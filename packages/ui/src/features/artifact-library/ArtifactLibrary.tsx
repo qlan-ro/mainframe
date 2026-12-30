@@ -213,9 +213,7 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       onChanged={library.changed}
       onPublished={({ artifactId, version }) => pages.go({ kind: 'shared', artifactId, version })}
       onDiscarded={() => {
-        dropKeptEdits(page.source, page.draftId);
         pages.go(null);
-        library.changed();
       }}
       onBack={() => pages.request(null)}
       onClose={() => pages.request('close')}

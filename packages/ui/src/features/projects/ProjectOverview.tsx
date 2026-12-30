@@ -122,7 +122,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
         loading={artifacts.loading}
         failed={artifacts.failed}
         retry={artifacts.reload}
-        action={
+        link={
           <SectionLink testId="project-library" onClick={() => void openArtifact({ projectId: project.id })}>
             All artifacts
           </SectionLink>

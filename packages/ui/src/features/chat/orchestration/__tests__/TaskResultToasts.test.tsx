@@ -86,14 +86,22 @@ it('shows only new visible results once across remounts with Task Complete off',
   list('running');
   const view = render(app());
   view.rerender(app(null));
-  list('completed');
+  list('failed');
   view.rerender(app());
-  expect(await screen.findByText('Done')).toBeVisible();
+  expect(await screen.findByText('Failed')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Open session' })).toBeVisible();
   view.rerender(app(null));
   view.rerender(app());
   expect(screen.getAllByText('Review filters')).toHaveLength(1);
   expect(screen.queryByText(/Run an automation|Audit the store/)).toBeNull();
+});
+
+it('stays quiet about a task that ended well', async () => {
+  list('running');
+  const view = render(app());
+  list('completed');
+  view.rerender(app());
+  await expectOnlyFreshResult(view);
 });
 
 it.each([
@@ -112,7 +120,6 @@ it.each([
 });
 
 it.each([
-  ['completed', 'Done'],
   ['failed', 'Failed'],
   ['cancelled', 'Stopped'],
   ['interrupted', 'Stopped'],
@@ -132,7 +139,7 @@ it.each([
   expect(screen.getByText('New review')).toBeVisible();
 });
 
-async function expectOnlyFreshResult(view: ReturnType<typeof render>, status: TaskStatus = 'completed') {
+async function expectOnlyFreshResult(view: ReturnType<typeof render>, status: TaskStatus = 'failed') {
   f.items = [...f.items, child('fresh', 'New review', status)] as SessionItem[];
   view.rerender(app());
   expect(await screen.findByText('New review')).toBeVisible();

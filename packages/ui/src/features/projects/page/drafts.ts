@@ -6,6 +6,7 @@ import { activeDraftSource, linkedDraftSource, type DraftSource } from '../../ar
 import { currentDraftLinks } from '../../artifact-library/linked-workers';
 import { readShelf, type DraftEntry, type Shelf } from '../../artifact-library/use-drafts';
 import { useRemoteDaemons } from '../../daemon/use-daemon-registry';
+import { useIsDeleted } from '../../undo-delete/pending';
 import { useActiveWorkerId } from '../placement/worker-client';
 import { createShelf, type ShelfSource } from './shelf';
 
@@ -46,6 +47,7 @@ export function useOwnDrafts(projectIds: readonly string[]) {
   const activeId = useActiveWorkerId();
   const remotes = useRemoteDaemons();
   const visible = useDraftAccess();
+  const discarded = useIsDeleted('draft');
   const listed = JSON.stringify(projectIds);
   const places = useMemo(
     () => (JSON.parse(listed) as string[]).flatMap((id) => placesOf(activeId, id, remotes)),
@@ -58,7 +60,7 @@ export function useOwnDrafts(projectIds: readonly string[]) {
       drafts: linked ? knownDrafts(activeId, projectId, source.workerId) : [],
     };
     return found
-      .filter((draft) => visible(draft, projectId, source.projectId))
+      .filter((draft) => visible(draft, projectId, source.projectId) && !discarded(source.workerId, draft.id))
       .map((draft) => ({ draft, projectId, source, offline }));
   });
   const here = entries.filter((_, i) => places[i]?.source.workerId === activeId);

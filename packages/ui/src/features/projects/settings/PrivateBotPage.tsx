@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useDiscardGuard } from '../../shared/use-discard-guard';
+import { useProjectSettings } from '../project-settings-store';
+import { useUnsavedForm } from '../../shared/use-unsaved-form';
 import { BotSkillsField } from '../bot-skills/BotSkillsField';
 import type { Origin } from '../placement/placement-store';
 import { useWorkerChoices, WorkerSelect } from '../placement/WorkerSelect';
@@ -142,12 +143,19 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
 export function PrivateBotPage({ row, origin, projectName, close, saved }: Props) {
   const edit = useBotEdit(row, origin, projectName, saved);
   const { draft, busy, error } = edit;
-  const { leave } = useDiscardGuard({
+  const { leave } = useUnsavedForm({
     changed: edit.changed,
     saving: busy,
-    body: `Your changes to ${row.name} are not saved.`,
+    notice: `Your changes to ${row.name} weren’t saved`,
     onClose: close,
-    onDiscard: edit.clear,
+    putAway: () => {
+      const putBack = edit.putAway();
+      const { projectId, showBot } = useProjectSettings.getState();
+      return () => {
+        putBack();
+        if (projectId) showBot(projectId, row.key);
+      };
+    },
   });
   useBotNavigation(leave);
   return (

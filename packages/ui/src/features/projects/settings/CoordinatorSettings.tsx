@@ -21,6 +21,7 @@ import { useStartedLock } from '../placement/use-started-lock';
 import { choiceLabel, useWorkerChoices, WorkerPicker } from '../placement/WorkerSelect';
 import { workerApi, workerLabel } from '../placement/worker-client';
 import { readMemory, writeMemory } from '../PrivateMemory';
+import { KeptForm } from '../../shared/KeptForm';
 import { TextDialog } from './TextDialog';
 
 interface Props {
@@ -56,16 +57,18 @@ function MyInstructions({ project, directory, coordinator, reload }: Props) {
       <Button variant="outline" size="xs" data-testid="my-instructions-edit" onClick={() => edit(true)}>
         Edit
       </Button>
-      {editing && (
-        <TextDialog
-          title="My instructions"
-          description={`How ${coordinator.name} should work with you. Only you can read this. Project instructions take priority.`}
-          value={myInstructions}
-          testId="my-instructions"
-          save={save}
-          close={() => edit(false)}
-        />
-      )}
+      <KeptForm open={editing} onOpen={() => edit(true)} onClose={() => edit(false)}>
+        {(close) => (
+          <TextDialog
+            title="My instructions"
+            description={`How ${coordinator.name} should work with you. Only you can read this. Project instructions take priority.`}
+            value={myInstructions}
+            testId="my-instructions"
+            save={save}
+            close={close}
+          />
+        )}
+      </KeptForm>
     </SettingRow>
   );
 }
@@ -109,20 +112,22 @@ function Memory(props: Props & { elsewhere?: string }) {
       <Button variant="outline" size="xs" data-testid="project-memory-edit" onClick={() => edit(true)}>
         Edit
       </Button>
-      {editing && (
-        <TextDialog
-          title="Memory"
-          description={memoryUse(props, elsewhere)}
-          value={memory}
-          maxBytes={TURN_CONTEXT_LIMITS.projectMemory}
-          testId="project-memory"
-          save={(text) => {
-            writeMemory(memoryKey, text);
-            setMemory(text.trim());
-          }}
-          close={() => edit(false)}
-        />
-      )}
+      <KeptForm open={editing} onOpen={() => edit(true)} onClose={() => edit(false)}>
+        {(close) => (
+          <TextDialog
+            title="Memory"
+            description={memoryUse(props, elsewhere)}
+            value={memory}
+            maxBytes={TURN_CONTEXT_LIMITS.projectMemory}
+            testId="project-memory"
+            save={(text) => {
+              writeMemory(memoryKey, text);
+              setMemory(text.trim());
+            }}
+            close={close}
+          />
+        )}
+      </KeptForm>
     </SettingRow>
   );
 }
@@ -217,7 +222,7 @@ export function CoordinatorSettings(props: Props) {
   const runsOn = usePlacement((p) => coordinatorWorker(p, origin));
   const elsewhere = runsOn === origin.workerId ? undefined : choiceLabel(choices, runsOn);
   return (
-    <div data-testid="coordinator-settings" className="divide-y divide-border">
+    <div data-testid="coordinator-settings">
       {elsewhere ? <KeptElsewhere {...props} worker={elsewhere} /> : <MyInstructions {...props} />}
       <Memory key={props.memoryKey} {...props} elsewhere={elsewhere} />
       <RunsOn {...props} />

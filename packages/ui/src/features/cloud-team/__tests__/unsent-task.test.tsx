@@ -1,9 +1,10 @@
 /** What a person writes in a shared task, when they close it by accident and when Cloud can't be reached. */
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { Toaster } from '@/components/ui/sonner';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { SharedIssues } from '../../cloud/SharedWork';
 import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../../cloud/workspace';
@@ -15,6 +16,7 @@ const outage = new TypeError('Couldn’t reach Mainframe Cloud. Check your conne
 const shared = workspaceAnswer({ projects: [ownerProject], issues: [sampleIssue] });
 
 afterEach(() => {
+  toast.dismiss();
   cleanup();
   act(() => {
     useCloudAccount.setState({ account: null });
@@ -44,7 +46,7 @@ async function show() {
         }
       </SharedIssues>
       <SharedTaskDialog />
-      <ConfirmDialogHost />
+      <Toaster />
     </>,
   );
   await screen.findByRole('button', { name: 'Task' });
@@ -58,12 +60,11 @@ async function fails(api: Account['api'], error: Error) {
 
 const detail = () => screen.queryByTestId('cloud-issues-detail-dialog');
 const comment = () => screen.getByTestId('cloud-issues-comment-input');
-const discard = () => screen.queryByTestId('discard-confirm');
 
 it.each([
-  ['a comment', 'cloud-issues-comment-input', 'Your comment is not posted.'],
-  ['the description', 'cloud-issues-edit-description', 'Your changes to this task are not saved.'],
-])('asks before Escape loses %s, and a click outside does nothing', async (_name, field, reason) => {
+  ['a comment', 'cloud-issues-comment-input', 'Your comment wasn’t posted'],
+  ['the description', 'cloud-issues-edit-description', `“${sampleIssue.title}” wasn’t saved`],
+])('closes on Escape and Reopen brings back %s, and a click outside does nothing', async (_name, field, reason) => {
   const { user } = await show();
   await user.click(screen.getByRole('button', { name: 'Task' }));
   if (field === 'cloud-issues-edit-description')
@@ -72,12 +73,11 @@ it.each([
   await user.click(document.querySelector('[data-slot=dialog-overlay]')!);
   expect(detail()).toBeInTheDocument();
   await user.keyboard('{Escape}');
-  expect(discard()).toHaveTextContent(reason);
-  await user.click(screen.getByRole('button', { name: 'Keep editing' }));
-  expect((screen.getByTestId(field) as HTMLTextAreaElement).value).toMatch(/ More$/);
-  await user.keyboard('{Escape}');
-  await user.click(screen.getByRole('button', { name: 'Discard' }));
   expect(detail()).toBeNull();
+  expect(await screen.findByText(reason)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Reopen' }));
+  if (!screen.queryByTestId(field)) await user.click(await screen.findByTestId('cloud-issues-read-description'));
+  expect((screen.getByTestId(field) as HTMLTextAreaElement).value).toMatch(/ More$/);
 });
 
 it('closes an unchanged task at once, and one being saved only after the answer', async () => {
@@ -86,7 +86,7 @@ it('closes an unchanged task at once, and one being saved only after the answer'
   await screen.findByTestId('cloud-issues-read-title');
   await user.keyboard('{Escape}');
   expect(detail()).toBeNull();
-  expect(discard()).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
 
   let refuse!: (error: Error) => void;
   vi.mocked(api.updateIssue).mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
@@ -100,14 +100,17 @@ it('closes an unchanged task at once, and one being saved only after the answer'
   expect(screen.getByTestId('cloud-issues-edit-error')).toHaveTextContent('Couldn’t reach Mainframe Cloud.');
 });
 
-it('asks before a new task is lost', async () => {
+it('brings a new task back with everything typed, and starts an empty one from the button', async () => {
   const { user } = await show();
   await user.click(screen.getByRole('button', { name: 'New' }));
   await user.type(screen.getByTestId('cloud-issues-create-description'), 'Call them');
   await user.keyboard('{Escape}');
-  expect(discard()).toHaveTextContent('This task is not created yet.');
-  await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(await screen.findByText('New task wasn’t saved')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Reopen' }));
   expect(screen.getByTestId('cloud-issues-create-description')).toHaveValue('Call them');
+  await user.keyboard('{Escape}');
+  await user.click(screen.getByRole('button', { name: 'New' }));
+  expect(screen.getByTestId('cloud-issues-create-description')).toHaveValue('');
 });
 
 it.each([

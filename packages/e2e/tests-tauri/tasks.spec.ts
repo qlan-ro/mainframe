@@ -477,7 +477,6 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-6').hover();
     await page.getByTestId('tasks-card-menu-6').click();
     await page.getByTestId('tasks-card-delete-6').click();
-    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-6')).toHaveCount(0, { timeout: 5_000 });
     await closeBoard(page);
 
@@ -494,7 +493,6 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-2').hover();
     await page.getByTestId('tasks-card-menu-2').click();
     await page.getByTestId('tasks-card-delete-2').click();
-    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-2')).toHaveCount(0, { timeout: 5_000 });
     await expectColumnCounts(page, { open: 3, in_progress: 1, done: 0 });
 
@@ -510,7 +508,6 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
-    await page.getByTestId('tasks-delete-confirm-confirm').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-4')).toHaveCount(0, { timeout: 5_000 });

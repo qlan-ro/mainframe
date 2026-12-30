@@ -19,30 +19,16 @@ export function innerSteps(step: AutomationStep): AutomationStep[] {
 const countSteps = (steps: AutomationStep[]): number =>
   steps.reduce((total, step) => total + 1 + countSteps(innerSteps(step)), 0);
 
-interface StepLoss {
-  what: 'block' | 'branch';
-  name: string;
-  steps: AutomationStep[];
-  testid: string;
-}
-
-/** The editor has no undo, so removing something that holds steps asks first. */
-export async function confirmStepLoss({ what, name, steps, testid }: StepLoss): Promise<boolean> {
-  if (steps.length === 0) return true;
-  const count = countSteps(steps);
+/** A block takes its steps with it, so one that holds any asks first. */
+export async function confirmBlockRemoval(block: AutomationStep, name: string): Promise<boolean> {
+  const count = countSteps(innerSteps(block));
+  if (count === 0) return true;
+  const it = count === 1 ? 'it' : 'them';
   return requestConfirm({
-    title: `Remove this ${what}?`,
-    body: `${name} has ${count} step${count === 1 ? '' : 's'} in it. Removing the ${what} removes ${count === 1 ? 'it' : 'them'} too. This can't be undone.`,
-    confirmLabel: `Remove ${what}`,
+    title: 'Remove this block?',
+    body: `“${name}” has ${count} step${count === 1 ? '' : 's'} in it. Removing the block removes ${it} too. This can't be undone.`,
+    confirmLabel: 'Remove block',
     destructive: true,
-    testid,
-  });
-}
-
-export const confirmBlockRemoval = (block: AutomationStep, name: string) =>
-  confirmStepLoss({
-    what: 'block',
-    name: `“${name}”`,
-    steps: innerSteps(block),
     testid: `automations-step-delete-confirm-${block.id}`,
   });
+}

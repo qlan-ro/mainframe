@@ -10,6 +10,12 @@ export function botDrafts<Base, Draft>() {
     };
     const remember = (base: Base, draft: Draft, destination = worker) =>
       useEdits.setState({ [key]: { base, draft, worker: destination } });
-    return { edit, clear, remember };
+    /** Takes the edit out, and returns the way to put it back. */
+    const putAway = () => {
+      const kept = useEdits.getState()[key];
+      useEdits.setState({ [key]: undefined });
+      return () => useEdits.setState({ [key]: kept });
+    };
+    return { edit, clear, remember, putAway };
   };
 }

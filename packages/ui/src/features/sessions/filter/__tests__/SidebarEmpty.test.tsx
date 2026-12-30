@@ -1,9 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useProjectsStore } from '@/store/projects';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useSessionFilters } from '@/store/session-filters';
 import type { Project } from '@qlan-ro/mainframe-types';
+import type { LinkedTreeRow } from '../../../projects/project-tree';
+import { storeDeletes, type PendingDelete } from '../../../undo-delete/pending';
+import { useLinkedChats } from '../../sidebar/linked-chats';
 import { SessionsSection } from '../../SessionsSection';
 import { rowItem, SessionRowProviders } from '../../__tests__/session-rows-fixture';
 import type { TagRegistry } from '../../tags/use-tag-registry';
@@ -26,6 +29,8 @@ function show(ids: string[]) {
 afterEach(() => {
   useSessionFilters.getState().clearSessionFilters();
   useSidebarPrefs.setState({ hiddenProjects: [] });
+  useLinkedChats.setState({ sources: {} });
+  storeDeletes([]);
 });
 
 it('reveals only the project with a match and keeps the filter', async () => {
@@ -54,4 +59,31 @@ it('brings back all hidden projects in one click', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
   expect(screen.queryByTestId('sidebar-projects-tally')).toBeNull();
   expect(screen.queryByTestId('sidebar-sessions-empty')).toBeNull();
+});
+
+const DELETED = { id: 'd', kind: 'tag', worker: 'local', scope: '', key: 'urgent', title: 'urgent', verb: 'Deleted' };
+const deleteTag = () => act(() => storeDeletes([{ ...DELETED, due: Date.now() } as PendingDelete]));
+const urgentFilter = () => screen.queryByRole('button', { name: 'Clear filters: urgent' });
+
+it('stops filtering by a tag that is deleted, and filters again after Undo', async () => {
+  useSessionFilters.getState().toggleTag('urgent');
+  show([]);
+  expect(await screen.findByText('No session is tagged urgent.')).toBeVisible();
+  deleteTag();
+  expect(urgentFilter()).toBeNull();
+  expect(screen.queryByText('No session is tagged urgent.')).toBeNull();
+  act(() => storeDeletes([]));
+  expect(urgentFilter()).toBeVisible();
+});
+
+it('still filters by a tag that another worker has', async () => {
+  const item = rowItem('beta', { projectId: 'web', tags: ['urgent'] });
+  const row = { kind: 'linked', key: 'beta', title: 'beta', state: 'idle', updatedAt: 1, open: () => {} };
+  const rows = [{ ...row, session: { workerId: 'attic', item } } as unknown as LinkedTreeRow];
+  useLinkedChats.setState({ sources: { attic: { projectId: 'web', rows } } });
+  useSessionFilters.getState().toggleTag('urgent');
+  show([]);
+  expect(await screen.findByRole('button', { name: 'Clear filters: urgent' })).toBeVisible();
+  deleteTag();
+  expect(urgentFilter()).toBeVisible();
 });

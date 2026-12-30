@@ -21,6 +21,7 @@ import { BoltIcon } from '@/components/ui/glyphs';
 import { ViewHeaderSlot } from '@/lib/view-header';
 import { cn } from '@/lib/utils';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { KeptFormsOutlet } from '../features/shared/KeptForm';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
 import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
@@ -62,6 +63,9 @@ const RequestToasts = lazy(() =>
 );
 const CredentialRequestToasts = lazy(() =>
   import('@/features/credentials/CredentialRequestToasts').then((m) => ({ default: m.CredentialRequestToasts })),
+);
+const ResumeDeletes = lazy(() =>
+  import('@/features/undo-delete/ResumeDeletes').then((m) => ({ default: m.ResumeDeletes })),
 );
 const TaskResultToasts = lazy(() =>
   import('@/features/chat/orchestration/TaskResultToasts').then((m) => ({ default: m.TaskResultToasts })),
@@ -218,6 +222,7 @@ function RuntimeBody({ port }: { port: number }) {
         <Suspense key={port} fallback={null}>
           <RequestToasts port={port} />
           <TaskResultToasts port={port} />
+          <ResumeDeletes />
           <CredentialRequestToasts />
         </Suspense>
       )}
@@ -236,6 +241,7 @@ function RuntimeBody({ port }: { port: number }) {
 
       <LazyReviewPanel />
       <TasksModalHost port={port} />
+      <KeptFormsOutlet />
       <AutomationsHost />
       <ArchiveWorktreeDialog />
       {!inProjectWorkspace() && <AutomationsRuntime />}

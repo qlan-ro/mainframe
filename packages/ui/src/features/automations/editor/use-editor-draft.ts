@@ -15,7 +15,8 @@ import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { AutomationSummary } from '../contract';
-import { sameEditorState, setEditorOnScreen } from '../data/settle-save';
+import { setEditorOnScreen } from '../data/editor-on-screen';
+import { sameEditorState } from '../data/settle-save';
 import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import type { ValidationIssue } from '../domain/validate';
@@ -79,6 +80,7 @@ export function useEditorDraft() {
     const { parkedEditor } = useAutomationsNav.getState();
     if (parkedEditor && parkedEditor.target === editorTarget) {
       const { name } = parkedEditor.state.draft;
+      if (parkedEditor.reopened) setState(parkedEditor.state);
       setOpened(parkedEditor.opened);
       setState((s) => (s.draft.name ? s : { ...s, draft: { ...s.draft, name } }));
       return;

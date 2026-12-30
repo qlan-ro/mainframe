@@ -1,5 +1,6 @@
 import { failureDetails } from '@/lib/toast-failure';
 import { useCallback, useMemo, useState } from 'react';
+import { failureNotice } from '@/lib/failure-notice';
 import { mfToast } from '@/lib/toast';
 import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
 import { gitCreateBranch, gitPull, gitPush, gitAbort, gitRenameBranch } from '@/lib/api/git';
@@ -85,33 +86,48 @@ export function useBranchActions(props: MenuActionsProps): BranchActions {
   });
 
   const handlePull = useCallback(
-    async (branch: string) =>
-      withBusy(`Couldn’t pull ${branch}`, async () => {
-        const info = branches?.local.find((b) => b.name === branch);
-        const slashIdx = info?.tracking?.indexOf('/') ?? -1;
-        const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
-        const remoteBranch = slashIdx > 0 ? info!.tracking!.slice(slashIdx + 1) : undefined;
-        if (!remote || !remoteBranch) {
-          mfToast.error(`Couldn’t pull ${branch}`, { description: 'It isn’t linked to a branch on the remote.' });
-          return;
-        }
-        const scopeOpts = folder ? { folder } : { chatId };
-        const result = await gitPull(port, projectId, {
-          remote,
-          branch: remoteBranch,
-          localBranch: branch,
-          ...scopeOpts,
-        });
-        if (result.status === 'conflict') {
-          mfToast.error('Pull stopped at conflicts', { description: 'The same lines changed here and on the remote.' });
-        } else if (result.status === 'up-to-date') {
-          mfToast.info('Already up to date');
-        } else {
-          const { changes } = result.summary;
-          mfToast.success(changes > 0 ? `Pulled ${changes} changes` : `Updated ${branch}`);
-        }
-        await loadBranches();
-      }),
+    async (branch: string) => {
+      const failed = failureNotice('pull', projectId, folder, branch);
+      return withBusy(
+        `Couldn’t pull ${branch}`,
+        async () => {
+          const info = branches?.local.find((b) => b.name === branch);
+          const slashIdx = info?.tracking?.indexOf('/') ?? -1;
+          const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
+          const remoteBranch = slashIdx > 0 ? info!.tracking!.slice(slashIdx + 1) : undefined;
+          if (!remote || !remoteBranch) {
+            mfToast.error(`Couldn’t pull ${branch}`, {
+              id: failed.id,
+              description: 'It isn’t linked to a branch on the remote.',
+            });
+            return;
+          }
+          const scopeOpts = folder ? { folder } : { chatId };
+          const result = await gitPull(port, projectId, {
+            remote,
+            branch: remoteBranch,
+            localBranch: branch,
+            ...scopeOpts,
+          });
+          if (result.status === 'conflict') {
+            mfToast.error('Pull stopped at conflicts', {
+              id: failed.id,
+              description: 'The same lines changed here and on the remote.',
+            });
+            return void (await loadBranches());
+          }
+          failed.clear();
+          if (result.status === 'up-to-date') {
+            mfToast.info('Already up to date');
+          } else {
+            const { changes } = result.summary;
+            mfToast.success(changes > 0 ? `Pulled ${changes} changes` : `Updated ${branch}`);
+          }
+          await loadBranches();
+        },
+        failed.id,
+      );
+    },
     [port, projectId, chatId, folder, branches, loadBranches, withBusy],
   );
 
@@ -119,15 +135,17 @@ export function useBranchActions(props: MenuActionsProps): BranchActions {
   const handlePush = useCallback(
     async (branch: string) => {
       setRejection(undefined);
+      const failed = failureNotice('push', projectId, folder, branch);
       await runBusy(async () => {
         const scopeOpts = folder ? { folder } : { chatId };
         const result = await gitPush(port, projectId, { branch, ...scopeOpts });
         if (result.status === 'rejected') throw new Error(result.message);
+        failed.clear();
         mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
         await loadBranches();
       }).catch((error) => {
         const failure = failureDetails(error, 'The remote didn’t accept the push.');
-        if (menu?.() !== 'open') mfToast.error(`Couldn’t push ${branch}`, failure);
+        if (menu?.() !== 'open') mfToast.error(`Couldn’t push ${branch}`, { id: failed.id, ...failure });
         setRejection({ branch, reason: failure.description, dismiss: () => setRejection(undefined) });
       });
     },

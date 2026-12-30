@@ -7,11 +7,10 @@
  * controller is also kept live by `useSideChatTab` while the parent is on
  * screen, so the header toggle knows its state with the tab closed.
  *
- * Closing the tab keeps the side chat. Discard, here, deletes it, and asks
- * first: it cannot be undone.
+ * Closing the tab keeps the side chat. Discard, here, deletes it, with Undo.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { AuiProvider, useAui } from '@assistant-ui/react';
 import { Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
@@ -24,33 +23,16 @@ import { SideChatEmpty } from '@/features/side-chat/SideChatEmpty';
 import { useKnowsMainChat, useSentMainChat } from '@/features/side-chat/use-main-chat-known';
 import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
-import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
-import { discardChat } from '@/lib/api/chats';
-import { askDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
+import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
+import { discardSideChat } from '@/features/side-chat/discard-side-chat';
 import { useLayoutStore } from '@/store/layout';
 import { ConversationMenu } from './ConversationMenu';
 import { ConversationFooter } from './ConversationFooter';
 import { useChatBranch } from './use-chat-branch';
-import { closeChatTab } from './conversation-tabs';
 import { DraftKeeper } from './DraftKeeper';
 import { useDeclareConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { useConversationThread } from './use-conversation-thread';
-
-function useDiscard({ chatId }: { chatId: string }) {
-  const port = useDaemonPort();
-  const discard = useCallback(async () => {
-    if (!(await askDiscardSideChat(() => discardChat(port, chatId)))) return;
-    unregisterSideChat(chatId);
-    closeChatTab(chatId);
-  }, [port, chatId]);
-  return (
-    <DropdownMenuItem data-testid={`side-chat-discard-${chatId}`} onSelect={() => void discard()}>
-      <Trash2 />
-      Discard side chat…
-    </DropdownMenuItem>
-  );
-}
 
 /** Which chat it stands beside, how much of it it knows, and the branch both work on. */
 function SideChatFacts({ chatId, parentChatId }: { chatId: string; parentChatId: string }) {
@@ -72,7 +54,6 @@ function SideChatFacts({ chatId, parentChatId }: { chatId: string; parentChatId:
 }
 
 export function SideChatTabBody({ chatId, active }: { chatId: string; active: boolean }) {
-  const discard = useDiscard({ chatId });
   const aui = useAui();
   const controller = useChatController(chatId, useDaemonPort());
   const config = useConversationThread(controller);
@@ -93,7 +74,13 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
               <FadeLabel>{`Beside “${parentTitle}”`}</FadeLabel>
             </DropdownMenuLabel>
           )}
-          {discard}
+          <DropdownMenuItem
+            data-testid={`side-chat-discard-${chatId}`}
+            onSelect={() => discardSideChat(chatId, parentChatId, parentTitle ?? undefined)}
+          >
+            <Trash2 />
+            Discard side chat
+          </DropdownMenuItem>
         </ConversationMenu>
         <SideChatFacts chatId={chatId} parentChatId={parentChatId} />
         <SideChatNotice parentChatId={parentChatId} />

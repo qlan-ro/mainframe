@@ -6,7 +6,7 @@
  *
  * Testid reference:
  *   side-chat-toggle-<parentId>         — the chat header's side-chat button
- *   workspace-actions-chat-<sideId> / side-chat-discard-<sideId> / side-chat-discard-dialog
+ *   workspace-actions-chat-<sideId> / side-chat-discard-<sideId>
  *   workspace-tab-chat-<chatId>         — a chat's tab pill (role=tab)
  *   workspace-tab-close-chat-<chatId>   — its close button
  *   workspace-conversation-chat-<chatId> — its body
@@ -102,19 +102,18 @@ test.describe('§workspace-chats', () => {
     await expect(page.locator(CHAT_TABS)).toHaveCount(0);
   });
 
-  test('discarding a side chat asks first', async () => {
+  test('Undo brings a discarded side chat back', async () => {
     const { page } = app;
     const toggle = page.getByTestId(`side-chat-toggle-${chatA}`);
     await toggle.click();
     const discard = page.locator('[data-testid^="side-chat-discard-"]').first();
     await page.locator('[data-testid^="workspace-actions-chat-"]').click();
     await discard.click();
-    await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator(BODIES)).toHaveCount(1);
 
     await page.locator('[data-testid^="workspace-actions-chat-"]').click();
     await discard.click();
-    await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Discard' }).click();
     await expect(page.locator(BODIES)).toHaveCount(0);
     await expect(toggle).toHaveAttribute('data-side-chat-status', 'none', { timeout: 10_000 });
   });

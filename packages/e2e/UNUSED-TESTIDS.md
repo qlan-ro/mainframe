@@ -336,7 +336,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2325) minus e2e ref
 - `automations-details-run`
 - `automations-details-step-${…}`
 - `automations-details-toggle`
-- `automations-discard-confirm`
 - `automations-draft-preview`
 - `automations-editor`
 - `automations-editor-cancel`
@@ -678,7 +677,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2325) minus e2e ref
 - `tasks-board-loading`
 - `tasks-board-loading-retry`
 - `tasks-board-retry`
-- `tasks-delete-confirm`
 - `tasks-edit-body`
 - `tasks-edit-priority`
 - `tasks-edit-project`
@@ -1997,7 +1995,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2325) minus e2e ref
 
 ## discard (1)
 
-- `discard-confirm`
 
 ## fork (1)
 

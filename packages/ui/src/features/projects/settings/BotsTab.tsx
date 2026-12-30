@@ -23,6 +23,7 @@ import { OtherBots } from './OtherBots';
 import { SharedBotVoiceSetting } from './SharedBotVoiceSetting';
 import { TabAction } from './tab-action';
 import { useBotRows } from './use-bot-rows';
+import { KeptForm } from '../../shared/KeptForm';
 import type { Waiting } from './use-waiting';
 
 const Templates = lazy(async () => ({ default: (await import('../../bot-templates')).BotTemplates }));
@@ -93,7 +94,9 @@ function AddBot({ projectId }: { projectId: string }) {
         <PlusIcon />
         New bot…
       </Button>
-      {adding && <NewBotDialog id={projectId} close={() => add(false)} />}
+      <KeptForm open={adding} onOpen={() => add(true)} onClose={() => add(false)}>
+        {(close) => <NewBotDialog id={projectId} close={close} />}
+      </KeptForm>
     </TabAction>
   );
 }

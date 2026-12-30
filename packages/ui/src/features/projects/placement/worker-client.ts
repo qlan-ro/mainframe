@@ -15,6 +15,7 @@ import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/ar
 import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import { createFilesApi } from '@qlan-ro/mainframe-client-core/api/files';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
+import { createTodosApi } from '@qlan-ro/mainframe-client-core/api/todos';
 import { createSessionMovesApi, type MoveRemote } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
@@ -110,7 +111,9 @@ function timedFetch(label: string): ClientFetch {
     signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(abort, TIMEOUT_MS);
     try {
-      return await fetch(url, { ...(init as RequestInit), signal: controller.signal });
+      // `keepalive` lets a deletion get through while the window closes.
+      const keepalive = init.method !== 'GET' && !init.body;
+      return await fetch(url, { ...(init as RequestInit), signal: controller.signal, keepalive });
     } catch {
       throw new WorkerOffline(label);
     } finally {
@@ -191,6 +194,7 @@ export interface WorkerApi {
     keep(projectId: string, draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
     previews(projectId: string): ReturnType<typeof createArtifactPreviewsApi>;
   };
+  removeTask(id: string): Promise<void>;
   /** Other people's devices that can open what that worker shares. */
   trustedDevices(): Promise<TrustedPeer[]>;
   /** Moves this person's private forks out of a project they lost. Safe to repeat. */
@@ -255,6 +259,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       keep: (projectId, draftId, input) => call(artifacts.keepAgentChange(projectId, draftId, input)),
       previews: (projectId) => createArtifactPreviewsApi(http, projectId),
     },
+    removeTask: (id) => call(createTodosApi(http).deleteTodo(0, id)),
     trustedDevices: () =>
       call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
     releaseForks: (projectId) => call(createPrivateForkApi(http).release(0, projectId)),

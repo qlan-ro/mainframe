@@ -8,7 +8,8 @@ import { useBotNavigation } from '@/features/projects/settings/use-bot-navigatio
 import { useAdapters } from '@/store/adapters';
 import { CloudAway } from '../cloud/CloudAway';
 import { describeModel } from '../projects/settings/bot-rows';
-import { useDiscardGuard } from '../shared/use-discard-guard';
+import { useProjectSettings } from '../projects/project-settings-store';
+import { useUnsavedForm } from '../shared/use-unsaved-form';
 import { audienceText, type Audience, type Scope } from './audience';
 import { SharedBotFields } from './SharedBotFields';
 import { useSharedBotEdit } from './use-shared-bot-edit';
@@ -55,12 +56,19 @@ export function SharedBotPage({ bot, scope, audience, close, saved }: Props) {
   const edit = useSharedBotEdit(scope, bot, saved);
   const { draft, latest, busy, error } = edit;
   const provider = describeModel(useAdapters(), bot.adapterId);
-  const { leave } = useDiscardGuard({
+  const { leave } = useUnsavedForm({
     changed: edit.dirty,
     saving: busy,
-    body: `Your changes to ${bot.name} are not saved.`,
+    notice: `Your changes to ${bot.name} weren’t saved`,
     onClose: close,
-    onDiscard: edit.clear,
+    putAway: () => {
+      const putBack = edit.putAway();
+      const { projectId, showBot } = useProjectSettings.getState();
+      return () => {
+        putBack();
+        if (projectId) showBot(projectId, `shared:${bot.id}`);
+      };
+    },
   });
   useBotNavigation(leave);
   return (

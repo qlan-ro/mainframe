@@ -18,17 +18,10 @@ import { Hint } from '@/components/ui/hint';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { stageDiscard, takeDiscard } from '@/features/sessions/runtime/archive-confirm-bridge';
-import {
-  archiveChat,
-  continueChatHere,
-  continueChatInProjectRoot,
-  discardChat,
-  recreateChatWorktree,
-} from '@/lib/api/chats';
+import { archiveChat, continueChatHere, continueChatInProjectRoot, recreateChatWorktree } from '@/lib/api/chats';
 import { confirmDiscardSession } from '@/features/sessions/sidebar/confirm-discard-session';
 import { chatToSessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { askDiscardSideChat } from '@/features/side-chat/confirm-discard-side-chat';
-import { unregisterSideChat } from '@/features/side-chat/side-chat-ids';
+import { discardSideChat } from '@/features/side-chat/discard-side-chat';
 import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 
 function MissingPath({ path }: { path: string }) {
@@ -180,13 +173,12 @@ export function DegradedChatCard() {
           // Inside a SideChatScope, `aui.threadListItem` is unbound (see
           // side-chat-scope.tsx) and still resolves to the PARENT's item from
           // the extended root, so aui's delete() would archive the parent
-          // instead of this side chat. Route through `discardChat` directly —
-          // the same route the panel header's own close button uses — and
-          // unregister the id (todo #344).
+          // instead of this side chat. It goes the way the tab menu's
+          // Discard does (todo #344).
           onClick={() =>
             run('delete', async () => {
               if (sideChatScope != null) {
-                if (await askDiscardSideChat(() => discardChat(port, chatId))) unregisterSideChat(chatId);
+                discardSideChat(chatId, sideChatScope.parentChatId);
                 return;
               }
               if (!chat.temporary) {

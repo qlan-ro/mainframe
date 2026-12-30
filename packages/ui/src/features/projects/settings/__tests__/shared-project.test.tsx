@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../../cloud/account';
 import { refreshCloud } from '../../../cloud/workspace';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { confirmWorkerBinding } from '../../../sessions/run-on/worker-bindings';
 import { useProjectSettings } from '../../project-settings-store';
@@ -97,7 +96,6 @@ it('shows the shared project’s team and workers on a server’s matched copy, 
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'p');
   showSettings();
   expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
-  expect(screen.queryByText(/is private to you/)).toBeNull();
 
   await userEvent.click(screen.getByTestId('project-settings-workers'));
   expect(await screen.findByTestId('project-workers-row-w', {}, { timeout: 5_000 })).toBeVisible();
@@ -107,6 +105,17 @@ it('shows the shared project’s team and workers on a server’s matched copy, 
 
   act(signOut);
   expect(await screen.findByText(/Sign in to Mainframe Cloud to see who is in this project/)).toBeVisible();
+});
+
+it('has a Members page from the first share on, also after signing out', async () => {
+  localStorage.clear();
+  showSettings();
+  expect(await screen.findByRole('tab', { name: 'Bots' })).toBeVisible();
+  expect(screen.queryByRole('tab', { name: 'Members' })).toBeNull();
+  await act(() => signIn('owner'));
+  expect(screen.getByRole('tab', { name: 'Members' })).toBeVisible();
+  act(signOut);
+  expect(screen.getByRole('tab', { name: 'Members' })).toBeVisible();
 });
 
 it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {
@@ -233,8 +242,6 @@ it('keeps an unsaved bot edit and an unsent note through an outage', async () =>
     expect(screen.getByLabelText<HTMLTextAreaElement>('Instructions').value).toMatch(/ Use blue\.$/);
     await lose(false);
     fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
-    expect(useConfirmBridge.getState().pending?.body).toMatch(/^Your changes to .* are not saved\.$/);
-    act(() => useConfirmBridge.getState().resolve(true));
     await screen.findByTestId('bot-row-iris');
   }
 
@@ -265,7 +272,6 @@ it('keeps what the owner wrote before sharing in view, and shares the instructio
   expect(cloud.writes[0]?.body).toEqual({ revision: 0, instructions: 'Write in British English.' });
   expect(screen.queryByTestId('project-instructions-own')).toBeNull();
   await userEvent.click(within(notes).getByRole('button', { name: /^Remove note/ }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Remove note' }));
   await waitFor(() => expect(screen.queryByTestId('project-knowledge-own')).toBeNull());
   expect(cloud.writes).toHaveLength(1);
 });

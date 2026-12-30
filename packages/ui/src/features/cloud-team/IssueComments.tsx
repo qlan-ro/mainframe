@@ -2,6 +2,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
+import { useKeptState } from '../shared/kept-forms';
 import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -35,7 +36,7 @@ export function IssueComments({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useKeptState('comment', () => '');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const requestIdRef = useRef(crypto.randomUUID());

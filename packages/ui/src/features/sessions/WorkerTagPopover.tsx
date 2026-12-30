@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Tag } from '@qlan-ro/mainframe-types';
 import { workerApi } from '../projects/placement/worker-client';
+import { useIsDeleted } from '../undo-delete/pending';
 import type { WorkerSessionsApi } from '../projects/placement/worker-sessions-api';
 import { useWorkerSessions } from './runtime/worker-sessions';
 import { setWorkerSessionTags } from './sidebar/worker-session-actions';
@@ -11,7 +12,9 @@ import { useTagPopoverTarget } from './tags/use-tag-popover-target';
 import type { TagRegistry } from './tags/use-tag-registry';
 
 function useWorkerTagRegistry(workerId: string): TagRegistry {
-  const [tags, setTags] = useState<Tag[]>([]);
+  const [listed, setTags] = useState<Tag[]>([]);
+  const deleted = useIsDeleted('tag');
+  const tags = useMemo(() => listed.filter(({ name }) => !deleted(workerId, name)), [listed, deleted, workerId]);
   const [loading, setLoading] = useState(true);
   const refresh = useCallback(async () => {
     try {
@@ -29,12 +32,12 @@ function useWorkerTagRegistry(workerId: string): TagRegistry {
       await refresh();
     };
     return {
+      workerId,
       tags,
       loading,
       refresh,
       create: (name, color) => change((api) => api.create(name, color)),
       update: (name, patch) => change((api) => api.update(name, patch)),
-      remove: (name) => change((api) => api.remove(name)),
       colorOf: (name) => tags.find((tag) => tag.name === name)?.color ?? 'blue',
     };
   }, [workerId, tags, loading, refresh]);

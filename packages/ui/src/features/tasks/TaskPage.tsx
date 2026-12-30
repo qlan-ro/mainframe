@@ -12,7 +12,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { STATE_NAMES } from './task-names';
 import { relativeTime } from './relative-time';
 import { useTasksModal } from './use-tasks-modal';
-import { confirmDeleteTask } from './confirm-delete-task';
+import { deleteTask } from './delete-task';
 import { SavedAttachments } from './sidebar/TaskAttachments';
 import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTaskSessions } from './task-sessions';
@@ -56,7 +56,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
           <SavedAttachments port={port} todoId={todo.id} />
           <TaskSessionList ids={sessions} close={close} />
         </div>
-        <TaskFooter port={port} todo={todo} busy={busy} start={start} edit={edit} close={close} />
+        <TaskFooter todo={todo} busy={busy} start={start} edit={edit} close={close} />
       </DialogContent>
     </Dialog>
   );
@@ -121,11 +121,10 @@ function Dependencies({ todo }: { todo: Todo }) {
   );
 }
 
-function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: boolean }) {
-  async function destroy(anchor: HTMLElement) {
-    const remove = () => useTodosStore.getState().remove(port, todo.id, todo.project_id);
-    const removed = await confirmDeleteTask(todo, remove, anchor);
-    if (removed) close();
+function TaskFooter({ todo, busy, start, edit, close }: Omit<Props, 'port'> & { busy: boolean }) {
+  function destroy() {
+    deleteTask(todo);
+    close();
   }
   return (
     <DialogFooter className="flex-row flex-wrap items-center">
@@ -136,7 +135,7 @@ function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: bo
         aria-label="Delete task"
         data-testid="tasks-read-delete"
         disabled={busy}
-        onClick={(event) => void destroy(event.currentTarget)}
+        onClick={destroy}
       >
         <Trash2 />
       </Button>

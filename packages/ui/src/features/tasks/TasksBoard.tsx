@@ -20,7 +20,7 @@ import { usePageTasks } from './use-page-tasks';
 import { useTodosStore } from './use-todos-store';
 import { hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
 import { refreshCloud } from '../cloud/workspace';
-import { confirmDeleteTask } from './confirm-delete-task';
+import { deleteTask } from './delete-task';
 import { TasksLoadError } from './TasksLoadError';
 import { TasksFilterBar } from './TasksFilterBar';
 import { BoardEntry } from './BoardEntry';
@@ -45,7 +45,7 @@ interface Props {
 export function TasksBoard({ port, projectIds, onStartSession }: Props): React.ReactElement {
   const { projects, own, shared, options, filters, multi, ownShown, sharedShown } = usePageTasks(projectIds);
   const { todos: all, loading, error } = own;
-  const { load, sort, move, remove, setFilters, setSort } = useTodosStore();
+  const { load, sort, move, setFilters, setSort } = useTodosStore();
   const todos = all.filter((t) => inProjects(t.project_id, filters));
   const shown = projectIds.filter((id) => inProjects(id, filters));
   const targets = options.filter((p) => shown.includes(p.value));
@@ -85,9 +85,9 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
     openEdit({ projectId: todo.project_id, todoId: todo.id });
   }
 
-  async function handleDelete(id: string) {
+  function handleDelete(id: string) {
     const todo = todos.find((t) => t.id === id);
-    if (todo) await confirmDeleteTask(todo, () => remove(port, id, todo.project_id));
+    if (todo) deleteTask(todo);
   }
 
   function handleMove(port: number, id: string, status: Todo['status'], moveProjectId: string) {
@@ -141,7 +141,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
           projects={projects}
           multi={multi}
           onEdit={handleEdit}
-          onDelete={(id) => void handleDelete(id)}
+          onDelete={handleDelete}
           onStartSession={handleStart}
           onMove={handleMove}
           onOpenShared={(task) => openShared({ task })}
