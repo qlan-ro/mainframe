@@ -9,6 +9,8 @@ const TYPING_PAUSE_MS = 200;
 
 const kept = new Map<string, TurnBookmark[]>();
 let watching = false;
+/** Raised by every change, so that an answer asked for before it is not kept. */
+let changes = 0;
 
 const urlOf = (port: number, chatId: string) => `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/bookmarks`;
 
@@ -16,8 +18,9 @@ function watchChanges(): void {
   if (watching) return;
   watching = true;
   daemonWs.onEvent((event) => {
-    if (event.type === 'connection.ready') kept.clear();
-    if (event.type !== 'chat.bookmarks_changed') return;
+    if (event.type !== 'connection.ready' && event.type !== 'chat.bookmarks_changed') return;
+    changes++;
+    if (event.type === 'connection.ready') return kept.clear();
     for (const url of kept.keys()) if (url.endsWith(`/${encodeURIComponent(event.chatId)}/bookmarks`)) kept.delete(url);
   });
 }
@@ -28,7 +31,12 @@ async function readAll(urls: string[], isCurrent: () => boolean, progress: () =>
   const work = async () => {
     for (let url = left.shift(); url && isCurrent(); url = left.shift()) {
       try {
+        const asked = changes;
         const rows = await request<TurnBookmark[]>('GET', url);
+        if (asked !== changes) {
+          left.push(url);
+          continue;
+        }
         kept.set(url, rows);
         if (rows.length > 0 && isCurrent()) progress();
       } catch {

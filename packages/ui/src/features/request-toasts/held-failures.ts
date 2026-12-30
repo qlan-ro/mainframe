@@ -13,4 +13,7 @@ export const holdFailure = (failure: HeldFailure) =>
     failed: [...failed.filter(({ chatId }) => chatId !== failure.chatId), failure],
   }));
 
+export const forgetFailure = (chatId: string) =>
+  useHeldFailures.setState(({ failed }) => ({ failed: failed.filter((failure) => failure.chatId !== chatId) }));
+
 export const forgetFailures = () => useHeldFailures.setState({ failed: [] });

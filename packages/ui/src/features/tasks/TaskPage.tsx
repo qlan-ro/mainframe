@@ -56,7 +56,8 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
                   onClick={(event) => {
                     event.preventDefault();
                     close();
-                    void openSessionPlace(source);
+                    // A short selection is the title alone.
+                    void openSessionPlace({ ...source, words: text.trim() || todo.title });
                   }}
                 >
                   {source.title}

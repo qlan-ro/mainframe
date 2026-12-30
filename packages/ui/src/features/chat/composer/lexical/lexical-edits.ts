@@ -145,6 +145,29 @@ export function $selectedRange(): TextRange | undefined {
   return { start: $pointOffset(start), end: $pointOffset(end) };
 }
 
+/** Inside a read: the caret's place in the composer text. */
+export function $caretOffset(): number | undefined {
+  const selection = $getSelection();
+  return $isRangeSelection(selection) ? $pointOffset(selection.focus) : undefined;
+}
+
+/** Inside an update: the caret at that place in the composer text, beside a chip that would hold it. */
+export function $placeCaret(offset: number): void {
+  let left = offset;
+  for (const paragraph of $getRoot().getChildren()) {
+    if (!$isElementNode(paragraph)) continue;
+    for (const [index, child] of paragraph.getChildren().entries()) {
+      const length = child.getTextContent().length;
+      if ($isTextNode(child) && !$isDirectiveNode(child) && left <= length) return void child.select(left, left);
+      if (left < length) return void paragraph.select(index, index);
+      left -= length;
+    }
+    if (left === 0) return void paragraph.selectEnd();
+    left -= 1;
+  }
+  $getRoot().selectEnd();
+}
+
 /** Segments as nodes; a `\n` inside a text segment becomes a line break. */
 function $segmentNodes(segments: readonly Unstable_DirectiveSegment[]): LexicalNode[] {
   const nodes: LexicalNode[] = [];

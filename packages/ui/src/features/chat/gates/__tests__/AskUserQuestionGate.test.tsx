@@ -228,7 +228,7 @@ it('starts empty for another question under the same request id', () => {
   expect(byId('chat-question-other-input-0')).toHaveValue('');
 });
 
-it('ignores a number as soon as the composer has text, including a space', () => {
+it('takes a number on the card while the message box has text', () => {
   ask([FORMAT]);
   const footer = byId('chat-thread');
   footer.setAttribute('data-chat-footer', '');
@@ -237,10 +237,9 @@ it('ignores a number as soon as the composer has text, including a space', () =>
   footer.append(input);
   const choice = screen.getByRole('radio', { name: 'MP4' });
   choice.focus();
-  input.value = ' ';
+  input.value = 'A long answer';
   fireEvent.keyDown(choice, { key: '2' });
-  expect(screen.getByRole('radio', { name: 'GIF' })).not.toBeChecked();
-  expect(reply).not.toHaveBeenCalled();
+  expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
 });
 
 const PICKED = { question: 'Pick a size', options: [{ label: 'S (Recommended)' }, { label: 'L' }] };

@@ -30,13 +30,13 @@ const arrive = () => {
 
 it('waits for the messages of the session it opened, and says when that message is gone', async () => {
   f.jump.mockResolvedValue('missing');
-  const opening = openSessionPlace(place);
+  const opening = openSessionPlace({ ...place, words: 'late refunds' });
   await vi.advanceTimersByTimeAsync(500);
   expect(f.jump).not.toHaveBeenCalled();
   arrive();
   await vi.advanceTimersByTimeAsync(100);
   await opening;
-  expect(f.jump).toHaveBeenCalledExactlyOnceWith('c2', { messageId: 'a1' });
+  expect(f.jump).toHaveBeenCalledExactlyOnceWith('c2', { messageId: 'a1', words: 'late refunds' });
   expect(f.info).toHaveBeenCalledWith('That message is no longer in this session');
 });
 

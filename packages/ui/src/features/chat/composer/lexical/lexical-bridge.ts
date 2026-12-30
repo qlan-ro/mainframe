@@ -26,6 +26,8 @@ export interface ChipFieldActions {
   focus(): void;
   /** The selected part of the text, while the field has the keyboard. */
   selectedRange(): TextRange | undefined;
+  caret(): number | undefined;
+  placeCaret(offset: number): void;
 }
 
 export interface LexicalComposerBridge {
@@ -38,6 +40,9 @@ export interface LexicalComposerBridge {
   openMention(marker?: string): void;
   focus(): void;
   selectedRange(): TextRange | undefined;
+  /** Where the caret is in the text, also after the keyboard left the field. */
+  caret(): number | undefined;
+  placeCaret(offset: number): void;
   getMaskedText(): string;
   setMaskedText(text: string): void;
   subscribe(listener: () => void): () => void;
@@ -66,6 +71,8 @@ export function createLexicalComposerBridge(botMentions = false): LexicalCompose
     openMention: (marker) => current?.openMention(marker),
     focus: () => current?.focus(),
     selectedRange: () => current?.selectedRange(),
+    caret: () => current?.caret(),
+    placeCaret: (offset) => current?.placeCaret(offset),
     getMaskedText: () => masked,
     setMaskedText(text) {
       if (text === masked) return;

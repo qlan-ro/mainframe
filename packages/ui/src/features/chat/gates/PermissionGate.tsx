@@ -5,7 +5,7 @@ import { useWorkingFolder } from '../tools/chat-file-bases';
 import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
 import { editsTitle, requestedEdits, visibleEdits, type RequestedEdit } from './requested-edits';
 import { hasHiddenDetails } from './hidden-details';
-import { requestSummary } from './request-summary';
+import { requestSummary, SHELLS } from './request-summary';
 import { folderWarning, RequestedFolder, requestedFolder } from './RequestedFolder';
 import { useRef, useState } from 'react';
 import { ChevronRight, ShieldIcon, TerminalIcon } from 'lucide-react';
@@ -30,9 +30,6 @@ export type { ReplyFn } from './gate-types';
 /** Marks the block `useShownToEnd` measures; focusable so that the button that showed it can hand focus on. */
 const allowedPart = (id: string) => ({ 'data-allowed-part': id, tabIndex: -1 });
 const ALLOWED_PART = 'rounded-sm focus-visible:focus-line-inset';
-
-/** Shells whose name needs no line of its own beside "Run a command". */
-const SHELLS = new Set(['Bash', 'command_execution']);
 
 /** The tool and its command are shown whole: the gate's slot scrolls them, and the count says how far they go. */
 function ToolRequest({ toolName, command }: { toolName: string; command?: string }) {

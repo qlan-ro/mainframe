@@ -10,8 +10,10 @@ import { emitUserSent } from '../controller/user-sent';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { forgetBot, recallBot } from './bot-mention-memory';
 import { ConsultRefused, useBotMentions } from './bot-mentions';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { readDraft } from '../runtime/take-drafts';
+import { bringAside } from '../outbox/aside';
 import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
 import type { LexicalComposerBridge } from './lexical/lexical-bridge';
@@ -156,6 +158,7 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
       if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text) {
         forgetBot(threadId);
         composer.setText('');
+        bringAside(chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId);
       }
     };
     run(mentions, draft, consult, reject);

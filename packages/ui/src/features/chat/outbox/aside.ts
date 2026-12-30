@@ -12,7 +12,8 @@ import type { OutboxRecord } from './record';
 export const asideIn = (records: readonly OutboxRecord[]) =>
   records.find((r) => r.aside && r.state === 'placed' && !r.token);
 
-export function setAside(chat: string): boolean {
+/** `caret`: its place in the text, for when it comes back. */
+export function setAside(chat: string, caret?: number): boolean {
   settlePicks();
   const box = composerOnly(forStorage(boxOf(chat)));
   const rows = placedIn(chat);
@@ -32,6 +33,7 @@ export function setAside(chat: string): boolean {
     box: undefined,
     stopped: undefined,
     aside: true,
+    caretFromEnd: caret === undefined ? undefined : Math.max(0, box.text.length - caret),
   } as const;
   const [first, ...others] = rows;
   const id = first ? change(first.id, ['placed'], () => record)?.id : add(scope(chat), record);

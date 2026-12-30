@@ -3,7 +3,7 @@ import { ready } from './test-ready';
 import { useLayoutStore } from '@/store/layout';
 import { useDelegatedGates } from '../chat/gates/delegated-gates-store';
 import { endWriting, noteTyping } from '../chat/composer/writing';
-import { holdFailure } from './held-failures';
+import { forgetFailures, holdFailure } from './held-failures';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestToastPreferences } from './request-toast-preferences';
@@ -61,6 +61,7 @@ describe('request toast sync', () => {
     await new Promise((resolve) => setTimeout(resolve, 250));
     vi.restoreAllMocks();
     source.controllers.clear();
+    forgetFailures();
     useRequestToastPreferences.persist.clearStorage();
   });
 
@@ -188,12 +189,16 @@ describe('request toast sync', () => {
     controller('other', request('tool'));
     render(app());
     act(() => holdFailure({ chatId: 'broken', session: 'Export statements' }));
+    act(() => holdFailure({ chatId: 'broken-2', session: 'Import statements' }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     await expectToasts(0);
     act(endWriting);
     await expectToasts(1);
-    fireEvent.click(await ready('1 more waiting, 1 failed'));
-    expect(await screen.findByRole('button', { name: /Export statements\s*Failed/ })).toBeVisible();
+    fireEvent.click(await ready('1 more waiting, 2 failed'));
+    fireEvent.click(await screen.findByRole('button', { name: /Export statements\s*Failed/ }));
+    expect(await screen.findByText('1 more waiting, 1 failed')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Export statements/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Import statements\s*Failed/ })).toBeVisible();
   });
 
   it('tells a failure alone when nothing waits', async () => {

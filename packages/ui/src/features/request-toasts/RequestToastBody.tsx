@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
 import { STATE_WORDS } from '@/features/shared/StateWord';
-import { forgetFailures, type HeldFailure } from './held-failures';
+import { forgetFailure, type HeldFailure } from './held-failures';
 import type { Action, RequestToast } from './describe-gate';
 import { gateWords, requestSummary } from './request-model';
 
@@ -83,12 +83,12 @@ export function RequestGroupBody({ requests, failed = [], select, current, expan
             <ChevronDown aria-hidden className={cn('size-3', !expanded && '-rotate-90')} />
           </button>
         </Hint>
-        {open && (
+        {open && !open.main && (
           <button
             type="button"
             data-testid="request-toast-open-session"
             data-button=""
-            data-cancel={open.main ? undefined : ''}
+            data-cancel=""
             onClick={open.run}
           >
             {open.label}
@@ -148,7 +148,7 @@ function RequestToastActions({ request, queued }: { request: RequestToast; queue
   return (
     <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
       {request.actions
-        .filter((action) => !queued || action.id !== 'open-session')
+        .filter((action) => !queued || action.main || action.id !== 'open-session')
         .map((action) => (
           <button
             key={action.id}
@@ -206,7 +206,7 @@ function WaitingList({ requests, failed = [], select }: Pick<QueueProps, 'reques
           word={STATE_WORDS.failed}
           onClick={() => {
             openSessionById(chatId);
-            forgetFailures();
+            forgetFailure(chatId);
           }}
         />
       ))}

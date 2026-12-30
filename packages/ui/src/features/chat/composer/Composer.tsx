@@ -120,7 +120,6 @@ function ComposerCard({
   const longTextPaste = useLongTextPaste(threadId);
   const typing = useNotesTyping();
   const cardBody = useRef<HTMLDivElement>(null);
-  const setAside = useSetAside(cardBody);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
   const words = useVoiceField();
@@ -130,6 +129,7 @@ function ComposerCard({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
+  const setAside = useSetAside(cardBody, { textarea: textareaRef, bridge: chipField });
   const { submit, pending, failure } = useSubmitBotMention(chipField, send);
   useWordsToTask(textareaRef, chipField);
   const cyclePermission = useCallback(() => toolbarRef.current?.cyclePermission(), []);

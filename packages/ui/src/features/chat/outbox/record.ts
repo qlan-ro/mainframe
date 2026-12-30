@@ -50,6 +50,8 @@ export interface OutboxRecord {
   readonly typed?: true;
   /** Set aside by the person: it waits in a row, not in the message box. */
   readonly aside?: true;
+  /** How far before the end of its text the caret stood, until it is back there. */
+  readonly caretFromEnd?: number;
   readonly fileNames?: readonly string[];
   readonly by: string;
   /** Undefined until the chat is known to be temporary or not. */
@@ -120,14 +122,14 @@ export function lostNames({ message, draft, lost = [], localFiles = [] }: Outbox
 export function stored(record: OutboxRecord, room: number): string | undefined {
   if (record.temporary !== false) return undefined;
   const { id, account, worker, chat, key, state, at, by, database, cloud } = record;
-  const { inQueue, changed, typed, aside, fileNames, projectId, messageId, message, draft } = record;
+  const { inQueue, changed, typed, aside, caretFromEnd, fileNames, projectId, messageId, message, draft } = record;
   const { first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup } = record;
   const lost = lostNames(record);
   const delivery = message?.sendMeta?.delivery;
   const { items, sources } = packSources((draft?.items ?? []).map(storedItem), room);
   return JSON.stringify({
     ...{ id, account, worker, chat, key, state, at, by, database, cloud, temporary: false },
-    ...{ inQueue, changed, typed, aside, fileNames, projectId, messageId, answer: record.answer },
+    ...{ inQueue, changed, typed, aside, caretFromEnd, fileNames, projectId, messageId, answer: record.answer },
     ...{ first, queued, stopped, bubble, box, written, maybe, reason, remedy, setup: storedSetup(setup) },
     ...(lost.length > 0 && { lost }),
     ...(sources.length > 0 && { sources }),

@@ -83,5 +83,7 @@ it('says which session the task came from and goes back to that message', async 
   expect(screen.getAllByRole('link')).toHaveLength(1);
   await userEvent.click(screen.getByRole('link', { name: 'Refunds [late]' }));
   expect(close).toHaveBeenCalledOnce();
-  expect(openSessionPlace).toHaveBeenCalledWith(expect.objectContaining({ chatId: 'chat-2', messageId: 'a1' }));
+  expect(openSessionPlace).toHaveBeenCalledWith(
+    expect.objectContaining({ chatId: 'chat-2', messageId: 'a1', words: 'All of it.' }),
+  );
 });

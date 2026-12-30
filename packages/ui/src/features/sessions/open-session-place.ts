@@ -28,8 +28,8 @@ async function transcriptReady(chatId: string, isCurrent: () => boolean): Promis
   return false;
 }
 
-/** Opens a session at one of its messages. Whatever the person picks meanwhile wins. */
-export async function openSessionPlace({ chatId, messageId }: SessionPlace): Promise<void> {
+/** Opens a session at one of its messages, at `words` in it. Whatever the person picks meanwhile wins. */
+export async function openSessionPlace({ chatId, messageId, words }: SessionPlace & { words?: string }): Promise<void> {
   const isCurrent = takeTurn();
   try {
     const shown = await openSessionById(chatId, isCurrent);
@@ -37,7 +37,7 @@ export async function openSessionPlace({ chatId, messageId }: SessionPlace): Pro
     if (!shown) throw new Error('It may have been deleted, or it is on another worker.');
     showChat();
     if (!messageId || !(await transcriptReady(chatId, isCurrent))) return;
-    if ((await jumpToActivitySource(chatId, { messageId })) === 'missing')
+    if ((await jumpToActivitySource(chatId, { messageId, words })) === 'missing')
       mfToast.info('That message is no longer in this session');
   } catch (error) {
     if (isCurrent()) mfToast.error('Couldn’t open the session', { description: errorMessage(error) });

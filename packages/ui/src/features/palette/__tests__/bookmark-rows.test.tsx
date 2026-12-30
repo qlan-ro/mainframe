@@ -5,6 +5,10 @@ import { useAllBookmarks } from '@/features/turn-bookmarks/use-all-bookmarks';
 import { bookmarkRows } from '../bookmark-rows';
 
 const { request, openSessionPlace } = vi.hoisted(() => ({ request: vi.fn(), openSessionPlace: vi.fn() }));
+const daemon = vi.hoisted(() => ({ emit: (_event: object) => {} }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: { onEvent: (listener: typeof daemon.emit) => (daemon.emit = listener) },
+}));
 vi.mock('@/lib/api/http', async (original) => ({ ...(await original<object>()), request }));
 vi.mock('@/features/sessions/open-session-place', () => ({ openSessionPlace }));
 
@@ -30,4 +34,17 @@ it('finds the bookmarks of every session that answers, all of them for "bookmark
   expect(find('bookmarks').map(({ title }) => title)).toEqual(['Why two retries?', 'What does CORS cache?']);
   find('cors')[0]!.run();
   expect(openSessionPlace).toHaveBeenCalledExactlyOnceWith({ chatId: 'b1', messageId: 'm1' });
+});
+
+it('asks again when a bookmark changed while its session was answering', async () => {
+  let answer = (_rows: object[]) => {};
+  request.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  const ids = ['late'];
+  const { result } = renderHook(() => useAllBookmarks(1, ids, 0));
+  request.mockClear();
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+  request.mockResolvedValue([{ messageId: 'new', excerpt: 'Added since', turnTime: 1 }]);
+  daemon.emit({ type: 'chat.bookmarks_changed', chatId: 'late' });
+  answer([]);
+  await waitFor(() => expect(result.current).toMatchObject({ busy: false, rows: [{ excerpt: 'Added since' }] }));
 });

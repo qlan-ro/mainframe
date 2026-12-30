@@ -7,6 +7,8 @@ const isField = (target: EventTarget) =>
 
 /** 1, 2 and 3 press the answers in the order they stand. A question picks its own numbers. */
 export function pressNumbered(event: KeyboardEvent<HTMLElement>): void {
+  // React also bubbles keys here from the dialogs the card opens, where no number shows.
+  if (!event.currentTarget.contains(event.target as Node)) return;
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || isField(event.target)) return;
   if (!/^[1-9]$/.test(event.key)) return;
   const answers = event.currentTarget.querySelectorAll<HTMLButtonElement>(

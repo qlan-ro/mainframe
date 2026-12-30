@@ -30,7 +30,8 @@ export function focusAnswerIn(gate: Element | null | undefined): boolean {
   const target =
     gate?.querySelector<HTMLElement>('[data-gate-actions] button:not([aria-disabled="true"]):not(:disabled)') ??
     gate?.querySelector<HTMLElement>('input:not(:disabled), textarea, button');
-  target?.focus();
+  // Without this the browser draws no ring after a press or a ⌘ key.
+  target?.focus({ focusVisible: true });
   return target != null;
 }
 

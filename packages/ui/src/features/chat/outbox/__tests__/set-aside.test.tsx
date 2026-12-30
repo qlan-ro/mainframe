@@ -9,11 +9,17 @@ import {
   type,
 } from '@/features/sessions/runtime/__tests__/sessions-runtime-fixture';
 import { act, fireEvent } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { shortcutAction } from '@/features/shortcuts/action-store';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { $getRoot, $getSelection, $isRangeSelection, $isTextNode } from 'lexical';
+import { Composer } from '@/features/chat/composer/Composer';
+import { editorOf, findField, setFieldMode } from '@/features/chat/composer/__tests__/composer-field-driver';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { setAside } from '../aside';
 import { openChat, startDaemon, stopDaemon } from './every-send-kit';
 import { onDisk, restartOutbox } from './outbox-kit';
+
+vi.mock('@/lib/api/files', () => ({ searchFiles: async () => [], getSessionFiles: async () => [] }));
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -35,6 +41,30 @@ const box = () => ({
 });
 const LONG = { text: 'The long answer', files: ['plan.txt'], quotes: ['quoted'] };
 const EMPTY = { text: '', files: [], quotes: [] };
+
+async function putCaret(field: HTMLElement, at: number) {
+  const editor = editorOf(field);
+  if (!editor) return (field as HTMLTextAreaElement).setSelectionRange(at, at);
+  await act(async () =>
+    editor.update(() => {
+      const last = $getRoot().getLastDescendant();
+      if ($isTextNode(last)) last.select(2, 2);
+    }),
+  );
+}
+
+/** The line the caret is in, and its place there. */
+function caretIn(field: HTMLElement) {
+  const editor = editorOf(field);
+  if (editor)
+    return editor.getEditorState().read(() => {
+      const selection = $getSelection();
+      return $isRangeSelection(selection) && [selection.anchor.getNode().getTextContent(), selection.anchor.offset];
+    });
+  const { value, selectionStart } = field as HTMLTextAreaElement;
+  const start = value.lastIndexOf('\n', selectionStart - 1) + 1;
+  return [value.slice(start).split('\n')[0], selectionStart - start];
+}
 
 async function writeLong() {
   const chat = await openChat();
@@ -84,4 +114,23 @@ it('stays with its session, and is still aside after the app closed', async () =
   await flush();
   expect(row()).toHaveTextContent('The long answer');
   expect(box()).toEqual(EMPTY);
+});
+
+it.each(['textarea', 'chips'] as const)('comes back with the caret where it was (%s)', async (mode) => {
+  setFieldMode(mode);
+  onTestFinished(() => setFieldMode('textarea'));
+  await openChat(false, <Composer />);
+  const field = await findField();
+  await type('First line\nsecond line');
+  await flush();
+  act(() => field.focus());
+  await putCaret(field, 13);
+  await act(async () => shortcutAction('chat.set-aside')!(0));
+  await flush();
+  expect(text()).toBe('');
+  await type('Yes, both.');
+  await send();
+  await flush();
+  expect(text()).toBe('First line\nsecond line');
+  expect(caretIn(field)).toEqual(['second line', 2]);
 });

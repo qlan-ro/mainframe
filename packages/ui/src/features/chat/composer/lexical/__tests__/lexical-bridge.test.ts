@@ -12,8 +12,17 @@ it('routes picks, mentions and focus to the field attached last, whatever an old
     focus: () => {},
     openMention: () => {},
     selectedRange: () => undefined,
+    caret: () => undefined,
+    placeCaret: () => {},
   });
-  const field = { insertPick: vi.fn(() => true), focus: vi.fn(), openMention: vi.fn(), selectedRange: () => undefined };
+  const field = {
+    insertPick: vi.fn(() => true),
+    focus: vi.fn(),
+    openMention: vi.fn(),
+    selectedRange: () => undefined,
+    caret: () => undefined,
+    placeCaret: vi.fn(),
+  };
   bridge.attach(field);
   detachOld();
 

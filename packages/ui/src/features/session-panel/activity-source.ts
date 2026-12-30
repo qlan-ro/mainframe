@@ -2,6 +2,7 @@ import { findToolCall } from './activity-anchor';
 import type { ActivitySource } from './activity-model';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { messageElement, waitForMessage } from '@/features/chat/find/daemon-highlights';
+import { blockOf, findPassage, markPassage } from './passage';
 import { scrollToRow } from './scroll-to-row';
 
 /** Asks the transcript to mount a message; its `detail` is an `ActivityJump`. */
@@ -133,7 +134,7 @@ export type JumpOutcome = 'shown' | 'missing' | 'superseded';
 
 async function showSource(
   chatId: string,
-  source: LocatedSource,
+  { words, ...source }: LocatedSource & { words?: string },
   isCurrent: () => boolean,
   settled: Promise<void>,
 ): Promise<JumpOutcome> {
@@ -152,10 +153,12 @@ async function showSource(
   await nextFrame();
   if (!isCurrent()) return 'superseded';
   const landed = target() ?? message;
-  highlight(landed);
+  const passage = () => findPassage(messageElement(chatId, source.messageId), words);
+  const found = passage();
+  if (!found || !markPassage(found, FLASH_MS)) highlight(blockOf(found) ?? landed);
   focusElement(trigger ?? landed);
   const viewport = transcript(chatId);
-  if (viewport) await scrollToRow(viewport, () => (isCurrent() ? target() : undefined));
+  if (viewport) await scrollToRow(viewport, () => (isCurrent() ? (blockOf(passage()) ?? target()) : undefined));
   // A row remounted on the way takes its focus with it.
   if (isCurrent() && document.activeElement === document.body) {
     const row = target();
@@ -185,7 +188,7 @@ export async function jumpToActivitySource(
     if (!isCurrent()) return 'superseded';
     if (!located) return 'missing';
     onLocated?.();
-    return await showSource(chatId, located, isCurrent, settled);
+    return await showSource(chatId, { ...located, words: source.words }, isCurrent, settled);
   } catch (error) {
     if (!isCurrent()) return 'superseded';
     throw error;

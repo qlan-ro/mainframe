@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { describeGate } from './describe-gate';
-import { RequestGroupBody } from './RequestToastBody';
+import { RequestGroupBody, RequestToastBody } from './RequestToastBody';
 import { requestSummary, type RequestKind } from './request-model';
 
 const question = { question: 'Which environment?', options: [{ label: 'Prod' }] };
@@ -82,6 +82,42 @@ it.each([
   expect(command).toMatchObject({ text });
   expect(command?.note || undefined).toBe(note);
   expect(actions.some(({ label }) => label === 'Allow once')).toBe(allows);
+});
+
+it.each([
+  [
+    'a tool that is no shell',
+    'mcp__prod-ssh__exec',
+    { command: 'rm -rf build' },
+    ['mcp__prod-ssh__exec', 'rm -rf build'],
+  ],
+  [
+    'a command with an address',
+    'Bash',
+    { command: 'deploy', url: 'https://prod.example' },
+    ['deploy', 'https://prod.example'],
+  ],
+])('names all that is allowed for %s', (_what, toolName, input, parts) => {
+  const request = { requestId: 'r', toolName, toolUseId: 't', input, suggestions: [] };
+  const entry = { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request };
+  const toast = {
+    ...describeGate(entry, vi.fn(), 'c'),
+    key: 'r',
+    kind: 'gate' as const,
+    chatId: 'c',
+    session: 's',
+    time: 0,
+  };
+  const { container } = render(<RequestToastBody request={toast} />);
+  expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
+  for (const part of parts) expect(container).toHaveTextContent(part);
+});
+
+it('offers no answer to another tool while its description is out of sight', () => {
+  const input = { command: 'restart', description: 'All production servers' };
+  const request = { requestId: 'r', toolName: 'mcp__ops__run', toolUseId: 't', input, suggestions: [] };
+  const { actions } = describeGate({ requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request }, vi.fn(), 'c');
+  expect(actions.map(({ label }) => label)).toEqual(['Open session', 'Reject']);
 });
 
 it('tells apart two files that differ by a space', () => {

@@ -1,9 +1,9 @@
 /** A request that comes while the person writes, and the way to it and back without the mouse. */
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { focusMessageOrRequest } from '../../composer/focus-composer';
 import { endWriting, noteText, noteTyping } from '../../composer/writing';
-import { arm, gate, option, reply, show } from './gate-fixture';
+import { arm, gate, layout, option, press, reply, show, showRest } from './gate-fixture';
 
 const COMMAND = gate({ command: 'pnpm test' });
 const line = () => screen.queryByTestId('chat-request-line');
@@ -20,6 +20,7 @@ function write() {
 }
 
 afterEach(() => {
+  cleanup();
   noteText('chat-1', false);
   endWriting();
 });
@@ -79,6 +80,15 @@ it('⌘L goes to the message, then to the request, where a number answers and gi
   expect(box()).not.toHaveFocus();
   fireEvent.keyUp(option('allow-once'), { key: '3' });
   expect(box()).toHaveFocus();
+});
+
+it('a number pressed in the open reader answers nothing', () => {
+  Object.assign(layout, { cap: 96, answers: 95, button: 0, parts: { tool: 600 } });
+  show(gate({ command: Array(200).fill('ls').join('\n') }), 0, withBox);
+  press(showRest()!);
+  // 3 is Reject, which no reading unlocks.
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: '3' });
+  expect(reply).not.toHaveBeenCalled();
 });
 
 it('a number typed in the message answers nothing', () => {

@@ -151,12 +151,7 @@ function letterToComposer({ key, target, currentTarget, metaKey, ctrlKey, altKey
 
 function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
   if (!/^[0-9]$/.test(event.key) || isTextEntry(event.target)) return;
-  const footer = event.currentTarget.closest('[data-chat-footer]');
-  const fields = footer?.querySelectorAll<HTMLElement>('[data-mf-composer-input]');
-  const writing = Array.from(fields ?? []).some((el) =>
-    el instanceof HTMLTextAreaElement ? el.value : el.textContent,
-  );
-  if (writing || event.repeat || event.nativeEvent.isComposing) event.stopPropagation();
+  if (event.repeat || event.nativeEvent.isComposing) event.stopPropagation();
 }
 
 export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
@@ -185,10 +180,7 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
       ref={card}
       onKeyDownCapture={guardNumber}
       onKeyDown={letterToComposer}
-      className={cn(
-        '[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!',
-        writing && '[&_[data-slot=questionnaire-choice-shortcut]]:hidden!',
-      )}
+      className="[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!"
       data-testid="chat-question-gate"
       role="group"
       aria-label="Question from the agent"

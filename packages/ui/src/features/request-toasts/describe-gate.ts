@@ -5,6 +5,7 @@ import { answerKey } from '../chat/gates/answers';
 import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates/build-control-response';
 import type { ReplyFn } from '../chat/gates/gate-types';
 import { grantLines, readSuggestions } from '../chat/gates/permission-grants';
+import { SHELLS } from '../chat/gates/request-summary';
 import { visibleLine, visibleName, visibleText } from '../chat/gates/visible-text';
 import { gateKind, gateKinds, simpleQuestion, type RequestKind } from './request-model';
 
@@ -44,6 +45,7 @@ interface GateBody extends Pick<RequestToast, 'description' | 'storedOrder' | 'a
 }
 
 const PATHS = ['cwd', 'file_path', 'path'];
+const PLACES = [...PATHS, 'url'];
 
 const NOTE = 'description';
 /** Longer than this it is no longer read in a notice. */
@@ -80,8 +82,9 @@ function commandLines(input: Record<string, unknown>, { hidden, saves }: Shown):
 function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
   const { input, suggestions } = entry.request;
   const note = input[NOTE];
-  const command = textOf(input.command) !== '';
-  const noted = command && typeof note === 'string' && note.length <= LONGEST;
+  // Another tool's name, or where it acts, is part of the request: those keep the line that names it all.
+  const isCommand = SHELLS.has(entry.request.toolName) && PLACES.every((key) => input[key] === undefined);
+  const noted = isCommand && textOf(input.command) !== '' && typeof note === 'string' && note.length <= LONGEST;
   const args = Object.entries(input).filter(([key]) => !(noted && key === NOTE));
   const target = args
     .map(([key, value]) => {
@@ -97,7 +100,7 @@ function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
     args.length <= 2 &&
     args.every(
       ([key, value]) =>
-        ['command', 'cwd', 'file_path', 'path', 'url'].includes(key) &&
+        ['command', ...PLACES].includes(key) &&
         typeof value === 'string' &&
         value.trim() !== '' &&
         !/[\r\n\t]/.test(value),
@@ -131,8 +134,7 @@ function toolActions(entry: ChatPermissionEntry, reply: ReplyFn): GateBody {
   if (saves) description.push(saves);
   return {
     description: description.join(' · '),
-    // Where it runs is part of the request, so a command with a folder keeps the line that names both.
-    command: input.cwd === undefined ? commandLines(input, { hidden: !canShowTarget, saves }) : undefined,
+    command: isCommand ? commandLines(input, { hidden: !canShowTarget, saves }) : undefined,
     storedOrder: canShowTarget,
     hidden: !canShowTarget,
     actions,

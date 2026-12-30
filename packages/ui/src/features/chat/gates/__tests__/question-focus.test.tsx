@@ -86,9 +86,9 @@ describe('with another chat beside the one that asks', () => {
 });
 
 it.each([
-  ['shows', 'without', false],
-  ['hides', 'with', true],
-] as const)('%s shortcuts on a focused question %s a draft', async (_, _when, written) => {
+  ['without', false],
+  ['with', true],
+] as const)('shows the numbers on a focused question %s a draft', async (_when, written) => {
   composerDraft.written = written;
   ask([FORMAT]);
   screen.getByRole('radio', { name: 'MP4' }).focus();
@@ -99,9 +99,7 @@ it.each([
   card.append(sheet);
 
   for (const digit of ['1', '2']) {
-    const shortcut = screen.getByText(digit);
-    if (written) expect(shortcut).not.toBeVisible();
-    else expect(shortcut).toBeVisible();
+    expect(screen.getByText(digit)).toBeVisible();
   }
 });
 
