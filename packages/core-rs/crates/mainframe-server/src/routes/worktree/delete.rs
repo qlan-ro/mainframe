@@ -60,6 +60,9 @@ pub(super) async fn validate_and_delete_worktree(
     if !cm.live_sessions_of(&now.users).is_empty() {
         return Err(ApiError::new(StatusCode::CONFLICT, STILL_RUNNING).into());
     }
+    cm.keep_linked_files_of(&found.real_path)
+        .await
+        .map_err(|error| ApiError::Conflict(format!("The worktree was kept: {error}.")))?;
     let removed = delete_guard::remove(project_path, &found, &now, force).await;
     // expected: an unreadable path reads as present, so its chats stay bound
     let gone = !tokio::fs::try_exists(&found.real_path)

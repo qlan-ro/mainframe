@@ -170,6 +170,9 @@ mod delete;
 #[path = "worktree_shared_project_tests.rs"]
 mod shared_project;
 
+#[path = "worktree_archive_tests.rs"]
+mod archive;
+
 #[path = "worktree_hidden_loss_tests.rs"]
 mod hidden_loss;
 

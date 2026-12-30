@@ -36,10 +36,17 @@ pub(super) fn describe(work: &RemovalLoss, branch: &str) -> String {
             "its HEAD or a ref of its own has {} that no branch, tag or remote holds",
             counted(*count, "commit")
         ),
-        RemovalLoss::BranchCommits(count) => format!(
-            "branch {branch} has {} that no other branch, tag or remote holds",
-            counted(*count, "commit")
-        ),
+        RemovalLoss::BranchCommits(commits) => {
+            let newest = commits.first().map_or("", |commit| &commit.subject);
+            let more = match commits.len().saturating_sub(1) {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            format!(
+                "branch {branch} has {} that is nowhere else: “{newest}”{more}",
+                counted(commits.len() as u64, "commit")
+            )
+        }
         RemovalLoss::NestedWorktree(path) => {
             format!("worktree {path} is inside it and would be deleted with everything in it")
         }

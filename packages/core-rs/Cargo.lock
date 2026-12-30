@@ -2402,6 +2402,7 @@ dependencies = [
  "mainframe-types",
  "nanoid",
  "notify",
+ "percent-encoding",
  "rand 0.10.5",
  "reqwest",
  "serde",

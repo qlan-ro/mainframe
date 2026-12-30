@@ -4,7 +4,11 @@ use crate::own_files::{OwnFiles, refused};
 use crate::respond::ApiError;
 
 pub(super) enum Source {
-    Project { contained: bool },
+    Project {
+        contained: bool,
+    },
+    /// Kept from a chat's deleted worktree.
+    Kept,
     External,
 }
 
@@ -25,8 +29,10 @@ pub(super) async fn read_file(
         Err(error) => return document_error(error, limit, external).into_response(),
     };
     let mut data = serde_json::json!({ "path": display_path });
-    if let Source::Project { contained } = source {
-        data["contained"] = contained.into();
+    match source {
+        Source::Project { contained } => data["contained"] = contained.into(),
+        Source::Kept => data["kept"] = true.into(),
+        Source::External => {}
     }
     if is_base64 {
         data["encoding"] = "base64".into();

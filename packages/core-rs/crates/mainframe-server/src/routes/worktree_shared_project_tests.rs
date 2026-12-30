@@ -191,7 +191,7 @@ async fn the_conflict_message_names_every_loss() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         body["error"],
-        "Deleting this worktree would lose work: it has uncommitted changes in 1 file; branch topic has 1 commit that no other branch, tag or remote holds."
+        "Deleting this worktree would lose work: it has uncommitted changes in 1 file; branch topic has 1 commit that is nowhere else: “only on topic”."
     );
     drop(repo);
 }

@@ -76,6 +76,8 @@ mod search;
 mod search_files;
 pub use input_receipts::{InputReceipt, SteerHandoff};
 mod initial_history;
+mod kept_files;
+pub use kept_files::KeepError;
 mod lifecycle_api;
 #[cfg(test)]
 mod maintenance_delivery_tests;

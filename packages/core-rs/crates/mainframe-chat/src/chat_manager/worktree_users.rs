@@ -10,6 +10,14 @@ impl ChatManager {
         self.shared.worktree_users(worktree_path).await
     }
 
+    /// The finished sub-agents an archive of this chat takes along.
+    pub fn finished_helpers(
+        &self,
+        chat_id: &str,
+    ) -> Result<Vec<String>, mainframe_types::seam_error::SeamError> {
+        self.shared.finished_helpers(chat_id)
+    }
+
     /// Stops the launch processes and tunnels each user runs in its own directory.
     pub async fn stop_services_of(&self, users: &[crate::WorktreeUser]) {
         for user in users {

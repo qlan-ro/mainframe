@@ -47,6 +47,9 @@ impl ProjectPaths for DaemonChatDeps {
             }
         })
     }
+    fn kept_files_dir(&self, chat_id: &str) -> std::path::PathBuf {
+        crate::own_files::kept_files_dir(&self.data_dir, chat_id)
+    }
     fn fork_snapshots_dir(&self) -> String {
         self.data_dir
             .join("fork-snapshots")

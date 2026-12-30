@@ -1,0 +1,229 @@
+//! What an archive says and does with a worktree whose work is merged, and with sub-agents that worked in it.
+use super::shared_project::{git, new_chat, register_project};
+use super::*;
+
+use crate::worktree_base_tests::{project, stored_chat};
+use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_types::chat::ChatStatus;
+use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
+
+async fn answer(ctx: &Arc<AppCtx>, chat: &str) -> serde_json::Value {
+    let response = archive_check::check(State(ctx.clone()), Path(chat.to_owned()))
+        .await
+        .unwrap();
+    read(response).await.unwrap().1["data"].clone()
+}
+
+fn commit(cwd: &std::path::Path, file: &str, subject: &str) {
+    std::fs::write(cwd.join(file), subject).unwrap();
+    git(cwd, &["add", "."]);
+    git(cwd, &["commit", "-q", "-m", subject]);
+}
+
+async fn set_task(ctx: &Arc<AppCtx>, parent: &str, child: &str, status: TaskStatus) {
+    let task = DelegatedTask {
+        id: format!("task-{child}"),
+        parent_chat_id: parent.into(),
+        child_chat_id: child.into(),
+        client_request_id: None,
+        title: None,
+        role: TaskRole::General,
+        status,
+        depth: 1,
+        summary: None,
+        error: None,
+        cancel_reason: None,
+        delivery: TaskDelivery::Delivered,
+        created_at: "t".into(),
+        updated_at: "t".into(),
+        completed_at: None,
+        effort: None,
+    };
+    let write = move |d: &mainframe_db::DatabaseManager| match d.delegated_tasks.get(&task.id)? {
+        Some(_) => d.delegated_tasks.update(&task),
+        None => d.delegated_tasks.insert(&task),
+    };
+    ctx.core.db.call(write).await.unwrap();
+}
+
+/// A sub-agent of `parent` in the same worktree.
+async fn helper(ctx: &Arc<AppCtx>, parent: &str, status: TaskStatus) -> String {
+    let parent_chat = stored_chat(ctx, parent).await;
+    let child = new_chat(ctx, &parent_chat.project_id).await;
+    let (id, by) = (child.clone(), parent.to_owned());
+    let bind = move |d: &mainframe_db::DatabaseManager| {
+        d.connection().execute(
+            "UPDATE chats SET parent_chat_id = ?1, created_by_chat_id = ?1, worktree_path = ?2, \
+             branch_name = ?3 WHERE id = ?4",
+            (by, parent_chat.worktree_path, parent_chat.branch_name, id),
+        )?;
+        Ok(())
+    };
+    ctx.core.db.call(bind).await.unwrap();
+    set_task(ctx, parent, &child, status).await;
+    child
+}
+
+#[tokio::test]
+async fn a_merged_session_goes_with_its_branch_and_finished_helper_but_not_under_a_running_one() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "a_merged_session_goes_with_its_branch_and_finished_helper_but_not_under_a_running_one",
+    ) {
+        return;
+    }
+    let (ctx, _, repo) = project().await;
+    let app = repo.path().join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    commit(repo.path(), "app/a.txt", "base");
+    // The project is a folder inside the repository.
+    let project = register_project(&ctx, app.to_str().unwrap()).await;
+    let chat = new_chat(&ctx, &project).await;
+    let manager = &ctx.chat.chat_manager;
+    manager
+        .enable_worktree(&chat, "release", "refunds")
+        .await
+        .unwrap();
+    let path = stored_chat(&ctx, &chat).await.worktree_path.unwrap();
+    let worktree = std::path::PathBuf::from(&path);
+    commit(&worktree, "app/refund.txt", "Show refunds");
+    let child = helper(&ctx, &chat, TaskStatus::Running).await;
+
+    assert_eq!(
+        answer(&ctx, &chat).await["reason"],
+        "a sub-agent still works in it"
+    );
+    let removal = manager.try_archive_chat(&chat, true).await.unwrap();
+    assert_eq!(removal, Some(WorktreeRemoval::InUse));
+    assert!(worktree.exists());
+    manager.unarchive_chat(&chat);
+
+    set_task(&ctx, &chat, &child, TaskStatus::Completed).await;
+    let open = answer(&ctx, &chat).await;
+    assert_eq!(open["unmerged"], serde_json::json!(["Show refunds"]));
+    assert_eq!(
+        (&open["keepBranch"], &open["helpers"]),
+        (&true.into(), &1.into())
+    );
+
+    git(repo.path(), &["merge", "-q", "--squash", "refunds"]);
+    git(repo.path(), &["commit", "-q", "-m", "Show refunds (#4)"]);
+    let merged = answer(&ctx, &chat).await;
+    assert!(merged["reason"].is_null(), "{merged}");
+    assert_eq!(
+        (&merged["keepBranch"], &merged["unmergedCount"]),
+        (&false.into(), &0.into())
+    );
+
+    let removal = manager.try_archive_chat(&chat, true).await.unwrap();
+    assert_eq!(removal, Some(WorktreeRemoval::Removed));
+    assert!(!worktree.exists());
+    assert!(!mainframe_services::workspace::branch_exists(app.to_str().unwrap(), "refunds").await);
+    assert_eq!(stored_chat(&ctx, &child).await.status, ChatStatus::Archived);
+    manager.unarchive_chat(&chat);
+    assert_ne!(stored_chat(&ctx, &child).await.status, ChatStatus::Archived);
+}
+
+#[tokio::test]
+async fn an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "an_unmerged_branch_a_stash_and_a_changed_env_are_named_or_stay",
+    ) {
+        return;
+    }
+    let (ctx, project, repo) = project().await;
+    commit(repo.path(), ".gitignore", ".env");
+    std::fs::write(repo.path().join(".env"), "KEY=1").unwrap();
+    let chat = new_chat(&ctx, &project).await;
+    let manager = &ctx.chat.chat_manager;
+    manager
+        .enable_worktree(&chat, "release", "badge")
+        .await
+        .unwrap();
+    let path = stored_chat(&ctx, &chat).await.worktree_path.unwrap();
+    let worktree = std::path::Path::new(&path);
+    commit(worktree, "badge.txt", "Round the badge count");
+    std::fs::write(worktree.join("badge.txt"), "later").unwrap();
+    git(worktree, &["stash", "-q"]);
+    std::fs::write(worktree.join(".env"), "KEY=2").unwrap();
+
+    let check = answer(&ctx, &chat).await;
+    assert_eq!(check["changedCopies"], serde_json::json!([".env"]));
+    assert_eq!(
+        check["unmerged"],
+        serde_json::json!(["Round the badge count"])
+    );
+
+    let removal = manager.try_archive_chat(&chat, true).await.unwrap();
+    assert_eq!(removal, Some(WorktreeRemoval::BranchKept));
+    git(repo.path(), &["show", "badge:badge.txt"]);
+    git(
+        repo.path(),
+        &[
+            "diff",
+            "--exit-code",
+            "badge:.gitignore",
+            "stash:.gitignore",
+        ],
+    );
+    git(repo.path(), &["show", "stash:badge.txt"]);
+
+    let kept = crate::own_files::kept_files_dir(&ctx.core.data_dir, &chat);
+    std::fs::create_dir_all(kept.join("qa")).unwrap();
+    std::fs::write(kept.join("qa/report.html"), "12 cases").unwrap();
+    for (file, status) in [
+        ("qa/report.html".to_owned(), StatusCode::OK),
+        (format!("{path}/qa/report.html"), StatusCode::OK),
+        ("../../mainframe.db".to_owned(), StatusCode::NOT_FOUND),
+    ] {
+        let (found, body) = open_file(&ctx, &project, &chat, &file).await;
+        assert_eq!(found, status, "{file}: {body}");
+        if status == StatusCode::OK {
+            assert_eq!(body["data"]["content"], "12 cases");
+            assert_eq!(body["data"]["kept"], true);
+        }
+    }
+}
+
+async fn open_file(
+    ctx: &Arc<AppCtx>,
+    project: &str,
+    chat: &str,
+    path: &str,
+) -> (StatusCode, serde_json::Value) {
+    use tower::ServiceExt as _;
+    let uri = format!("/api/projects/{project}/files?chatId={chat}&path={path}");
+    let request = axum::http::Request::get(uri)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let app = crate::routes::files::router().with_state(ctx.clone());
+    read(app.oneshot(request).await.unwrap()).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_worktree_git_no_longer_lists_stays_with_a_reason() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "a_worktree_git_no_longer_lists_stays_with_a_reason",
+    ) {
+        return;
+    }
+    let (ctx, project, repo) = project().await;
+    let chat = new_chat(&ctx, &project).await;
+    let manager = &ctx.chat.chat_manager;
+    manager
+        .enable_worktree(&chat, "release", "lost")
+        .await
+        .unwrap();
+    let path = stored_chat(&ctx, &chat).await.worktree_path.unwrap();
+    std::fs::remove_dir_all(repo.path().join(".git/worktrees/lost")).unwrap();
+    let reason = answer(&ctx, &chat).await["reason"].clone();
+    assert!(
+        reason.as_str().unwrap().contains("git doesn’t list it"),
+        "{reason}"
+    );
+    let removal = manager.try_archive_chat(&chat, true).await.unwrap();
+    assert!(!matches!(removal, Some(WorktreeRemoval::Removed)));
+    assert!(std::path::Path::new(&path).exists());
+}

@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use mainframe_chat::WorktreeUser;
 use mainframe_services::workspace::{
-    BranchAt, RemovalLoss, WorktreeRemoval, removal_identity, remove_worktree,
+    BranchAt, BranchRule, RemovalLoss, WorktreeRemoval, removal_identity, remove_worktree,
     remove_worktree_keeping_work, work_lost_by_removal,
 };
 use sha2::{Digest, Sha256};
@@ -43,9 +43,10 @@ pub(super) async fn review(
         .worktree_users(path)
         .await
         .map_err(|error| ApiError::internal("listing the worktree's chats", error))?;
+    let open = users.iter().filter(|user| !user.finished_helper).count();
     let losses = work_lost_by_removal(project_path, path, branch).await;
     let confirmable = losses.iter().all(RemovalLoss::can_be_acknowledged);
-    let mut lost: Vec<String> = open_sessions(users.len()).into_iter().collect();
+    let mut lost: Vec<String> = open_sessions(open).into_iter().collect();
     lost.extend(
         losses
             .iter()
@@ -161,7 +162,8 @@ pub(super) async fn remove(
 ) -> Result<WorktreeRemoval, Refusal> {
     let (path, branch) = (found.real_path.as_str(), found.branch.as_deref());
     if !force {
-        let kept = remove_worktree_keeping_work(project_path, path, branch).await;
+        let kept =
+            remove_worktree_keeping_work(project_path, path, branch, BranchRule::Copied).await;
         if matches!(kept, WorktreeRemoval::Removed | WorktreeRemoval::BranchKept) {
             return Ok(kept);
         }

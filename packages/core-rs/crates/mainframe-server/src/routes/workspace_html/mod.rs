@@ -21,7 +21,7 @@ use crate::ctx::AppCtx;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::files::is_html;
-use crate::routes::git_scope::{ResolvedGitScope, resolve_work_scope};
+use crate::routes::git_scope::{ResolvedGitScope, kept_file, resolve_work_scope};
 
 mod assets;
 mod css;
@@ -144,6 +144,19 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
 type Body<T> = Result<Json<Object<T>>, JsonRejection>;
 
 impl Request {
+    /// The scope to open it in, once its path names the kept copy of a page whose worktree is gone.
+    async fn locate(&mut self, ctx: &AppCtx) -> Result<(Option<ResolvedGitScope>, bool), ApiError> {
+        if let Some(project) = &self.project_id
+            && is_html(Path::new(&self.path))
+            && let Some((scope, path)) =
+                kept_file(ctx, project, self.chat_id.as_deref(), &self.path).await
+        {
+            self.path = path;
+            return Ok((Some(scope), true));
+        }
+        Ok((self.scope(ctx).await?, false))
+    }
+
     async fn scope(&self, ctx: &AppCtx) -> Result<Option<ResolvedGitScope>, ApiError> {
         let path = Path::new(&self.path);
         if self.path.len() > 4096 || self.path.contains('\0') || !is_html(path) {
@@ -164,11 +177,16 @@ async fn select(
     Extension(caller): Extension<Caller>,
     body: Body<Request>,
 ) -> Result<Response, ApiError> {
-    let Json(Object(request)) = body.map_err(|_| invalid())?;
-    let scope = request.scope(&ctx).await?;
+    let Json(Object(mut request)) = body.map_err(|_| invalid())?;
+    let (scope, kept) = request.locate(&ctx).await?;
     tokio::task::spawn_blocking(move || {
         let (target, file) = paths::Target::open(&ctx.core.own_files, &request, scope)?;
         let mut result = json!({"absolutePath":target.path, "access":target.access});
+        if kept {
+            // Read-only, like a page outside the project.
+            result["access"] = json!("external");
+            result["kept"] = json!(true);
+        }
         match request.purpose {
             Purpose::Source => result["content"] = json!(target.read(file)?),
             Purpose::Preview | Purpose::Report => {
@@ -192,8 +210,8 @@ async fn redeem(
 ) -> Result<Response, ApiError> {
     let AxPath(id) = path.map_err(|_| invalid())?;
     let Json(Object(body)) = body.map_err(|_| invalid())?;
-    let (request, expected) = service.grants.consume(&id, &body.ticket, caller)?;
-    let scope = request.scope(&ctx).await?;
+    let (mut request, expected) = service.grants.consume(&id, &body.ticket, caller)?;
+    let (scope, _) = request.locate(&ctx).await?;
     let permit = service.build_permit().await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;

@@ -1,3 +1,4 @@
+import type { WorktreeCheck } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 /** A paired worker behind `fetch` and `WebSocket`, under the phone's own stores, API client and socket. */
 import { vi } from 'vitest';
 import type { Chat, DaemonEvent, IdleArchiveRequest, WorktreeRemoval } from '@qlan-ro/mainframe-types';
@@ -6,7 +7,7 @@ import { useServersStore } from '../../store/servers';
 const BUFFER_CAP = 200;
 type Chunk = { stream: 'stdout' | 'stderr'; data: string };
 type Launch = { status: string; run: string; output: Chunk[] };
-type ArchiveCheck = { path: string; reason: string | null; keepBranch: boolean };
+type ArchiveCheck = WorktreeCheck;
 class Refused extends Error {}
 
 export class FakeWorker {

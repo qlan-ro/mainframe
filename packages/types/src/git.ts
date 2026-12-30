@@ -97,7 +97,7 @@ export interface DeleteWorktreeResult {
 
 /** What became of a worktree whose removal was asked for. Only `removed` deleted both it and its branch. */
 export type WorktreeRemoval =
-  'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'refused';
+  'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'linked_files' | 'refused';
 
 /**
  * `POST /api/chats/{id}/archive-idle`: archives the session only while it is idle and still what the

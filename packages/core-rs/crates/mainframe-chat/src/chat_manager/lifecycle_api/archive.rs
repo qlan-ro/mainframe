@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_services::workspace::WorktreeRemoval;
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
 use mainframe_types::seam_error::SeamError;
@@ -69,7 +70,7 @@ impl ChatManager {
         &self,
         chat_id: &str,
         delete_worktree: bool,
-    ) -> Option<mainframe_services::workspace::WorktreeRemoval> {
+    ) -> Option<WorktreeRemoval> {
         match self.try_archive_chat(chat_id, delete_worktree).await {
             Ok(removal) => removal,
             Err(error) => {
@@ -87,7 +88,7 @@ impl ChatManager {
         &self,
         chat_id: &str,
         delete_worktree: bool,
-    ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
+    ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
         self.archive_checked(chat_id, delete_worktree, None).await
     }
 
@@ -106,7 +107,7 @@ impl ChatManager {
         chat_id: &str,
         delete_worktree: bool,
         seen: Option<&IdleArchiveRequest>,
-    ) -> Result<Option<mainframe_services::workspace::WorktreeRemoval>, ArchiveError> {
+    ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
         let refused = || match seen {
             Some(_) => Err(ArchiveError::Changed),
             None => Ok(None),
@@ -128,16 +129,31 @@ impl ChatManager {
         let written = storage_event!(
             self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, refused()
         );
+        let worktree = self.chat_worktree(chat_id).filter(|_| delete_worktree);
+        // Asked before its sub-agents are stopped: one that worked until now left its work half done.
+        let in_use = match &worktree {
+            Some(path) => self.helper_works_in(path).await,
+            None => false,
+        };
         self.end_agent_calls(chat_id).await;
         if let Some(side_chat_id) = side_chat_id
             && let Err(err) = self.discard_chat(&side_chat_id).await
         {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
+        self.archive_finished_helpers(chat_id).await;
+        let kept = match &worktree {
+            Some(_) if in_use => Some(WorktreeRemoval::InUse),
+            Some(path) if !self.keep_linked_files(chat_id, path).await => {
+                Some(WorktreeRemoval::LinkedFiles)
+            }
+            _ => None,
+        };
         let removal = self
             .lifecycle
-            .finish_archive_chat(chat_id, delete_worktree, stopped)
-            .await;
+            .finish_archive_chat(chat_id, delete_worktree && kept.is_none(), stopped)
+            .await
+            .or(kept);
         self.settle_closed_queue(chat_id, written).await;
         self.teardown.clear(chat_id, TeardownMode::Archive);
         self.shared.deps.tracker_remove_chat(chat_id);
@@ -146,6 +162,50 @@ impl ChatManager {
                 chat_id: chat_id.to_string(),
             });
         Ok(removal)
+    }
+
+    /// A finished sub-agent's session shows in no list, so it goes with the one that asked for it.
+    async fn archive_finished_helpers(&self, chat_id: &str) {
+        let helpers = match self.shared.finished_helpers(chat_id) {
+            Ok(helpers) => helpers,
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "could not list the finished sub-agents to archive");
+                return;
+            }
+        };
+        for helper in helpers {
+            if let Err(error) = Box::pin(self.archive_checked(&helper, false, None)).await {
+                tracing::warn!(chat_id = %helper, %error, "finished sub-agent not archived");
+            }
+        }
+    }
+
+    fn chat_worktree(&self, chat_id: &str) -> Option<String> {
+        self.get_chat(chat_id)?.worktree_path
+    }
+
+    /// A worktree whose sessions can't be listed counts as in use.
+    async fn helper_works_in(&self, worktree: &str) -> bool {
+        match self.shared.worktree_users(worktree).await {
+            Ok(users) => users
+                .iter()
+                .any(|user| user.helper && !user.finished_helper),
+            Err(_) => true,
+        }
+    }
+
+    /// Whether the worktree may go: false when a linked file could not be copied out of it.
+    async fn keep_linked_files(&self, chat_id: &str, worktree: &str) -> bool {
+        if tokio::fs::metadata(worktree).await.is_err() {
+            return true;
+        }
+        match self.keep_linked_files_of(worktree).await {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "keeping the worktree for its linked files");
+                false
+            }
+        }
     }
 
     async fn stop_archive_side_chat(&self, side: Option<&str>) -> Result<(), ArchiveError> {

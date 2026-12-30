@@ -65,6 +65,13 @@ it('hands a code file to the caller’s editor unread, or says there is no previ
   expect(getFileForView).not.toHaveBeenCalled();
 });
 
+it('says that a picture stayed with the chat after its worktree was deleted', async () => {
+  getFileForView.mockResolvedValueOnce({ content: 'iVBORw0KGgo=', external: true, kept: true });
+  open('qa/after.png');
+  expect(await screen.findByText('Kept from the worktree')).toBeVisible();
+  expect(screen.queryByText('qa')).toBeNull();
+});
+
 it('says why a file cannot be shown, without reading anything when no project is active', async () => {
   getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));
   render(<Toaster />);

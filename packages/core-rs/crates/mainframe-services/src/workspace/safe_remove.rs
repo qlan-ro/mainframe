@@ -4,6 +4,7 @@ use mainframe_git::GitTimeout;
 use serde::Serialize;
 
 use super::branch_delete::{BranchAt, branch_tip, delete_branch_at};
+use super::default_branch::{LooseCommit, branch_work, default_branch};
 use super::removal_hazards::OWN_REFS;
 use super::removal_target::head_ref;
 use super::worktree::{branch_exists, run_worktree_git, run_worktree_remove, short_branch};
@@ -21,6 +22,8 @@ pub enum WorktreeRemoval {
     UncommittedChanges,
     /// HEAD holds commits no branch, tag or remote has.
     UnpushedCommits,
+    /// A file the chat links to is in no commit and could not be copied.
+    LinkedFiles,
     /// Git refused, or the directory could not be checked.
     Refused,
 }
@@ -35,8 +38,8 @@ pub enum RemovalLoss {
     HiddenEdits,
     /// How many commits only HEAD or a per-worktree ref holds.
     WorktreeCommits(u64),
-    /// How many commits only the worktree's branch holds.
-    BranchCommits(u64),
+    /// The commits only the worktree's branch holds, whose work the default branch lacks too.
+    BranchCommits(Vec<LooseCommit>),
     /// Another worktree's directory is inside this one.
     NestedWorktree(String),
     /// A repository, or another repository's worktree, inside an untracked or ignored folder.
@@ -74,13 +77,23 @@ impl RemovalLoss {
     }
 }
 
-/// Removes the worktree only when it is clean, and its branch only when every
-/// commit on it is reachable from another branch, a tag or a remote. A worktree
-/// switched away from `branch_name` loses no branch.
+/// When a removal takes the worktree's branch along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BranchRule {
+    /// Its work is in the default branch, or another local branch or a tag has it.
+    Saved,
+    /// Nothing is lost at this moment: a remote's copy counts too.
+    Copied,
+    Keep,
+}
+
+/// Removes the worktree only when it is clean, and its branch only as `rule`
+/// allows. A worktree switched away from `branch_name` loses no branch.
 pub async fn remove_worktree_keeping_work(
     project_path: &str,
     worktree_path: &str,
     branch_name: Option<&str>,
+    rule: BranchRule,
 ) -> WorktreeRemoval {
     let head = head_ref(worktree_path).await;
     let checked_out = head.as_deref().map(short_branch);
@@ -101,9 +114,9 @@ pub async fn remove_worktree_keeping_work(
         tracing::warn!(%error, path = %project_path, operation = "worktree_prune", "failed to prune removed worktree references");
     }
     match branch_name {
-        Some(_) if switched => WorktreeRemoval::BranchKept,
+        Some(_) if switched || rule == BranchRule::Keep => WorktreeRemoval::BranchKept,
         Some(branch) if branch_exists(project_path, branch).await => {
-            delete_branch_without_own_commits(project_path, branch).await
+            delete_saved_branch(project_path, branch, rule).await
         }
         _ => WorktreeRemoval::Removed,
     }
@@ -124,10 +137,13 @@ pub async fn work_lost_by_removal(
     if let Some(branch) = branch_name
         && branch_exists(project_path, branch).await
     {
-        let head = format!("refs/heads/{branch}");
-        match branch_only_commits(project_path, branch, &head).await {
-            Some(0) => {}
-            Some(count) => lost.push(RemovalLoss::BranchCommits(count)),
+        let work = match branch_tip(project_path, branch).await {
+            Some(tip) => branch_work(project_path, branch, &tip).await,
+            None => None,
+        };
+        match work {
+            Some(work) if work.nowhere.is_empty() => {}
+            Some(work) => lost.push(RemovalLoss::BranchCommits(work.nowhere)),
             None => lost.push(RemovalLoss::Unreadable),
         }
     }
@@ -156,19 +172,25 @@ async fn unsaved_work(worktree_path: &str) -> Vec<RemovalLoss> {
     unique
 }
 
-/// How many commits `rev` reaches that no branch but `branch`, no tag and no remote holds.
-async fn branch_only_commits(project_path: &str, branch: &str, rev: &str) -> Option<u64> {
-    let exclude = format!("--exclude={branch}");
-    let elsewhere = ["--tags", "--remotes", &exclude, "--branches"];
-    commits_only_on(&[rev], &elsewhere, project_path).await
-}
-
 /// Deletes the branch at the commit its check read, so a commit added after the check keeps it.
-async fn delete_branch_without_own_commits(project_path: &str, branch: &str) -> WorktreeRemoval {
+async fn delete_saved_branch(
+    project_path: &str,
+    branch: &str,
+    rule: BranchRule,
+) -> WorktreeRemoval {
     let Some(tip) = branch_tip(project_path, branch).await else {
         return WorktreeRemoval::BranchKept;
     };
-    if branch_only_commits(project_path, branch, &tip).await != Some(0) {
+    let goes = match branch_work(project_path, branch, &tip).await {
+        Some(work) if rule == BranchRule::Saved => {
+            // The default branch itself never goes along with a session.
+            let default = default_branch(project_path).await;
+            work.is_saved() && default.is_none_or(|default| default.name != branch)
+        }
+        Some(work) => work.nowhere.is_empty(),
+        None => false,
+    };
+    if !goes {
         return WorktreeRemoval::BranchKept;
     }
     let target = BranchAt {

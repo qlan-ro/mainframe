@@ -161,36 +161,6 @@ async fn files_list(
     ok(files)
 }
 
-// ── GET /api/projects/:id/files ──────────────────────────────────────────────
-
-async fn file_content(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_query_scope(&ctx, &id, &q).await {
-        Ok(scope) => scope.path,
-        Err(resp) => return resp.into_response(),
-    };
-    let Some(file_path) = qget(&q, "path").filter(|p| !p.is_empty()) else {
-        return fail(StatusCode::BAD_REQUEST, "path query required");
-    };
-    let is_base64 = qget(&q, "encoding") == Some("base64");
-
-    match resolve_readable_path(&base, file_path).await {
-        Some((full, contained)) => {
-            if let Err(err) = ctx.core.own_files.check(&full).await {
-                return err.into_response();
-            }
-            read_file(&full, file_path, is_base64, Source::Project { contained }).await
-        }
-        None if missing_project_file(&base, file_path).await.is_some() => {
-            fail(StatusCode::NOT_FOUND, "File not found")
-        }
-        None => fail(StatusCode::FORBIDDEN, "Path outside project"),
-    }
-}
-
 // ── PUT /api/projects/:id/files ──────────────────────────────────────────────
 
 async fn write_file(
@@ -358,8 +328,9 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod browse;
+mod content;
+use content::file_content;
 mod external;
-use external::{Source, read_file};
 pub(crate) use external::{document_error, is_blocked_external, is_html};
 
 mod tree;

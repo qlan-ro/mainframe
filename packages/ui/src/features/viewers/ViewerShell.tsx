@@ -1,6 +1,7 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useContext, type ComponentProps, type ReactNode } from 'react';
 import { CommentsButton } from '@/features/workspace-tab/CommentsButton';
 import { FileMenu } from '@/features/workspace-tab/FileMenu';
+import { KeptFile } from './kept-file';
 import { TabFrame } from '@/features/workspace-tab/TabFrame';
 
 interface ViewerShellProps extends Omit<ComponentProps<typeof TabFrame>, 'menu' | 'testId' | 'foot'> {
@@ -13,6 +14,7 @@ export const folderOf = (path: string): string => path.slice(0, Math.max(0, path
 
 /** The two lines of a tab that shows a file: its folder comes first in the facts, its comments last. */
 export function ViewerShell({ path, facts, end, menuItems, ...frame }: ViewerShellProps) {
+  const kept = useContext(KeptFile);
   const both: ReactNode = (
     <>
       {end}
@@ -24,7 +26,7 @@ export function ViewerShell({ path, facts, end, menuItems, ...frame }: ViewerShe
       {...frame}
       testId="viewer-shell"
       menu={<FileMenu path={path}>{menuItems}</FileMenu>}
-      facts={[folderOf(path), ...facts]}
+      facts={[kept ? 'Kept from the worktree' : folderOf(path), ...facts]}
       end={both}
     />
   );

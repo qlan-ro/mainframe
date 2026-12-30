@@ -27,6 +27,7 @@ rand = { workspace = true }
 mainframe-types = { workspace = true }
 mainframe-git = { workspace = true }
 sha2 = { workspace = true }
+percent-encoding = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
