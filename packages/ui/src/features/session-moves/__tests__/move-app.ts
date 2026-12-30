@@ -80,7 +80,7 @@ export function quit() {
 }
 
 // The first import compiles the whole feature.
-beforeAll(async () => void (await start()), 60_000);
+beforeAll(async () => void (await start()));
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();

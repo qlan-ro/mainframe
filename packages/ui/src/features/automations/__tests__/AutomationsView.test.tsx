@@ -32,7 +32,7 @@ const DEFINITION: AutomationSummary = {
 };
 
 // Loading both sections can take seconds in a parallel run, which belongs to no single test.
-beforeAll(() => Promise.all([loadEditor(), loadDetails()]), 60_000);
+beforeAll(() => Promise.all([loadEditor(), loadDetails()]));
 
 const LISTED = { projects: [{ id: 'proj-1', name: 'Mainframe' }], listed: true };
 
