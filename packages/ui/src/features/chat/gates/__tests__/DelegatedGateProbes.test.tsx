@@ -4,18 +4,15 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
+import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 
 let mockChatId: string | null;
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) => select({ threadListItem: { remoteId: mockChatId } }),
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-vi.mock('../../orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
-let mockRows: Record<string, DelegatedTaskRow[]>;
-vi.mock('@/features/sessions/view-model/agent-provenance', () => ({
-  delegatedTasksOf: (_items: unknown, chatId: string) => mockRows[chatId] ?? [],
-}));
+vi.mock('../../orchestration/use-session-items', () => ({ useSessionItems: () => mockItems }));
+let mockItems: SessionItem[];
 const release = vi.fn();
 const holdActive = vi.fn(() => release);
 const replyToPermission = vi.fn().mockResolvedValue(undefined);
@@ -34,27 +31,27 @@ import { DelegatedGateSessions } from '../delegated-gate-sessions';
 import { DelegatedGateProbes } from '../DelegatedGateProbes';
 import { useDelegatedGates } from '../delegated-gates-store';
 
-const row = (taskId: string, itemId: string, waiting = true): DelegatedTaskRow => ({
-  taskId,
-  itemId,
-  title: `Title ${taskId}`,
-  adapterId: 'claude',
-  status: 'waiting',
-  waiting,
-  updatedAt: 1,
-});
+const session = (id: string, title: string, custom: object) =>
+  ({
+    id,
+    title,
+    status: 'regular',
+    custom: { adapterId: 'claude', updatedAt: 1, ...custom },
+  }) as unknown as SessionItem;
+const task = (taskId: string, id: string, parentChatId: string, status = 'waiting') =>
+  session(id, `Title ${taskId}`, { parentChatId, delegation: { taskId, role: 'general', status } });
 const gates = () => Object.values(useDelegatedGates.getState().byTask);
 
 beforeEach(() => {
   vi.clearAllMocks();
   useDelegatedGates.setState({ byTask: {} });
   mockChatId = 'parent';
-  mockRows = { parent: [row('t1', 'child')] };
+  mockItems = [task('t1', 'child', 'parent')];
   mockPermissions = { child: { r1: { requestId: 'r1', askedAt: 1 } } };
 });
 
 it('holds a waiting task and reports its requests to the parent, until it stops waiting', () => {
-  mockRows = { parent: [row('t1', 'child'), row('t2', 'idle', false)] };
+  mockItems = [task('t1', 'child', 'parent'), task('t2', 'idle', 'parent', 'running')];
   const { rerender } = render(<DelegatedGateProbes />);
 
   expect(holdActive).toHaveBeenCalledTimes(1);
@@ -62,7 +59,7 @@ it('holds a waiting task and reports its requests to the parent, until it stops 
     { parentChatId: 'parent', chatId: 'child', taskId: 't1', topTaskId: 't1', title: 'Title t1' },
   ]);
 
-  mockRows = { parent: [] };
+  mockItems = [];
   rerender(<DelegatedGateProbes key="again" />);
 
   expect(gates()).toEqual([]);
@@ -72,7 +69,7 @@ it('holds a waiting task and reports its requests to the parent, until it stops 
 it('answers a delegated gate from an embed with no remote thread item', async () => {
   mockChatId = null;
   render(
-    <DelegatedGateSessions.Provider value={{ chatId: 'parent', items: [] }}>
+    <DelegatedGateSessions.Provider value={{ chatId: 'parent', items: mockItems }}>
       <DelegatedGateProbes />
     </DelegatedGateSessions.Provider>,
   );
@@ -83,7 +80,7 @@ it('answers a delegated gate from an embed with no remote thread item', async ()
 });
 
 it('surfaces a task’s own task in both their zones, and closing one zone leaves the other’s gate', () => {
-  mockRows = { parent: [row('t1', 'child')], child: [row('t2', 'grandchild')] };
+  mockItems = [task('t1', 'child', 'parent'), task('t2', 'grandchild', 'child')];
   mockPermissions = { grandchild: { r2: { requestId: 'r2', askedAt: 1 } } };
   render(<DelegatedGateProbes />);
   const gate = {
@@ -103,4 +100,16 @@ it('surfaces a task’s own task in both their zones, and closing one zone leave
   childZone.unmount();
 
   expect(gates()).toMatchObject([gate]);
+});
+
+it('surfaces what a bot asks, and what a task of the bot asks, in the chat that asked the bot', () => {
+  const bot = session('answer', 'Finch consult', { askedByChatId: 'parent', hasPending: true });
+  mockItems = [bot, task('t2', 'grandchild', 'answer')];
+  const asks = { r1: { requestId: 'r1', askedAt: 1 } };
+  mockPermissions = { answer: asks, grandchild: asks };
+  render(<DelegatedGateProbes />);
+  expect(gates()).toMatchObject([
+    { parentChatId: 'parent', chatId: 'answer', title: 'Finch', bot: true },
+    { parentChatId: 'parent', chatId: 'grandchild', parentTitle: 'Finch' },
+  ]);
 });

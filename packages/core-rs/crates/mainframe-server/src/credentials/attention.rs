@@ -13,6 +13,8 @@ use super::{CredentialService, ValueSource};
 pub(crate) trait ChatAttention: Send + Sync {
     /// A new request waits in the chat.
     fn asked(&self, chat_id: &str);
+    /// The chat's agent needs a key in its `.env.local`.
+    fn needs_key(&self, chat_id: &str, name: &str);
     /// A request of the chat was decided or expired.
     fn settled(&self, chat_id: &str);
 }
@@ -66,13 +68,30 @@ impl CredentialService {
 
 impl CredentialWaits for CredentialService {
     fn waiting_chats(&self) -> HashSet<String> {
+        let mut chats = self.chats_to_approve();
+        chats.extend(self.env_keys.chats());
+        chats
+    }
+
+    fn chats_to_approve(&self) -> HashSet<String> {
         let waiting = self.pending.list(now_ms());
         let chats = waiting.iter().filter_map(PendingRequest::chat_id);
         chats.map(str::to_string).collect()
     }
 
+    fn env_keys_of(&self, chat_id: &str) -> Vec<String> {
+        self.env_keys.ids_of(chat_id)
+    }
+
+    fn withdraw_env_keys(&self, chat_id: &str, ids: &[String]) {
+        if self.env_keys.withdraw(ids) {
+            self.settled(Some(chat_id));
+        }
+    }
+
     fn withdraw_chat(&self, chat_id: &str) {
-        if self.pending.withdraw_chat(chat_id, now_ms()) {
+        let waited = self.env_keys.withdraw(&self.env_keys_of(chat_id));
+        if self.pending.withdraw_chat(chat_id, now_ms()) || waited {
             self.settled(Some(chat_id));
         }
     }

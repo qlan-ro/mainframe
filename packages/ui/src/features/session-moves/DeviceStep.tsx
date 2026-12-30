@@ -39,8 +39,8 @@ export function DeviceStep({ refusal, from, trust, retry, close }: DeviceStepPro
       <div role="status" className="flex flex-col gap-3 text-sm" data-testid={`take-over-${refusal.reason}`}>
         <p>
           {waiting
-            ? `Waiting for ${from} to trust your device. Ask ${from} to open this chat and compare this code with you. It’s copied within a minute after that.`
-            : `This chat comes from a device you haven’t received anything from before. Compare a code with ${from} first.`}
+            ? `Waiting for ${from} to trust your device. Ask ${from} to open this session and compare this code with you. It’s copied within a minute after that.`
+            : `This session comes from a device you haven’t received anything from before. Compare a code with ${from} first.`}
         </p>
         {waiting && <DeviceCode code={refusal.code} />}
       </div>

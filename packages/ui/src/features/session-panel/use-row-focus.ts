@@ -30,7 +30,8 @@ export function useRowFocus(
 
   const focusRow = (id: string, nearby: readonly string[] = []) => {
     const section = sectionRef.current;
-    if (!section) return;
+    // The section went away with its last row.
+    if (!section) return document.querySelector<HTMLElement>('[data-right-column-toggle]')?.focus();
     const earlier = section.querySelector<HTMLElement>('[data-activity-earlier]');
     const target =
       rowButton(section, id) ??
@@ -51,7 +52,7 @@ export function useRowFocus(
 
   const onFocusLost = (id: string) => {
     const section = sectionRef.current;
-    if (section) lost.current = { chatId, id, neighbours: neighbours(section, id) };
+    lost.current = { chatId, id, neighbours: section ? neighbours(section, id) : [] };
   };
 
   return { focusRow, onFocusLost };

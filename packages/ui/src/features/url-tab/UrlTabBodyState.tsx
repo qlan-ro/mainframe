@@ -20,9 +20,7 @@ function LoadedBody({ device, anchorRef }: Pick<UrlTabBodyStateProps, 'device' |
   return (
     <div data-testid="url-tab-body-loaded" className="absolute inset-0">
       {device === 'desktop' ? (
-        <div className="absolute inset-0 overflow-hidden rounded-md border border-border">
-          <div ref={anchorRef} className="absolute inset-0" />
-        </div>
+        <div ref={anchorRef} className="absolute inset-0" />
       ) : (
         <div className="flex h-full items-center justify-center bg-muted">
           <div className="relative h-full w-full max-w-[392px] overflow-hidden border-x border-border bg-background">

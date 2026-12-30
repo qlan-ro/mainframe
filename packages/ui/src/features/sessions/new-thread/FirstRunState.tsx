@@ -9,7 +9,7 @@ import { usePreload } from '@/lib/load-on-open';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from './use-select-draft-project';
-import { WELCOME_ICON, WELCOME_NOTE, WELCOME_ROW, WelcomeGroup, WelcomeHead } from './welcome-parts';
+import { WELCOME_NOTE, WELCOME_ROW, WelcomeGroup, WelcomeHead, WelcomeMark } from './welcome-parts';
 
 interface WayInProps {
   icon: LucideIcon;
@@ -29,7 +29,9 @@ function WayIn({ icon: Icon, label, note, testId, onClick }: WayInProps) {
       onClick={onClick}
       className={WELCOME_ROW}
     >
-      <Icon aria-hidden className={WELCOME_ICON} />
+      <WelcomeMark>
+        <Icon />
+      </WelcomeMark>
       <span className="flex-1 shrink-0">{label}</span>
       <FadeLabel className={WELCOME_NOTE}>{note}</FadeLabel>
     </button>
@@ -50,7 +52,7 @@ export function FirstRunState() {
   }, [draft, selectProject]);
   return (
     <div data-testid="sessions-firstrun" className="flex min-h-full flex-col justify-end">
-      <div className="flex flex-col gap-[22px] px-1 pb-3">
+      <div className="flex flex-col gap-[22px] -mx-4 pb-2">
         <WelcomeHead>
           {draft?.temporary
             ? 'No project: a temporary session without a repository, deleted when closed'

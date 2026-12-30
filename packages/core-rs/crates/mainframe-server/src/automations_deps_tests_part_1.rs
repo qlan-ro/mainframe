@@ -27,6 +27,8 @@ use super::chat_port::AgentChatPort;
 struct FakeChatPort {
     calls: StdMutex<Vec<String>>,
     refusal: Option<fn() -> SendError>,
+    /// The chat a step waits for.
+    step: StdMutex<Option<String>>,
     busy: bool,
     /// Runs as the busy check reads the chat: lets a test end the turn in that gap.
     on_busy_check: Option<Box<dyn Fn() + Send + Sync>>,
@@ -97,6 +99,10 @@ impl AgentChatPort for FakeChatPort {
         Box::pin(async {})
     }
 
+    fn set_step(&self, chat_id: &str, waits: bool) {
+        *self.step.lock().unwrap() = waits.then(|| chat_id.to_string());
+    }
+
     fn is_busy(&self, _chat_id: &str) -> bool {
         if let Some(hook) = &self.on_busy_check {
             hook();
@@ -128,7 +134,6 @@ fn request(project_id: Option<&str>) -> AgentRequest {
         auto_approve: None,
         timeout_minutes: None,
         expects: vec![],
-        attachments: vec![],
     }
 }
 
@@ -203,7 +208,7 @@ async fn start_without_any_project_fails_with_a_clear_error() {
 async fn watch_resolves_on_the_matching_terminal_chat_updated() {
     let fake = busy_chat();
     let (tx, _rx) = broadcast::channel(16);
-    let port = agent_port(fake, tx.clone());
+    let port = agent_port(fake.clone(), tx.clone());
 
     let watching = tokio::spawn(async move { port.watch("chat_1").await });
     mainframe_runtime::test_support::poll_until(
@@ -216,6 +221,7 @@ async fn watch_resolves_on_the_matching_terminal_chat_updated() {
     tx.send(updated("other", Some(ChatUpdatedReason::Completed)))
         .unwrap();
     tx.send(updated("chat_1", None)).unwrap();
+    assert_eq!(fake.step.lock().unwrap().as_deref(), Some("chat_1"));
     tx.send(updated("chat_1", Some(ChatUpdatedReason::Completed)))
         .unwrap();
 
@@ -226,6 +232,7 @@ async fn watch_resolves_on_the_matching_terminal_chat_updated() {
             final_text: "final answer".to_string()
         }
     );
+    assert_eq!(*fake.step.lock().unwrap(), None);
 }
 
 #[tokio::test]

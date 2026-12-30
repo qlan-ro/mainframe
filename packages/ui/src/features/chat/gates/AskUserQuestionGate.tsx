@@ -15,21 +15,23 @@ import { cn } from '@/lib/utils';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
   GateCardShell,
-  GATE_BODY_INSET,
   GATE_BUTTON,
-  GATE_COUNTER,
-  GATE_OUTLINE,
   GATE_PRIMARY,
+  GATE_WORD,
+  GATE_WORDS,
+  QUESTION_COUNTER,
+  QUESTION_INSET,
 } from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
+import { QuestionClock } from './QuestionClock';
 import { AskQuestionStep } from './AskQuestionStep';
-import { assembleAnswers, questionField, readEntries, readPicks, type AskQuestion } from './answers';
+import { assembleAnswers, hasEntries, questionField, readEntries, readPicks, type AskQuestion } from './answers';
 import { questionDrafts } from './gate-drafts';
 import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine } from './visible-text';
 import { useGateArmed } from './GateGuard';
 import { focusComposerOf } from '../composer/focus-composer';
-import { useHasDraft } from '../composer/segments/use-submit-composition';
+import { useHasDraft } from '../composer/send/use-submit-composition';
 
 export interface AskUserQuestionGateProps {
   entry: ChatPermissionEntry;
@@ -39,7 +41,6 @@ export interface AskUserQuestionGateProps {
 }
 
 const EMPTY_QUESTIONS: AskQuestion[] = [];
-const OUTLINE = cn(GATE_BUTTON, GATE_OUTLINE);
 const PRIMARY = cn(GATE_BUTTON, GATE_PRIMARY);
 
 function useStatuses() {
@@ -70,11 +71,11 @@ function useKeptEntries({ entry, chatId }: AskUserQuestionGateProps, count: numb
   return { draft, item, setItem, form };
 }
 
-/** "1 of 2" in the card's corner: the kit's progressbar, drawn as the gate counter badge (G4). */
+/** "1 of 2" in the card's corner: the kit's progressbar, as plain words. */
 function GateProgress() {
   return (
     <QuestionnaireProgress
-      className={cn('absolute top-3 right-4', GATE_COUNTER)}
+      className={QUESTION_COUNTER}
       render={(props, state) => (
         <span {...props}>
           {state.current} of {state.total}
@@ -99,17 +100,17 @@ function GateActions({
 }) {
   const render = <Button disabledReason={waiting ? 'Answer this question first' : undefined} />;
   return (
-    <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
-      <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
+    <QuestionnaireActions className={cn('pr-4 pb-3.5', QUESTION_INSET, GATE_WORDS)}>
+      <QuestionnairePrevious variant="ghost" className={GATE_WORD} data-testid="chat-question-back">
         Back
       </QuestionnairePrevious>
       {several && (
-        <QuestionnaireSkip className={OUTLINE} data-testid="chat-question-skip-one">
+        <QuestionnaireSkip variant="ghost" className={GATE_WORD} data-testid="chat-question-skip-one">
           Skip question
         </QuestionnaireSkip>
       )}
       {(!several || !last) && (
-        <Button variant="outline" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+        <Button variant="ghost" className={GATE_WORD} data-testid="chat-question-skip" onClick={onSkipAll}>
           {!several ? 'Skip' : answered ? 'Skip the rest' : 'Skip all'}
         </Button>
       )}
@@ -150,23 +151,17 @@ function letterToComposer({ key, target, currentTarget, metaKey, ctrlKey, altKey
 
 function guardNumber(event: KeyboardEvent<HTMLDivElement>) {
   if (!/^[0-9]$/.test(event.key) || isTextEntry(event.target)) return;
-  const footer = event.currentTarget.closest('[data-chat-footer]');
-  const fields = footer?.querySelectorAll<HTMLElement>(
-    '[data-mf-composer-input],[data-testid="composer-segment-input"]',
-  );
-  const writing = Array.from(fields ?? []).some((el) =>
-    el instanceof HTMLTextAreaElement ? el.value : el.textContent,
-  );
-  if (writing || event.repeat || event.nativeEvent.isComposing) event.stopPropagation();
+  if (event.repeat || event.nativeEvent.isComposing) event.stopPropagation();
 }
 
 export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
-  const { entry, reply, context } = props;
+  const { entry, reply, context, chatId } = props;
   const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
   const { draft, item, setItem, form } = useKeptEntries(props, questions.length);
   const { statuses, onStatusChange } = useStatuses();
   const waiting = (statuses[Number(item.slice(1))] ?? 'unanswered') === 'unanswered';
   const several = questions.length > 1;
+  const [answering, setAnswering] = useState(() => hasEntries(draft?.picks));
   const writing = useHasDraft();
   const card = useRef<HTMLDivElement>(null);
   useKeysToCard(card, writing);
@@ -185,20 +180,18 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
       ref={card}
       onKeyDownCapture={guardNumber}
       onKeyDown={letterToComposer}
-      className={cn(
-        '[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!',
-        writing && '[&_[data-slot=questionnaire-choice-shortcut]]:hidden!',
-      )}
+      className="[&:not(:focus-within)_[data-slot=questionnaire-choice-shortcut]]:hidden!"
       data-testid="chat-question-gate"
       role="group"
       aria-label="Question from the agent"
     >
-      <GateCardShell className="relative">
+      <GateCardShell accent="question" className="relative">
         <Questionnaire
           ref={form}
           item={item}
           onItemChange={setItem}
           shortcuts="numbers"
+          onChange={() => setAnswering(true)}
           onSubmit={(event) => {
             event.preventDefault();
             sendAnswers(event.currentTarget);
@@ -216,6 +209,15 @@ export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
               onStatusChange={onStatusChange}
             />
           ))}
+          {chatId && context?.goesOnAt !== undefined && (
+            <QuestionClock
+              chatId={chatId}
+              requestId={entry.request.requestId}
+              goesOnAt={context.goesOnAt}
+              questions={questions}
+              answering={answering}
+            />
+          )}
           <GateActions
             several={several}
             waiting={waiting}

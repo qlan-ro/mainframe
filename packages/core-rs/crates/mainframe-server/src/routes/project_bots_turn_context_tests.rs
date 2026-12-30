@@ -22,6 +22,7 @@ pub(super) fn submission(text: &str, context: Option<TurnContext>) -> PromptSubm
         route: PromptRoute::Hold,
         message_id: None,
         turn_context: context,
+        read_only: false,
     }
 }
 

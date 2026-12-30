@@ -81,8 +81,8 @@ export interface TreeInput {
   held?: string;
   /** The row of what the main column shows in place of the open chat. */
   guest?: string;
-  /** Linked chats join the list by time, unless it is sorted by something else. */
-  byTime: boolean;
+  /** By time unless given. */
+  placeOf?: PlaceOf;
 }
 
 export const sessionKey = (item: SessionItem) => 'session:' + item.id;
@@ -115,15 +115,18 @@ function nest(rows: readonly SessionTreeRow[]): SessionTreeRow[] {
 
 export const timeOf = (row: ChatRow) => (row.kind === 'linked' ? row.updatedAt : row.item.custom.updatedAt);
 
-/** Places linked chats by time among the pinned or the unpinned ones, never between a chat and its forks. */
-function withLinked(rows: readonly ChatRow[], linked: readonly LinkedTreeRow[], byTime: boolean): ChatRow[] {
+/** Where a row stands among the others: a higher one comes first. */
+export type PlaceOf = (row: ChatRow) => number;
+
+/** Places linked chats among the pinned or the unpinned ones, never between a chat and its forks. */
+function withLinked(rows: readonly ChatRow[], linked: readonly LinkedTreeRow[], placeOf: PlaceOf): ChatRow[] {
   const out = [...rows];
   for (const chat of linked) {
     const pinned = isPinned(chat);
     const goesBefore = (row: ChatRow, i: number) => {
       if (row.kind === 'session' && row.depth > 0) return false;
       if (isPinned(row) !== pinned) return pinned;
-      return byTime && !(row.kind === 'session' && row.bot) && blockTime(out, i) < chat.updatedAt;
+      return !(row.kind === 'session' && row.bot) && blockPlace(out, i, placeOf) < placeOf(chat);
     };
     const at = out.findIndex(goesBefore);
     out.splice(at < 0 ? out.length : at, 0, chat);
@@ -131,12 +134,12 @@ function withLinked(rows: readonly ChatRow[], linked: readonly LinkedTreeRow[], 
   return out;
 }
 
-function blockTime(rows: readonly ChatRow[], start: number): number {
-  let latest = timeOf(rows[start]!);
+function blockPlace(rows: readonly ChatRow[], start: number, placeOf: PlaceOf): number {
+  let latest = placeOf(rows[start]!);
   for (let i = start + 1; i < rows.length; i++) {
     const row = rows[i]!;
     if (row.kind !== 'session' || row.depth === 0) break;
-    latest = Math.max(latest, timeOf(row));
+    latest = Math.max(latest, placeOf(row));
   }
   return latest;
 }
@@ -206,7 +209,7 @@ function buildGroup(
   );
   const pinned = sessions.reduce((end, row, i) => (isPinned(row) || (row.depth > 0 && end === i) ? i + 1 : end), 0);
   const own = [...sessions.slice(0, pinned), ...bots, ...sessions.slice(pinned)];
-  const all = withLinked(own, input.linked.get(id) ?? [], input.byTime);
+  const all = withLinked(own, input.linked.get(id) ?? [], input.placeOf ?? timeOf);
   const folded = isFolded(prefs.folded, id);
   const current = all.find((row) => isActive(row, active))?.key;
   const rows = !folded

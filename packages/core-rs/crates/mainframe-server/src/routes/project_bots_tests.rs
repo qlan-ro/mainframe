@@ -280,6 +280,8 @@ async fn my_work_uses_a_private_scratch_conversation_and_rejects_project_bot_ids
     assert_eq!((bots.chat_count().await, bots.live.sent().len()), (1, 0));
 }
 
+#[path = "project_bot_beside_tests.rs"]
+mod beside;
 #[path = "project_bot_consults_tests.rs"]
 mod consults;
 #[path = "project_bot_edits_tests.rs"]

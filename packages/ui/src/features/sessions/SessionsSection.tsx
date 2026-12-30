@@ -1,6 +1,7 @@
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
 import { filterNames } from './filter/sidebar-filters';
+import { useAppliedFilters, useSessionsFiltered } from './filter/use-applied-filters';
 import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { FolderPlus, Plus, X } from 'lucide-react';
@@ -23,11 +24,11 @@ import { LoadFailure } from './filter/SidebarEmpty';
 import { useSessionListLoadState } from './runtime/list-load-state';
 import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
 import { SharedProjectRows } from './SharedProjectRows';
-import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
+import type { TagChoices } from './view-menu/SessionOptions';
 import { ViewMenu } from './view-menu/ViewMenu';
 
 /** The height of a parked project name, which a focused row must scroll clear of. */
-const HEAD = 42;
+const HEAD = 34;
 
 interface SessionsSectionProps {
   projects: readonly SidebarProject[];
@@ -47,7 +48,7 @@ function ProjectsLine({
   const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
   const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
   return (
-    <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-semibold text-muted-foreground">
+    <div className="flex h-12 shrink-0 items-center gap-1 pt-4 pr-3 pl-4 text-meta font-medium text-muted-foreground">
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         {filters.groupBy === 'project' ? 'Projects' : 'By ' + filters.groupBy}
         {shown < projects.length && (
@@ -69,7 +70,7 @@ function ProjectsLine({
             data-tut="add-project"
             onClick={create}
           >
-            <Plus className="size-3.5" />
+            <Plus className="size-4" />
           </Button>
         </Hint>
       )}
@@ -140,7 +141,12 @@ function FirstProjectRow({ create }: { create: () => void }) {
   return (
     <SidebarMenu className="px-2">
       <SidebarMenuItem>
-        <SidebarMenuButton className="gap-2.5 pr-1.5 text-body" data-testid="project-create-first" onClick={create}>
+        <SidebarMenuButton
+          size="sm"
+          className="gap-2.25 pr-2 pl-2.25 text-body"
+          data-testid="project-create-first"
+          onClick={create}
+        >
           <FolderPlus className="text-ink-secondary" />
           <FadeLabel className="flex-1">Create your first project</FadeLabel>
         </SidebarMenuButton>
@@ -150,7 +156,7 @@ function FirstProjectRow({ create }: { create: () => void }) {
 }
 
 function FilterSummary() {
-  const filters = useSessionFilters();
+  const filters = useAppliedFilters();
   const names = filterNames(filters).join(', ');
   return (
     names && (

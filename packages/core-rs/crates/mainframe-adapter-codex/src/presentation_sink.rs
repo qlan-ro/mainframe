@@ -34,8 +34,12 @@ impl SessionSink for PresentationSink {
         self.inner.on_tool_result(content, vendor_id);
     }
     fn on_message_partial(&self, id: &str, content: Vec<MessageContent>) {
-        self.inner
-            .on_message_partial_with_presentation(id, content, self.presentation.clone());
+        self.inner.on_message_partial_with_presentation(
+            id,
+            content,
+            None,
+            self.presentation.clone(),
+        );
     }
     fn on_presentation_update(&self, update: PresentationUpdate) {
         self.inner.on_presentation_update(update);

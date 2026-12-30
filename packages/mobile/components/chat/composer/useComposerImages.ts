@@ -3,6 +3,7 @@ import { Alert, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { PasteEventPayload } from 'expo-paste-input';
 import type { SelectedImage } from '../Composer';
+import { forgetPicture } from '../../../store/picture-uploads';
 import { imagesFromPaste } from './pasted-images';
 
 export const MAX_IMAGES = 5;
@@ -24,6 +25,7 @@ function selected({ assets }: ImagePicker.ImagePickerResult, prefix: string): Se
 
 /** Attaches images to the draft, up to its limit. What can't be attached is said, never just dropped. */
 export function useComposerImages(
+  draftKey: string,
   images: readonly SelectedImage[],
   setImages: (action: SetStateAction<SelectedImage[]>) => void,
 ) {
@@ -80,9 +82,10 @@ export function useComposerImages(
 
   const removeImage = useCallback(
     (idx: number) => {
+      if (images[idx]) forgetPicture(draftKey, images[idx].uri);
       setImages((prev) => prev.filter((_, i) => i !== idx));
     },
-    [setImages],
+    [draftKey, images, setImages],
   );
 
   return { handlePaste, pickFromLibrary, openCamera, removeImage };

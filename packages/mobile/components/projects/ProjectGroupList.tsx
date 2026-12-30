@@ -93,8 +93,8 @@ function groupItems(group: ProjectGroup, rows: ProjectRow[]) {
 }
 
 function emptyText({ shared, hasOlder }: ProjectGroup) {
-  if (hasOlder) return 'No recent conversations. Any older ones are in Sessions.';
-  return shared.length ? 'No shared bots in this project yet.' : 'No conversations yet.';
+  if (hasOlder) return 'No recent sessions. Any older ones are in Sessions.';
+  return shared.length ? 'No shared bots in this project yet.' : 'No sessions yet.';
 }
 
 /** One project's bots, shared bots and latest sessions, from whichever workers have them. */

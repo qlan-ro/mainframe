@@ -1,6 +1,5 @@
 /**
- * ActivityRow — one piece of the session's work: its kind icon leads, live or
- * finished, and its status is the value at the end. A click runs the row's main
+ * ActivityRow — one piece of the session's work, with its status at the end. A click runs the row's main
  * action; only a workflow unfolds, because its phases show nowhere else.
  */
 import { useContext, useRef, useState, type ReactNode } from 'react';
@@ -100,7 +99,7 @@ function RowActions({ row, stopping, loading, onOutput, onStop, onFocusLost }: R
   return (
     <span
       data-row-actions
-      className={cn('absolute top-0.5 right-2.5 flex', ACTIONS_AWAY, loading ? ACTIONS_FOCUSED : ACTIONS_SHOWN)}
+      className={cn('absolute top-0.5 right-2 flex', ACTIONS_AWAY, loading ? ACTIONS_FOCUSED : ACTIONS_SHOWN)}
     >
       {onOutput && (
         <RowAction
@@ -222,7 +221,6 @@ export function ActivityRow({
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLButtonElement>(null);
   useFocusLoss(rootRef, onFocusLost && (() => onFocusLost(row.id)));
-  const Icon = ACTIVITY_ICON[row.kind];
   const batched = useContext(InBatch);
   const kind = ACTIVITY_KIND_LABEL[row.kind];
   const settled = batched ? batchedStatus(row, now) : activityStatus(row, now, run);
@@ -243,7 +241,6 @@ export function ActivityRow({
             aria-expanded={unfolds ? open : undefined}
             onClick={unfolds ? () => setOpen(!open) : onActivate}
             unfolds={unfolds}
-            icon={!batched && <Icon />}
             label={row.title}
             labelClassName={batched ? 'text-foreground' : undefined}
             tooltip={row.detail && row.detail !== row.title ? `${row.title} · ${row.detail}` : undefined}

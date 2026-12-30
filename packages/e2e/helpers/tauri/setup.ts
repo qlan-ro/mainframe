@@ -71,15 +71,16 @@ export async function createTauriChat(
   const chatId = created.data?.id;
   if (!chatId) throw new Error(`createTauriChat: no chat id (${JSON.stringify(created)})`);
 
-  await unfoldProject(page, projectId);
   const sidebar = sessionsSidebar(page);
   const row = sidebar.row(chatId);
   try {
+    await unfoldProject(page, projectId);
     await row.waitFor({ timeout: 12_000 });
   } catch {
     // chat.created broadcast occasionally missed — reload to force a list resync, then retry.
     await page.reload();
     await waitConnected(page, 15_000);
+    await unfoldProject(page, projectId);
     await row.waitFor({ timeout: 15_000 });
   }
   await sidebar.open(chatId);

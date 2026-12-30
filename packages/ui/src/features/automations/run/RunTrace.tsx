@@ -4,7 +4,10 @@ import { openSessionById } from '@/lib/session-nav';
 import type { AutomationRunSummary, AutomationStep, AutomationTimelineEntry } from '../contract';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
 import { useAskReason } from '../data/use-ask-reason';
+import { lateStart } from '../domain/late';
 import { LoadState } from '../parts/LoadState';
+import { RunReport } from './RunReport';
+import { reportOf } from './run-result';
 import { askingChat, RunNodes, stateOf } from './RunNodes';
 import { planGroup } from './run-plan';
 import { buildRunTree } from './run-timeline';
@@ -13,7 +16,9 @@ import { useWholeResults } from './use-whole-results';
 
 export interface RunTraceProps {
   runId: string;
-  onEditStep?: (id: string, reason: string) => void;
+  onEditStep?: (id: string, reason?: string) => void;
+  /** No trigger started a run yet: the person is still finding out what this automation gives. */
+  isTry?: boolean;
   onProgress?: (p: { runId: string; label: string }) => void;
 }
 
@@ -67,10 +72,12 @@ function RunTimelineBody(props: BodyProps) {
   const { run, timeline } = props;
   const { nodes, context, plan } = useRunPlan(props);
   const error = timeline.some((entry) => entry.error === run.error) ? null : run.error;
+  const report = reportOf(run, timeline);
   if (!nodes.length && !error && !plan?.length)
     return <p className="text-body text-muted-foreground">No steps have run yet.</p>;
   return (
     <>
+      {report && <RunReport {...report} onChange={props.isTry ? props.onEditStep : undefined} />}
       <RunNodes nodes={nodes} context={context} plan={plan} />
       {error && (
         <p data-testid="automations-run-error" className="mt-3 text-body wrap-anywhere text-fail">
@@ -93,8 +100,10 @@ export function RunTrace(props: RunTraceProps) {
         This run couldn't be found.
       </div>
     );
+  const late = lateStart(run);
   return (
     <div data-testid="automations-run-timeline" className="h-full min-h-0 overflow-auto px-4 py-3">
+      {late && <p className="mb-2 text-body">{late}</p>}
       {(timeline == null || error != null) && (
         <LoadState what="this run" error={error} onRetry={reload} testId="automations-run-load" />
       )}

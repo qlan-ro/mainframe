@@ -30,7 +30,7 @@ const idOf = async (record: OutboxRecord): Promise<string> =>
 
 export function settleBox(r: OutboxRecord, answer: NonNullable<OutboxRecord['answer']> | 'queued') {
   if (!isHere(r)) return;
-  flushBox(r.chat);
+  if (!r.aside) flushBox(r.chat);
   const latest = getRecord(r.id);
   if (latest?.state !== 'placed' || latest.token) return;
   const sent = answer === 'sent';
@@ -43,8 +43,8 @@ export function settleBox(r: OutboxRecord, answer: NonNullable<OutboxRecord['ans
     if (sent) mfToast.info('The earlier version was already sent.');
     return;
   }
-  emptyBox(r.chat);
-  if (sent) mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
+  if (!r.aside) emptyBox(r.chat);
+  if (sent) mfToast.info('This message was already sent', { description: 'It is in the chat now.' });
   if (answer === 'queued') foundInQueue(r);
   else accept(r.id);
 }

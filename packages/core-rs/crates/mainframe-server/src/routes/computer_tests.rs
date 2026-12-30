@@ -201,7 +201,7 @@ async fn no_route_gives_or_widens_an_approval() {
     daemon.until(Some(chat), "stopped").await;
     attack(&daemon).await;
     daemon.client.data(&stop, &wish).await;
-    let stopped = json!({ "state": "stopped", "reason": "person" });
+    let stopped = json!({ "state": "stopped", "reason": "person", "app": "Notes" });
     assert_eq!(daemon.state().await, stopped);
     let received = daemon.helper.received();
     assert_eq!(received.iter().filter(|m| asked(m)).count(), 1);
@@ -236,8 +236,8 @@ async fn the_setting_is_off_by_default_and_switching_it_off_ends_everything() {
 
     let fresh = RouteClient::start(AppCtx::test_ctx()).await;
     assert_eq!(fresh.data(general, "").await["computerUse"], off);
-    let missing = "GET /api/chats/nope/computer | | Chat not found
-        POST /api/chats/nope/computer/stop | | Chat not found";
+    let missing = "GET /api/chats/nope/computer | | Session not found
+        POST /api/chats/nope/computer/stop | | Session not found";
     fresh.assert_refused(404, missing).await;
 }
 

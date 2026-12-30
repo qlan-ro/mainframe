@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
-import { expectOnlyProjectShown, openViewMenu, showOnlyProject, unfoldProject } from '../helpers/tauri/projects.js';
+import { expectOnlyProjectShown, openViewMenu, showOnlyProject } from '../helpers/tauri/projects.js';
 import { closeMenus } from '../helpers/tauri/menus.js';
 import {
   expectUnpicked,
@@ -55,7 +55,6 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
 
   test('abandoning a draft in project A does not leak into a second New picking project B', async () => {
     const { page } = app;
-    await unfoldProject(page, projectB.projectId);
     const rowsBefore = await page.getByTestId('sessions-row').count();
     const chatsBeforeA = await fetchProjectChatIds(projectA.projectId);
     const chatsBeforeB = await fetchProjectChatIds(projectB.projectId);

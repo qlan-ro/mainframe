@@ -55,6 +55,7 @@ mod capabilities;
 mod codex_idle_mapping_tests;
 mod config_api;
 pub(crate) mod construct;
+mod conversation_texts;
 mod delete;
 mod delivery;
 mod deps;
@@ -76,6 +77,8 @@ mod search;
 mod search_files;
 pub use input_receipts::{InputReceipt, SteerHandoff};
 mod initial_history;
+mod kept_files;
+pub use kept_files::KeepError;
 mod lifecycle_api;
 #[cfg(test)]
 mod maintenance_delivery_tests;
@@ -104,12 +107,16 @@ pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
 mod queued_context;
 mod queued_message_actions;
 mod queued_message_status;
+mod read_state;
 mod reads;
 mod restart;
 mod resume_history;
+mod small_model;
 mod task_links;
 mod task_result_retry;
 pub use resume_history::HistoryRetry;
+pub use small_model::AskedBy;
+mod read_only;
 mod release_forks;
 mod send;
 mod send_entry;
@@ -120,18 +127,21 @@ mod side_chat;
 mod source_move;
 mod state;
 mod steer;
+mod stopped;
 mod switch_api;
 mod switch_fork;
 mod tag_sync;
 mod tool_image;
 mod transcript_refresh;
 mod unarchive;
+mod unattended;
 mod update;
+mod worktree_setup;
 mod worktree_users;
 
 pub use capabilities::{
-    AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, QueueGrant, QueueGrantPort,
-    ReadOnly, WorkspacePort,
+    AdapterPort, AskedCalls, ChatStore, EventEmitter, ProjectPaths, Pusher, QueueGrant,
+    QueueGrantPort, ReadOnly, WorkspacePort,
 };
 pub use deps::ChatManagerDeps;
 pub use errors::{
@@ -160,6 +170,8 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // own `use super::*`, so removing this line would break the glob for them.
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 pub use side_chat::is_side_chat;
+pub use stopped::ContinueWithError;
+pub(crate) use stopped::pause_of;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
 /// Insertion-ordered (FIFO): `queue_state` snapshots render in the order we
@@ -177,13 +189,16 @@ pub struct ChatManager {
     config: ChatConfigManager,
     idle_scanner: Mutex<crate::idle_scanner::IdleSessionScanner>,
     compaction_scanner: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    limit_sweep: Mutex<Option<tokio::task::JoinHandle<()>>>,
     external_sessions: Option<Arc<dyn ExternalSessionFacade>>,
     worktree_offers: Arc<WorktreeOfferRegistry>,
+    worktree_setups: crate::worktree_setup::WorktreeSetups,
     self_ref: Arc<std::sync::OnceLock<std::sync::Weak<ChatManager>>>,
     /// One lock per chat, held across `prepare_handoff`'s check-then-insert
     /// (`handoff_send.rs`), so two sends racing for the same chat cannot
     /// both build and record a handoff.
     handoff_locks: mainframe_runtime::sync::KeyedMutex,
+    texts: conversation_texts::ConversationTexts,
     teardown: Arc<crate::chat_teardown::ChatTeardown>,
 }
 

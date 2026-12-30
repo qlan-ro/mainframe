@@ -9,13 +9,13 @@ import Testing
 @MainActor struct PanelTests {
     private final class Box { var answers: [String] = [] }
 
-    /// A real panel with "Don't allow" and "Allow for this chat", shown at the time 100.
+    /// A real panel with "Don't allow" and "Allow for this session", shown at the time 100.
     private func approval(
         _ box: Box, isHardware: ((NSEvent) -> Bool)? = { _ in true }, coveredBy: @escaping (NSWindow) -> String? = { _ in nil }
     ) -> (AnswerPanel, AnswerButton, AnswerButton) {
         _ = NSApplication.shared
         let no = AnswerButton.push("Don't allow") { box.answers.append("no") }
-        let yes = AnswerButton.push("Allow for this chat") { box.answers.append("yes") }
+        let yes = AnswerButton.push("Allow for this session") { box.answers.append("yes") }
         let content = Text("Allow?").frame(width: 300)
         let panel = isHardware.map { AnswerPanel(content, buttons: [no, yes], isHardware: $0, coveredBy: coveredBy) }
             ?? AnswerPanel(content, buttons: [no, yes], coveredBy: coveredBy)
@@ -128,7 +128,7 @@ import Testing
             for title in titles { panel.buttons.first { $0.title == title }?.answer() }
             return answers
         }
-        let (once, always, no) = ("Allow for this chat", "Always allow this app", "Don’t allow")
+        let (once, always, no) = ("Allow for this session", "Always allow this app", "Don’t allow")
         let less = "See only, no clicking or typing"
         #expect(press(.seeAndControl, always: true, once, always, no) == [Allowed(.seeAndControl), Allowed(.seeAndControl, isAlways: true), nil])
         #expect(press(.seeAndControl, always: true, less, once, always) == [Allowed(.seeOnly), Allowed(.seeOnly, isAlways: true)])
@@ -142,7 +142,7 @@ import Testing
             let question = Question(chatTitle: "", app: app, mode: .seeOnly, provider: provider, reportsTo: reportsTo)
             return ApprovalView(question: question, icon: NSImage(), allowance: Allowance(.seeOnly)).receivers
         }
-        #expect(line(nil) == "What it sees is sent to the chat’s AI provider.")
+        #expect(line(nil) == "What it sees is sent to the session’s AI provider.")
         #expect(line("Codex") == "What it sees is sent to Codex.")
         #expect(line("Codex", "Claude") == "What it sees is sent to Codex, and its report to Claude.")
         let long = String(repeating: "a", count: 50)

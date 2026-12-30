@@ -66,11 +66,7 @@ export function PrivateSection({ drafts, othersAbove, published, query, now, onO
             meta={draftMeta(entry, published, now)}
             testId={`artifact-library-draft-${entry.draft.id}`}
             onOpen={() => onOpen(entry)}
-            menu={
-              !entry.offline && (
-                <DraftMenu source={entry.source} draft={entry.draft} className={ON_HOVER} onDiscarded={drafts.reload} />
-              )
-            }
+            menu={!entry.offline && <DraftMenu source={entry.source} draft={entry.draft} className={ON_HOVER} />}
           />
         ))}
       </ul>

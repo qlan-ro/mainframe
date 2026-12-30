@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { ConsultDraft, FileReference, ProjectBot } from '@qlan-ro/mainframe-types';
 import { checkReferenceDestination } from '@/features/chat/file-reference/destination';
+import type { UploadAttachmentItem } from '@/lib/api/attachments';
 import { projectBots } from '@/lib/api/project-bots';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
@@ -20,6 +21,7 @@ export interface Asking {
   messageId?: string;
   draft?: ConsultDraft;
   file?: FileReference;
+  attachments?: UploadAttachmentItem[];
 }
 
 export function useLocalConsult({ projectId, bots, conversation }: Source) {
@@ -34,7 +36,7 @@ export function useLocalConsult({ projectId, bots, conversation }: Source) {
   }
   async function consult(
     botId: string,
-    { chatId, question, messageId, draft, file }: Asking,
+    { chatId, question, messageId, draft, file, attachments }: Asking,
   ): Promise<ConsultRow | undefined> {
     const bot = bots.find((b) => b.id === botId);
     if (!bot || bot.shared || worker !== getActiveDaemon() || (draft && draft.projectId !== projectId))
@@ -45,7 +47,7 @@ export function useLocalConsult({ projectId, bots, conversation }: Source) {
       throw new Error('Choose the bot again.');
     if (file) await checkReferenceDestination(worker.id);
     const context = await questionContext({ workerId: worker.id, projectId });
-    const key = JSON.stringify([chatId, botId, question, draft, file]);
+    const key = JSON.stringify([chatId, botId, question, draft, file, attachments]);
     if (pending.current?.key !== key) pending.current = { id: crypto.randomUUID(), key, messageId };
     const { id: requestId, messageId: anchor } = pending.current;
     const request = {
@@ -55,6 +57,7 @@ export function useLocalConsult({ projectId, bots, conversation }: Source) {
       question,
       draft,
       fileReference: file,
+      attachments,
       ...context,
     };
     const sent = await projectBots.consult(port, projectId, botId, request);

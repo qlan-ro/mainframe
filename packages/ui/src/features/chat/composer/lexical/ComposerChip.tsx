@@ -15,8 +15,9 @@
  */
 import { FadeLabel } from '@/components/ui/fade-label';
 import type { DirectiveChipProps } from '@assistant-ui/react-lexical';
-import { Bot, Users, AtSignIcon, FileIcon, FolderIcon, MessageSquare, Wrench } from 'lucide-react';
+import { Bot, Users, AtSignIcon, FileIcon, FolderIcon, KeyRound, MessageSquare, Wrench } from 'lucide-react';
 import { PRIVATE_BOT, SHARED_BOT } from '../bot-mention-items';
+import { nameInToken } from '@/features/credentials/key-token';
 import { cn } from '@/lib/utils';
 
 const ICONS: Record<string, typeof FileIcon> = {
@@ -26,6 +27,7 @@ const ICONS: Record<string, typeof FileIcon> = {
   mention: FileIcon,
   directory: FolderIcon,
   session: MessageSquare,
+  credential: KeyRound,
   [PRIVATE_BOT]: Bot,
   [SHARED_BOT]: Users,
 };
@@ -56,7 +58,7 @@ export function ChipLabel({
       )}
     >
       <Icon size={12} className="shrink-0" aria-hidden />
-      <FadeLabel tabIndex={-1}>{label}</FadeLabel>
+      <FadeLabel tabIndex={-1}>{directiveType === 'credential' ? nameInToken(label) : label}</FadeLabel>
       {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared</span>}
     </span>
   );

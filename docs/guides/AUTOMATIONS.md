@@ -92,7 +92,7 @@ tests of each side run.
   One exception: an agent session ends with the daemon. On the next start a
   run that was waiting on an `ask_agent` step re-attaches its watch, and if
   the chat has no turn running and nothing queued, the step fails with
-  "agent chat stopped while the daemon was not watching it". The daemon does
+  "the agent’s session stopped while Mainframe wasn’t watching it". The daemon does
   not resume the agent or resend the prompt. A `retry` block around the step
   still starts a new attempt, as it does for any failure. The same check runs
   when the watch falls behind on the event bus and its terminal frame was

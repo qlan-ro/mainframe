@@ -102,9 +102,9 @@ describe('a live Codex chat switched from Sol to Astra', () => {
 
 describe('a live Codex chat on Sol that the CLI configures for Astra', () => {
   it.each([
-    ['resolves the CLI setting', { model: 'astra', effort: 'xhigh' }, 'Astra', 'Use CLI setting · Astra'],
-    ['cannot read the CLI setting', new Error('502'), 'Use CLI setting', 'Use CLI setting'],
-  ] as const)('after "Use CLI setting", when the daemon %s', async (_case, held, next, row) => {
+    ['resolves the CLI setting', { model: 'astra', effort: 'xhigh' }, 'Astra', 'Use Codex’s setting · Astra'],
+    ['cannot read the CLI setting', new Error('502'), 'Use Codex’s setting', 'Use Codex’s setting'],
+  ] as const)('after "Use Codex’s setting", when the daemon %s', async (_case, held, next, row) => {
     seedCatalog(codex);
     api.getEffectiveModel.mockResolvedValue('sol');
     if (held instanceof Error) api.getCliDefaults.mockRejectedValue(held);
@@ -118,7 +118,7 @@ describe('a live Codex chat on Sol that the CLI configures for Astra', () => {
     expect(modelRow('default')).toHaveAccessibleName(`${row}, selected`);
   });
 
-  it('keeps a held provider default named and lets "Use CLI setting" switch to the CLI', async () => {
+  it('keeps a held provider default named and lets "Use Codex’s setting" switch to the CLI', async () => {
     seedCatalog(codex);
     api.getEffectiveModel.mockResolvedValue('sol');
     api.getCliDefaults.mockResolvedValue({ model: 'sol', effort: 'high' });
@@ -127,7 +127,7 @@ describe('a live Codex chat on Sol that the CLI configures for Astra', () => {
     await waitFor(() => expect(label()).toBe('Provider and model: Codex · Sol High'));
     await openModelMenu();
     expect(modelRow('sol')).toHaveAccessibleName('Sol, selected');
-    expect(modelRow('default')).toHaveAccessibleName('Use CLI setting');
+    expect(modelRow('default')).toHaveAccessibleName('Use Codex’s setting');
     fireEvent.click(modelRow('default'));
     expect(api.setOption).toHaveBeenCalledExactlyOnceWith('codex', 'chat-a', 'model', 'default');
   });
@@ -136,7 +136,7 @@ describe('a live Codex chat on Sol that the CLI configures for Astra', () => {
     ['is still pending', () => new Promise<never>(() => {})],
     ['failed', () => Promise.reject(new Error('502'))],
   ])(
-    'checks no row while the read of a held provider default %s, and still lets "Use CLI setting" switch',
+    'checks no row while the read of a held provider default %s, and still lets "Use Codex’s setting" switch',
     async (_case, read) => {
       seedCatalog(codex);
       api.getEffectiveModel.mockResolvedValue('sol');
@@ -169,7 +169,7 @@ describe('a live Codex chat on Sol that inherits its effort and switches to the 
     const astra = deferred<CliDefaults>();
     api.getCliDefaults.mockReturnValueOnce(astra.promise);
     broadcast(toCli);
-    const waiting = 'Provider and model: Codex · Use CLI setting High. Codex last reported: Sol';
+    const waiting = 'Provider and model: Codex · Use Codex’s setting High. Codex last reported: Sol';
     await waitFor(() => expect(label()).toBe(waiting));
     const stale = deferred<CliDefaults>();
     api.getCliDefaults.mockReturnValueOnce(stale.promise);
@@ -208,7 +208,7 @@ describe('a live Codex chat on Sol that inherits its effort and switches to the 
     const back = deferred<CliDefaults>();
     api.getCliDefaults.mockReturnValueOnce(back.promise);
     broadcast(toCli);
-    const waiting = 'Provider and model: Codex · Use CLI setting High. Codex last reported: Sol';
+    const waiting = 'Provider and model: Codex · Use Codex’s setting High. Codex last reported: Sol';
     await waitFor(() => expect(label()).toBe(waiting));
     await act(async () => held.resolve({ model: 'astra', effort: 'high' }));
     expect(label()).toBe(waiting);

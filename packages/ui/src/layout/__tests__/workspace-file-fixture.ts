@@ -7,7 +7,7 @@ import { useEditorStore } from '@/store/editor';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
 import { useOverlaysStore } from '@/store/overlays';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 import { local, request } from './workspace-files-daemon';
 
 vi.mock('@/features/sessions/use-active-identity', () => ({
@@ -25,7 +25,7 @@ vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => [] }
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => getActiveDaemon().kind === 'local' }));
 vi.mock('@/lib/lsp', () => ({ getLspLanguage: () => null, lspClientManager: {} }));
 vi.mock('@/lib/daemon/ws-client', () => ({
-  daemonWs: { subscribeFile: vi.fn(), unsubscribeFile: vi.fn(), onFileChange: () => () => {} },
+  daemonWs: { subscribeFile: vi.fn(), unsubscribeFile: vi.fn(), onFileChange: () => () => {}, onEvent: () => () => {} },
 }));
 
 const NO_PROJECT = { noProject: true };
@@ -82,7 +82,7 @@ beforeEach(() => {
   setActiveDaemon(local);
   useOverlaysStore.setState({ paletteOpen: false });
   scope();
-  useWorkspaceFilesPanel.setState({ openByScope: {} });
+  useRightColumn.setState({ floating: false, side: 'session', sides: ['session', 'files'] });
   useEditorStore.setState({ buffers: new Map() });
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
   onTestFinished(subscribeToFileIntents());

@@ -16,6 +16,18 @@ pub(in super::super) async fn ask_once(
     prompt: String,
     turn_context: TurnContext,
 ) -> Result<(), ApiError> {
+    ask_with_files(ctx, chat_id, key, prompt, turn_context, Vec::new()).await
+}
+
+/// [`ask_once`], with files already stored for the chat.
+pub(super) async fn ask_with_files(
+    ctx: &AppCtx,
+    chat_id: &str,
+    key: &str,
+    prompt: String,
+    turn_context: TurnContext,
+    files: Vec<String>,
+) -> Result<(), ApiError> {
     if was_asked(ctx, chat_id, key).await? {
         return Ok(());
     }
@@ -26,11 +38,12 @@ pub(in super::super) async fn ask_once(
             parent_tool_use_id: None,
         }],
         text: prompt,
-        attachment_ids: None,
+        attachment_ids: (!files.is_empty()).then_some(files),
         invocation: None,
         route: PromptRoute::Hold,
         message_id: Some(message_id),
         turn_context: Some(turn_context),
+        read_only: false,
     };
     ctx.chat
         .chat_manager

@@ -91,6 +91,19 @@ pub(crate) fn clamp_fast_to_catalog(mut probed: Vec<AdapterModel>) -> Vec<Adapte
     probed
 }
 
+/// The CLI's taglines are too long for the line a list gives them, so a model the catalog
+/// describes takes that. The default keeps the CLI's, which names the model it stands for.
+pub(crate) fn describe_from_catalog(mut probed: Vec<AdapterModel>) -> Vec<AdapterModel> {
+    for model in probed.iter_mut().filter(|model| model.id != "default") {
+        let id = base_id(model.resolved_model.as_deref().unwrap_or(&model.id));
+        let spec = CURRENT_MODELS.iter().find(|spec| spec.id == id);
+        if let Some(description) = spec.and_then(|spec| spec.description) {
+            model.description = Some(description.to_string());
+        }
+    }
+    probed
+}
+
 /// `claude-opus-5[1m]` and `claude-opus-5` are the same model to the picker.
 fn base_id(id: &str) -> String {
     let lower = id.to_lowercase();

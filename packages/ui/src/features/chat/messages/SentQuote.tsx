@@ -16,7 +16,7 @@ export function SentQuote({ children }: { children?: ReactNode }) {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <FadeLabel className="flex-1">{findMainChat(summary)?.title ?? (summary || 'Quote')}</FadeLabel>
+        <FadeLabel className="flex-1">{findMainChat(summary)?.title ?? ((!open && summary) || 'Quote')}</FadeLabel>
         <ChevronRight className={open ? 'size-3.5 shrink-0 rotate-90' : 'size-3.5 shrink-0'} />
       </button>
       {open && children}

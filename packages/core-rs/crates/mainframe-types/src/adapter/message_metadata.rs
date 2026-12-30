@@ -30,7 +30,8 @@ pub struct MessageMetadata {
     pub ended_tasks: Vec<crate::acp::extensions::TurnCompletion>,
     /// The provider turn (one part of a Mainframe turn) this message belongs
     /// to, keyed as history keys it, so live and reloaded transcripts split
-    /// at the same places (`turnGroup` metadata).
+    /// at the same places (`turnGroup` metadata). A turn that a notification
+    /// woke has another key live: the CLI streams no record id for it.
     #[serde(skip)]
     pub turn_group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

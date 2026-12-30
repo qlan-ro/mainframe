@@ -58,10 +58,9 @@ async fn poll(condition: impl AsyncFnMut() -> bool) {
 
 impl Rig {
     async fn start() -> Self {
-        let server = std::env::var("FAKE_HELPER_SERVER").expect("FAKE_HELPER_SERVER");
         // Short, because macOS limits a socket's path to 103 bytes.
         let data = tempfile::tempdir_in("/tmp").unwrap();
-        let mut helper = Command::new(server)
+        let mut helper = Command::new(std::env::var("FAKE_HELPER_SERVER").unwrap())
             .arg(data.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -96,6 +95,11 @@ impl Rig {
 
     async fn until(&self, wanted: ComputerState) {
         poll(async || self.computer.state_of(CHAT).await == wanted).await;
+    }
+
+    async fn until_lost(&self, reason: StopReason) {
+        let app = Some("Shop".to_owned());
+        self.until(ComputerState::Stopped { reason, app }).await;
     }
 
     /// Gives the helper a command and returns its report.
@@ -214,14 +218,12 @@ async fn an_app_allowed_for_good_needs_no_panel_until_it_is_taken_back() {
     rig.computer.release(CHAT);
     rig.tell("silent").await;
     rig.grant().await;
-
     let listed = rig.computer.always_allowed().await.unwrap();
     assert_eq!(listed[0].bundle_id, "com.example.Shop");
     let entry = &listed[0].entry_id;
     let left = rig.computer.revoke_always_allowed(entry).await;
     assert_eq!(left, Ok(vec![]));
-    let reason = StopReason::Person;
-    rig.until(ComputerState::Stopped { reason }).await;
+    rig.until_lost(StopReason::Person).await;
     rig.until_report("sign=false panel=false").await;
 }
 
@@ -267,7 +269,6 @@ async fn what_happens_at_the_mac_reaches_the_daemon() {
     assert_eq!(rig.look().await, Err(ComputerError::PersonTookOver));
     // The takeover runs out by itself.
     poll(async || rig.look().await.is_ok()).await;
-
     for (command, reason) in [
         ("quit-app", StopReason::AppQuit),
         ("stop", StopReason::Person),
@@ -275,7 +276,7 @@ async fn what_happens_at_the_mac_reaches_the_daemon() {
     ] {
         rig.grant().await;
         assert!(rig.tell(command).await.starts_with("sign=false"));
-        rig.until(ComputerState::Stopped { reason }).await;
+        rig.until_lost(reason).await;
         rig.computer.person_spoke(CHAT);
     }
     rig.tell("lose-permission").await;
@@ -295,6 +296,5 @@ async fn the_grant_lives_on_heartbeats_and_ends_with_the_chats_process() {
     looks.await.expect_err("the grant ended");
     rig.process.cancel();
     rig.until_report("sign=false").await;
-    let reason = StopReason::ProcessEnded;
-    rig.until(ComputerState::Stopped { reason }).await;
+    rig.until_lost(StopReason::ProcessEnded).await;
 }

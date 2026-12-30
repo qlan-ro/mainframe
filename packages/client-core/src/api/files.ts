@@ -35,10 +35,20 @@ export interface SessionDiff {
    */
   source: 'session' | 'git';
 }
+export interface FileSearchOptions {
+  limit?: number;
+  /** Looks only in this folder. */
+  path?: string;
+  /** Finds pictures and PDFs too. */
+  viewable?: boolean;
+}
+
 export interface ViewFileResult {
   content: string;
   /** True when the resolved file lies outside the active project or worktree. */
   external: boolean;
+  /** Where the copy is, for a file kept with the chat when its worktree was deleted. */
+  keptAt?: string;
 }
 export interface ResolvePathResult {
   /** Path relative to the effective base (project root or worktree). */
@@ -72,6 +82,9 @@ interface FileContentResponse {
 
 interface ProjectFileResponse extends FileContentResponse {
   contained: boolean;
+  /** With `absolutePath`: a copy kept with the chat. */
+  kept?: boolean;
+  absolutePath?: string;
 }
 
 const isAbsolutePath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
@@ -96,9 +109,11 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
     projectId: string,
     query: string,
     scope?: string | GitScope,
-    limit = 30,
+    { limit = 30, path, viewable }: FileSearchOptions = {},
   ): Promise<FileResult[]> => {
     const qs = createQuery({ q: query, limit: String(limit) });
+    if (path) qs.set('path', path);
+    if (viewable) qs.set('viewable', 'true');
     setScope(qs, scope);
     return http.request<FileResult[]>(
       'GET',
@@ -230,8 +245,8 @@ function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => str
     const daemonId = getDaemonId?.();
     const encoding = opts.base64 ? 'base64' : undefined;
     try {
-      const { content, contained } = await readProjectFile(port, projectId, path, scope, encoding);
-      return { content, external: !contained };
+      const { content, contained, kept, absolutePath } = await readProjectFile(port, projectId, path, scope, encoding);
+      return { content, external: !contained, ...(kept && { keptAt: absolutePath }) };
     } catch (err) {
       const outside = err instanceof Error && err.message === 'Path outside project';
       if (!outside || !isAbsolutePath(path)) throw err;

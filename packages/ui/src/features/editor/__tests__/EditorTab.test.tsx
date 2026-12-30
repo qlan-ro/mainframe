@@ -20,23 +20,18 @@ vi.mock('@/lib/editor/file-types', () => ({
 }));
 
 vi.mock('@/store/layout', () => {
-  const layout = { promoteFileTab: vi.fn(), resolveHtmlTab: () => true };
+  const layout = { keepTab: vi.fn(), resolveHtmlTab: () => true };
   return { useLayoutStore: (select: (s: typeof layout) => unknown) => select(layout) };
 });
 vi.mock('@/features/viewers/viewer-router', () => ({
   ViewerRouter: ({ renderCode }: { renderCode: () => React.ReactNode }) => <>{renderCode()}</>,
 }));
 vi.mock('@/features/viewers/ViewerShell', () => ({
-  ViewerShell: ({
-    status,
-    actions,
-    children,
-  }: Record<'actions' | 'children', React.ReactNode> & { status: string }) => (
-    <div>
-      {actions}
+  ViewerShell: ({ facts, children }: { facts: React.ReactNode[]; children: React.ReactNode }) => (
+    <>
+      <span data-testid="tab-facts">{facts}</span>
       {children}
-      <span data-testid="viewer-shell-status">{status}</span>
-    </div>
+    </>
   ),
 }));
 vi.mock('../context-menu/EditorContextMenu', () => ({
@@ -158,7 +153,7 @@ describe('EditorTab — read-only', () => {
     await screen.findByTestId('cm-editor-mock');
     expect(lastCm().readOnly).toBe(false);
     expect(screen.queryByTestId('editor-tab-readonly')).toBeNull();
-    expect(screen.getByTestId('viewer-shell-status').textContent).toMatch(/^Ln \d+, Col \d+$/);
+    expect(screen.getByTestId('tab-facts').textContent).toMatch(/^Ln \d+, Col \d+$/);
     expect(useEditorStore.getState().getBuffer(editorBufferKey('/alias/src/app.js', identity))).toMatchObject({
       value: 'content',
       dirty: false,

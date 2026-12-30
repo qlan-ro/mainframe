@@ -94,7 +94,7 @@ async function archiveWithStagedChoice(place: Scope, remove = false) {
   }
   // Delete and Archive share the daemon route. Only Delete gives up the local draft.
   const choice = takeArchiveChoice(remoteId);
-  const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
+  const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false, choice?.changedCopies);
   if (remove) forgetChat(place, aliases);
   const notice = worktreeRemovalNotice(worktree);
   if (notice) mfToast.warning(notice.title, { description: notice.body });

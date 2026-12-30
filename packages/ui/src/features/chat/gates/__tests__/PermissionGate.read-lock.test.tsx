@@ -187,11 +187,48 @@ it('shows one end per press, and the second click of a double-click is no press'
   expect(locked()).toEqual(FREE);
 });
 
+it('counts rules that scroll inside the card only once their own list is at its end', () => {
+  // The end lies 40 px under the list's edge: over the answers' side of the card, but not on show.
+  layout.parts = { grants: 100 };
+  layout.inside = { grants: 140 };
+  show(gate({ command: 'ls' }, { suggestions: [rule('a')] }));
+  expect(locked()).toEqual(LOCKED);
+  const list = screen.getByTestId('chat-permission-grants').querySelector('[data-allowed-part]')!;
+
+  list.scrollTop = 20;
+  fireEvent.scroll(list);
+  expect(locked()).toEqual(LOCKED);
+
+  press(showRest()!);
+  expect(list.scrollTop).toBe(40);
+  expect(slot().scrollTop).toBe(0);
+  expect(locked()).toEqual(FREE);
+});
+
 it('brings rules that fit behind the command’s end into view with it', () => {
   layout.parts = { tool: 900, grants: 60 };
   show(gate({ command: COMMAND }, { suggestions: [rule('a')] }));
 
   press(showRest()!);
 
+  expect(locked()).toEqual(FREE);
+});
+
+it('counts only what the chat shows of a card that scrolls with it', () => {
+  layout.cap = 2000;
+  layout.chat = 300;
+  layout.parts = { tool: 400, grants: 400 };
+  show(gate({ command: COMMAND }, { suggestions: [rule('a')] }), 0, undefined, true);
+  const chat = slot().closest('[data-mf-chat-thread]')!;
+  expect(locked()).toEqual(LOCKED);
+
+  // Past the end of the command to the end of the card.
+  chat.scrollTop = 700;
+  fireEvent.scroll(chat);
+  expect(showRest()).toHaveAccessibleName('Show the rest of the command');
+  expect(locked()).toEqual(LOCKED);
+
+  press(showRest()!);
+  expect(chat.scrollTop).toBeLessThan(450);
   expect(locked()).toEqual(FREE);
 });

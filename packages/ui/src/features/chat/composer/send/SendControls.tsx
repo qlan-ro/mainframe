@@ -2,57 +2,53 @@
 
 /**
  * The composer's right end (C8, C9): one button. Stop while something runs
- * and the draft is empty; otherwise the send action, ↑ into a running turn.
+ * and the draft is empty; otherwise the send action, ↑ into running work.
  * ⌘. stops either way.
  *
  * The draft hooks are subscribed HERE, not in `Composer`: they read the live
  * draft text, so hoisting them would re-render the whole composer on every
  * keystroke.
  */
-import { Fragment, useEffect, useState } from 'react';
-import { useAuiState } from '@assistant-ui/react';
+import { useEffect, useState } from 'react';
 import { ArrowUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { useHasBotMention, type LexicalComposerBridge } from '../lexical/lexical-bridge';
 import { ComposerHint } from '../composer-card-context';
-import { useHasDraft, useSendBlock, type SubmitComposition } from '../segments/use-submit-composition';
-import { deliveries, runningHint } from './delivery-hint';
+import { useHasDraft, useSendBlock, type SubmitComposition } from './use-submit-composition';
+import { deliveries, deliveryLabel, runningHint, type BusyWith } from './delivery-hint';
+import { useBusyWith } from './use-busy-with';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop } from './use-stop';
 import { useWaitsOnAnswer } from './use-waits-on-answer';
 
+import { SendWays } from './SendWays';
 import { SendButton, ROUND, FILLED, IDLE } from './SendButton';
 import { StopButton, StopShortcut } from './StopButton';
 
-const DELIVERY_LABEL = { queue: 'Send when the agent finishes', steer: 'Send now' } as const;
+interface DeliverButtonProps {
+  busy: BusyWith;
+  submit: SubmitComposition;
+  ready: boolean;
+  reason?: string;
+}
 
-function DeliverButton({ submit, ready, reason }: { submit: SubmitComposition; ready: boolean; reason?: string }) {
+function DeliverButton({ busy, submit, ready, reason }: DeliverButtonProps) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
-  const ways = deliveries(preferred, canSteer, isMacPlatform());
+  const ways = deliveries(preferred, canSteer, isMacPlatform(), busy);
+  const other = canSteer ? runningHint(preferred, canSteer, isMacPlatform(), busy).split(' · ')[1] : undefined;
   return (
-    <ComposerHint
-      label={
-        <span className="grid grid-cols-[1fr_auto] gap-x-5 gap-y-1">
-          {ways.map(({ mode, label, keys }) => (
-            <Fragment key={mode}>
-              <span>{label}</span>
-              <span className="text-right opacity-75">{keys}</span>
-            </Fragment>
-          ))}
-        </span>
-      }
-    >
+    <ComposerHint label={<SendWays ways={ways} side />}>
       <InputGroupButton
         size="sm"
         type="button"
         data-testid="chat-composer-send-running"
         data-mode={preferred}
-        aria-label={DELIVERY_LABEL[preferred]}
+        aria-label={deliveryLabel(preferred, busy)}
         aria-keyshortcuts="Enter"
-        aria-description={canSteer ? runningHint(preferred, canSteer, isMacPlatform()).split(' · ')[1] : undefined}
+        aria-description={other}
         disabled={!ready}
         disabledReason={reason}
         onClick={() => submit(preferred)}
@@ -87,7 +83,7 @@ export function SendControls({
     return () => clearTimeout(timer);
   }, [guard]);
   const hasBotMention = useHasBotMention(bridge);
-  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const busy = useBusyWith();
   const hasDraft = useHasDraft();
   const block = useSendBlock();
   const reason = needsProject ? 'Choose a project first' : block;
@@ -117,14 +113,14 @@ export function SendControls({
         <StopButton stop={stop} />
       ) : !hasDraft && live ? (
         live
-      ) : isRunning && !hasBotMention ? (
-        <DeliverButton submit={submit} ready={ready} reason={reason} />
+      ) : busy && !hasBotMention ? (
+        <DeliverButton busy={busy} submit={submit} ready={ready} reason={reason} />
       ) : (
-        // With sub-agents alone, a new message starts a turn: plain Send.
         <SendButton
           ready={ready}
           reason={reason}
-          label={waiting && !hasBotMention ? DELIVERY_LABEL.queue : undefined}
+          side={!hasBotMention}
+          label={waiting && !hasBotMention ? deliveryLabel('queue', 'turn') : undefined}
         />
       )}
     </div>

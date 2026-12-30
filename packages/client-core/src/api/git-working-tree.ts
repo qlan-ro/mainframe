@@ -78,10 +78,22 @@ export function gitCommits(
     message: string,
     treeState: string,
     scope?: string | GitScope,
-  ): Promise<{ commit: string }> =>
+  ): Promise<{ commit: string; canUndo: boolean }> =>
     http.request('POST', `${projGit(port, projectId)}/commit${gitScopeQuery(createQuery, scope)}`, {
       message,
       treeState,
+    });
+
+  /** A message for the uncommitted changes, written from the session. Null when none could be written. */
+  const gitWriteCommitMessage = async (port: number, projectId: string, chatId: string): Promise<string | null> => {
+    const url = `${projGit(port, projectId)}/commit-message${gitScopeQuery(createQuery, chatId)}`;
+    return (await http.request<{ message: string | null }>('POST', url, {})).message;
+  };
+
+  /** Takes back the newest commit and leaves its files staged. A 409 when it is no longer the newest, or is pushed. */
+  const gitUndoCommit = (port: number, projectId: string, commit: string, scope?: string | GitScope): Promise<void> =>
+    http.requestEmpty('POST', `${projGit(port, projectId)}/undo-commit${gitScopeQuery(createQuery, scope)}`, {
+      commit,
     });
 
   /** Stages the listed changes and continues the stopped rebase. A 409 as for `gitCommit`. */
@@ -95,5 +107,5 @@ export function gitCommits(
       treeState,
     });
 
-  return { gitCommit, gitContinueRebase };
+  return { gitCommit, gitWriteCommitMessage, gitUndoCommit, gitContinueRebase };
 }

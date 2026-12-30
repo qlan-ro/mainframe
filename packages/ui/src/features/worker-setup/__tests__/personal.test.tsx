@@ -23,10 +23,12 @@ const session = vi.hoisted(() => ({ open: vi.fn(async (_: unknown) => {}) }));
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
   useOpenNewThreadDraft: () => session.open,
 }));
+const term = vi.hoisted(() => ({ exit: () => {} }));
 vi.mock('@/features/terminal/TerminalInstance', () => ({ TerminalInstance: () => <div data-testid="terminal" /> }));
 vi.mock('@/features/terminal/terminal-cache-lifecycle', () => ({ disposeCachedTerminal: vi.fn() }));
 vi.mock('@/features/terminal/create-terminal', () => ({
-  attachTerminal: async (open: (id: string, handlers: TerminalHandlers) => Promise<unknown>) => {
+  attachTerminal: async (open: (id: string, handlers: TerminalHandlers) => Promise<unknown>, onExit: () => void) => {
+    term.exit = onExit;
     await open('term', { onData: () => {}, onExit: () => {} });
     return 'term';
   },
@@ -147,9 +149,22 @@ it('waits for the sign-in, checks it again, and continues with what is signed in
   await screen.findByTestId('terminal');
   expect(workers.signIn).toHaveBeenCalledWith('alpha', 'claude', expect.anything(), expect.anything());
   accounts.claude = { ...accounts.claude, account: 'signed-in' };
-  await press(user, 'I’ve signed in');
+  act(() => term.exit());
   await user.click(await screen.findByRole('button', { name: 'Continue without Codex' }));
   expect(await screen.findByText(/Claude Code is ready to use/)).toBeVisible();
+});
+
+it('goes on by itself when every provider is signed in', async () => {
+  const { accounts } = fakeServer();
+  accounts.codex = { ...accounts.codex, account: 'signed-out' };
+  const user = renderWizard();
+  await start(user);
+  await waitFor(() => expect(screen.getByTestId('worker-providers-codex-action')).toBeEnabled());
+  await user.click(screen.getByTestId('worker-providers-codex-action'));
+  await screen.findByTestId('terminal');
+  accounts.codex = { ...accounts.codex, account: 'signed-in' };
+  act(() => term.exit());
+  expect(await screen.findByText('Build box is ready')).toBeVisible();
 });
 
 it('Try it switches to the worker and opens a new session there with a provider that is signed in', async () => {

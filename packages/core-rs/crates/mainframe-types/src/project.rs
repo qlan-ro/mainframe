@@ -52,4 +52,10 @@ pub struct Project {
     /// Whether `path` is the top level of a Git checkout. Derived like `available`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git: Option<bool>,
+    /// When the person pinned it. Pinned projects stand first, the first pinned on top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_at: Option<String>,
+    /// The person keeps it out of the project lists.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }

@@ -49,17 +49,17 @@ export function WorktreeDirectorySettings({ port }: { port: number }) {
   const { displayDir, isDirty, busy, saved, saveError, handleDirChange, handleSave } = useWorktreeDirectory(port);
   const savedNow = useSavedMoment(saved);
   return (
-    <section className="flex flex-col gap-3 border-t border-border py-5 first:border-t-0 first:pt-0">
-      <h3 id="worktree-directory" className="text-label font-medium text-muted-foreground">
+    <div className="flex flex-col gap-1.5 py-3">
+      <h4 id="worktree-directory" className="text-sm font-medium">
         Worktree directory
-      </h3>
+      </h4>
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 gap-1.5">
           <Input
             type="text"
             aria-labelledby="worktree-directory"
             disabled={busy}
-            help="Relative path where worktrees are created inside project roots."
+            help="Relative path where worktrees are created inside project folders."
             error={saveError ? `Not saved. ${saveError}` : undefined}
             data-testid="settings-worktree-dir-input"
             value={displayDir}
@@ -72,6 +72,6 @@ export function WorktreeDirectorySettings({ port }: { port: number }) {
           </Button>
         )}
       </div>
-    </section>
+    </div>
   );
 }

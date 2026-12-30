@@ -113,7 +113,7 @@ impl ChatManager {
                 .deps
                 .idle_queue_replace(chat_id, &read.uuid, &input)?;
         }
-        self.shared.release_task_result(chat_id, &input.uuid);
+        self.shared.release_past_pause(chat_id, &input.uuid);
         drop(queue_control);
         info!(chat_id, uuid = input.uuid, "queued task result retried");
         self.emit_chat_updated(chat_id);

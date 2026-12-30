@@ -29,16 +29,22 @@ export function createBackgroundTasksApi(
       return Boolean(data?.warning);
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 409) {
-        throw new ApiRequestError('Recovered tasks cannot be stopped.', error.details, error.status, error.code);
+        throw new ApiRequestError(
+          'This work started before a restart, so it can’t be stopped here.',
+          error.details,
+          error.status,
+          error.code,
+        );
       }
       throw error;
     }
   }
 
-  function cancelDelegatedTask(chatId: string, taskId: string): Promise<void> {
+  /** The main agent hears of it at once, unless `silent` says everything is being stopped. */
+  function cancelDelegatedTask(chatId: string, taskId: string, { silent = false } = {}): Promise<void> {
     return http.requestEmpty(
       'POST',
-      `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}/delegated-tasks/${encodeURIComponent(taskId)}/cancel`,
+      `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}/delegated-tasks/${encodeURIComponent(taskId)}/cancel${silent ? '?silent=true' : ''}`,
     );
   }
 

@@ -65,7 +65,7 @@ function transcript(over: object = {}, chat: object = {}) {
 
 it('asks in plain sight while the work is folded, and hands the suggestion to the dialog', async () => {
   render(transcript());
-  expect(await screen.findByText('Continue this chat on Studio server?')).toBeVisible();
+  expect(await screen.findByText('Continue this session on Studio server?')).toBeVisible();
   expect(screen.getByText('You are closing this laptop.')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Hand off…' }));
   const { target, nextStep } = pending;
@@ -99,8 +99,8 @@ it('asks nothing any more once the chat was handed off without it', async () => 
 it('lets the phone decline, and says where to hand off', async () => {
   document.documentElement.dataset.transcriptDensity = 'touch';
   render(transcript());
-  expect(await screen.findByText('Continue this chat on Studio server?')).toBeVisible();
-  expect(screen.getByText('To hand it off, open this chat in Mainframe on your computer.')).toBeVisible();
+  expect(await screen.findByText('Continue this session on Studio server?')).toBeVisible();
+  expect(screen.getByText('To hand it off, open this session in Mainframe on your computer.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Hand off…' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
   expect(await screen.findByText('not moved')).toBeVisible();
@@ -108,7 +108,7 @@ it('lets the phone decline, and says where to hand off', async () => {
 });
 
 it('asks nothing when the worker refused the request', async () => {
-  render(transcript({ ...failed, result: 'Bot conversations stay on their worker.' }));
+  render(transcript({ ...failed, result: 'Bot chats stay on their worker.' }));
   await waitFor(() => expect(screen.getByText(/Failed to suggest a hand-off/)).toBeVisible());
   expect(fake.request).not.toHaveBeenCalled();
 });

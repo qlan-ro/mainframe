@@ -25,6 +25,7 @@ async function setTitle({ baseUrl, token }: Endpoint, adapterId: string, chatId:
 
 export function workerSessionsApi(
   http: ReturnType<typeof createHttpClient>,
+  archiving: typeof http,
   endpoint: Endpoint,
   call: <T>(request: Promise<T>) => Promise<T>,
 ) {
@@ -42,7 +43,8 @@ export function workerSessionsApi(
       ),
     rename: (chatId: string, adapterId: string, title: string) => setTitle(endpoint, adapterId, chatId, title),
     pin: (chatId: string, pinned: boolean) => call(chats.pinChat(0, chatId, pinned)),
-    archive: (chatId: string, deleteWorktree: boolean) => call(chats.archiveChat(0, chatId, deleteWorktree)),
+    archive: (chatId: string, deleteWorktree: boolean, changedCopies?: string[]) =>
+      call(createChatsApi(archiving, browserQuery, (url) => url).archiveChat(0, chatId, deleteWorktree, changedCopies)),
     archiveIdle: (chatId: string, seen: IdleArchiveRequest) => call(chats.archiveIdleChat(0, chatId, seen)),
     discard: (chatId: string) => call(chats.discardChat(0, chatId)),
     setTags: (chatId: string, names: string[]) => call(tags.setChatTags(0, chatId, names)),

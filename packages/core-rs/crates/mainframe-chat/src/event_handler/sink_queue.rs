@@ -26,7 +26,8 @@ impl SessionSinkImpl {
             .shared
             .queued_for_chat(&self.chat_id)
             .iter()
-            .any(|r| r.uuid == uuid && r.steered == Some(true));
+            .any(|r| r.uuid == uuid && r.steered == Some(true))
+            && !self.shared.queue_stores(&self.chat_id, uuid);
         let held = !steered && self.holds_turn_queue();
         if held {
             match self.shared.deps.idle_queue_remove(&self.chat_id, uuid) {

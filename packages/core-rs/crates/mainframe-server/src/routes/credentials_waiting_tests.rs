@@ -249,15 +249,15 @@ async fn a_new_request_is_announced_once_and_names_the_mac() {
     desk.agent_asks(&chat).await;
     desk.agent_asks(&chat).await;
     let body = "An agent wants to use a stored credential. Approve it in Mainframe on your Mac.";
-    let banners = desk.told("chat.notification", &chat);
-    assert_eq!(banners.len(), 1, "a repeated call is not new");
-    assert_eq!(banners[0]["kind"], "attention_request");
-    assert_eq!(banners[0]["body"], body);
+    let listed = desk.told("chat.notification", &chat);
+    assert!(listed.is_empty(), "the session list tells of the wait");
     let push = desk.expo.next().await;
     assert_eq!(push["title"], "Approval needed on your Mac");
     assert_eq!(push["body"], body);
     let data = json!({ "chatId": chat, "type": "credential_request" });
     assert_eq!(push["data"], data);
+    let again = tokio::time::timeout(std::time::Duration::from_millis(300), desk.expo.next());
+    assert!(again.await.is_err(), "a repeated call is not new");
 }
 
 #[tokio::test]
@@ -278,6 +278,23 @@ async fn a_delegated_chat_waits_on_its_parent_and_its_push_names_both() {
     let push = desk.expo.next().await;
     assert_eq!(push["data"]["chatId"], json!(parent));
     let body = push["body"].as_str().unwrap();
-    assert!(body.contains("(task of"), "{body}");
+    assert!(body.contains("(sub-agent of"), "{body}");
     assert!(body.ends_with("in Mainframe on your Mac"), "{body}");
+    desk.world.service.ask_env_key(&child, "KEY").await.unwrap();
+    let body = desk.expo.next().await["body"].to_string();
+    assert!(body.ends_with("\") needs a key\""), "{body}");
+}
+
+#[tokio::test]
+async fn only_an_agent_credential_can_be_tried_again() {
+    let desk = Desk::new().await;
+    let chat = desk.world.chat.clone();
+    let id = desk.world.service.list().await.unwrap()[0].id.clone();
+    for (id, code) in [("nope", "credential_not_found"), (id.as_str(), "")] {
+        let route = format!("POST /api/credentials/{id}/retry/{chat}");
+        let (status, body) = desk.client.send(&route, "").await;
+        // The test daemon has no agent to start, so a known credential gets as far as that.
+        assert_eq!(body["code"].as_str().unwrap_or_default(), code, "{body}");
+        assert!(!status.is_success(), "{body}");
+    }
 }

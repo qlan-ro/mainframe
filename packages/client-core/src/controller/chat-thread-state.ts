@@ -56,6 +56,8 @@ export interface PendingUserMessage {
   messageId?: string;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
+  /** Steered into a running turn: its bubble belongs to that turn, not to one of its own. */
+  steered?: boolean;
   /** Its uploaded attachments: every attempt carries these ids, a Retry included, so the prompt stays the same. */
   attachmentIds?: readonly string[];
   /** A written attempt got no answer that rules out the agent having it: the message may be in already. */

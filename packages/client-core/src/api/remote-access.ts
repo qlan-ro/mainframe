@@ -5,6 +5,8 @@ export interface TunnelStatus {
   running: boolean;
   url: string | null;
   verified: boolean;
+  /** A pairing opened it, and it closes with the pairing unless a device pairs. */
+  pairing: boolean;
 }
 export interface TunnelSaveOutcome {
   saved: boolean;
@@ -12,6 +14,16 @@ export interface TunnelSaveOutcome {
 }
 export interface TunnelStartResult extends TunnelSaveOutcome {
   url: string;
+}
+/** With `pairing`, nothing is saved and only an address that a pairing opened can be closed. */
+export interface TunnelStartOptions {
+  token?: string;
+  url?: string;
+  pairing?: boolean;
+}
+export interface TunnelStopOptions {
+  clearConfig?: boolean;
+  pairing?: boolean;
 }
 export interface TunnelConfig {
   hasToken: boolean;
@@ -48,10 +60,15 @@ function tunnelManagement(http: Http) {
     const d = obj(await http.request<unknown>('GET', `${http.apiBase(port)}/api/tunnel/status`));
     if (typeof d.running !== 'boolean' || typeof d.verified !== 'boolean')
       throw new Error('remote-access: bad tunnel status');
-    return { running: d.running, url: (d.url ?? null) as string | null, verified: d.verified };
+    return {
+      running: d.running,
+      url: (d.url ?? null) as string | null,
+      verified: d.verified,
+      pairing: d.pairing === true,
+    };
   }
 
-  async function startTunnel(port: number, config?: { token?: string; url?: string }): Promise<TunnelStartResult> {
+  async function startTunnel(port: number, config?: TunnelStartOptions): Promise<TunnelStartResult> {
     const d = obj(await http.request<unknown>('POST', `${http.apiBase(port)}/api/tunnel/start`, config ?? {}));
     if (typeof d.url !== 'string') throw new Error('remote-access: bad start result');
     return { url: d.url, ...saveOutcome(d) };
@@ -61,7 +78,7 @@ function tunnelManagement(http: Http) {
    * Stop the daemon tunnel. With `clearConfig`, a clear the daemon could not
    * complete rejects, so the caller keeps showing the saved config.
    */
-  async function stopTunnel(port: number, opts?: { clearConfig?: boolean }): Promise<TunnelSaveOutcome> {
+  async function stopTunnel(port: number, opts?: TunnelStopOptions): Promise<TunnelSaveOutcome> {
     const d = await http.request<unknown>('POST', `${http.apiBase(port)}/api/tunnel/stop`, opts ?? {});
     // An older daemon answers with no data at all.
     return d == null ? { saved: true } : saveOutcome(obj(d));

@@ -12,7 +12,8 @@ fn delegates(chat: &Chat) -> bool {
 impl ChatShared {
     /// What a chat's row shows as working, side chat or not.
     pub(super) fn shows_work(&self, chat: &Chat) -> bool {
-        is_working(chat) || delegates(chat) || !self.deps.tracker_list_live(&chat.id).is_empty()
+        let live = self.deps.tracker_list_live(&chat.id);
+        is_working(chat) || delegates(chat) || shared::background_works(&live)
     }
 
     fn turn_running(&self, chat: &Chat) -> bool {

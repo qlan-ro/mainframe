@@ -9,12 +9,12 @@ interface TunnelToggleProps {
 }
 
 export function TunnelToggle({ tunnel, testId, onClick }: TunnelToggleProps) {
-  const { running, togglingAction } = tunnel;
+  const { kept, togglingAction } = tunnel;
   return (
     <SettingRow label="Let paired devices connect" htmlFor={testId} description="Stays on after a restart.">
       <Switch
         id={testId}
-        checked={running}
+        checked={kept}
         disabled={togglingAction !== null}
         data-testid={testId}
         onCheckedChange={onClick}

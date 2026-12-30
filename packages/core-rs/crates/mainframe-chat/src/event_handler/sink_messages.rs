@@ -78,6 +78,7 @@ impl SessionSinkImpl {
             if guard.chat.process_state != Some(Some(ProcessState::Working)) {
                 guard.chat.failed_at = None;
                 guard.chat.failure_reason = None;
+                guard.chat.stopped_by = None;
                 guard.chat.process_state = Some(Some(ProcessState::Working));
                 Some(guard.chat.clone())
             } else {
@@ -91,6 +92,7 @@ impl SessionSinkImpl {
                     &ChatPatch {
                         failed_at: Some(None),
                         failure_reason: Some(None),
+                        stopped_by: Some(None),
                         process_state: Some(Some(ProcessState::Working)),
                         ..Default::default()
                     },
@@ -193,27 +195,8 @@ impl SessionSinkImpl {
         }
         let mut vendor_id = None;
         if let Some(m) = metadata {
+            meta.extend(presentation::turn_stamps(&m));
             vendor_id = m.vendor_id;
-            if let Some(group) = m.turn_group {
-                meta.insert(
-                    mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
-                    serde_json::Value::String(group),
-                );
-            }
-            if let Some(event) = m.hidden_prompt_event {
-                meta.insert(
-                    mainframe_types::transcript_presentation::HIDDEN_PROMPT_EVENT_KEY.into(),
-                    serde_json::Value::String(event),
-                );
-            }
-            if !m.ended_tasks.is_empty()
-                && let Ok(ended) = serde_json::to_value(&m.ended_tasks)
-            {
-                meta.insert(
-                    mainframe_types::transcript_presentation::ENDED_TASKS_KEY.into(),
-                    ended,
-                );
-            }
             if let Some(model) = m.model {
                 meta.insert("model".to_string(), serde_json::Value::String(model));
             }

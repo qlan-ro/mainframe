@@ -3,12 +3,10 @@ import { archiveIdle } from './idle-archive';
 import { confirmDiscardSession } from './confirm-discard-session';
 import { useOpenWorkerSession } from './use-open-worker-session';
 import { sessionRef } from '../runtime/worker-sessions';
-import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
-import { pickArchiveFallback } from '../view-model/session-fallback';
-import { useArchiving } from './undo-archive';
+import { threadItemsToSessionItems, type SessionItem } from '../view-model/chat-to-thread-custom';
+import { nextSession } from './next-session';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
@@ -18,6 +16,7 @@ import {
   stageDiscard,
   takeArchiveChoice,
   takeDiscard,
+  type ArchiveAnswer,
 } from '../runtime/archive-confirm-bridge';
 
 const discardsStarted = new Set<string>();
@@ -36,7 +35,7 @@ export function useArchiveSession(item: SessionItem): () => void {
       const remoteId = item.remoteId ?? item.id;
       const { worktreePath, temporary } = item.custom;
       if (temporary) return discard(remoteId, aui, item);
-      let choice = { deleteWorktree: false };
+      let choice: ArchiveAnswer = { deleteWorktree: false };
       const busy = archiveStopsWork(item);
       if (worktreePath != null || busy) {
         const answer = await requestWorktreeArchiveChoice(remoteId, worktreePath, undefined, item.title, busy);
@@ -45,7 +44,7 @@ export function useArchiveSession(item: SessionItem): () => void {
       }
       if (!busy && !worktreePath) {
         const worker = getActiveDaemon().id;
-        const active = leaveIfOpen(aui.threads, worker, remoteId, item.id);
+        const active = leaveIfOpen(aui.threads, remoteId, item.id);
         const restore = () => open(sessionRef(worker, { ...item, id: remoteId }));
         return archiveIdle(worker, item, active ? restore : undefined);
       }
@@ -84,15 +83,11 @@ async function discard(remoteId: string, aui: ReturnType<typeof useAui>, item: S
   }
 }
 
-function leaveIfOpen(threads: ReturnType<typeof useAui>['threads'], worker: string, remoteId: string, id: string) {
+function leaveIfOpen(threads: ReturnType<typeof useAui>['threads'], remoteId: string, id: string) {
   const { mainThreadId, threadItems } = threads.getState();
   const active = mainThreadId === id || findByChatId(threadItems, mainThreadId)?.remoteId === remoteId;
   if (active) {
-    const pending = useArchiving.getState();
-    const available = listedThreadItemsToSessionItems(threadItems).filter(
-      (row) => row.remoteId !== remoteId && !pending.has(JSON.stringify([worker, row.remoteId ?? row.id])),
-    );
-    const next = pickArchiveFallback(available, new Set());
+    const next = nextSession(threadItemsToSessionItems(threadItems), remoteId);
     if (next) void threads.switchToThread(next);
     else void threads.switchToNewThread();
   }

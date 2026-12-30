@@ -1,5 +1,5 @@
-import { askBeside } from '@/features/settings/panes/shared/ask-beside';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { deleteWithUndo } from '../undo-delete/delete-with-undo';
+import { SaveArtifactFile, type ArtifactFile } from './SaveArtifactFile';
 import { MoreHorizontal, Trash2 } from 'lucide-react';
 import type { ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Button } from '@/components/ui/button';
@@ -7,45 +7,36 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { errorMessage } from './draft-files';
-import { questionWorker, type DraftSource } from './draft-source';
+import type { DraftSource } from './draft-source';
 
 interface Props {
   source: DraftSource;
   draft: ArtifactDraftSummary;
-  onDiscarded: () => void;
+  /** Leaves the draft's own page. A list hides it by itself. */
+  onDiscarded?: () => void;
   className?: string;
+  /** The file on screen. A row in the list has none. */
+  file?: ArtifactFile;
 }
 
-async function askDiscard({ source, draft, onDiscarded }: Props, anchor: HTMLElement) {
-  const discarded = await requestConfirm({
-    anchor,
-    worker: questionWorker(source),
-    title: 'Discard draft?',
-    name: draft.title,
-    body: draft.base
-      ? 'Your private draft is deleted. The published version stays as it is.'
-      : 'This deletes the draft for good. It was never published, so there is no other copy in Mainframe.',
-    action: () =>
-      source.remove(draft.id).catch((error: unknown) => {
-        throw new Error(errorMessage(error, 'The draft wasn’t discarded. Try again.'));
-      }),
-    confirmLabel: 'Discard draft',
-    pendingLabel: 'Discarding…',
-    destructive: true,
-    testid: `artifact-draft-menu-${draft.id}-confirm`,
+function discardDraft({ source, draft, onDiscarded }: Props) {
+  deleteWithUndo({
+    kind: 'draft',
+    worker: source.workerId,
+    scope: source.projectId,
+    key: draft.id,
+    title: draft.title,
+    verb: 'Discarded',
   });
-  if (!discarded) return;
-  mfToast.success(draft.base ? 'Draft discarded. The published version is unchanged.' : 'Draft discarded');
-  onDiscarded();
+  onDiscarded?.();
 }
 
 export function DraftMenu(props: Props) {
-  const { draft, className } = props;
+  const { draft, className, file } = props;
 
   const id = `artifact-draft-menu-${draft.id}`;
   return (
@@ -63,13 +54,15 @@ export function DraftMenu(props: Props) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem
-            variant="destructive"
-            data-testid={`${id}-discard`}
-            onSelect={(event) => void askDiscard(props, askBeside(event))}
-          >
+          {file && (
+            <>
+              <SaveArtifactFile {...file} testId={`${id}-save`} />
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem variant="destructive" data-testid={`${id}-discard`} onSelect={() => discardDraft(props)}>
             <Trash2 />
-            Discard draft…
+            Discard draft
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

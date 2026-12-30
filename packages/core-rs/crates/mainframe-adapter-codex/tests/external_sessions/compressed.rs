@@ -33,7 +33,7 @@ async fn compressed_rollouts_preserve_discovery_metadata_and_prompt() {
         );
         compress(&path).await;
     }
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.total, 2);
     for session in page.sessions {
         assert!([uuid(1), uuid(2)].contains(&session.session_id));
@@ -50,7 +50,7 @@ async fn malformed_compressed_rollouts_are_skipped() {
         .path()
         .join(format!("rollout-today-{}.jsonl.zst", uuid(9)));
     fs::write(path, b"not zstd").unwrap();
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.total, 0);
 }
 
@@ -73,7 +73,7 @@ async fn compressed_prompt_scan_is_bounded_after_decompression() {
         },
     );
     compress(&path).await;
-    let page = list_external_sessions(PROJECT, &[], None, None, Some(&deps(&root))).await;
+    let page = list_external_sessions(&PROJECT.into(), &[], None, None, Some(&deps(&root))).await;
     assert_eq!(page.total, 1);
     assert_eq!(page.sessions[0].first_prompt, None);
 }

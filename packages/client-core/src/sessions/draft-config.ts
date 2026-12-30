@@ -31,6 +31,15 @@ export interface DraftCfg {
    * enable-worktree right after `session/new` on first send.
    */
   pendingWorktree?: { baseBranch: string; branchName: string };
+  /** What the form of the new worktree showed; without it, the worktree gets what is kept for the project. */
+  worktreeContents?: {
+    projectId: string;
+    folder?: string;
+    files: string[];
+    copy: boolean;
+    commands: string[];
+    run: boolean;
+  };
   /**
    * Create-time only — toggled in the composer before the first send. Sent as
    * `temporary: true` on `session/new`; there is no live path once the chat

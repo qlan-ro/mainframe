@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 use mainframe_types::events::{DaemonEvent, LaunchStream};
-use mainframe_types::launch::{LaunchConfiguration, LaunchProcessStatus};
+use mainframe_types::launch::{LaunchConfiguration, LaunchPort, LaunchProcessStatus};
 use pty_process::Command;
 use tokio::sync::{oneshot, watch};
 use tokio::time::sleep;
@@ -70,7 +70,7 @@ impl Default for LaunchTimings {
 
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
-    #[error("Daemon is shutting down")]
+    #[error("Mainframe is shutting down")]
     ShuttingDown,
     #[error(
         "Port {port} is already in use. Stop the server that uses it, then run \"{name}\" again."
@@ -172,8 +172,9 @@ pub struct LaunchManager {
 #[path = "launch_manager_tests.rs"]
 mod tests;
 
+mod address;
 mod construction;
-mod env;
+pub(crate) mod env;
 mod lifecycle;
 mod process;
 mod pty;

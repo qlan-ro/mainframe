@@ -176,6 +176,12 @@ export function createFixtureGateway(): AutomationsGateway {
       emit({ type: 'automation.run.updated', run: updated });
     },
 
+    async getNews() {
+      return { news: [], waiting: [] };
+    },
+
+    async markNewsSeen() {},
+
     async listInteractions() {
       return Array.from(interactions.values());
     },

@@ -43,7 +43,7 @@ export function DaemonFind() {
       matches: [],
       activeIndex: 0,
       unseen: false,
-      error: unavailable ? 'Search needs a newer daemon' : null,
+      error: unavailable ? 'Update Mainframe on the worker to search here' : null,
     });
     return () => {
       useFind.setState({ daemon: false, serverTotal: null });
@@ -239,17 +239,20 @@ async function revealMatch(
       return;
     }
     if (isCancelled()) return;
-    window.dispatchEvent(
-      new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId, source: { messageId: match.messageId } } }),
-    );
+    const jump = () =>
+      window.dispatchEvent(
+        new CustomEvent(ACTIVITY_JUMP_EVENT, {
+          detail: { chatId, source: { messageId: match.messageId, itemId: match.itemId } },
+        }),
+      );
+    jump();
+    // A bot's chat may change to its steps, which draws the message anew.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const message = await waitForMessage(chatId, match.messageId);
     if (!message || isCancelled()) return;
     // The virtualized list needs a second ask once the row has mounted; the plain list's rows are all real.
-    if (!usesMountedTranscript(useUiPrefs.getState()))
-      window.dispatchEvent(
-        new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId, source: { messageId: match.messageId } } }),
-      );
-    const row = await showAbsorbedMatch(chatId, message, query, messages());
+    if (!usesMountedTranscript(useUiPrefs.getState())) jump();
+    const row = await showAbsorbedMatch(chatId, message, query, messages(), match.itemId);
     if (isCancelled()) return;
     if (row) {
       paint();

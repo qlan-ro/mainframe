@@ -76,7 +76,7 @@ function WherePart({
   const content = (
     <>
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <FadeName className="max-w-40 font-medium @max-[400px]/composer:hidden">
+      <FadeName className="max-w-40 font-medium @max-[400px]/composer:hidden in-data-inside:hidden">
         {remote && isolated ? `${worker.label} · Worktree` : place}
       </FadeName>
     </>
@@ -147,7 +147,7 @@ function BranchPart({
       <span
         aria-hidden
         className={cn(
-          'shrink-0 text-small text-ink-secondary @max-[400px]/composer:hidden',
+          'shrink-0 text-small text-ink-secondary @max-[400px]/composer:hidden in-data-inside:hidden',
           session.temporary ? 'mr-px' : '-mx-[1.5px]',
         )}
       >

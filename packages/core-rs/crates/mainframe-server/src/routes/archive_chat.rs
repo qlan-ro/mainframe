@@ -1,6 +1,6 @@
 use super::*;
 use crate::respond::ok_empty;
-use mainframe_types::git::IdleArchiveRequest;
+use mainframe_types::git::{ArchiveRequest, IdleArchiveRequest};
 
 #[derive(Deserialize)]
 pub(super) struct ArchiveQuery {
@@ -12,7 +12,13 @@ pub(super) async fn archive(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
     Query(q): Query<ArchiveQuery>,
+    body: Bytes,
 ) -> Result<Response, ApiError> {
+    // Older clients send nothing, or `null`.
+    let Some(agreed) = parse_body::<Option<ArchiveRequest>>(&body) else {
+        return Err(ApiError::BadRequest("Invalid request body".into()));
+    };
+    let ArchiveRequest { changed_copies } = agreed.unwrap_or_default();
     let delete_worktree = q.delete_worktree.as_deref() == Some("true");
     let cm = &ctx.chat.chat_manager;
     if let Some(chat) = cm.get_chat(&id)
@@ -20,7 +26,10 @@ pub(super) async fn archive(
     {
         return Ok(resp);
     }
-    let worktree = cm.try_archive_chat(&id, delete_worktree).await?;
+    let worktree = match delete_worktree {
+        true => cm.archive_chat_and_worktree(&id, &changed_copies).await?,
+        false => cm.try_archive_chat(&id, false).await?,
+    };
     Ok(ok(serde_json::json!({ "worktree": worktree })))
 }
 

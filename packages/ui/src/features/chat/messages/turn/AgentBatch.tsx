@@ -4,7 +4,7 @@ import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/t
 import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
-import { RowDisclosure, TRACE_GUIDE } from './RowDisclosure';
+import { RowDisclosure } from './RowDisclosure';
 import { useRowOpen } from './use-row-open';
 import { useTurnSelector } from './turn-context';
 import { useTranscriptScope } from './transcript-scope';
@@ -73,7 +73,9 @@ export function AgentBatch({ steps, children }: { steps: readonly Step[]; childr
       >
         {steps.map(children)}
       </RowDisclosure>
-      {!open && failed.length > 0 && <div className={TRACE_GUIDE}>{failed.map(children)}</div>}
+      {!open && failed.length > 0 && (
+        <div className="ml-[calc(--spacing(2)-1px)] border-l pl-4">{failed.map(children)}</div>
+      )}
     </Batched>
   );
 }

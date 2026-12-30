@@ -5,7 +5,6 @@ vi.mock('@/lib/api/todos', () => ({
   createTodo: vi.fn(),
   updateTodo: vi.fn(),
   moveTodo: vi.fn(),
-  deleteTodo: vi.fn(),
 }));
 
 const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
@@ -14,6 +13,8 @@ vi.mock('@/lib/daemon/ws-client', () => ({
 }));
 
 import { installTaskStartSubscriber } from '../task-start-subscriber';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { storeDeletes } from '../../undo-delete/pending';
 import { useTodosStore, selectProjectTodos } from '../use-todos-store';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
@@ -115,7 +116,6 @@ describe('useTodosStore mutations', () => {
     vi.mocked(todosApi.createTodo).mockResolvedValue(TODO_B);
     vi.mocked(todosApi.updateTodo).mockResolvedValue(TODO_B);
     vi.mocked(todosApi.moveTodo).mockResolvedValue(TODO_B);
-    vi.mocked(todosApi.deleteTodo).mockResolvedValue(undefined);
   });
 
   it.each([
@@ -132,7 +132,6 @@ describe('useTodosStore mutations', () => {
       [PORT, 'todo-b', { title: 'x' }],
     ],
     ['move', () => store().move(PORT, 'todo-b', 'done', B), todosApi.moveTodo, [PORT, 'todo-b', 'done']],
-    ['remove', () => store().remove(PORT, 'todo-b', B), todosApi.deleteTodo, [PORT, 'todo-b']],
   ] as const)('%s calls the API then refetches its own project only', async (_name, run, api, args) => {
     vi.mocked(todosApi.listTodos).mockResolvedValueOnce([TODO_A]).mockResolvedValue([TODO_B]);
     await store().load(PORT, A);
@@ -144,6 +143,20 @@ describe('useTodosStore mutations', () => {
     expect(entry(B).todos).toEqual([TODO_B]);
     expect(entry(A).todos).toEqual([TODO_A]);
   });
+});
+
+it('leaves a deleted task out, through a reload, until Undo', async () => {
+  vi.mocked(todosApi.listTodos).mockResolvedValue([TODO_A]);
+  await store().load(PORT, A);
+  const worker = getActiveDaemon().id;
+  storeDeletes([
+    { id: 'd', kind: 'task', worker, scope: A, key: TODO_A.id, title: TODO_A.title, verb: 'Deleted', due: 0 },
+  ]);
+  expect(entry(A).todos).toEqual([]);
+  await store().load(PORT, A);
+  expect(entry(A).todos).toEqual([]);
+  storeDeletes([]);
+  expect(entry(A).todos).toEqual([TODO_A]);
 });
 
 describe('a task started by a chat’s first message', () => {

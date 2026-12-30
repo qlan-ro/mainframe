@@ -10,7 +10,7 @@ function wording({ unconfirmed, photosLost }: DraftNotice): [title: string, mess
     return ['Photos are gone', 'The photos of this message are gone. Attach them again before you send it.'];
   }
   const gone = 'Delivery could not be confirmed, and the photos are gone.';
-  return ['Not confirmed', `${gone} Check the conversation before you attach them and send again.`];
+  return ['Not confirmed', `${gone} Check the chat before you attach them and send again.`];
 }
 
 /** Says once, where a message is back in the composer, that it may have arrived or that its photos are gone. */

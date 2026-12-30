@@ -14,8 +14,8 @@ use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 
 use crate::ports::{
-    AutomationEvent, Clock, EventSink, FileGuard, InteractionSummary, Notification, Notifier,
-    NotifyError, ProjectRegistry, RunSummary,
+    AutomationEvent, Clock, EventSink, FailureNotice, FileGuard, InteractionSummary, Notification,
+    Notifier, NotifyError, ProjectRegistry, RunSummary,
 };
 
 pub use agent::FakeAgentPort;
@@ -120,6 +120,7 @@ impl CollectingSink {
 #[derive(Default)]
 pub struct FakeNotifier {
     pub sent: Mutex<Vec<Notification>>,
+    pub failures: Mutex<Vec<FailureNotice>>,
     fail: bool,
 }
 
@@ -141,6 +142,10 @@ impl FakeNotifier {
 }
 
 impl Notifier for FakeNotifier {
+    fn run_failed(&self, notice: FailureNotice) {
+        self.failures.lock_recover().push(notice);
+    }
+
     fn notify(&self, notification: Notification) -> BoxFuture<'_, Result<(), NotifyError>> {
         self.sent.lock_recover().push(notification);
         let fail = self.fail;

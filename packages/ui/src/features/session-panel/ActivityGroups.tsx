@@ -1,38 +1,30 @@
-import { createContext, useState, type ReactNode } from 'react';
-import { Bot } from 'lucide-react';
+import { createContext, useRef, useState, type ReactNode } from 'react';
 import { ActivitySpinner } from './ActivitySpinner';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { PanelRow } from './PanelSection';
+import { useFocusLoss } from './use-row-focus';
 
-function siblings(entries: readonly ActivityEntry[]) {
-  const byMessage = new Map<string, ActivityEntry[]>();
-  for (const entry of entries) {
-    const id = entry.source?.messageId;
-    if (!id || entry.source?.approximate || !['subagent', 'delegated'].includes(entry.kind)) continue;
-    const group = byMessage.get(id) ?? [];
-    group.push(entry);
-    byMessage.set(id, group);
-  }
-  for (const [id, rows] of byMessage) {
-    if (new Set(rows.map((row) => row.source?.toolCallId)).size < 2) byMessage.delete(id);
-  }
-  return byMessage;
-}
+const isAgent = ({ kind }: ActivityEntry) => kind === 'subagent' || kind === 'delegated';
+const messageOf = ({ source }: ActivityEntry) => (source?.approximate ? undefined : source?.messageId);
 
+/**
+ * Puts the agents of a list into one group, at the place of the first. Agents that one message
+ * started stay in the list of what runs until the last of them ends.
+ */
 export function activityGroups(rows: ActivityEntry[], entries: readonly ActivityEntry[], ongoing: boolean) {
-  const byMessage = siblings(entries);
-  const seen = new Set<string>();
+  const agents = entries.filter(isAgent);
+  const live = new Set(agents.filter(({ state }) => isOngoing(state)).map(messageOf));
+  live.delete(undefined);
+  const group = [...new Set([...rows.filter(isAgent), ...agents])].filter(
+    (row) => (isOngoing(row.state) || live.has(messageOf(row))) === ongoing,
+  );
   return rows.flatMap((row) => {
-    const id = row.source?.messageId;
-    const group = id && byMessage.get(id);
-    if (!id || !group || group.length < 2 || !group.includes(row)) return [[row]];
-    if (seen.has(id) || ongoing !== group.some((item) => isOngoing(item.state))) return [];
-    seen.add(id);
-    return [group];
+    if (!isAgent(row)) return [[row]];
+    return row === group[0] ? [group] : [];
   });
 }
 
-/** Set for the rows of an open batch: they stand under its name, without an icon each. */
+/** Set for the rows of an open batch. */
 export const InBatch = createContext(false);
 
 function BatchValue({ rows }: { rows: ActivityEntry[] }) {
@@ -54,20 +46,34 @@ function BatchValue({ rows }: { rows: ActivityEntry[] }) {
   );
 }
 
-export function ActivityBatch({ rows, children }: { rows: ActivityEntry[]; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+interface ActivityBatchProps {
+  rows: ActivityEntry[];
+  startsOpen: boolean;
+  /** The group is going away with the focus on it: one agent is left, or none. */
+  onFocusLost: (id: string) => void;
+  children: ReactNode;
+}
+
+export function ActivityBatch({ rows, startsOpen, onFocusLost, children }: ActivityBatchProps) {
+  const [open, setOpen] = useState(startsOpen);
+  const ref = useRef<HTMLButtonElement>(null);
+  useFocusLoss(ref, () => onFocusLost(rows[0]!.id));
   return (
     <>
       <PanelRow
-        data-testid={'session-panel-agents-' + rows[0]!.id}
+        ref={ref}
+        data-testid="session-panel-agents"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         unfolds
-        icon={<Bot />}
         label={rows.length + ' agents'}
         value={<BatchValue rows={rows} />}
       />
-      {open && <InBatch value>{children}</InBatch>}
+      {open && (
+        <div role="group" aria-label={`${rows.length} agents`} className="ml-4 border-l border-border">
+          <InBatch value>{children}</InBatch>
+        </div>
+      )}
     </>
   );
 }

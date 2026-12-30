@@ -52,7 +52,7 @@ test.describe('§sidebar-chrome', () => {
     ]);
     await page.getByTestId('title-bar-more-automations').click();
     await expect(page.getByTestId('automations-view')).toBeVisible();
-    await expect(page.getByTestId('automations-blank')).toBeVisible();
+    await expect(page.getByTestId('automations-section-editor')).toBeVisible();
   });
 
   test('one view opens from another, and the back button leads back to the chat', async () => {

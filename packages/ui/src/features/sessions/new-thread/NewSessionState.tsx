@@ -1,5 +1,6 @@
 import { FadeLabel } from '@/components/ui/fade-label';
 import { StateRow } from '@/features/shared/StateRow';
+import { cn } from '@/lib/utils';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { useNow } from '@/lib/use-now';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -25,7 +26,7 @@ import { useThreadItems } from '../runtime/use-thread-items';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
 import { sortProjectsByRecentActivity } from '../view-model/project-activity';
 import { useTaskOffers } from './use-task-offers';
-import { WELCOME_ICON, WELCOME_NOTE, WELCOME_ROW, WelcomeGroup, WelcomeHead } from './welcome-parts';
+import { WELCOME_NOTE, WELCOME_ROW, WELCOME_TEXT, WelcomeGroup, WelcomeHead, WelcomeMark } from './welcome-parts';
 
 const Code = ({ children }: { children: string }) => (
   <code className="font-mono text-meta/4.5 text-ink-secondary wrap-anywhere">{children}</code>
@@ -96,7 +97,7 @@ function StartFromTask({ projectId }: { projectId: string }) {
       }
     >
       {state !== 'ready' && (
-        <div className="px-2">
+        <div className={WELCOME_TEXT}>
           {state === 'loading' ? (
             <StateRow
               state="loading"
@@ -124,11 +125,13 @@ function StartFromTask({ projectId }: { projectId: string }) {
           aria-pressed={selected === todo.key}
           onClick={() => start(todo)}
         >
-          <ChecklistIcon aria-hidden className={WELCOME_ICON} />
+          <WelcomeMark>
+            <ChecklistIcon />
+          </WelcomeMark>
           <FadeLabel className="flex-1">{todo.title}</FadeLabel>
           <FadeLabel className={WELCOME_NOTE}>{todo.label}</FadeLabel>
           {selected === todo.key ? (
-            <Check aria-hidden className={WELCOME_ICON} />
+            <Check aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           ) : (
             <CornerDownLeft
               aria-hidden
@@ -176,7 +179,9 @@ function RecentProjects() {
           data-testid={`sessions-welcome-project-${project.id}`}
           onClick={() => void select(project.id)}
         >
-          <ProjectAvatar name={project.name} color={colorOf(project.id)} />
+          <WelcomeMark>
+            <ProjectAvatar name={project.name} color={colorOf(project.id)} />
+          </WelcomeMark>
           <FadeLabel className="flex-1">{project.name}</FadeLabel>
           {usedAt(project.id) > 0 && (
             <FadeLabel className={WELCOME_NOTE}>{formatCompactTime(usedAt(project.id), now)}</FadeLabel>
@@ -189,7 +194,7 @@ function RecentProjects() {
         data-testid="sessions-welcome-no-project"
         onClick={() => void select(null)}
       >
-        <span aria-hidden className="w-4.5 shrink-0" />
+        <WelcomeMark />
         No project
       </button>
     </WelcomeGroup>
@@ -209,7 +214,9 @@ function NoProjectState({ draft }: { draft: DraftCfg | undefined }) {
       {!draft ? (
         <RecentProjects />
       ) : (
-        <p className="px-2 text-body/[22px] text-muted-foreground">Pick a project below to see its open tasks.</p>
+        <p className={cn('text-body/[22px] text-muted-foreground', WELCOME_TEXT)}>
+          Pick a project below to see its open tasks.
+        </p>
       )}
     </>
   );
@@ -222,7 +229,7 @@ export function NewSessionState() {
   const asked = useRunOnHandoff(threadId)?.origin.project != null;
   return (
     <div data-testid="sessions-welcome" className="flex min-h-full flex-col justify-end">
-      <div className="flex flex-col gap-[22px] px-1 pb-3">
+      <div className="flex flex-col gap-[22px] -mx-4 pb-2">
         <RunOnPanel threadId={threadId} />
         {draft?.projectId != null ? (
           <ProjectState projectId={draft.projectId} draft={draft} />

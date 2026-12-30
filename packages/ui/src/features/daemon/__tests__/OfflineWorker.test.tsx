@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import type { ConnectionState } from '@/app/useConnectionState';
-import { TranscriptCoverProvider } from '@/features/chat/thread/transcript-cover';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
@@ -27,14 +26,12 @@ function Registry() {
   return null;
 }
 
-const view = (state: ConnectionState, onPage = false) => (
+const view = (state: ConnectionState) => (
   <ActiveDaemonProvider>
     <DaemonPortProvider port={4100}>
       <ConnectionStatusProvider value={{ state, daemonStatus: 'ok' }}>
         <Registry />
-        <TranscriptCoverProvider page={null} shown={onPage}>
-          <OfflineWorker key={String(onPage)} />
-        </TranscriptCoverProvider>
+        <OfflineWorker />
       </ConnectionStatusProvider>
     </DaemonPortProvider>
   </ActiveDaemonProvider>
@@ -60,7 +57,7 @@ it.each([LOCAL, STUDIO])('warns only after ten seconds offline on $label', async
     expect(screen.getByRole('status')).toHaveTextContent(
       target.kind === 'local' ? 'Reconnecting…' : 'Studio is offline. Sending is off.',
     );
-    rerender(view('disconnected', true));
+    rerender(view('disconnected'));
     expect(screen.getByRole('status')).toHaveTextContent(target.kind === 'local' ? /send when/i : /sending is off/i);
     if (target.kind === 'remote') {
       vi.useRealTimers();

@@ -20,14 +20,14 @@ async function attempt(failure: string, change: () => Promise<void>): Promise<vo
 }
 
 export function pinWorkerSession(workerId: string, { id }: SessionItem, pinned: boolean): Promise<void> {
-  return attempt(pinned ? 'Couldn’t pin the chat' : 'Couldn’t unpin the chat', async () => {
+  return attempt(pinned ? 'Couldn’t pin the session' : 'Couldn’t unpin the session', async () => {
     await (await workerApi(workerId)).sessions.pin(id, pinned);
     patchWorkerItem(workerId, id, (item) => ({ ...item, custom: { ...item.custom, pinned } }));
   });
 }
 
 export function renameWorkerSession(workerId: string, { id, custom }: SessionItem, name: string): Promise<void> {
-  return attempt('Couldn’t rename the chat', async () => {
+  return attempt('Couldn’t rename the session', async () => {
     const title = await (await workerApi(workerId)).sessions.rename(id, custom.adapterId, name);
     patchWorkerItem(workerId, id, (item) => ({ ...item, title }));
   });
@@ -49,7 +49,8 @@ async function remove(workerId: string, item: SessionItem): Promise<boolean> {
   const busy = archiveStopsWork(item);
   const choice = await requestWorktreeArchiveChoice(id, custom.worktreePath, workerId, title, busy);
   if (choice === 'cancel') return false;
-  const { worktree } = await (await workerApi(workerId)).sessions.archive(id, choice.deleteWorktree);
+  const { sessions } = await workerApi(workerId);
+  const { worktree } = await sessions.archive(id, choice.deleteWorktree, choice.changedCopies);
   const notice = worktreeRemovalNotice(worktree);
   if (notice) mfToast.warning(notice.title, { description: notice.body });
   return true;
@@ -60,7 +61,7 @@ export async function archiveWorkerSession(workerId: string, item: SessionItem):
   const key = `${workerId}:${item.id}`;
   if (leaving.has(key)) return;
   leaving.add(key);
-  const failure = item.custom.temporary ? 'Could not discard the chat' : 'Could not archive the chat';
+  const failure = item.custom.temporary ? 'Couldn’t discard the session' : 'Couldn’t archive the session';
   await attempt(failure, async () => {
     if (!item.custom.temporary && !item.custom.worktreePath && !archiveStopsWork(item)) {
       await archiveIdle(workerId, item);

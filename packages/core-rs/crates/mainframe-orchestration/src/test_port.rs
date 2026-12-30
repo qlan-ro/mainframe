@@ -170,6 +170,10 @@ impl OrchestrationPort for FakePort {
         })
     }
 
+    fn awaits_setup(&self, _: &str) -> Option<BoxFuture<'static, ()>> {
+        self.lock().awaits_setup()
+    }
+
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             let hook = self.lock().before_send.clone();
@@ -229,7 +233,7 @@ impl OrchestrationPort for FakePort {
         &'a self,
         chat_id: &'a str,
         text: &'a str,
-    ) -> BoxFuture<'a, Result<(), PortError>> {
+    ) -> BoxFuture<'a, Result<bool, PortError>> {
         Box::pin(std::future::ready(self.lock().steer(chat_id, text)))
     }
 
@@ -241,7 +245,7 @@ impl OrchestrationPort for FakePort {
     ) -> BoxFuture<'a, SteerOutcome> {
         Box::pin(async move {
             match self.steer(chat_id, text).await {
-                Ok(()) => self.lock().steering.accept(input_id),
+                Ok(_) => self.lock().steering.accept(input_id),
                 Err(_) => SteerOutcome::Refused,
             }
         })

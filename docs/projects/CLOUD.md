@@ -371,18 +371,18 @@ The same request also answers "what did teammates share with me since X" for eve
 
 ```ts
 type Update = {revision:string, noticesCursor:number, projectRevisions:Record<string,string>} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
-type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, itemId:string,
+type Notice = {id:number, kind:'session'|'artifact'|'chat'|'done'|'comment'|'review', projectId:string, itemId:string,
   from:{membershipId:string,name:string}, createdAt:string}
 ```
 
 - **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
 - **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor. Numbers count only this person's notices, so they say nothing about projects the person can't see.
-- **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
-- **What is left out.** Titles and content never appear. The desktop reads a shared session's title from the project's shares, so it follows renames and disappears with the person's access. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. An item has one notice per person, so adding someone to an audience again replaces the earlier one. Getting access to a project worker creates no notice for sessions shared there earlier.
+- **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `done`: someone finished a task you made. `comment`: someone commented on a task you made or have. `review`: someone finished a review you asked for. `itemId` is the share, artifact, offer, task or review.
+- **What is left out.** Titles and content never appear. The desktop reads a shared session's title from the project's shares, so it follows renames and disappears with the person's access. Neither does your own work, a finished task that is open again, anything you can no longer open, and anything sent to a membership that has ended. An item has one notice per person, so adding someone to an audience again replaces the earlier one. Getting access to a project worker creates no notice for sessions shared there earlier.
 
 - **Project revisions.** `projectRevisions` has one entry per joined project, also when the workspace is unchanged. It changes with the project's members, shares, artifacts, reviews, shared bots, workers or hand-offs, and never says which. Read those lists again only when it does. Issues have their own revision inside `revision`. The desktop asks for the workspace every 10 seconds while a shared project is on screen and every 15 seconds otherwise. A changed project that nobody is looking at may wait a minute, except for its hand-offs.
 
-Cloud schema 19 stores notices for 30 days. Schema 23 adds the project revisions.
+Cloud schema 19 stores notices for 30 days. Schema 23 adds the project revisions. Schema 29 adds tasks and reviews to the notices.
 
 ## Instructions and knowledge
 

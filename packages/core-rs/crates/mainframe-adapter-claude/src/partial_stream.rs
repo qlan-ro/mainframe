@@ -2,6 +2,7 @@ use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 
 use mainframe_adapter_api::SessionSink;
+use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
 
@@ -102,12 +103,21 @@ pub(crate) fn handle_stream_event(session: &ClaudeSession, event: &Value, sink: 
     let partial = &mut guard.partial;
 
     let emit = update_partial(partial, inner);
+    let mut metadata = MessageMetadata::default();
+    if emit.is_some() {
+        guard.presentation.stamp_prompt(&mut metadata);
+    }
 
     drop(guard);
     if let Some((message_id, kind, text)) = emit {
         let content = vec![leaf_for(kind, text)];
         if let Some(context) = context {
-            sink.on_message_partial_with_presentation(&message_id, content, context);
+            sink.on_message_partial_with_presentation(
+                &message_id,
+                content,
+                Some(metadata),
+                context,
+            );
         } else {
             sink.on_message_partial(&message_id, content);
         }

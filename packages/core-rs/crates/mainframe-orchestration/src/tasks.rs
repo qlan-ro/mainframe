@@ -13,6 +13,7 @@ use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome,
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
+use crate::tasks_ops::STOPPED_BY_PERSON;
 
 /// The daemon's timestamp shape (`2026-10-06T12:00:00.000Z`).
 pub(crate) fn now() -> String {
@@ -211,6 +212,7 @@ impl OrchestrationService {
                 return self.finalize(guard, task, failed_outcome(&messages)).await;
             }
             ChatState::WaitingForPermission => TaskStatus::Waiting,
+            ChatState::Idle if child.awaits_key => TaskStatus::Waiting,
             ChatState::Working => TaskStatus::Running,
             ChatState::Idle => {
                 if let Some(outcome) = self.idle_task_outcome(&child).await? {
@@ -230,7 +232,7 @@ impl OrchestrationService {
             let Some(idle) = fresh.filter(|chat| self.state_of(chat) == ChatState::Idle) else {
                 return Ok(None);
             };
-            waiting = idle.background_work;
+            waiting = idle.background_work || idle.awaits_key;
         }
         let outcome = idle_outcome(&self.port.messages(&child.id).await);
         Ok((!waiting || outcome.status == TaskStatus::Failed).then_some(outcome))
@@ -250,7 +252,7 @@ impl OrchestrationService {
     }
 
     /// Makes `task` terminal and queues the delivery it owes the parent (none
-    /// for a cancellation, which the parent asked for itself). The caller
+    /// for a cancellation the parent asked for itself). The caller
     /// flushes the parent once it has released the lock.
     pub(crate) async fn finalize(
         &self,
@@ -264,7 +266,8 @@ impl OrchestrationService {
         task.error = outcome.error;
         task.updated_at = at.clone();
         task.completed_at = Some(at);
-        task.delivery = if task.status == TaskStatus::Cancelled {
+        let told = task.cancel_reason.as_deref() == Some(STOPPED_BY_PERSON);
+        task.delivery = if task.status == TaskStatus::Cancelled && !told {
             TaskDelivery::Dropped
         } else {
             TaskDelivery::Owed

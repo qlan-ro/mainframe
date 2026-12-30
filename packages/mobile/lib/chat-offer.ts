@@ -26,7 +26,7 @@ const recipientName = (membershipId: string) =>
   );
 
 export const takenOverNote = (membershipId: string) =>
-  `${recipientName(membershipId) ?? 'Someone in the project'} took this chat over · This original is read-only`;
+  `${recipientName(membershipId) ?? 'Someone in the project'} took this session over · This original is read-only`;
 
 function cloudHandoffs(projectId: string) {
   const { account } = useCloudAccount.getState();

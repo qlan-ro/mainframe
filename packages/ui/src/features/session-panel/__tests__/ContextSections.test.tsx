@@ -70,17 +70,17 @@ beforeEach(() => {
 });
 
 describe('context sections', () => {
-  it('hides what is empty, but keeps the name and Manage of Skills, the only way to the skills the project has', () => {
-    renderSections({});
-    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['Skills']);
-    expect(screen.getByRole('region', { name: 'Skills' })).toHaveTextContent(/^SkillsManage$/);
+  it('hides what is empty, and leads from the skills used to every skill the project has', () => {
+    const show = renderSections({});
+    expect(screen.queryByRole('region')).toBeNull();
+    show({ skillFiles: [{ path: '/s/SKILL.md', displayName: 'unslop' }] });
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
     expect(state.openSheet).toHaveBeenCalledWith('skills');
   });
 
-  it('says the skills are loading or could not be loaded, not that there are none', () => {
+  it('stays away while the skills load, and says when they could not be', () => {
     const show = renderSections(null);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading skills…');
+    expect(screen.queryByRole('region')).toBeNull();
     state.failed = true;
     show(null);
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the skills · The worker didn’t answer');

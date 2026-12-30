@@ -24,20 +24,20 @@ export function PathCrumbs({ path, home, open }: { path: string; home?: string; 
     <nav
       aria-label="Open folder"
       data-testid="directory-picker-crumbs"
-      className="flex flex-wrap items-center gap-x-1 px-2 pt-2 text-sm"
+      className="flex flex-wrap items-center -ml-1 text-xs/5"
     >
       {crumbs.map((crumb, i) => (
         <Fragment key={crumb.path}>
-          {i > 0 && <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+          {i > 0 && <ChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />}
           {i === crumbs.length - 1 ? (
-            <span aria-current="location" className="px-1.5 py-0.5 font-medium wrap-anywhere">
+            <span aria-current="location" className="px-1 text-foreground wrap-anywhere">
               {crumb.name}
             </span>
           ) : (
             <button
               type="button"
               data-testid={'directory-picker-crumb-' + crumb.path}
-              className="rounded px-1.5 py-0.5 text-left wrap-anywhere text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:focus-line-inset"
+              className="rounded px-1 text-left wrap-anywhere text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:focus-line-inset"
               onClick={() => open(crumb.path)}
             >
               {crumb.name}

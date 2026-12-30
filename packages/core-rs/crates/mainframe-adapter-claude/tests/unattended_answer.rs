@@ -34,6 +34,7 @@ async fn raise_safety_check(version: &str, command: &str) {
         default_model: None,
         no_persistence: None,
         orchestration_mcp: None,
+        read_only: false,
     };
     session.spawn(options, None).await.unwrap();
     let init = json!({

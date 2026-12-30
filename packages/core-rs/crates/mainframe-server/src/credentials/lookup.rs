@@ -32,7 +32,7 @@ pub enum Refusal {
     Missing,
     /// This caller cannot be granted anything: the chat is unknown or not who
     /// it claims to be, or no Mac app is registered to approve.
-    #[error("this chat cannot use credentials")]
+    #[error("this session cannot use credentials")]
     NoGrant,
     #[error("the user has to approve this first")]
     NeedsApproval,

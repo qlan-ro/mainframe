@@ -42,56 +42,106 @@ fn a_cancelled_id_is_remembered_in_its_own_chat_until_the_chat_is_forgotten() {
     assert!(manager.was_cancelled("chat-1", "id-1"));
 }
 
-fn history(tool: &str, parent: Option<&str>) -> [ChatMessage; 1] {
-    let message = serde_json::from_value(serde_json::json!({
-        "id": "m1", "chatId": "chat-1", "type": "assistant", "timestamp": "",
-        "content": [{"type": "tool_use", "id": "tu-restored", "name": tool,
-            "input": {}, "parentToolUseId": parent}]
-    }));
-    [message.unwrap()]
+/// One message per call, as Claude writes them. The first call is `tu-restored`.
+fn history(tools: &[&str], parent: Option<&str>) -> Vec<ChatMessage> {
+    let ids = ["tu-restored", "tu-behind"];
+    let calls = tools.iter().zip(ids).map(|(tool, id)| {
+        let message = serde_json::json!({
+            "id": id, "chatId": "chat-1", "type": "assistant", "timestamp": "",
+            "content": [{"type": "tool_use", "id": id, "name": tool,
+                "input": {}, "parentToolUseId": parent}]
+        });
+        serde_json::from_value(message).unwrap()
+    });
+    calls.collect()
 }
 
 #[test]
 fn requests_restored_in_two_chats_have_their_own_ids_and_stay_answerable() {
     let mut manager = PermissionManager::new();
     let [first, second] = ["chat-1", "chat-2"].map(|chat| {
-        manager.restore_pending_permission(chat, &history("ExitPlanMode", None));
+        manager.restore_pending_permission(chat, &history(&["ExitPlanMode"], None), &[]);
         manager.raised(chat)[0].request_id.clone()
     });
     assert!(!first.is_empty() && !second.is_empty());
     assert_ne!(first, second);
 
     assert_eq!(manager.end_session("chat-1"), std::slice::from_ref(&first));
-    manager.restore_pending_permission("chat-1", &history("ExitPlanMode", None));
+    manager.restore_pending_permission("chat-1", &history(&["ExitPlanMode"], None), &[]);
     assert!(!manager.was_cancelled("chat-1", &first));
     assert!(manager.is_raised("chat-1", &first));
 }
 
 #[test]
-fn history_restores_only_a_top_level_tool_nobody_holds_live() {
+fn history_restores_only_what_was_asked_and_nobody_holds_live() {
     let restored = ControlRequest {
         request_id: "restored-chat-1-tu-restored".to_string(),
         ..request("restored")
     };
-    for (case, tool, parent, live, shown) in [
-        ("a tool call", "Bash", None, None, vec![restored.clone()]),
-        ("a nested call", "Bash", Some("agent"), None, vec![]),
-        ("a question", "AskUserQuestion", None, None, vec![]),
+    let plan = ControlRequest {
+        tool_name: "ExitPlanMode".to_owned(),
+        ..restored.clone()
+    };
+    let asked: &[&str] = &["tu-restored"];
+    for (case, tools, asked, parent, live, shown) in [
+        (
+            "an asked call",
+            &["Bash"][..],
+            asked,
+            None,
+            None,
+            vec![restored.clone()],
+        ),
+        (
+            "an asked call with another waiting behind it",
+            &["Bash", "Write"],
+            asked,
+            None,
+            None,
+            vec![restored.clone()],
+        ),
+        (
+            "a call cut off as it ran",
+            &["Bash"][..],
+            &["other"],
+            None,
+            None,
+            vec![],
+        ),
+        ("a plan", &["ExitPlanMode"], &[], None, None, vec![plan]),
+        (
+            "a nested call",
+            &["Bash"],
+            asked,
+            Some("agent"),
+            None,
+            vec![],
+        ),
+        (
+            "a question",
+            &["AskUserQuestion"],
+            asked,
+            None,
+            None,
+            vec![],
+        ),
         (
             "a live request",
-            "Bash",
+            &["Bash"][..],
+            asked,
             None,
             Some(request("live")),
             vec![request("live")],
         ),
     ] {
+        let asked: Vec<String> = asked.iter().map(|call| (*call).to_owned()).collect();
         let mut manager = PermissionManager::new();
         if let Some(live) = live {
             manager.enqueue("chat-1", live);
             manager.mark_raised("chat-1", "live");
         }
 
-        manager.restore_pending_permission("chat-1", &history(tool, parent));
+        manager.restore_pending_permission("chat-1", &history(tools, parent), &asked);
 
         assert_eq!(manager.pending("chat-1"), shown, "{case}");
         assert_eq!(manager.raised("chat-1"), shown, "{case}");

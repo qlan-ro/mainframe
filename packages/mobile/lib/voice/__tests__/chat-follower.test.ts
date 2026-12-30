@@ -52,7 +52,7 @@ async function listen() {
   return { said, online, target, hangUp, now: () => now };
 }
 
-it('says what is spoken with the project’s shared rules, and gives the words back without them', async () => {
+it('says what is spoken with the project’s shared rules and that it was spoken, and gives the words back without them', async () => {
   const { target } = await listen();
   context.read.mockRejectedValueOnce(new NotSentError('Couldn’t load the project instructions.'));
   expect(await target.send('Go on', 'k1')).toEqual({ kind: 'returned' });
@@ -61,7 +61,9 @@ it('says what is spoken with the project’s shared rules, and gives the words b
   context.read.mockResolvedValueOnce(turnContext);
   await target.send('Go on', 'k2');
   expect(context.read).toHaveBeenLastCalledWith(server, chat);
-  expect(worker.prompts).toMatchObject([{ _meta: { '_mainframe.dev': { turnContext } } }]);
+  expect(worker.prompts).toMatchObject([
+    { _meta: { '_mainframe.dev': { turnContext: { ...turnContext, spoken: true } } } },
+  ]);
 });
 
 describe('replies', () => {

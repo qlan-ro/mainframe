@@ -124,6 +124,7 @@ async fn downgrade_to_v2(h: &Harness) {
         "DROP INDEX todos_request",
         "ALTER TABLE todos DROP COLUMN resolution",
         "ALTER TABLE todos DROP COLUMN request_id",
+        "ALTER TABLE todos DROP COLUMN source",
         "ALTER TABLE github_pairs DROP COLUMN base_reason",
         "PRAGMA user_version = 2",
     ] {

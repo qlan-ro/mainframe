@@ -158,7 +158,7 @@ async fn a_bot_conversation_stays_on_its_worker() {
     let (code, refusal) = source.send(&review, advert).await;
     assert_eq!(code, 409);
     let reason = refusal["error"].as_str().unwrap();
-    assert!(reason.contains("Bot conversations stay"), "{reason}");
+    assert!(reason.contains("Bot chats stay"), "{reason}");
 }
 
 fn said(id: &str, role: &str, text: &str) -> ChatMessage {

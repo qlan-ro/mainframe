@@ -13,6 +13,8 @@ import { useChatComputer } from '@/features/computer-use/use-computer';
 import { closeChatTab, useChatTabInFront } from '@/features/workspace-chat/conversation-tabs';
 import { useOpenSideChat } from './use-open-side-chat';
 import { openSideChatTab } from './use-side-chat-tab';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { useIsDeleted } from '../undo-delete/pending';
 import {
   hasPendingGate,
   isRunningFromState,
@@ -33,9 +35,10 @@ function useSideToggle() {
   // A session started in this run keeps its local id as the item's id; the daemon knows it by `remoteId`.
   const parentChatId = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id ?? null);
   const itemStatus = useAuiState((s) => s.threadListItem?.status);
-  const sideChatId = useAuiState(
-    (s) => activeSessionCustom(s.threadListItem, s.threads.threadItems)?.sideChatId ?? null,
-  );
+  const known = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems)?.sideChatId ?? null);
+  const discarded = useIsDeleted('side-chat');
+  const worker = useActiveWorkerId();
+  const sideChatId = known && !discarded(worker, known) ? known : null;
   const openSideChat = useOpenSideChat();
   const inFront = useChatTabInFront(sideChatId);
   const controller = useSideChatController(sideChatId);

@@ -75,7 +75,7 @@ export function createWorkspaceHtmlApi(endpoint: Endpoint, fetch: ClientFetch) {
       const mime = response.headers.get('Content-Type');
       if (Number(response.headers.get('Content-Length')) > MAX_WORKSPACE_HTML_BYTES)
         throw new Error('HTML preview exceeds 32 MiB.');
-      const location = { absolutePath: grant.absolutePath, access: grant.access };
+      const location = { absolutePath: grant.absolutePath, access: grant.access, kept: grant.kept };
       if (mime === 'application/json') {
         const raw = await response.text();
         checkAbort(signal);

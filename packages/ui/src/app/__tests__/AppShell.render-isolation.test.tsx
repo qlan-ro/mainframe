@@ -95,7 +95,6 @@ vi.mock('@/features/recent-chats/use-recent-chats', () => ({ useRecentChatNaviga
 vi.mock('@/features/terminal/use-waiting-terminals', () => ({ useWaitingTerminals: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
-vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));
 vi.mock('@/features/palette/SpotlightPalette', () => ({ SpotlightPalette: counted('SpotlightPalette') }));
 vi.mock('@/features/request-toasts/RequestToasts', () => ({ RequestToasts: () => null }));
 vi.mock('@/features/chat/orchestration/TaskResultToasts', () => ({ TaskResultToasts: () => null }));
@@ -104,6 +103,11 @@ vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
 }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: counted('TagPopoverHost') }));
 vi.mock('../../features/worker-setup/WorkerSetupHost', () => ({ WorkerSetupHost: counted('WorkerSetupHost') }));
+vi.mock('../../features/quit/QuitQuestion', () => ({ QuitQuestion: counted('QuitQuestion') }));
+vi.mock('../../features/sessions/new-thread/SelectedTextHost', () => ({
+  SelectedTextHost: counted('SelectedTextHost'),
+}));
+vi.mock('../../features/banners/BannerHost', () => ({ BannerHost: counted('BannerHost') }));
 vi.mock('../../features/cloud/InvitationLinkHost', () => ({ InvitationLinkHost: counted('InvitationLinkHost') }));
 vi.mock('../../features/tasks/TasksModalHost', () => ({ TasksModalHost: counted('TasksModalHost') }));
 vi.mock('../../features/tasks/TasksSurface', () => ({ TasksSurface: counted('TasksSurface') }));
@@ -132,7 +136,6 @@ const CHROME = [
   'SurfaceHost',
   'ArchiveWorktreeDialog',
   'SpotlightPalette',
-  'FindInPathModal',
   'DirectoryPickerModal',
   'ReviewPanel',
   'TagPopoverHost',

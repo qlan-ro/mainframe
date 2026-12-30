@@ -39,12 +39,17 @@ const PANELS: Record<string, State[]> = {
       { ...live, phase: 'muted', microphoneOn: false },
       { ...online, held: 'call' },
     ],
+    [
+      { ...live, phase: 'muted', microphoneOn: false, answer: 'unheard' },
+      { ...online, held: 'call' },
+    ],
     [{ ...live, phase: 'needs-you', microphoneOn: false }],
     [{ ...live, phase: 'lost-connection', notice: 'voice_quota_exceeded' }],
     [{ ...live, phase: 'no-permission' }],
   ],
   exact: [
     [exact],
+    [{ ...exact, answer: 'said' }],
     [{ ...exact, phase: 'listening', microphoneOn: true }],
     [{ ...exact, phase: 'working' }],
     [{ ...exact, phase: 'speaking' }],

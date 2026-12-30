@@ -39,25 +39,24 @@ export function TasksSection({
       {all ? 'Show fewer' : 'All ' + tasks.length + ' in progress'}
     </SectionLink>
   );
-  const action = (
-    <>
-      {tasks.length > 0 && (
-        <SectionLink testId="project-tasks-all" onClick={openAll}>
-          All tasks
-        </SectionLink>
-      )}
-      <Hint label="New task">
-        <Button aria-label="New task" data-testid="project-task-new" variant="ghost" size="icon-xs" onClick={create}>
-          <Plus />
-        </Button>
-      </Hint>
-    </>
+  const allTasks = tasks.length > 0 && (
+    <SectionLink testId="project-tasks-all" onClick={openAll}>
+      All tasks
+    </SectionLink>
+  );
+  const add = (
+    <Hint label="New task">
+      <Button aria-label="New task" data-testid="project-task-new" variant="ghost" size="icon-xs" onClick={create}>
+        <Plus />
+      </Button>
+    </Hint>
   );
   return (
     <OverviewSection
       title={working ? 'Working now' : 'Up next'}
       testId={working ? 'project-working' : 'project-tasks'}
-      action={working ? more : action}
+      link={working ? more : allTasks}
+      action={working ? undefined : add}
     >
       {children}
       {failed && (

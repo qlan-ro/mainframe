@@ -17,8 +17,8 @@
 //! └  Use --skill <name> to install specific skills
 //! ```
 
-use super::run::strip_ansi;
 use super::{ProbeOutcome, ProbedSkill};
+use mainframe_runtime::ansi::strip_ansi;
 
 const LIST_BANNER: &str = "Available Skills";
 const GUTTER: char = '│';

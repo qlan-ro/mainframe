@@ -117,7 +117,7 @@ async function sendModel(
     else await request().then(onAccepted);
   } catch (err) {
     warn('setModel', err);
-    const title = accepted ? 'Model changed, but the chat did not refresh' : 'Couldn’t switch the model';
+    const title = accepted ? 'Model changed, but the session did not refresh' : 'Couldn’t switch the model';
     mfToast.error(title, { description: errorText(err) });
   }
   await follow;

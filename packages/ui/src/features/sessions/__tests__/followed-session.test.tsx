@@ -147,6 +147,6 @@ it('marks only the new copy as shared after someone left a project and joined it
   show();
   await act(() => reloadProjects(Number(new URL(workers.local.baseUrl).port)));
   const again = await screen.findByTestId('project-home-p-again');
-  expect(within(again).getByLabelText('Shared project')).toBeInTheDocument();
-  expect(within(screen.getByTestId('project-home-p-local')).queryByLabelText('Shared project')).toBeNull();
+  expect(again).toHaveAccessibleName('Northwind, shared');
+  expect(screen.getByTestId('project-home-p-local')).toHaveAccessibleName('Northwind before');
 });

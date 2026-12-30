@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { resetDaemonScopedStores } from '@/features/daemon/reset-daemon-scoped-stores';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getActiveDaemon, setActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { mfToast } from '@/lib/toast';
 import { buildLocalTarget } from '@/lib/daemon/local-target';
 
 import type { AutomationStep, AutomationSummary } from '../../contract';
@@ -20,7 +21,9 @@ vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
 const active = vi.hoisted(() => ({ projectId: undefined as string | undefined }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active }));
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({
+  mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn(), dismissIfActive: vi.fn() },
+}));
 
 import { CATALOG, open } from './editor-harness';
 const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
@@ -32,6 +35,8 @@ beforeEach(() => {
 
 const nav = () => useAutomationsNav.getState();
 const type = (text: string) => userEvent.type(screen.getByTestId('automations-editor-name'), text);
+/** What the agent should do, the first field of a new automation. */
+const request = () => screen.getByPlaceholderText('What should the agent do?');
 
 it('Cancel closes an unchanged editor at once, back to the run it was opened from', async () => {
   open([NOTIFY]);
@@ -43,37 +48,42 @@ it('Cancel closes an unchanged editor at once, back to the run it was opened fro
   expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
 });
 
-it.each([
-  ['a renamed automation', () => type('!')],
-  ['another project', () => click('automations-editor-project-alpha')],
-])('Cancel asks before it drops %s, and keeps the draft when told to', async (_name, change) => {
-  open([NOTIFY]);
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await change();
-  await click('automations-editor-cancel');
-  expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Discard changes?' }));
-  expect(nav().editorTarget).not.toBeNull();
+const reopen = () => act(() => vi.mocked(mfToast.info).mock.lastCall![1]!.action!.onClick());
 
+it.each([
+  ['a renamed automation', () => type('!'), () => expect(screen.getByTestId('automations-editor-name'))],
+  [
+    'another project',
+    () => click('automations-editor-project-alpha'),
+    () => expect(screen.getByTestId('automations-editor-project')),
+  ],
+])('Cancel closes at once, and Reopen brings back %s', async (_name, change, field) => {
+  open([NOTIFY]);
+  await change();
+  const typed = screen.getByTestId('automations-editor').outerHTML;
   await click('automations-editor-cancel');
-  await waitFor(() => expect(nav().editorTarget).toBeNull());
+  expect(nav().editorTarget).toBeNull();
+  expect(vi.mocked(mfToast.info).mock.lastCall![0]).toBe('“Daily standup” wasn’t saved');
+
+  reopen();
+  field().toBeInTheDocument();
+  const stable = (html: string) => html.replace(/«[^»]*»|_r_\w+_|radix-[^"]*/g, '');
+  expect(stable(screen.getByTestId('automations-editor').outerHTML)).toBe(stable(typed));
+  expect(nav().editorDirty).toBe(true);
 });
 
-it('opening another automation or a new draft asks too, and a new draft starts empty', async () => {
+it('a new draft starts over, and Reopen swaps it for the one it replaced', async () => {
   open();
-  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await type('Half done');
-  act(() => nav().openDetails('auto-1'));
-  await waitFor(() => expect(requestConfirm).toHaveBeenCalledOnce());
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Half done');
-
+  await userEvent.type(request(), 'Half done');
   act(() => nav().openEditor({ mode: 'new' }));
-  await waitFor(() => expect(screen.getByTestId('automations-editor-name')).toHaveValue(''));
+  await waitFor(() => expect(request()).toHaveValue(''));
   expect(nav().editorDirty).toBe(false);
+  reopen();
+  expect(request()).toHaveValue('Half done');
 });
 
 it('changes survive a visit to another view, and still count as unsaved', async () => {
   open([NOTIFY]);
-  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
   await type('!');
   cleanup();
   render(<AutomationEditor />);
@@ -81,9 +91,10 @@ it('changes survive a visit to another view, and still count as unsaved', async 
 
   cleanup();
   act(() => nav().openDetails('auto-1'));
-  await waitFor(() => expect(nav().editorTarget).toBeNull());
-  expect(requestConfirm).toHaveBeenCalledOnce();
-  expect(nav().parkedEditor).toBeNull();
+  expect(nav()).toMatchObject({ editorTarget: null, parkedEditor: null });
+  reopen();
+  render(<AutomationEditor />);
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
 });
 
 /** Remounts the editor for each worker, as the window does. */
@@ -128,9 +139,9 @@ it('a save that ends after a switch closes only its own draft', async () => {
   await click('automations-editor-save');
   switchTo('studio');
   act(() => nav().openEditor({ mode: 'new' }));
-  await type('Weekly digest');
+  await userEvent.type(request(), 'Weekly digest');
   await act(async () => stored(libraries.all!.definitions[0]!));
-  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Weekly digest');
+  expect(request()).toHaveValue('Weekly digest');
 
   switchTo('local');
   expect(nav().editorTarget).toBeNull();
@@ -150,4 +161,23 @@ it('what was typed during a save waits for its worker when the save ends after a
 
   switchTo('local');
   expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!?');
+});
+
+it('removes a branch at once, and Undo puts it back among what was edited since', async () => {
+  const say = (id: string): AutomationStep => ({ id, kind: 'notify', message: [id] });
+  const parallel: AutomationStep = { id: 'p1', kind: 'parallel', branches: [[say('a')], [say('b')], [say('c')]] };
+  const sent = open([{ id: 'r1', kind: 'retry', maxAttempts: 3, steps: [parallel] }]);
+  await click('automations-step-setup-r1');
+  await click('automations-step-setup-p1');
+  await click('automations-parallel-branch-remove-p1-1');
+  expect(requestConfirm).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('automations-step-b')).toBeNull();
+  const [title, options] = vi.mocked(mfToast.success).mock.lastCall!;
+  expect(title).toBe('Removed “Branch 2”');
+
+  await type('!');
+  act(() => options!.action!.onClick());
+  await click('automations-editor-save');
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ name: 'Daily standup!', definition: { steps: [{ steps: [parallel] }] } });
 });

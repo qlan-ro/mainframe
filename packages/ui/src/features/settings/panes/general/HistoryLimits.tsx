@@ -103,7 +103,7 @@ export function Daily(ctx: Context) {
   return (
     <>
       <p className="text-meta text-muted-foreground">Runs once a day while this app is connected to this worker.</p>
-      <div className="divide-y">
+      <div>
         {groups
           .filter((g) => g !== 'ended')
           .map((g) => (

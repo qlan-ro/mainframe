@@ -235,11 +235,11 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
     for (chat, body) in [
         (
             &child,
-            r#""Review" (task of "Untitled session") needs permission"#,
+            r#""Review" (sub-agent of "Untitled session") needs permission"#,
         ),
         (
             &grandchild,
-            r#""Race check" (task of "Review") needs permission"#,
+            r#""Race check" (sub-agent of "Review") needs permission"#,
         ),
     ] {
         let expected = DelegatedPush {

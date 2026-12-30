@@ -12,6 +12,8 @@ export interface SentAs {
   attachmentIds?: string[];
   /** The app restarted without its photos: the key only tells whether it arrived, and sends nothing. */
   photosLost?: true;
+  /** It went out without an answer, so it may have arrived. */
+  unsure?: true;
 }
 
 /** A sent message that is not settled: the phone's own copy, kept until the transcript page says it is. */
@@ -80,7 +82,9 @@ const byId = (copies: SendCopy[]) => Object.fromEntries(copies.map((copy) => [co
 /** Puts one copy back in its draft, ahead of what was written since. Joined with anything, it is a new message. */
 function giveBackOne(state: CopyState, { draftKey, draft, key, photosLost, ...copy }: SendCopy): CopyState {
   const written = state.drafts[draftKey];
-  const sentAs = { ...state.sentAs, [draftKey]: { key, content: draft.text, ...(photosLost && { photosLost }) } };
+  const unsure = copy.state !== 'refused' && { unsure: true as const };
+  const sent: SentAs = { key, content: draft.text, ...(photosLost && { photosLost }), ...unsure };
+  const sentAs = { ...state.sentAs, [draftKey]: sent };
   return {
     ...state,
     drafts: withDraft(state.drafts, draftKey, joinDrafts(draft, written ?? EMPTY)),
@@ -166,13 +170,17 @@ function returnedText({ draft, content }: Outgoing, now: string): string {
 }
 
 /** The draft's send ended without the message being in: it is back once, ahead of what was written since. */
-export function afterFailedSend(state: CopyState, draftKey: string): CopyState {
+export function afterFailedSend(state: CopyState, draftKey: string, unsure = false): CopyState {
   const out = state.sending[draftKey];
   if (!out) return state;
   const now = state.drafts[draftKey] ?? EMPTY;
   const written = since(now, out.draft);
   const same = isEmpty(written) && (!out.edited || isEmpty(now));
-  const sent = out.sent && { ...out.sent, ...(out.photosLost && { photosLost: true as const }) };
+  const sent = out.sent && {
+    ...out.sent,
+    ...(out.photosLost && { photosLost: true as const }),
+    unsure: unsure || undefined,
+  };
   const draft = { text: returnedText(out, now.text), images: [...out.draft.images, ...written.images] };
   const sentAs = same && sent ? { ...state.sentAs, [draftKey]: sent } : without(state.sentAs, draftKey);
   return withoutSending({ ...state, drafts: withDraft(state.drafts, draftKey, draft), sentAs }, draftKey);

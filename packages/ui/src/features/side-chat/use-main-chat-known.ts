@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useComposerSegments } from '../chat/composer/segments/segment-store';
+import { useDraftItems } from '../chat/composer/draft-content/draft-content-store';
 import { useThreadMessagesSelector } from '../chat/view-model/message-data';
 import { findMainChat } from './main-chat-quote';
 
@@ -14,10 +14,6 @@ export function useSentMainChat() {
 
 /** Whether the side chat has the main chat: sent, or attached to its first message. */
 export function useKnowsMainChat(sideChatId: string): boolean {
-  const attached = useComposerSegments(({ byThread }) => {
-    const composition = byThread[sideChatId];
-    const quotes = [...(composition?.committed ?? []).map(({ quote }) => quote), composition?.liveQuote?.text];
-    return quotes.some((quote) => quote && findMainChat(quote));
-  });
+  const attached = useDraftItems(sideChatId).some((item) => item.kind === 'quote' && findMainChat(item.quote));
   return !!useSentMainChat() || attached;
 }

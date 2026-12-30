@@ -11,7 +11,7 @@ import { temporaryAt } from './draft-privacy';
 import { startDraftGeneration, endDraftGenerations } from './draft-generation';
 import { filesAtRisk, keepBox, saveBox } from '@/features/chat/outbox/keep-box';
 import { clearOpen } from '@/features/chat/outbox/open-composers';
-import { recordsOf, placedIn, purgeChat } from '@/features/chat/outbox/outbox';
+import { OutboxSaveError, recordsOf, placedIn, purgeChat } from '@/features/chat/outbox/outbox';
 import { isEmptyDraft, joinDrafts, takeStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { readDraft, writtenThreads } from '@/features/chat/runtime/take-drafts';
 import { usePendingNotesStore, type PendingNote } from '@/features/editor/inline-comments/pending-notes-store';
@@ -105,8 +105,17 @@ export function forStorage(draft: DraftStash): DraftStash {
   const { bound } = box.rest;
   return { ...box, rest: { ...box.rest, bound: { ...bound, items: [...apart, ...bound.items] } } };
 }
+/** Saves the box as it stands. A temporary chat's stays in memory. */
 export function flushBox(chatId: string) {
-  if (placedIn(chatId).length) saveBox(chatId, forStorage(boxOf(chatId)));
+  const box = forStorage(boxOf(chatId));
+  if (placedIn(chatId).length) return void saveBox(chatId, box);
+  if (isEmptyDraft(box) || temporaryAt(chatId) !== false) return;
+  try {
+    saveBox(chatId, box, true);
+  } catch (error) {
+    // The box still holds it, and the next change tries again.
+    if (!(error instanceof OutboxSaveError)) throw error;
+  }
 }
 export function emptyBox(chatId: string) {
   for (const thread of threadsOf(chatId)) {

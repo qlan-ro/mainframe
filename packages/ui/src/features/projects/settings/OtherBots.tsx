@@ -40,7 +40,7 @@ function Group({ rows, open, shared, projectName }: GroupProps) {
   return (
     <SettingGroup
       title={shared ? 'Shared bots' : 'Your bots'}
-      note={shared ? 'Everyone who can use one can read every conversation with it.' : undefined}
+      note={shared ? 'Everyone who can use one can read every chat with it.' : undefined}
     >
       {rows.map((row) => (
         <SettingRow
@@ -67,7 +67,7 @@ export function OtherBots({ rows, incomplete, open, projectName, children }: Oth
       <Group rows={rows.filter((row) => row.shared)} open={open} projectName={projectName} shared />
       {!rows.some((row) => row.kind !== 'coordinator') && !incomplete && (
         <p className="text-body text-muted-foreground" data-testid="project-bots-empty">
-          No other bots yet. Each bot keeps its own instructions, memory and conversations.
+          No other bots yet. Each bot keeps its own instructions and chats.
         </p>
       )}
       {children}

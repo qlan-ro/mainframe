@@ -19,6 +19,7 @@ use serde_json::json;
 use crate::ctx::AppCtx;
 use crate::respond::ok;
 
+mod claude_chats;
 mod general;
 mod providers;
 
@@ -40,6 +41,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route(
             "/api/settings/general",
             get(general::get_general).put(general::put_general),
+        )
+        .route(
+            "/api/settings/claude-chats",
+            get(claude_chats::read).put(claude_chats::write),
         )
         .route("/api/settings/providers", get(providers::get_providers))
         .route(

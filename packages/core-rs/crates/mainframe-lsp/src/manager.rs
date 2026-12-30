@@ -35,7 +35,7 @@ pub enum LspError {
     Unsupported(String),
     #[error("LSP server for '{0}' is not installed")]
     NotInstalled(String),
-    #[error("daemon is shutting down")]
+    #[error("Mainframe is shutting down")]
     ShuttingDown,
     #[error("failed to spawn LSP server: {0}")]
     Spawn(#[from] std::io::Error),

@@ -28,6 +28,7 @@ impl SessionSinkImpl {
             request_id: request_id.to_string(),
         });
         if !shown {
+            self.shared.remember_asked(&self.chat_id);
             return;
         }
         // A request a Stop holds is settled by that Stop, which decides the turn.

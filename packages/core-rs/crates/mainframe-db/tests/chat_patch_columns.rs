@@ -118,3 +118,17 @@ fn skill_files_of_either_stored_shape_read_back_with_names_from_their_paths() {
         ]
     );
 }
+
+#[test]
+fn the_calls_waiting_for_permission_are_kept_per_chat_until_none_waits() {
+    let (db, id) = setup();
+    assert!(db.chats.asked_calls(&id).unwrap().is_empty());
+
+    let asked = ["first".to_owned(), "second".to_owned()];
+    db.chats.set_asked_calls(&id, &asked).unwrap();
+    assert_eq!(db.chats.asked_calls(&id).unwrap(), asked);
+    assert!(db.chats.asked_calls("another").unwrap().is_empty());
+
+    db.chats.set_asked_calls(&id, &[]).unwrap();
+    assert!(db.chats.asked_calls(&id).unwrap().is_empty());
+}

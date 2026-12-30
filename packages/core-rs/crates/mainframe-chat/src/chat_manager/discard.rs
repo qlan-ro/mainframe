@@ -78,7 +78,7 @@ impl ChatManager {
     /// chat its agent launched still runs there.
     pub async fn discard_chat(&self, chat_id: &str) -> Result<(), DiscardError> {
         let Some(chat) = self.shared.deps.chats_get(chat_id)? else {
-            return Err(NotFound::unnamed("Chat").into());
+            return Err(NotFound::unnamed("Session").into());
         };
         let side_chat = is_side_chat(&chat);
 

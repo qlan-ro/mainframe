@@ -6,6 +6,10 @@ import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { SettingsSurface } from '../SettingsSurface';
 
 const getGeneralSettings = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/disk', () => ({
+  readClaudeChats: async () => ({ keepDays: 30, bytes: null }),
+  readWorktreeSpace: async () => ({ measuring: false, worktrees: [] }),
+}));
 vi.mock('@/lib/api/settings', () => ({ getGeneralSettings, getProviderSettings: () => Promise.resolve({}) }));
 vi.mock('@/lib/api/update-channel', () => ({ getUpdateChannel: async () => 'stable' }));
 vi.mock('@/store/adapters-seed', () => ({ refreshAdapters: () => {} }));
@@ -56,13 +60,13 @@ it.each([
   ['Send now', 'Enter while running'],
   ['fold the steps', 'Show the agent’s steps'],
   ['session stopped', 'Session error'],
-  ['idle chats', 'Free memory of idle chats'],
+  ['idle sessions', 'Free memory of idle sessions'],
 ])('filters controls by %s', async (search, label) => {
   getGeneralSettings.mockResolvedValue(GENERAL_DEFAULTS);
   useSettingsStore.setState({ search });
   await act(async () => render(<SettingsSurface port={31534} />));
   expect(screen.getByText(label)).toBeVisible();
-  expect(screen.queryByText('Task complete')).toBeNull();
+  expect(screen.queryByText('Session finished')).toBeNull();
   expect(screen.queryByText('Open links in')).toBeNull();
   expect(screen.queryByTestId('settings-worktree-dir-input')).toBeNull();
 });

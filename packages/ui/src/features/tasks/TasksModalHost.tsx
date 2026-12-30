@@ -26,6 +26,7 @@ import { useModalProjectScope } from '@/features/project-scope/use-modal-project
 import { useTasksModal } from './use-tasks-modal';
 import { useTodosStore } from './use-todos-store';
 import { useQuickDraft } from './quick-draft';
+import { KeptForm } from '../shared/KeptForm';
 import { IssueCreateDialog, IssueDetailDialog } from '../cloud-team/issue-dialogs';
 
 const TaskEditHost = loadOnOpen(
@@ -54,7 +55,7 @@ interface Props {
 }
 
 export function TasksModalHost({ port }: Props): React.ReactElement {
-  const { quickOpen, openQuick, closeQuick, edit, closeEdit, shared } = useTasksModal();
+  const { quickOpen, openQuick, closeQuick, edit, openEdit, closeEdit, shared } = useTasksModal();
   const { projects, reloadProjects } = useProjects();
   const onTasks = useUiPrefs((s) => s.sidebarView === 'tasks');
   const shown = useTodosStore((s) => s.filters.projects);
@@ -85,7 +86,14 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
 
   return (
     <>
-      {edit != null && <TaskEditHost key={edit.todoId} port={port} edit={edit} onClose={closeEdit} />}
+      <KeptForm
+        id={`task:${edit?.todoId ?? 'new'}`}
+        open={edit != null}
+        onOpen={() => edit && openEdit(edit)}
+        onClose={closeEdit}
+      >
+        {(close) => <TaskEditHost key={edit!.todoId} port={port} edit={edit!} onClose={close} />}
+      </KeptForm>
       {shared && <SharedTaskDialog />}
 
       {/* Quick-add dialog */}

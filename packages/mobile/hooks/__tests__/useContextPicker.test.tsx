@@ -163,7 +163,7 @@ describe('chat mentions', () => {
     expect(resolveSessionTranscripts).toHaveBeenCalledWith(['a']);
     const chats = result.current.items.filter((i) => i.type === 'chat');
     expect(chats).toEqual([
-      { type: 'chat', name: 'Fix login bug', chatId: 'a', path: '/t/a.jsonl', description: 'Chat · Claude' },
+      { type: 'chat', name: 'Fix login bug', chatId: 'a', path: '/t/a.jsonl', description: 'Session · Claude' },
     ]);
   });
 

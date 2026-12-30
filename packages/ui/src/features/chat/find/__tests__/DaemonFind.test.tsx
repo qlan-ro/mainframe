@@ -128,10 +128,10 @@ it('says that search needs a newer daemon on the plain list, which has no in-pag
   useUiPrefs.setState({ transcriptScroller: 'plain' });
   f.canSearch = false;
   render(ui);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Search needs a newer daemon');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Update Mainframe on the worker to search here');
   act(() => find().close());
   act(() => find().open());
-  expect(await screen.findByRole('alert')).toHaveTextContent('Search needs a newer daemon');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Update Mainframe on the worker to search here');
   expect(f.search).not.toHaveBeenCalled();
 });
 

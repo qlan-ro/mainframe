@@ -23,7 +23,7 @@ export function StorageNotice({ status, worker, overSsh, onChanged }: Props) {
       return null;
     case 'locked':
       return (
-        <Warning testId="credentials-locked" title={`The keychain on ${where} is locked`}>
+        <Warning quiet testId="credentials-locked" title={`The keychain on ${where} is locked`}>
           <p>Unlock it to add or use credentials. Nothing is saved anywhere else meanwhile.</p>
           <Act testId="credentials-locked-retry" label="Check again" onClick={onChanged} />
         </Warning>
@@ -32,14 +32,14 @@ export function StorageNotice({ status, worker, overSsh, onChanged }: Props) {
       return status.plaintextAllowed ? (
         <Offer status={status} where={where} worker={worker} overSsh={overSsh} onChanged={onChanged} />
       ) : (
-        <Warning testId="credentials-no-keychain" title={`Mainframe can’t use the keychain on ${where}`}>
+        <Warning quiet testId="credentials-no-keychain" title={`Mainframe can’t use the keychain on ${where}`}>
           <p>Every Mac has one, so it was probably turned off for Mainframe. Until it works, nothing new is saved.</p>
           <Act testId="credentials-no-keychain-retry" label="Check again" onClick={onChanged} />
         </Warning>
       );
     case 'plaintext':
       return (
-        <Warning testId="credentials-plaintext" title={`Values on ${where} are not encrypted`}>
+        <Warning quiet testId="credentials-plaintext" title={`Values on ${where} are not encrypted`}>
           <p>{EXPOSED}</p>
           <Choice accept={false} label="Stop saving new values there" worker={worker} onChanged={onChanged} />
         </Warning>
@@ -52,7 +52,7 @@ const EXPOSED =
 
 function Offer({ status, where, worker, overSsh, onChanged }: Props & { where: string }) {
   return (
-    <Warning testId="credentials-offer-plaintext" title={`Mainframe has no keychain on ${where}`}>
+    <Warning quiet testId="credentials-offer-plaintext" title={`Mainframe has no keychain on ${where}`}>
       <p>
         {overSsh
           ? 'On a worker added over SSH, Mainframe can only save values in a file, even if that computer has a keychain. '

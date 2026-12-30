@@ -2,7 +2,7 @@
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
-import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { MainColumnContext } from '@/features/session-panel/main-column';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
@@ -46,7 +46,7 @@ let fake: ReturnType<typeof fakeController>;
 const mount = (scoped: TurnScope = ROOT) =>
   renderHook(({ list, scoped }) => useTranscriptTurns(list, scoped, () => fake.controller), {
     initialProps: { list: TAIL, scoped },
-    wrapper: ({ children }) => <PanelColumnContext.Provider value="main">{children}</PanelColumnContext.Provider>,
+    wrapper: ({ children }) => <MainColumnContext.Provider value>{children}</MainColumnContext.Provider>,
   });
 
 beforeEach(() => {
@@ -94,16 +94,16 @@ it.each<[string, boolean, Partial<TurnScope>, Partial<TurnScope>]>([
 });
 
 it.each([
-  ['kept from the chat column', 'main', 1],
-  ['not kept from a view beside it', null, 0],
+  ['kept from the chat column', true, 1],
+  ['not kept from a view beside it', false, 0],
 ] as const)('the transcript’s turns are %s', (_where, column, kept) => {
   vi.spyOn(chatControllerRegistry, 'get').mockImplementation((id) => (id === 'chat-1' ? fake.controller : undefined));
   onTestFinished(() => void vi.restoreAllMocks());
   const extras = buildChatExtras(fake.controller, 31415, createChatThreadState('chat-1'));
   render(
-    <PanelColumnContext.Provider value={column}>
+    <MainColumnContext.Provider value={column}>
       <TurnFixture rootId={`cache-${column}`} messages={[prompt('Hi')]} extras={extras} />
-    </PanelColumnContext.Provider>,
+    </MainColumnContext.Provider>,
   ).unmount();
   expect(transcriptViewModels.size).toBe(kept);
 });

@@ -125,6 +125,6 @@ it('asks the person to wait when a message is coming back during a move', async 
   await requestMove(app);
   expect(app.shown()).toBeUndefined();
   expect(toast.getToasts()).toContainEqual(
-    expect.objectContaining({ title: 'Wait for the message to come back before moving this chat.' }),
+    expect.objectContaining({ title: 'Wait for the message to come back before moving this session.' }),
   );
 });

@@ -74,7 +74,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     const { page } = app;
     await sendMessage(page, PROMPT_2);
     await waitForIdle(page, 90_000);
-    await expect(dividers(page).first()).toContainText('it has the conversation so far');
+    await expect(dividers(page).first()).toContainText('it has everything so far');
     const users = page.locator('[data-testid="chat-user-message"]');
     await expect(users.last()).toContainText(PROMPT_2);
     await expect(users.last()).not.toContainText(HANDOFF_TAG);
@@ -86,7 +86,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     await waitConnected(page, 15_000);
     await sessionsSidebar(page).open(chatId);
     await expect(dividers(page).first()).toContainText('Switched to Mock CLI B', { timeout: 15_000 });
-    await expect(dividers(page).first()).toContainText('it has the conversation so far');
+    await expect(dividers(page).first()).toContainText('it has everything so far');
     await expect(page.locator('[data-testid="chat-user-message"]').filter({ hasText: HANDOFF_TAG })).toHaveCount(0);
   });
 

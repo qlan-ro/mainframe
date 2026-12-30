@@ -89,7 +89,7 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
 });
 
-it('keeps drafts out of the list and unfolds the project after the first message', async () => {
+it('keeps drafts out of the list and a project folded after its first message, with the open session shown', async () => {
   const chats = { alpha: { ...WEB, pinned: true }, beta: WEB };
   const { update } = await show({ chats });
   expect(screen.queryByTestId('sessions-draft-row')).toBeNull();
@@ -99,8 +99,16 @@ it('keeps drafts out of the list and unfolds the project after the first message
   await act(async () => void (sent = (await sendFirst()).remoteId));
   await update({ chats: { [sent]: { ...WEB, displayStatus: 'working' }, ...chats } });
   expect(screen.queryByTestId('sessions-draft-row')).toBeNull();
-  expect(prefs().folded).toEqual({ web: false });
-  expect(listed()).toEqual(['alpha', sent, 'beta']);
+  expect(prefs().folded).toEqual({});
+  expect(listed()).toEqual(['alpha', sent]);
+});
+
+it('shows only the name of a project without sessions, until its first one', async () => {
+  const { update } = await show({ chats: { alpha: WEB } });
+  expect(screen.queryByTestId('project-fold-api')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Api bots' })).toBeInTheDocument();
+  await update({ chats: { alpha: WEB, beta: API } });
+  expect(screen.getByRole('button', { name: 'Expand Api' })).toBeInTheDocument();
 });
 
 it('offers bots, a new session and pinning on a folded project as on an open one', async () => {
@@ -116,6 +124,7 @@ it('offers bots, a new session and pinning on a folded project as on an open one
   fireEvent.click(await screen.findByTestId('project-pin-api'));
   const names = () => screen.getAllByTestId(/^project-home-/).map((el) => el.dataset.testid);
   await waitFor(() => expect(names()).toEqual(['project-home-api', 'project-home-web']));
+  expect(screen.getByRole('button', { name: 'Api, pinned' })).toBeInTheDocument();
 });
 
 it('says what waits in a folded project that lists nothing, and opens it', async () => {

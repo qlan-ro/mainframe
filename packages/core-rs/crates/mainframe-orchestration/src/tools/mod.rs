@@ -28,6 +28,7 @@ mod credential_list;
 mod credential_request;
 mod delegate_task;
 mod effort;
+mod env_key_request;
 mod handoff_propose;
 mod html_render;
 mod launch_common;

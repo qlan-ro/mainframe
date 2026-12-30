@@ -91,6 +91,7 @@ pub struct ChatCtx {
     pub commands: Arc<crate::acp_ws::SessionCommands>,
     /// Serializes opening each bot's conversation and each consult request.
     pub bot_locks: mainframe_runtime::sync::KeyedMutex,
+    pub(crate) worktree_space: crate::routes::worktree::SpaceReport,
 }
 
 impl ChatCtx {
@@ -111,6 +112,7 @@ impl ChatCtx {
             orchestration,
             commands: Arc::default(),
             bot_locks: Default::default(),
+            worktree_space: Default::default(),
         }
     }
 }
@@ -119,6 +121,8 @@ pub struct InfraCtx {
     pub(crate) tunnel_boot: tokio::sync::RwLock<()>,
     /// A client started or stopped the daemon's tunnel, so the boot leaves it alone.
     pub(crate) tunnel_decided: std::sync::atomic::AtomicBool,
+    /// The address a pairing opened and closes again.
+    pub(crate) pairing_tunnel: crate::routes::tunnel::pairing::PairingTunnel,
     pub launch_registry: Arc<LaunchRegistry>,
     pub tunnel_manager: Arc<TunnelManager>,
     pub port_tunnels: Arc<PortTunnelRegistry>,

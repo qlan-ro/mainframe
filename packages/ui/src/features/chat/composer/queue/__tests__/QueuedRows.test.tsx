@@ -53,6 +53,19 @@ describe('QueuedRows — queued rows', () => {
     expect(resumeQueue).toHaveBeenCalledOnce();
   });
 
+  it('says Paused after a limit only while the session waits for the person', () => {
+    const limit = { by: 'limit' as const, resetsAt: Date.now() + 60_000 };
+    mockChat.queued = queue(ref('m1', 1, { pauseReason: 'Limit reached' }));
+    mockChat.stoppedBy = { ...limit, waitsForYou: false };
+    const { update } = renderRows();
+    expect(rows()[0]).toHaveTextContent(/^Queuedtext m1$/);
+
+    mockChat.stoppedBy = { ...limit, waitsForYou: true };
+    update();
+    expect(rows()[0]).toHaveTextContent('Paused · Limit reached');
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  });
+
   it('offers Send now, with its risk, on a queue held by background work', () => {
     const held = { pauseReason: 'Waiting for background agents', heldByWork: true };
     mockChat.queued = queue(ref('m1', 1, held), ref('m2', 2, held));

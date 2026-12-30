@@ -97,7 +97,23 @@ export interface DeleteWorktreeResult {
 
 /** What became of a worktree whose removal was asked for. Only `removed` deleted both it and its branch. */
 export type WorktreeRemoval =
-  'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'refused';
+  | 'removed'
+  | 'branch_kept'
+  | 'in_use'
+  | 'uncommitted_changes'
+  | 'unpushed_commits'
+  | 'linked_files'
+  | 'ignored_files'
+  | 'refused';
+
+/** `POST /api/chats/{id}/archive?deleteWorktree=true`. */
+export interface ArchiveRequest {
+  /**
+   * The files the person was told go with the worktree, as the archive check named them. The worker
+   * looks again once the session stopped, and keeps the worktree when another file is nowhere else.
+   */
+  changedCopies: string[];
+}
 
 /**
  * `POST /api/chats/{id}/archive-idle`: archives the session only while it is idle and still what the

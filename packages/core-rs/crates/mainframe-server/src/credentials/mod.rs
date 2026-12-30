@@ -4,7 +4,9 @@
 
 use std::sync::{Arc, OnceLock};
 
-use mainframe_automations::credentials::{CredentialStore, SecureCredentialStore};
+use mainframe_automations::credentials::{
+    CredentialError, CredentialStore, SecretMask, SecureCredentialStore,
+};
 use mainframe_db::credentials::{self as records, CredentialRecord};
 use mainframe_db::{DatabaseManager, DbError, credential_grants};
 use mainframe_types::credential::{
@@ -20,6 +22,7 @@ mod automation_view;
 mod canonical;
 mod change;
 mod decide;
+mod env_keys;
 mod failure;
 mod fields;
 mod key;
@@ -37,6 +40,7 @@ pub(crate) use attention::ChatAttention;
 pub use canonical::approval_bytes;
 pub use change::Change;
 pub use decide::{Applied, Approval, SentValue};
+pub(crate) use env_keys::{EnvKeyFailure, EnvKeyRequest};
 pub use failure::CredentialFailure;
 pub(crate) use failure::storage_status;
 pub use fields::{
@@ -77,6 +81,7 @@ pub struct CredentialService {
     db: Db,
     store: Arc<SecureCredentialStore>,
     pending: Arc<pending::PendingRequests>,
+    env_keys: env_keys::EnvKeys,
     attention: OnceLock<Arc<dyn ChatAttention>>,
     /// One change at a time, so a value and its row never come from two.
     changes: tokio::sync::Mutex<()>,
@@ -104,6 +109,7 @@ impl CredentialService {
             db,
             store,
             pending: Arc::default(),
+            env_keys: env_keys::EnvKeys::default(),
             attention: OnceLock::new(),
             changes: tokio::sync::Mutex::default(),
         })
@@ -115,6 +121,11 @@ impl CredentialService {
             self.store.clone(),
             self.db.clone(),
         ))
+    }
+
+    /// Takes every stored value out of a text that leaves this computer or is kept.
+    pub(crate) async fn mask(&self) -> Result<SecretMask, CredentialError> {
+        SecretMask::of_store(self.store.as_ref()).await
     }
 
     async fn query<T: Send + 'static>(

@@ -53,9 +53,9 @@ it.each(['pending', 'accepted'] as const)('lets the owner keep working and take 
 
 it.each([
   ['pending', 'Waiting for Olivia to take over. What you do until then goes along.'],
-  ['accepted', 'Olivia accepted. The chat moves while both workers are online.'],
-  ['declined', 'Olivia declined. The chat is still yours.'],
-  ['expired', 'Olivia didn’t answer within a week. The chat is still yours.'],
+  ['accepted', 'Olivia accepted. The session moves while both workers are online.'],
+  ['declined', 'Olivia declined. The session is still yours.'],
+  ['expired', 'Olivia didn’t answer within a week. The session is still yours.'],
 ] as const)('says an offer was %s and leaves the chat with its owner', async (status, text) => {
   await signIn(fakeCloud([offerOf({ status })]));
   show(<MoveAwareComposer variant="main" readOnly={false} />);
@@ -98,7 +98,7 @@ it.each([
 ] as const)('makes the original read-only once %s says the person took over', async (_, offers, link) => {
   await signIn(fakeCloud([...offers]), { 'GET /api/chats/c1/move': link });
   show(<MoveAwareComposer variant="main" readOnly={false} />);
-  expect(await screen.findByText(/Olivia took this chat over · This original is read-only/)).toBeVisible();
+  expect(await screen.findByText(/Olivia took this session over · This original is read-only/)).toBeVisible();
   expect(composer()).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open chat' })).toBeNull();
 });
@@ -166,7 +166,7 @@ it('ends an open hand-off when the recipient is removed from the project', async
   cloud.state.unlisted = [inbound({ status: 'withdrawn', title: '' })];
   cloud.state.left = true;
   await act(refreshCloud);
-  expect(await screen.findByText('You’re no longer in this project. The chat stays with Olivia.')).toBeVisible();
+  expect(await screen.findByText('You’re no longer in this project. The session stays with Olivia.')).toBeVisible();
   expect(useOffersStore.getState().projects[cloud.project.id]!.offers[0]!.title).toBe(inbound().title);
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
 });

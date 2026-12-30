@@ -2,6 +2,7 @@
    meta 12). The app's text utilities are its chrome scale, which steps 11/13. */
 /* DESIGN.md: “keep text at 4.5:1 (`meta` is the lowest text colour)” */
 :root {
+  --mf-tr-outset: 0px;
   --mf-tr-link: var(--accent-ink);
   --mf-tr-ink: var(--foreground);
   --mf-tr-secondary: var(--ink-secondary);
@@ -95,6 +96,15 @@
   color: var(--mf-tr-term-err);
 }
 
+[data-mf-chat-thread],
+[data-conversation-scroller] {
+  --mf-tr-outset: 16px;
+}
+[data-mf-chat-thread] [data-slot='trace-collapsible-content'],
+[data-conversation-scroller] [data-slot='trace-collapsible-content'] {
+  --mf-tr-outset: 0px;
+}
+
 .mf-prose {
   color: var(--mf-tr-ink);
   font-size: 14px;
@@ -105,6 +115,14 @@
 }
 .mf-tr-answer .aui-md > .aui-md-p:last-child {
   margin-bottom: 8px;
+}
+/* Boxes reach past the text column, so what is in them starts where the text does. */
+.mf-tr-answer:not(.mf-tr-step) .aui-md > .mf-tr-fence {
+  width: auto;
+  margin-inline: calc(-1 * var(--mf-tr-outset));
+}
+.mf-tr-fence > :is([data-slot='code-block-header'], [data-slot='code-block-content']) {
+  padding-inline: 16px;
 }
 .mf-tr-step .aui-md > .aui-md-p:last-child {
   margin-bottom: 2px;
@@ -282,4 +300,103 @@ sup > [data-footnote-ref] {
 
 [data-testid^='chat-provider-switch-marker-'].mf-tr-divider {
   margin-block: 10px;
+}
+
+/* The rhythm of a chat. Space alone shows where a turn ends: little between a message and its answer, much above the
+   next one. Text starts at 0 or 24 px. Touch keeps the older gaps. */
+.mf-tr-time {
+  margin-block: 4px -4px;
+}
+.mf-tr-last-turn {
+  padding-top: 12px;
+}
+:root:not([data-transcript-density='touch']) {
+  .mf-tr-time {
+    margin-block: 0 24px;
+  }
+  .mf-tr-last-turn {
+    padding-top: 0;
+  }
+  [data-tr-user] {
+    position: relative;
+    padding-block: 20px 4px;
+  }
+  [data-testid='chat-time-marker'] + [data-tr-user] {
+    /* Not less padding: the row keeps its box when earlier messages bring the marker, so the scroll stays. */
+    margin-top: -20px;
+  }
+  /* The record's line has the message's time and buttons at its right end. */
+  [data-tr-user='work-below'] {
+    padding-bottom: 8px;
+    > .mf-tr-footer {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      z-index: 1;
+      height: 28px;
+      margin: 0;
+      background: var(--background);
+    }
+    &:not(:hover, :focus-within) > .mf-tr-footer {
+      pointer-events: none;
+    }
+  }
+  .mf-tr-work-guide {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .mf-tr-note .mf-tr-step {
+    padding-left: 24px;
+    font-size: var(--text-control);
+    line-height: var(--text-control--line-height);
+    --mf-tr-ink: var(--ink-secondary);
+  }
+  .mf-tr-after-steps {
+    padding-top: 8px;
+  }
+  .aui-md > :is(ul, ol) {
+    padding-left: 24px;
+  }
+  .mf-tr-table {
+    border-radius: 0;
+    box-shadow: none;
+    & th {
+      background: none;
+      color: var(--muted-foreground);
+      font-size: var(--text-meta);
+      font-weight: 400;
+    }
+    & tbody tr:first-child td {
+      border-top: 0;
+    }
+    & :is(th, td):first-child {
+      padding-left: 0;
+    }
+  }
+  [data-testid='chat-user-attachments'] > [data-slot='attachment']:not(.border-0) {
+    border-color: transparent;
+    border-radius: 16px;
+    background: var(--mf-tr-bubble);
+  }
+}
+
+/* The number that presses an answer, while the request has the keyboard. */
+html:not([data-transcript-density='touch']) [data-chat-gate][data-gate-keys] [data-gate-actions] {
+  counter-reset: gate-answer;
+
+  & > button:not([data-gate-show-rest]) {
+    counter-increment: gate-answer;
+  }
+
+  & > button:not([data-gate-show-rest])::after {
+    content: counter(gate-answer) / '';
+    min-width: 1.125rem;
+    border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+    border-radius: 4px;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+    font-weight: 400;
+    text-align: center;
+  }
 }

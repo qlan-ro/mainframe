@@ -28,19 +28,23 @@ pub struct PartialOverlay {
     /// 39: "the overlay's timestamp is fixed at its first partial").
     pub started_at: String,
     pub presentation: Option<mainframe_types::transcript_presentation::TranscriptPresentation>,
+    /// The completed message's `turn_stamps`.
+    pub stamps: HashMap<String, serde_json::Value>,
 }
 
 fn overlay_message(chat_id: &str, overlay: &PartialOverlay) -> ChatMessage {
     use mainframe_types::transcript_presentation::{PRESENTATION_CONTEXT_KEY, PresentationState};
     let metadata = overlay.presentation.as_ref().and_then(|p| {
         serde_json::to_value(p).ok().map(|value| {
-            HashMap::from([
+            let mut metadata = HashMap::from([
                 (PRESENTATION_CONTEXT_KEY.into(), value),
                 (
                     "presentationStreaming".into(),
                     serde_json::Value::Bool(p.state == PresentationState::Running),
                 ),
-            ])
+            ]);
+            metadata.extend(overlay.stamps.clone());
+            metadata
         })
     });
     ChatMessage {
@@ -79,7 +83,14 @@ impl PartialOverlays {
         message_id: &str,
         content: Vec<MessageContent>,
     ) {
-        self.insert_with_presentation(chat_id, session_id, message_id, content, None);
+        self.insert_with_presentation(
+            chat_id,
+            session_id,
+            message_id,
+            content,
+            None,
+            HashMap::new(),
+        );
     }
 
     pub(crate) fn insert_with_presentation(
@@ -89,6 +100,7 @@ impl PartialOverlays {
         message_id: &str,
         content: Vec<MessageContent>,
         presentation: Option<mainframe_types::transcript_presentation::TranscriptPresentation>,
+        stamps: HashMap<String, serde_json::Value>,
     ) {
         let mut overlays = self.0.lock_recover();
         let key = (chat_id.to_string(), session_id.to_string());
@@ -103,6 +115,7 @@ impl PartialOverlays {
                 content,
                 started_at,
                 presentation,
+                stamps,
             },
         );
     }

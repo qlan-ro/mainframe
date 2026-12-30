@@ -44,11 +44,11 @@ export function PairGlyph({ todo }: Props): React.ReactElement | null {
   const body = (
     <>
       {icon}
-      <span className="font-mono">#{pair.issueNumber}</span>
+      <span>GitHub #{pair.issueNumber}</span>
     </>
   );
   const className = cn(
-    'shrink-0 inline-flex items-center gap-1 text-xs leading-4 px-1 py-0.5 rounded',
+    'shrink-0 inline-flex items-center gap-1 rounded text-xs leading-4',
     amber ? 'text-warning' : 'text-muted-foreground',
     opensReport && 'hover:bg-accent transition-colors',
   );

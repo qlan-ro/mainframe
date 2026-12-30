@@ -136,7 +136,8 @@ impl ChatShared {
         chat_id: &str,
         history: &mut SharedHistory,
     ) -> Result<(), mainframe_adapter_api::AdapterError> {
-        let mut restored_head = self.queued_for_chat(chat_id).is_empty();
+        let restoring = self.queued_for_chat(chat_id).is_empty();
+        let mut first = true;
         for input in self.deps.idle_queue_list(chat_id).map_err(|_| {
             mainframe_adapter_api::AdapterError::Message("Queued history unavailable".into())
         })? {
@@ -160,12 +161,13 @@ impl ChatShared {
                 continue;
             }
             if !input.parked {
-                if restored_head
+                if restoring
+                    && (first || input.steered)
                     && input.delivery == mainframe_db::idle_compaction_queue::DeliveryState::Pending
                 {
                     self.pause_maintenance_queue(chat_id, "Session ended");
                 }
-                restored_head = false;
+                first = false;
             }
             let restored = self.restored_ref(chat_id, &input);
             let mut refs = self.queued_refs.lock_recover();

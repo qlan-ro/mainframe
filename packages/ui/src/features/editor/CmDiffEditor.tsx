@@ -1,7 +1,8 @@
 import { enableFoldKeys, revealComments } from './review-folds';
 import { useEffect, useRef } from 'react';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState, type Extension, type Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { makeRoomForNotes, roomField } from './inline-comments/room-for-notes';
 import { MergeView } from '@codemirror/merge';
 import { applyTextEdits } from '@/lib/editor/apply-text-edits';
 import type { LangPackId } from '@/lib/editor/file-types';
@@ -66,6 +67,11 @@ export interface CmDiffEditorProps {
    * read state fields on the pane that carries `extraExtensions`.
    */
   onViewReady?: (view: EditorView) => void;
+}
+
+/** `to` is one past the last line's end, or the same as `from` when this side has none of the change. */
+function changedLines(doc: Text, from: number, to: number, end: number): number {
+  return from === to ? 0 : doc.lineAt(end).number - doc.lineAt(from).number + 1;
 }
 
 export function CmDiffEditor({
@@ -143,6 +149,7 @@ export function CmDiffEditor({
           diffTheme,
           aLang.of(langExt),
           aRo.of(EditorState.readOnly.of(true)), // original is always read-only
+          roomField,
         ],
       },
       b: {
@@ -156,6 +163,7 @@ export function CmDiffEditor({
           bClickExt,
           // Annotation gutter etc. — installed on the modified pane only (#213).
           ...(extraExtensionsRef.current ?? []),
+          makeRoomForNotes(() => mergeViewRef.current),
         ],
       },
       parent: hostRef.current,
@@ -192,8 +200,8 @@ export function CmDiffEditor({
       let additions = 0;
       let deletions = 0;
       for (const chunk of mv.chunks) {
-        additions += chunk.toB - chunk.fromB;
-        deletions += chunk.toA - chunk.fromA;
+        additions += changedLines(mv.b.state.doc, chunk.fromB, chunk.toB, chunk.endB);
+        deletions += changedLines(mv.a.state.doc, chunk.fromA, chunk.toA, chunk.endA);
       }
       onStats({ additions, deletions });
     }

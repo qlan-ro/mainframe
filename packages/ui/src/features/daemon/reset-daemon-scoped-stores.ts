@@ -17,6 +17,7 @@ import { resetBotDirectories } from '@/features/projects/bot-directory';
  */
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { resetAutomationsNav } from '@/features/automations/data/use-automations-nav';
+import { resetAutomationNews } from '@/features/automations/data/use-automation-news';
 import { resetAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { useUnreadStore } from '@/store/unread-store';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -26,7 +27,6 @@ import { useSessionFilters } from '@/store/session-filters';
 import { resetQuota } from '@/store/quota';
 import { resetProviderCliStatuses } from '@/store/cli-update';
 import { resetPortTunnels } from '@/store/port-tunnels';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { resetProjectBranches } from '@/features/chat/composer/strips/project-branches';
 import { resetProjectsStore } from '@/store/projects';
@@ -53,6 +53,7 @@ export function resetDaemonScopedStores(): void {
     providers: {},
     selectedProvider: null,
     general: structuredClone(GENERAL_DEFAULTS),
+    generalLoaded: false,
     loading: true,
   });
 
@@ -64,8 +65,6 @@ export function resetDaemonScopedStores(): void {
 
   resetPortTunnels();
 
-  useComposerSegments.setState({ byThread: {} });
-
   useDraftContent.setState({ byThread: {} });
 
   resetProjectBranches();
@@ -73,6 +72,7 @@ export function resetDaemonScopedStores(): void {
   resetProjectsStore();
   resetBotDirectories();
   resetAutomationsStore();
+  resetAutomationNews();
   resetAutomationsNav();
 
   useSetupAdvisorStore.setState({

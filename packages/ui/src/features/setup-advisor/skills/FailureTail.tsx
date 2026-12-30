@@ -33,7 +33,7 @@ export function FailureTail({ message, tail }: FailureTailProps) {
             className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            CLI output
+            Output
           </button>
           {expanded ? (
             <pre

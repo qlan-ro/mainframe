@@ -25,6 +25,8 @@ pub struct PermissionManager {
     /// Requests clients were shown that are still open: waiting, or held by
     /// a Stop in flight.
     raised: HashMap<String, HashMap<String, String>>,
+    /// When each question shown goes on by itself; `None` waits for the person.
+    clocks: HashMap<String, HashMap<String, Option<i64>>>,
     interrupted_chats: HashSet<String>,
     cancelled_requests: HashMap<String, VecDeque<String>>,
     /// Requests a Stop in flight took: neither answerable nor settled yet.
@@ -113,6 +115,7 @@ impl PermissionManager {
     pub fn clear(&mut self, chat_id: &str) {
         self.pending_permissions.remove(chat_id);
         self.raised.remove(chat_id);
+        self.clocks.remove(chat_id);
         self.interrupted_chats.remove(chat_id);
     }
 
@@ -213,12 +216,20 @@ impl PermissionManager {
     }
 
     /// A request found unanswered in the history of a chat with no live
-    /// session is shown as it was, under an id of its own.
-    pub(crate) fn restore_pending_permission(&mut self, chat_id: &str, messages: &[ChatMessage]) {
+    /// session is shown as it was, under an id of its own. A plan always waits
+    /// for the person; any other call only when it is one of those `asked`.
+    pub(crate) fn restore_pending_permission(
+        &mut self,
+        chat_id: &str,
+        messages: &[ChatMessage],
+        asked: &[String],
+    ) {
         if self.has_pending(chat_id) {
             return;
         }
-        let Some((name, id, input)) = unanswered_tool_call(messages) else {
+        let waits =
+            |name: &str, id: &str| name == "ExitPlanMode" || asked.iter().any(|call| call == id);
+        let Some((name, id, input)) = unanswered_tool_call(messages, waits) else {
             return;
         };
         // A tool call id is unique only within its session.
@@ -237,9 +248,10 @@ impl PermissionManager {
     }
 }
 
+mod clocks;
 mod restore;
 mod stop;
-use restore::unanswered_tool_call;
+pub(crate) use restore::unanswered_tool_call;
 pub(crate) use stop::Withdrawal;
 
 #[cfg(test)]

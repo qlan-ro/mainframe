@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
 import { isLargeCode, languageOfPath } from '@/lib/highlighter';
 import { useHighlightedCode } from '@/lib/use-highlighted-code';
-import { MarkdownBody } from '../parts/markdown-text';
+import { FileMarkdown } from './FileMarkdown';
 
 interface Props {
   path: string;
@@ -12,12 +12,7 @@ interface Props {
 
 /** A text file with the screen to itself: Markdown as it reads, unless a line of it was asked for, and code numbered. */
 export function ChatFileText({ path, text, line }: Props) {
-  if (line === undefined && /\.(md|markdown)$/i.test(path))
-    return (
-      <div className="size-full overflow-auto p-4">
-        <MarkdownBody text={text} />
-      </div>
-    );
+  if (line === undefined && /\.(md|markdown)$/i.test(path)) return <FileMarkdown path={path} text={text} />;
   return <CodeFile path={path} text={text} line={line} />;
 }
 

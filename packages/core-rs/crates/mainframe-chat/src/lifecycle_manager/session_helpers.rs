@@ -93,6 +93,7 @@ impl ChatLifecycleManager {
             default_model,
             no_persistence: Some(no_persistence),
             orchestration_mcp: None,
+            read_only: false,
         }
     }
 

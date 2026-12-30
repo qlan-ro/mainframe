@@ -37,6 +37,7 @@ pub(super) fn task(id: &str, kind: BackgroundWorkKind, call: &str) -> Background
         foreground: false,
         workflow_name: None,
         run_id: None,
+        port: None,
     }
 }
 

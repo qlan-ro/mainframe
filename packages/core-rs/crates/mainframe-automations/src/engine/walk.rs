@@ -177,6 +177,13 @@ async fn commit(
     outputs: Option<Map<String, Value>>,
     error: Option<String>,
 ) -> Result<RunRecord, StoreError> {
+    let masked = match (step, &outputs) {
+        // An action masks its own, with the token it used.
+        (Step::SetVariable(_), Some(outputs)) => {
+            ctx.ports.masked_outputs(ctx.run_id, outputs).await
+        }
+        _ => None,
+    };
     let (step_ref, step_id, kind) = commit_keys(step, step_ref);
     ctx.store
         .patch_checkpoint(ctx.run_id, move |cp| {
@@ -191,6 +198,11 @@ async fn commit(
                     wake_at: None,
                 },
             );
+            if let Some(entry) = cp.steps.get_mut(&step_ref)
+                && masked.is_some()
+            {
+                entry.masked_outputs = masked;
+            }
         })
         .await
 }

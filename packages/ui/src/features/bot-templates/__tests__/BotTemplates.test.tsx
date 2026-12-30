@@ -78,7 +78,7 @@ describe('BotTemplates', () => {
     expect(shared).toHaveTextContent('Ask first');
 
     const excluded = screen.getByTestId('bot-template-review-excluded');
-    expect(excluded).toHaveTextContent(/conversations/i);
+    expect(excluded).toHaveTextContent(/chats/i);
     expect(excluded).toHaveTextContent(/memory/i);
     expect(excluded).toHaveTextContent(/personal instructions/i);
     expect(excluded).toHaveTextContent(/credentials/i);

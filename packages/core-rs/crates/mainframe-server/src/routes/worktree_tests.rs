@@ -32,7 +32,7 @@ async fn enable_on_an_unknown_chat_is_404() {
     .await;
     let (status, body) = read(resp).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "Chat ghost not found");
+    assert_eq!(body["error"], "Session ghost not found");
 }
 
 /// Intentional change: forking an unknown chat into a worktree answered
@@ -48,7 +48,7 @@ async fn fork_of_an_unknown_chat_is_404() {
     .await;
     let (status, body) = read(resp).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "Chat ghost not found");
+    assert_eq!(body["error"], "Session ghost not found");
 }
 
 #[tokio::test]
@@ -170,6 +170,9 @@ mod delete;
 #[path = "worktree_shared_project_tests.rs"]
 mod shared_project;
 
+#[path = "worktree_archive_tests.rs"]
+mod archive;
+
 #[path = "worktree_hidden_loss_tests.rs"]
 mod hidden_loss;
 
@@ -202,3 +205,9 @@ async fn archive_check_reports_shared_dirty_and_clean_without_removing() {
     assert!(clean["reason"].is_null());
     assert!(std::path::Path::new(&path).exists());
 }
+
+#[path = "worktree_space_tests.rs"]
+mod space;
+
+#[path = "worktree_lost_files_tests.rs"]
+mod lost_files;

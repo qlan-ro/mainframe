@@ -34,9 +34,7 @@ export function useTaskResultToasts(chatId: string, focused: boolean): void {
     const [first] = fresh;
     if (!first) return;
     showToast(
-      fresh.length === 1
-        ? `"${first.title}" · ${taskOutcome(first.status)}`
-        : `${fresh.length} delegated tasks finished`,
+      fresh.length === 1 ? `"${first.title}" · ${taskOutcome(first.status)}` : `${fresh.length} sub-agents finished`,
     );
   }, [rows, focused, serverId, chatId]);
 }

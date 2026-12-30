@@ -120,6 +120,9 @@ async fn the_helper_ends_exactly_the_grant_it_names_and_says_why() {
         }
         rig.helper.event(event("chat".into(), grant));
         rig.until_stopped("chat", reason).await;
+        let app = Some("Notes".to_owned());
+        let lost = ComputerState::Stopped { reason, app };
+        assert_eq!(rig.computer.state_of("chat").await, lost);
         assert_eq!(rig.look("chat").await, Err(ComputerError::NoGrant));
     }
 }

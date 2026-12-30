@@ -1,9 +1,6 @@
 /**
- * Shared pieces of the pairing dialog: the step rail, the notice card, the
- * locked-URL chip and the URL input's status adornment.
- *
- * Ported from the v1 warm-chrome originals onto the v2 tokens — success is
- * `--success`, resting ink is `muted-foreground`, fills are `muted`.
+ * Shared pieces of the pairing dialog: the steps with the settled address, and the
+ * notice card.
  */
 import { FadeLabel } from '@/components/ui/fade-label';
 import { CheckIcon, LockIcon } from 'lucide-react';
@@ -14,33 +11,40 @@ export type DialogMode = 'add' | 'repair';
 
 const STEPS = ['Connect', 'Pair'] as const;
 
-export function StepRail({ current }: { current: 0 | 1 }) {
+const MARK = 'flex size-4.5 shrink-0 items-center justify-center rounded-full text-xs font-semibold';
+
+/** Connect, then Pair, in one line. The address stands under them once it is settled. */
+export function StepRail({ current, url }: { current: 0 | 1; url?: string }) {
   return (
-    <div className="flex items-center">
-      {STEPS.map((label, i) => {
-        const done = i < current;
-        const active = i === current;
-        return (
-          <div key={label} className="flex items-center">
-            {i > 0 && <div className={cn('h-px w-6 transition-colors', done ? 'bg-success' : 'bg-border')} />}
-            <div className="flex flex-col items-center gap-1">
-              <div
+    <div className="grid min-w-0 gap-1.5">
+      <ol className="flex items-center gap-2.5">
+        {STEPS.map((label, i) => {
+          const done = i < current;
+          const active = i === current;
+          return (
+            <li key={label} aria-current={active ? 'step' : undefined} className="flex items-center gap-2">
+              {i > 0 && <span aria-hidden className="mr-0.5 h-px w-8 bg-border" />}
+              <span
                 className={cn(
-                  'flex size-4.5 items-center justify-center rounded-full text-xs font-bold transition-colors',
+                  MARK,
                   done && 'bg-success text-primary-foreground',
                   active && 'bg-accent-fill text-primary-foreground',
                   !done && !active && 'bg-muted text-muted-foreground',
                 )}
               >
-                {done ? <CheckIcon className="size-2.5" strokeWidth={2.5} /> : i + 1}
-              </div>
-              <span className={cn('text-xs', active ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
-                {label}
+                {done ? <CheckIcon aria-label="Done" className="size-2.5" strokeWidth={2.5} /> : i + 1}
               </span>
-            </div>
-          </div>
-        );
-      })}
+              <span className={active ? 'font-medium text-foreground' : 'text-muted-foreground'}>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {url && (
+        <div className="flex min-w-0 items-center gap-1.5 pl-6.5 text-muted-foreground">
+          <FadeLabel className="font-mono text-xs">{url}</FadeLabel>
+          <LockIcon aria-hidden className="size-3 shrink-0" />
+        </div>
+      )}
     </div>
   );
 }
@@ -58,17 +62,6 @@ export function NoticeCard({ children, testId }: NoticeCardProps) {
     >
       <CheckIcon className="size-3.5 shrink-0 text-success" />
       <span className="min-w-0 flex-1 text-xs">{children}</span>
-    </div>
-  );
-}
-
-/** Locked URL display for step 1. */
-export function UrlChip({ url }: { url: string }) {
-  return (
-    <div className="flex items-center gap-1.5 rounded-md border bg-muted px-2.5 py-1.5">
-      <CheckIcon className="size-3 shrink-0 text-success" />
-      <FadeLabel className="flex-1 font-mono text-xs text-foreground">{url}</FadeLabel>
-      <LockIcon className="size-3 shrink-0 text-muted-foreground" />
     </div>
   );
 }

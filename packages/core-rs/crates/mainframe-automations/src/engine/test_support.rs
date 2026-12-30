@@ -232,7 +232,7 @@ pub(crate) fn ask_agent_step(id: &str, keep_going: bool) -> Step {
         auto_approve: None,
         timeout_minutes: None,
         expects: None,
-        attachments: None,
+        unused_attachments: Default::default(),
         output_name: None,
     })
 }

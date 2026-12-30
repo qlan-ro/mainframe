@@ -41,6 +41,12 @@ export default defineConfig({
       '@gorhom/bottom-sheet': path.resolve(__dirname, 'vitest.gorhom-mock.tsx'),
       'lucide-react-native': path.resolve(__dirname, 'vitest.lucide-mock.tsx'),
       'react-native-svg': path.resolve(__dirname, 'vitest.svg-mock.tsx'),
+      // First: the alias below also takes the package's subpaths.
+      'react-native-gesture-handler/ReanimatedSwipeable': path.resolve(
+        __dirname,
+        'node_modules/react-native-gesture-handler/ReanimatedSwipeable',
+      ),
+      'react-native-gesture-handler': path.resolve(__dirname, 'vitest.gesture-mock.tsx'),
       'expo-crypto': path.resolve(__dirname, 'vitest.expo-crypto-mock.ts'),
       'expo-secure-store': path.resolve(__dirname, 'vitest.secure-store-mock.ts'),
       '@react-native-async-storage/async-storage': path.resolve(__dirname, 'vitest.async-storage-mock.ts'),

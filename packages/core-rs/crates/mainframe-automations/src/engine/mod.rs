@@ -20,6 +20,7 @@ pub(crate) use out_of_band::SettleError;
 mod out_of_band_settle_tests;
 pub(crate) mod run_action_verb;
 mod run_locks;
+mod sent;
 pub(crate) mod walk;
 
 pub use advance::{Interpreter, InterpreterDeps};
@@ -130,10 +131,21 @@ pub trait VerbPorts: Send + Sync {
         step: &'a NotifyStep,
         ctx: VerbContext<'a>,
     ) -> BoxFuture<'a, StepOutcome>;
+    /// What a person may see of `outputs`, or `None` when they hold no stored credential value.
+    fn masked_outputs<'a>(
+        &'a self,
+        _run_id: &'a str,
+        _outputs: &'a Map<String, Value>,
+    ) -> BoxFuture<'a, Option<Map<String, Value>>> {
+        Box::pin(async { None })
+    }
 }
 
 #[cfg(test)]
 pub(crate) mod test_support;
+
+#[cfg(test)]
+pub(crate) use sent::tests::HalfLocked;
 
 #[cfg(test)]
 mod agent_test_support;

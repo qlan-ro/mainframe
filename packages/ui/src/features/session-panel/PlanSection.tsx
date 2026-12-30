@@ -1,6 +1,6 @@
 import { Spinner } from '@/components/ui/spinner';
 import type { ReactNode } from 'react';
-import { Check, Clock } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Trace,
@@ -14,19 +14,19 @@ import {
   type TraceStatus,
 } from '@/components/ui/trace';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
-import { PanelEmpty, PanelSection, SECTION_HEADER } from './PanelSection';
+import { PanelNote, PanelSection, SECTION_HEADER } from './PanelSection';
 import { SECTION_LABEL } from './panel-sections';
 import { planSteps, stepList, type PlanStep, type PlanStepState } from './plan-view';
 
-const STEP_STYLE: Record<PlanStepState, { glyph: ReactNode; label: string; status?: TraceStatus }> = {
+const STEP_STYLE: Record<PlanStepState, { glyph?: ReactNode; label: string; status?: TraceStatus }> = {
   done: { glyph: <Check className="text-success" />, label: 'Done' },
   running: {
-    glyph: <Spinner aria-hidden role="presentation" className="text-live" />,
+    glyph: <Spinner aria-hidden role="presentation" className="text-muted-foreground" />,
     label: 'In progress',
     status: 'running',
   },
-  next: { glyph: <Clock />, label: 'Next', status: 'pending' },
-  todo: { glyph: <Clock />, label: 'To do', status: 'pending' },
+  next: { label: 'Next', status: 'pending' },
+  todo: { label: 'To do', status: 'pending' },
 };
 
 function StepRow({ step, index, folded = false }: { step: PlanStep; index: number; folded?: boolean }) {
@@ -36,14 +36,14 @@ function StepRow({ step, index, folded = false }: { step: PlanStep; index: numbe
       <TraceLine
         status={status}
         statusLabel={label}
-        className="mx-1.5 flex min-h-7 w-auto items-start px-2.5 py-[4.5px] text-body text-ink-secondary data-[status=pending]:opacity-100 data-[status=running]:*:data-[slot=trace-title]:shimmer-none"
+        className="flex min-h-7 w-auto items-start px-4 py-[4.5px] text-body text-ink-secondary data-[status=pending]:opacity-100 data-[status=running]:*:data-[slot=trace-title]:shimmer-none"
       >
-        <TraceIcon className="h-[19px] text-muted-foreground">{glyph}</TraceIcon>
         <TraceTitle
           className={cn('flex-1', !folded && 'mr-0 overflow-visible mask-none pr-0 wrap-break-word whitespace-normal')}
         >
           {step.text}
         </TraceTitle>
+        {glyph && <TraceIcon className="h-[19px] text-muted-foreground">{glyph}</TraceIcon>}
       </TraceLine>
     </li>
   );
@@ -64,7 +64,7 @@ export function PlanSection({ open, onToggle }: { open: boolean; onToggle: () =>
             className={cn(SECTION_HEADER, '[&>[data-slot=trace-icon]]:size-3 [&>[data-slot=trace-icon]>svg]:size-3')}
           >
             {SECTION_LABEL.plan}
-            <TraceDescription className="order-last ml-auto text-muted-foreground">
+            <TraceDescription className="order-last ml-auto font-normal text-muted-foreground">
               {done} of {steps.length} done
             </TraceDescription>
           </TraceCollapsibleTrigger>
@@ -80,9 +80,7 @@ export function PlanSection({ open, onToggle }: { open: boolean; onToggle: () =>
         </TraceCollapsibleContent>
         {!open &&
           (current === -1 ? (
-            <PanelEmpty icon={<Check className="text-success" />}>
-              {steps.length === 1 ? 'The only step is done' : `All ${steps.length} steps done`}
-            </PanelEmpty>
+            <PanelNote>{steps.length === 1 ? 'The only step is done' : `All ${steps.length} steps done`}</PanelNote>
           ) : (
             <Trace asChild className="gap-0">
               <ol role="list">

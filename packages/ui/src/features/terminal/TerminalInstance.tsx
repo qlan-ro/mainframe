@@ -81,10 +81,10 @@ export function TerminalInstance({ terminalId, visible, source }: Props): React.
     <div
       ref={containerRef}
       data-testid={`run-terminal-${terminalId}`}
-      className="absolute inset-0 bg-background px-[14px] py-[10px]"
+      className="absolute inset-0 bg-background px-4 py-2.5"
       style={{ visibility: visible ? (source ? 'inherit' : 'visible') : 'hidden' }}
     >
-      <TerminalActions terminalId={terminalId} source={source ?? 'Terminal'} />
+      <TerminalActions terminalId={terminalId} source={source ?? 'Terminal'} visible={visible} />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { sessionLink } from '@qlan-ro/mainframe-client-core/api/session-link';
+import { openSessionPlace } from '@/features/sessions/open-session-place';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { mfToast } from '@/lib/toast';
@@ -12,7 +14,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { STATE_NAMES } from './task-names';
 import { relativeTime } from './relative-time';
 import { useTasksModal } from './use-tasks-modal';
-import { confirmDeleteTask } from './confirm-delete-task';
+import { deleteTask } from './delete-task';
 import { SavedAttachments } from './sidebar/TaskAttachments';
 import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTaskSessions } from './task-sessions';
@@ -28,6 +30,7 @@ interface Props {
 
 export function TaskPage({ port, todo, edit, close, start }: Props) {
   const sessions = useTaskSessions(todo.id);
+  const { source } = todo;
   const project = useProjectsStore((s) => s.projects.find((p) => p.id === todo.project_id)?.name);
   const [busy, setBusy] = useState(false);
   return (
@@ -42,7 +45,27 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
           <DialogTitle fade>{todo.title}</DialogTitle>
           <DialogDescription className="wrap-anywhere max-h-14 overflow-auto">
             #{todo.number}
-            {project && ' in ' + project}, changed {relativeTime(todo.updated_at)}
+            {project && ' in ' + project}
+            {source ? (
+              <>
+                , added {relativeTime(todo.created_at)} from{' '}
+                <a
+                  href={sessionLink(source)}
+                  className="mf-link"
+                  data-testid="tasks-read-source"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    close();
+                    // A short selection is the title alone.
+                    void openSessionPlace({ ...source, words: todo.body.trim() || todo.title });
+                  }}
+                >
+                  {source.title}
+                </a>
+              </>
+            ) : (
+              <>, changed {relativeTime(todo.updated_at)}</>
+            )}
           </DialogDescription>
         </div>
         <div className="flex flex-col gap-4 min-h-0 overflow-auto">
@@ -56,7 +79,7 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
           <SavedAttachments port={port} todoId={todo.id} />
           <TaskSessionList ids={sessions} close={close} />
         </div>
-        <TaskFooter port={port} todo={todo} busy={busy} start={start} edit={edit} close={close} />
+        <TaskFooter todo={todo} busy={busy} start={start} edit={edit} close={close} />
       </DialogContent>
     </Dialog>
   );
@@ -121,11 +144,10 @@ function Dependencies({ todo }: { todo: Todo }) {
   );
 }
 
-function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: boolean }) {
-  async function destroy(anchor: HTMLElement) {
-    const remove = () => useTodosStore.getState().remove(port, todo.id, todo.project_id);
-    const removed = await confirmDeleteTask(todo, remove, anchor);
-    if (removed) close();
+function TaskFooter({ todo, busy, start, edit, close }: Omit<Props, 'port'> & { busy: boolean }) {
+  function destroy() {
+    deleteTask(todo);
+    close();
   }
   return (
     <DialogFooter className="flex-row flex-wrap items-center">
@@ -136,7 +158,7 @@ function TaskFooter({ port, todo, busy, start, edit, close }: Props & { busy: bo
         aria-label="Delete task"
         data-testid="tasks-read-delete"
         disabled={busy}
-        onClick={(event) => void destroy(event.currentTarget)}
+        onClick={destroy}
       >
         <Trash2 />
       </Button>

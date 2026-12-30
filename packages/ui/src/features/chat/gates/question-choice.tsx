@@ -6,6 +6,8 @@ import { visibleLine, visibleText } from './visible-text';
 /** The suffix a model marks its preferred option with; it shows as a tag (G4). */
 const RECOMMENDED = /\s*\(Recommended\)$/i;
 
+export const isRecommended = (label: string): boolean => RECOMMENDED.test(label);
+
 export function QuestionChoiceText({
   label,
   description,
@@ -20,7 +22,7 @@ export function QuestionChoiceText({
   /** A frozen answer the viewer gave. */
   chosen?: boolean;
 }) {
-  const recommended = RECOMMENDED.test(label);
+  const recommended = isRecommended(label);
   return (
     <>
       <span

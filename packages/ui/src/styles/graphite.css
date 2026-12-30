@@ -1,15 +1,17 @@
-html[data-graphite], html[data-graphite] body {
+html[data-graphite],
+html[data-graphite] body {
   background: transparent;
 }
 
 html[data-graphite] {
   --sidebar: transparent;
-  --tab-fill: color-mix(in srgb, var(--foreground) 9%, transparent);
-  --chrome-chip: var(--tab-fill);
+  /* It can float over the chat. */
+  --right-column: #fafafa;
+  --chrome-chip: color-mix(in srgb, var(--foreground) 9%, transparent);
 }
 
 html.dark[data-graphite] {
-  --tab-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --right-column: #1d1d1d;
   --chrome-chip: color-mix(in srgb, var(--foreground) 11%, transparent);
 }
 

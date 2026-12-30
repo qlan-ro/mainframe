@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_services::workspace::AgreedLoss;
 
 impl ChatConfigManager {
     pub async fn attach_worktree(
@@ -111,9 +112,11 @@ impl ChatConfigManager {
             let chat_id = chat_id.to_owned();
             async move {
                 if let Some(project) = shared.deps.projects_get_path(&project_id) {
-                    let branch = branch_name.as_deref();
+                    let (path, branch) = (&worktree_path, branch_name.as_deref());
+                    // Nobody was asked, so a file that is nowhere else keeps it.
+                    let agreed = AgreedLoss::default();
                     shared
-                        .remove_unshared_worktree(&chat_id, &project, &worktree_path, branch)
+                        .remove_unshared_worktree(&chat_id, &project, path, branch, &agreed)
                         .await;
                 }
             }

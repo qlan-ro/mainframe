@@ -1,38 +1,11 @@
-use std::process::Command;
-
 use mainframe_db::NewNamedProject;
 use mainframe_types::chat::{Chat, NewChat};
 use serde_json::json;
 
+use crate::git_test_support::{git, repository};
+
 use super::super::support::Handoff;
 use super::{LaunchWorkspace, OrchestrationPort, request, setup};
-
-fn git(dir: &str, args: &[&str]) {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
-fn repository(dir: &str, branch: &str) {
-    git(dir, &["init", "-q", "-b", branch]);
-    let identity = [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "-c",
-        "commit.gpgsign=false",
-    ];
-    let commit = ["commit", "-q", "--allow-empty", "-m", "init"];
-    git(dir, &[&identity[..], &commit].concat());
-}
 
 fn bound(
     result: Result<

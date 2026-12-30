@@ -48,6 +48,7 @@ vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems:
 vi.mock('@/features/projects/bot-directory', () => ({
   useOpenBot: () => fake.openPage,
   useOpenProjectPage: () => fake.openPage,
+  useDirectoryEntries: () => new Map(),
 }));
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: useProjectsStore((s) => s.projects) }),

@@ -21,11 +21,9 @@ function open(setup: { instructions?: string; notes?: number; share?: () => Prom
   };
   render(
     <InviteDialog
-      open
-      onOpenChange={vi.fn()}
+      close={vi.fn()}
       api={api}
       local={{ id: 'local', name: 'Northwind' }}
-      project={null}
       setup={{ instructions: 'Write in British English.', notes: 0, ...setup, share: shared }}
       onPromoted={vi.fn()}
       onCreated={vi.fn()}

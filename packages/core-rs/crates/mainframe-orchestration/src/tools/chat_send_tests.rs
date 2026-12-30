@@ -48,15 +48,16 @@ fn schema_matches_the_input_struct() {
 }
 
 #[tokio::test]
-async fn idle_targets_start_now_except_for_steer() {
+async fn idle_targets_start_now() {
     for mode in ["auto", "queue"] {
         let (result, port) = send(mode, |_| {}).await;
         assert_eq!(result.unwrap()["delivery"], "started");
         let body = &port.lock().sent[0].1;
         assert!(body.contains("kind=\"send\""));
     }
-    let (result, _) = send("steer", |_| {}).await;
-    assert_eq!(code(&result), Some(ErrorCode::NoActiveTurn));
+    let (result, port) = send("steer", |_| {}).await;
+    assert_eq!(result.unwrap()["delivery"], "started");
+    assert_eq!(port.lock().steered.len(), 1);
 }
 
 #[tokio::test]
@@ -79,6 +80,17 @@ async fn busy_targets_queue_in_the_outbox_or_steer() {
     let (result, port) = send("steer", |c| c.working = true).await;
     assert_eq!(result.unwrap()["delivery"], "steered");
     assert_eq!(port.lock().steered.len(), 1);
+}
+
+#[tokio::test]
+async fn a_steer_the_chat_had_to_queue_says_so() {
+    for working in [false, true] {
+        let (svc, ctx, port) = setup(|c| c.working = working);
+        port.lock().steer_queues = true;
+        let args = json!({ "chatId": "target", "message": "hi", "mode": "steer" });
+        let result = run(&svc, &ctx, args).await;
+        assert_eq!(result.unwrap()["delivery"], "queued", "{working}");
+    }
 }
 
 #[tokio::test]
@@ -128,13 +140,15 @@ async fn a_chat_the_caller_launched_into_another_project_is_still_sendable() {
 }
 
 #[tokio::test]
-async fn steering_a_chat_that_only_has_held_messages_finds_no_turn() {
-    let (svc, ctx, _) = setup(|_| {});
+async fn steering_a_chat_that_only_has_held_messages_goes_past_them() {
+    let (svc, ctx, port) = setup(|_| {});
     svc.outbox
-        .push("target", "x", OutboxKind::Send, "hi".into(), "hi");
+        .push("target", "x", OutboxKind::Send, "older".into(), "older");
     let args = json!({ "chatId": "target", "message": "hi", "mode": "steer" });
     let result = run(&svc, &ctx, args).await;
-    assert_eq!(code(&result), Some(ErrorCode::NoActiveTurn));
+    assert_eq!(result.unwrap()["delivery"], "started");
+    assert_eq!(port.lock().steered.len(), 1);
+    assert_eq!(svc.outbox.list_for("target").len(), 1);
 }
 
 #[tokio::test]

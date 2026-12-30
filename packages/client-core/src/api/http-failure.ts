@@ -5,13 +5,13 @@
  */
 export function describeHttpFailure(status: number): string {
   if (status === 401 || status === 403) {
-    return `The daemon rejected this request as unauthorized (HTTP ${status}).`;
+    return `The worker rejected this request as unauthorized (HTTP ${status}).`;
   }
   if (status === 413) {
-    return `The daemon rejected this request as too large (HTTP ${status}).`;
+    return `The worker rejected this request as too large (HTTP ${status}).`;
   }
   if (status >= 500) {
-    return `The daemon failed to handle this request (HTTP ${status}).`;
+    return `The worker failed to handle this request (HTTP ${status}).`;
   }
-  return `The daemon rejected this request (HTTP ${status}).`;
+  return `The worker rejected this request (HTTP ${status}).`;
 }

@@ -92,7 +92,7 @@ fn check_product(
         step_id,
         format!(
             "This {noun} is nested inside another concurrent repeat or parallel block — \
-             together they could open {product} chats at once. Keep the product at or under \
+             together they could open {product} sessions at once. Keep the product at or under \
              {MAX_CONCURRENT_FANOUT}."
         ),
     );

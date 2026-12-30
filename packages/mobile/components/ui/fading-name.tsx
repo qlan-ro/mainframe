@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View, type TextProps } from 'react-native';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Text } from './text';
 
-type Props = TextProps & { children: string; fill?: boolean; surface?: 'content' | 'raised' };
+type Props = TextProps & { children: ReactNode; fill?: boolean; surface?: 'content' | 'raised' | 'card' };
 
 export function FadingName({ children, fill, surface = 'content', ...props }: Props) {
   const { theme } = useUniwind();

@@ -57,7 +57,7 @@ export function RowHoverActions({ pinned, temporary, onPin, onUnpin, onArchive }
         <ActionGlyph
           label={pinned ? 'Unpin' : 'Pin'}
           testId="sessions-row-action-pin"
-          className="absolute -left-6 top-1/2 -translate-y-1/2 bg-sidebar"
+          className="absolute top-1/2 -left-4.5 size-4.5 -translate-y-1/2 bg-sidebar after:absolute after:-inset-1"
           onClick={stop(pinned ? onUnpin : onPin)}
         >
           {pinned ? <PinOffIcon /> : <PinIcon />}

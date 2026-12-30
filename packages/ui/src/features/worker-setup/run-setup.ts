@@ -96,6 +96,7 @@ export function continueWithout(id: string, provider: WorkerProvider) {
 
 /** Goes on with the providers that are signed in and leaves the others for later. */
 export function acceptSignIn(id: string, ready: WorkerProvider[]) {
+  if (useRuns.getState().runs[id]?.state !== 'waiting') return;
   complete(id, 'signin', { providers: ready });
   void runSetup(id);
 }

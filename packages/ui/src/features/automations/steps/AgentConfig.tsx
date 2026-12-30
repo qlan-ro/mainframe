@@ -1,14 +1,7 @@
 /**
- * AgentConfig — the Agent step's composer-shaped card (todo #234 T16): the
- * prompt sits flush in the card with a chip toolbar beneath it (model,
- * permission, worktree) and an advanced disclosure for the fields nobody
- * touches twice. The chips and the advanced panel live in `steps/agent/`.
- *
- * No Send button: a step is configured, never sent. The card borrows the
- * composer's shape so the two surfaces read alike, not its submit path.
- *
- * `MoreOptions` no longer wraps this config — it survives for the
- * AskMe/Notify ones.
+ * AgentConfig — the Agent step's request, written straight on its card, with
+ * the model, permission and worktree in words beneath it and an advanced
+ * disclosure for the fields nobody touches twice (`steps/agent/`).
  */
 import { useState } from 'react';
 import { useAdapters } from '@/store/adapters';
@@ -38,10 +31,7 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
   const patch = (next: Partial<AskAgentStep>) => onChange({ ...step, ...next });
 
   return (
-    <div
-      data-testid={`${testId}-pane`}
-      className="rounded-xl [border-width:0.5px] border-border bg-card shadow-sm transition-colors focus-within:focus-line-inset"
-    >
+    <div data-testid={`${testId}-pane`} className="-ml-2 rounded-md has-[textarea:focus-visible]:focus-line-inset">
       <TriggerTextField
         value={singlePart(step.prompt)}
         onChange={(prompt) => patch({ prompt: textToChipText(prompt) })}
@@ -54,11 +44,8 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
         testId={`${testId}-prompt`}
       />
 
-      <div
-        data-testid={`${testId}-toolbar`}
-        className="flex items-center justify-between gap-2 px-2.5 pt-[4px] pb-[6px]"
-      >
-        <div className="flex min-w-0 items-center gap-1">
+      <div data-testid={`${testId}-toolbar`} className="flex items-center justify-between gap-2 px-2 pt-1 pb-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           <ModelMenu
             adapterId={step.adapterId}
             model={step.model}

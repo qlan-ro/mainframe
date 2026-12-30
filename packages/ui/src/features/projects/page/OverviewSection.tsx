@@ -14,7 +14,7 @@ export function OverviewPage({ label, testId, children }: { label: string; testI
       data-testid={testId}
       className="@container/overview size-full scroll-fade-y overflow-auto"
     >
-      <div className="mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) divide-y divide-border px-5 pt-3 pb-8">
+      <div className="mx-auto flex w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-col gap-5 px-5 pt-3 pb-8">
         {children}
       </div>
     </section>
@@ -26,20 +26,29 @@ interface SectionProps {
   testId: string;
   /** A short count or fact beside the title. */
   detail?: ReactNode;
+  /** Leads to the full view, right behind the title. */
+  link?: ReactNode;
+  /** Lies on pale amber, because something in it waits for the person. */
+  waiting?: boolean;
   action?: ReactNode;
   children: ReactNode;
 }
 
-export function OverviewSection({ title, testId, detail, action, children }: SectionProps) {
+export function OverviewSection({ title, testId, detail, link, waiting, action, children }: SectionProps) {
   const id = useId();
   return (
-    <section aria-labelledby={id} data-testid={testId} className="py-4">
+    <section
+      aria-labelledby={id}
+      data-testid={testId}
+      className={cn(waiting && '-mx-3.5 rounded-2xl bg-warning-surface/55 px-3.5 pt-1 pb-1.5')}
+    >
       <header className="mb-1 flex min-h-7 items-center gap-2">
         <h2 id={id} className="flex min-w-0 text-label font-medium text-muted-foreground">
           <FadeLabel>{title}</FadeLabel>
         </h2>
         {detail != null && <span className="shrink-0 text-meta text-muted-foreground tabular-nums">{detail}</span>}
-        {action != null && <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1">{action}</span>}
+        {link}
+        {action != null && <span className="-mr-2 ml-auto flex shrink-0 items-center">{action}</span>}
       </header>
       {children}
     </section>
@@ -53,15 +62,15 @@ interface SectionLinkProps {
   children: ReactNode;
 }
 
-/** A link in a section's heading, to the full view of what it lists or to what adds to it. */
+/** The blue link behind a section's title, to the full view of what it lists or to what adds to it. */
 export function SectionLink({ testId, disabledReason, onClick, children }: SectionLinkProps) {
   return (
     <Button
-      variant="ghost"
+      variant="link"
       size="xs"
       disabledReason={disabledReason}
       data-testid={testId}
-      className="border-0 text-meta text-ink-secondary"
+      className="border-0 px-0 text-meta font-normal"
       onClick={onClick}
     >
       {children}

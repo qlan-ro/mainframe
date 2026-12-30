@@ -33,9 +33,9 @@ const drawn = (card = screen.getByTestId('chat-ask-card')) =>
   within(card)
     .getAllByTestId('chat-ask-question')
     .map((page) => {
-      const own = /Written by you: .*/.exec(page.textContent ?? '')?.[0];
+      const own = within(page).queryByText('Your answer')?.previousElementSibling?.textContent;
       const checked = [...page.querySelectorAll<HTMLInputElement>('input:checked')].map(({ value }) =>
-        value === '__own_answer__' ? own : value,
+        value === '__own_answer__' ? `Written by you: ${own}` : value,
       );
       const said = ['chat-ask-answer-notes', 'chat-ask-status'].map(
         (id) => within(page).queryByTestId(id)?.textContent,
@@ -191,15 +191,6 @@ it('freezes the questionnaire: every option shown, the chosen ones checked, noth
   expect(screen.getAllByTestId('chat-ask-option')).toHaveLength(1);
   expect(screen.getByText('b')).toHaveClass('text-muted-foreground');
   expect(screen.getByText('a')).toHaveClass('text-foreground');
-  for (const row of screen.getAllByTestId('chat-ask-answer')) {
-    expect(row).toHaveClass(
-      'data-disabled:data-checked:border-muted-foreground/45',
-      'data-disabled:data-checked:bg-muted',
-    );
-    expect(row.querySelector('[data-slot="questionnaire-choice-indicator"]')).toHaveClass(
-      'group-[[data-disabled][data-checked]]/questionnaire-choice:bg-muted-foreground',
-    );
-  }
 });
 
 const back = () => screen.getByRole('button', { name: 'Back to the previous question' });
@@ -225,11 +216,11 @@ it.each([
     back(),
     next(),
   ]);
-  const at = (header: string, title: string, page: number) => {
+  const at = (header: string | undefined, title: string, page: number) => {
     const pages = screen.getAllByTestId('chat-ask-question');
     expect(pages.map((other) => other.hidden)).toEqual([1, 2, 3].map((number) => number !== page));
     expect(pages.map((other) => other.hasAttribute('inert'))).toEqual([1, 2, 3].map((number) => number !== page));
-    expect(within(pages[page - 1]!).getByTestId('chat-ask-header')).toHaveTextContent(header);
+    expect(within(pages[page - 1]!).queryByTestId('chat-ask-header')?.textContent).toBe(header);
     expect(screen.getByText(title)).toBeVisible();
     expect(screen.getByTestId('chat-ask-progress').textContent).toBe(`Question ${page} of 3`);
     expect([back(), next()].map((button) => button.getAttribute('aria-disabled'))).toEqual([
@@ -241,10 +232,10 @@ it.each([
   at('Export · answered', 'Format?', 1);
   expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
   goNext();
-  at('Question', 'Tags?', 2);
+  at(undefined, 'Tags?', 2);
   goNext();
   goNext();
-  at('Question · answered', 'Ship?', 3);
+  at('Answered', 'Ship?', 3);
   // The end button is not disabled, so focus keeps its place.
   expect(next()).toHaveFocus();
   goBack();

@@ -1,5 +1,6 @@
 use tokio::io::AsyncReadExt as _;
 
+use super::address::AddressWatch;
 use super::*;
 
 pub(super) fn pump_output(
@@ -7,8 +8,10 @@ pub(super) fn pump_output(
     inner: Arc<Inner>,
     name: String,
     generation: u64,
+    mut address: Option<AddressWatch>,
 ) -> tokio::task::JoinHandle<()> {
     spawn_output_pump(output, move |data| {
+        let page = address.as_mut().and_then(|watch| watch.port_in(&data));
         // Both streams share the PTY, so only the program knows which text is an error.
         let stream = LaunchStream::Stdout;
         inner
@@ -16,6 +19,11 @@ pub(super) fn pump_output(
             .publish_output(&name, generation, stream, data, |data| {
                 inner.emit_output(&name, data, stream);
             });
+        if let Some(port) = page
+            && inner.state.set_page(&name, generation, port)
+        {
+            (inner.on_event)(DaemonEvent::LaunchPage(inner.at_port(&name, port)));
+        }
     })
 }
 

@@ -5,7 +5,7 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { cn } from '@/lib/utils';
 import { folderName, folderParent } from './folder-name';
-import { shortPath } from './home-folder';
+import { shortPath } from '@/lib/files/short-path';
 
 interface Props {
   workerId: string;

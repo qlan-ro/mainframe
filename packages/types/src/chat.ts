@@ -8,6 +8,7 @@ import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
 import type { ComputerQuestion } from './computer.js';
 import type { TaskKey } from './task.js';
+import type { UnattendedQuestions } from './unattended.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 import type { DiffHunk, ToolResultImage } from './tool-result.js';
 
@@ -52,7 +53,14 @@ export interface MovedTo {
   chatId?: string;
 }
 
-export interface Chat {
+/** Times are epoch ms. A chat at its limit goes on by itself at `resetsAt` unless it waits for the person. */
+export type StoppedBy =
+  | { by: 'limit'; resetsAt?: number; waitsForYou: boolean }
+  | { by: 'restart'; at: number }
+  /** The provider refused the login on the chat's computer. */
+  | { by: 'signedOut' };
+
+export interface Chat extends UnattendedQuestions {
   id: string;
   adapterId: string;
   projectId: string;
@@ -106,7 +114,17 @@ export interface Chat {
   failedAt?: string;
   /** Why it failed, in one plain line without raw output or secrets. Absent for a temporary chat. */
   failureReason?: string;
+  /** What cut the last run off, while the chat waits to go on. */
+  stoppedBy?: StoppedBy;
   lastAnswer?: string;
+  /** What came out of the last run, in one sentence. Written when it ended while nobody looked. */
+  outcome?: string;
+  /** When the session was brought in from the terminal: what is older was said there. */
+  importedAt?: string;
+  /** When the person last wrote in it or in its side chat, on any device. */
+  lastWrittenAt?: string;
+  /** When the last run ended or failed, until the person sees it on any device. */
+  unreadAt?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;
@@ -175,6 +193,8 @@ export interface Chat {
   sideChatRunning?: boolean;
   /** The side chat's own `updatedAt`. Absent without one, and from a daemon too old to say. */
   sideChatUpdatedAt?: string;
+  /** The side chat's own `unreadAt`. */
+  sideChatUnreadAt?: string;
   /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
   moved?: MovedTo;
   /**
@@ -237,6 +257,10 @@ export interface Project {
   available?: boolean;
   /** Whether `path` is the top level of a Git checkout. Derived like `available`. */
   git?: boolean;
+  /** When the person pinned it. Absent on one that isn't pinned. */
+  pinnedAt?: string;
+  /** The person keeps it out of the project lists. */
+  hidden?: boolean;
 }
 
 export interface ChatMessage {

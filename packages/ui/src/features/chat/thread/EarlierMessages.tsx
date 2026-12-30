@@ -1,10 +1,11 @@
 import { StateRow } from '@/features/shared/StateRow';
 import { useForkFolded } from './ForkHistory';
 import { useThreadMessagesSelector } from '../view-model/message-data';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { ConversationStart } from '@/features/side-chat/SideChatStart';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowUpIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { isTouchTranscript } from '../transcript-density';
 import { useChatExtras } from '../runtime/chat-extras';
 import { listenForPageGesture } from './transcript-gestures';
 import { useTranscriptScroll } from './transcript-scroll-context';
@@ -15,6 +16,10 @@ export { HISTORY_PREPEND_EVENT } from './use-prepend-anchor';
 
 /** One page is asked for at a time, and a lost connection ends the wait with its own Retry. */
 const LOADING_EARLIER = 'Loading earlier messages…';
+const BEGINNING = 'Beginning';
+
+/** The date of the first message says it in sight. */
+const HiddenBeginning = ({ children }: { children: ReactNode }) => <span className="sr-only">{children}</span>;
 
 export function EarlierMessages() {
   const extras = useChatExtras();
@@ -24,11 +29,13 @@ export function EarlierMessages() {
   const history = extras?.state.historyWindow;
   const anchoring = usePrependAnchor(firstId, extras?.state.chatId, history?.floorItemId);
   const loading = history?.loading === true || anchoring;
+  const Beginning = isTouchTranscript() ? 'span' : HiddenBeginning;
   useOlderPageGesture(extras?.loadEarlier, history?.hasMore === true && !history.error, loading);
   if (!firstId) return null;
   if (scroll?.owned) {
     return (
       <OwnedBoundary
+        key={extras?.state.chatId}
         chatId={extras?.state.chatId}
         loading={loading}
         hasMore={history?.hasMore === true}
@@ -60,7 +67,7 @@ export function EarlierMessages() {
           Earlier messages
         </Button>
       ) : (
-        !forkFolded && <span>Beginning of conversation</span>
+        !forkFolded && <Beginning>{BEGINNING}</Beginning>
       )}
     </div>
   );
@@ -70,7 +77,7 @@ export function EarlierMessages() {
  * The top of the plain list. Its height is the same in every state (a loading spinner, the
  * cue that more is above, the start of the chat, a failed load with Retry), so it never moves the
  * rows under the reader when it changes. While rows of the first window are still mounting above the
- * newest ones, it says nothing: "Beginning of conversation" would sit over rows that are about to land.
+ * newest ones, it says nothing. A chat that never had more above takes no height: its first line is the date.
  */
 function OwnedBoundary({
   chatId,
@@ -101,6 +108,10 @@ function OwnedBoundary({
     void load?.().catch(() => undefined);
   };
   const state = held ? 'loading' : error ? 'error' : hasMore ? 'more' : rowsPending ? 'pending' : 'start';
+  const Beginning = isTouchTranscript() ? 'span' : HiddenBeginning;
+  const [paged, setPaged] = useState(false);
+  if (!paged && state !== 'start' && state !== 'pending') setPaged(true);
+  const flat = !paged && !isTouchTranscript();
   return (
     <div
       ref={box}
@@ -108,7 +119,10 @@ function OwnedBoundary({
       data-testid="chat-history-boundary"
       aria-busy={loading}
       data-state={state}
-      className="flex h-12 items-center justify-center gap-2 text-xs text-muted-foreground outline-none focus-visible:focus-line"
+      className={cn(
+        'flex items-center justify-center gap-2 text-xs text-muted-foreground outline-none focus-visible:focus-line',
+        flat ? 'h-0' : 'h-12',
+      )}
       aria-live={state === 'error' ? undefined : 'polite'}
     >
       {state === 'loading' && (
@@ -131,7 +145,7 @@ function OwnedBoundary({
           Earlier messages
         </Button>
       )}
-      {state === 'start' && !forkFolded && <ConversationStart />}
+      {state === 'start' && !forkFolded && <Beginning>{BEGINNING}</Beginning>}
     </div>
   );
 }

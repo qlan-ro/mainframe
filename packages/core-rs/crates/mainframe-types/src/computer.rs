@@ -57,6 +57,8 @@ pub enum StopReason {
     ScreenLocked,
     /// The chat's own process ended.
     ProcessEnded,
+    /// Nobody answered the question for an app.
+    NotAnswered,
 }
 
 /// Where Computer Use stands for one chat.
@@ -89,6 +91,9 @@ pub enum ComputerState {
     },
     Stopped {
         reason: StopReason,
+        /// The name of the app the chat had, if it had one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        app: Option<String>,
     },
     /// The helper went away while this chat was using it.
     Disconnected,

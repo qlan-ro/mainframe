@@ -135,6 +135,8 @@ fn test_project() -> Project {
         parent_project_id: None,
         available: None,
         git: None,
+        pinned_at: None,
+        hidden: false,
     }
 }
 

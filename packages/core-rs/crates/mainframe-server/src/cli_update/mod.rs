@@ -39,9 +39,9 @@ const OUTPUT_TAIL_CHARS: usize = 16_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum CliUpdateError {
-    #[error("Mainframe can't check or update this provider's CLI")]
+    #[error("Mainframe can't check or update this provider's program")]
     Unsupported,
-    #[error("The provider CLI was not found")]
+    #[error("The provider's program was not found")]
     NotInstalled,
     #[error("This install can't be updated from Mainframe; run the command shown")]
     NotUpdatable,

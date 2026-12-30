@@ -24,6 +24,8 @@ macro_rules! argv {
 mod branches;
 mod commit;
 mod commit_all;
+mod commit_material;
+mod moves;
 mod operation;
 mod operation_branches;
 mod preview;
@@ -32,7 +34,9 @@ mod revs;
 mod submodule;
 mod sync;
 mod tree_state;
+mod undo_commit;
 
+pub use commit_material::CommitMaterial;
 pub use tree_state::{ListedFile, WorkingTree};
 
 #[cfg(test)]
@@ -82,6 +86,14 @@ pub enum GitServiceError {
     TreeChanged,
     #[error("A rebase is in progress. Continue it instead of committing.")]
     RebaseInProgress,
+    #[error("Something newer was committed since, so this commit stays.")]
+    CommitNotNewest,
+    #[error("This commit is already pushed, so it stays.")]
+    CommitPushed,
+    #[error("This commit finished a merge, so it stays.")]
+    CommitIsMerge,
+    #[error("This is the first commit and it is on no branch, so it stays.")]
+    CommitOnNoBranch,
     #[error("No rebase is in progress.")]
     NoRebaseInProgress,
     /// git exits 0 when a rebase pauses at an `edit` or `break` step.

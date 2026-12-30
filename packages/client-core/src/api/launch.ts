@@ -27,6 +27,8 @@ export interface LaunchOutputEntry {
 export interface LaunchStatusData {
   statuses: Record<string, string>;
   tunnelUrls: Record<string, string>;
+  /** The port of the page each running launch printed the address of. */
+  pages?: Record<string, number>;
   effectivePath: string;
   /**
    * Recent stdout/stderr per config name, kept by the daemon independent of

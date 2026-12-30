@@ -54,6 +54,8 @@ pub struct ActiveChat {
     pub(crate) inherited_model: Option<String>,
     /// What the session was started with or last switched to; see `ChatManager::running_tuning`.
     pub(crate) tuning: Option<ResolvedTuning>,
+    /// The live session, or the next one, can read and nothing else.
+    pub(crate) read_only: bool,
 }
 
 /// A runtime's slash commands and the session that reported them.
@@ -82,6 +84,7 @@ impl ActiveChat {
             provider_commands: None,
             inherited_model: None,
             tuning: None,
+            read_only: false,
         }
     }
 

@@ -162,5 +162,5 @@ it('sends a steered image again under its first upload and key, and shows it onc
   expect(uploadAttachments).toHaveBeenCalledOnce();
   const [, first, retried] = acpClient.promptCalls.map(({ request }) => request);
   expect(retried).toEqual(first);
-  expect(retried?._meta).toEqual({ '_mainframe.dev': { attachmentIds: ['first-upload'], delivery: 'steer_only' } });
+  expect(retried?._meta).toEqual({ '_mainframe.dev': { attachmentIds: ['first-upload'], delivery: 'steer' } });
 });

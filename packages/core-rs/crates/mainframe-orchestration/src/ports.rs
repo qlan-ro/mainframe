@@ -64,10 +64,14 @@ pub struct ChatView {
     /// provider work (a live Codex terminal) the adapter still reports.
     pub background_work: bool,
     pub queued_only: bool,
+    /// A program's key the person has not given yet, or not told the agent of.
+    pub awaits_key: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.
     pub automation: bool,
+    /// An automation run's own chat, or a task delegated below it.
+    pub in_automation_run: bool,
     pub parent_chat_id: Option<String>,
     pub created_by_chat_id: Option<String>,
     /// The delegated task this chat runs, when it is a delegated child.
@@ -207,6 +211,8 @@ pub trait OrchestrationPort: Send + Sync {
     /// with: the caller never learns its id, so it must not stay behind, nor
     /// may a worktree made for it (`delete_worktree`).
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
+    /// Resolves once `chat_id`'s new worktree is set up; `None` when no send waits for that.
+    fn awaits_setup(&self, chat_id: &str) -> Option<BoxFuture<'static, ()>>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
     /// Queues a result for the next turn boundary, marking its owed tasks `queued`.
@@ -248,8 +254,12 @@ pub trait OrchestrationPort: Send + Sync {
         matches: &'a mut (dyn FnMut(&str) -> bool + Send),
     ) -> BoxFuture<'a, Result<bool, PortError>>;
 
-    fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
-    -> BoxFuture<'a, Result<(), PortError>>;
+    /// `true` when the message had to be queued.
+    fn steer<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BoxFuture<'a, Result<bool, PortError>>;
     fn interrupt<'a>(
         &'a self,
         chat_id: &'a str,

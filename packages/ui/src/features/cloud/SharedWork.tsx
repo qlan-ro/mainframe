@@ -70,7 +70,7 @@ export function SharedProjects() {
         <OverviewSection
           title="Shared projects"
           testId="shared-projects"
-          action={
+          link={
             cloudConfigured() && (
               <SectionLink
                 disabledReason={view.state === 'saved' && view.reason === 'offline' ? 'You are offline' : undefined}

@@ -92,7 +92,7 @@ describe('daemon service routes', () => {
       call: () => remote.getTunnelStatus(PORT),
       url: '/api/tunnel/status',
       init: GET,
-      data: { running: true, url: 'https://x', verified: true },
+      data: { running: true, url: 'https://x', verified: true, pairing: true },
     },
     {
       name: 'startTunnel takes a missing save outcome as saved',
@@ -308,6 +308,6 @@ describe('createProject outcomes', () => {
     reply({ success: false, error: 'path must be absolute' }, 400);
     await expect(createProject(PORT, 'relative/path')).rejects.toThrow('path must be absolute');
     reply(undefined, 500).mockResolvedValue({ ok: false, status: 500, json: () => Promise.reject(new Error('x')) });
-    await expect(createProject(PORT, '/p')).rejects.toThrow('The daemon failed to handle this request (HTTP 500).');
+    await expect(createProject(PORT, '/p')).rejects.toThrow('The worker failed to handle this request (HTTP 500).');
   });
 });

@@ -10,8 +10,6 @@ import { textToChipText } from '../domain/chip-text-convert';
 import type { TokenDescriptor } from '../domain/tokens';
 import { TriggerTextField } from '../fields/TriggerTextField';
 import { singlePart } from './action-fields';
-import { FailureToggle } from './FailureToggle';
-import { MoreOptions } from './MoreOptions';
 
 export interface NotifyConfigProps {
   step: NotifyStep;
@@ -34,15 +32,8 @@ export function NotifyConfig({ step, onChange, tokens, testId }: NotifyConfigPro
         testId={`${testId}-message`}
       />
       <span className="text-xs text-muted-foreground">
-        Links to the run and any chat it created are added automatically.
+        Links to the run and any session it created are added automatically.
       </span>
-      <MoreOptions testId={`${testId}-more`}>
-        <FailureToggle
-          keepGoing={!!step.keepGoing}
-          onChange={(keepGoing) => onChange({ ...step, keepGoing })}
-          testId={`${testId}-keepgoing`}
-        />
-      </MoreOptions>
     </div>
   );
 }

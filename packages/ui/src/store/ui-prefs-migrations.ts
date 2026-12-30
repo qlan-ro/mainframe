@@ -13,9 +13,6 @@ const RAIL_WIDTH = 56;
 const SIDEBAR_LEGACY_DEFAULT_WIDTH = 256;
 const SIDEBAR_V8_DEFAULT_WIDTH = 260;
 
-/** The pre-v8 stacked panels — kept only so the v8 migration can name them. */
-type LegacySessionPanelId = 'session' | 'activity' | 'launch' | 'tasks';
-
 /** The un-dragged cap of the transcript column and the composer: 740px of content plus 2 × 20px padding. */
 export const TRANSCRIPT_DEFAULT_WIDTH = 780;
 /** The default before v9; a persisted copy of it migrates to the new default. */
@@ -38,28 +35,10 @@ export function clampHistoryTurns(turns: unknown): number {
   return Math.round(Math.min(HISTORY_TURNS_MAX, Math.max(HISTORY_TURNS_MIN, turns)));
 }
 
-/** The pre-v8 per-card defaults — the session card alone opened by default. */
-const LEGACY_PANEL_DEFAULTS: Record<LegacySessionPanelId, boolean> = {
-  session: true,
-  activity: false,
-  launch: false,
-  tasks: false,
-};
-
-/**
- * v8: the four stacked cards became one docked panel, so their four open bits
- * collapse to one — open if ANY card was open (an absent key reads as that
- * card's old default). The legacy 256px default width maps to the new 260;
- * a width the user dragged to is left alone.
- */
+/** v8: the legacy 256px default width maps to the new 260; a width the user dragged to is left alone. */
 function migrateToV8(next: Record<string, unknown>): void {
-  const raw = next.sessionPanelOpen;
-  if (typeof raw !== 'boolean') {
-    const legacy = (raw ?? {}) as Partial<Record<LegacySessionPanelId, boolean>>;
-    next.sessionPanelOpen = (Object.keys(LEGACY_PANEL_DEFAULTS) as LegacySessionPanelId[]).some(
-      (id) => legacy[id] ?? LEGACY_PANEL_DEFAULTS[id],
-    );
-  }
+  // The right column keeps its own state now.
+  delete next.sessionPanelOpen;
   if (next.sidebarWidth === SIDEBAR_LEGACY_DEFAULT_WIDTH) next.sidebarWidth = SIDEBAR_V8_DEFAULT_WIDTH;
 }
 
@@ -93,15 +72,8 @@ export function migrateUiPrefs(persisted: unknown, version: number): unknown {
     delete next.workspaceFilesCollapsed;
   }
   if (version < 5) {
-    // v5 split Activity/Launch out of the session card into stacked panels:
-    // their old section bits become panel bits, and the whole-card collapse
-    // becomes the session panel's own open bit.
+    // v5 took Activity and Launch out of the session card, whose own collapse went too.
     const sections = { ...(next.sessionPanelSections as Record<string, unknown> | undefined) };
-    next.sessionPanelOpen = {
-      ...(typeof sections.activity === 'boolean' ? { activity: sections.activity } : {}),
-      ...(typeof sections.launch === 'boolean' ? { launch: sections.launch } : {}),
-      ...(next.sessionPanelCollapsed === true ? { session: false } : {}),
-    };
     delete sections.activity;
     delete sections.launch;
     next.sessionPanelSections = sections;

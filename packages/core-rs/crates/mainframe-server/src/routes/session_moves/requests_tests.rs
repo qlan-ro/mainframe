@@ -217,7 +217,7 @@ async fn a_bot_never_sees_the_tool_and_a_direct_call_is_refused() {
     assert!(!agent.listed().await);
     let refusal = agent.refused().await;
     assert!(
-        refusal.contains("Bot conversations stay on their worker."),
+        refusal.contains("Bot chats stay on their worker."),
         "{refusal}"
     );
 }

@@ -179,6 +179,7 @@ async fn approve(
         home_chat_id: home.clone(),
         draft: None,
         file_reference: None,
+        attachments: None,
         project_instructions: rules.project_instructions,
         project_knowledge: rules.project_knowledge,
     };

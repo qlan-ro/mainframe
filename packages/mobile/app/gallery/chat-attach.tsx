@@ -29,7 +29,12 @@ export default function GalleryChatAttach() {
       <ChatHeader chat={MV_CHAT} isWorking={false} />
       <View className="flex-1" />
       <View style={{ marginBottom: -12 }}>
-        <AttachmentThumbs images={MV_ATTACH_IMAGES} onPreview={() => {}} onRemove={() => {}} />
+        <AttachmentThumbs
+          draftKey={composerDraftKey(null, 'gallery')}
+          images={MV_ATTACH_IMAGES}
+          onPreview={() => {}}
+          onRemove={() => {}}
+        />
       </View>
       <Composer
         onSend={() => {}}

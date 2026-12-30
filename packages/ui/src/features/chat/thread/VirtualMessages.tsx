@@ -9,6 +9,7 @@ import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { seekingComponents, useScrollSeek } from './use-scroll-seek';
 import { useFindInChatStore } from '../find/find-in-chat-store';
 import { waitForMessage } from '../find/daemon-highlights';
+import { TerminalDivider } from './TerminalDivider';
 import { TimeMarker } from './TimeMarker';
 import { TurnStatusRow } from './TurnStatusRow';
 import { statusAnchorId } from './turn-phase';
@@ -116,6 +117,7 @@ function VirtualMessage({ id, components }: { id: string; components: MessageCom
     <>
       <TimeMarker index={index} />
       <ThreadPrimitive.MessageByIndex index={index} components={components} />
+      <TerminalDivider index={index} />
       {anchor && <TurnStatusRow />}
     </>
   );

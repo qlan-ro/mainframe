@@ -1,5 +1,5 @@
 import { SessionActivity } from './SessionActivity';
-import { unseenFailure, useSeenFailures } from './seen-failures';
+import { unseenFailure, useReadMarks } from './read-marks';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 /**
  * A session on one of the person's other workers. It looks and works like any
@@ -31,6 +31,7 @@ import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionRowRename } from './SessionRowRename';
 import { SessionRowTrailing } from './SessionRowStatus';
 import { archiveWorkerSession, pinWorkerSession, renameWorkerSession } from './sidebar/worker-session-actions';
+import { useIsUnsent } from './sidebar/unsent-chats';
 import { useTagPopoverTarget } from './tags/use-tag-popover-target';
 import type { SessionItem } from './view-model/chat-to-thread-custom';
 
@@ -201,8 +202,9 @@ function WorkerStatus({
   showActions,
 }: RowProps & { move: ReturnType<typeof moveMark>; showActions: boolean }) {
   const { workerId, item } = session;
-  const failed = useSeenFailures((seen) => unseenFailure(seen, item, workerId));
+  const failed = useReadMarks((marks) => unseenFailure(marks, item, workerId));
   const actions = actionsOf(session);
+  const unsent = useIsUnsent(item.id, workerId);
   return (
     <SessionRowTrailing
       actions={
@@ -218,7 +220,9 @@ function WorkerStatus({
       }
       rowKey={row.key}
       failed={failed}
+      unsent={unsent}
       waitingReason={item.custom.waitingReason}
+      stoppedBy={item.custom.stoppedBy}
       state={state}
       move={move}
       offline={row.offline}
@@ -238,7 +242,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   const picked = useIsPicked(session);
   const move = moveMark(useMove(item.remoteId ?? item.id, workerId));
   const state = move === 'stopped' ? 'needs-you' : row.state;
-  const where = `on ${workerInSentence(label)}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
+  const where = `on ${workerInSentence(label)}${item.custom.pinned ? ', pinned' : ''}`;
   return (
     <Menu session={session} offline={row.offline} onRename={() => setRenaming(true)}>
       <SidebarMenuItem
@@ -268,12 +272,14 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
               />
             </SidebarMenuButton>
           </HoverCardTrigger>
-          {!row.offline && (
-            <HoverCardContent side="right" align="start">
-              <p className="line-clamp-2 break-words text-body">{row.title}</p>
+          <HoverCardContent side="right" align="start">
+            <p className="line-clamp-2 break-words text-body">{row.title}</p>
+            {row.offline ? (
+              <p className="text-meta text-muted-foreground">{label} is offline</p>
+            ) : (
               <SessionActivity custom={item.custom} unread={row.state === 'unread'} />
-            </HoverCardContent>
-          )}
+            )}
+          </HoverCardContent>
         </HoverCard>
       </SidebarMenuItem>
     </Menu>

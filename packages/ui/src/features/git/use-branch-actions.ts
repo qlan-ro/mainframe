@@ -1,26 +1,18 @@
 import { failureDetails } from '@/lib/toast-failure';
 import { useCallback, useMemo, useState } from 'react';
+import { failureNotice } from '@/lib/failure-notice';
 import { mfToast } from '@/lib/toast';
 import type { BranchListResult, ConflictFile } from '@qlan-ro/mainframe-types';
-import {
-  getGitStatus,
-  gitCheckout,
-  gitCreateBranch,
-  gitPull,
-  gitPush,
-  gitRebase,
-  gitAbort,
-  gitRenameBranch,
-} from '@/lib/api/git';
+import { gitCreateBranch, gitPull, gitPush, gitAbort, gitRenameBranch } from '@/lib/api/git';
 import type { GitScope, GitStatusFile } from '@/lib/api/git';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useBranchBusy } from './use-branch-busy';
 import { useBranchList } from './use-branch-list';
-import { gitReason, requestGitConfirm } from './git-confirm';
-import { trackCheckout } from './pending-checkouts';
+import { gitReason } from './git-confirm';
+import { useCheckout } from './use-checkout';
 import { useDeleteBranch, type DeleteBranch } from './use-delete-branch';
 import { useMergeAction } from './use-merge-action';
-import { toastConflicts, type MenuView } from './use-menu-view';
+import { useRebaseAction } from './use-rebase-action';
+import type { MenuView } from './use-menu-view';
 import { useWorktreeActions } from './use-worktree-actions';
 
 export interface PushRejection {
@@ -39,6 +31,9 @@ export interface BranchActionsProps {
 interface MenuActionsProps extends BranchActionsProps {
   /** Where the menu that shows their results is. */
   menu?: MenuView;
+  /** The branch now, when the caller knows it before the list has loaded. */
+  current?: string | null;
+  onSwitchedBack?: () => void;
 }
 
 export interface BranchActions {
@@ -46,7 +41,7 @@ export interface BranchActions {
   conflictFiles: GitStatusFile[];
   busy: boolean;
   loadBranches: (options?: { quiet?: boolean }) => Promise<void>;
-  /** False when git refused the switch or the user declined it. */
+  /** False when git refused the switch. */
   handleCheckout: (branch: string) => Promise<boolean>;
   handlePull: (branch: string) => Promise<boolean>;
   handlePush: (branch: string) => Promise<void>;
@@ -67,7 +62,8 @@ export interface BranchActions {
   handleCreateBranch: (name: string, startPoint: string) => Promise<void>;
 }
 
-export function useBranchActions({ port, projectId, chatId, folder, menu }: MenuActionsProps): BranchActions {
+export function useBranchActions(props: MenuActionsProps): BranchActions {
+  const { port, projectId, chatId, folder, menu, onSwitchedBack } = props;
   const scope = useMemo<string | GitScope | undefined>(() => (folder ? { folder } : chatId), [folder, chatId]);
   const { branches, conflictFiles, loadBranches } = useBranchList({ port, projectId, chatId, folder });
   const { busy, runBusy, withBusy } = useBranchBusy();
@@ -77,67 +73,61 @@ export function useBranchActions({ port, projectId, chatId, folder, menu }: Menu
 
   const { handleDeleteWorktree } = useWorktreeActions({ port, projectId, chatId, folder, loadBranches, runBusy });
 
-  const confirmDirtyTree = useCallback(
-    async (question: { title: string; name: string; confirmLabel: string }): Promise<boolean> => {
-      const worker = getActiveDaemon().id;
-      const files = await getGitStatus(port, projectId, scope);
-      if (getActiveDaemon().id !== worker) return false;
-      if (files.length === 0) return true;
-      return requestGitConfirm({
-        ...question,
-        body: `You have ${files.length} uncommitted file${files.length === 1 ? '' : 's'}. Git stops if this would overwrite your work.`,
-      });
-    },
-    [port, projectId, scope],
-  );
-
-  const handleCheckout = useCallback(
-    (branch: string) => {
-      const checkout = async (): Promise<boolean> => {
-        let switched = false;
-        await withBusy(`Couldn’t switch to ${branch}`, async () => {
-          const question = { title: 'Switch to this branch?', name: branch, confirmLabel: 'Switch branch' };
-          if (!(await confirmDirtyTree(question))) return;
-          await gitCheckout(port, projectId, branch, scope);
-          switched = true;
-          mfToast.success(`Switched to ${branch}`);
-          await loadBranches();
-        });
-        return switched;
-      };
-      return chatId ? checkout() : trackCheckout(projectId, checkout);
-    },
-    [port, projectId, chatId, scope, confirmDirtyTree, loadBranches, withBusy],
-  );
+  const current = branches?.current ?? props.current ?? undefined;
+  const handleCheckout = useCheckout({
+    port,
+    projectId,
+    chatId,
+    scope,
+    current,
+    onSwitchedBack,
+    loadBranches,
+    withBusy,
+  });
 
   const handlePull = useCallback(
-    async (branch: string) =>
-      withBusy(`Couldn’t pull ${branch}`, async () => {
-        const info = branches?.local.find((b) => b.name === branch);
-        const slashIdx = info?.tracking?.indexOf('/') ?? -1;
-        const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
-        const remoteBranch = slashIdx > 0 ? info!.tracking!.slice(slashIdx + 1) : undefined;
-        if (!remote || !remoteBranch) {
-          mfToast.error(`Couldn’t pull ${branch}`, { description: 'It isn’t linked to a branch on the remote.' });
-          return;
-        }
-        const scopeOpts = folder ? { folder } : { chatId };
-        const result = await gitPull(port, projectId, {
-          remote,
-          branch: remoteBranch,
-          localBranch: branch,
-          ...scopeOpts,
-        });
-        if (result.status === 'conflict') {
-          mfToast.error('Pull stopped at conflicts', { description: 'The same lines changed here and on the remote.' });
-        } else if (result.status === 'up-to-date') {
-          mfToast.info('Already up to date');
-        } else {
-          const { changes } = result.summary;
-          mfToast.success(changes > 0 ? `Pulled ${changes} changes` : `Updated ${branch}`);
-        }
-        await loadBranches();
-      }),
+    async (branch: string) => {
+      const failed = failureNotice('pull', projectId, folder, branch);
+      return withBusy(
+        `Couldn’t pull ${branch}`,
+        async () => {
+          const info = branches?.local.find((b) => b.name === branch);
+          const slashIdx = info?.tracking?.indexOf('/') ?? -1;
+          const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
+          const remoteBranch = slashIdx > 0 ? info!.tracking!.slice(slashIdx + 1) : undefined;
+          if (!remote || !remoteBranch) {
+            mfToast.error(`Couldn’t pull ${branch}`, {
+              id: failed.id,
+              description: 'It isn’t linked to a branch on the remote.',
+            });
+            return;
+          }
+          const scopeOpts = folder ? { folder } : { chatId };
+          const result = await gitPull(port, projectId, {
+            remote,
+            branch: remoteBranch,
+            localBranch: branch,
+            ...scopeOpts,
+          });
+          if (result.status === 'conflict') {
+            mfToast.error('Pull stopped at conflicts', {
+              id: failed.id,
+              description: 'The same lines changed here and on the remote.',
+            });
+            return void (await loadBranches());
+          }
+          failed.clear();
+          if (result.status === 'up-to-date') {
+            mfToast.info('Already up to date');
+          } else {
+            const { changes } = result.summary;
+            mfToast.success(changes > 0 ? `Pulled ${changes} changes` : `Updated ${branch}`);
+          }
+          await loadBranches();
+        },
+        failed.id,
+      );
+    },
     [port, projectId, chatId, folder, branches, loadBranches, withBusy],
   );
 
@@ -145,40 +135,26 @@ export function useBranchActions({ port, projectId, chatId, folder, menu }: Menu
   const handlePush = useCallback(
     async (branch: string) => {
       setRejection(undefined);
+      const failed = failureNotice('push', projectId, folder, branch);
       await runBusy(async () => {
         const scopeOpts = folder ? { folder } : { chatId };
         const result = await gitPush(port, projectId, { branch, ...scopeOpts });
         if (result.status === 'rejected') throw new Error(result.message);
+        failed.clear();
         mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
         await loadBranches();
       }).catch((error) => {
         const failure = failureDetails(error, 'The remote didn’t accept the push.');
-        if (menu?.() !== 'open') mfToast.error(`Couldn’t push ${branch}`, failure);
+        if (menu?.() !== 'open') mfToast.error(`Couldn’t push ${branch}`, { id: failed.id, ...failure });
         setRejection({ branch, reason: failure.description, dismiss: () => setRejection(undefined) });
       });
     },
     [port, projectId, chatId, folder, menu, loadBranches, runBusy],
   );
 
-  const current = branches?.current;
   const handleMerge = useMergeAction({ port, projectId, scope, current, menu, loadBranches, withBusy });
 
-  const handleRebase = useCallback(
-    async (branch: string) =>
-      withBusy(`Couldn’t rebase onto ${branch}`, async () => {
-        const question = { title: 'Rebase onto this branch?', name: branch, confirmLabel: 'Rebase' };
-        if (!(await confirmDirtyTree(question))) return;
-        try {
-          const result = await gitRebase(port, projectId, branch, scope);
-          if (result.status !== 'conflict') mfToast.success('Rebase complete');
-          else if (menu?.() === 'gone') toastConflicts('Rebase', branch);
-        } finally {
-          // A rebase that stops without a conflict fails the request and is still in progress.
-          await loadBranches();
-        }
-      }),
-    [port, projectId, scope, menu, confirmDirtyTree, loadBranches, withBusy],
-  );
+  const handleRebase = useRebaseAction({ port, projectId, scope, menu, loadBranches, withBusy });
 
   const handleRename = useCallback(
     (oldName: string, newName: string) =>

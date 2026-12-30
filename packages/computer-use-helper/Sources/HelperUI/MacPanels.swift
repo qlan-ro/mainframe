@@ -38,7 +38,7 @@ public final class MacPanels: Panels {
         return AnswerPanel(
             ApprovalView(question: question, icon: question.app.icon, allowance: allowance),
             options: question.mode == .seeAndControl ? [less] : [],
-            buttons: [.push("Allow for this chat") { answered(Allowed(allowance.mode)) }]
+            buttons: [.push("Allow for this session") { answered(Allowed(allowance.mode)) }]
                 + (question.canBeAlways ? [always] : []) + [.push("Don’t allow") { answered(nil) }])
     }
 

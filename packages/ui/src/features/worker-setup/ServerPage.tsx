@@ -86,27 +86,21 @@ function Name({ draft, edit, disabled }: Pick<Props, 'draft' | 'edit'> & { disab
 
 /** What pairing by address needs. Only the person who pairs can use the worker. */
 function ByAddress({ draft, edit, pairing }: Pick<Props, 'draft' | 'edit'> & { pairing: Pairing }) {
+  if (!pairing.verified) return null;
   return (
     <>
-      {pairing.verified && (
-        <div className="grid gap-2">
-          <div className="flex flex-wrap items-start gap-4">
-            <PairingCode {...pairing} />
-            <div className="min-w-36 flex-1">
-              <Name draft={draft} edit={edit} disabled={pairing.busy} />
-            </div>
-          </div>
-          {pairing.error ? (
-            <FieldMessage error={pairing.error} />
-          ) : (
-            <p className="text-meta text-muted-foreground">
-              On the server:{' '}
-              <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong>. Valid for
-              5 minutes.
-            </p>
-          )}
-        </div>
-      )}
+      <div className="grid gap-2">
+        <PairingCode {...pairing} />
+        {pairing.error ? (
+          <FieldMessage error={pairing.error} />
+        ) : (
+          <p className="text-meta text-muted-foreground">
+            On the server: <strong className="font-semibold text-foreground">Connections → Pair…</strong>. A code works
+            for 5 minutes.
+          </p>
+        )}
+      </div>
+      <Name draft={draft} edit={edit} disabled={pairing.busy} />
     </>
   );
 }

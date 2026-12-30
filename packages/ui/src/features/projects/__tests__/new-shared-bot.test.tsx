@@ -11,7 +11,6 @@ import {
 import { signOutOfCloud, useCloudAccount } from '@/features/cloud/account';
 import { bindLocalProject, refreshCloud } from '@/features/cloud/workspace';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { bot, directory, fake } from './home-harness';
@@ -103,6 +102,8 @@ it('creates a shared bot in one request, and retries it without making a second 
   await userEvent.click(await everyone('Shop server'));
   expect(await screen.findByText(/^Right now that’s Olivia\. They can all read every chat with it/)).toBeVisible();
   expect(screen.queryByRole('radio', { name: 'All my projects' })).toBeNull();
+  expect(screen.getByTestId('bot-setup')).toHaveTextContent('Codex · Shop server · No skills');
+  await userEvent.click(screen.getByTestId('bot-setup'));
   expect(screen.getByRole('combobox', { name: 'Runs on' })).toHaveTextContent('Shop server');
   await userEvent.click(screen.getByTestId('bot-create'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Network down');
@@ -157,6 +158,7 @@ function installedOverSsh(cloudWorkerId: string) {
 it('leaves out a worker this Mac installed over SSH, and says why', async () => {
   installedOverSsh('box');
   await openForm([worker('studio'), worker('box')]);
+  await userEvent.click(screen.getByTestId('bot-setup'));
   await userEvent.click(await everyone('studio'));
   expect(screen.getByText(viaSsh)).toBeVisible();
   await userEvent.click(screen.getByRole('combobox', { name: 'Runs on' }));
@@ -174,8 +176,6 @@ it.each([
   expect(await screen.findByText(reason)).toBeVisible();
   expect(await everyone('a project worker')).toBeDisabled();
   await userEvent.click(screen.getByRole('button', { name: 'Open Workers' }));
-  expect(close).not.toHaveBeenCalled();
-  act(() => useConfirmBridge.getState().resolve(true));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   await waitFor(() => expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'workers' }));
   expect(fake.open).toHaveBeenLastCalledWith('home', expect.any(Function));

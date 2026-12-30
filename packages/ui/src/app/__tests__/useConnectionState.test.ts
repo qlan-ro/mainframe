@@ -6,6 +6,7 @@ import { resetHostForTesting, setHostForTesting } from '../../lib/host';
 import { getActiveDaemon, setActiveDaemon } from '../../lib/daemon/active-daemon';
 import { consumeBootFetch } from '../../lib/daemon/boot-preflight';
 import { startBootChatPrewarm } from '../../features/sessions/runtime/boot-chat-prewarm';
+import { markOffline, recordWorker, useWorkerSessions } from '../../features/sessions/runtime/worker-sessions';
 import { prewarmBeforeMount } from '../boot-local';
 import { BOOT_POLL_INTERVAL_MS, BOOT_POLL_WINDOW_MS, useConnectionState } from '../useConnectionState';
 
@@ -143,7 +144,7 @@ it('starts history before mounting the shell and hands it over on the same conne
 
 it('stays out of a daemon that is not its own, and drops what the preflight got from it', async () => {
   const theirs = answer(true, 900);
-  const reason = 'Another program is using port 31415. The daemon starts once that port is free.';
+  const reason = 'Another program is using port 31415. Mainframe starts once that port is free.';
   host.daemon.owns = async (pid) => pid === OWN_PID;
   host.daemon.failure = async () => reason;
   health.mockResolvedValue(theirs);
@@ -169,7 +170,7 @@ it('stays out of a daemon that is not its own, and drops what the preflight got 
 });
 
 it('says why this computer’s daemon is down until it answers again, and nothing about it for a remote one', async () => {
-  const reason = 'The daemon stopped unexpectedly. Starting it again.';
+  const reason = 'Mainframe’s worker stopped unexpectedly. Starting it again.';
   host.daemon.failure = async () => reason;
   const result = await boot();
   expect(result.current.failure).toBeNull();
@@ -204,4 +205,18 @@ it('stays connected to a project gateway through ticket renewal', async () => {
   setActiveDaemon({ ...worker, token: 'next' });
   await advance(POLL_MS);
   expect(result.current.state).toBe('connected');
+});
+
+it('knows when a remote worker last answered, however long its list was quiet', async () => {
+  await boot();
+  setActiveDaemon({ id: 'r', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  recordWorker('r', { items: [], projects: [], bots: {} });
+  await advance(3_600_000);
+  const lastAnswer = Date.now();
+  health.mockRejectedValue(refused);
+  await advance(20_000);
+  const saved = JSON.parse(localStorage.getItem('mf:worker-sessions')!).workers.r;
+  expect(lastAnswer - saved.answeredAt).toBeLessThan(70_000);
+  markOffline('r');
+  expect(lastAnswer - useWorkerSessions.getState().workers.r!.answeredAt!).toBeLessThan(POLL_MS * 2);
 });

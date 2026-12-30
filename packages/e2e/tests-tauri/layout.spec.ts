@@ -151,7 +151,7 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
 
     // The workspace is now the ONLY lit surface, so its toggle is disabled (the
     // dynamic floor).
-    await expect(page.getByTestId('surface-rail-workspace')).toBeDisabled();
+    await expect(page.getByTestId('surface-rail-workspace')).toHaveCount(0);
 
     // A shortcut aimed at the floor surface is a no-op, not a crash.
     await page.keyboard.press('ControlOrMeta+Shift+W');

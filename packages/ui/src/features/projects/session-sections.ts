@@ -1,8 +1,17 @@
 import type { GroupBy } from '@/store/session-filters';
 import { statuses } from '../sessions/filter/sidebar-filters';
-import { isPinned, timeOf, type ProjectGroup, type ChatRow } from './project-tree';
+import { isPinned, timeOf, type ProjectGroup, type ChatRow, type PlaceOf } from './project-tree';
 
-export type Line = { group: ProjectGroup; key: string; row?: ChatRow; blank?: boolean };
+/** How a fork joins its parent. */
+export interface ForkLine {
+  /** Right under its parent. */
+  first: boolean;
+  /** Another fork of the same parent follows. */
+  more: boolean;
+  /** Its parent is a fork too, and that one has more after it. */
+  outer: boolean;
+}
+export type Line = { group: ProjectGroup; key: string; row?: ChatRow; fork?: ForkLine; blank?: boolean };
 export interface Section {
   id: string;
   lines: Line[];
@@ -10,9 +19,17 @@ export interface Section {
 }
 
 function projectSection(group: ProjectGroup): Section {
-  const lines: Line[] = group.rows.map((row) => ({ group, key: row.key, row }));
-  if (!lines.length && !group.folded) lines.push({ group, key: 'empty:' + group.id });
+  const lines = group.rows.map((row, i): Line => ({ group, key: row.key, row, fork: forkLine(group.rows, i) }));
   return { id: group.id, lines, project: group };
+}
+
+const depthOf = (row?: ChatRow) => (row?.kind === 'session' ? row.depth : 0);
+
+function forkLine(rows: readonly ChatRow[], at: number): ForkLine | undefined {
+  const depth = depthOf(rows[at]);
+  if (!depth) return undefined;
+  const follows = (level: number) => depthOf(rows.slice(at + 1).find((row) => depthOf(row) <= level)) === level;
+  return { first: depthOf(rows[at - 1]) < depth, more: follows(depth), outer: depth > 1 && follows(1) };
 }
 
 function dayLabels(today: number) {
@@ -25,11 +42,16 @@ function dayLabels(today: number) {
   ];
 }
 
-export function sessionSections(tree: ProjectGroup[], mode: GroupBy, today: number): Section[] {
+export function sessionSections(
+  tree: ProjectGroup[],
+  mode: GroupBy,
+  today: number,
+  placeOf: PlaceOf = timeOf,
+): Section[] {
   if (mode === 'project') {
     const sections = tree.map(projectSection);
     const last = sections[sections.length - 1];
-    // Virtuoso needs one line to keep focus stable when all the projects are folded.
+    // Virtuoso needs one line to keep focus stable when no project lists a session.
     if (last?.project && sections.every((s) => !s.lines.length))
       last.lines.push({ group: last.project, key: 'blank', blank: true });
     return sections;
@@ -49,7 +71,7 @@ export function sessionSections(tree: ProjectGroup[], mode: GroupBy, today: numb
   }
   for (const section of sections)
     section.lines.sort(
-      (a, b) => Number(isPinned(b.row!)) - Number(isPinned(a.row!)) || timeOf(b.row!) - timeOf(a.row!),
+      (a, b) => Number(isPinned(b.row!)) - Number(isPinned(a.row!)) || placeOf(b.row!) - placeOf(a.row!),
     );
   return sections.filter((s) => s.lines.length);
 }

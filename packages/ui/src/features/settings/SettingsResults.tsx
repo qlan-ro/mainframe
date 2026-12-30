@@ -6,7 +6,9 @@ import { useSettingsStore, type SettingsTab } from '@/store/settings';
 import { needsWorkerValues, SETTINGS_TABS } from './settings-tabs';
 import { SettingsContent } from './SettingsContent';
 import { matches, topics, SearchRows } from './settings-search';
+import { SPACE_KEYWORDS, WorktreeSpaceRow } from '@/features/disk/WorktreeSpaceRow';
 import { HistoryCleanup } from './panes/general/HistoryCleanup';
+import { CLAUDE_CHATS_KEYWORDS, ClaudeChatsSettings } from './panes/general/ClaudeChatsSettings';
 import { HistoryReleaseSettings } from './panes/general/HistoryReleaseSettings';
 import { IdleCompactionSettings } from './panes/general/IdleCompactionSettings';
 import { WorktreeDirectorySettings } from './panes/general/WorktreeDirectorySettings';
@@ -21,11 +23,13 @@ function HistoryResults({ query, port }: SearchProps) {
   const page = 'Worktrees and history';
   return (
     <>
-      {matches(query, page, 'worktree directory folder relative path project roots') && (
+      {matches(query, page, 'worktree directory folder relative path project folders') && (
         <div data-setting-row="">
           <WorktreeDirectorySettings port={port} />
         </div>
       )}
+      {matches(query, page, SPACE_KEYWORDS) && <WorktreeSpaceRow port={port} />}
+      {matches(query, page, CLAUDE_CHATS_KEYWORDS) && <ClaudeChatsSettings port={port} />}
       <IdleCompactionSettings port={port} />
       <HistoryReleaseSettings port={port} />
       <HistoryCleanup port={port} />
@@ -107,7 +111,7 @@ export function SettingsResults({ waiting, ...props }: SearchProps & { waiting: 
         return (
           <section
             key={id}
-            className="mb-6 [&:not(:has([data-setting-row]))]:hidden [section:has([data-setting-row])~&]:border-t [section:has([data-setting-row])~&]:border-border [section:has([data-setting-row])~&]:pt-6"
+            className="mb-6 [&:not(:has([data-setting-row]))]:hidden [section:has([data-setting-row])~&]:pt-6"
           >
             <h3 className="mb-2">
               <button

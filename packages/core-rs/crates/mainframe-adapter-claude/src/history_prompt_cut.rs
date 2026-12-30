@@ -49,7 +49,7 @@ impl PromptGroups {
                     return false;
                 };
                 group
-                    .end
+                    .ends
                     .iter()
                     .chain(&ended)
                     .any(|end| !self.launches.knows(end))

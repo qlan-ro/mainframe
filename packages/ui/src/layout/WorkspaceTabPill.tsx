@@ -1,61 +1,28 @@
 import { closeTabChord, fileTitle, WorkspaceTabMenu } from './WorkspaceTabMenu';
-import { isFileTab } from '@/store/run-pane-file-tabs';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useArtifactLabels } from '@/features/artifact-library/tab-context';
-import { Bot, Lock, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
-import { ChatIcon, ChatsIcon } from '@/components/ui/glyphs';
+import { Square, X } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { StateWord } from '@/features/shared/StateWord';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
-import {
-  TAB_CLOSE_ATTR,
-  TAB_CLOSE_BUTTON,
-  TAB_CLOSE_OVERLAY,
-  TAB_KEYS_ATTR,
-  TAB_HOVER_STYLE,
-  tabShape,
-} from './tab-shape';
+import { TAB_CLOSE_ATTR, TAB_CLOSE_BUTTON, TAB_CLOSE_OVERLAY, TAB_KEYS_ATTR, tabGround, tabShape } from './tab-shape';
 import { useLayoutStore } from '@/store/layout';
 import { closeWorkspaceTabs } from '@/store/workspace-tab-actions';
+import { LaunchName } from '@/features/run/launch-list';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
 import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
-import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
+import { useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
 import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
 import { TabRename, useIsRenaming } from '@/features/workspace-chat/TabRename';
-import { UnsavedDot } from './UnsavedDot';
+import { SHORT_NAME, smallestTab } from './fitting-tabs';
+import { TabIcon } from './TabIcon';
 import { useTabUnsaved } from './use-tab-unsaved';
-import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '@/store/run-pane';
-
-const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
-  preview: Eye,
-  url: Globe,
-  artifact: FileText,
-  html: Globe,
-  console: SquareTerminal,
-  terminal: Terminal,
-  code: Code,
-  skill: Code,
-  diff: Diff,
-  viewer: FileText,
-  agent: Bot,
-};
-
-/** A delegated task is the sub-agent's robot, filled (T1c). */
-const CHAT_GLYPHS: Record<ChatTabRole, { glyph: typeof Eye; className?: string }> = {
-  fork: { glyph: Split, className: 'rotate-90' },
-  side: { glyph: ChatsIcon },
-  task: { glyph: Bot, className: 'fill-current/25' },
-  session: { glyph: ChatIcon },
-};
-
-function tabGlyph(tab: RunTab): { glyph: typeof Eye; className?: string } {
-  return tab.kind === 'chat' ? CHAT_GLYPHS[tab.role ?? 'session'] : { glyph: GLYPHS[tab.kind] };
-}
+import { isConversationTab, type RunPane, type RunTab } from '@/store/run-pane';
 
 interface WorkspaceTabPillProps {
   pane: RunPane;
@@ -95,19 +62,18 @@ function TabPill({
   tooltip,
 }: WorkspaceTabPillProps & { title: string; tooltip?: string }) {
   const activateRunTab = useLayoutStore((s) => s.activateRunTab);
-  const promoteFileTab = useLayoutStore((s) => s.promoteFileTab);
+  const keepTab = useLayoutStore((s) => s.keepTab);
   const isActive = tab.id === pane.active;
 
   // The config object is resolved so `onStop` hits the same daemon stop call the
   // toolbar uses; only launch tabs carry a `config`, so terminals keep their glyph.
   const config = tab.config ? configs.find((c) => c.name === tab.config) : undefined;
   const live = config ? isLaunchStatusLive(scopeStatuses[config.name]) : false;
-  const { glyph, className: glyphClass } = tabGlyph(tab);
   const label = useArtifactLabels((labels) => tab.artifact && labels.get(tab.artifact));
-  const Glyph = label?.privateDraft ? Lock : glyph;
   const renaming = useIsRenaming(tab.id);
   const title = label?.title ?? name;
   const closeChord = closeTabChord(pane, tab);
+  const cuttable = title.length > SHORT_NAME;
 
   return (
     <WorkspaceTabMenu pane={pane} tab={tab}>
@@ -123,28 +89,26 @@ function TabPill({
           emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
           if (tab.kind === 'terminal') requestTerminalFocus(tab.id);
         }}
-        onDoubleClick={() => promoteFileTab(tab.id)}
-        className={tabShape(isActive, cn('min-w-0 max-w-48 gap-1.5 pl-2.5 pr-1', !isActive && !live && 'pr-2.5'))}
-        style={TAB_HOVER_STYLE}
+        onDoubleClick={() => keepTab(tab.id)}
+        className={tabShape(isActive, cn(isActive ? 'max-w-(--open-tab)' : 'max-w-48', (isActive || live) && 'pr-1'))}
+        style={{
+          ...tabGround(isActive),
+          minWidth: cuttable ? smallestTab(live, isActive) : undefined,
+          flexShrink: cuttable ? (isActive ? 1 : 99) : 0,
+        }}
       >
-        {(!isFileTab(tab) || tab.kind === 'diff' || tab.kind === 'html') && (
-          <span className="relative inline-flex shrink-0">
-            <Glyph className={cn('size-3', isActive ? 'text-foreground' : 'text-muted-foreground', glyphClass)} />
-            {tab.kind === 'chat' && <ConversationTabDot tab={tab} />}
-          </span>
-        )}
+        <TabIcon tab={tab} active={isActive} locked={!!label?.privateDraft} />
         {renaming && tab.chatId ? (
           <TabRename chatId={tab.chatId} title={title} />
         ) : (
           <FadeLabel
             data-testid={`workspace-tab-title-${tab.id}`}
             tooltip={tooltip}
-            className={cn(!isActive && 'flex-1', tab.mode === 'preview' && 'italic')}
+            className={cn(cuttable ? !isActive && 'flex-1' : 'shrink-0', tab.mode === 'preview' && 'italic')}
           >
-            {title}
+            {config?.source ? <LaunchName config={config} /> : title}
           </FadeLabel>
         )}
-        {(tab.kind === 'code' || tab.kind === 'skill') && tab.path && <UnsavedDot tab={tab} />}
         {tab.config && scopeStatuses[tab.config] === 'failed' && <StateWord state="failed" />}
         {live && config && (
           <Hint label={`Stop ${title}`}>

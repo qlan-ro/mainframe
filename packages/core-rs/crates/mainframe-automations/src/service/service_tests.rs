@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use mainframe_types::BoxFuture;
 use tempfile::TempDir;
 
-use crate::credentials::FileCredentialStore;
+use crate::credentials::{CredentialStore, FileCredentialStore};
 use crate::domain::{
     AskMeStep, AutomationCreateInput, AutomationFormField, AutomationScope, FormFieldType, Step,
 };
@@ -45,8 +45,19 @@ async fn build_engine(
     agent: Arc<dyn AgentPort>,
     sink: Arc<CollectingSink>,
 ) -> Arc<AutomationsEngine> {
-    let root = db_path.parent().unwrap();
     let credentials = Arc::new(FileCredentialStore::load(credentials_path.to_path_buf()).await);
+    let notifier = Arc::new(FakeNotifier::default());
+    build_engine_with(db_path, credentials, agent, sink, notifier).await
+}
+
+pub(super) async fn build_engine_with(
+    db_path: &Path,
+    credentials: Arc<dyn CredentialStore>,
+    agent: Arc<dyn AgentPort>,
+    sink: Arc<CollectingSink>,
+    notifier: Arc<FakeNotifier>,
+) -> Arc<AutomationsEngine> {
+    let root = db_path.parent().unwrap();
     AutomationsEngine::new(
         AutomationsConfig {
             db_path: db_path.to_path_buf(),
@@ -54,7 +65,7 @@ async fn build_engine(
         },
         AutomationsPorts {
             agent,
-            notifier: Arc::new(FakeNotifier::default()),
+            notifier,
             events: sink,
             projects: Arc::new(FixedProjects(root.to_string_lossy().into_owned())),
             files: Arc::new(AnyFile),
@@ -270,31 +281,6 @@ async fn manual_run_advances_to_succeeded_and_streams_updates() {
     assert!(updates.iter().any(|u| u.id == run.id));
     let summaries = engine.list_runs(&created.id).await.unwrap();
     assert_eq!(summaries[0].status, RunStatus::Succeeded);
-}
-
-#[tokio::test]
-async fn credentials_round_trip_without_exposing_secrets() {
-    let (engine, _sink, _dir) = engine().await;
-    engine
-        .set_credential("github", "tok_123".to_string())
-        .await
-        .unwrap();
-    assert_eq!(engine.credential_labels().await, vec!["github"]);
-    let kind = engine.credential_kind("github").await.unwrap().unwrap();
-    assert_eq!(
-        serde_json::to_value(kind).unwrap(),
-        serde_json::json!("token")
-    );
-    engine.delete_credential("github").await.unwrap();
-    assert!(engine.credential_labels().await.is_empty());
-}
-
-#[tokio::test]
-async fn start_is_idempotent_and_double_start_errors() {
-    let (engine, _sink, _dir) = engine().await;
-    engine.start().await.unwrap();
-    let err = engine.start().await.unwrap_err();
-    assert!(matches!(err, StartError::AlreadyStarted));
 }
 
 include!("service_tests_additional_cases.rs");

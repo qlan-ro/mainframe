@@ -63,7 +63,7 @@ pub(crate) fn build_churn_suggestions(input: &ChurnInput) -> Vec<Suggestion> {
 fn top_area(file: &str) -> &str {
     match file.find('/') {
         Some(idx) => &file[..idx],
-        None => "the project root",
+        None => "the project folder",
     }
 }
 

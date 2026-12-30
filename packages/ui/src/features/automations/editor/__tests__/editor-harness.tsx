@@ -50,7 +50,7 @@ export function open(
     gateway: createFakeGateway({ createAutomation: store, updateAutomation: async (_id, input) => store(input) }),
   });
   useAutomationsNav.setState({
-    editorTarget: steps ? { mode: 'edit', automationId: automation.id, failure } : { mode: 'new' },
+    editorTarget: steps ? { mode: 'edit', automationId: automation.id, focus: failure } : { mode: 'new' },
   });
   render(<AutomationEditor />);
   return sent;

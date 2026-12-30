@@ -11,7 +11,7 @@ use mainframe_db::{
     actor::{ActorError, SqliteActor},
     open_sqlite,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
 use crate::PluginError;
 
@@ -43,6 +43,9 @@ pub(crate) fn open_plugin_db(db_path: &Path) -> Result<PluginSqlite, PluginError
         let options = OpenOptions {
             busy_timeout: Some(BUSY_TIMEOUT),
         };
-        Ok::<_, PluginError>(open_sqlite(&path, options)?)
+        let mut connection = open_sqlite(&path, options)?;
+        // A transaction that reads before it writes fails at once, without the wait, when another connection wrote in between.
+        connection.set_transaction_behavior(TransactionBehavior::Immediate);
+        Ok::<_, PluginError>(connection)
     })
 }

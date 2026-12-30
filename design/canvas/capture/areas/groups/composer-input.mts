@@ -102,7 +102,7 @@ export const groups: CaptureGroup[] = [
     states: [
       {
         id: 'draft-files',
-        caption: '**Files and images**, one tile each: extension or thumbnail, name, dimensions and size (C14).',
+        caption: '**Files and images**, one card each: extension or thumbnail, name and “Add a note” (C14).',
         crop: around(24),
         setup: async ({ page }) => {
           const chooser = page.waitForEvent('filechooser');
@@ -121,7 +121,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'draft-code',
-        caption: '**A code annotation** from the editor: its lines, and a note edited from the tile (C14).',
+        caption: '**A code annotation** from the editor: a card with the file, its lines and the note (C14).',
         crop: around(24),
         setup: async ({ page }) => {
           await openWorkspaceFiles(page, ['index.ts']);
@@ -130,20 +130,22 @@ export const groups: CaptureGroup[] = [
           await page.getByTestId('editor-context-menu-add-context').click();
           await page.getByTestId('composer-note-input').fill('Keep the greeting');
           await page.getByTestId('composer-note-input').press('Enter');
+          await page.getByTestId('composer-note-input').waitFor({ state: 'detached' });
           await page.getByTestId('surface-rail-workspace').click();
-          await page.getByTestId('composer-code-tile').hover();
+          await parkPointer(page);
         },
         wait: 600,
       },
       {
         id: 'draft-quote',
-        caption: '**A quote** sits right above the field: one line, where it is from, the whole of it in its tooltip.',
+        caption: '**A quote** is a card with its note. Where it is from is in its tooltip and its popover.',
         crop: around(24),
         setup: async ({ page }) => {
           await page.getByTestId('chat-assistant-message').last().locator('p').first().selectText();
           await page.mouse.up();
           await page.getByTestId('chat-selection-quote').click();
-          await page.getByTestId('composer-quote-preview').waitFor();
+          await page.getByTestId('composer-quote-card').waitFor();
+          await page.keyboard.press('Enter');
           await field(page).fill('And keep the reset time.');
           await parkPointer(page);
         },
@@ -206,7 +208,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'context-details',
-        caption: '**Context usage.** Click the percentage to see what fills the conversation.',
+        caption: '**Context usage.** Click the percentage to see how many tokens the conversation takes.',
         crop: around(420),
         setup: async ({ page }) => {
           await page.getByTestId('composer-context-percent').click();

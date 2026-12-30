@@ -7,6 +7,8 @@ import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { printedText, resolveResultText, resultImages } from '../../tools/shared/result';
 import { commandWords } from './command-words';
 import { computerWords } from './computer-row';
+import { testOutcome } from './test-run';
+import { credentialWords } from './credential-row';
 import { toolKind, type ToolKind } from './tool-kind';
 import {
   agentName,
@@ -112,6 +114,8 @@ function doneReceipt(part: ToolPart, kind: ToolKind): string | undefined {
       return whole ? count(nonBlankLines(whole), 'entry', 'entries') : undefined;
     case 'shell': {
       if (runsInBackground(part)) return 'in the background';
+      const tests = testOutcome(part)?.label;
+      if (tests) return tests;
       const code = commandSummary(part) ? undefined : exitCode(part, false);
       return code === undefined ? undefined : `exit ${code}`;
     }
@@ -139,8 +143,19 @@ export function agentSteps(part: ToolPart): number {
   );
 }
 
+/** A failed step's own tests: the command did run, whatever it exited with. */
+const failedTests = (part: ToolPart, status: ToolStatus) => {
+  const tests = status === 'failed' ? testOutcome(part) : undefined;
+  return tests?.state === 'failed' ? tests.label : undefined;
+};
+
+const DISK_FULL = /No space left on device|\bENOSPC\b/;
+
 function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus, verb: string): string | undefined {
   if (status === 'failed') {
+    const tests = failedTests(part, status);
+    if (tests) return tests;
+    if (DISK_FULL.test(resolveResultText(part.result).text)) return 'the disk is full';
     const code = kind === 'shell' ? exitCode(part, true) : undefined;
     if (code !== undefined) return `exit ${code}`;
     return verb.startsWith('Failed to ') ? undefined : 'failed';
@@ -191,9 +206,11 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
-  const computer = computerWords(part, status);
-  const words = computer ?? described;
-  const verb = words?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
+  const own = computerWords(part, status) ?? credentialWords(part, status);
+  const words = own ?? described;
+  const verb =
+    words?.verb ??
+    (kind === 'subagent' ? agentName(part) : verbFor(spoken, failedTests(part, status) ? 'success' : status));
   return {
     kind,
     status,
@@ -201,7 +218,7 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
     verb,
     ...(words && { target: words.target, mono: false, where: undefined }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: computer?.receipt ?? receipt(part, kind, status, verb),
+    receipt: own?.receipt ?? receipt(part, kind, status, verb),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

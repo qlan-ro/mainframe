@@ -16,6 +16,8 @@ import { installAdapterModelsSubscriber } from '@/store/adapters';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
 import { installArtifactPublishSubscriber } from '@/features/artifacts/artifact-publish-subscriber';
+import { watchSessions } from '@/features/banners/session-banners';
+import { watchOffline } from '@/features/banners/watch-offline';
 import { installPluginNotificationSubscriber } from '@/features/plugins/plugin-notifications';
 import { installTaskStartSubscriber } from '@/features/tasks/task-start-subscriber';
 import { seedQuota } from '@/store/quota-seed';
@@ -149,6 +151,8 @@ export function App() {
   useEffect(() => installProviderQuotaSubscriber(), []);
   useEffect(() => installArtifactPublishSubscriber(), []);
   useEffect(() => installPluginNotificationSubscriber(), []);
+  useEffect(() => watchSessions(), []);
+  useEffect(() => watchOffline(), []);
 
   // Always-on provider-CLI-update subscriber (provider.cli.updated). Mounted once so an
   // update's progress lines are never missed by a late-mounting Settings pane.
@@ -188,7 +192,7 @@ export function App() {
           open={showStartupCard}
           testId="app-waiting-daemon"
           title="Starting up…"
-          subtitle={failure ?? 'Connecting to the daemon. This only takes a moment.'}
+          subtitle={failure ?? 'Connecting to the worker. This only takes a moment.'}
         />
         {painted && (
           <Suspense fallback={null}>

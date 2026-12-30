@@ -232,7 +232,7 @@ async fn tunnelling_the_daemons_own_port_is_rejected() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         body,
-        json!({ "success": false, "error": "Cannot tunnel the daemon's own port" })
+        json!({ "success": false, "error": "This is Mainframe’s own port, which can’t be tunnelled" })
     );
     assert_eq!(server.tunnel_spawn_count(), 0);
 }
@@ -247,9 +247,9 @@ async fn an_unknown_chat_is_rejected() {
         json!({ "port": 5173, "chatId": "no-such-chat" }),
     )
     .await;
-
+    let refused = json!({ "success": false, "error": "Session not found" });
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body, json!({ "success": false, "error": "Chat not found" }));
+    assert_eq!(body, refused);
     assert_eq!(server.tunnel_spawn_count(), 0);
 }
 

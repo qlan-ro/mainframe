@@ -6,7 +6,7 @@ import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture
 import { useRef } from 'react';
 import { Archive, Pin, PinOff, Timer } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
-import { MV_DARK, MV_LIGHT } from '../theme/tokens';
+import { MV_DARK, MV_LIGHT, type MVTheme } from '../theme/tokens';
 import { togglePin } from '../lib/archive-session';
 import { Btn } from './ui/btn';
 import { Divider } from './ui/group';
@@ -24,7 +24,15 @@ export interface SessionRowVM {
   attention?: boolean;
   reason?: string;
   failed?: boolean;
+  /** Why it failed, in one plain line. */
+  failureReason?: string;
+  /** What a session at its usage limit says instead of its state. */
+  limit?: string;
+  /** The servers its agent left running. */
+  stillRuns?: string;
   temporary?: boolean;
+  /** A message of the person's that didn't go out. */
+  unsent?: { word: string; text: string };
   unread?: boolean;
   /** Nesting level under a parent chat (forks); 0 = top level. */
   depth?: 0 | 1 | 2;
@@ -34,10 +42,19 @@ interface SessionRowProps {
   session: SessionRowVM;
   last?: boolean;
   onPress: () => void;
-  onLongPress: (pageY: number) => void;
+  onLongPress: () => void;
   onArchive: (close: () => void) => void;
   onAnswer?: () => void;
   testID?: string;
+}
+
+/** The one word a session's state comes down to. */
+export function rowState(session: SessionRowVM, t: MVTheme): { word: string; color: string } | undefined {
+  if (session.unsent) return { word: session.unsent.word, color: t.fail };
+  if (session.attention) return { word: session.reason ?? 'Needs you', color: t.amber };
+  if (session.limit) return { word: session.limit, color: t.text3 };
+  if (session.failed) return { word: 'Failed', color: t.fail };
+  return session.working ? { word: 'Working', color: t.text3 } : undefined;
 }
 
 const ACTION_WIDTH = 76;
@@ -49,18 +66,17 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
   const swipeableRef = useRef<SwipeableMethods>(null);
   const id = testID ?? `session-row-${session.id}`;
 
-  const statusText = [
-    session.attention
-      ? (session.reason ?? 'Needs you')
-      : session.failed
-        ? 'Failed'
-        : session.working
-          ? 'Working'
-          : null,
-    session.project ?? 'No project',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const state = rowState(session, t);
+  const why = session.failed && state?.word === 'Failed' ? session.failureReason : undefined;
+  const detail = session.unsent
+    ? session.unsent.text
+    : [
+        why,
+        session.project ?? 'No project',
+        session.stillRuns && !session.working && !session.attention ? `Still runs ${session.stillRuns}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
   const depth = session.depth ?? 0;
   const PinIcon = session.pinned ? PinOff : Pin;
   const archiveLabel = session.temporary ? 'Discard session' : 'Archive session';
@@ -70,7 +86,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
       ? onAnswer?.()
       : nativeEvent.actionName === 'archive'
         ? onArchive(() => {})
-        : onLongPress(0);
+        : onLongPress();
 
   const renderRightActions = () => (
     <View className="flex-row">
@@ -127,7 +143,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
           className="flex-row items-center bg-mv-content"
           style={{ paddingVertical: 11, paddingHorizontal: 14, paddingLeft: 14 + depth * INDENT, gap: 12 }}
           onPress={onPress}
-          onLongPress={(e) => onLongPress(e.nativeEvent.pageY)}
+          onLongPress={onLongPress}
           activeOpacity={0.7}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -138,22 +154,19 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
               {session.title}
             </FadingName>
             <View className="flex-row items-center" style={{ gap: 6, marginTop: 3 }}>
-              {session.attention ? (
+              {session.attention && !session.unsent ? (
                 <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />
-              ) : session.working ? (
+              ) : session.working && !session.unsent ? (
                 <Spin size={11} color={t.live} />
               ) : null}
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: 13,
-                  lineHeight: 18,
-                  color: session.attention ? t.amber : session.failed ? t.fail : t.text3,
-                  fontWeight: session.attention ? '600' : '400',
-                  flexShrink: 1,
-                }}
-              >
-                {statusText}
+              <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: t.text3, flexShrink: 1 }}>
+                {state ? (
+                  <Text style={{ color: state.color, fontWeight: state.color === t.text3 ? '400' : '600' }}>
+                    {state.word}
+                  </Text>
+                ) : null}
+                {state && detail ? (why ? '  ' : ' · ') : ''}
+                {detail}
               </Text>
             </View>
           </View>

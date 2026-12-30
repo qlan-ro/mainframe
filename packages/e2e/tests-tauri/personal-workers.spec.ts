@@ -126,8 +126,11 @@ test.describe('§personal-workers', () => {
     const lose = (route: Route) => route.abort();
     await page.route(`${ORIGIN}/health`, lose);
     try {
-      const offline = page.getByRole('status').filter({ hasText: `${HOST} is offline` });
-      await expect(offline).toBeVisible({ timeout: 30_000 });
+      const offline = page.getByRole('status').filter({ has: page.getByTestId('daemon-unreachable-switchlocal') });
+      await expect(offline).toContainText(HOST, { timeout: 30_000 });
+      const notice = (await offline.boundingBox())!;
+      const project = (await page.getByTestId('composer-draft-strip').boundingBox())!;
+      expect(project.y + project.height).toBeLessThanOrEqual(notice.y);
       await expect(page.getByTestId(`worker-session-local-${chatId}`)).toBeVisible();
       await page.getByTestId('daemon-unreachable-switchlocal').click();
       await expect(offline).toHaveCount(0);

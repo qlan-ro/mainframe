@@ -50,6 +50,10 @@ impl WorkspacePort for DaemonChatDeps {
     fn attachment_delete_chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             self.attachments.delete_chat(chat_id).await;
+            let kept = crate::own_files::kept_files_dir(&self.data_dir, chat_id);
+            if let Err(error) = mainframe_services::workspace::forget_files(&kept).await {
+                tracing::warn!(chat_id, %error, "could not delete the files kept with the chat");
+            }
         })
     }
     fn process_attachments<'a>(
@@ -58,6 +62,7 @@ impl WorkspacePort for DaemonChatDeps {
         attachment_ids: &'a [String],
     ) -> BoxFuture<'a, ProcessedAttachments> {
         Box::pin(async move {
+            self.attachments.mark_sent(chat_id, attachment_ids).await;
             let mut fetched = Vec::with_capacity(attachment_ids.len());
             let mut ids = Vec::with_capacity(attachment_ids.len());
             for id in attachment_ids {
@@ -103,11 +108,14 @@ impl WorkspacePort for DaemonChatDeps {
         project_path: &'a str,
         worktree_path: &'a str,
         branch_name: Option<&'a str>,
+        agreed: &'a mainframe_services::workspace::AgreedLoss,
     ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         Box::pin(mainframe_services::workspace::remove_worktree_keeping_work(
             project_path,
             worktree_path,
             branch_name,
+            mainframe_services::workspace::BranchRule::Saved,
+            agreed,
         ))
     }
     fn stop_launch_processes<'a>(

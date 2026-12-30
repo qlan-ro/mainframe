@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
 use mainframe_types::adapter::{ExternalSession, ExternalSessionPage};
+use mainframe_types::paths::SessionFolders;
 
 use crate::external_session_cache::{ExternalSessionCache, get_cached, set_cached};
 use crate::external_session_enrich::{Candidate, enrich_session};
@@ -28,13 +29,13 @@ pub struct ExternalSessionListOpts {
     pub limit: Option<i64>,
 }
 
-/// Stat-only candidate pass over the real project path: UUID-named jsonl across
+/// Stat-only candidate pass over the real folders: UUID-named jsonl across
 /// matching dirs, deduped + sorted mtime desc.
 pub(crate) async fn scan_lite_candidates(
-    project_path: &str,
+    folders: &SessionFolders,
     exclude_set: &HashSet<String>,
 ) -> Vec<Candidate> {
-    let dirs = discover_project_dirs(project_path).await;
+    let dirs = discover_project_dirs(folders).await;
     let mut by_session: HashMap<String, Candidate> = HashMap::new();
 
     for dir in dirs {
@@ -86,7 +87,7 @@ pub(crate) async fn scan_lite_candidates(
 /// Enrich a window with bounded concurrency, using the cache for unchanged files.
 async fn enrich_window(
     window: Vec<Candidate>,
-    project_path: &str,
+    folders: &SessionFolders,
     cache: &ExternalSessionCache,
 ) -> Vec<ExternalSession> {
     let len = window.len();
@@ -101,7 +102,7 @@ async fn enrich_window(
         let out = out.clone();
         let next = next.clone();
         let cache = cache.clone();
-        let project_path = project_path.to_string();
+        let folders = folders.clone();
         handles.push(tokio::spawn(async move {
             loop {
                 let i = next.fetch_add(1, AtomicOrdering::SeqCst);
@@ -110,10 +111,16 @@ async fn enrich_window(
                 }
                 let c = &window[i];
                 if let Some(cached) = get_cached(&cache, &c.session_id, c.mtime_ms, c.size) {
-                    out.lock_recover()[i] = Some(cached);
+                    // It can be read already for another project, whose folder's name starts with this one's.
+                    let project_path = folders.project.clone();
+                    let own = folders.hold(cached.cwd.as_deref());
+                    out.lock_recover()[i] = own.then_some(ExternalSession {
+                        project_path,
+                        ..cached
+                    });
                     continue;
                 }
-                if let Some(meta) = enrich_session(c, &project_path).await {
+                if let Some(meta) = enrich_session(c, &folders).await {
                     set_cached(&cache, &c.session_id, c.mtime_ms, c.size, meta.clone());
                     out.lock_recover()[i] = Some(meta);
                 }
@@ -122,7 +129,7 @@ async fn enrich_window(
     }
     for h in handles {
         if let Err(error) = h.await {
-            tracing::warn!(%error, path = %project_path, operation = "enrich_session", "session enrichment worker failed");
+            tracing::warn!(%error, path = %folders.project, operation = "enrich_session", "session enrichment worker failed");
         }
     }
 
@@ -143,7 +150,7 @@ fn is_title_gen_ghost(s: &ExternalSession) -> bool {
 }
 
 pub async fn list_external_sessions(
-    project_path: &str,
+    mut folders: SessionFolders,
     exclude_session_ids: &[String],
     opts: Option<ExternalSessionListOpts>,
     cache: &ExternalSessionCache,
@@ -154,8 +161,8 @@ pub async fn list_external_sessions(
     // scan_lite_candidates is infallible here (all fallible steps are handled
     // internally), so there is no lite-scan error branch to handle.
     let exclude_set: HashSet<String> = exclude_session_ids.iter().cloned().collect();
-    let project_path = canonicalize_project_path(project_path).await;
-    let candidates = scan_lite_candidates(&project_path, &exclude_set).await;
+    folders.project = canonicalize_project_path(&folders.project).await;
+    let candidates = scan_lite_candidates(&folders, &exclude_set).await;
 
     let total = i64::try_from(candidates.len()).unwrap_or(i64::MAX);
     if limit <= 0 {
@@ -172,7 +179,7 @@ pub async fn list_external_sessions(
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let end = start.saturating_add(limit).min(candidates.len());
     let window: Vec<Candidate> = candidates[start..end].to_vec();
-    let sessions = enrich_window(window, &project_path, cache).await;
+    let sessions = enrich_window(window, &folders, cache).await;
     let next_offset = (end < candidates.len())
         .then(|| i64::try_from(end).ok())
         .flatten();
@@ -216,9 +223,13 @@ mod tests {
     #[tokio::test]
     async fn nonexistent_project_yields_empty_page() {
         let cache = new_external_session_cache();
-        let page =
-            list_external_sessions("/tmp/mainframe-does-not-exist-xyzzy-42", &[], None, &cache)
-                .await;
+        let page = list_external_sessions(
+            "/tmp/mainframe-does-not-exist-xyzzy-42".into(),
+            &[],
+            None,
+            &cache,
+        )
+        .await;
         assert_eq!(page.total, 0);
         assert!(page.sessions.is_empty());
         assert_eq!(page.next_offset, None);

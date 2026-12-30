@@ -8,6 +8,7 @@
  */
 import { useId, useState } from 'react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
+import { MenuStrip } from '@/components/ui/menu-search';
 import { cn } from '@/lib/utils';
 import { PERMISSION_MODES, permissionLabel } from '../permission-modes';
 import { StepSlider, type SliderStop } from './StepSlider';
@@ -16,7 +17,13 @@ import type { PermissionControl } from './picker-props';
 const description = (mode: ExecutionMode) =>
   PERMISSION_MODES.find((m) => m.id === mode)?.description ?? permissionLabel(mode);
 
-export function PermissionSection({ control, className }: { control: PermissionControl; className?: string }) {
+interface PermissionSectionProps {
+  control: PermissionControl;
+  /** It is the whole window, so its name stands on the window's first line. */
+  alone?: boolean;
+}
+
+export function PermissionSection({ control, alone }: PermissionSectionProps) {
   const [hover, setHover] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
   const preview = (asked ?? hover) as ExecutionMode | null;
@@ -42,31 +49,38 @@ export function PermissionSection({ control, className }: { control: PermissionC
         ? `This session is running as ${permissionLabel(control.mode)}.`
         : `${describe(control.requested)}.`;
   return (
-    <div data-testid="composer-permission-section" className={cn('px-3 py-2.5', className)}>
-      <div className="mb-[7px] flex h-5 items-center gap-2 text-meta text-picker-sub">
-        <span className="flex-1 text-small font-semibold">Permissions</span>
-        {control.requestedPlanning && <span data-testid="composer-permission-planning-note">After the plan</span>}
+    <div data-testid="composer-permission-section">
+      <MenuStrip className={cn('text-picker-ink', alone ? 'mb-3.5 border-picker-hair' : 'h-10 border-0')}>
+        <span className="flex-1">Permissions</span>
+        {control.requestedPlanning && (
+          <span data-testid="composer-permission-planning-note" className="text-meta font-normal text-picker-sub">
+            After the plan
+          </span>
+        )}
+      </MenuStrip>
+      <div className="px-3.5 pb-3.5">
+        <StepSlider
+          testId="composer-permission-slider"
+          stopTestIdPrefix="composer-permission-mode-select-option-"
+          label="Permissions"
+          edge={32}
+          stops={stops}
+          value={control.requested}
+          pending={control.asking ? 'yolo' : null}
+          resendsSame={control.resendsSame}
+          onAsk={setAsked}
+          pointed={hover}
+          onHover={setHover}
+          describedBy={hintId}
+          onCommit={(id) => control.onSelect(id as ExecutionMode)}
+        />
+        <p
+          id={hintId}
+          className={cn('mt-2 text-meta/4 text-picker-sub', differs && !control.requestedPlanning && 'text-warning')}
+        >
+          {line}
+        </p>
       </div>
-      <StepSlider
-        testId="composer-permission-slider"
-        stopTestIdPrefix="composer-permission-mode-select-option-"
-        label="Permissions"
-        stops={stops}
-        value={control.requested}
-        pending={control.asking ? 'yolo' : null}
-        resendsSame={control.resendsSame}
-        onAsk={setAsked}
-        pointed={hover}
-        onHover={setHover}
-        describedBy={hintId}
-        onCommit={(id) => control.onSelect(id as ExecutionMode)}
-      />
-      <p
-        id={hintId}
-        className={cn('mt-2 text-meta/4 text-picker-sub', differs && !control.requestedPlanning && 'text-warning')}
-      >
-        {line}
-      </p>
     </div>
   );
 }

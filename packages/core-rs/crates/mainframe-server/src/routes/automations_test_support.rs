@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use mainframe_automations::credentials::{CredentialStore, FileCredentialStore};
-use mainframe_automations::ports::SystemClock;
+use mainframe_automations::ports::{Notifier, SystemClock};
 use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
 use serde_json::{Value, json};
@@ -34,6 +34,15 @@ pub(crate) async fn automations_over(
     credentials: Arc<dyn CredentialStore>,
     dir: TempDir,
 ) -> AutomationsHarness {
+    automations_telling(Arc::new(FakeNotifier::default()), credentials, dir).await
+}
+
+/// The same harness over a notifier the test listens to.
+pub(crate) async fn automations_telling(
+    notifier: Arc<dyn Notifier>,
+    credentials: Arc<dyn CredentialStore>,
+    dir: TempDir,
+) -> AutomationsHarness {
     let base = AppCtx::test_ctx();
     let engine = AutomationsEngine::new(
         AutomationsConfig {
@@ -42,7 +51,7 @@ pub(crate) async fn automations_over(
         },
         AutomationsPorts {
             agent: Arc::new(FakeAgentPort::failing_start("no agent in route tests")),
-            notifier: Arc::new(FakeNotifier::default()),
+            notifier,
             events: Arc::new(DaemonEventSink::new(base.core.broadcast.clone())),
             projects: Arc::new(DbProjectRegistry::new(base.core.db.clone())),
             files: Arc::new(base.core.own_files.clone()),

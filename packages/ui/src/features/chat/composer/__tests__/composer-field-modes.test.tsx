@@ -4,11 +4,19 @@
  * the field through `composer-field-driver`, so nothing depends on which element it is.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cyclePermission, Harness, settle, steering, turn, type HarnessProps } from './composer-field-harness';
+import {
+  background,
+  cyclePermission,
+  Harness,
+  settle,
+  steering,
+  turn,
+  type HarnessProps,
+} from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AppendMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { useComposerSegments } from '../segments/segment-store';
+import { useDraftContent } from '../draft-content/draft-content-store';
 import {
   FIELD_MODES,
   fieldText,
@@ -39,7 +47,8 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     useUiPrefs.setState({ enterWhileRunning: 'queue' });
     steering.can = true;
     turn.waiting = false;
-    useComposerSegments.setState({ byThread: {} });
+    background.agents = false;
+    useDraftContent.setState({ byThread: {} });
     setFieldMode(mode);
   });
   afterEach(() => setFieldMode('textarea'));
@@ -95,7 +104,7 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(screen.getByTestId('chat-composer-input')).toBeInTheDocument();
   });
 
-  it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean; waiting?: boolean }, string]>([
+  it.each<[string, HarnessProps, { steer?: boolean; waiting?: boolean; agents?: boolean }, string]>([
     ['before the first message', {}, {}, 'Ask anything, @ to mention, / for actions'],
     ['once the thread has messages', { started: true }, {}, 'Reply to the agent…'],
     ['mid-run', { started: true, running: true }, {}, 'Enter sends when the agent finishes · Alt+Enter sends now'],
@@ -111,13 +120,16 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
       { waiting: true },
       'Answer above · Enter sends when the agent finishes',
     ],
-    ['with a pending quote', { running: true }, { quote: true }, 'Add a message…'],
-  ])('placeholder %s', async (_when, props, { steer, quote, waiting }, expected) => {
+    [
+      'while background agents run alone',
+      { started: true },
+      { agents: true },
+      'Enter sends when the background agents finish · Alt+Enter sends now',
+    ],
+  ])('placeholder %s', async (_when, props, { steer, waiting, agents }, expected) => {
     turn.waiting = waiting ?? false;
+    background.agents = agents ?? false;
     if (steer) useUiPrefs.setState({ enterWhileRunning: 'steer' });
-    if (quote) {
-      useComposerSegments.setState({ byThread: { 'thread-1': { committed: [], liveQuote: { id: 'q', text: 'q' } } } });
-    }
     render(<Harness {...props} />);
     expect(placeholderOf(await findField())).toBe(expected);
   });
@@ -150,13 +162,19 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     { prefers: 'steer', altKey: true, steers: undefined, canSteer: true },
     { prefers: 'steer', altKey: false, steers: undefined, canSteer: false },
     { prefers: 'steer', altKey: true, steers: undefined, canSteer: false },
+    { prefers: 'queue', altKey: false, steers: undefined, canSteer: true, agents: true },
+    { prefers: 'queue', altKey: true, steers: true, canSteer: true, agents: true },
+    { prefers: 'steer', altKey: false, steers: true, canSteer: true, agents: true },
+    { prefers: 'steer', altKey: false, steers: undefined, canSteer: true, waiting: true },
   ] as const)(
-    'mid-run Enter: $prefers preferred, ⌥ $altKey, can steer $canSteer',
-    async ({ prefers, altKey, steers, canSteer }) => {
+    'Enter into work: $prefers preferred, ⌥ $altKey, can steer $canSteer, only agents $agents, waiting $waiting',
+    async ({ prefers, altKey, steers, canSteer, ...work }) => {
+      background.agents = 'agents' in work;
+      turn.waiting = 'waiting' in work;
       useUiPrefs.setState({ enterWhileRunning: prefers });
       steering.can = canSteer;
       const onNew = vi.fn();
-      const field = await mountFocused({ running: true, onNew });
+      const field = await mountFocused({ running: !background.agents && !turn.waiting, onNew });
       typeInto(field, 'now');
 
       const event = pressKey(field, 'Enter', { altKey });

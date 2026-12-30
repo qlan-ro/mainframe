@@ -29,7 +29,8 @@ pub struct ForkCut {
 /// The `ForkPinError::PointNotFound` reason for a cut message the provider
 /// transcript doesn't hold. One copy for the chat layer and every adapter, so
 /// the user sees one message for one situation.
-pub const FORK_CUT_NOT_FOUND_REASON: &str = "Couldn't find this message in the chat's transcript";
+pub const FORK_CUT_NOT_FOUND_REASON: &str =
+    "Couldn't find this message in the session's transcript";
 
 /// Failure modes for `Adapter::pin_fork_point`.
 #[derive(Debug, Clone, PartialEq)]

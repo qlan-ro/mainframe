@@ -1,5 +1,5 @@
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Saves an exported text under `name` in the Downloads folder. The webview
 /// itself drops every download.
@@ -11,15 +11,25 @@ pub async fn save_download(name: String, content: String) -> Result<(), String> 
     save_new(&folder, &name, &content)
 }
 
-/// Never replaces a file, and never writes outside `folder`.
 fn save_new(folder: &Path, name: &str, content: &str) -> Result<(), String> {
-    if Path::new(name).file_name() != Some(name.as_ref()) {
-        return Err(format!("'{name}' is not a file name"));
-    }
-    std::fs::create_dir_all(folder)
-        .and_then(|()| std::fs::File::create_new(folder.join(name)))
-        .and_then(|mut file| file.write_all(content.as_bytes()))
+    write_new(folder, name, content)
+        .map(drop)
         .map_err(|e| format!("Saving {name} to your Downloads folder failed: {e}"))
+}
+
+/// Never replaces a file, and never writes outside `folder`.
+pub(super) fn write_new(folder: &Path, name: &str, content: &str) -> std::io::Result<PathBuf> {
+    if Path::new(name).file_name() != Some(name.as_ref()) {
+        let message = format!("'{name}' is not a file name");
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            message,
+        ));
+    }
+    std::fs::create_dir_all(folder)?;
+    let path = folder.join(name);
+    std::fs::File::create_new(&path)?.write_all(content.as_bytes())?;
+    Ok(path)
 }
 
 #[cfg(test)]

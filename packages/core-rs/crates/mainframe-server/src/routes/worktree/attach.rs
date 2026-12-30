@@ -38,12 +38,12 @@ pub(super) async fn attach_worktree(
     };
     let project_root = match attach_project_root(&ctx, &id).await {
         Ok(Some(path)) => path,
-        Ok(None) => return fail(StatusCode::NOT_FOUND, "Chat project not found"),
+        Ok(None) => return fail(StatusCode::NOT_FOUND, "The session’s project was not found"),
         Err(err) => {
             tracing::warn!(chat_id = id, error = %err, "could not load chat project");
             return fail(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Could not load chat project",
+                "Could not load the session’s project",
             );
         }
     };

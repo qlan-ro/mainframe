@@ -17,7 +17,6 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { sendNotification, isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
 
 /** Tauri injects this global into its webview; absent in a plain browser. */
 const IS_TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -159,6 +158,11 @@ export async function saveDownload(name: string, content: string): Promise<void>
   await invoke<void>('save_download', { name, content });
 }
 
+/** Puts a text on the clipboard as a file. */
+export async function copyFile(name: string, content: string): Promise<void> {
+  await invoke<void>('copy_file', { name, content });
+}
+
 /**
  * Reads a binary file from disk and returns its contents as a base64 string.
  * Path must be under the user home directory.
@@ -170,24 +174,23 @@ export async function readFileBase64(path: string): Promise<string | null> {
   return invoke<string | null>('read_file_base64', { path });
 }
 
-/**
- * Shows an OS-native notification. No-op in browser dev mode.
- *
- * Permission is requested on first use: `sendNotification` silently does nothing
- * on a machine that never granted it, so a send without this gate is invisible.
- */
-export async function showNotification(title: string, body?: string): Promise<void> {
-  if (!IS_TAURI) return;
-  let granted = await isPermissionGranted();
-  if (!granted) granted = (await requestPermission()) === 'granted';
-  if (!granted) {
-    console.warn('[tauri/bridge] notification permission denied; skipping', title);
-    return;
-  }
-  sendNotification({ title, body });
+/** The shell shows no banner while its window is in front. */
+export async function showBanner(...[title, body = '', opens]: Parameters<HostBridge['notify']>): Promise<boolean> {
+  return IS_TAURI && invoke<boolean>('show_banner', { title, body, opens: opens ?? null });
 }
 
-import type { UpdateStatus, DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
+export const quit: HostBridge['quit'] = {
+  now: () => invoke('quit_now'),
+  closeWindow: () => invoke('close_main_window'),
+};
+
+export const arrivals: HostBridge['arrivals'] = {
+  take: (kind) => (IS_TAURI ? invoke('take_arrival', { kind }) : Promise.resolve(null)),
+  onArrived: async (callback) =>
+    IS_TAURI ? listen<keyof Arrivals>('arrival', ({ payload }) => callback(payload)) : () => {},
+};
+
+import type { Arrivals, HostBridge, UpdateStatus, DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 
 /** Reports user activity state to the daemon sidecar. No-op in browser dev mode. */
 export async function reportActivity(state: 'active' | 'idle'): Promise<void> {

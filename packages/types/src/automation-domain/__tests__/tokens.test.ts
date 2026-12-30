@@ -58,7 +58,7 @@ describe('triggerTokens', () => {
       },
       {
         ref: { stepId: 'trigger', output: 'chatId' },
-        label: 'Chat',
+        label: 'Session',
         type: 'text',
         sourceKind: 'trigger',
         source: 'Trigger',
@@ -97,7 +97,7 @@ describe('stepProduces — named camelCase outputs', () => {
       },
       {
         ref: { stepId: 'pick-feature', output: 'chatId' },
-        label: 'Chat',
+        label: 'Session',
         type: 'text',
         sourceKind: 'agent',
         source: 'Ask agent',

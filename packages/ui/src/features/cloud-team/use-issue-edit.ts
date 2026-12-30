@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useKeptState } from '../shared/kept-forms';
 import type { CloudApi, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { formatCloudError, isRevisionConflict, UNASSIGNED } from './cloud-errors';
 
@@ -20,8 +21,8 @@ export type IssueFields = ReturnType<typeof fieldsOf>;
 
 /** One person's edit of a shared task, checked against the revision it began from. */
 export function useIssueEdit({ api, issue, onUpdated, onChanged }: Options) {
-  const [base, setBase] = useState(issue);
-  const [fields, setFields] = useState(() => fieldsOf(issue));
+  const [base, setBase] = useKeptState('base', () => issue);
+  const [fields, setFields] = useKeptState('fields', () => fieldsOf(issue));
   const [notes, setNotes] = useState<(keyof IssueFields)[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

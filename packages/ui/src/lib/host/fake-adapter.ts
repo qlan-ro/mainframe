@@ -102,6 +102,7 @@ export class FakeHostBridge implements HostBridge {
       Promise.resolve(this.overrides.fs?.readFileBase64 ?? null),
     showItemInFolder: (_path: string): Promise<void> => Promise.resolve(),
     openPath: (_path: string): Promise<void> => Promise.resolve(),
+    copyFile: (_name: string, _content: string): Promise<void> => Promise.resolve(),
     saveDownload: async (name: string, content: string): Promise<void> => {
       const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
       const link = document.createElement('a');
@@ -119,9 +120,16 @@ export class FakeHostBridge implements HostBridge {
     },
   };
 
-  notify(_title: string, _body?: string): Promise<void> {
-    return Promise.resolve();
+  notify(..._banner: Parameters<HostBridge['notify']>): Promise<boolean> {
+    return Promise.resolve(false);
   }
+
+  quit: HostBridge['quit'] = { now: () => Promise.resolve(), closeWindow: () => Promise.resolve() };
+
+  arrivals: HostBridge['arrivals'] = {
+    take: () => Promise.resolve(null),
+    onArrived: () => Promise.resolve(() => {}),
+  };
 
   setZoom(_factor: number): void {
     /* no-op in browser/dev — page zoom is a native-shell capability */

@@ -4,9 +4,10 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useBotMentions } from '@/features/chat/composer/bot-mentions';
-import { TranscriptCover } from '@/features/chat/thread/transcript-cover';
-import { useViewTabs } from '@/store/view-tabs';
-import { PageHeaderTools } from '../page/PageHeaderTools';
+import { usePageSplit } from '@/store/page-split';
+import { useDirectBot } from '../bot-directory';
+import { BotMenu } from '../page/BotMenu';
+import { OverviewToggle } from '../page/PageHeaderTools';
 import { BotExchangeSlots } from '@/features/chat/messages/BotExchanges';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
@@ -35,6 +36,9 @@ const fake = vi.hoisted(() => ({
   personalHandoffs: { list: vi.fn(), send: vi.fn() },
   bound: vi.fn(),
   access: vi.fn(),
+}));
+vi.mock('@/features/chat/composer/config-toolbar/use-config-menu', () => ({
+  useConfigMenu: () => ({ menu: null, tuning: {}, mode: 'default', unattended: {} }),
 }));
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: fake }));
 vi.mock('@/lib/api/assistant-handoffs', () => ({ assistantHandoffs: fake.personalHandoffs }));
@@ -159,12 +163,21 @@ function Child() {
     <span>Ordinary chat</span>
   );
 }
+function Header() {
+  const bot = useDirectBot(fake.chat);
+  if (!bot?.coordinator) return null;
+  return (
+    <>
+      <OverviewToggle />
+      <BotMenu bot={bot} projectId={fake.chat.startsWith('scratch') ? undefined : fake.project} />
+    </>
+  );
+}
 function app() {
   return (
     <DaemonPortProvider port={42231}>
-      <PageHeaderTools />
+      <Header />
       <BotWorkspace conversation={fake.chat}>
-        <TranscriptCover />
         <BotExchangeSlots>
           <Child />
         </BotExchangeSlots>
@@ -191,7 +204,7 @@ afterEach(() => {
   fake.running.clear();
   fake.brokeOff.clear();
   resetBotDirectories();
-  useViewTabs.setState({ tabs: {} });
+  usePageSplit.setState({ fits: true, open: false });
 });
 
 export { app, bot, directory, fake };

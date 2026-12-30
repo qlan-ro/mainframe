@@ -1,10 +1,10 @@
-//! What teammates shared with one person or offered them: who, what kind, where and when.
+//! What teammates did for one person: shared, offered, finished, commented or reviewed. Who, what kind, where and when.
 //! Never a title or content.
 use rusqlite::{Transaction, params};
 use serde::Serialize;
 
 use crate::ApiError;
-use crate::access::Access;
+use crate::access::{Access, is_live_membership};
 use crate::store::now;
 
 const KEEP_DAYS: i64 = 30;
@@ -15,6 +15,12 @@ pub(crate) enum Kind {
     Session,
     Artifact,
     Chat,
+    /// A task was finished.
+    Done,
+    /// A task got a comment.
+    Comment,
+    /// A review was completed.
+    Review,
 }
 
 impl Kind {
@@ -23,6 +29,9 @@ impl Kind {
             Self::Session => "session",
             Self::Artifact => "artifact",
             Self::Chat => "chat",
+            Self::Done => "done",
+            Self::Comment => "comment",
+            Self::Review => "review",
         }
     }
 }
@@ -134,6 +143,25 @@ pub(crate) fn chat(
     add(tx, access, Kind::Chat, offer, &[recipient.to_owned()])
 }
 
+/// Tells `people` what the caller did with something of theirs. Never the caller, nor who left the project.
+pub(crate) fn theirs(
+    tx: &Transaction<'_>,
+    access: &Access,
+    (kind, item): (Kind, &str),
+    people: &[&str],
+) -> Result<(), ApiError> {
+    let mut told = Vec::new();
+    for &person in people {
+        if person != access.membership_id()
+            && !told.iter().any(|id| id == person)
+            && is_live_membership(tx, &access.project.id, person)?
+        {
+            told.push(person.to_owned());
+        }
+    }
+    add(tx, access, kind, item, &told)
+}
+
 /// The number of the caller's newest notice. It never goes back.
 pub(crate) fn latest(tx: &Transaction<'_>, user: &str) -> Result<i64, ApiError> {
     Ok(tx.query_row(
@@ -152,6 +180,11 @@ pub(crate) fn after(tx: &Transaction<'_>, user: &str, since: i64) -> Result<News
                WHERE v.share_id = n.item_id AND v.membership_id = n.recipient_id)
              WHEN 'artifact' THEN EXISTS (SELECT 1 FROM artifacts a
                WHERE a.id = n.item_id AND a.archived = 0)
+             WHEN 'done' THEN EXISTS (SELECT 1 FROM issues i
+               WHERE i.id = n.item_id AND i.status = 'done')
+             WHEN 'comment' THEN 1
+             WHEN 'review' THEN EXISTS (SELECT 1 FROM artifact_reviews r
+               JOIN artifacts a ON a.id = r.artifact_id AND a.archived = 0 WHERE r.id = n.item_id)
              ELSE EXISTS (SELECT 1 FROM handoff_offers o
                WHERE o.id = n.item_id AND o.status = 'pending' AND o.expires_at > ?3)
            END

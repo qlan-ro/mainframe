@@ -5,6 +5,7 @@ pub(in crate::chat_manager) struct PriorState {
     process_state: Option<ProcessState>,
     failed_at: Option<String>,
     failure_reason: Option<String>,
+    stopped_by: Option<mainframe_types::stopped::StoppedBy>,
 }
 
 impl PriorState {
@@ -14,6 +15,7 @@ impl PriorState {
             process_state: guard.chat.process_state.flatten(),
             failed_at: guard.chat.failed_at.clone(),
             failure_reason: guard.chat.failure_reason.clone(),
+            stopped_by: guard.chat.stopped_by.clone(),
         }
     }
 }
@@ -56,6 +58,7 @@ impl ChatManager {
             &ChatPatch {
                 failed_at: Some(prior.failed_at.clone()),
                 failure_reason: Some(prior.failure_reason.clone()),
+                stopped_by: Some(prior.stopped_by.clone()),
                 process_state: Some(prior.process_state),
                 ..Default::default()
             },
@@ -64,6 +67,7 @@ impl ChatManager {
             let mut guard = post.lock_recover();
             guard.chat.failed_at = prior.failed_at;
             guard.chat.failure_reason = prior.failure_reason;
+            guard.chat.stopped_by = prior.stopped_by;
             guard.chat.process_state = Some(prior.process_state);
             guard.chat.clone()
         };

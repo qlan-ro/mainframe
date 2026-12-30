@@ -11,11 +11,12 @@ async function seed({ page }: CaptureContext) {
   await seedWorkbench(page);
   await openView(page, 'automations');
   await click(page, 'sidebar-new');
-  await page.getByTestId('automations-editor-name').fill('Review new releases');
+  await suffix(page, 'prompt').fill('Review the new releases and list what changed');
+  await parkPointer(page);
 }
-async function step(p: Page, kind: string) {
+export async function step(p: Page, kind: string) {
   await click(p, add);
-  await click(p, add + '-verb-' + kind);
+  await click(p, add + '-' + kind);
   await parkPointer(p);
 }
 async function trigger(p: Page, kind: string) {
@@ -23,6 +24,7 @@ async function trigger(p: Page, kind: string) {
   await click(p, 'when-add-' + kind);
   await parkPointer(p);
 }
+const schedule = (p: Page) => p.locator('[data-testid^="automations-trigger-"][data-testid$="-toggle"]').click();
 async function setup(p: Page, index = 0) {
   await p.locator('[data-testid^="automations-step-setup-"]').nth(index).click();
 }
@@ -36,16 +38,16 @@ const pickers = [
     await click(p, add);
   }),
   shot('token-picker', 'Insert a variable', async (p) => {
-    await click(p, add + '-verb-ask_agent');
+    await p.keyboard.press('Escape');
     await suffix(p, 'var-picker').click();
   }),
   shot('schedule-picker', 'Choose a schedule', async (p) => {
     await p.keyboard.press('Escape');
-    await trigger(p, 'schedule');
+    await schedule(p);
     await suffix(p, 'schedule-frequency').click();
     await p.getByRole('listbox').waitFor();
   }),
-  shot('webhook', 'Webhook', async (p) => {
+  shot('webhook', 'A webhook as a second trigger', async (p) => {
     await p.keyboard.press('Escape');
     await trigger(p, 'webhook');
   }),
@@ -55,24 +57,27 @@ const pickers = [
   }),
   shot('structure-middle', 'Conditional steps', async (p) => {
     await click(p, add + '-verb-if');
-    await step(p, 'notify');
+    await step(p, 'verb-notify');
   }),
 ];
 const extras = [
-  shot('notify-config', 'Notification settings', (p) => step(p, 'notify')),
-  shot('trigger-preset', 'Daily schedule', (p) => trigger(p, 'schedule')),
+  shot('notify-config', 'Notification settings', (p) => step(p, 'verb-notify')),
+  shot('trigger-preset', 'Daily schedule, as a new automation starts', schedule),
   shot('trigger-once', 'Run once', async (p) => {
     await suffix(p, 'schedule-frequency').click();
     await suffix(p, 'schedule-frequency-option-once').click();
+    // The daemon checks this against the real clock, not the capture's.
+    await p.getByLabel('Date and time').fill('2030-01-07T09:00');
   }),
   shot('trigger-menu', 'Add a trigger', (p) => click(p, 'when-add')),
 ];
 const steps = [
   shot('steps', 'Automation steps', async (p) => {
-    for (const [index, kind] of ['ask_agent', 'run_action', 'ask_me', 'notify'].entries()) {
+    // A new step arrives open, like the first one.
+    await setup(p);
+    for (const [index, kind] of ['action-run_command', 'verb-ask_me', 'verb-notify'].entries()) {
       await step(p, kind);
-      // A new step arrives open.
-      await setup(p, index);
+      await setup(p, index + 1);
     }
   }),
   shot('agent-command-config', 'Agent and action', async (p) => {
@@ -85,9 +90,11 @@ const steps = [
     await setup(p, 2);
     await setup(p, 3);
   }),
-  shot('validation', 'Missing fields', async (p) => {
-    await p.getByTestId('automations-editor-name').clear();
-    await p.getByTestId('automations-editor-issues').waitFor();
+  shot('validation', 'What is missing stands beside the step. Its name in the bar opens it', async (p) => {
+    await setup(p, 2);
+    await setup(p, 3);
+    await click(p, 'editor-issue-0');
+    await parkPointer(p);
   }),
 ];
 export function addEditor(area: CaptureArea) {

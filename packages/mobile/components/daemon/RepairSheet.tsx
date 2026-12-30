@@ -175,8 +175,8 @@ function RepairForm({ server, onClose }: { server: Server; onClose: () => void }
         </View>
         <Guidance error={error.address} hint="Use the worker address without a path." />
         <Text className="mt-4 mb-4 text-center text-mv-14 leading-5 text-mv-text-2">
-          On the worker, open <Text className="font-semibold text-mv-text">Remote Access → Generate pairing code</Text>.
-          It&apos;s valid for 5 minutes.
+          On the worker, open <Text className="font-semibold text-mv-text">Connections → Pair</Text>. A code works for 5
+          minutes.
         </Text>
         <PairCodeInput
           InputComponent={BottomSheetTextInput}

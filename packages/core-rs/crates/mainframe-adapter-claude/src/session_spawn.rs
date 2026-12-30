@@ -34,7 +34,9 @@ impl ClaudeSession {
             &mut cmd,
             options.orchestration_mcp.as_ref(),
         );
-        let mut child = cmd.spawn()?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|error| AdapterError::cli_spawn("Claude Code", error))?;
 
         let pid = child.id().unwrap_or(0);
         self.start_stdin(child.stdin.take());
@@ -254,7 +256,7 @@ pub(super) fn build_args(
         .map(execution_mode_cli)
         .unwrap_or("default")
         .to_string();
-    let cli_mode = if options.plan_mode == Some(true) {
+    let cli_mode = if options.plan_mode == Some(true) && !options.read_only {
         "plan".to_string()
     } else {
         base_mode.clone()
@@ -264,9 +266,7 @@ pub(super) fn build_args(
     if bypass != LaunchBypass::Missing {
         args.push("--allow-dangerously-skip-permissions".to_string());
     }
-    args.extend(crate::orchestration_args::orchestration_args(
-        options.orchestration_mcp.as_ref(),
-    ));
+    args.extend(crate::orchestration_args::tool_args(options));
     (args, base_mode)
 }
 

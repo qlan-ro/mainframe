@@ -1,10 +1,11 @@
-/** Removing a note: which worker the question belongs to, and what it says when nothing was removed. */
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+/** Removing a note: at once, with Undo, on whichever worker the person is by then. */
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
+import { Toaster } from '@/components/ui/sonner';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { finishDeletes } from '../../../undo-delete/delete-with-undo';
 import { useProjectSettings } from '../../project-settings-store';
 import { cloud, signIn, signOut } from './cloud-net';
 import { resetNet, showSettings } from './worker-net';
@@ -21,55 +22,68 @@ const keep = (accountId: string | null, ...notes: string[]) =>
 beforeEach(() => {
   resetNet();
   useProjectSettings.setState({ tab: 'general' });
-  render(<ConfirmDialogHost />);
+  render(<Toaster />);
 });
-afterEach(() => {
-  act(() => useConfirmBridge.getState().resolve(false));
+afterEach(async () => {
+  switchTo('local');
+  act(() => void toast.dismiss());
   act(signOut);
+  cleanup();
   vi.unstubAllGlobals();
+  // Let Sonner’s exit timer finish before teardown.
+  await new Promise((resolve) => setTimeout(resolve, 250));
 });
 
 const switchTo = (id: string) => act(() => setActiveDaemon({ ...getActiveDaemon(), id }));
-async function askToRemove(list: string) {
+async function remove(list: string) {
   const notes = await screen.findByRole('list', { name: list });
   await userEvent.click(within(notes).getByRole('button', { name: `Remove note: ${LAUNCH}` }));
-  return screen.findByRole('button', { name: 'Remove note' });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  await waitFor(() => expect(screen.queryByText(LAUNCH)).toBeNull());
+  return screen.findByRole('button', { name: 'Undo' });
 }
 
 it.each([
   ['a private note', null, 'Project knowledge'],
   ['an “Only you” note', 'u1', 'Your own notes'],
-])('drops the question about %s with its worker, and removes it once asked there again', async (_what, owner, list) => {
+])('puts %s back where it was, also from another worker', async (_what, owner, list) => {
   if (owner) await signIn('owner');
-  keep(owner, LAUNCH);
+  keep(owner, 'First', LAUNCH, 'Last');
   showSettings();
-  await askToRemove(list);
+  const undo = await remove(list);
   switchTo('studio');
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await userEvent.click(undo);
 
   switchTo('local');
-  await userEvent.click(await askToRemove(list));
-  await waitFor(() => expect(screen.queryByText(LAUNCH)).toBeNull());
+  const notes = await screen.findByRole('list', { name: list });
+  const texts = within(notes).getAllByRole('button', { name: /^Remove note/ });
+  expect(texts.map((button) => button.getAttribute('aria-label'))).toEqual([
+    'Remove note: First',
+    `Remove note: ${LAUNCH}`,
+    'Remove note: Last',
+  ]);
 });
 
-it('keeps the question about a shared note, which Cloud removes from any worker', async () => {
+it('removes a shared note for everyone only once Undo is over, from any worker', async () => {
   await signIn('owner');
   const entries = [{ id: 'launch', text: LAUNCH, authorId: 'mem-james' }];
   cloud.knowledge = { ...cloud.knowledge, entries };
   showSettings();
-  const confirm = await askToRemove('Project knowledge');
+  await remove('Project knowledge');
   switchTo('studio');
-  await userEvent.click(confirm);
-  await waitFor(() => expect(screen.queryByText(LAUNCH)).toBeNull());
+  expect(screen.queryByText(LAUNCH)).toBeNull();
+  expect(cloud.writes).toEqual([]);
+  await act(() => finishDeletes(() => true));
   expect(cloud.writes).toMatchObject([{ method: 'DELETE', path: expect.stringMatching(/\/entries\/launch$/) }]);
+  expect(screen.queryByText(LAUNCH)).toBeNull();
 });
 
 it('says so when the note changed in another window meanwhile, and shows the note as it is now', async () => {
   keep(null, LAUNCH);
   showSettings();
-  const confirm = await askToRemove('Project knowledge');
+  const button = await screen.findByRole('button', { name: `Remove note: ${LAUNCH}` });
   keep(null, 'The launch is in April');
-  await userEvent.click(confirm);
-  expect(await screen.findByText('This note was removed or changed. Check the latest notes.')).toBeVisible();
+  await userEvent.click(button);
+  expect(await screen.findByText('This note was removed or changed. Check the latest notes.')).toBeInTheDocument();
   expect(screen.getByText('The launch is in April')).toBeInTheDocument();
 });

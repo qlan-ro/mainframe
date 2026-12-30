@@ -48,7 +48,7 @@ fn a_daemon_that_dies_is_started_again() {
     });
     assert_eq!(
         handle.failure().as_deref(),
-        Some("The daemon stopped unexpectedly. Starting it again.")
+        Some("Mainframe’s worker stopped unexpectedly. Starting it again.")
     );
     let [first, second] = [first, handle.pid()].map(Option::unwrap);
     assert!(handle.owns(second));
@@ -70,7 +70,7 @@ fn a_taken_port_is_named_and_quitting_prevents_the_restart() {
     assert_eq!(
         handle.failure(),
         Some(format!(
-            "Another program is using port {port}. The daemon starts once that port is free."
+            "Another program is using port {port}. Mainframe starts once that port is free."
         ))
     );
     handle.stop();

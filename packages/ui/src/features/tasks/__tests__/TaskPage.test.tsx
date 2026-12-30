@@ -1,19 +1,20 @@
 import { expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { updateTodo, type Todo } from '@/lib/api/todos';
+import { storeDeletes, useDeletes } from '../../undo-delete/pending';
 import { TaskPage } from '../TaskPage';
 import { useTodosStore } from '../use-todos-store';
 import { useTasksModal } from '../use-tasks-modal';
 
+const openSessionPlace = vi.hoisted(() => vi.fn());
+vi.mock('@/features/sessions/open-session-place', () => ({ openSessionPlace }));
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([{ number: 2, id: 'source', title: 'Collect seeds', status: 'done' }]),
   listAttachments: vi.fn().mockResolvedValue([{ id: 'img', filename: 'plant.png', mimeType: 'image/png' }]),
   getAttachment: vi.fn().mockResolvedValue({ data: 'YWJj' }),
   updateTodo: vi.fn().mockResolvedValue(undefined),
-  deleteTodo: vi.fn().mockResolvedValue(undefined),
 }));
 
 const todo: Todo = {
@@ -39,7 +40,6 @@ async function readTask(task = todo) {
   render(
     <TooltipProvider>
       <TaskPage port={31543} todo={task} close={close} start={vi.fn()} edit={vi.fn()} />
-      <ConfirmDialogHost />
     </TooltipProvider>,
   );
   return close;
@@ -54,12 +54,12 @@ it('shows labels and read-only images and opens the dependency in the same proje
   expect(useTasksModal.getState().edit).toEqual({ projectId: 'plot', todoId: 'source' });
 });
 
-it('asks before deleting from the reading view', async () => {
+it('deletes from the reading view at once and closes it', async () => {
   const close = await readTask();
   await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-  expect(close).not.toHaveBeenCalled();
-  await userEvent.click(await screen.findByTestId('tasks-delete-confirm-confirm'));
   expect(close).toHaveBeenCalledOnce();
+  expect(useDeletes.getState().items).toMatchObject([{ kind: 'task', scope: 'plot', key: 'garden' }]);
+  storeDeletes([]);
 });
 
 it.each([
@@ -72,4 +72,16 @@ it.each([
   await userEvent.click(field);
   await userEvent.click(screen.getByRole('option', { name }));
   expect(updateTodo).toHaveBeenLastCalledWith(31543, 'garden', { status, resolution: null });
+});
+
+it('says which session the task came from and goes back to that message', async () => {
+  const source = { chatId: 'chat-2', messageId: 'a1', title: 'Refunds [late]' };
+  const close = await readTask({ ...todo, body: 'All of it.', source });
+  expect(screen.getByRole('dialog')).toHaveTextContent('All of it.');
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  await userEvent.click(screen.getByRole('link', { name: 'Refunds [late]' }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(openSessionPlace).toHaveBeenCalledWith(
+    expect.objectContaining({ chatId: 'chat-2', messageId: 'a1', words: 'All of it.' }),
+  );
 });

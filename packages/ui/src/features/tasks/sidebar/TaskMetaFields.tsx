@@ -46,7 +46,7 @@ export function TaskMetaFields({
   allTodos,
 }: TaskMetaFieldsProps) {
   return (
-    <>
+    <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <Label>Labels</Label>
         <LabelAutocomplete
@@ -88,6 +88,6 @@ export function TaskMetaFields({
         value={dependencies}
         onChange={onDepsChange}
       />
-    </>
+    </div>
   );
 }

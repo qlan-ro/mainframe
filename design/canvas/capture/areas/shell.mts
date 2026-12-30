@@ -2,6 +2,7 @@ import { addNotices } from '../components/boards.mts';
 import { addShellFlow } from './groups/navigation.mts';
 import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
 import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
+import { showFiles } from '../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   escape,
@@ -113,7 +114,7 @@ const area: CaptureArea = {
         },
         {
           id: 'workspace-open',
-          caption: '**Workspace open (W1–W3).** Search and the view controls stay in the sidebar title row.',
+          caption: '**Workspace open (W1–W3).** Open files take the right half, and their tabs stand over them.',
           setup: async ({ page }) => {
             await escape(page);
             await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
@@ -143,11 +144,11 @@ const area: CaptureArea = {
         },
         {
           id: 'reconnecting',
-          caption: '**Offline.** The chat says when you can send again.',
+          caption: '**Offline.** After ten seconds, a line above the message box says when you can send again.',
           setup: async ({ page }) => {
             await page.keyboard.press('Meta+b');
             await page.route('**/health', (route) => route.abort());
-            await page.getByText('You can send when it’s back.', { exact: false }).waitFor();
+            await page.getByText('You can send when it’s back.', { exact: false }).waitFor({ timeout: 20_000 });
           },
           wait: 800,
         },
@@ -160,7 +161,10 @@ const area: CaptureArea = {
       seed: workbench,
       viewport: { width: 800, height: 660 },
       states: [
-        { id: 'narrow-chat', caption: '**Narrow chat.** Search and the view controls stay in the sidebar title row.' },
+        {
+          id: 'narrow-chat',
+          caption: '**Narrow chat.** The session column is away. Its button at the top right slides it over the chat.',
+        },
         {
           id: 'narrow-dark',
           theme: 'dark',
@@ -179,17 +183,18 @@ const area: CaptureArea = {
       states: [
         {
           id: 'title-bar',
-          caption: '**Workspace closed (W1).** Chat, Workspace and Search share the sidebar title row.',
+          caption:
+            '**Workspace closed (W1).** The sidebar has More, Updates, Search and the theme. The chat has its name, side chat and workspace. The session column has its own button.',
           crop: [0, 0, 1440, 96],
         },
         {
           id: 'title-bar-workspace',
           caption:
-            '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel. Both sidebar toggles are pressed.',
+            '**Workspace open (W1–W3).** Its tabs and `+` stand over the panel. Files shows in the right column.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
             await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
-            await page.getByTestId('workspace-files-open').click();
+            await showFiles(page);
             await parkPointer(page);
           },
         },
@@ -198,7 +203,7 @@ const area: CaptureArea = {
           caption: '**Sidebar collapsed.** Usage is hidden. Show sidebar leads the first pane.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
-            await page.getByTestId('workspace-files-open').click();
+            await page.getByTestId('right-column-toggle').click();
             await page.getByTestId('surface-rail-workspace').click();
             await page.keyboard.press('Meta+b');
             await parkPointer(page);
@@ -247,7 +252,7 @@ const area: CaptureArea = {
         },
         {
           id: 'footer-hover',
-          caption: '**Footer hover.** A tooltip names the account and its workers.',
+          caption: '**Footer hover.** The tooltip says whether you are signed in.',
           crop: [0, 780, 720, 120],
           setup: async ({ page }) => {
             const usage = page.getByTestId('sidebar-usage-details');
@@ -268,7 +273,7 @@ const area: CaptureArea = {
         },
         {
           id: 'view-header',
-          caption: '**Another view.** Its name and the way back take the row under the title bar.',
+          caption: '**Another view.** The way back and its name stand at the top of the sidebar.',
           crop: [0, 0, 720, 480],
           setup: async ({ page }) => {
             await page.getByTestId('account-settings').click();

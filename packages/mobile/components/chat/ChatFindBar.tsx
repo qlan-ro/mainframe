@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { ChevronDown, ChevronUp, CircleX, Search } from 'lucide-react-native';
@@ -28,6 +28,10 @@ export function ChatFindBar({ state, query, onQuery, onStep, onClose }: ChatFind
   const current = query && state?.query === query ? state : null;
   const total = current?.total ?? 0;
   const settled = Boolean(current) && !(current?.loading && total === 0);
+  const step = (direction: 'next' | 'prev') => {
+    Keyboard.dismiss();
+    onStep(direction);
+  };
 
   return (
     <KeyboardDock>
@@ -40,11 +44,12 @@ export function ChatFindBar({ state, query, onQuery, onStep, onClose }: ChatFind
           <FindField
             query={query}
             onChange={onQuery}
-            onSubmit={() => onStep('next')}
+            onFocus={() => query && onQuery(query)}
+            onSubmit={() => step('next')}
             count={<FindCount query={query} settled={settled} state={current} color={t.text3} />}
           />
-          <StepButton label="Previous match" icon={ChevronUp} disabled={total === 0} onPress={() => onStep('prev')} />
-          <StepButton label="Next match" icon={ChevronDown} disabled={total === 0} onPress={() => onStep('next')} />
+          <StepButton label="Previous match" icon={ChevronUp} disabled={total === 0} onPress={() => step('prev')} />
+          <StepButton label="Next match" icon={ChevronDown} disabled={total === 0} onPress={() => step('next')} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Done"
@@ -77,11 +82,13 @@ function FindNote({ state }: { state: TranscriptFindState | null }) {
 function FindField({
   query,
   onChange,
+  onFocus,
   onSubmit,
   count,
 }: {
   query: string;
   onChange: (query: string) => void;
+  onFocus: () => void;
   onSubmit: () => void;
   count: ReactNode;
 }) {
@@ -101,7 +108,7 @@ function FindField({
         autoCorrect={false}
         returnKeyType="search"
         maxLength={FIND_QUERY_MAX_LENGTH}
-        submitBehavior="submit"
+        submitBehavior="blurAndSubmit"
         keyboardAppearance={t.name}
         className="flex-1 text-mv-text"
         style={{ fontSize: 17, paddingVertical: 10 }}
@@ -109,6 +116,7 @@ function FindField({
         placeholderTextColor={t.text3}
         value={query}
         onChangeText={onChange}
+        onFocus={onFocus}
         onSubmitEditing={onSubmit}
       />
       {count}

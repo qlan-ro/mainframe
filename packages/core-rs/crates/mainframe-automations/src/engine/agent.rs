@@ -249,7 +249,6 @@ fn build_request(step: &AskAgentStep, ctx: &VerbContext<'_>) -> AgentRequest {
         auto_approve: step.auto_approve.clone(),
         timeout_minutes: step.timeout_minutes,
         expects,
-        attachments: step.attachments.clone().unwrap_or_default(),
     }
 }
 

@@ -74,6 +74,7 @@ it('opens as an agent tab in the workspace, once, by its call', () => {
     {
       id: 'agent-agent',
       kind: 'agent',
+      mode: 'preview',
       title: 'Inspect files',
       chatId: 'chat-fixture',
       toolCallId: 'agent',

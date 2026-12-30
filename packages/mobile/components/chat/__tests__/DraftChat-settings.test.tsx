@@ -71,7 +71,10 @@ afterEach(() => {
 const LABELS: Record<string, string> = { default: 'Interactive', acceptEdits: 'Auto-edits', yolo: 'Unattended' };
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const press = (testID: string) => fireEvent.click(screen.getByTestId(testID));
-const write = (text: string) => fireEvent.change(screen.getByTestId('composer-input'), { target: { value: text } });
+const write = (text: string) => {
+  fireEvent.focus(screen.getByTestId('composer-input'));
+  fireEvent.change(screen.getByTestId('composer-input'), { target: { value: text } });
+};
 /** What the composer says about permissions. */
 const shownMode = () => screen.getByTestId('composer-chip-model').getAttribute('aria-label')?.split(' · ').at(-1);
 /** What the prompts really ran with, in the same words. */
@@ -96,7 +99,7 @@ async function openNewSession() {
   return view;
 }
 async function send() {
-  press('composer-send');
+  press(screen.queryByTestId('composer-unsent') ? 'composer-unsent-Send now' : 'composer-send');
   await pause(100);
 }
 
@@ -134,17 +137,17 @@ it('keeps the chosen mode when a failed first message is left, reopened and sent
   const view = await openNewSession();
   press('composer-chip-model');
   press('composer-sheet-model-perm-row');
-  press('composer-sheet-perm-mode-yolo');
+  press('composer-sheet-perm-mode-acceptEdits');
   write('Remove the old logs');
   daemon.dropNextPrompt = true;
   await send();
   view.unmount();
 
   await openNewSession();
-  expect(shownMode()).toBe('Permission mode: Unattended');
+  expect(shownMode()).toBe('Permission mode: Auto-edits');
   await send();
   expect(daemon.sessions.size).toBe(1);
-  expect(ranWith()).toEqual(['Permission mode: Unattended']);
+  expect(ranWith()).toEqual(['Permission mode: Auto-edits']);
 });
 
 it('moves the session of a failed first message to the mode now on screen', async () => {

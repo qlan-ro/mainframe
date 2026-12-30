@@ -31,14 +31,12 @@ async function openQuickDialog(page: Page): Promise<void> {
 }
 
 /**
- * Show the session panel, which always renders the Tasks section once open —
- * there is no per-card toggle any more (D20). `title-bar-details` TOGGLES the
- * WHOLE panel — clicking it while the panel is up would close it — so this
- * only clicks when the panel is absent.
+ * Shows the session panel, which has the Tasks section in every project. Its button TOGGLES the
+ * column, so this only clicks while the section is away.
  */
 async function openTasksCard(page: Page): Promise<void> {
   const card = page.getByTestId('session-panel-card-tasks');
-  if ((await card.count()) === 0) await page.getByTestId('session-panel-toggle').click();
+  if ((await card.count()) === 0) await page.getByTestId('right-column-toggle').click();
   await expect(card).toBeVisible({ timeout: 10_000 });
 }
 
@@ -74,9 +72,7 @@ test.describe('§tasks', () => {
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
-    // Wide enough for the session panel to dock INLINE (host must clear
-    // INLINE_MIN_WIDTH = 1044); at the harness default of 1280 the panel
-    // only floats, and the first board click would light-dismiss it.
+    // Room for the right column in a place of its own.
     await app.page.setViewportSize({ width: 2100, height: 900 });
     project = await createTauriProject(app.page);
     testImagePath = path.join(project.projectPath, 'test-attachment.png');
@@ -111,10 +107,9 @@ test.describe('§tasks', () => {
     await closeBoard(page);
 
     // The Tasks card replaced the left-sidebar section; a project is active, so
-    // it scopes to that project rather than showing the no-project note.
+    // it scopes to that project.
     await openTasksCard(page);
     await expect(page.getByTestId('session-panel-tasks-new')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('session-panel-tasks-no-project')).toHaveCount(0);
   });
 
   // ─── Quick-create (⌘⇧T) ─────────────────────────────────────────────────
@@ -357,7 +352,7 @@ test.describe('§tasks', () => {
 
   // ─── Filters ─────────────────────────────────────────────────────────────
 
-  test('filters: search narrows the board; the priority filter narrows further; Clear resets', async () => {
+  test('the search finds a word of the title or a priority, and its cross clears it', async () => {
     const { page } = app;
     await openBoard(page);
 
@@ -365,28 +360,17 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-card-3')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-1')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-4')).toHaveCount(0);
-    await page.getByTestId('tasks-filter-search').fill('');
 
-    // Only task #5 ("Zulu security review") has priority=critical. FilterMenu is a
-    // native DropdownMenu of checkbox items that `preventDefault()` on select (so
-    // several filters can be ticked in one open); Escape is the deterministic close,
-    // and the next click must not race the menu's exit.
-    await page.getByTestId('tasks-filter').click();
-    await page.getByTestId('tasks-filter-priority').click();
-    await page.getByTestId('tasks-filter-opt-critical').click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tasks-filter-opt-critical')).toHaveCount(0, { timeout: 5_000 });
+    // Only task #5 ("Zulu security review") has priority=critical.
+    await page.getByTestId('tasks-filter-search').fill('critical');
     await expect(page.getByTestId('tasks-card-5')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-1')).toHaveCount(0);
     await expect(page.getByTestId('tasks-card-3')).toHaveCount(0);
-    await expect(page.getByTestId('tasks-filter-remove-priority')).toBeVisible();
 
-    await page.getByTestId('tasks-filter').click();
-    await page.getByTestId('tasks-filter-clear-all').click();
+    await page.getByTestId('tasks-filter-clear-search').click();
     await expect(page.getByTestId('tasks-card-1')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-3')).toBeVisible();
     await expect(page.getByTestId('tasks-card-5')).toBeVisible();
-    await expect(page.getByTestId('tasks-filter-remove-priority')).toHaveCount(0);
 
     await closeBoard(page);
   });
@@ -493,7 +477,6 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-6').hover();
     await page.getByTestId('tasks-card-menu-6').click();
     await page.getByTestId('tasks-card-delete-6').click();
-    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-6')).toHaveCount(0, { timeout: 5_000 });
     await closeBoard(page);
 
@@ -510,7 +493,6 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-2').hover();
     await page.getByTestId('tasks-card-menu-2').click();
     await page.getByTestId('tasks-card-delete-2').click();
-    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-2')).toHaveCount(0, { timeout: 5_000 });
     await expectColumnCounts(page, { open: 3, in_progress: 1, done: 0 });
 
@@ -526,7 +508,6 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-read-edit').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
-    await page.getByTestId('tasks-delete-confirm-confirm').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-4')).toHaveCount(0, { timeout: 5_000 });

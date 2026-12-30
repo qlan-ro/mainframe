@@ -136,18 +136,16 @@ async fn status(
             Ok(p) => p,
             Err(e) => return e.into_response(),
         };
-    match ctx
-        .core
-        .git
-        .for_project(base_path.clone())
-        .working_tree()
-        .await
-    {
-        Ok(tree) => ok(StatusResult {
-            files: tree.files,
-            tree_state: tree.tree_state,
-            active_operation: tree.active_operation,
-        }),
+    let git = ctx.core.git.for_project(base_path.clone());
+    match git.working_tree().await {
+        Ok(mut tree) => {
+            git.name_moves(&mut tree).await;
+            ok(StatusResult {
+                files: tree.files,
+                tree_state: tree.tree_state,
+                active_operation: tree.active_operation,
+            })
+        }
         Err(e) => {
             if !is_not_git_repo_err(&e) {
                 tracing::warn!(error = %e, base_path, "Failed to get git status");

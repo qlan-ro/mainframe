@@ -34,7 +34,7 @@ public final class MacSign: NSObject, Sign {
         item.button?.toolTip = description
         let menu = NSMenu()
         menu.addItem(withTitle: "Agent is using \(question.app.name.plain(40))", action: nil, keyEquivalent: "")
-        menu.addItem(withTitle: "Chat: \(question.chatTitle.quoted(60))", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "Session: \(question.chatTitle.quoted(60))", action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Stop", action: #selector(stopPressed), keyEquivalent: "").target = self
         item.menu = menu

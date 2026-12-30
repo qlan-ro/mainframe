@@ -1,23 +1,19 @@
-import { useContext, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, ListChecks } from 'lucide-react-native';
+import { FadingName } from '../ui/fading-name';
 import { Text } from '../ui/text';
-import { useChatsStore } from '../../store/chats';
-import { activeTasks, activeTasksLabel, taskActivity } from '../../lib/delegation';
-import {
-  delegatedTasksOf,
-  type DelegatedTaskRow,
-} from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
-import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
+import { activeTasksLabel, taskActivity } from '../../lib/delegation';
+import type { DelegatedTaskRow } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import { AllTasks } from './AllTasks';
-
+import { useActiveTasks } from './activity/useActiveTasks';
 import {
-  ActivityOpen,
+  TRAY_END,
+  TRAY_ICON,
   TRAY_ROW_HEIGHT,
-  TrayList,
+  TRAY_TEXT_INSET,
   TrayCard,
-  TrayDivider,
   TrayHeader,
   useTrayTheme,
 } from './activity/ComposerTray';
@@ -32,15 +28,15 @@ function TaskRow({ row }: { row: DelegatedTaskRow }) {
       accessibilityLabel={`Open ${row.title}`}
       onPress={() => router.push(`/chat/${row.itemId}`)}
       className="flex-row items-center"
-      style={{ gap: 8, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12 }}
+      style={{ gap: 6, minHeight: TRAY_ROW_HEIGHT, paddingLeft: TRAY_TEXT_INSET, paddingRight: TRAY_END - 4 }}
     >
-      <Text numberOfLines={1} style={{ flex: 1, color: t.text, fontSize: 14 }}>
+      <FadingName fill surface="card" style={{ color: t.text, fontSize: 15 }}>
         {row.title}
-      </Text>
-      <Text style={{ color: waiting ? t.amber : t.text3, fontSize: 12.5, fontWeight: waiting ? '600' : '400' }}>
+      </FadingName>
+      <Text style={{ color: waiting ? t.amber : t.text3, fontSize: 14, fontWeight: waiting ? '600' : '400' }}>
         {waiting ? 'waiting for you' : 'running'}
       </Text>
-      <ChevronRight size={14} color={t.text4} />
+      <ChevronRight size={16} color={t.text4} />
     </Pressable>
   );
 }
@@ -51,44 +47,24 @@ function TaskRow({ row }: { row: DelegatedTaskRow }) {
  */
 export function ActiveTasksStrip({ chatId }: { chatId: string }) {
   const t = useTrayTheme();
-  const chats = useChatsStore((s) => s.chats);
-  const [local, setExpanded] = useState(false);
-  const combined = useContext(ActivityOpen);
-  const expanded = combined ?? local;
-  const rows = useMemo(() => delegatedTasksOf(chats.map(chatToSessionItem), chatId), [chats, chatId]);
-  const open = activeTasks(rows);
+  const [expanded, setExpanded] = useState(false);
+  const { all, open } = useActiveTasks(chatId);
   if (open.length === 0) return null;
   const anyWaiting = open.some((row) => taskActivity(row) === 'waiting');
 
   return (
     <TrayCard testID="chat-tasks-strip">
       <TrayHeader
-        icon={<ListChecks size={14} color={anyWaiting ? t.amber : t.text3} />}
+        icon={<ListChecks size={TRAY_ICON} color={anyWaiting ? t.amber : t.text3} />}
         label={activeTasksLabel(open)}
         labelTestID="chat-tasks-summary"
+        action={expanded && <AllTasks chatId={chatId} rows={all} />}
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
         toggleTestID="chat-tasks-toggle"
-        accessibilityLabel={expanded ? 'Hide delegated tasks' : 'Show delegated tasks'}
+        accessibilityLabel={expanded ? 'Hide sub-agents' : 'Show sub-agents'}
       />
-      {expanded && (
-        <>
-          <TrayList>
-            {open.map((row) => (
-              <View key={row.taskId}>
-                <TrayDivider />
-                <TaskRow row={row} />
-              </View>
-            ))}
-          </TrayList>
-          {!combined && (
-            <>
-              <TrayDivider />
-              <AllTasks chatId={chatId} rows={rows} />
-            </>
-          )}
-        </>
-      )}
+      {expanded && open.map((row) => <TaskRow key={row.taskId} row={row} />)}
     </TrayCard>
   );
 }

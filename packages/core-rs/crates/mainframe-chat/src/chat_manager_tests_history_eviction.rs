@@ -30,6 +30,7 @@ fn fully_pinned_cache() -> (Arc<FakeDeps>, ChatManager) {
 #[tokio::test]
 async fn cold_history_resume_survives_immediate_eviction_and_restores_permission() {
     let (deps, manager) = fully_pinned_cache();
+    deps.set_asked_calls("c1", &["pending-call".into()]).unwrap();
     let snapshot = manager.get_resume_snapshot("c1").await;
     assert_eq!(
         snapshot

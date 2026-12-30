@@ -65,34 +65,28 @@ function scrollChunkIntoView(b: MergeView['b'], chunk: Chunk): void {
   });
 }
 
-/** Navigate to the next diff chunk; wraps to the first if past the last. */
-export function nextChange(): void {
-  if (!activeMergeView) return;
+/** Navigate to the next diff chunk; wraps to the first if past the last. Returns its number, from 1. */
+export function nextChange(): number | null {
+  if (!activeMergeView) return null;
   const { b, chunks } = activeMergeView;
-  if (!chunks.length) return;
+  if (!chunks.length) return null;
 
   const pos = b.state.selection.main.anchor;
   const next = chunks.find((c) => c.fromB > pos);
   const target = next ?? chunks[0]!;
   scrollChunkIntoView(b, target);
+  return chunks.indexOf(target) + 1;
 }
 
-/**
- * Return the number of diff chunks in the currently-active MergeView.
- * Returns 0 when no MergeView is registered (safe to call unconditionally).
- */
-export function getActiveChangeCount(): number {
-  return activeMergeView?.chunks.length ?? 0;
-}
-
-/** Navigate to the previous diff chunk; wraps to the last if before the first. */
-export function prevChange(): void {
-  if (!activeMergeView) return;
+/** Navigate to the previous diff chunk; wraps to the last if before the first. Returns its number, from 1. */
+export function prevChange(): number | null {
+  if (!activeMergeView) return null;
   const { b, chunks } = activeMergeView;
-  if (!chunks.length) return;
+  if (!chunks.length) return null;
 
   const pos = b.state.selection.main.anchor;
   const prev = [...chunks].reverse().find((c) => c.fromB < pos);
   const target = prev ?? chunks[chunks.length - 1]!;
   scrollChunkIntoView(b, target);
+  return chunks.indexOf(target) + 1;
 }

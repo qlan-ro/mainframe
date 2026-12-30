@@ -44,7 +44,7 @@ export interface ContextNotPreservedNoticeProps {
 }
 
 function ProviderTranscriptBody({ testId, compact }: { testId: string; compact: boolean }) {
-  const copy = 'This provider keeps its own transcript for this chat.';
+  const copy = 'This provider keeps its own transcript for this session.';
   if (compact) {
     return (
       <div data-testid={testId} className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground">
@@ -92,8 +92,7 @@ function NotPreservedBody({
       <AlertTitle className="pr-8">Earlier context was not preserved</AlertTitle>
       <AlertDescription className="pr-8">
         <p className="min-w-0">
-          This chat’s session restarted without the provider keeping its history. Sending a message starts a fresh
-          session here.
+          This session restarted without the provider keeping its history. Your next message starts afresh here.
         </p>
       </AlertDescription>
       <Button

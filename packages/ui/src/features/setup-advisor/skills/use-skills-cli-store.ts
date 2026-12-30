@@ -74,7 +74,7 @@ export const skillKey = (scope: SkillsCliScope, name: string): string => `${scop
 
 /** The 502 body's `tail` rides on `SkillsCliError`; read it structurally so a plain Error still lands. */
 function toFailure(err: unknown): SkillsCliFailure {
-  const message = err instanceof Error ? err.message : 'The skills CLI failed';
+  const message = err instanceof Error ? err.message : 'The skills program failed';
   const tail = (err as { tail?: unknown }).tail;
   return typeof tail === 'string' && tail.length > 0 ? { message, tail } : { message };
 }

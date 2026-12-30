@@ -43,10 +43,10 @@ const TEXT: Record<string, (worker: string) => string> = {
     'Mainframe couldn’t read or save which workers this Mac knows. Check that your disk isn’t full, then try again.',
   not_showable: () => 'This request can’t be shown safely, so it can’t be approved. Decline it.',
   app_token_required: (worker) =>
-    `Nothing on ${worker} can be approved from this Mac. If ${worker} is a Mac, approve changes in Mainframe there. If it is a server, add it over SSH or start its daemon with MAINFRAME_STRICT_AUTH=1.`,
+    `Nothing on ${worker} can be approved from this Mac. If ${worker} is a Mac, approve changes in Mainframe there. If it is a server, add it over SSH or start Mainframe there with MAINFRAME_STRICT_AUTH=1.`,
   approved_on_that_mac: (worker) => `Changes on ${worker} are approved in Mainframe on that Mac.`,
   approved_nowhere: (worker) =>
-    `Nothing on ${worker} can be approved yet. Add it over SSH, or start its daemon with MAINFRAME_STRICT_AUTH=1, then check again.`,
+    `Nothing on ${worker} can be approved yet. Add it over SSH, or start Mainframe there with MAINFRAME_STRICT_AUTH=1, then check again.`,
   app_keychain_unavailable: () =>
     'Mainframe couldn’t read its signing key from this Mac’s keychain. Unlock the keychain, then try again.',
   mac_only: () => 'Changes are approved in Mainframe on a Mac.',

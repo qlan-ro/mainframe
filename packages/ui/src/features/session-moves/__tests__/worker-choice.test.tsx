@@ -20,7 +20,7 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { HandOffDialog } = await import('../MoveDialog');
-const answered = { items: [], projects: [], bots: {}, unread: [] };
+const answered = { items: [], projects: [], bots: {} };
 
 beforeEach(() => {
   // jsdom has no layout; Radix's select asks for these when it opens.

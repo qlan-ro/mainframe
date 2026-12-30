@@ -2,6 +2,7 @@ import {
   editor,
   fetchFile,
   file,
+  literal,
   loaded,
   markup,
   open,
@@ -21,7 +22,7 @@ const alias = 'docs/../' + file;
 const absolute = '/repo/wt/' + file;
 const jump = (path: string) => act(() => emitSurfaceIntent({ type: 'open-file', path, line: 3, character: 2 }));
 
-it('keeps an unfinished comment across preview and after its source tab closes', async () => {
+it('keeps an unfinished comment across preview and after its tab closes', async () => {
   open();
   render(show());
   await loaded(markup);
@@ -37,10 +38,47 @@ it('keeps an unfinished comment across preview and after its source tab closes',
   fireEvent.click(screen.getByText('Check heading'));
   expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('Check heading');
   act(() => useLayoutStore.getState().closeRunTab(pane().id, pane().active!));
+  open();
+  await loaded(markup);
   source();
   await editor();
   expect(await screen.findByText('Check heading')).toBeEnabled();
   expect(screen.getByText('Not in your message')).toBeInTheDocument();
+});
+
+it('opens the source with its search once, not again when the tab is shown again', async () => {
+  open();
+  render(show());
+  await loaded(markup);
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  await editor();
+  const search = () => document.querySelector('.cm-search');
+  await waitFor(() => expect(search()).toBeInTheDocument());
+  const { id } = pane();
+  const html = pane().active!;
+  open(literal);
+  await waitFor(() => expect(screen.queryByTestId('editor-code')).toBeNull());
+  act(() => useLayoutStore.getState().activateRunTab(id, html));
+  await editor();
+  expect(search()).toBeNull();
+});
+
+it('starts a comment on a report in its source, where a press on a line opens the note', async () => {
+  open();
+  render(show());
+  await loaded(markup);
+  const comment = () => screen.getByRole('button', { name: 'Comment' });
+  fireEvent.click(comment(), { detail: 1 });
+  await editor();
+  expect(comment()).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(document.querySelector('.cm-line')!);
+  expect(await screen.findByRole('textbox', { name: 'Note on Line 1' })).toBeVisible();
+  expect(comment()).toHaveAttribute('aria-pressed', 'false');
+  open();
+  await loaded(markup);
+  source();
+  await editor();
+  expect(comment()).toHaveAttribute('aria-pressed', 'false');
 });
 
 it.each([
@@ -62,7 +100,7 @@ it.each([
   expect(draft.state.doc.toString()).toBe('Draft' + markup);
   expect(draft.state.selection.main.head).toBe(('Draft' + markup).indexOf('Worktree'));
   expect(pane().active).toBe(original);
-  expect(pane().tabs).toHaveLength(2);
+  expect(pane().tabs).toHaveLength(1);
   await saveKey(draft);
   expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', file, 'Draft' + markup, 'c');
 });

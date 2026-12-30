@@ -161,7 +161,7 @@ Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [
 
 **The panel**
 
-- Its answers are "Allow for this chat", "Always allow this app" and "Don't allow".
+- Its answers are "Allow for this session", "Always allow this app" and "Don't allow".
 - It names the app, its bundle ID, its path and who signed it, and says whether the app will be opened.
 - `chatTitle` can be written by an agent. Show it as plain text, clearly as a quote, never as Mainframe's own words.
 - It ignores synthetic input: an answer counts only from a real mouse or keyboard event, never from one another process posted or from an accessibility action.

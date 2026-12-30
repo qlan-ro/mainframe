@@ -12,7 +12,9 @@ import {
   popover,
   query,
   raised,
+  raisedWith,
   renderPopover,
+  standing,
   type,
   untilIdle,
 } from './branch-popover-fixture';
@@ -86,6 +88,28 @@ it.each<[action: string, api: 'gitPull' | 'gitMerge', reply: object, toasts: str
   expect(git.getGitBranches).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  ['checkout', 'gitCheckout', 'Couldn’t switch to feat/login'],
+  ['pull', 'gitPull', 'Couldn’t pull feat/login'],
+  ['push', 'gitPush', 'Couldn’t push feat/login'],
+] as const)('keeps one notice while %s fails, and takes it away when it works', async (action, api, notice) => {
+  git[api].mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('timeout'));
+  const view = await renderPopover();
+  const attempt = async (call: number) => {
+    run(action);
+    if (action === 'push') view.rerender(popover({ open: false }));
+    await waitFor(() => expect(raised).toHaveLength(call));
+    view.rerender(popover());
+    await screen.findByTestId('git-branch-row-main');
+    await untilIdle();
+  };
+  await attempt(1);
+  await attempt(2);
+  expect(standing()).toEqual([notice]);
+  await attempt(3);
+  expect(standing()).toEqual([]);
+});
+
 it('refuses to pull a branch that tracks no remote', async () => {
   await renderPopover();
   openFlyout('main');
@@ -99,20 +123,78 @@ it.each([
   ['checkout', 'gitCheckout'],
   ['merge', 'gitMerge'],
   ['rebase', 'gitRebase'],
-] as const)('%s leaves uncommitted changes alone when its confirm is declined', async (action, api) => {
+] as const)('%s starts at once with uncommitted changes', async (action, api) => {
+  git.gitPreviewMerge.mockResolvedValue([]);
   git.getGitStatus.mockResolvedValue([{ path: 'src/a.ts', status: 'M' }]);
-  confirm.mockResolvedValue(false);
   await renderPopover();
   run(action);
   await untilIdle();
-  expect(confirm).toHaveBeenCalledTimes(1);
-  expect(git[api]).not.toHaveBeenCalled();
-  expect(raised).toEqual([]);
+  expect(git[api]).toHaveBeenCalledTimes(1);
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it('says how many changed files came along, and Switch back returns to the branch before', async () => {
+  git.getGitStatus.mockResolvedValue([
+    { path: 'src/a.ts', status: 'M' },
+    { path: 'new.ts', status: '??' },
+  ]);
+  const onBranchChanged = vi.fn();
+  await renderPopover({ onBranchChanged });
+  run('checkout');
+  await waitFor(() => expect(raisedWith[0]?.description).toBe('Your 2 changed files came along.'));
+  await waitFor(() => expect(onBranchChanged).toHaveBeenCalledTimes(1));
+  expect(raisedWith[0]!.action!.label).toBe('Switch back');
+  raisedWith[0]!.action!.onClick();
+  await waitFor(() => expect(onBranchChanged).toHaveBeenCalledTimes(2));
+  expect(git.gitCheckout.mock.calls.map(([, , branch]) => branch)).toEqual(['feat/login', 'main']);
+});
+
+const overwrite = (kind: string, by: string, files: string[]) =>
+  `error: ${kind} would be overwritten by ${by}:\n${files.map((file) => `\t${file}\n`).join('')}Aborting`;
+const TRACKED = 'Your local changes to the following files';
+const UNTRACKED = 'The following untracked working tree files';
+it.each([
+  [
+    'checkout',
+    'gitCheckout',
+    overwrite(TRACKED, 'checkout', ['src/meter.css']),
+    'It would overwrite your changes in meter.css. Commit them first.',
+  ],
+  [
+    'merge',
+    'gitMerge',
+    overwrite(TRACKED, 'merge', ['a.ts', 'b.ts', 'c.ts', 'd.ts']),
+    'It would overwrite your changes in a.ts, b.ts, c.ts and 1 more. Commit them first.',
+  ],
+  [
+    'checkout',
+    'gitCheckout',
+    overwrite(UNTRACKED, 'checkout', ['notes.md']),
+    'It would overwrite notes.md, which isn’t in Git yet. Commit or move it first.',
+  ],
+  [
+    'rebase',
+    'gitRebase',
+    'error: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them.',
+    'limits.ts has changes that aren’t committed. Commit them first.',
+  ],
+] as const)('a refused %s names the file in the way (%s)', async (action, api, message, reason) => {
+  git.gitPreviewMerge.mockResolvedValue([]);
+  git.getGitStatus.mockResolvedValue([
+    { path: 'src/limits.ts', status: ' M' },
+    { path: 'new.ts', status: '??' },
+  ]);
+  git[api].mockRejectedValue(new Error(message));
+  await renderPopover();
+  run(action);
+  await waitFor(() => expect(raised).toHaveLength(1));
+  expect(raised[0]).toMatch(/^error: Couldn’t/);
+  expect(raisedWith[0]).toMatchObject({ description: reason, details: message });
+  await untilIdle();
 });
 
 it.each<[string, () => void, boolean]>([
   ['is done', () => {}, true],
-  ['is declined', () => confirm.mockResolvedValue(false), false],
   ['fails', () => git.gitCheckout.mockRejectedValue(new Error('index.lock exists')), false],
 ])('lets a new session wait for a checkout until it %s', async (_how, arrange, switched) => {
   git.getGitStatus.mockResolvedValue([{ path: 'src/a.ts', status: 'M' }]);

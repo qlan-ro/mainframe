@@ -109,12 +109,12 @@ it.each<[string, Partial<Chat>, string]>([
   [
     'is working',
     { ...EMPTY, displayStatus: 'working' },
-    'Discarding stops this session and its background tasks. Its messages and attachments are deleted for good.',
+    'Discarding stops this session and its background work. Its messages and attachments are deleted for good.',
   ],
   [
     'waits for you',
     { ...EMPTY, displayStatus: 'waiting' },
-    'Discarding stops this session and its background tasks. Its messages and attachments are deleted for good.',
+    'Discarding stops this session and its background work. Its messages and attachments are deleted for good.',
   ],
   [
     'has a side chat and its own folder',

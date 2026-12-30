@@ -5,6 +5,7 @@ use super::{
     ArtifactComment, CommentCount, RequestReview, Review, reused, versions::require_version,
 };
 use crate::access::{Access, is_live_membership};
+use crate::notices::{self, Kind};
 use crate::store::{new_id, now};
 use crate::validate::{TEXT_MAX, bounded_text, client_id, required_text};
 use crate::{ApiError, NewComment};
@@ -227,6 +228,7 @@ pub(crate) fn mark_reviewed(
             "UPDATE artifact_reviews SET reviewed_at = ?2 WHERE id = ?1",
             params![item, saved.reviewed_at],
         )?;
+        notices::theirs(tx, access, (Kind::Review, item), &[&saved.author_id])?;
     }
     Ok(saved)
 }

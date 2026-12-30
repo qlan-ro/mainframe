@@ -21,7 +21,7 @@ import {
 import { act, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useCloudAccount } from '@/features/cloud/account';
 import * as workspace from '@/features/cloud/workspace';
@@ -33,7 +33,19 @@ import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { restartOutbox as openOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { useOutbox } from '../outbox';
-import { accept, acp, comment, places, refuse, openChat, startDaemon, stopDaemon, WAYS, WORDS } from './every-send-kit';
+import {
+  accept,
+  acp,
+  comment,
+  places,
+  refuse,
+  openChat,
+  startDaemon,
+  stopDaemon,
+  unanswered,
+  WAYS,
+  WORDS,
+} from './every-send-kit';
 import { onDisk } from './outbox-kit';
 
 const updateIssue = vi.fn();
@@ -163,6 +175,36 @@ it('knows that the worker has the file of an edited message after a restart, and
   expect(leftBehind(chat).filesAtRisk).toBeUndefined();
   await act(() => aui().composer.addAttachment(new File(['b'], 'new.txt', { type: 'text/plain' })));
   expect(leftBehind(chat).filesAtRisk).toBe('some');
+});
+
+it.each(['Edit', 'a restart and Edit'])('keeps each note on its own file through a failed send and %s', async (way) => {
+  await openChat();
+  const thread = shownThread();
+  for (const words of ['first', 'second'])
+    await act(() => aui().composer.addAttachment(new File([words], 'image.png', { type: 'image/png' })));
+  const notesOnFiles = () =>
+    aui()
+      .composer.getState()
+      .attachments.map(({ id }) => draftItemsOf(thread).find((item) => item.id === id)?.note);
+  const { attachments } = aui().composer.getState();
+  act(() => {
+    for (const [i, { id, name }] of attachments.entries())
+      useDraftContent.getState().noteOn(thread, { on: 'file', id, name }, `note ${i + 1}`);
+  });
+  await type(WORDS);
+  vi.mocked(uploadAttachments).mockResolvedValueOnce(['up-1', 'up-2'] as never);
+  await send();
+  expect(notesOnFiles()).toEqual([]);
+  expect(unanswered()[0]!.text).toContain('`image.png` (picture 2 of 2): note 2');
+  await refuse();
+  if (way !== 'Edit') await forgetMemory();
+  vi.mocked(getAttachment).mockImplementation(
+    async (_port, _chat, id) => ({ name: 'image.png', data: btoa(id), mediaType: 'image/png' }) as never,
+  );
+  await press('restore');
+  await flush();
+  expect(notesOnFiles()).toEqual(['note 1', 'note 2']);
+  expect(draftItemsOf(thread)).toHaveLength(2);
 });
 
 it('keeps what was written about a picture that a restart lost', async () => {

@@ -17,6 +17,7 @@ const git = vi.hoisted(() => ({
   getBranchDiffs: vi.fn(),
   getWorkingDiff: vi.fn(),
   gitCommit: vi.fn(),
+  gitWriteCommitMessage: async () => null,
 }));
 const sendMessage = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));

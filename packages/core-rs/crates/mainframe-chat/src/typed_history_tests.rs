@@ -37,8 +37,13 @@ fn blocks() -> Vec<(&'static str, String)> {
         file_reference: Some(file()),
         ..TurnContext::default()
     };
+    let spoken = TurnContext {
+        spoken: true,
+        ..TurnContext::default()
+    };
     let everything = TurnContext {
         file_reference: Some(file()),
+        spoken: true,
         ..memory()
     };
     let folders = || Some(("/w/site".to_owned(), vec!["/w/SECRET".to_owned()]));
@@ -47,6 +52,7 @@ fn blocks() -> Vec<(&'static str, String)> {
         ("instructions", turn_preamble(Some(bot()), None)),
         ("context", turn_preamble(None, Some(&memory()))),
         ("reference", turn_preamble(None, Some(&reference))),
+        ("spoken", turn_preamble(None, Some(&spoken))),
         ("folders", session_folders::after(None, folders())),
         ("every block", session_folders::after(all, folders())),
     ]
@@ -83,7 +89,8 @@ fn cold(history: Vec<ChatMessage>) -> (Arc<FakeDeps>, ChatManager) {
 #[tokio::test]
 async fn a_reloaded_chat_reads_as_it_was_typed() {
     for (name, block) in blocks() {
-        assert!(block.contains("SECRET"), "{name}");
+        let hidden = if name == "spoken" { "spoke" } else { "SECRET" };
+        assert!(block.contains(hidden), "{name}");
         let (_, manager) = cold(vec![asked(&prepend_instructions(&block, TYPED))]);
         let disk = manager.get_messages_from_disk("c1").await;
         assert_eq!(texts(&disk), [TYPED], "{name} from disk");
@@ -92,7 +99,7 @@ async fn a_reloaded_chat_reads_as_it_was_typed() {
         assert!(received.unwrap(), "{name}: the sent text is recognised");
         let child = [asked(&prepend_instructions(&block, TYPED))];
         let shown = manager.prepare_child_history("c1", &child);
-        assert!(!format!("{shown:?}").contains("SECRET"), "{name} sub-agent");
+        assert!(!format!("{shown:?}").contains(hidden), "{name} sub-agent");
     }
 }
 

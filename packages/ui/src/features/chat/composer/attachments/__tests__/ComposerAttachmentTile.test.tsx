@@ -1,9 +1,10 @@
 /** A pending file or image (C14): its tile's name, detail, lead and controls. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface Pending {
+  id?: string;
   name: string;
   type?: string;
   file?: { size: number; type?: string };
@@ -16,9 +17,10 @@ const remove = vi.fn();
 
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({}),
-  useAuiState: (selector: (s: unknown) => unknown) => selector({ attachment, threadListItem: { id: 't1' } }),
+  useAuiState: (selector: (s: unknown) => unknown) =>
+    selector({ attachment, composer: { attachments: [attachment] }, threadListItem: { id: 't1' }, thread: {} }),
   ComposerPrimitive: {
-    Attachments: ({ children }: { children: () => React.ReactNode }) => <>{children()}</>,
+    Attachments: ({ children }: { children: (of: object) => React.ReactNode }) => <>{children({ attachment })}</>,
   },
   AttachmentPrimitive: {
     Remove: ({ children }: { children: React.ReactNode }) => <span onClick={remove}>{children}</span>,
@@ -29,6 +31,7 @@ vi.mock('@/components/ui/assistant-ui/attachment', () => ({
   AttachmentPreviewDialog: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
 import { ComposerAttachments } from '../ComposerAttachmentStrip';
 
 const images: FakeImage[] = [];
@@ -42,9 +45,11 @@ class FakeImage {
   }
 }
 
-function tile(next: Pending, imageSrc?: string) {
-  attachment = { type: 'document', ...next };
+function tile(next: Pending, imageSrc?: string, before = () => {}) {
+  attachment = { id: 'f1', type: 'document', ...next };
+  useDraftContent.setState({ byThread: {} });
   src = imageSrc;
+  before();
   render(
     <TooltipProvider>
       <ComposerAttachments />
@@ -60,18 +65,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it.each<[string, Pending, { lead: string; detail: string; state?: string }]>([
-  ['a file', { name: 'quota-trace.log', file: { size: 14 * 1024 } }, { lead: 'log', detail: '14 KB' }],
+  ['a file', { name: 'quota-trace.log', file: { size: 14 * 1024 } }, { lead: 'log', detail: 'Add a note' }],
   [
     'a long extension, cut to four letters',
     { name: 'a.properties', file: { size: 2048 } },
-    { lead: 'prop', detail: '2 KB' },
+    { lead: 'prop', detail: 'Add a note' },
   ],
-  ['no extension, shown as an icon', { name: 'Makefile', file: { size: 2048 } }, { lead: '', detail: '2 KB' }],
-  ['an unknown size, named by its kind', { name: 'notes.md' }, { lead: 'md', detail: 'Markdown' }],
+  ['no extension, shown as an icon', { name: 'Makefile', file: { size: 2048 } }, { lead: '', detail: 'Add a note' }],
   [
     'an upload whose name only looks pasted',
     { name: 'pasted-text-1.txt', file: { size: 1024, type: 'text/plain' } },
-    { lead: 'txt', detail: '1 KB' },
+    { lead: 'txt', detail: 'Add a note' },
   ],
   [
     'a read in progress',
@@ -88,7 +92,7 @@ it.each<[string, Pending, { lead: string; detail: string; state?: string }]>([
     { name: 'a.txt', status: { type: 'incomplete', message: 'Couldn’t read the file' } },
     { lead: 'txt', detail: 'Couldn’t read the file', state: 'error' },
   ],
-])('shows %s, with nothing to preview', (_case, pending, { lead, detail, state = 'done' }) => {
+])('shows %s', (_case, pending, { lead, detail, state = 'done' }) => {
   const el = tile(pending);
   const leadBox = el.querySelector('[aria-hidden]')!;
   expect(leadBox.textContent).toBe(lead);
@@ -99,19 +103,36 @@ it.each<[string, Pending, { lead: string; detail: string; state?: string }]>([
   expect(screen.queryByTestId('composer-attachment-preview')).toBeNull();
 });
 
-it('shows an image as its thumbnail, dimensions and size, and opens it', async () => {
+it('shows a picture with its size over the note, which stays on the card', async () => {
   const el = tile({ name: 'capsule.png', type: 'image', file: { size: 88 * 1024 } }, 'blob:1');
-  expect(el.querySelector('img')).toHaveAttribute('src', 'blob:1');
-  expect(el).toHaveTextContent('88 KB');
   act(() => images[0]!.onload!());
-  await waitFor(() => expect(el).toHaveTextContent('1280×800 · 88 KB'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note on capsule.png' }));
+  const input = await screen.findByTestId('composer-note-input');
+  expect(screen.getByRole('dialog')).toHaveTextContent('capsule.png · 1280×800 · 88 KB');
   expect(screen.getByRole('button', { name: 'Preview capsule.png' })).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: 'Too wide' } });
+  expect(el).toHaveTextContent('capsule.pngToo wide');
 });
 
-it('previews pasted text, and removes the tile through the attachment primitive', () => {
-  const file = new File(['text'], 'pasted-text-1.txt', { type: 'application/vnd.mainframe.pasted-text' });
+it('previews pasted text, and removing the file takes its note along', async () => {
+  const file = new File(['pasted words'], 'pasted-text-1.txt', { type: 'application/vnd.mainframe.pasted-text' });
   tile({ name: file.name, file });
-  expect(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Remove pasted-text-1.txt' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note on pasted-text-1.txt' }));
+  expect(await screen.findByText('pasted words')).toBeInTheDocument();
+  fireEvent.change(screen.getByTestId('composer-note-input'), { target: { value: 'Odd' } });
+  fireEvent.click(screen.getByLabelText('Remove pasted-text-1.txt'));
   expect(remove).toHaveBeenCalledOnce();
+  expect(draftItemsOf('t1')).toEqual([]);
+});
+
+it.each([
+  ['the same file', 'plan.txt', 'plan.txtUse this one'],
+  ['another file', 'other.txt', 'other.txtAdd a note'],
+])('a note that lost its file goes to %s when that is added', (_what, name, shown) => {
+  const note = { on: 'file' as const, id: 'gone', name: 'plan.txt' };
+  const el = tile({ id: `new ${name}`, name }, undefined, () => {
+    useDraftContent.getState().noteOn('t1', note, 'Use this one');
+  });
+  expect(el).toHaveTextContent(shown);
+  expect(screen.queryAllByTestId('composer-left-note')).toHaveLength(name === note.name ? 0 : 1);
 });

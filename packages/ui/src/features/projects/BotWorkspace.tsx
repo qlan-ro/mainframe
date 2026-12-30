@@ -21,7 +21,7 @@ interface Props {
 function BotThread({ name, testId, children }: { name: string; testId?: string; children: ReactNode }) {
   return (
     <section
-      aria-label={`Conversation with ${name}`}
+      aria-label={`Chat with ${name}`}
       data-testid={testId}
       data-bot-thread
       className="flex min-h-0 min-w-0 flex-1 flex-col"
@@ -35,7 +35,7 @@ function Home({ name, conversation, children }: Props & { name: string }) {
   return (
     <PersonalHandoffs key={JSON.stringify([getActiveDaemon().id, conversation])} conversation={conversation}>
       <BotThread name={name} testId="home">
-        <PageFrame pageId={MY_WORK} conversation={conversation} overview={<HomeOverview conversation={conversation} />}>
+        <PageFrame conversation={conversation} overview={<HomeOverview conversation={conversation} />}>
           {children}
         </PageFrame>
       </BotThread>
@@ -60,7 +60,6 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
       <BotThread name={bot.name}>
         {bot.coordinator ? (
           <PageFrame
-            pageId={projectId}
             conversation={conversation}
             overview={
               <ProjectOverview key={projectId} project={project} directory={data} conversation={conversation} />

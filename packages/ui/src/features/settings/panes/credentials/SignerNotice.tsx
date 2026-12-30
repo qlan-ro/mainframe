@@ -47,7 +47,7 @@ export function OtherKey({ worker, workerId, onRetry }: { worker: string; worker
   const where = local ? 'this Mac' : worker;
   return (
     <div className="grid gap-4" data-testid="credentials-other-key">
-      <Warning testId="credentials-other-key-warning" title={`Another key controls the credentials on ${where}`}>
+      <Warning quiet testId="credentials-other-key-warning" title={`Another key controls the credentials on ${where}`}>
         {local
           ? 'Mainframe made it earlier or under another user, or something else registered it. '
           : 'Another Mac probably set this worker up. Use that Mac to change its credentials. '}
@@ -87,7 +87,7 @@ interface CannotApproveProps {
 /** Why changes can't be approved from here. Looking and removing still work. */
 export function CannotApprove({ problem, status, worker, onRetry }: CannotApproveProps) {
   return (
-    <Warning testId="credentials-cannot-approve" title="You can look and remove, but not change">
+    <Warning quiet testId="credentials-cannot-approve" title="You can look and remove, but not change">
       <p>{blockedText(problem, worker, status)}</p>
       {problemCode(problem) !== 'mac_only' && (
         <Button variant="outline" size="sm" className="mt-2" data-testid="credentials-signer-retry" onClick={onRetry}>

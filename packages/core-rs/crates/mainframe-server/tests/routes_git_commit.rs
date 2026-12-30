@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use support::helpers::{get_json, init_repo, run_git};
 use support::{TestServer, spawn_test_server};
 
-async fn post(server: &TestServer, path: &str, body: Value) -> reqwest::Response {
+pub(crate) async fn post(server: &TestServer, path: &str, body: Value) -> reqwest::Response {
     reqwest::Client::new()
         .post(server.http_url(path))
         .json(&body)
@@ -25,7 +25,7 @@ async fn post(server: &TestServer, path: &str, body: Value) -> reqwest::Response
         .unwrap()
 }
 
-async fn status(server: &TestServer, id: &str) -> Value {
+pub(crate) async fn status(server: &TestServer, id: &str) -> Value {
     let (status, body) = get_json(server, &format!("/api/projects/{id}/git/status")).await;
     assert_eq!(status, StatusCode::OK);
     body["data"].clone()
@@ -44,7 +44,7 @@ fn refused(error: &str) -> (StatusCode, Value) {
     (StatusCode::CONFLICT, body)
 }
 
-fn write(repo: &Path, file: &str, text: &str) {
+pub(crate) fn write(repo: &Path, file: &str, text: &str) {
     std::fs::write(repo.join(file), text).unwrap();
 }
 

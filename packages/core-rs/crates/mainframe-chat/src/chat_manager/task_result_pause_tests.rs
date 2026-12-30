@@ -111,7 +111,7 @@ async fn resume_ends_a_pause_with_what_let_results_past_it() {
     manager.shared.pause_maintenance_queue("c", "Stopped");
     manager.send_message("c", "next", None, None).await.unwrap();
     finish_turn(&session, false);
-    manager.shared.release_task_result("c", "row");
+    manager.shared.release_past_pause("c", "row");
     let epoch = manager.shared.pause_epoch("c");
 
     manager.resume_maintenance_queue("c").await.unwrap();

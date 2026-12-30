@@ -65,7 +65,7 @@ async fn list_segments(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -
         .await;
     match result {
         Ok(Some(segments)) => ok(segments),
-        Ok(None) => fail(StatusCode::NOT_FOUND, format!("Chat {id} not found")),
+        Ok(None) => fail(StatusCode::NOT_FOUND, format!("Session {id} not found")),
         Err(err) => crate::async_err::internal_error("list segments", &err),
     }
 }

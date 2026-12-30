@@ -78,7 +78,7 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { environmentPatch } from '@/features/chat/composer/strips/draft-environment';
 import { DraftFolderPicker } from '@/features/chat/composer/strips/DraftFolderPicker';
-import { WorkspaceFilesPanel } from '@/features/files/WorkspaceFilesPanel';
+import { FilesPanel } from '@/features/files/FilesPanel';
 import { applySetup } from '@/features/sessions/new-thread/move-draft';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import {
@@ -183,8 +183,8 @@ function Body() {
   return (
     <>
       {draft && <DraftFolderPicker localId={aui.threads.getState().mainThreadId} projectId="p1" draft={draft} />}
-      <WorkspaceFilesPanel />
-      {tab && <EditorTabBody key={tab.id} tab={tab} active />}
+      <FilesPanel />
+      {tab && <EditorTabBody key={tab.id} tab={tab} />}
     </>
   );
 }
@@ -231,11 +231,13 @@ export async function pickSecondFolder() {
   await flush();
   expect(screen.getByTestId('composer-folder-picker')).toHaveTextContent('api');
 }
-/** What picking an existing worktree in the branch menu does (DraftBranchPicker). */
-export async function pickWorktree() {
-  act(() => patchDraftConfig(main(), environmentPatch({ kind: 'worktree', path: WORKTREE, branch: 'feature' })));
+/** What the branch menu does (DraftBranchPicker). */
+async function pickPlace(place: Parameters<typeof environmentPatch>[0]) {
+  act(() => patchDraftConfig(main(), environmentPatch(place)));
   await flush();
 }
+export const pickWorktree = () => pickPlace({ kind: 'worktree', path: WORKTREE, branch: 'feature' });
+export const leaveWorktree = () => pickPlace({ kind: 'local' });
 /** What Undo does after a pick (`moveDraft`). */
 export async function pickThenUndo() {
   const before = getDraftConfig(main())!;

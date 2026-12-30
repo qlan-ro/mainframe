@@ -44,22 +44,21 @@ pub(super) async fn provider(
     ))
 }
 
-/// A project-root chat under the provider's defaults, titled `title`.
-async fn create_chat(
-    ctx: &AppCtx,
-    project_id: &str,
-    (adapter_id, model): (String, Option<String>),
-    title: &str,
-) -> Result<Chat, ApiError> {
-    let new_chat = NewChat {
+fn in_project(project_id: &str, (adapter_id, model): (String, Option<String>)) -> NewChat {
+    NewChat {
         project_id: project_id.to_owned(),
         adapter_id,
         model,
         ..NewChat::default()
-    };
+    }
+}
+
+/// `new_chat` under the provider's defaults, titled `title`.
+async fn create_chat(ctx: &AppCtx, new_chat: NewChat, title: &str) -> Result<Chat, ApiError> {
     let manager = &ctx.chat.chat_manager;
+    let (worktree, branch) = (new_chat.worktree_path.clone(), new_chat.branch_name.clone());
     let chat = manager
-        .create_chat_with_defaults(new_chat, None, None)
+        .create_chat_with_defaults(new_chat, worktree.as_deref(), branch.as_deref())
         .await
         .map_err(|error| ApiError::from_domain(&error))?;
     if let Err(error) = manager.rename_chat(&chat.id, title) {
@@ -141,7 +140,7 @@ pub(super) async fn open_conversation(
         return current(ctx, &chat_id);
     }
     let provider = provider(ctx, bot, adapter_id, model).await?;
-    let chat = create_chat(ctx, project_id, provider, &bot.name).await?;
+    let chat = create_chat(ctx, in_project(project_id, provider), &bot.name).await?;
     let (id, chat_id) = (bot.id.clone(), chat.id.clone());
     let bound = ctx
         .core

@@ -16,7 +16,7 @@ import { useRecentDirectories } from '../recent-directories';
 import { useSidebarPrefs } from '../sidebar-prefs';
 import { useTutorialStore } from '../tutorial';
 import { useUiPrefs } from '../ui-prefs';
-import { useWorkspaceFilesPanel } from '../workspace-files-panel';
+import { useRightColumn } from '@/store/right-column';
 
 const hold = (messageId: string) => holdIn('c1', { messageId, content: 'held', timestamp: '2026-11-24T10:00:01Z' });
 
@@ -42,12 +42,7 @@ it.each<[name: string, change: () => void, read: () => unknown, expected: unknow
     { a: ['a', 'b'], b: ['a', 'b'] },
   ],
   ['the sidebar', () => useUiPrefs.getState().toggleSidebar(), () => useUiPrefs.getState().sidebarVisible, false],
-  [
-    'the files panel',
-    () => useWorkspaceFilesPanel.getState().setOpen(true),
-    () => Object.values(useWorkspaceFilesPanel.getState().openByScope),
-    [true],
-  ],
+  ['the files panel', () => useRightColumn.getState().show('files'), () => useRightColumn.getState().side, 'files'],
   [
     'the file tree',
     () => useFileTreeMemory.getState().update('/r', () => ({ expanded: ['src'], scrollTop: 0 })),
@@ -96,7 +91,10 @@ it.each<[name: string, change: () => void, read: () => unknown, expected: unknow
   ],
   [
     'the sessions bots answer in',
-    () => rememberConsults({ workerId: 'w', projectId: 'p', chatId: 'c' }, [{ chatId: 'b' }] as never),
+    () =>
+      rememberConsults({ workerId: 'w', projectId: 'p', chatId: 'c' }, [
+        { chatId: 'b', link: { workerId: 'x' } },
+      ] as never),
     () => Object.values(useConsultChats.getState().asking),
     [{ workerId: 'w', projectId: 'p', chatId: 'c' }],
   ],

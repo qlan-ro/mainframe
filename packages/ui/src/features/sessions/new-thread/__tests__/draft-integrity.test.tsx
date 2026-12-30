@@ -20,7 +20,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { chatExists } from '@/lib/api/chats';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { onDisk } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { holdMove, releaseMove } from '@/features/chat/outbox/move-records';
 import { readAll } from '@/features/chat/outbox/disk';
@@ -124,7 +123,6 @@ it('does not save a deleted chat again from its composer or editor', async () =>
   const router = new SessionListRouter(daemonWs, {
     onChatsNamed: () => {},
     onChatUpdated: () => {},
-    onMarkUnread: () => {},
   });
   const [send] = vi.mocked(daemonWs.onEvent).mock.lastCall!;
   await act(async () => send({ type: 'chat.ended', chatId: main() }));
@@ -170,7 +168,7 @@ it('blocks restart when a move has reserved an earlier version of an unfinished 
 
 it('keeps both waiting sessions with only a file, once each across repeated saves', async () => {
   await openDraft();
-  act(() => useComposerSegments.getState().clear(main()));
+  act(() => useDraftContent.getState().clear(main()));
   await attach('one.txt');
   await visit(REMOTE);
   await act(async () => void (await client.threads.switchToNewThread()));

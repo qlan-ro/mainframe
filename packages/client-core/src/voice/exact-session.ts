@@ -13,7 +13,7 @@ export class ExactSession implements VoiceDriver {
   private reading = false;
   private queue: string[] = [];
   private closed = false;
-  private readonly hush = new Hush();
+  readonly hush = new Hush();
   /** Counts the times the agent began to wait: words recorded before one are never sent after it. */
   private waits = 0;
   private cancelLimit = () => {};
@@ -42,6 +42,7 @@ export class ExactSession implements VoiceDriver {
     if (this.microphoneBusy || this.closed || this.host.conversation.waiting) return;
     this.microphoneBusy = true;
     this.unpause();
+    this.host.conversation.forgetAnswer();
     this.failed = null;
     // Before the stop, which would otherwise move the reading on to the next paragraph.
     this.queue = [];
@@ -96,6 +97,12 @@ export class ExactSession implements VoiceDriver {
   paragraphs(texts: readonly string[]): void {
     if (this.closed || this.hush.on) return;
     this.queue.push(...texts);
+    void this.readOn();
+  }
+
+  repeat(texts: readonly string[]): void {
+    this.hush.end();
+    this.queue = [...texts];
     void this.readOn();
   }
 

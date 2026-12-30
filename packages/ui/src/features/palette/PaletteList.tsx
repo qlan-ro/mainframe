@@ -9,9 +9,11 @@ import type { SpotlightRow } from './use-spotlight-results';
 
 const labels = {
   session: 'Sessions',
+  artifact: 'Artifacts',
+  bookmark: 'Bookmarks',
   project: 'Projects',
   bot: 'Bots',
-  conversation: 'In conversations',
+  conversation: 'In sessions',
   file: 'Files',
   change: 'Changed',
   command: 'Commands',

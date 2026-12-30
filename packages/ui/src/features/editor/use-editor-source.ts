@@ -17,7 +17,7 @@ interface SourceTarget {
 
 type LoadState =
   | { status: 'loading' }
-  | ({ status: 'ready'; value: string; external: boolean } & SourceTarget)
+  | ({ status: 'ready'; value: string; external: boolean; keptAt?: string } & SourceTarget)
   | { status: 'error'; message: string };
 
 interface FileRequest {
@@ -31,11 +31,12 @@ interface FileRequest {
 async function readSource(
   { path, projectId, chatId, draftFolder, port }: FileRequest,
   signal: AbortSignal,
-): Promise<{ content: string | null; external: boolean; location?: HtmlLocation }> {
+): Promise<{ content: string | null; external: boolean; keptAt?: string; location?: HtmlLocation }> {
   if (isHtmlFile(path)) {
     const target = projectId ? { path, projectId, chatId, folder: draftFolder } : { path };
     const { content, ...location } = await getWorkspaceHtmlSource(target, signal);
-    return { content, location, external: location.access === 'external' };
+    const keptAt = location.kept ? location.absolutePath : undefined;
+    return { content, location, external: location.access === 'external', keptAt };
   }
   if (projectId) return getFileForView(port, projectId, path, folderScope(chatId, draftFolder));
   return { content: await getExternalFile(port, path), external: true };
@@ -94,11 +95,12 @@ export function useEditorSource(
     const daemonId = getActiveDaemon().id;
     const current = () => !controller.signal.aborted && getActiveDaemon().id === daemonId;
     void readSource({ path, projectId, chatId, draftFolder, port }, controller.signal)
-      .then(({ content, external, location }) => {
+      .then(({ content, external, keptAt, location }) => {
         if (!current()) return;
         if (location && !resolveTab(tabId, path, location)) return;
         const target = location ? htmlTarget(location, projectId, base) : { bufferKey: key, writePath: path };
-        setState(acceptSource(target, key, path, content, external));
+        const next = acceptSource(target, key, path, content, external);
+        setState(next.status === 'ready' ? { ...next, keptAt } : next);
       })
       .catch((error: unknown) => {
         if (!current()) return;

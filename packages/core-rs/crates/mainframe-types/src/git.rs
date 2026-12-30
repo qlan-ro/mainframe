@@ -159,6 +159,14 @@ pub enum PushResult {
     Rejected { message: String },
 }
 
+/// `POST /api/chats/{id}/archive` body. An older client sends none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ArchiveRequest {
+    /// The files the person was told go with the worktree. Any other one that is nowhere else keeps it.
+    pub changed_copies: Vec<String>,
+}
+
 /// `POST /api/chats/{id}/archive-idle` body: the session as the person saw it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

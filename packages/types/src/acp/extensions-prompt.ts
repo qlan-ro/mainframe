@@ -11,8 +11,8 @@ export const PROMPT_REFUSED = -31001;
 
 /**
  * How a prompt meets running foreground work. Absent means `hold`. An idle session inserts it right away
- * under every value but `steer_only`. `steer` is held when the agent certainly did not take it;
- * `steer_only` is refused instead, never held.
+ * under every value but `steer_only`. `steer` joins the running turn, or starts one past the queue and
+ * any background agents; `steer_only` is refused when it cannot join one.
  */
 export const PromptDeliverySchema = z.enum(['hold', 'steer', 'steer_only']);
 export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
@@ -54,6 +54,7 @@ export type RemoteSpecialist = z.infer<typeof RemoteSpecialistSchema>;
  * the ones stored on the worker on that turn. `fileReference` has its own limit. Both reach a private
  * consult too, never a shared bot. `remoteSpecialists` goes to a coordinator, whose worker keeps the last
  * list for `handoff_propose`; it doesn't count against the limit.
+ * `spoken` tells the agent that the person spoke the message and hears the answer.
  */
 export const TurnContextSchema = z
   .object({
@@ -63,6 +64,7 @@ export const TurnContextSchema = z
     projectInstructions: z.string().optional(),
     fileReference: FileReferenceSchema.optional(),
     remoteSpecialists: z.array(RemoteSpecialistSchema).optional(),
+    spoken: z.boolean().optional(),
   })
   .loose();
 export type TurnContext = z.infer<typeof TurnContextSchema>;
@@ -73,6 +75,8 @@ export const PromptSendMetaSchema = z
     attachmentIds: z.array(z.string()).optional(),
     delivery: PromptDeliverySchema.optional(),
     turnContext: TurnContextSchema.optional(),
+    /** The agent can read to answer, and change nothing. Refused while the session does other work. */
+    readOnly: z.boolean().optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;

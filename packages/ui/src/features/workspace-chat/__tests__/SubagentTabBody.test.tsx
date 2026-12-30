@@ -50,7 +50,7 @@ it.each([
 
     const footer = screen.getByTestId('workspace-agent-footer-call-1');
     expect(footer).toHaveAccessibleName('Review the diff');
-    expect(footer).toHaveTextContent('Sub-agent · code-reviewer · sonnet');
+    expect(footer).toHaveTextContent('Sub-agent·code-reviewer·Sonnet·read-only');
     const region = screen.getByRole('region', { name: 'Review the diff' });
     expect(region).toHaveAttribute('data-conversation-scroller');
     act(() => region.focus());
@@ -184,11 +184,7 @@ it('shows below a launch receipt its task’s summary as text, then each Codex a
   await show({ ...launched, toolName: 'CollabAgent', result: RECEIPT, messages: [answers] });
 
   const reports = screen.getAllByTestId(REPORT);
-  expect(reports.map((el) => el.textContent)).toEqual([
-    `Task summary${MARKED}`,
-    'Final answerAnswer a.',
-    'Final answerAnswer b.',
-  ]);
+  expect(reports.map((el) => el.textContent)).toEqual([MARKED, 'Answer a.', 'Answer b.']);
   expect(reports[1]!.querySelector('strong')).toHaveTextContent('a');
   expect(screen.getByTestId(RESULT).compareDocumentPosition(reports[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(status()).toBeNull();

@@ -92,15 +92,12 @@ export function AddRemoteBody({
         <DialogDescription>Your sessions run on the server. You follow and steer them from this Mac.</DialogDescription>
       </DialogHeader>
 
-      <div className="flex items-center justify-center rounded-md bg-muted py-2.5">
-        <StepRail current={step} />
-      </div>
+      <StepRail current={step} url={step === 1 ? lockedUrl : undefined} />
 
       {step === 0 ? (
         <Step0Body url={url} phase={urlPhase} version={urlVersion} onUrlChange={onUrlChange} onVerify={onVerify} />
       ) : (
         <Step1Body
-          lockedUrl={lockedUrl}
           code={code}
           name={mode === 'add' ? name : undefined}
           device={device}

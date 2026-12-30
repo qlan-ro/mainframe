@@ -183,7 +183,7 @@ fn blocks_limit_where_a_break_sits_and_how_far_they_fan_out() {
     let over = |step: &str, noun: &str, chats: u32| {
         format!(
             "{step}: This {noun} is nested inside another concurrent repeat or parallel block — together \
-             they could open {chats} chats at once. Keep the product at or under 32."
+             they could open {chats} sessions at once. Keep the product at or under 32."
         )
     };
     check(json!({

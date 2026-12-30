@@ -18,7 +18,7 @@ import { TurnTranscript } from '@/features/chat/messages/turn/TurnTranscript';
 import { TranscriptScrollProvider } from '@/features/chat/thread/transcript-scroll-context';
 import { useScrollOwner } from '@/features/chat/thread/use-scroll-owner';
 import { SubagentScroller } from '@/features/workspace-chat/SubagentScroller';
-import { ProseBlock } from '@/features/workspace-chat/SubagentTextBlocks';
+import { AskedMessage, ProseAnswer } from '@/features/workspace-chat/SubagentTextBlocks';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { controls } from '../controls';
 import { params } from '../params';
@@ -58,9 +58,9 @@ function Tab() {
   return (
     <div ref={root} className="mx-auto flex h-full min-h-0 w-full max-w-(--mf-transcript-width) flex-1 flex-col">
       <SubagentScroller label="Sub-agent">
-        <ProseBlock label="Brief" testId="workspace-agent-brief-rig-agent" source={BRIEF} />
+        <AskedMessage testId="workspace-agent-brief-rig-agent" source={BRIEF} />
         <Steps bare />
-        <ProseBlock label="Result" testId="workspace-agent-result-rig-agent" source={RESULT} />
+        <ProseAnswer testId="workspace-agent-result-rig-agent" source={RESULT} />
       </SubagentScroller>
     </div>
   );

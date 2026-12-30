@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
 import { act } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { useChatsStore } from '../../../store/chats';
 import { useSessionCommandsStore } from '../../../store/session-commands';
 import { useSessionConfigStore } from '../../../store/session-config';
-import { chatState, renderTranscriptPage } from './transcript-page.test-utils';
+import { chatState, openPushedChat, renderTranscriptPage } from './transcript-page.test-utils';
 
 vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
@@ -35,6 +37,20 @@ it('pushes only a distinct destination from the acknowledged active chat', async
   await page.emit({ type: 'result', requestId: '2', ok: true });
   open('second', 'forked', 'fork');
   expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[chatId]', params: { chatId: 'forked', kind: 'fork' } });
+});
+
+it('looks for a quoted session on every worker unless the one in use lists it', async () => {
+  vi.mocked(router.push).mockClear();
+  useChatsStore.setState({ chats: [{ id: 'listed' } as Chat] });
+  const page = renderTranscriptPage();
+  await page.emit({ type: 'ready' });
+  await page.emit({ type: 'result', requestId: '1', ok: true });
+  page.receive({ type: 'open-session', chatId: 'first', targetChatId: 'elsewhere', kind: 'place' });
+  expect(openPushedChat).toHaveBeenCalledExactlyOnceWith('elsewhere');
+  expect(router.push).not.toHaveBeenCalled();
+  page.receive({ type: 'open-session', chatId: 'first', targetChatId: 'listed', kind: 'place' });
+  expect(router.push).toHaveBeenCalledOnce();
+  expect(openPushedChat).toHaveBeenCalledOnce();
 });
 
 it('keeps the parked chat current, so reopening it shows what another device changed meanwhile', async () => {

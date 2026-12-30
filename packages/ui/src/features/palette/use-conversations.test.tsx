@@ -9,7 +9,7 @@ vi.mock('../projects/placement/worker-client', () => ({ workerLabel: (id: string
 
 it('keeps scanning through list updates, labels the speaker and aborts a remote scan on close', async () => {
   const workers = useWorkerSessions.getState().workers;
-  const remote = { items: [], online: true, bots: {}, unread: [], projects: [] };
+  const remote = { items: [], online: true, bots: {}, projects: [] };
   useWorkerSessions.setState({ workers: { remote } });
   const searchText = vi
     .fn()

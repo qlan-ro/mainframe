@@ -1,6 +1,8 @@
-import type { GeneralConfigPatch, SwitchProviderBody } from '@qlan-ro/mainframe-types';
+import type { GeneralConfigPatch, LaunchConfiguration, SwitchProviderBody } from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
+import { createAutomationsApi } from '@qlan-ro/mainframe-client-core/api/automations';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
+import { createCredentialsApi } from '@qlan-ro/mainframe-client-core/api/credentials';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createSettingsApi } from '@qlan-ro/mainframe-client-core/api/settings';
@@ -51,10 +53,19 @@ export const discardChat = (chatId: string) =>
 
 export const pinChat = (id: string, pinned: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).pinChat(0, id, pinned));
+
+export const getPendingRequest = (id: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getPendingRequest(0, id));
+
+export const searchChatText = (ids: string[], query: string, signal: AbortSignal) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).searchChatText(0, ids, query, signal));
+
 export const checkArchive = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).checkArchive(0, chatId));
-export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
-  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
+export const archiveChat = (chatId: string, deleteWorktree: boolean, changedCopies: string[]) =>
+  withDaemon((http) =>
+    createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree, changedCopies),
+  );
 
 export const getChat = (chatId: string, assertActiveServer?: () => void) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);
@@ -85,6 +96,25 @@ export const getChatSegments = (chatId: string) =>
 
 export const switchChatProvider = (chatId: string, body: SwitchProviderBody) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).switchChatProvider(0, chatId, body));
+
+export const getEnvKeys = (chatId: string) => withDaemon((http) => createCredentialsApi(http).envKeys(chatId));
+
+export const fillEnvKey = (id: string, value: string) =>
+  withDaemon((http) => createCredentialsApi(http).fillEnvKey(id, value));
+
+export const skipEnvKey = (id: string) => withDaemon((http) => createCredentialsApi(http).skipEnvKey(id));
+
+export const continueChat = (chatId: string, adapterId?: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).continueChat(0, chatId, adapterId));
+
+export const waitForMe = (chatId: string, wait: boolean) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).waitForMe(0, chatId, wait));
+
+export const markChatRead = (chatId: string, unreadAt: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).markChatRead(0, chatId, unreadAt));
+
+export const catchUp = (chatId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).catchUp(0, chatId));
 
 export const getAdapters = () => withDaemon((http) => createAdaptersApi(http, createQuery).getAdapters(0));
 
@@ -128,6 +158,7 @@ export interface LaunchConfigRow {
   name: string;
   command: string;
   preview: boolean;
+  source?: LaunchConfiguration['source'];
   /** Runs without a config, which was removed or deleted with its worktree: it can only be stopped. */
   unlisted?: boolean;
 }
@@ -138,6 +169,7 @@ export const getLaunchConfigs = (projectId: string, chatId?: string): Promise<La
       name: config.name,
       command: `${config.runtimeExecutable} ${config.runtimeArgs.join(' ')}`,
       preview: config.preview === true,
+      source: config.source,
     })),
   );
 
@@ -146,6 +178,9 @@ export const uploadAttachments = (
   attachments: UploadAttachmentItem[],
   assertActiveServer?: () => void,
 ) => withDaemon((http) => createAttachmentsApi(http).saveAttachments(0, chatId, attachments), assertActiveServer);
+
+export const removeAttachment = (chatId: string, attachmentId: string, assertActiveServer?: () => void) =>
+  withDaemon((http) => createAttachmentsApi(http).removeAttachment(0, chatId, attachmentId), assertActiveServer);
 
 export const getQueuedAttachment = (chatId: string, attachmentId: string) =>
   withDaemon((http) => createAttachmentsApi(http).getAttachment(0, chatId, attachmentId));
@@ -160,9 +195,18 @@ export const getToolImage = (uri: string) =>
   withDaemon((http) => createToolImagesApi(http, () => () => {}).getToolImage(uri));
 
 export const searchFiles = (projectId: string, query: string, limit = 20, chatId?: string) =>
-  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, chatId, limit)).then(
+  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, chatId, { limit })).then(
     (files) => files.map(({ name, path, type }) => ({ name, path, type })),
   );
+
+export const getAutomationRun = (runId: string) =>
+  withDaemon((http) => createAutomationsApi(http).getAutomationRun(runId));
+export const getAutomation = (id: string) => withDaemon((http) => createAutomationsApi(http).getAutomation(id));
+export const listAutomationActions = () => withDaemon((http) => createAutomationsApi(http).listAutomationActions());
+export const startAutomationRun = (id: string) =>
+  withDaemon((http) => createAutomationsApi(http).startAutomationRun(id));
+export const cancelAutomationRun = (runId: string) =>
+  withDaemon((http) => createAutomationsApi(http).cancelAutomationRun(runId));
 
 export const cancelDelegatedTask = (chatId: string, taskId: string) =>
   withDaemon((http, fetchChecked) => createBackgroundTasksApi(http, fetchChecked).cancelDelegatedTask(chatId, taskId));

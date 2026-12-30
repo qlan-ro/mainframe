@@ -19,12 +19,12 @@ import { saveErrorMessage } from '../shared/SaveError';
 import { SettingRow } from '../shared/SettingRow';
 import { computerAdapters, pickerChat, standingOf, withModel } from './computer-model';
 
-const SAME = 'Same as the chat';
+const SAME = 'Same as the session';
 const QUICK = 'Quick models do well here: Sonnet 5.6 or GPT-6 Luna, at low effort.';
 const NOTE = (provider?: string) =>
   provider
-    ? `Pick a model to let ${provider} use the apps for every chat.`
-    : 'The model you pick uses the apps for every chat.';
+    ? `Pick a model to let ${provider} use the apps for every session.`
+    : 'The model you pick uses the apps for every session.';
 
 const shown = () => useSettingsStore.getState().general.computerUse.model ?? null;
 
@@ -109,7 +109,7 @@ export function ModelRow({ port }: { port: number }) {
   return (
     <SettingRow
       label="Model"
-      description={missing ? `${missing}, so each chat uses its own model.` : QUICK}
+      description={missing ? `${missing}, so each session uses its own model.` : QUICK}
       descriptionId={descriptionId}
       error={error}
       testId="computer-use-model"

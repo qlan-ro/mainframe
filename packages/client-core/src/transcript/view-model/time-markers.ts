@@ -1,4 +1,6 @@
 /** Where the transcript says the time (T1b): at its start, after a 30-minute gap, and on a new day. Pure. */
+import { formatClock } from '../../format-clock';
+
 export const GAP_MS = 30 * 60_000;
 
 interface Timed {
@@ -9,8 +11,6 @@ const valid = (message: Timed | undefined): Date | undefined =>
   message?.createdAt && Number.isFinite(message.createdAt.getTime()) ? message.createdAt : undefined;
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-
-const clock = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 function dayName(date: Date, now: Date): string {
   if (sameDay(date, now)) return 'Today';
@@ -28,11 +28,11 @@ function dayName(date: Date, now: Date): string {
 export function timeMarker(messages: readonly Timed[], index: number, atStart: boolean, now: Date): string | null {
   const date = valid(messages[index]);
   if (!date) return null;
-  if (index === 0) return atStart ? `${dayName(date, now)}, ${clock(date)}` : null;
+  if (index === 0) return atStart ? `${dayName(date, now)}, ${formatClock(date)}` : null;
   const previous = valid(messages[index - 1]);
   if (!previous || date < previous) return null;
-  if (!sameDay(previous, date)) return `${dayName(date, now)}, ${clock(date)}`;
-  return date.getTime() - previous.getTime() >= GAP_MS ? clock(date) : null;
+  if (!sameDay(previous, date)) return `${dayName(date, now)}, ${formatClock(date)}`;
+  return date.getTime() - previous.getTime() >= GAP_MS ? formatClock(date) : null;
 }
 
 /**
@@ -47,4 +47,12 @@ export function hasTimeMarker(messages: readonly Timed[], index: number): boolea
   if (!previous || date < previous) return false;
   // A gap of 30 minutes shows a marker whether or not the day changed; a shorter one only across midnight.
   return date.getTime() - previous.getTime() >= GAP_MS || date.getDate() !== previous.getDate();
+}
+
+/** When `messages[index]` was sent, if it is the last one from before a session came in from the terminal. */
+export function endOfTerminal(messages: readonly Timed[], index: number, importedAt: number): number | null {
+  const sent = valid(messages[index])?.getTime();
+  if (sent === undefined || sent > importedAt) return null;
+  const next = messages[index + 1];
+  return !next || (valid(next)?.getTime() ?? 0) > importedAt ? sent : null;
 }

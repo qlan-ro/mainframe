@@ -16,6 +16,7 @@
   mask-image: linear-gradient(to right, black calc(100% - 1rem), transparent);
 }
 
-[data-transcript-density='touch'] [data-chat-gate] button[data-permission-kind='allow_always'] > code {
+/* The lines above say what it saves. */
+[data-transcript-density='touch'] [data-chat-gate] button[data-permission-kind='allow_always'] > :is(code, span) {
   display: none;
 }

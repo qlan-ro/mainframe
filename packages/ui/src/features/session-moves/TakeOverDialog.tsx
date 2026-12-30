@@ -34,8 +34,8 @@ function useOfferFacts(opened: CloudHandoffOffer) {
 export type OfferFacts = ReturnType<typeof useOfferFacts>;
 
 function endedText({ offer, from, left }: OfferFacts, elsewhere: boolean): string {
-  if (elsewhere) return 'You took this chat over on another of your workers. The copy here is removed.';
-  if (offer.status === 'withdrawn' && left) return `You’re no longer in this project. The chat stays with ${from}.`;
+  if (elsewhere) return 'You took this session over on another of your workers. The copy here is removed.';
+  if (offer.status === 'withdrawn' && left) return `You’re no longer in this project. The session stays with ${from}.`;
   if (offer.status === 'withdrawn') return `${from} withdrew this offer.`;
   if (offer.status === 'expired') return 'This hand-off expired. Ask for a new one.';
   return 'This hand-off is finished.';
@@ -61,7 +61,7 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
           <DialogDescription>
             {ended
               ? endedText(facts, elsewhere)
-              : `${from} handed you this chat. You get the conversation and its Git changes, and continue with your own account.`}
+              : `${from} handed you this session. You get its messages and Git changes, and continue with your own account.`}
           </DialogDescription>
         </DialogHeader>
         {!ended && <ProblemAlert problem={takeOver.error} />}

@@ -35,7 +35,7 @@ export function forkFromMessageAvailability(input: ForkFromMessageInput): ForkAv
 }
 
 function beforeSegmentReason(start: LatestSegmentStart): string {
-  if (start.kind === 'context_reset') return "Can't fork from before this chat's context was cleared";
+  if (start.kind === 'context_reset') return "Can't fork from before this session's context was cleared";
   return `Can't fork from before the switch to ${start.toAdapterName}`;
 }
 

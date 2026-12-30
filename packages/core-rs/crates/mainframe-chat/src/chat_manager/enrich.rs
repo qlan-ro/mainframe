@@ -13,8 +13,16 @@ pub(crate) struct EnrichCache {
     credential_chats: Option<HashSet<String>>,
 }
 
+/// The chat that shows what `chat` waits for: a side chat's parent, or the one that asked a bot.
+fn shows_on(chat: &Chat) -> Option<&str> {
+    if is_side_chat(chat) {
+        return chat.parent_chat_id.as_ref().and_then(Option::as_deref);
+    }
+    chat.orchestration.asked_by_chat_id.as_deref()
+}
+
 impl ChatShared {
-    fn show_request(&self, chat: &mut Chat) {
+    fn show_request(&self, chat: &mut Chat, project_path: Option<&str>) {
         chat.requires_full_review = Some(true);
         let Some(request) = self.first_gate(&chat.id) else {
             chat.waiting_reason = Some("permission".into());
@@ -29,7 +37,8 @@ impl ChatShared {
             || serde_json::to_vec(&request.input).map_or(true, |bytes| bytes.len() > 500);
         chat.requires_full_review = full.then_some(true);
         chat.waiting_reason = Some(reason.into());
-        chat.waiting_text = mainframe_services::push::request_text(&request);
+        let folder = chat.directory_override().or(project_path);
+        chat.waiting_text = mainframe_services::push::request_text(&request, folder);
     }
 
     fn has_pending(&self, chat_id: &str) -> bool {
@@ -66,7 +75,7 @@ impl ChatShared {
         self.enrich_with(chat, &mut EnrichCache::default());
     }
 
-    pub(crate) fn enrich_with(&self, chat: &mut Chat, cache: &mut EnrichCache) {
+    fn show_session(&self, chat: &mut Chat) {
         let session = self
             .active(&chat.id)
             .and_then(|cell| cell.lock_recover().session.clone());
@@ -74,6 +83,10 @@ impl ChatShared {
             .as_ref()
             .and_then(|session| session.effective_permission_mode());
         chat.session_effort = session.and_then(|session| session.effort().next);
+    }
+
+    pub(crate) fn enrich_with(&self, chat: &mut Chat, cache: &mut EnrichCache) {
+        self.show_session(chat);
         // A credential request waits for the user like a permission prompt.
         let credential_chats = cache
             .credential_chats
@@ -84,8 +97,14 @@ impl ChatShared {
         let has_pending = gated(&chat.id);
         (chat.waiting_reason, chat.waiting_text) = (None, None);
         chat.requires_full_review = None;
+        self.show_clocks(chat);
+        let project_path = cache
+            .project_paths
+            .entry(chat.project_id.clone())
+            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
+            .clone();
         if has_pending {
-            self.show_request(chat);
+            self.show_request(chat, project_path.as_deref());
         }
         // The side chat has no row of its own: what it does shows on its parent.
         let side_id = chat.side_chat_id.as_deref();
@@ -96,15 +115,11 @@ impl ChatShared {
         });
         chat.side_chat_running =
             side_id.map(|_| side.as_ref().is_some_and(|side| self.shows_work(side)));
-        chat.side_chat_updated_at = side.map(|side| side.updated_at);
+        (chat.side_chat_updated_at, chat.side_chat_unread_at) =
+            side.map_or((None, None), |side| (Some(side.updated_at), side.unread_at));
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);
-        let project_path = cache
-            .project_paths
-            .entry(chat.project_id.clone())
-            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
-            .clone();
         enrich_chat(
             chat,
             has_pending,
@@ -125,12 +140,16 @@ impl ChatShared {
 
     /// `delegated_waiting` follows live gates, as `side_chat_waiting` does,
     /// so a permission prompt anywhere in the chat's open task subtree shows
-    /// on it the moment it opens. `None` when the chat has no unfinished
-    /// delegated tasks.
+    /// on it the moment it opens, and so does that of a bot it asked. `None`
+    /// when the chat has neither unfinished delegated tasks nor questions.
     fn enrich_orchestration(&self, chat: &mut Chat, queued: bool, waits: impl Fn(&str) -> bool) {
         let lineage = &mut chat.orchestration;
-        lineage.delegated_waiting = (!lineage.active_child_ids.is_empty())
-            .then(|| lineage.active_child_ids.iter().any(|id| waits(id)));
+        let mut below = lineage
+            .active_child_ids
+            .iter()
+            .chain(&lineage.asked_child_ids)
+            .peekable();
+        lineage.delegated_waiting = below.peek().is_some().then(|| below.any(|id| waits(id)));
         let mut outbox = self.orchestration.agent_outbox(&chat.id);
         if queued && let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
             let stored = self.stored_pause(&chat.id, &queue);
@@ -179,12 +198,12 @@ impl ChatShared {
     }
 
     /// Enrich `chat.updated` / `chat.created`, then emit through the raw
-    /// `onEvent`. An update of a side chat follows one of the parent that carries its state.
+    /// `onEvent`. An update of a side chat, or of a bot's answer, follows one of the chat that
+    /// carries its state.
     pub(crate) fn emit(&self, mut event: DaemonEvent) {
         if let DaemonEvent::ChatUpdated { chat, .. } = &event
-            && is_side_chat(chat)
-            && let Some(parent) = chat.parent_chat_id.as_ref().and_then(Option::as_deref)
-            && let Some(chat) = self.chat_or_db(parent)
+            && let Some(carrier) = shows_on(chat)
+            && let Some(chat) = self.chat_or_db(carrier)
         {
             self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }

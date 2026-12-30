@@ -3,6 +3,7 @@
 //! `GET` counts it. `POST` holds new work and counts in one step, so nothing can start between the count the person saw
 //! and the restart. The hold ends with this process, on `DELETE`, or by itself after `LIMIT`.
 
+use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -95,16 +96,21 @@ fn release_work(ctx: &AppCtx) {
 }
 
 async fn working(ctx: &AppCtx) -> Option<RestartWork> {
+    Some(RestartWork {
+        pid: std::process::id(),
+        count: working_ids(ctx).await?.len(),
+    })
+}
+
+/// The chats and automation runs that work now, by id.
+pub(super) async fn working_ids(ctx: &AppCtx) -> Option<HashSet<String>> {
     let runs = ctx.services.automations.as_ref()?.working_runs();
     let runs = runs.await.ok()?;
     let manager = ctx.chat.chat_manager.clone();
     let sessions = tokio::task::spawn_blocking(move || manager.working_sessions());
     let mut work = sessions.await.ok()?.ok()?;
     work.extend(runs);
-    Some(RestartWork {
-        pid: std::process::id(),
-        count: work.len(),
-    })
+    Some(work)
 }
 
 #[cfg(test)]

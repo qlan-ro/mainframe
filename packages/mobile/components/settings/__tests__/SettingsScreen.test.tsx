@@ -8,6 +8,7 @@ const settings = vi.hoisted(() => vi.fn(() => new Promise<unknown>(() => {})));
 const route = vi.hoisted(() => ({ params: { id: 's1' } as { id: string; section?: string } }));
 
 vi.mock('expo-notifications', () => ({ getPermissionsAsync: async () => ({ status: 'denied' }) }));
+vi.mock('expo-device', () => ({ isDevice: true }));
 vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
@@ -28,7 +29,9 @@ vi.mock('lucide-react-native', () => {
 vi.mock('expo-blur', () => ({ BlurView: ({ children }: { children?: React.ReactNode }) => children }));
 vi.mock('expo-haptics', () => ({ notificationAsync: vi.fn(), NotificationFeedbackType: { Warning: 'warning' } }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }));
-vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '2.0.0' } } }));
+vi.mock('expo-constants', () => ({
+  default: { expoConfig: { version: '2.0.0', extra: { eas: { projectId: 'eas' } } } },
+}));
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => route.params,
   Redirect: () => null,

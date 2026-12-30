@@ -6,7 +6,7 @@ import { SessionMetaCard } from '../SessionMetaCard';
 type Props = Partial<Parameters<typeof SessionMetaCard>[0]>;
 
 /** The lines a plain chat's card leaves out. */
-const LINES = ['temporary', 'forked-from', 'delegated-by', 'started-by', 'fork-count'];
+const LINES = ['temporary', 'forked-from', 'delegated-by', 'started-by', 'fork-count', 'still-runs'];
 const linked = (title: string) => ({ kind: 'linked' as const, title });
 
 it.each<[string, Props]>([
@@ -46,6 +46,16 @@ it.each<[string, Props, Record<string, string>]>([
     { 'delegated-by': 'Delegated byRelease prep · review · waiting' },
   ],
   ['a chat an agent started', { startedBy: '"Release prep"' }, { 'started-by': 'Started byRelease prep' }],
+  [
+    'a session that left servers running',
+    {
+      servers: [
+        { command: 'pnpm preview', port: 4173 },
+        { command: 'pnpm storybook', port: 6006 },
+      ],
+    },
+    { 'still-runs': 'Still runspnpm preview, port 4173pnpm storybook, port 6006' },
+  ],
   ['a temporary session', { temporary: true }, { temporary: 'TypeTemporary, deleted when closed' }],
 ])('says on the card of %s what its row leaves out', (_chat, props, lines) => {
   render(

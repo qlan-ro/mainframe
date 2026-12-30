@@ -26,13 +26,17 @@ interface RowBodyProps {
   title: string;
   unread: boolean;
   offline: boolean;
+  unsent?: boolean;
+  /** Listed under the session it was forked from. */
+  fork?: boolean;
   projectName?: string;
   renameSlot: ReactNode | null;
   failed?: boolean;
   actionsSlot: ReactNode;
 }
 
-export function RowBody({ item, title, unread, offline, failed, projectName, renameSlot, actionsSlot }: RowBodyProps) {
+export function RowBody(props: RowBodyProps) {
+  const { item, title, unread, offline, fork, failed, unsent, projectName, renameSlot, actionsSlot } = props;
   const { custom } = item;
   const move = moveMark(useMove(item.remoteId ?? item.id));
   const status = move === 'stopped' ? 'needs-you' : sessionStatus(custom);
@@ -46,9 +50,15 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
           data-testid="sessions-row-title"
           data-unread={unread || undefined}
           className={cn(
-            'flex-1 text-body',
+            'flex-1',
+            fork ? 'text-meta' : 'text-body',
             offline && 'text-muted-foreground',
-            !offline && (unread || status === 'needs-you' ? 'text-sidebar-foreground' : 'text-ink-secondary'),
+            !offline &&
+              (unread || status === 'needs-you'
+                ? 'text-sidebar-foreground'
+                : fork
+                  ? 'text-muted-foreground'
+                  : 'text-ink-secondary'),
             !offline && 'group-data-active/menu-item:text-sidebar-foreground',
           )}
         >
@@ -60,12 +70,14 @@ export function RowBody({ item, title, unread, offline, failed, projectName, ren
         actions={actionsSlot}
         rowKey={sessionKey(item)}
         waitingReason={custom.waitingReason}
+        stoppedBy={custom.stoppedBy}
         failed={failed}
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}
         move={move}
         updatedAt={custom.updatedAt}
         moved={custom.moved}
+        unsent={unsent}
         projectId={custom.projectId}
       />
     </>

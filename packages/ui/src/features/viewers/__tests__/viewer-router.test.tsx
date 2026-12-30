@@ -1,8 +1,12 @@
 /** Which viewer a path opens in, and how its file gets there: through the daemon only, never from local disk. */
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { HostProvider } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { useActiveBasesStore } from '@/store/active-bases-store';
 
 const getFileForView = vi.fn();
 let projectId: string | null = null;
@@ -64,6 +68,37 @@ it('hands a code file to the caller’s editor unread, or says there is no previ
   expect(await screen.findByTestId('viewer-unsupported')).toBeInTheDocument();
   expect(getFileForView).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['picture', 'qa/after.png', 'viewer-shell-open'],
+  ['PDF', 'qa/after.pdf', 'viewer-pdf-fallback'],
+])(
+  'says that a %s stayed with the chat after its worktree was deleted, and opens the copy',
+  async (_kind, path, id) => {
+    const keptAt = `/data/kept-files/c1/${path}`;
+    useActiveBasesStore.setState({ bases: { projectPath: '/p', worktreePath: '/p/.wt/gone' } });
+    getFileForView.mockResolvedValueOnce({ content: 'iVBORw0KGgo=', external: true, keptAt });
+    const host = new FakeHostBridge();
+    const openPath = vi.spyOn(host.fs, 'openPath').mockResolvedValue();
+    const showItemInFolder = vi.spyOn(host.fs, 'showItemInFolder').mockResolvedValue();
+    const user = userEvent.setup();
+    render(
+      <HostProvider host={host}>
+        <ViewerRouter path={path} />
+      </HostProvider>,
+      { wrapper: TooltipProvider },
+    );
+    expect(await screen.findByText('Kept from the worktree')).toBeVisible();
+    expect(screen.queryByText('qa')).toBeNull();
+    for (const item of ['viewer-shell-reveal-finder', 'viewer-shell-copy-path', id]) {
+      if (item.startsWith('viewer-shell')) await user.click(screen.getByTestId('viewer-menu'));
+      await user.click(screen.getByTestId(item));
+    }
+    expect(showItemInFolder.mock.calls).toEqual([[keptAt]]);
+    expect(openPath.mock.calls).toEqual([[keptAt]]);
+    expect(await navigator.clipboard.readText()).toBe(keptAt);
+  },
+);
 
 it('says why a file cannot be shown, without reading anything when no project is active', async () => {
   getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));

@@ -139,7 +139,7 @@ Claude-specific project layout and transcript relocation (including sidechains) 
 | `mainframe-display` | Full and incremental message projection, presentation provenance, tool grouping, unified-diff parsing, and content truncation. Adapter-provided `ToolResultDecoders` interpret tool answers and command tags, selected by each transcript segment’s adapter. |
 | `mainframe-background-tasks` | Tracks long-running background tasks (spool files on disk), stops their process trees, and recovers them after a daemon restart. |
 | `mainframe-claude-workflows` | Server-side state for Claude's `/workflows` runs — seeded from `task_started`, updated via `task_progress`, reconciled against on-disk `wf_<runId>.json` records. |
-| `mainframe-launch` | Runs `.mainframe/launch.json` dev-server/sandbox processes per project and manages `cloudflared` tunnels for exposing them (used by the mobile companion). |
+| `mainframe-launch` | Runs `.mainframe/launch.json` dev-server/sandbox processes per project, or what its `package.json` and compose files offer when there is no such file, and manages `cloudflared` tunnels for exposing them (used by the mobile companion). |
 | `mainframe-lsp` | Proxies a WebSocket connection to a spawned LSP server's stdio, for in-app language-server features. |
 | `mainframe-automations` | The automations engine: when-triggers and linear do-steps executed over trait "ports," including GitHub issue/webhook integration. |
 | `mainframe-orchestration` | The `mainframe` MCP server agents call from inside a chat: a hand-rolled stateless Streamable HTTP JSON-RPC layer, per-spawn bearer credentials, the tools (`capabilities`, `chat_list`, `chat_read`, `chat_wait`, `chat_launch`, `chat_send`, `chat_interrupt`, `delegate_task`, `task_status`, `task_cancel`, and the `computer_*` tools over `mainframe-computer`), the privilege ceiling and limits, the agent outbox, and delegated-task state. Reaches chats, the DB, and events through `OrchestrationPort`/`TaskStore`, implemented in `mainframe-server/src/orchestration_deps/`; the `POST /mcp` route is in `mainframe-server`. Spec: `docs/specs/2026-10-06-mcp-orchestration-server.md`. |
@@ -226,6 +226,10 @@ Rust modules under `src-tauri/src/`:
 | `preview/` | Manages an embedded child webview used to preview a launched dev server, plus screen-region capture for it. |
 | `presence/` | OS idle-time detection (macOS implementation + a stub for other platforms), reported to this computer's daemon and to the paired one the window works with. |
 | `updater/` | Auto-update channel resolution and error classification. |
+| `banner.rs`, `banner/` | Shows a banner while another app is in front. On macOS a press comes back through `arrivals.rs`. |
+| `quit.rs`, `quit/`, `main_window.rs` | What quitting and closing the window do. On macOS, ⌘Q asks the daemon (`GET /api/quit-work`) what would stop, and the window asks the person when something would. |
+| `selected_text.rs` | macOS only: the “New session in Mainframe” entry of the Services menu. |
+| `arrivals.rs` | Keeps what reaches the app from outside (a pressed banner, a selected text, the quit question) until the window takes it. |
 | `mcp_bridge.rs` | Registers a `tauri-mcp` bridge plugin (dev/QA builds only, feature-gated) on a fixed loopback port so automated UI testing tools can drive the app. |
 
 The webview loads `packages/ui`'s built assets and talks to the daemon

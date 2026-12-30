@@ -24,13 +24,9 @@ function tray(rows: Parameters<typeof QueueTray>[0]['rows']) {
   return render(<QueueTray chatId="chat-1" rows={rows} editingId={null} {...handlers} />);
 }
 
-function openRow(n: number) {
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Queued message ${n},`) }));
-}
-
-it('opens one queued message at a time without repeating the first preview', () => {
+it('shows each queued message with its own actions once open, and folds after one goes to the composer', () => {
   tray([
-    { messageId: 'm1', content: LONG },
+    { messageId: 'm1', content: LONG, attachmentIds: ['a0'] },
     { messageId: 'm2', content: '', attachmentIds: ['a1', 'a2'] },
   ]);
   expect(screen.getByText(`2 queued · ${LONG}`)).toBeTruthy();
@@ -38,25 +34,17 @@ it('opens one queued message at a time without repeating the first preview', () 
 
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
   expect(screen.getByText('2 queued')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Edit queued message 1' })).toBeNull();
-  openRow(2);
-  expect(screen.getByRole('button', { name: 'Edit queued message 2' })).toBeTruthy();
-  openRow(1);
-  expect(screen.queryByRole('button', { name: 'Edit queued message 2' })).toBeNull();
-  expect(screen.getByText(LONG)).toBeTruthy();
-  expect(screen.getByText('2 images')).toBeTruthy();
+  for (const text of [LONG, '1 image', '2 images']) expect(screen.getByText(text)).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: 'Remove queued message 1' }));
   expect(handlers.onRemove).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'm1' }));
   expect(screen.getByRole('button', { name: 'Hide queued messages' })).toBeTruthy();
 
-  openRow(2);
   fireEvent.click(screen.getByRole('button', { name: 'Copy queued message 2 to composer' }));
   expect(handlers.onCopy).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'm2' }));
   expect(screen.queryByRole('button', { name: 'Edit queued message 1' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
-  openRow(1);
   fireEvent.click(screen.getByRole('button', { name: 'Edit queued message 1' }));
   expect(handlers.onEdit).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'm1' }));
   expect(screen.getByRole('button', { name: 'Show queued messages' })).toBeTruthy();
@@ -67,30 +55,12 @@ it('offers Copy and Remove after context loss with no edit or resume', () => {
   tray([row]);
   expect(screen.getByText('Not sent · ' + LONG)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
-  openRow(1);
   expect(screen.getByText(/worker restarted/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Edit queued message 1' })).toBeNull();
   expect(screen.queryByText('Resume')).toBeNull();
   expect(screen.getByRole('button', { name: 'Remove queued message 1' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Copy queued message 1 to composer' }));
   expect(handlers.onCopy).toHaveBeenCalledWith(row);
-});
-
-it('above the keyboard, gives up the open list height before the header or the composer', () => {
-  tray([
-    { messageId: 'm1', content: 'Red apples', attachmentIds: ['a1'] },
-    { messageId: 'm2', content: 'Green pears today', attachmentIds: ['a2'] },
-  ]);
-  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
-  openRow(2);
-  const list = screen.getByTestId('chat-queue-list');
-  expect(list).toContainElement(screen.getByRole('button', { name: 'Remove queued message 2' }));
-  // Inline values: an attached jsdom element computes the CSS default of 1 for any element.
-  const shrink = (element: HTMLElement | null) => element?.style.flexShrink;
-  const card = screen.getByTestId('chat-queue-tray');
-  const header = card.firstElementChild as HTMLElement;
-  expect(header).toContainElement(screen.getByRole('button', { name: 'Hide queued messages' }));
-  expect([shrink(card), shrink(list), shrink(header)]).toEqual(['1', '1', '']);
 });
 
 it.each([
@@ -111,7 +81,6 @@ it.each([
   else expect(resumeQueuedMessages).toHaveBeenCalledExactlyOnceWith('chat-1');
 
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
-  openRow(1);
   expect(screen.getByText(`Paused · ${head.pauseReason}`)).toBeTruthy();
   expect(screen.queryByText(SEND_NOW_DETAIL) !== null).toBe(action === 'Send now');
 });
@@ -184,7 +153,6 @@ it('asks before resending a single message that may have been sent, and keeps ro
 
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
   expect(screen.getByRole('button', { name: 'Queued message 1, May have been sent, Prune the roses' })).toBeTruthy();
-  openRow(1);
   fireEvent.click(screen.getByRole('button', { name: 'Edit queued message 1' }));
   expect(handlers.onEdit).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'h2', held: true }));
   alert.mockRestore();

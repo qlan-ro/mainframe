@@ -24,7 +24,8 @@ export function sameBackgroundTasks(
       // A workflow's name and run id are learned after the first projection, so
       // ignoring them would freeze the reconnect snapshot on the anonymous row.
       c.workflowName === t.workflowName &&
-      c.runId === t.runId
+      c.runId === t.runId &&
+      c.server?.port === t.server?.port
     );
   });
 }

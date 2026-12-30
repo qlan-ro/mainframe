@@ -25,18 +25,36 @@ struct PreviewQuery {
     tool_call_id: Option<String>,
 }
 
+/// The publishing call, once all three ids can be ones.
+fn checked_call(chat_id: &str, preview_id: &str, query: PreviewQuery) -> Result<String, ApiError> {
+    let tool_call_id = query.tool_call_id.unwrap_or_default();
+    if check_id("chatId", chat_id).is_err()
+        || check_id("previewId", preview_id).is_err()
+        || !is_tool_call_id(&tool_call_id)
+    {
+        return Err(ApiError::BadRequest("Invalid id".into()));
+    }
+    Ok(tool_call_id)
+}
+
+/// The page as the agent wrote it, to take out of the chat.
+async fn stored_page(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((chat_id, preview_id)): Path<(String, String)>,
+    Query(query): Query<PreviewQuery>,
+) -> Result<Response, ApiError> {
+    let tool_call_id = checked_call(&chat_id, &preview_id, query)?;
+    let preview = load_preview(&ctx, chat_id, tool_call_id, preview_id).await?;
+    let page = ok(json!({ "html": preview.html }));
+    Ok(([(header::CACHE_CONTROL, "no-store")], page).into_response())
+}
+
 async fn mint_ticket(
     State(ctx): State<Arc<AppCtx>>,
     Path((chat_id, preview_id)): Path<(String, String)>,
     Query(query): Query<PreviewQuery>,
 ) -> Result<Response, ApiError> {
-    let tool_call_id = query.tool_call_id.unwrap_or_default();
-    if check_id("chatId", &chat_id).is_err()
-        || check_id("previewId", &preview_id).is_err()
-        || !is_tool_call_id(&tool_call_id)
-    {
-        return Err(ApiError::BadRequest("Invalid id".into()));
-    }
+    let tool_call_id = checked_call(&chat_id, &preview_id, query)?;
     load_preview(
         &ctx,
         chat_id.clone(),
@@ -114,7 +132,7 @@ fn page(html: &str) -> Result<String, serde_json::Error> {
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new().route(
         "/api/chats/{chatId}/html-previews/{previewId}",
-        post(mint_ticket),
+        post(mint_ticket).get(stored_page),
     )
 }
 

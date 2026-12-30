@@ -13,16 +13,19 @@ vi.mock('@gorhom/bottom-sheet', () => ({
     renderItem,
     keyExtractor,
     testID,
+    ListFooterComponent,
   }: {
     data: unknown[];
     renderItem: (arg: { item: unknown }) => React.ReactNode;
     keyExtractor: (item: unknown, index: number) => string;
     testID?: string;
+    ListFooterComponent?: React.ReactNode;
   }) =>
     React.createElement(
       'div',
       { 'data-testid': testID },
       data.map((item, i) => React.createElement(React.Fragment, { key: keyExtractor(item, i) }, renderItem({ item }))),
+      ListFooterComponent,
     ),
 }));
 vi.mock('../../ui/sheet', () => ({
@@ -133,5 +136,15 @@ describe('LaunchConfigSheet', () => {
       />,
     );
     expect(queryByTestId('launch-config-run-web')).toBeNull();
+  });
+
+  it('offers the scripts it leaves out below the list', () => {
+    const onMore = vi.fn();
+    const actions = { onClose: vi.fn(), onRun: vi.fn(), onStop: vi.fn(), onRestart: vi.fn() };
+    const { getByText } = render(
+      <LaunchConfigSheet scope="p1" configs={CONFIGS} visible more="All 14 scripts…" onMore={onMore} {...actions} />,
+    );
+    fireEvent.click(getByText('All 14 scripts…'));
+    expect(onMore).toHaveBeenCalledOnce();
   });
 });

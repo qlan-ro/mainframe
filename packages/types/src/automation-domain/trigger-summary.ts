@@ -34,7 +34,7 @@ function summarizeSchedule(schedule: SchedulePattern, { time, date }: TriggerClo
 }
 
 const EVENT_SUMMARY: Record<AutomationEventName, string> = {
-  'session.finished': 'When a chat session finishes',
+  'session.finished': 'When a session finishes',
   'automation.finished': 'When another automation finishes',
   'automation.failed': 'When another automation fails',
 };

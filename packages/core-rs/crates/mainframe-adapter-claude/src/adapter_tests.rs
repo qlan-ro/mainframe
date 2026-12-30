@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::paths::SessionFolders;
 use std::path::{Path, PathBuf};
 
 /// Reruns `test` in a process with its own `CLAUDE_CONFIG_DIR`. Only that run gets the folder.
@@ -33,9 +34,9 @@ fn write_transcript(claude: &Path, cwd: &str, session: &str) -> PathBuf {
     path
 }
 
-async fn importable(adapter: &ClaudeAdapter, project: &str) -> Vec<String> {
+async fn importable(adapter: &ClaudeAdapter, folders: impl Into<SessionFolders>) -> Vec<String> {
     let sessions = adapter.external_sessions().unwrap();
-    let page = sessions.list(project.into(), Vec::new(), 0, 10).await;
+    let page = sessions.list(folders.into(), Vec::new(), 0, 10).await;
     page.sessions.into_iter().map(|s| s.session_id).collect()
 }
 
@@ -66,6 +67,23 @@ async fn a_custom_claude_folder_holds_the_transcripts() {
     assert_eq!(moved, target.to_str().map(str::to_string));
 }
 
+#[tokio::test]
+async fn a_session_belongs_to_the_projects_whose_folders_it_ran_in() {
+    let Some(claude) = claude_folder("a_session_belongs_to_the_projects_whose_folders_it_ran_in")
+    else {
+        return;
+    };
+    let adapter = ClaudeAdapter::default();
+    write_transcript(&claude, "/work/app-fix", SESSION);
+    let with_worktree = SessionFolders {
+        project: "/work/app".into(),
+        worktrees: vec!["/work/app-fix".into()],
+    };
+    assert_eq!(importable(&adapter, with_worktree).await, [SESSION]);
+    assert_eq!(importable(&adapter, "/work/app-fix").await, [SESSION]);
+    assert!(importable(&adapter, "/work/app").await.is_empty());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_project_behind_a_link_keeps_the_sessions_of_its_real_folder() {
@@ -82,7 +100,7 @@ async fn a_project_behind_a_link_keeps_the_sessions_of_its_real_folder() {
     let adapter = ClaudeAdapter::default();
     write_transcript(&claude, &path("app"), SESSION);
 
-    assert_eq!(importable(&adapter, &path("link")).await, [SESSION]);
+    assert_eq!(importable(&adapter, path("link").as_str()).await, [SESSION]);
 
     let (project, worktree) = (path("link"), path("link/.worktrees/fix"));
     let moved = adapter

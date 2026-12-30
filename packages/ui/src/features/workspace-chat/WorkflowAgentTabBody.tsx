@@ -13,6 +13,8 @@ import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { ChatSelectionToolbar } from '@/features/chat/thread/ChatSelectionToolbar';
+import { useOnAgentPage } from '@/features/chat/agent-pages';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { getChatWorkflowRuns } from '@/lib/api/chats';
 import { ConversationFooter } from './ConversationFooter';
@@ -66,6 +68,7 @@ export interface WorkflowAgentTabBodyProps {
 
 export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title, active }: WorkflowAgentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
+  const onPage = useOnAgentPage();
   // As a sub-agent's tab: no Find of its own, and the chat's Find must not open on another transcript.
   const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
   useShortcutAction('chat.find', ignore, inTab);
@@ -85,17 +88,18 @@ export function WorkflowAgentTabBody({ tabId, chatId, taskId, agentIndex, title,
         <WorkflowAgentDetail chatId={chatId} state={state} run={run} agent={agent} testKey={testKey} active={active} />
       ) : (
         <>
-          <ConversationFooter testId={`workspace-agent-footer-${testKey}`} title={title} kind="Workflow agent" />
+          <ConversationFooter testId={`workspace-agent-footer-${testKey}`} title={title} facts={['Workflow agent']} />
           <RunStatus read={read} retry={retry} testKey={testKey} />
         </>
       )}
+      {!onPage && <ChatSelectionToolbar scopeRef={root} />}
     </div>
   );
 }
 
 function RunStatus({ read, retry, testKey }: { read: RunRead; retry: () => void; testKey: string }) {
   return (
-    <div className="px-[22px] pt-3">
+    <div className="px-6 pt-3">
       {read.state === 'failed' ? (
         <StateRow
           state="failed"
@@ -112,7 +116,7 @@ function RunStatus({ read, retry, testKey }: { read: RunRead; retry: () => void;
           testId={`workspace-agent-run-retry-${testKey}`}
         />
       ) : (
-        <StateRow state="empty" message="This workflow run is no longer in the chat’s history" />
+        <StateRow state="empty" message="This workflow run is no longer in the session’s history" />
       )}
     </div>
   );

@@ -107,12 +107,7 @@ impl Inner {
         if let Some(port) = port {
             tracing::info!(name, port, "waiting for port to become ready…");
             if wait_for_port(port, status, &self.timings).await {
-                (self.on_event)(DaemonEvent::LaunchPortTimeout {
-                    project_id: self.project_id.clone(),
-                    effective_path: self.project_path.clone(),
-                    name: name.to_string(),
-                    port: i64::from(port),
-                });
+                (self.on_event)(DaemonEvent::LaunchPortTimeout(self.at_port(name, port)));
             }
         }
         let mut guard = status.lock_recover();

@@ -1,7 +1,9 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { stamp, stamped } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { useComposerSegments } from '../../chat/composer/segments/segment-store';
+import { draftItemsOf, useDraftContent } from '../../chat/composer/draft-content/draft-content-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { storeDeletes, type PendingDelete } from '../../undo-delete/pending';
 import { MAX_CHARS, readMainChat } from '../main-chat-text';
 import { prepareSideChat } from '../side-chat-context';
 import { registerSideChat } from '../side-chat-ids';
@@ -56,17 +58,34 @@ it('attaches only finished replies and lets the user remove the conversation wit
   const attach = await prepareSideChat('p', 'Selected');
   registerSideChat('s', 'p');
   attach('s');
-  const draft = () => useComposerSegments.getState().byThread.s!;
-  expect(draft().committed.map((s) => s.quote)).toEqual([
+  const draft = () => quotesOf('s');
+  expect(draft().map((s) => s.quote)).toEqual([
     expect.stringMatching(/^The main chat so far, up to 11:41.*\n\nYou: Question\n\nAssistant: Answer$/),
+    'Selected',
   ]);
-  expect(draft().committed[0]!.source).toMatch(/^Up to 11:41/);
-  useComposerSegments.getState().dismiss('s', draft().committed[0]!.id);
-  expect(draft().committed).toEqual([]);
-  expect(draft().liveQuote?.text).toBe('Selected');
+  expect(draft()[0]!.source).toMatch(/^Up to 11:41/);
+  useDraftContent.getState().remove('s', draft()[0]!.id);
   (await prepareSideChat('p'))('s');
-  expect(draft().committed).toEqual([]);
+  expect(draft().map((s) => s.quote)).toEqual(['Selected']);
 });
+
+it('attaches the main chat to a new side chat while the old one is being discarded', async () => {
+  const state = createChatThreadState('p');
+  parent.getState.mockReturnValue({
+    ...state,
+    chatConfig: { sideChatId: 'old' },
+    loadState: { type: 'ready' },
+    messages: answered(1, 'Answer'),
+  });
+  (await prepareSideChat('p'))('beside');
+  expect(quotesOf('beside')).toEqual([]);
+  storeDeletes([{ id: 'd', kind: 'side-chat', worker: getActiveDaemon().id, scope: 'p', key: 'old' } as PendingDelete]);
+  onTestFinished(() => storeDeletes([]));
+  (await prepareSideChat('p'))('new');
+  expect(quotesOf('new').map(({ quote }) => quote)).toEqual([expect.stringContaining('Assistant: Answer')]);
+});
+
+const quotesOf = (id: string) => draftItemsOf(id).flatMap((item) => (item.kind === 'quote' ? [item] : []));
 
 const answered = (n: number, answer: string) => [
   { role: 'user', id: `u${n}`, content: `Ask ${n}` },
@@ -110,7 +129,7 @@ it('reads the messages above the loaded ones on a copy, and stops at the limit',
     };
   });
   (await prepareSideChat('p'))('long');
-  const quote = useComposerSegments.getState().byThread.long!.liveQuote!.text;
+  const quote = quotesOf('long')[0]!.quote;
   expect(quote.match(/Ask \d|Reply \d|Newest/g)).toEqual(['Ask 7', 'Reply 7', 'Ask 8', 'Reply 8', 'Ask 9', 'Newest']);
   expect(quote).toMatch(/^The main chat so far \(latest part\)/);
   expect(quote.length).toBeLessThan(41_000);

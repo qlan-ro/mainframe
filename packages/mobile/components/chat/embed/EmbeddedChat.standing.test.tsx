@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
 }));
 const cloud = vi.hoisted(() => ({ account: null as object | null, request: vi.fn() }));
 const followed = vi.hoisted(() => vi.fn(async (_moved: object, _open: () => boolean) => {}));
+vi.mock('./PushedRequestCard', () => ({ PushedRequestCard: () => null }));
+vi.mock('../NotifyCard', () => ({ NotifyCard: () => null }));
 vi.mock('../../../lib/open-push', () => ({ followMove: followed }));
 const page = vi.hoisted(() => ({ queueRows: [] as object[], request: vi.fn(async () => true) }));
 const copied = vi.hoisted(() => vi.fn());
@@ -42,11 +44,12 @@ vi.mock('../KeyboardDock', () => ({ KeyboardDock: ({ children }: React.PropsWith
 vi.mock('../ChatFindBar', () => ({ ChatFindBar: () => null }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
 vi.mock('expo-secure-store', () => ({}));
-vi.mock('expo-router', () => ({ useFocusEffect() {}, useIsFocused: () => true }));
+vi.mock('expo-router', () => ({ useFocusEffect() {}, useIsFocused: () => true, usePreventRemove: () => undefined }));
 vi.mock('react-native-teleport', () => ({ PortalHost: () => null }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
+vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => null }));
 vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () => undefined }));
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => <p>Held messages</p> }));
@@ -63,6 +66,7 @@ vi.mock('./TranscriptHost', () => ({
     failure: null,
     state: { chatId: 'c1', running: false, queueRows: page.queueRows, heldRows: [] },
     find: { state: null, command() {} },
+    pages: { state: null },
   }),
 }));
 
@@ -107,8 +111,8 @@ it.each([
     'workspace:w',
     `Continued on a project worker${ORIGINAL}. Open it in Mainframe on your computer.`,
   ],
-  ['a member', 'member:m2', `Olivia took this chat over${ORIGINAL}`],
-  ['a member this phone can’t name', 'member:m9', `Someone in the project took this chat over${ORIGINAL}`],
+  ['a member', 'member:m2', `Olivia took this session over${ORIGINAL}`],
+  ['a member this phone can’t name', 'member:m9', `Someone in the project took this session over${ORIGINAL}`],
 ])('takes no message in a chat that went to %s', async (_who, workerId, note) => {
   useSharedDirectory.setState({ projects: [{ members: [{ membershipId: 'm2', name: 'Olivia' }] }] as never });
   api.getMoveLink.mockResolvedValue(link(workerId));
@@ -123,7 +127,7 @@ it('keeps a removed bot’s chat readable, with its queue and an unsent message 
   updateDraft(composerDraftKey('here', 'c1'), () => ({ text: 'Half a thought', images: [] }));
   api.getProjectBots.mockResolvedValue({ bots: [], removed: [{ name: 'Iris', chatId: 'c1' }] });
   await open();
-  expect(screen.getByText('Iris was removed. You can still read this conversation.')).toBeVisible();
+  expect(screen.getByText('Iris was removed. You can still read this chat.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(screen.getByRole('button', { name: /^Queued message 1,/ }));
@@ -212,14 +216,14 @@ function offered(status: string, source: object = {}, held: object = {}) {
 const ON_COMPUTER = 'Open it in Mainframe on your computer.';
 it.each<[string, object, string]>([
   ['pending', {}, 'Waiting for Olivia to take over. What you do until then goes along.'],
-  ['accepted', { online: false, state: 'busy' }, 'Olivia accepted. The chat moves while both workers are online.'],
-  ['accepted', { online: true, state: 'busy' }, 'Olivia accepted. The chat goes over once the agent is done.'],
+  ['accepted', { online: false, state: 'busy' }, 'Olivia accepted. The session moves while both workers are online.'],
+  ['accepted', { online: true, state: 'busy' }, 'Olivia accepted. The session goes over once the agent is done.'],
   [
     'accepted',
     { online: true, state: 'review' },
-    `Olivia accepted, but something new in the chat needs your OK before it goes. ${ON_COMPUTER}`,
+    `Olivia accepted, but something new in the session needs your OK before it goes. ${ON_COMPUTER}`,
   ],
-  ['accepted', { online: true, state: 'git' }, `Olivia accepted, but the chat can’t go yet. ${ON_COMPUTER}`],
+  ['accepted', { online: true, state: 'git' }, `Olivia accepted, but the session can’t go yet. ${ON_COMPUTER}`],
 ])('says where a hand-off stands that is %s with %o', async (status, source, note) => {
   offered(status, source);
   await open();
@@ -227,7 +231,7 @@ it.each<[string, object, string]>([
   expect(screen.getByLabelText('Reply')).toBeVisible();
 });
 
-const READY = /^Olivia accepted and still has to finish taking the chat over\./;
+const READY = /^Olivia accepted and still has to finish taking the session over\./;
 
 it('takes no message in a chat that rests for its recipient, until it is taken back', async () => {
   offered('accepted', {}, { prepared: true });
@@ -255,7 +259,7 @@ it('says that a chat rests also when Cloud can’t be asked', async () => {
 it('says who has the chat before its worker heard that the hand-off is complete', async () => {
   offered('completed', {}, { prepared: true });
   await open();
-  expect(screen.getByText(`Olivia took this chat over${ORIGINAL}`)).toBeVisible();
+  expect(screen.getByText(`Olivia took this session over${ORIGINAL}`)).toBeVisible();
   expect(screen.queryByText('Take back')).toBeNull();
 });
 

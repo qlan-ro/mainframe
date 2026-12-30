@@ -3,7 +3,6 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
 import { editorBufferKey, htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
@@ -20,7 +19,10 @@ const launch = vi.hoisted(() => ({
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => launch }));
 const setUp = vi.hoisted(() => vi.fn());
 vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
@@ -29,6 +31,7 @@ vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
 }));
 
 import { WorkspaceMoreTabs } from '../WorkspaceMoreTabs';
+import { SurfaceRail } from '../SurfaceRail';
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
 const render = (ui = <TitleBarWorkspace />) => rtlRender(ui, { wrapper: TooltipProvider });
@@ -173,6 +176,7 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   openTabs(SHELL, WEB);
   render(
     <>
+      <SurfaceRail />
       <TitleBarWorkspace />
     </>,
   );
@@ -244,23 +248,28 @@ it('marks a file tab with unsaved edits until they are saved, an HTML file by wh
   expect(marked()).toEqual([]);
 });
 
-it.each([
-  ['its ×', () => fireEvent.click(screen.getByTestId('workspace-tab-close-shell'))],
-  [
-    'Close in its menu',
-    () => {
-      fireEvent.contextMenu(pill('shell'));
-      fireEvent.click(screen.getByTestId('workspace-close-tab'));
+it('makes room for the folder that tells two files of one name apart', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: ResizeObserverCallback) {}
+      observe = () => this.report([{ contentRect: { width: 350 } } as ResizeObserverEntry], this as never);
+      unobserve() {}
+      disconnect() {}
     },
-  ],
-])('%s asks before it ends a terminal', async (_, close) => {
-  openTabs(SHELL, WEB);
+  );
+  const files = (...paths: string[]) =>
+    paths.map((path): RunTab => ({ id: path, kind: 'code', title: path.split('/').pop()!, path }));
+  const shown = () => screen.getAllByRole('tab').length;
+  openTabs(...files('a.ts', 'b.ts', 'c.ts', 'd.ts'));
+  const { unmount } = render();
+  expect(shown()).toBe(4);
+  unmount();
+  openTabs(...files('api/a.ts', 'lib/a.ts', 'src/a.ts', 'web/a.ts'));
   render();
-  close();
-  expect(useConfirmBridge.getState().pending?.body).toContain('zsh');
-  expect(tabIds()).toEqual(['shell', 'web']);
-  await act(async () => useConfirmBridge.getState().resolve(true));
-  expect(tabIds()).toEqual(['web']);
+  expect(shown()).toBeLessThan(4);
+  expect(screen.getByTestId('workspace-more')).toBeVisible();
+  vi.unstubAllGlobals();
 });
 
 it('opens a hidden tab by typing a path and pressing Enter', async () => {

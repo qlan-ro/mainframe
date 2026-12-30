@@ -22,7 +22,8 @@ const byId = (name: string, id = 'claude') => screen.getByTestId(`settings-${id}
 const openModels = () => fireEvent.click(byId('model-dropdown-trigger'));
 
 function show({
-  id = 'claude',
+  id = 'claude' as string,
+  name = id as string,
   config = undefined as object | undefined,
   models = [opus, ...proxy] as object[],
   autoMode = undefined as unknown,
@@ -30,7 +31,7 @@ function show({
   useSettingsStore.setState({ selectedProvider: id, providers: { [id]: config as ProviderConfig } });
   const adapter = {
     id,
-    name: id,
+    name,
     installed: true,
     capabilities: { planMode: true, autoMode },
     models,
@@ -206,8 +207,8 @@ it.each([
 });
 
 it('separates the CLI’s own model from an explicit one, through to a new draft', () => {
-  const inherit = { id: 'default', label: 'Use CLI setting', isDefault: true };
-  const adapter = show({ models: [inherit, { id: 'claude-opus-5-5', label: 'Opus 5.5' }] });
+  const inherit = { id: 'default', label: 'Use Claude Code’s setting', isDefault: true };
+  const adapter = show({ name: 'Claude Code', models: [inherit, { id: 'claude-opus-5-5', label: 'Opus 5.5' }] });
   openModels();
   expect(screen.getAllByTestId('composer-model-select-option-default')).toHaveLength(1);
   fireEvent.click(screen.getByTestId('composer-model-select-option-claude-opus-5-5'));
@@ -215,7 +216,7 @@ it('separates the CLI’s own model from an explicit one, through to a new draft
   expect(resolveDraftDefaults('p1', adapter, stored()).model).toBe('claude-opus-5-5');
   fireEvent.click(screen.getByTestId('composer-model-select-option-default'));
   expect(save).toHaveBeenLastCalledWith(31415, 'claude', { defaultModel: '' });
-  expect(byId('model-dropdown-trigger')).toHaveTextContent('Use CLI setting');
+  expect(byId('model-dropdown-trigger')).toHaveTextContent('Use Claude Code’s setting');
 });
 
 it('shows one readable context choice while preserving the saved provider alias', () => {
@@ -235,16 +236,17 @@ it('calls the session modes what the composer calls them', () => {
 });
 
 it.each([
-  ['with both', true, proxy, '2 models available'],
-  ['with neither', false, [], 'Not detected'],
-  ['when the adapter does not say', undefined, [], 'Not detected'],
-])('offers the Auto mode and the proxy’s models only where supported: %s', (_name, autoMode, proxied, status) => {
-  show({ autoMode, models: [opus, ...proxied] });
+  ['with both', true, proxy, {}, '2 models available'],
+  ['with neither', false, [], {}, undefined],
+  ['when the adapter does not say', undefined, [], {}, undefined],
+  ['when the proxy ran before and stopped', true, [], { cliproxyEverRan: 'true' }, 'Not running'],
+])('offers the Auto mode and the proxy’s part only where they are: %s', (_name, autoMode, proxied, config, status) => {
+  show({ autoMode, config, models: [opus, ...proxied] });
   const offered = (name: string) => screen.queryByTestId(`settings-claude-${name}`) !== null;
   pick('Permissions', 'Interactive');
   expect(!!screen.queryByRole('option', { name: 'Auto' })).toBe(autoMode === true);
   expect(offered('cliproxy-small-fast-model-group')).toBe(proxied.length > 0);
-  expect(byId('cliproxy-status').textContent).toBe(status);
+  expect(screen.queryByTestId('settings-claude-cliproxy-status')?.textContent).toBe(status);
 });
 
 it('shows mixed plans, the Auto exception and the saved value after a partial failure', async () => {

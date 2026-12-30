@@ -49,6 +49,7 @@ pub(super) fn spawn_opts(permission_mode: Option<ExecutionMode>) -> SessionSpawn
         default_model: None,
         no_persistence: None,
         orchestration_mcp: None,
+        read_only: false,
     }
 }
 

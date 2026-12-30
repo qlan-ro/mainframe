@@ -40,7 +40,7 @@ it('saves only the notification that changed, whatever else was toggled just bef
 
 const request = (name: string) => within(screen.getByRole('group', { name }));
 const inMainframe = (name: string) => request(name).getByRole('combobox', { name: 'In Mainframe' });
-const pushToPhone = (name: string) => request(name).getByRole('switch', { name: 'Push to phone' });
+const pushToPhone = (name: string) => request(name).getByRole('switch', { name: 'Banner or push' });
 
 it.each([
   ['Tool request', 'tool', 'toolRequest'],
@@ -78,7 +78,7 @@ it('enables offer and result toasts on a fresh profile', async () => {
   await reloadPreferences(null);
   render(<NotificationsPane port={43101} />);
   expect(screen.getByRole('switch', { name: 'Worktree offers' })).toBeChecked();
-  expect(screen.getByRole('switch', { name: 'Delegated chat results' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Sub-agent results' })).toBeChecked();
 });
 
 it.each([
@@ -92,7 +92,7 @@ it.each([
   await reloadPreferences(legacy);
   const view = render(<NotificationsPane port={43101} />);
   const worktrees = () => screen.getByRole('switch', { name: 'Worktree offers' });
-  const delegated = () => screen.getByRole('switch', { name: 'Delegated chat results' });
+  const delegated = () => screen.getByRole('switch', { name: 'Sub-agent results' });
   expect(worktrees()).toBeChecked();
   expect(delegated()).toBeChecked();
   fireEvent.click(worktrees());
@@ -100,7 +100,7 @@ it.each([
   expect(delegated()).toBeChecked();
   if (offers) fireEvent.click(worktrees());
   if (!results) fireEvent.click(delegated());
-  expect(screen.getByRole('switch', { name: 'Task complete' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Session finished' })).toBeChecked();
   expect(update).not.toHaveBeenCalled();
   view.unmount();
 
@@ -115,7 +115,7 @@ it.each([
 it('restores a rejected phone choice without undoing a different save', async () => {
   update.mockRejectedValueOnce(new Error('Offline'));
   render(<NotificationsPane port={31534} />);
-  const toggle = screen.getByRole('switch', { name: 'Task complete' });
+  const toggle = screen.getByRole('switch', { name: 'Session finished' });
   fireEvent.click(toggle);
   fireEvent.click(screen.getByRole('switch', { name: 'Session error' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Not saved, still on. Offline');

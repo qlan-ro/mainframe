@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VoiceNotAllowed } from '../../src/voice/ports';
-import { createHarness, FakeTarget, settle, startLive } from './fakes';
+import { createHarness, FakeTarget, settle, startExact, startLive } from './fakes';
 
 describe('one session at a time', () => {
   it('ends the first session before the next one opens', async () => {
@@ -194,6 +194,45 @@ describe('shared bots', () => {
     await settle();
     expect(engine.getSnapshot()).toMatchObject({ phase: 'off', ended: 'not-allowed' });
     expect(drafts.map(({ text }) => text)).toEqual(['what broke?']);
+  });
+});
+
+describe('the last answer', () => {
+  it('that came during a call is said once asked for, with the microphone still off', async () => {
+    const { engine, target, media, ask } = await startLive();
+    await ask('status', 'del_1', 1_000);
+    engine.setMuted(true);
+    engine.pause('call');
+    target.reply('All green.', { done: false });
+    target.reply('All green.\n\nNow the docs.');
+    expect(media.live.contents('commentary')).toEqual([]);
+    expect(engine.getSnapshot().answer).toBe('unheard');
+
+    engine.repeatAnswer();
+    expect(media.live.contents('commentary')).toEqual(['All green.', 'Now the docs.']);
+    expect(engine.getSnapshot()).toMatchObject({ answer: 'said', microphoneOn: false });
+
+    engine.setMuted(false);
+    media.live.hear('thanks', 9_000);
+    expect(engine.getSnapshot().answer).toBeNull();
+  });
+
+  it('is read again in Exact from its start, until the person talks', async () => {
+    const { engine, target, log, say } = await startExact();
+    await say('status');
+    target.activity(true);
+    target.reply('One.\n\nTwo.');
+    expect(engine.getSnapshot().answer).toBeNull();
+    target.activity(false);
+    await settle();
+    log.length = 0;
+    engine.repeatAnswer();
+    await settle();
+    expect(log.filter((line) => line.startsWith('read: '))).toEqual(['read: One.', 'read: Two.']);
+
+    await engine.record();
+    await engine.cancelRecording();
+    expect(engine.getSnapshot().answer).toBeNull();
   });
 });
 

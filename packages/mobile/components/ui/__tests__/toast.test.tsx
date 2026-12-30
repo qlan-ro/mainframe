@@ -70,7 +70,7 @@ describe('ToastHost', () => {
   it('reads the message to a screen reader, and leaves a sentence on screen long enough to read', () => {
     const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility');
     const { queryByTestId } = render(<ToastHost />);
-    const message = 'Could not cancel the task. Try again.';
+    const message = 'Couldn’t stop the sub-agent. Try again.';
     act(() => showToast(message));
     expect(announce).toHaveBeenCalledWith(message);
     act(() => {

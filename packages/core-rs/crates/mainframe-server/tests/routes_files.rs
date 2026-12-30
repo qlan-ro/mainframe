@@ -1,6 +1,4 @@
-//! Integration tests for `routes/files.rs`. Real spawned app + real in-memory
-//! DB + real tempdir project (no mocks); the project is a real row, and no chat
-//! exists.
+//! Integration tests for `routes/files.rs` with a real project and no chat.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -92,6 +90,8 @@ async fn tree_returns_403_envelope_when_path_is_outside_project() {
 
 #[path = "routes_files_scope.rs"]
 mod scope;
+#[path = "routes_files_search.rs"]
+mod search;
 
 // ── handleFileContent ────────────────────────────────────────────────────────
 
@@ -228,58 +228,4 @@ async fn html_reads_reject_denied_targets_and_directories() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{route}");
         assert_eq!(body["error"], "Path is not a file", "{route}");
     }
-}
-
-// ── handleSearchFiles ────────────────────────────────────────────────────────
-
-#[tokio::test]
-async fn search_files_returns_empty_array_for_empty_query() {
-    let (server, id, _dir) = project_server().await;
-    let (status, body) = get(&server, &format!("/api/projects/{id}/search/files?q=")).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, json!({ "success": true, "data": [] }));
-}
-
-#[tokio::test]
-async fn search_files_returns_matching_files_in_envelope() {
-    let (server, id, _dir) = project_server().await;
-    let (status, body) = get(&server, &format!("/api/projects/{id}/search/files?q=hello")).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["success"], true);
-    assert!(body["data"].is_array());
-    let names: Vec<&str> = body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["name"].as_str().unwrap())
-        .collect();
-    assert!(names.contains(&"hello.txt"));
-}
-
-#[tokio::test]
-async fn search_files_prefers_names_before_matching_parent_paths() {
-    let (server, id, dir) = project_server().await;
-    std::fs::create_dir_all(dir.path().join(".agents/skills/azure-devops-cli")).unwrap();
-    std::fs::write(
-        dir.path().join(".agents/skills/azure-devops-cli/SKILL.md"),
-        "skill",
-    )
-    .unwrap();
-    std::fs::write(dir.path().join("azure-devops.md"), "agent").unwrap();
-
-    let (status, body) = get(
-        &server,
-        &format!("/api/projects/{id}/search/files?q=azure-devops"),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::OK);
-    let paths: Vec<&str> = body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|entry| entry["path"].as_str().unwrap())
-        .collect();
-    assert_eq!(paths[0], "azure-devops.md");
-    assert!(paths.contains(&".agents/skills/azure-devops-cli/SKILL.md"));
 }

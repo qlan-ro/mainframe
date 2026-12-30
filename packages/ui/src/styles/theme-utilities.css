@@ -30,8 +30,11 @@
   --text-label--line-height: 1rem;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1.3;
+  --text-command: 0.84375rem;
+  --text-command--line-height: 1.25rem;
   --text-mono: 0.75rem;
   --text-mono--line-height: 1.1875rem;
+  --leading-drawing: 1.164;
   --shadow-tooltip: 0 4px 14px rgba(0, 0, 0, 0.2);
   --text-headline: 0.875rem;
   --text-headline--line-height: 1.45;
@@ -57,6 +60,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-hairline-strong: var(--hairline-strong);
+  --color-board: var(--board);
   --color-chrome-chip: var(--chrome-chip);
   --color-chrome-press: var(--chrome-press);
   --color-chrome-selected: var(--chrome-selected);

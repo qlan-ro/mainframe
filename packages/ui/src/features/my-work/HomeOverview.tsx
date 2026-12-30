@@ -4,9 +4,8 @@ import { cloudConfigured, useNotesOwner } from '../cloud/account';
 import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
-import { useTranscriptCovered } from '../chat/thread/transcript-cover';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
-import { NewsSection } from '../needs-you/NewsSection';
+import { HomeActivitySection } from '../needs-you/NewsSection';
 import { useNeedsYouOnScreen } from '../needs-you/on-screen';
 import { useNeedsYou } from '../needs-you/use-needs-you';
 import { useNews } from '../needs-you/use-news';
@@ -16,7 +15,13 @@ import { useOwnDrafts } from '../projects/page/drafts';
 import { OpenArtifact } from '../projects/page/open-artifact';
 import { OverviewPage } from '../projects/page/OverviewSection';
 import { useSharedLibraries } from '../projects/page/shared-library';
+import { useDirectoryEntries } from '../projects/bot-directory';
+import { useListedSessions } from '../projects/consults/consult-chats';
+import { useEndedSessions } from '../projects/page/SessionRows';
+import { botChatIds } from '../palette/destination-rows';
+import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useProjects } from '../sessions/use-projects';
+import { usePageSplit } from '@/store/page-split';
 import { AssignedSection } from './AssignedSection';
 import type { Assignment } from './assignments';
 import { TodaySection } from './TodaySection';
@@ -86,18 +91,26 @@ function RecentArtifacts() {
   );
 }
 
-/** Home: what waits for this person, the news from teammates, their day, and the latest artifacts of every project. */
+/** The sessions that ended unseen. A bot's own chat has its mark on the bot. */
+function useEndedElsewhere(conversation: string) {
+  const bots = botChatIds(useDirectoryEntries());
+  const ended = useEndedSessions(useListedSessions(useThreadItems()));
+  return ended.filter(({ id, remoteId = id }) => remoteId !== conversation && !bots.has(remoteId));
+}
+
+/** Home: what waits for this person, what ended or changed meanwhile, their day, and the latest artifacts of every project. */
 export function HomeOverview({ conversation }: { conversation: string }) {
   const accountId = useNotesOwner();
-  useNeedsYouOnScreen(useTranscriptCovered());
+  useNeedsYouOnScreen(usePageSplit((s) => s.fits || s.open));
   const needs = useNeedsYou().filter(
     (item) => item.kind !== 'session' || (item.session.remoteId ?? item.session.id) !== conversation,
   );
   const news = useNews();
+  const ended = useEndedElsewhere(conversation);
   return (
     <OverviewPage label="Home" testId="home-overview">
       {needs.length > 0 && <NeedsYouSection items={needs} acrossProjects />}
-      <NewsSection items={news} />
+      <HomeActivitySection items={news} ended={ended} />
       <Plan key={JSON.stringify(accountId)} accountId={accountId} />
       <RecentArtifacts />
       <SharedProjects />

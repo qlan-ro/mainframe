@@ -11,7 +11,7 @@ pub struct ScopePath {
 pub enum ScopeError {
     #[error("Project not found")]
     ProjectNotFound,
-    #[error("Chat not found")]
+    #[error("Session not found")]
     ChatNotFound,
     #[error("Project not found")]
     CrossProject,

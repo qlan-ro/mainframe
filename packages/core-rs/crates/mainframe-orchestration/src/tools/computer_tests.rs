@@ -207,7 +207,7 @@ async fn a_stop_and_a_turn_cancelled_in_the_provider_end_the_grant() {
         })
         .await;
     let state = c.computer.state_of("chat").await;
-    assert_eq!(state, ComputerState::Stopped { reason });
+    assert!(matches!(state, ComputerState::Stopped { reason: r, .. } if r == reason));
 
     c.svc.person_spoke("chat");
     c.approve("seeOnly").await;
@@ -219,7 +219,7 @@ async fn a_stop_and_a_turn_cancelled_in_the_provider_end_the_grant() {
         .await
         .unwrap();
     let state = c.computer.state_of("chat").await;
-    assert_eq!(state, ComputerState::Stopped { reason });
+    assert!(matches!(state, ComputerState::Stopped { reason: r, .. } if r == reason));
 
     // Its turn ends, and another agent may start the next one.
     c.port.update("chat", |chat| chat.working = false);

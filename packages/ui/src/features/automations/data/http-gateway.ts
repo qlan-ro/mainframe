@@ -39,6 +39,9 @@ export function createHttpGateway(): AutomationsGateway {
     getStepOutput: async (runId, stepRef) => (await api.getAutomationStepOutput(runId, stepRef)).output,
     cancelRun: api.cancelAutomationRun,
 
+    getNews: api.getAutomationNews,
+    markNewsSeen: api.markAutomationNewsSeen,
+
     listInteractions: api.listAutomationInteractions,
     respondInteraction: api.respondAutomationInteraction,
 

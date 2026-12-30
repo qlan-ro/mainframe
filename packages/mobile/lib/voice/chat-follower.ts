@@ -119,7 +119,8 @@ export class ChatFollower implements VoiceChatSource {
     const client = await this.attach().catch(() => {
       throw new NotSentError('The worker could not be reached.');
     });
-    const meta = { turnContext: await turnContext(this.followed.server, this.followed.chat) };
+    const context = await turnContext(this.followed.server, this.followed.chat);
+    const meta = { turnContext: { ...context, spoken: true } };
     return this.submissions.submit({
       ...promptRequest(this.chatId, text, meta, client.prompts.extensions, key),
       idempotencyKey: key,

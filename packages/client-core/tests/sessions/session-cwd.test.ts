@@ -84,7 +84,12 @@ it.each<[string, SessionDraft, Partial<typeof ROOTS>, RegExp]>([
     { projectPath: undefined },
     /Unknown project garden/,
   ],
-  ['a scratch chat on a daemon that advertised no scratch root', {}, { scratchRoot: undefined }, /scratch root/],
+  [
+    'a scratch chat on a daemon that advertised no scratch root',
+    {},
+    { scratchRoot: undefined },
+    /no folder for sessions/,
+  ],
 ])('refuses to guess a cwd for %s', (_name, draft, roots, message) => {
   expect(() => newSessionRequest(draft, { ...ROOTS, ...roots })).toThrow(message);
 });

@@ -11,7 +11,7 @@ interface Props {
   label: string;
   notes: Note[];
   edit: NoteEdit;
-  ask: (note: Note, anchor: HTMLElement) => void;
+  remove: (note: Note) => void;
 }
 
 /** Puts the focus back on a note when its field closes, unless the person moved on. */
@@ -33,7 +33,7 @@ type RowProps = Omit<Props, 'label' | 'notes'> & {
   focus: ReturnType<typeof useReturnFocus>;
 };
 
-function NoteField({ note, index, edit, focus }: Omit<RowProps, 'ask'>) {
+function NoteField({ note, index, edit, focus }: Omit<RowProps, 'remove'>) {
   const { text, base } = edit.draft!;
   async function save(typed: string) {
     focus.closing(index);
@@ -64,7 +64,7 @@ function NoteField({ note, index, edit, focus }: Omit<RowProps, 'ask'>) {
 }
 
 function NoteRow(props: RowProps) {
-  const { note, index, edit, focus, ask } = props;
+  const { note, index, edit, focus, remove } = props;
   if (!note.mine) return <span className="wrap-anywhere text-body">{note.text}</span>;
   if (edit.draft?.noteId === note.id) return <NoteField {...props} />;
   return (
@@ -73,7 +73,7 @@ function NoteRow(props: RowProps) {
         ref={focus.button(index)}
         className="min-w-0 flex-1 text-left text-body wrap-anywhere outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:focus-line-inset"
         data-testid={'project-note-edit-' + note.id}
-        onClick={() => void edit.open(note)}
+        onClick={() => edit.open(note)}
       >
         {note.text}
       </button>
@@ -83,7 +83,7 @@ function NoteRow(props: RowProps) {
         aria-label={`Remove note: ${note.text}`}
         data-testid={`project-knowledge-remove-${note.id}`}
         className="relative z-1 -my-0.5 text-muted-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
-        onClick={(event) => ask(note, event.currentTarget)}
+        onClick={() => remove(note)}
       >
         <XIcon />
       </Button>
@@ -94,11 +94,11 @@ function NoteRow(props: RowProps) {
 const ROW_HOVER =
   'relative isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md hover:before:bg-sidebar-accent';
 
-export function NoteList({ label, notes, edit, ask }: Props) {
+export function NoteList({ label, notes, edit, remove }: Props) {
   const focus = useReturnFocus();
   if (!notes.length) return null;
   return (
-    <ul aria-label={label} className="divide-y divide-border">
+    <ul aria-label={label}>
       {notes.map((note, index) => (
         <li
           key={note.id}
@@ -107,7 +107,7 @@ export function NoteList({ label, notes, edit, ask }: Props) {
             note.mine && edit.draft?.noteId !== note.id && ROW_HOVER,
           )}
         >
-          <NoteRow note={note} index={index} edit={edit} focus={focus} ask={ask} />
+          <NoteRow note={note} index={index} edit={edit} focus={focus} remove={remove} />
         </li>
       ))}
     </ul>

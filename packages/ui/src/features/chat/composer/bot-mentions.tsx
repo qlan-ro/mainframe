@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import type { UploadAttachmentItem } from '@/lib/api/attachments';
 import type { ConsultDraft, ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 
 export interface BotMention {
@@ -28,14 +29,20 @@ export interface BotMentionProviderProps {
   bots: readonly BotMention[];
   scope: BotScope;
   onSharedConsult?: (botId: string, question: string) => Promise<void>;
-  onConsult: (botId: string, question: string, draft?: ConsultDraft, file?: FileReference) => Promise<void>;
-  /** Whether `onConsult` takes a referenced file to a private bot. */
-  fileReferences?: boolean;
+  onConsult: (
+    botId: string,
+    question: string,
+    draft?: ConsultDraft,
+    file?: FileReference,
+    attachments?: UploadAttachmentItem[],
+  ) => Promise<void>;
+  /** Whether `onConsult` takes what else the message box holds to a private bot on this worker. */
+  takesContent?: boolean;
   loadDrafts?: () => Promise<ConsultDraftChoice[]>;
   /** Shown under a single private mention, before Send. */
   choice?: ReactNode;
   /** Said under a mention, before Send: what the bot and this session's agent each see. */
-  note?: string;
+  note?: (bot: BotMention) => ReactNode;
   /** The session a chosen draft is for: another one never sends it. */
   threadId?: string;
   /** No bots to mention here, so the composer stays as it is. */

@@ -70,7 +70,11 @@ async fn a_run_waiting_for_a_person_or_a_time_does_not_hold_up_the_restart() {
         let automation = app.create(body).await;
         app.start(&automation).await;
         app.wait_for_run(&automation, "waiting").await;
-        assert_eq!(app.working().await, 0, "{step}");
+        // The run is marked as waiting just before its worker lets go of it.
+        let idle = async || app.working().await == 0;
+        poll_until(Duration::from_secs(5), Duration::from_millis(10), idle)
+            .await
+            .unwrap_or_else(|_| panic!("still holds up the restart: {step}"));
     }
 }
 

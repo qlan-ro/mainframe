@@ -167,7 +167,7 @@ it('starts one run for two windows, a lost answer and a restart', async () => {
 
 it('says the worker is offline, records nothing and can be approved when it is back', async () => {
   studio.online = false;
-  const entry = { items: [], projects: [], bots: {}, unread: [], online: false };
+  const entry = { items: [], projects: [], bots: {}, online: false };
   useWorkerSessions.setState({ workers: { studio: entry } });
   show();
   expect(await screen.findByText('Studio is offline. Approve this when it’s back.')).toBeVisible();

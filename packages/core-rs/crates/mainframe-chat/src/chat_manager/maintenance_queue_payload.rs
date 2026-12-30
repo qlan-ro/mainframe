@@ -102,6 +102,7 @@ impl ChatManager {
             parked: false,
             grant_epoch: None,
             private_context: false,
+            steered: false,
         }
     }
 }

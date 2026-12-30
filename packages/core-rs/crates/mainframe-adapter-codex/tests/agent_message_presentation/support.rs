@@ -65,6 +65,7 @@ impl SessionSink for Sink {
         &self,
         id: &str,
         c: Vec<MessageContent>,
+        _: Option<MessageMetadata>,
         p: TranscriptPresentation,
     ) {
         self.0

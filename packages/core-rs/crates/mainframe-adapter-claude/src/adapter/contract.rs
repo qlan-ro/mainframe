@@ -147,7 +147,9 @@ impl Adapter for ClaudeAdapter {
                 *commands.lock_recover() = result.commands;
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
-                *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
+                *dynamic.lock_recover() = Some(merge_older_models(describe_from_catalog(
+                    clamp_fast_to_catalog(enriched),
+                )));
             }
             *proxy.lock_recover() = crate::cliproxy::probe_catalog().await;
 
@@ -229,6 +231,15 @@ impl Adapter for ClaudeAdapter {
     ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
         let path = self.resolved_path.clone();
         Box::pin(async move { generate_claude_title(&content, &binary, path.as_str()).await })
+    }
+
+    fn write_short(
+        &self,
+        prompt: String,
+        binary: String,
+    ) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
+        let path = self.resolved_path.clone();
+        Box::pin(async move { write_claude_text(&prompt, &binary, path.as_str()).await })
     }
 
     fn locate_transcript(

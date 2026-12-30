@@ -99,6 +99,9 @@ pub trait CredentialUse: Send + Sync {
         chat_id: &str,
         call: &CredentialCall,
     ) -> BoxFuture<'_, Result<Approval, PortError>>;
+
+    /// Asks the user to type `name` into this chat's `.env.local`.
+    fn ask_env_key(&self, chat_id: &str, name: &str) -> BoxFuture<'_, Result<(), PortError>>;
 }
 
 /// The service's default until the daemon attaches its store.
@@ -123,6 +126,10 @@ impl CredentialUse for NoCredentials {
     }
 
     fn ask(&self, _: &str, _: &CredentialCall) -> BoxFuture<'_, Result<Approval, PortError>> {
+        unavailable()
+    }
+
+    fn ask_env_key(&self, _: &str, _: &str) -> BoxFuture<'_, Result<(), PortError>> {
         unavailable()
     }
 }

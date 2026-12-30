@@ -43,7 +43,6 @@ async fn a_step_asks_for_one_chat_and_parks_on_it() {
         step.auto_approve = Some(vec!["git".to_string()]);
         step.timeout_minutes = Some(30);
         step.expects = Some(scope_choice());
-        step.attachments = Some(vec!["/tmp/shot.png".to_string()]);
     });
     let bare_request = AgentRequest {
         prompt: "Fix fix-7".to_string(),
@@ -56,7 +55,6 @@ async fn a_step_asks_for_one_chat_and_parks_on_it() {
         auto_approve: None,
         timeout_minutes: None,
         expects: vec![],
-        attachments: vec![],
     };
     let full_request = AgentRequest {
         prompt: "go\n\nEnd your final message with a JSON object matching this shape (and nothing \
@@ -74,7 +72,6 @@ async fn a_step_asks_for_one_chat_and_parks_on_it() {
         auto_approve: Some(vec!["git".to_string()]),
         timeout_minutes: Some(30),
         expects: scope_choice(),
-        attachments: vec!["/tmp/shot.png".to_string()],
     };
     for (step, mut request) in [(bare, bare_request), (full, full_request)] {
         let rig = agent_rig(FakePorts::default()).await;
@@ -144,14 +141,14 @@ async fn the_way_a_chat_ends_decides_the_step_and_whether_the_run_goes_on() {
         case(
             "errored",
             vec![AgentOutcome::Errored],
-            Err("agent chat error"),
+            Err("the agent’s session failed"),
         ),
         Case {
             keep_going: true,
             ..case(
                 "interrupted with keepGoing",
                 vec![AgentOutcome::Interrupted],
-                Err("agent chat interrupted"),
+                Err("the agent’s session was interrupted"),
             )
         },
         expecting(

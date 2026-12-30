@@ -1,10 +1,9 @@
 /**
  * Turns a raw send/upload rejection into the sentence the failed message shows.
  *
- * Three cases the user can act on: not authorized (re-pair), too large (shrink
+ * Three cases the user can act on: not authorized (pair again), too large (shrink
  * or drop a file), and everything else (retry). The HTTP status is read
- * structurally rather than by importing `ApiRequestError`, so this module stays
- * pure — no API layer, no React — and trivially testable.
+ * structurally rather than by importing `ApiRequestError`.
  *
  * A refused `session/prompt` rejects with the JSON-RPC error object, whose
  * `data["_mainframe.dev"]` carries the refusal in the user's words and, when
@@ -22,15 +21,26 @@ import {
   TurnContextTooLarge,
   promptWithdrawal,
 } from '@qlan-ro/mainframe-client-core';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { errorMessage } from '@/lib/error-message';
 import { ReferenceNotSent } from '../file-reference/reference-not-sent';
 
-const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
-const TOO_LARGE_SENTENCE = 'The attachment is too large. The daemon accepts files up to 5MB.';
-const UNREACHABLE_SENTENCE = 'The daemon is unreachable. Check the connection, then send again.';
+const isRemote = () => getActiveDaemon().kind === 'remote';
+/** Who did not take the message: the worker by its name, or this computer's own Mainframe. */
+const receiver = () => (isRemote() ? getActiveDaemon().label : 'Mainframe');
+
+const authSentence = () =>
+  isRemote()
+    ? `${receiver()} no longer knows this Mac. Pair it again in Account and workers.`
+    : 'Mainframe no longer accepts this window. Quit Mainframe, open it and send again.';
+const unreachableSentence = () =>
+  isRemote()
+    ? `${receiver()} can’t be reached. Check that it is online, then send again.`
+    : 'Mainframe doesn’t answer. Send again in a moment.';
+const TOO_LARGE_SENTENCE = 'The attachment is too large. A file can have up to 5 MB.';
 const WITHDRAWN_SENTENCE = 'It was taken back before the agent got it.';
-const LOST_REPLY_SENTENCE =
-  'The connection closed before the daemon confirmed it, so it may be in the conversation already. Check before you retry.';
+const lostReplySentence = () =>
+  `The connection closed before ${receiver()} confirmed it, so it may be in the chat already. Check before you retry.`;
 
 function statusOf(error: unknown): number | undefined {
   const status = (error as { status?: unknown } | null | undefined)?.status;
@@ -73,12 +83,15 @@ const USER_FACING_PREFIXES = [
 ];
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
-  if (error instanceof AttachmentsNotHonored) return 'this daemon can’t take attachments with a message.';
+  if (error instanceof AttachmentsNotHonored)
+    return isRemote()
+      ? `${receiver()} can’t take attachments until Mainframe is updated there.`
+      : 'Mainframe can’t take attachments until it is updated.';
   if (error instanceof TurnContextTooLarge) return 'your memory and project knowledge are too long to send with it.';
   if (error instanceof FileReferenceNotHonored || error instanceof ReferenceNotSent) return error.message;
-  if (error instanceof NotSentError) return 'the connection to the daemon was lost.';
+  if (error instanceof NotSentError) return `the connection to ${receiver()} was lost.`;
   if (promptWithdrawal(error) !== undefined) return 'it was taken back before the agent got it.';
-  if (!failure) return 'the daemon could not read it.';
+  if (!failure) return `${receiver()} could not read it.`;
   if (failure.remedy || USER_FACING_PREFIXES.some((start) => failure.reason.startsWith(start))) return failure.reason;
   return REFUSALS.find(([raw]) => raw.test(failure.reason))?.[1] ?? 'the message could not be sent.';
 }
@@ -96,11 +109,11 @@ export function sendRefusal(error: unknown): string | undefined {
 }
 
 /** The connection's own failures (`acp-rpc-connection.ts`). */
-const CONNECTION_FAILURES: Readonly<Record<string, string>> = {
-  'request timed out': 'The daemon did not answer in time.',
-  'connection closed': 'The connection to the daemon was lost.',
-  'acp connection failed to open': UNREACHABLE_SENTENCE,
-  'acp connection closed before opening': UNREACHABLE_SENTENCE,
+const CONNECTION_FAILURES: Readonly<Record<string, () => string>> = {
+  'request timed out': () => `${receiver()} did not answer in time.`,
+  'connection closed': () => `The connection to ${receiver()} was lost.`,
+  'acp connection failed to open': unreachableSentence,
+  'acp connection closed before opening': unreachableSentence,
 };
 
 /** What went wrong with a send, as a sentence, whatever failed: creating the session, an upload or the prompt. */
@@ -109,9 +122,10 @@ export function sendFailureReason(error: unknown): string {
   if (failure) return capitalized(REFUSALS.find(([raw]) => raw.test(failure.reason))?.[1] ?? failure.reason);
   if (promptWithdrawal(error) !== undefined) return WITHDRAWN_SENTENCE;
   const message = errorMessage(error);
-  if (CONNECTION_FAILURES[message]) return CONNECTION_FAILURES[message];
+  const lost = CONNECTION_FAILURES[message];
+  if (lost) return lost();
   if (PROTOCOL_REFUSALS.includes((error as { code?: unknown } | null | undefined)?.code)) {
-    return 'The daemon could not read the message.';
+    return `${receiver()} could not read the message.`;
   }
   return capitalized(error instanceof Error ? describeSendError(error) : message);
 }
@@ -127,12 +141,12 @@ export function describeSendError(error: unknown): string {
   const failure = promptFailureOf(error);
   if (failure) return failure.reason;
   if (promptWithdrawal(error) !== undefined) return WITHDRAWN_SENTENCE;
-  if (error instanceof PromptConnectionLost) return LOST_REPLY_SENTENCE;
+  if (error instanceof PromptConnectionLost) return lostReplySentence();
   const status = statusOf(error);
-  if (status === 401 || status === 403) return AUTH_SENTENCE;
+  if (status === 401 || status === 403) return authSentence();
   if (status === 413) return TOO_LARGE_SENTENCE;
   // fetch reports a network-level failure as a TypeError, never as a status.
-  if (error instanceof TypeError) return UNREACHABLE_SENTENCE;
+  if (error instanceof TypeError) return unreachableSentence();
   if (error instanceof Error && error.message) return error.message;
   return 'Failed to send';
 }

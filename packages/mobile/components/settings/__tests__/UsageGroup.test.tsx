@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -19,11 +19,9 @@ vi.mock('react-native-reanimated', () => ({
   withRepeat: (v: number) => v,
   Easing: { linear: (v: number) => v },
 }));
-const refreshProviderQuota = vi.fn();
-vi.mock('../../../lib/api', () => ({ refreshProviderQuota: (...a: unknown[]) => refreshProviderQuota(...a) }));
+vi.mock('../../../lib/api', () => ({}));
 
 import { UsageGroup } from '../UsageGroup';
-import { useToastStore } from '../../../store/toast';
 import { applyProviderQuota, resetQuota } from '../../../store/quota';
 
 const NOW = 1_800_000_000_000;
@@ -31,7 +29,6 @@ const HOUR = 3_600_000;
 
 beforeEach(() => {
   resetQuota();
-  refreshProviderQuota.mockReset();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
@@ -67,39 +64,6 @@ describe('UsageGroup', () => {
     const { getByTestId } = render(<UsageGroup />);
     expect(getByTestId('settings-usage-unknown-claude').textContent).toContain('Quota unknown');
     expect(getByTestId('settings-usage-unknown-codex').textContent).toContain('Quota unknown');
-  });
-
-  it('says when no provider answered a refresh', async () => {
-    applyProviderQuota('claude', { status: 'ok', observedAt: NOW, modelWindows: [] });
-    refreshProviderQuota.mockRejectedValue(new Error('offline'));
-    const { getByTestId } = render(<UsageGroup />);
-    fireEvent.click(getByTestId('settings-usage-refresh'));
-    await waitFor(() => expect(useToastStore.getState().message).toBe('Couldn’t refresh usage'));
-  });
-
-  it('refresh pulls every provider and shows the new numbers', async () => {
-    applyProviderQuota('claude', {
-      status: 'ok',
-      observedAt: NOW - 1000,
-      modelWindows: [],
-      weekly: { kind: 'weekly', usedPercent: 10, resetsAt: NOW + HOUR },
-    });
-    refreshProviderQuota.mockImplementation(async (id: string) =>
-      id === 'claude'
-        ? {
-            status: 'ok',
-            observedAt: NOW,
-            modelWindows: [],
-            weekly: { kind: 'weekly', usedPercent: 35, resetsAt: NOW + HOUR },
-          }
-        : null,
-    );
-    const { getByTestId } = render(<UsageGroup />);
-    fireEvent.click(getByTestId('settings-usage-refresh'));
-    await waitFor(() => expect(getByTestId('settings-usage-window-claude-weekly:').textContent).toContain('35%'));
-    expect(refreshProviderQuota).toHaveBeenCalledWith('claude');
-    expect(refreshProviderQuota).toHaveBeenCalledWith('codex');
-    expect(refreshProviderQuota).toHaveBeenCalledWith('agy');
   });
 });
 

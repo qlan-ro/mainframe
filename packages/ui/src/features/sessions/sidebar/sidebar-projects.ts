@@ -106,8 +106,8 @@ export function isHere({ places }: SidebarProject): boolean {
   return !places || places.some(({ workerId }) => workerId === active);
 }
 
-/** Most recent activity first. `latest` is by place, in milliseconds. */
-export function sortByActivity(
+/** The highest `latest` of its places first. */
+export function sortByLatest(
   projects: readonly SidebarProject[],
   latest: (place: ProjectPlace) => number,
 ): SidebarProject[] {

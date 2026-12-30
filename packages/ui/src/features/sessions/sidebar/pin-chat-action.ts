@@ -27,9 +27,9 @@ async function refreshAfterSave(action: PinChatAction, epoch: number): Promise<v
     mfToast.dismissIfActive(noticeId(action.chatId));
     return;
   }
-  mfToast.warning(action.pinned ? 'Chat pinned' : 'Chat unpinned', {
+  mfToast.warning(action.pinned ? 'Session pinned' : 'Session unpinned', {
     id: noticeId(action.chatId),
-    description: 'The chat list didn’t refresh, so the chat may still show in its old group.',
+    description: 'The session list didn’t refresh, so the session may still show in its old group.',
     action: retry('Refresh', epoch, action.chatId, () => refreshAfterSave(action, epoch)),
   });
 }
@@ -39,7 +39,7 @@ async function savePin(action: PinChatAction, epoch: number): Promise<void> {
     await pinChat(action.port, action.chatId, action.pinned);
   } catch (error: unknown) {
     console.warn('[SessionRow] pinChat failed', error);
-    mfToast.error(action.pinned ? 'Couldn’t pin the chat' : 'Couldn’t unpin the chat', {
+    mfToast.error(action.pinned ? 'Couldn’t pin the session' : 'Couldn’t unpin the session', {
       id: noticeId(action.chatId),
       description: 'The change wasn’t saved. Check that Mainframe is connected, then try again.',
       action: retry('Try again', epoch, action.chatId, () => savePin(action, epoch)),

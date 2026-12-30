@@ -8,6 +8,7 @@ import {
   chooseScope,
   click,
   git,
+  isOpen,
   missing,
   openReview,
   panel,
@@ -15,6 +16,7 @@ import {
   rows,
   session,
   setOpen,
+  toast,
 } from './review-panel-fixture';
 
 it.each([
@@ -32,12 +34,13 @@ it.each([
   await waitFor(() => expect(rows()).toHaveLength(3));
   expect(byId('commit-error')).toHaveTextContent(reason);
   expect(byId('commit-input')).toHaveValue('fix: mine');
-  missing('review-commit-done');
+  expect(isOpen()).toBe(true);
   expect(byId('commit-submit')).toHaveTextContent('Commit 3 files');
 
   await click('commit-submit');
   expect(git.gitCommit.mock.calls.map(([, , , tree]) => tree)).toEqual(['tree-1', 'tree-2']);
-  expect(await screen.findByText('Changes committed')).toBeInTheDocument();
+  expect(isOpen()).toBe(false);
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith('Committed 3 files', { description: 'fix: mine' });
 });
 
 it.each([
@@ -83,7 +86,8 @@ it('finishes a merge that changes no files', async () => {
   await userEvent.type(byId('commit-input'), 'Merge main');
   await click('commit-submit');
   expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'Merge main', 'tree-1', 'chat-1');
-  expect(await screen.findByText('Merge finished')).toBeInTheDocument();
+  expect(isOpen()).toBe(false);
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith('Merge finished', { description: 'Merge main' });
 });
 
 it('continues a stopped rebase without a message, through another conflict, to its end', async () => {
@@ -95,22 +99,25 @@ it('continues a stopped rebase without a message, through another conflict, to i
   await act(async () =>
     load({ files: [{ path: 'a.ts', status: 'M' }], treeState: 'tree-1', activeOperation: 'rebase' }),
   );
-  missing(/^review-commit-(input|suggestion-.*)$/);
+  missing('review-commit-input');
   expect(byId('commit-hint')).toHaveTextContent('the commit the rebase stopped at');
 
   const conflict = [{ path: 'src/b.ts', status: 'UU' }];
   git.getGitWorkingTree.mockResolvedValue({ files: conflict, treeState: 'tree-2', activeOperation: 'rebase' });
   git.gitContinueRebase.mockResolvedValueOnce({ status: 'conflict', conflicts: ['src/b.ts'], message: 'CONFLICT' });
   await userEvent.click(screen.getByRole('button', { name: 'Continue rebase' }));
-  await waitFor(() => expect(rows()).toEqual(['Mb.tssrc']));
-  expect(screen.getByRole('status')).toHaveTextContent(/The rebase stopped at another conflict\..*src\/b\.ts$/);
+  await waitFor(() => expect(rows()).toEqual(['Mb.ts']));
+  const [stopped] = screen.getAllByRole('status').filter((status) => status.textContent);
+  expect(stopped).toHaveTextContent(/The rebase stopped at another conflict\..*src\/b\.ts$/);
   expect(byId('file-row-src/b.ts')).toHaveAttribute('aria-current', 'true');
   missing('review-commit-error');
+  expect(toast.info).not.toHaveBeenCalled();
 
   git.gitContinueRebase.mockResolvedValueOnce({ status: 'success' });
   git.getGitWorkingTree.mockResolvedValue({ files: [], treeState: 'tree-3' });
   await click('commit-submit');
-  expect(await screen.findByText('Rebase finished')).toBeInTheDocument();
+  expect(isOpen()).toBe(false);
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith('Rebase finished');
   expect(git.gitContinueRebase.mock.calls).toEqual([
     [31415, 'proj-1', 'tree-1', 'chat-1'],
     [31415, 'proj-1', 'tree-2', 'chat-1'],

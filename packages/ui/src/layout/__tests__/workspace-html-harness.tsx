@@ -12,7 +12,8 @@ import { useEditorStore } from '@/store/editor';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { FilesPanel } from '@/features/files/FilesPanel';
+import { shownSide, useRightColumn } from '@/store/right-column';
 import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
 
 export const identity = { projectId: 'p', chatId: 'c', projectPath: '/repo', worktreePath: '/repo/wt' };
@@ -83,15 +84,20 @@ function respond(url: string, init: RequestInit): Response | Promise<Response> {
 export const fetchFile = vi.fn(respond);
 export const pane = () => useLayoutStore.getState().run!.panes[0]!;
 export const open = (path = file) => act(() => emitSurfaceIntent({ type: 'open-file', path }));
-export const source = () => fireEvent.click(screen.getByRole('button', { name: 'Open source' }));
+export const source = () => fireEvent.click(screen.getByRole('radio', { name: 'Source' }));
 export const reload = () => fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 export const native = () => screen.getByRole('button', { name: 'Open in browser' });
+
+function Files() {
+  return useRightColumn(shownSide) === 'files' && <FilesPanel />;
+}
 
 export function show(visible = true) {
   return (
     <HostProvider host={host}>
       <TooltipProvider>
         <WorkspaceSurface visible={visible} />
+        <Files />
         <Toaster />
       </TooltipProvider>
     </HostProvider>
@@ -126,7 +132,7 @@ beforeEach(() => {
   useEditorStore.setState({ buffers: new Map(), viewStates: new Map(), revealTargets: new Map() });
   useLayoutStore.setState({ run: null, activeSessionId: null, sessions: new Map() });
   useActiveBasesStore.getState().setActiveBases(identity, 'p:/repo/wt');
-  useWorkspaceFilesPanel.getState().setOpen(false);
+  useRightColumn.setState({ floating: false, sides: ['session', 'files'] });
   unsubscribe = subscribeToFileIntents();
 });
 afterEach(() => {

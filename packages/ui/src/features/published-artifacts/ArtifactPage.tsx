@@ -176,7 +176,12 @@ function PageBar({
     >
       {view === 'preview' && file.isHtml && !file.source && <InteractiveToggle {...file.running} />}
       {view === 'preview' && file.isHtml && <SourceToggle {...file} />}
-      <ArtifactMenu {...props} artifact={artifact} version={version.version} />
+      <ArtifactMenu
+        {...props}
+        artifact={artifact}
+        version={version.version}
+        file={file.decoded ? { title: artifact.title, bundle, file: file.decoded } : undefined}
+      />
     </ArtifactBar>
   );
 }

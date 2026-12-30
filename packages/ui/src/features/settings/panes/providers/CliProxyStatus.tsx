@@ -22,11 +22,13 @@ interface CliProxyStatusProps {
 
 /**
  * Detection comes from the adapter catalog, so this row can never disagree with the model picker:
- * the models are here exactly when the last probe reached the proxy.
+ * the models are here exactly when the last probe reached the proxy. It stays away until the proxy
+ * has run on this worker once.
  */
 export function CliProxyStatus({ adapterId, models, config, errors, onChange }: CliProxyStatusProps) {
   const proxyModels = models.filter((m) => m.group === CLIPROXY_GROUP);
   const detected = proxyModels.length > 0;
+  if (!detected && !config.cliproxyEverRan && !config.cliproxySmallFastModel) return null;
   return (
     <>
       <SettingRow
@@ -37,16 +39,9 @@ export function CliProxyStatus({ adapterId, models, config, errors, onChange }: 
             <span data-testid={`settings-${adapterId}-cliproxy-status`}>
               {detected
                 ? proxyModels.length + (proxyModels.length === 1 ? ' model available' : ' models available')
-                : 'Not detected'}
+                : 'Not running'}
             </span>
-            {detected ? (
-              ', in their own part of the model menu.'
-            ) : (
-              <>
-                . Start it with <code>brew services start cliproxyapi</code>. Set <code>MAINFRAME_CLIPROXY_CONFIG</code>{' '}
-                if its config is somewhere else.
-              </>
-            )}
+            {detected && ', in their own part of the model menu.'}
           </>
         }
       />

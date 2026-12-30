@@ -3,6 +3,7 @@ use crate::routes::expo_test_support::Expo;
 #[test]
 fn automation_events_map_onto_daemon_events_one_to_one() {
     let run = RunSummary {
+        late: None,
         id: "run_1".to_string(),
         automation_id: "auto_1".to_string(),
         status: AutomationRunStatus::Running,
@@ -117,6 +118,7 @@ async fn event_sink_forwards_run_updates_to_the_bus() {
 
 fn sample_run_summary() -> RunSummary {
     RunSummary {
+        late: None,
         id: "run_9".to_string(),
         automation_id: "auto_9".to_string(),
         status: AutomationRunStatus::Waiting,
@@ -200,7 +202,7 @@ fn busy_chat() -> Arc<FakeChatPort> {
     })
 }
 
-const UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
+const UNWATCHED: &str = "the agent’s session stopped while Mainframe wasn’t watching it, such as during a restart; its result is unknown";
 
 #[tokio::test]
 async fn reattached_watch_on_a_chat_that_is_not_running_settles() {

@@ -59,7 +59,7 @@ export function GitChanges({ git }: { git: Pick<Git, 'staged' | 'unstaged'> }) {
 }
 
 function Conversation({ rows }: { rows: PrivateForkRow[] }) {
-  const title = `Conversation · ${rows.length} ${rows.length === 1 ? 'message' : 'messages'}`;
+  const title = `Session · ${rows.length} ${rows.length === 1 ? 'message' : 'messages'}`;
   return (
     <Fold title={title} testId="hand-off-conversation">
       <ol className="text-xs">

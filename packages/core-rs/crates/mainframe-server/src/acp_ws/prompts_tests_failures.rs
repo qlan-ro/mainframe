@@ -36,6 +36,10 @@ impl PromptPort for Failing {
         true
     }
 
+    fn held(&self, _: &str) -> Option<BoxFuture<'static, ()>> {
+        None
+    }
+
     fn submit<'a>(
         &'a self,
         session: &'a str,

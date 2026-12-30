@@ -4,8 +4,7 @@ import { ActionIconButton } from '../chat/messages/action-icon-button';
 import { sourceAt } from '../chat/thread/quote-source';
 import { useMessageSelector } from '../chat/view-model/message-data';
 import { useReplyText } from '../chat/messages/use-reply-text';
-import { takeText } from '../chat/outbox/open-composers';
-import { useComposerSegments } from '../chat/composer/segments/segment-store';
+import { useDraftContent } from '../chat/composer/draft-content/draft-content-store';
 import { findByChatId } from '../chat/orchestration/use-session-items';
 
 export function QuoteInMainChat({ parentChatId }: { parentChatId: string }) {
@@ -16,13 +15,8 @@ export function QuoteInMainChat({ parentChatId }: { parentChatId: string }) {
   function quote() {
     const text = reply().trim();
     if (!id || !text) return;
-    const { append } = useComposerSegments.getState();
-    append(id, {
-      quote: text,
-      liveText: takeText(id),
-      source: sourceAt('From the side chat', at),
-      markdown: true,
-    });
+    const source = sourceAt('From the side chat', at);
+    useDraftContent.getState().add(id, [{ kind: 'quote', quote: text, source, markdown: true, note: '' }]);
   }
   return (
     <ActionIconButton

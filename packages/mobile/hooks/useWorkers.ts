@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { create } from 'zustand';
+import type { Project } from '@qlan-ro/mainframe-types';
 import { directoryDenied, listWorker, pairingRejected, workerKey, type WorkerListing } from '../lib/worker-projects';
 import { useTokenRevisions } from '../lib/token-store';
 import { useServersStore, type Server } from '../store/servers';
@@ -23,6 +24,14 @@ const directoryLanes = Array.from({ length: 3 }, () => Promise.resolve());
 
 function pairedServers(servers: Server[], revisions: Record<string, number>) {
   return servers.map((server) => ({ server, origin: workerKey(server, revisions[server.id] ?? 0) }));
+}
+
+/** Shows where a project stands before its worker is read again. */
+export function showProjectPlace(origin: string, projectId: string, place: Pick<Project, 'pinnedAt' | 'hidden'>) {
+  const directory = useDirectories.getState()[origin];
+  if (!directory?.listing) return;
+  const projects = directory.listing.projects.map((p) => (p.id === projectId ? { ...p, ...place } : p));
+  useDirectories.setState({ [origin]: { ...directory, listing: { ...directory.listing, projects } } });
 }
 
 export function useWorkers(): Worker[] {
@@ -76,9 +85,13 @@ function refreshDirectories(signal: AbortSignal) {
 
 /** Every worker's projects, read again when the screen or the app comes back to the front, or while a part is missing. */
 export function useWorkerProjects() {
+  return useWorkerListings(useIsFocused());
+}
+
+/** The same outside a screen, while `focused`. */
+export function useWorkerListings(focused: boolean) {
   const workers = useWorkers();
   const reachable = JSON.stringify(workers.map(({ origin, state }) => [origin, state === 'disconnected']));
-  const focused = useIsFocused();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const appState = AppState.addEventListener('change', (state) => state === 'active' && retry((n) => n + 1));

@@ -19,10 +19,11 @@ import type { ValidationIssue } from '../domain/validate';
 import { confirmBlockRemoval } from './confirm-step-loss';
 import { IfBody } from './IfBody';
 import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
-import { hasError, IssueStrip } from './IssueStrip';
+import { IssueStrip } from './IssueStrip';
 import { LoopBody } from './LoopBody';
 import { ParallelBody } from './ParallelBody';
 import { RepeatBody } from './RepeatBody';
+import { RepeatKindPicker } from './RepeatKindPicker';
 import { RetryBody } from './RetryBody';
 import { VERB_META } from './verb-meta';
 
@@ -33,6 +34,8 @@ export interface BlockCardProps extends Controls {
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth: number;
+  /** A loop around this block that a step in it can stop. */
+  inLoop: boolean;
 }
 
 const issuesInside = (step: AutomationStep, issues: ValidationIssue[]): ValidationIssue[] =>
@@ -43,15 +46,14 @@ const issuesInside = (step: AutomationStep, issues: ValidationIssue[]): Validati
 
 /** What a closed block hides: how many of its steps' problems wait inside. */
 function InnerIssues({ issues, stepId }: { issues: ValidationIssue[]; stepId: string }) {
-  const errors = issues.filter((issue) => issue.level === 'error').length;
   if (issues.length === 0) return null;
+  const errors = issues.filter((issue) => issue.level === 'error').length;
+  const msg = errors > 0 ? `${errors} to fix inside` : `${issues.length} to check inside`;
   return (
-    <p
-      data-testid={`automations-step-inside-${stepId}`}
-      className={cn('px-2 pb-2 text-xs font-semibold', errors > 0 ? 'text-fail' : 'text-warning')}
-    >
-      {errors > 0 ? `${errors} to fix inside` : `${issues.length} to check inside`}
-    </p>
+    <IssueStrip
+      issues={[{ level: errors > 0 ? 'error' : 'warning', msg }]}
+      testId={`automations-step-inside-${stepId}`}
+    />
   );
 }
 
@@ -71,12 +73,11 @@ function useBlock(step: BlockCardProps['step'], controls: Controls, issues: Vali
   }
 
   const myIssues = issues.filter((i) => i.stepId === step.id);
-  const bad = hasError(myIssues);
   const ref = useIssueFocus(stepKey(step.id), open, () => setOpen(true), controls.initialOpen);
 
-  return { meta, open, setOpen, failure, myIssues, bad, ref };
+  return { meta, open, setOpen, failure, myIssues, ref };
 }
-function Body({ step, onChange, tokens, catalog, issues, depth }: BlockCardProps) {
+function Body({ step, onChange, tokens, catalog, issues, depth, inLoop }: BlockCardProps) {
   function patch(
     p: Partial<IfBlock> | Partial<RepeatBlock> | Partial<LoopBlock> | Partial<RetryBlock> | Partial<ParallelBlock>,
   ) {
@@ -86,20 +87,24 @@ function Body({ step, onChange, tokens, catalog, issues, depth }: BlockCardProps
   const props = { onChange: patch, tokens, catalog, issues, depth };
   switch (step.kind) {
     case 'if':
-      return <IfBody {...props} step={step} />;
+      return <IfBody {...props} inLoop={inLoop} step={step} />;
     case 'repeat':
-      return <RepeatBody {...props} step={step} />;
     case 'loop':
-      return <LoopBody {...props} step={step} />;
+      return (
+        <div className="flex flex-col gap-[11px]">
+          <RepeatKindPicker step={step} tokens={tokens} onChange={onChange} />
+          {step.kind === 'repeat' ? <RepeatBody {...props} step={step} /> : <LoopBody {...props} step={step} />}
+        </div>
+      );
     case 'retry':
-      return <RetryBody {...props} step={step} />;
+      return <RetryBody {...props} inLoop={inLoop} step={step} />;
     case 'parallel':
       return <ParallelBody {...props} step={step} />;
   }
 }
 export function BlockCard(props: BlockCardProps) {
   const { step, onChange, tokens, catalog } = props;
-  const { meta, open, setOpen, failure, myIssues, bad, ref } = useBlock(step, props, props.issues);
+  const { meta, open, setOpen, failure, myIssues, ref } = useBlock(step, props, props.issues);
   const inside = issuesInside(step, props.issues);
   const count = innerSteps(step).length;
   const unfinished = myIssues.length > 0;
@@ -114,8 +119,7 @@ export function BlockCard(props: BlockCardProps) {
       {...ISSUE_CARD}
       data-testid={`automations-step-${step.id}`}
       className={cn(
-        'overflow-hidden rounded-lg border-[0.5px] focus-visible:focus-line-inset',
-        bad || (!open && hasError(inside)) ? 'border-fail/55' : meta.borderClass,
+        'overflow-hidden rounded-md border border-border focus-visible:focus-line-inset',
         meta.cardTintClass ?? meta.tintClass,
       )}
     >
@@ -127,26 +131,35 @@ export function BlockCard(props: BlockCardProps) {
         label={meta.label}
         toggle={() => setOpen(!open)}
         remove={() => void remove()}
+        problem={
+          (unfinished || (!open && inside.length > 0)) && (
+            <>
+              <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
+              {!open && <InnerIssues issues={inside} stepId={step.id} />}
+            </>
+          )
+        }
       >
-        {!undecided && (
-          <>
-            <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} /> ·{' '}
-          </>
-        )}
-        {count} {count === 1 ? 'step' : 'steps'}
+        <span className="inline-flex max-w-full items-center gap-1 align-middle">
+          {!undecided && (
+            <>
+              <BlockSummary step={step} tokens={tokens} catalog={catalog} oneLine hideEmpty={unfinished} />
+              <span>{' · '}</span>
+            </>
+          )}
+          <span>
+            {count} {count === 1 ? 'step' : 'steps'}
+          </span>
+        </span>
       </StepHeading>
       {failure && (
-        <div className="px-2 pb-1">
+        <div className="pr-3 pb-1 pl-10">
           <FailureNote failure={failure} />
         </div>
       )}
-      <IssueStrip issues={myIssues} className="pr-2 pb-2 pl-10" testId={`automations-step-issues-${step.id}`} />
-      {!open && <InnerIssues issues={inside} stepId={step.id} />}
       {open && (
-        <div className={cn('pr-[10px] pb-[11px] pl-[12px]', unfinished && 'pt-[10px]')}>
-          <div className={cn('flex flex-col gap-[11px] border-l-2 pl-[12px]', meta.borderClass)}>
-            <Body {...props} />
-          </div>
+        <div className="pt-1 pr-3 pb-3 pl-10">
+          <Body {...props} />
         </div>
       )}
     </div>

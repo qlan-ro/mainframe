@@ -26,7 +26,7 @@ const adapter = (id: string, installed: boolean, models: AdapterModel[]): Adapte
   capabilities: { planMode: true },
 });
 const CLAUDE_MODELS: AdapterModel[] = [
-  { id: 'default', label: 'Use CLI setting', isDefault: true },
+  { id: 'default', label: 'Use Codex’s setting', isDefault: true },
   { id: 'fable', label: 'Fable 5.1', resolvedModel: 'claude-fable-5-1' },
   { id: 'claude-opus-5', label: 'Opus 5' },
 ];

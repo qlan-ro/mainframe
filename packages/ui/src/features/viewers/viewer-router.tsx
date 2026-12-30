@@ -30,6 +30,7 @@ import { CsvViewer } from './CsvViewer';
 import { PdfViewer } from './PdfViewer';
 import { UnsupportedViewer } from './UnsupportedViewer';
 import { type ViewerKind, pickViewerKind } from './viewer-kind';
+import { KeptFile } from './kept-file';
 
 // ── Mime type helper ─────────────────────────────────────────────────────────
 
@@ -61,7 +62,7 @@ interface ViewerRouterProps {
 type LoadState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; kind: ViewerKind; content: string | null }
+  | { status: 'ready'; kind: ViewerKind; content: string | null; keptAt?: string }
   | { status: 'error'; message: string };
 
 export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProps) {
@@ -105,7 +106,7 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
         const isBinary = kind === 'image' || kind === 'pdf';
 
         const place = folderScope(chatId, draftFolder);
-        const { content: raw } = await getFileForView(port, projectId, path, place, { base64: isBinary });
+        const { content: raw, keptAt } = await getFileForView(port, projectId, path, place, { base64: isBinary });
 
         if (cancelled) return;
 
@@ -119,9 +120,9 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
 
         if (kind === 'image') {
           const ext = (path.split('.').pop() ?? '').toLowerCase();
-          setState({ status: 'ready', kind, content: imageDataUrl(ext, content) });
+          setState({ status: 'ready', kind, content: imageDataUrl(ext, content), keptAt });
         } else {
-          setState({ status: 'ready', kind, content });
+          setState({ status: 'ready', kind, content, keptAt });
         }
       } catch (err) {
         if (!cancelled) {
@@ -154,12 +155,19 @@ export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProp
     );
   }
 
-  const { kind, content } = state;
+  const { kind, content, keptAt } = state;
 
   if (kind === 'code') {
     return renderCode ? <>{renderCode(path)}</> : <UnsupportedViewer path={path} />;
   }
+  return (
+    <KeptFile value={keptAt}>
+      <ContentViewer kind={kind} content={content} path={path} />
+    </KeptFile>
+  );
+}
 
+function ContentViewer({ kind, content, path }: { kind: ViewerKind; content: string | null; path: string }) {
   if (kind === 'image') {
     return <ImageViewer src={content} path={path} />;
   }

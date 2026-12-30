@@ -14,7 +14,7 @@ use crate::time::to_iso8601;
 /// The native-session adapter id whose transcript is an imported snapshot.
 /// No adapter registers it, so it never runs and can never be selected.
 pub const IMPORTED_HISTORY_ADAPTER_ID: &str = "imported-history";
-pub const IMPORTED_HISTORY_NAME: &str = "Shared conversation";
+pub const IMPORTED_HISTORY_NAME: &str = "Shared session";
 /// The tool every copied step is shown as. No provider or client acts on it, so
 /// a copied step can't pass for a call that ran here.
 pub const IMPORTED_STEP_TOOL: &str = "imported_step";

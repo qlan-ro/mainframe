@@ -34,28 +34,28 @@ export const SHORTCUTS = [
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Back to the previous chat',
+    label: 'Back to the previous session',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
-    label: 'Forward to the next chat',
+    label: 'Forward to the next session',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.open-beside',
     chord: { code: 'Backslash', mod: true, shift: true },
-    label: 'Open the previous chat beside this one',
+    label: 'Open the previous session beside this one',
     group: 'Sessions',
     editorYielding: true,
   },
   {
     id: 'sessions.close-beside',
     chord: { code: 'Backslash', mod: true },
-    label: 'Close the chat beside this one',
+    label: 'Close the session beside this one',
     group: 'Sessions',
   },
   {
@@ -81,9 +81,17 @@ export const SHORTCUTS = [
   {
     id: 'chat.focus-composer',
     chord: { code: 'KeyL', mod: true },
-    label: 'Go to the message box',
+    label: 'Go to the message box, then the request above it',
     group: 'Chat',
     editorYielding: true,
+  },
+  {
+    id: 'chat.set-aside',
+    chord: { code: 'KeyS', mod: true },
+    label: 'Set your message aside, or bring it back',
+    group: 'Chat',
+    editorYielding: true,
+    ignoreRepeat: true,
   },
   {
     id: 'chat.stop',
@@ -119,12 +127,19 @@ export const SHORTCUTS = [
     label: 'Normal chat text',
     group: 'Chat',
   },
-  // The next two act only in the composer's field, which handles the keys
+  // The next three act only in the composer's field, which handles the keys
   // itself; they are listed so the cheat sheet names them.
   {
     id: 'composer.send-other-way',
     chord: { code: 'Enter', alt: true },
     label: 'Queue or steer, whichever Enter doesn’t do',
+    group: 'Chat',
+    fixed: true,
+  },
+  {
+    id: 'composer.ask-side',
+    chord: { code: 'Enter', mod: true, shift: true },
+    label: 'Ask in the side chat, from the message box',
     group: 'Chat',
     fixed: true,
   },

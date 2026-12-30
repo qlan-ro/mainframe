@@ -21,18 +21,16 @@ import { retainInvitation } from './invitation-links';
 type CreatedInvitation = CloudInvitation & { link: string };
 
 interface InviteDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  close: () => void;
   api: CloudApi | null;
   local: { id: string; name: string };
-  project: CloudProject | null;
   /** What the project has from before it is shared. */
   setup?: ProjectSetup;
   onPromoted: (project: CloudProject) => void;
   onCreated: () => void;
 }
 
-function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: InviteDialogProps) {
+function useCreateLink({ api, local, setup, onPromoted, onCreated }: InviteDialogProps) {
   const [promoted, setPromoted] = useState<CloudProject | null>(null);
   const [link, setLink] = useState<CreatedInvitation | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,14 +40,13 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
   /** Chosen before the project moved, and not shared yet. */
   const pending = useRef('');
   const mounted = useMounted();
-  const target = project ?? promoted;
 
   async function create() {
     if (busy || !api) return;
     setBusy(true);
     setError('');
     try {
-      let shared = target;
+      let shared = promoted;
       if (!shared) {
         pending.current = setup && included && shareable(setup) ? setup.instructions : '';
         shared = await api.promote({ id: local.id, name: local.name });
@@ -71,14 +68,7 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
     }
   }
 
-  function reset() {
-    pending.current = '';
-    setLink(null);
-    setCopied(false);
-    setError('');
-  }
-
-  return { target, link, copied, setCopied, busy, error, included, include, create, reset };
+  return { promoted, link, copied, setCopied, busy, error, included, include, create };
 }
 
 interface InviteActionsProps {
@@ -132,18 +122,13 @@ function InviteActions({ made, copied, busy, ready, action, create, close }: Inv
 const SEND_IT =
   'Send this link directly to one person. They need Mainframe. If the link doesn’t open it, they can paste it under “Join with a link”.';
 
+/** Shares a private project by its first invitation link. */
 export function InviteDialog(props: InviteDialogProps) {
-  const { open, onOpenChange, api, local, setup } = props;
-  const { target, link, copied, setCopied, busy, error, included, include, create, reset } = useCreateLink(props);
-
-  function change(next: boolean) {
-    if (busy) return;
-    if (!next) reset();
-    onOpenChange(next);
-  }
+  const { close, api, local, setup } = props;
+  const { promoted, link, copied, setCopied, busy, error, included, include, create } = useCreateLink(props);
 
   return (
-    <Dialog open={open} onOpenChange={change}>
+    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
       <DialogContent
         showCloseButton={false}
         className="sm:max-w-lg"
@@ -151,14 +136,16 @@ export function InviteDialog(props: InviteDialogProps) {
         onInteractOutside={(event) => link && !copied && event.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Invite to {target?.name ?? local.name}</DialogTitle>
+          <DialogTitle>Invite to {promoted?.name ?? local.name}</DialogTitle>
           <DialogDescription>{link ? SEND_IT : 'Check what the person can see once they join.'}</DialogDescription>
         </DialogHeader>
         {link ? (
           <LinkReady link={link} copied={copied} setCopied={setCopied} />
         ) : (
-          <InviteAccess project={target ?? local} first={!target}>
-            {!target && setup && <ExistingSetup setup={setup} included={included} disabled={busy} include={include} />}
+          <InviteAccess project={promoted ?? local} first={!promoted}>
+            {!promoted && setup && (
+              <ExistingSetup setup={setup} included={included} disabled={busy} include={include} />
+            )}
           </InviteAccess>
         )}
         {error && (
@@ -171,9 +158,9 @@ export function InviteDialog(props: InviteDialogProps) {
           copied={copied}
           busy={busy}
           ready={!!api}
-          action={target ? 'Create link' : 'Move to Cloud and create link'}
+          action={promoted ? 'Create link' : 'Move to Cloud and create link'}
           create={() => void create()}
-          close={() => change(false)}
+          close={close}
         />
       </DialogContent>
     </Dialog>

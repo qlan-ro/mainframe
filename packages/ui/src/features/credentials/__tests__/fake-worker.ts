@@ -122,6 +122,7 @@ export class FakeWorker {
     }
     if (first === 'requests') return this.requests(method, second, body);
     if (!first) return { data: this.credentials };
+    if (second === 'retry') return {};
     if (second === 'grants') {
       if (method === 'DELETE') this.grants = this.grants.filter((grant) => grant.id !== third);
       return { data: this.grants.filter((grant) => grant.credentialId === first) };

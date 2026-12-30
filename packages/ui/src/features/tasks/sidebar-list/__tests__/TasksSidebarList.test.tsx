@@ -14,7 +14,6 @@ vi.mock('@/lib/api/todos', () => ({
   createTodo: vi.fn(),
   updateTodo: vi.fn(),
   moveTodo: vi.fn(),
-  deleteTodo: vi.fn(),
   uploadAttachment: vi.fn(),
 }));
 
@@ -196,7 +195,7 @@ describe('TasksSidebarList — with a shared project', () => {
     [{ projects: ['proj-1'] }, ['tasks-sidebar-row-1']],
     [{ projects: ['proj-2'] }, ['tasks-sidebar-row-shared-iss-1']],
     [{ search: 'launch' }, ['tasks-sidebar-row-shared-iss-1']],
-    [{ types: ['bug'] }, []],
+    [{ search: 'nowhere' }, []],
   ])('follows the board’s filter %o', async (over, ids) => {
     filter(over);
     render_();

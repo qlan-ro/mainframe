@@ -3,6 +3,7 @@ import { Linking, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import {
+  hearAnswer,
   startVoice,
   useVoiceSnapshot,
   useVoiceUi,
@@ -88,6 +89,21 @@ const FIXES: Record<VoiceFix, { label: string; open: () => Promise<unknown> }> =
   billing: { label: 'Add credit', open: () => Linking.openURL(BILLING) },
   microphone: { label: 'Open Settings', open: () => Linking.openSettings() },
 };
+
+const QUIET = new Set<VoiceSnapshot['phase']>(['muted', 'listening', 'ready']);
+
+/** Missed or not caught: the last answer again, until the person talks. */
+function HearAnswer({ snapshot: { answer, phase, mode } }: Pick<CardProps, 'snapshot'>) {
+  const recording = mode === 'exact' && phase === 'listening';
+  if (!answer || recording || !QUIET.has(phase)) return null;
+  return (
+    <View className="flex-row">
+      <Btn small testID="voice-hear-answer" onPress={() => void hearAnswer()}>
+        Hear the answer
+      </Btn>
+    </View>
+  );
+}
 
 function VoiceRemedies({ view: { fix, retry, tone } }: { view: VoiceView }) {
   if (!fix && !retry) return null;
@@ -196,6 +212,7 @@ export function VoiceCard({ subject, snapshot, view, framed }: CardProps) {
           {snapshot.audience.readers} can read what you send.
         </Text>
       )}
+      <HearAnswer snapshot={snapshot} />
       <VoiceRemedies view={view} />
       <UnconfirmedWords unconfirmed={snapshot.unconfirmed} />
       <View className="flex-row items-center gap-1">

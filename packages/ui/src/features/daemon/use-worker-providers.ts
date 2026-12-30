@@ -11,6 +11,8 @@ import {
 
 type Statuses = Partial<Record<WorkerProvider, WorkerProviderStatus>>;
 const CHECK_FAILED = 'Couldn’t check the providers on this worker.';
+const signedIn = (list: WorkerProviderStatus[], provider: WorkerProvider) =>
+  list.some((s) => s.provider === provider && s.account === 'signed-in');
 const byProvider = (list: WorkerProviderStatus[]): Statuses => Object.fromEntries(list.map((s) => [s.provider, s]));
 export interface SignIn {
   provider: WorkerProvider;
@@ -18,35 +20,52 @@ export interface SignIn {
   exited: boolean;
 }
 
-function useSignIn(meta: WorkerRef, setError: (text: string) => void, refresh: () => Promise<void>) {
+function useSignIn(meta: WorkerRef, setError: (text: string) => void, check: () => Promise<WorkerProviderStatus[]>) {
   const [signIn, setSignIn] = useState<SignIn | null>(null);
   const live = useRef<string | null>(null);
+  const ended = useRef<Omit<SignIn, 'exited'> | null>(null);
   const close = useCallback(() => {
     if (live.current) disposeCachedTerminal(live.current);
     live.current = null;
     setSignIn(null);
   }, []);
   useEffect(() => close, [close]);
+  /** Asks the worker, and closes a sign-in that ended well. A failed one keeps its text. */
+  const recheck = useCallback(async () => {
+    const statuses = await check();
+    const open = ended.current;
+    if (open && open.terminalId === live.current && signedIn(statuses, open.provider)) close();
+  }, [close, check]);
   const start = useCallback(
     async (provider: WorkerProvider) => {
       close();
       setError('');
       try {
-        const onExit = () => setSignIn((s) => (s?.terminalId === live.current ? { ...s, exited: true } : s));
-        const terminalId = await openWorkerSignIn(meta, provider, onExit);
+        let terminalId: string | null = null;
+        let exited = false;
+        const onExit = () => {
+          exited = true;
+          if (!terminalId || live.current !== terminalId) return;
+          ended.current = { provider, terminalId };
+          setSignIn({ provider, terminalId, exited });
+          void recheck();
+        };
+        terminalId = await openWorkerSignIn(meta, provider, onExit);
         live.current = terminalId;
-        setSignIn({ provider, terminalId, exited: false });
+        setSignIn({ provider, terminalId, exited });
+        if (exited) onExit();
       } catch (e) {
         setError(providerError(e, 'Couldn’t open a sign-in terminal on this worker.'));
       }
     },
-    [meta, close, setError],
+    [meta, close, setError, recheck],
   );
-  const finish = useCallback(() => {
+  const cancel = () => {
+    const checked = signIn?.exited;
     close();
-    void refresh();
-  }, [close, refresh]);
-  return { signIn, start, finish, cancel: close };
+    if (!checked) void check();
+  };
+  return { signIn, start, cancel, recheck };
 }
 
 export function useWorkerProviders({ id, host }: WorkerRef) {
@@ -55,14 +74,18 @@ export function useWorkerProviders({ id, host }: WorkerRef) {
   const [checking, setChecking] = useState(true);
   const [installing, setInstalling] = useState<WorkerProvider | null>(null);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<Record<WorkerProvider, boolean>>({ claude: true, codex: true });
+  const [checkFailed, setCheckFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
     workerProviders(meta)
       .then(
         (list) => current && setStatuses(byProvider(list)),
-        (e: unknown) => current && setError(providerError(e, CHECK_FAILED)),
+        (e: unknown) => {
+          if (!current) return;
+          setCheckFailed(true);
+          setError(providerError(e, CHECK_FAILED));
+        },
       )
       .finally(() => current && setChecking(false));
     return () => {
@@ -73,9 +96,14 @@ export function useWorkerProviders({ id, host }: WorkerRef) {
     setChecking(true);
     setError('');
     try {
-      setStatuses(byProvider(await workerProviders(meta)));
+      const list = await workerProviders(meta);
+      setStatuses(byProvider(list));
+      setCheckFailed(false);
+      return list;
     } catch (e) {
+      setCheckFailed(true);
       setError(providerError(e, CHECK_FAILED));
+      return [];
     } finally {
       setChecking(false);
     }
@@ -96,8 +124,7 @@ export function useWorkerProviders({ id, host }: WorkerRef) {
     },
     [meta],
   );
-  const toggle = (provider: WorkerProvider) => setSelected((s) => ({ ...s, [provider]: !s[provider] }));
   const signIn = useSignIn(meta, setError, refresh);
-  return { statuses, checking, installing, error, selected, toggle, refresh, install, ...signIn };
+  return { statuses, checking, installing, error, checkFailed, install, ...signIn };
 }
 export type WorkerProvidersState = ReturnType<typeof useWorkerProviders>;

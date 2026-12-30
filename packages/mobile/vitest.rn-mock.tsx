@@ -1,7 +1,7 @@
 import React from 'react';
 import { touchGate } from './vitest.touch-gate';
 
-type BaseProps = {
+export type BaseProps = {
   children?: React.ReactNode;
   testID?: string;
   style?: unknown;
@@ -228,6 +228,8 @@ export const FlatList = Object.assign(FlatListImpl, {
   scroller: { name: 'scroller' } as object,
 });
 
+export { SectionList } from './vitest.rn-section-list-mock';
+
 // Multiline maps to <textarea> so tests can drive a real selection range: set
 // `selectionStart`/`selectionEnd` on the node, then fire `select`.
 export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement, TextInputProps>((props, ref) => {
@@ -285,3 +287,5 @@ export const Alert = { alert: (_title: string, _message?: string) => {} };
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
 export const Linking = { openURL: async (_url: string) => undefined, openSettings: async () => undefined };
+
+export const BackHandler = { addEventListener: () => ({ remove() {} }) };

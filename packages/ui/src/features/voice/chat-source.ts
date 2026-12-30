@@ -12,7 +12,7 @@ export function chatVoiceSource(controller: AcpChatController, create: () => Pro
           throw new NotSentError('The session could not be created.');
         });
       }
-      return controller.sendKeyed(text, key);
+      return controller.sendKeyed(text, key, { turnContext: { spoken: true } });
     },
     stop: () => controller.cancel(),
     getState: () => voiceChatState(controller.getState()),

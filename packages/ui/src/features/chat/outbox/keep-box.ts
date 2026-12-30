@@ -1,10 +1,9 @@
-import { dataOf } from '../composer/attachment-adapter';
-import { composeDraft, isCapture } from '../composer/draft-content/compose-message';
+import { dataOf, idOf } from '../composer/attachment-adapter';
+import { composeDraft, isCapture, referenceId, taskId, type Beside } from '../composer/draft-content/compose-message';
 import type { DraftItem } from '../composer/draft-content/draft-content-store';
 import { temporaryAt } from '@/features/sessions/new-thread/draft-privacy';
 import { getDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
-import { serializeComposition } from '../composer/segments/serialize-composition';
+import { itemsOf, proseOnly } from '../composer/draft-content/draft-rest';
 import { isEmptyDraft, type DraftStash } from '../runtime/draft-stash';
 import { add, getRecord, scope, change, drop, recordsOf, setupInBox, placedIn, type NewRecord } from './outbox';
 import type { OutboxRecord, SubmittedDraft } from './record';
@@ -16,10 +15,13 @@ interface BoxFile {
   data?: string;
   /** Its picture may have another name in the message it came from. */
   capture?: true;
+  id?: string;
 }
 
 /** The daemon's copy of a file that came back into the box with a message. */
-function uploadsIn(rows: readonly OutboxRecord[]): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
+export function uploadsIn(
+  rows: readonly OutboxRecord[],
+): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
   const known = rows.flatMap(({ message, fileNames }) => {
     const { attachments = [], attachmentIds = [] } = message ?? {};
     if (attachments.length === attachmentIds.length)
@@ -33,17 +35,22 @@ function uploadsIn(rows: readonly OutboxRecord[]): (file: BoxFile) => { id: stri
     data ? known.find(({ file }) => file.data === data && (capture || file.name === name)) : undefined;
 }
 
-export function messageOf({ text, composition, items, references }: SubmittedDraft, task?: string) {
-  const prose = serializeComposition(composition?.committed ?? [], {
-    quote: composition?.liveQuote?.text ?? null,
-    text,
-  });
-  return composeDraft(prose, new Map(Object.entries(references)), items, task);
-}
+export const messageOf = ({ text, items, references }: SubmittedDraft, beside?: Beside) =>
+  composeDraft(text, references, items, beside);
 
 function draftOf({ text, rest = proseOnly() }: DraftStash): SubmittedDraft {
-  const { composition, bound }: DraftRest = rest;
-  return { text, composition, ...bound, attachments: [] };
+  return { text, items: itemsOf(rest), references: rest.bound.references, attachments: [] };
+}
+
+/** What `messageOf` needs of a box besides its draft. */
+function besideOf({ attachments, rest }: DraftStash, setup?: DraftCfg): Beside {
+  const targets = [...(setup?.task ? [taskId(setup.task)] : []), ...(rest?.file ? [referenceId(rest.file)] : [])];
+  const files = attachments.map((file) => ({
+    id: idOf(file) ?? '',
+    name: file.name,
+    image: file.type.startsWith('image/'),
+  }));
+  return { files, targets, prompt: setup?.task?.prompt };
 }
 
 /** The files of a box: those the daemon has, and the names of those that go when the app does. */
@@ -54,7 +61,10 @@ function filesOf(rows: readonly OutboxRecord[], box: DraftStash) {
   const shots = captures.map(({ imageDataUrl }, index): BoxFile => {
     return { name: pictures[index]!.name, data: imageDataUrl.split(',')[1], capture: true };
   });
-  const files = [...shots, ...box.attachments.map((file): BoxFile => ({ name: file.name, data: dataOf(file) }))];
+  const files = [
+    ...shots,
+    ...box.attachments.map((file): BoxFile => ({ name: file.name, data: dataOf(file), id: idOf(file) })),
+  ];
   const found = files.map(uploadOf);
   // A record's pictures come first, so without one of them the rest could not be told apart.
   const whole = shots.every((_, index) => found[index]);
@@ -62,13 +72,18 @@ function filesOf(rows: readonly OutboxRecord[], box: DraftStash) {
     files,
     uploaded: whole ? found.flatMap((upload) => upload ?? []) : [],
     lost: files.filter((_, index) => !whole || !found[index]).map(({ name }) => name),
+    // Those a restart brings back, or this run still holds when the daemon has none.
+    ids: files.flatMap(({ capture, id = '', data }, index) =>
+      !capture && (whole && found.some(Boolean) ? found[index] : data) ? [id] : [],
+    ),
+    cards: files.flatMap(({ capture, id = '', data }) => (!capture && data !== undefined ? [id] : [])),
   };
 }
 
 /** How many files of the messages to a chat, in its box or in a row, quitting the app takes. */
 export function filesAtRisk(chat: string, box: DraftStash): 'all' | 'some' | undefined {
   const { uploaded, lost } = filesOf(placedIn(chat), box);
-  const rows = recordsOf(chat).filter(({ state }) => state !== 'placed' && state !== 'accepted');
+  const rows = recordsOf(chat).filter(({ state, aside }) => (state !== 'placed' || aside) && state !== 'accepted');
   const isUploaded = ({ message }: OutboxRecord) => (message?.attachmentIds?.length ?? 0) > 0;
   const inMemory = ({ message, draft }: OutboxRecord) => (message?.attachments ?? draft?.attachments ?? []).length > 0;
   const atRisk = lost.length > 0 || box.rest?.file || rows.some((row) => !isUploaded(row) && inMemory(row));
@@ -100,10 +115,16 @@ function missing(rows: OutboxRecord[], message: Message) {
   return rows.flatMap((r) => r.lost ?? []).filter((name) => !names.has(name));
 }
 
+/** False while the box is on its way, or lacks a file it came back without. */
+export function canLeaveBox(chat: string, message: Message) {
+  const rows = placedIn(chat);
+  return !rows.some((r) => r.token) && !missing(rows, message).length;
+}
+
 export function submitBox(chat: string, input: NewRecord & { message: Message }) {
   const rows = placedIn(chat);
   input = { ...input, temporary: temporaryAt(chat) };
-  if (rows.some((r) => r.token) || missing(rows, input.message).length) return;
+  if (!canLeaveBox(chat, input.message)) return;
   const [first] = rows;
   if (!first) return add(scope(chat), input);
   const same = rows.length === 1 && !changed(first, input.message);
@@ -128,12 +149,12 @@ export function submitBox(chat: string, input: NewRecord & { message: Message })
   return again?.id;
 }
 
-function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
-  const draft = draftOf(box);
-  const { uploaded, lost, files } = filesOf(rows, box);
+export function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
+  const written = draftOf(box);
+  const { uploaded, lost, files, ids, cards } = filesOf(rows, box);
   const fileReference = box.rest?.file?.reference;
   const message: Message = {
-    text: messageOf(draft, setup?.task?.prompt).body,
+    text: messageOf(written, besideOf(box, setup)).body,
     ...(fileReference && { sendMeta: { turnContext: { fileReference } } }),
     ...(uploaded.length && { attachmentIds: uploaded.map((u) => u.id) }),
     ...(files.length && {
@@ -159,7 +180,7 @@ function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
     box: true,
     temporary: setup?.temporary === true,
     setup,
-    draft,
+    draft: { ...written, files: ids, cards },
     message,
     lost: absent.length ? absent : undefined,
     localFiles: lost,

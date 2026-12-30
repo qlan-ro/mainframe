@@ -29,6 +29,7 @@ export function useChatComputer(chatId: string) {
       await follower.refresh();
     },
     dismiss: () => endings.dismiss(chatId, notice),
+    undo: () => endings.undo(chatId),
   };
 }
 

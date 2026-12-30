@@ -98,7 +98,7 @@ pub(super) async fn read(
         .db
         .call(move |db| shared_bots::session(db.connection(), &bot, &id))
         .await?
-        .ok_or_else(|| ApiError::NotFound("Conversation not found".into()))?;
+        .ok_or_else(|| ApiError::NotFound("Chat not found".into()))?;
     let manager = &ctx.chat.chat_manager;
     let running = is_running(&ctx, &chat_id);
     let messages = manager

@@ -229,6 +229,6 @@ mod tests {
         .await;
         let (status, body) = read(resp).await.unwrap();
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body["error"], "cannot tag a temporary chat");
+        assert_eq!(body["error"], "cannot tag a temporary session");
     }
 }

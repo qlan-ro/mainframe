@@ -146,6 +146,62 @@ pub struct AutomationRunTrigger {
     pub tokens: Option<Value>,
 }
 
+/// Why a run on a schedule did not start when it was due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationMissReason {
+    /// Mainframe was open, but the computer slept.
+    Asleep,
+    /// Mainframe was not running, or the computer was off.
+    Off,
+}
+
+/// A run that started after its time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationLateStart {
+    pub due_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<AutomationMissReason>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationNewsKind {
+    Failed,
+    Missed,
+    Done,
+}
+
+/// What an automation did by itself, until the person opens or dismisses it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationNews {
+    pub kind: AutomationNewsKind,
+    pub automation_id: String,
+    pub automation_name: String,
+    pub project_id: Option<String>,
+    /// When it started, or was due.
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    /// The error, or the result in one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<AutomationMissReason>,
+}
+
+/// A run that waits for the sessions its agent steps started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationWaitingAgents {
+    pub run_id: String,
+    pub automation_name: String,
+    pub project_id: Option<String>,
+    pub chat_ids: Vec<String>,
+}
+
 /// Wire projection of a run (TS `AutomationRunSummary`): `finishedAt`/`error`
 /// are `T | null` there, so no omit-when-absent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -158,6 +214,8 @@ pub struct AutomationRunSummary {
     pub started_at: i64,
     pub finished_at: Option<i64>,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub late: Option<AutomationLateStart>,
 }
 
 /// Wire projection of an interaction (TS `AutomationInteractionSummary`):
@@ -196,6 +254,9 @@ pub struct AutomationTimelineEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_preview: Option<String>,
     pub error: Option<String>,
+    /// What a failed action step sent or ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<AutomationSentField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,4 +265,27 @@ pub struct AutomationTimelineEntry {
     pub started_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<i64>,
+}
+
+/// One field of an action step, with the values of that run filled in. Stored credential values
+/// are masked before this is made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutomationSentField {
+    pub key: String,
+    pub parts: Vec<AutomationSentPart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AutomationSentPart {
+    Text(String),
+    Empty { empty: AutomationMissingValue },
+}
+
+/// A value that was not there. `step_id` names where it should have come from, as in a `TokenRef`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationMissingValue {
+    pub step_id: String,
+    pub name: String,
 }

@@ -7,6 +7,9 @@ import { visibleLine, visibleName } from './visible-text';
 
 const ARTIFACT_TOOL = 'Artifact';
 
+/** Shells that run on this worker, whose name says no more than their command. */
+export const SHELLS: ReadonlySet<string> = new Set(['Bash', 'command_execution']);
+
 /** The row and details a request shows; `Artifact` needs translating. */
 export function requestSummary(toolName: string, input: Record<string, unknown>) {
   if (toolName !== ARTIFACT_TOOL) {

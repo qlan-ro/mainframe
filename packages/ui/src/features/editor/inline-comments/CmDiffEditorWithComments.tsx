@@ -36,7 +36,7 @@ export function CmDiffEditorWithComments({
 
   ...diffProps
 }: CmDiffEditorWithCommentsProps) {
-  const { commentExtensions, handleViewReady, commentsBar, portals } = useCommentGutter({
+  const { commentExtensions, handleViewReady, portals } = useCommentGutter({
     source: diffProps.modified,
     enableComments,
     extraExtensions,
@@ -49,7 +49,6 @@ export function CmDiffEditorWithComments({
     <>
       <CmDiffEditor {...diffProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
-      {commentsBar}
     </>
   );
 }

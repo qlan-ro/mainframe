@@ -9,7 +9,7 @@
  * with no cross-invalidation, so recoloring a tag via the popover never
  * repainted the row dot (bug: tag recolor doesn't repaint row dots live).
  *
- * create/update/remove each refresh the registry afterwards. `colorOf`
+ * create/update refresh the registry afterwards. A deleted tag is left out at once. `colorOf`
  * returns a best-effort color for a tag name with a safe 'blue' default so
  * callers never need to guard for undefined. Backed by the Phase 1 tags API
  * client — never re-create that client here.
@@ -17,16 +17,19 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { Tag, TagColor } from '@qlan-ro/mainframe-types';
-import { listTags, createTag, updateTag, deleteTag } from '../../../lib/api/tags';
+import { listTags, createTag, updateTag } from '../../../lib/api/tags';
+import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
+import { useIsDeleted } from '@/features/undo-delete/pending';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 
 export interface TagRegistry {
+  /** Whose tags these are. */
+  workerId: string;
   tags: Tag[];
   loading: boolean;
   refresh: () => Promise<void>;
   create: (name: string, color?: TagColor) => Promise<void>;
   update: (name: string, patch: { rename?: string; color?: TagColor }) => Promise<void>;
-  remove: (name: string) => Promise<void>;
   colorOf: (name: string) => TagColor;
 }
 
@@ -72,7 +75,10 @@ export const useTagRegistryStore = create<TagRegistryStoreState>((set, get) => (
 }));
 
 export function useTagRegistry(port: number): TagRegistry {
-  const tags = useTagRegistryStore((s) => s.tagsByPort[port] ?? EMPTY_TAGS);
+  const listed = useTagRegistryStore((s) => s.tagsByPort[port] ?? EMPTY_TAGS);
+  const workerId = useActiveWorkerId();
+  const deleted = useIsDeleted('tag');
+  const tags = useMemo(() => listed.filter(({ name }) => !deleted(workerId, name)), [listed, deleted, workerId]);
   const loading = useTagRegistryStore((s) => s.loadingByPort[port] ?? true);
   const storeRefresh = useTagRegistryStore((s) => s.refresh);
   const storeLoad = useTagRegistryStore((s) => s.load);
@@ -103,21 +109,13 @@ export function useTagRegistry(port: number): TagRegistry {
     [port, refresh],
   );
 
-  const remove = useCallback(
-    async (name: string): Promise<void> => {
-      await deleteTag(port, name);
-      await refresh();
-    },
-    [port, refresh],
-  );
-
   const colorOf = useCallback(
     (name: string): TagColor => tags.find((t) => t.name === name)?.color ?? DEFAULT_COLOR,
     [tags],
   );
 
   return useMemo(
-    () => ({ tags, loading, refresh, create, update, remove, colorOf }),
-    [tags, loading, refresh, create, update, remove, colorOf],
+    () => ({ workerId, tags, loading, refresh, create, update, colorOf }),
+    [workerId, tags, loading, refresh, create, update, colorOf],
   );
 }

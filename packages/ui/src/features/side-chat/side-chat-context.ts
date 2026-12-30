@@ -1,14 +1,17 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
-import { takeText } from '../chat/outbox/open-composers';
-import { useComposerSegments } from '../chat/composer/segments/segment-store';
+import { useDraftContent } from '../chat/composer/draft-content/draft-content-store';
 import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
+import { isDeleted } from '../undo-delete/pending';
 import { mainChatHeading } from './main-chat-quote';
 import { readMainChat } from './main-chat-text';
 import { knownSideChats } from './side-chat-ids';
 
-async function mainQuote(parentId: string) {
+/** The main chat for a side chat that isn't there yet; null once it is. One being discarded no longer counts. */
+export async function mainQuote(parentId: string) {
   const controller = chatControllerRegistry.get(parentId);
-  if (!controller || controller.getState().chatConfig?.sideChatId) return null;
+  const side = controller?.getState().chatConfig?.sideChatId;
+  if (!controller || (side && !isDeleted({ kind: 'side-chat', worker: getActiveDaemon().id, key: side }))) return null;
   try {
     const { text, cut, until } = await readMainChat(controller);
     if (!text) return null;
@@ -28,8 +31,8 @@ export async function prepareSideChat(parentId: string, selection?: string, sour
   const known = knownSideChats(parentId);
   const main = await mainQuote(parentId);
   return (id: string) => {
-    const { append, byThread } = useComposerSegments.getState();
-    if (main && !known.has(id) && !byThread[id]) append(id, { ...main, liveText: '' });
-    if (selection) append(id, { quote: selection, liveText: takeText(id), source });
+    const { add, byThread } = useDraftContent.getState();
+    if (main && !known.has(id) && !byThread[id]) add(id, [{ kind: 'quote', ...main, note: '' }], true);
+    if (selection) add(id, [{ kind: 'quote', quote: selection, source, note: '' }]);
   };
 }

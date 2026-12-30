@@ -13,7 +13,7 @@ import type { KeyedPromptRequest } from './controller/acp-prompt-submissions';
 /** The daemon did not advertise attachment ids: it cannot take this send's attachments, so nothing was sent. */
 export class AttachmentsNotHonored extends NotSentError {
   constructor() {
-    super('This daemon can’t take attachments with a message.');
+    super('This worker can’t take attachments with a message.');
     this.name = 'AttachmentsNotHonored';
   }
 }
@@ -21,7 +21,7 @@ export class AttachmentsNotHonored extends NotSentError {
 /** The private context is over the daemon's limit, so nothing was sent. */
 export class TurnContextTooLarge extends NotSentError {
   constructor() {
-    super('Private context is over the daemon limit.');
+    super('Your memory and project knowledge are too long to send with it.');
     this.name = 'TurnContextTooLarge';
   }
 }
@@ -46,16 +46,12 @@ function wireTurnContext(context: TurnContext | undefined, extensions: PromptExt
   return context;
 }
 
-/**
- * The wire delivery for a Steer: `steer_only` when offered, so a steer that cannot land comes back
- * refused and is queued in the open instead of held unseen; else `steer`; else none, which holds it.
- */
-export function wireDelivery(
+/** A Steer goes out as `steer` where the daemon offers it, else as none, which holds it. */
+function wireDelivery(
   intent: PromptSendMeta['delivery'],
   offered: readonly PromptDelivery[],
 ): PromptDelivery | undefined {
-  if (intent !== 'steer') return undefined;
-  return (['steer_only', 'steer'] as const).find((delivery) => offered.includes(delivery));
+  return intent === 'steer' && offered.includes('steer') ? 'steer' : undefined;
 }
 
 /** Only the send context the daemon advertised rides the prompt; a plain ACP peer gets text alone. */
@@ -74,6 +70,7 @@ export function promptRequest(
     ...(meta.attachmentIds?.length && { attachmentIds: meta.attachmentIds }),
     ...(delivery && { delivery }),
     ...(turnContext && { turnContext }),
+    ...(meta.readOnly && { readOnly: true }),
   };
   return {
     sessionId,

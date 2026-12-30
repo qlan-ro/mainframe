@@ -16,13 +16,13 @@ function noticeOf(status: FollowStatus, owner: string | undefined): Notice {
       return {
         icon: <WifiOffIcon />,
         title: `${worker} is offline`,
-        text: 'The conversation stays on that worker, so it can’t be shown now. It opens again when the worker is back.',
+        text: 'The session stays on that worker, so it can’t be shown now. It opens again when the worker is back.',
       };
     case 'disconnected':
       return {
         icon: <CloudOffIcon />,
         title: 'Can’t reach Mainframe Cloud',
-        text: 'Your access can’t be checked, so the conversation is hidden. It opens again when you’re connected.',
+        text: 'Your access can’t be checked, so the session is hidden. It opens again when you’re connected.',
       };
     case 'ended':
       return {
@@ -33,8 +33,8 @@ function noticeOf(status: FollowStatus, owner: string | undefined): Notice {
     case 'changed':
       return {
         icon: <EyeOffIcon />,
-        title: 'This conversation changed',
-        text: `${owner ? `${owner}’s` : 'The'} session no longer holds the conversation that was shared with you, so sharing ended. Any private fork you made stays yours.`,
+        title: 'This session changed',
+        text: `${owner ? `${owner}’s` : 'The'} session no longer holds the messages that were shared with you, so sharing ended. Any private fork you made stays yours.`,
       };
     case 'removed':
       return {

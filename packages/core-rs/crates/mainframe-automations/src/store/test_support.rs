@@ -61,6 +61,8 @@ pub(crate) fn step_entry(step_id: &str, status: StepStatus) -> CheckpointStep {
         chat_id: None,
         interaction_id: None,
         wake_at: None,
+        sent: Vec::new(),
+        masked_outputs: None,
     }
 }
 

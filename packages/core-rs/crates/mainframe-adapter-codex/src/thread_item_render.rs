@@ -74,8 +74,10 @@ pub(crate) fn render_completed_item(
         ThreadItem::MainframeQuestion(_) => skip_item("mainframeQuestion"),
         ThreadItem::SubAgentActivity(a) => collab_card::on_sub_agent_activity(&a, sink, state),
         ThreadItem::WebSearch(w) => render_web_search(&w, sink),
-        ThreadItem::UserMessage(_) => {
-            tracing::debug!("unhandled item type");
+        ThreadItem::UserMessage(prompt) => {
+            if let Some(uuid) = prompt.client_id {
+                state.steer_read(&uuid, sink.as_ref());
+            }
         }
     }
 }

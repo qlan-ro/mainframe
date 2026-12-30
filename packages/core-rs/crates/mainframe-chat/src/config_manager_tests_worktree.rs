@@ -52,7 +52,7 @@ async fn restarts_the_chat_when_moving_session_files_fails() {
 
     assert_eq!(
         err.to_string(),
-        "Moving the session's history into the worktree failed. The chat kept its previous binding; some history files may have moved.",
+        "Moving the session's history into the worktree failed. The session stays in its previous folder; some history files may have moved.",
         "raw io text must not reach the user-facing toast"
     );
     assert_eq!(
@@ -128,7 +128,7 @@ async fn enabling_a_worktree_restarts_the_chat_when_moving_session_files_fails()
     assert_eq!(
         err.to_string(),
         format!(
-            "The worktree was created at {}, but moving the session's history failed. The chat kept its previous binding; some history files may have moved.",
+            "The worktree was created at {}, but moving the session's history failed. The session stays in its previous folder; some history files may have moved.",
             repo.path().join(".worktrees/feat-x").display()
         )
     );
@@ -207,7 +207,7 @@ async fn pre_session_move_failure_reports_the_created_worktree_and_keeps_binding
     assert_eq!(
         error.to_string(),
         format!(
-            "The worktree was created at {}, but moving the session's history failed. The chat kept its previous binding; some history files may have moved.",
+            "The worktree was created at {}, but moving the session's history failed. The session stays in its previous folder; some history files may have moved.",
             repo.path().join(".worktrees/feat-x").display()
         )
     );

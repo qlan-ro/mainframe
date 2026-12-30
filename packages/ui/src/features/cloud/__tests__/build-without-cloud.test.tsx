@@ -24,7 +24,7 @@ const assigned = { failed: false, onToday: new Set<string>(), open: nothing, add
 const controls = [
   ['cloud-sign-in', <CloudAccount />],
   ['home-sign-in', <AssignedSection signIn="first" {...assigned} />],
-  ['project-sign-in', <People local={{ id: 'p1', name: 'Northwind' }} />],
+  ['project-sign-in', <People local={{ id: 'p1' }} />],
   ['cloud-saved-sign-in', <SavedNotice reason="expired" savedAt="2026-12-01T09:00:00Z" />],
   [
     'project-join-link',

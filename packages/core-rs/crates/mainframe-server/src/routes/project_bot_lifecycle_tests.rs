@@ -36,11 +36,12 @@ impl Bots {
                 route,
                 message_id: None,
                 turn_context: None,
+                read_only: false,
             };
             let Err(error) = manager.submit_prompt(chat, submission).await else {
                 panic!("{route:?} reached a removed bot");
             };
-            let expected = format!("{name} was removed. You can still read this conversation.");
+            let expected = format!("{name} was removed. You can still read this chat.");
             assert_eq!(
                 (error.to_string(), error.never_delivered()),
                 (expected, true)
@@ -84,7 +85,7 @@ async fn a_removed_bots_chats_stay_readable_and_take_no_more_messages() {
 
     bots.refuses(&direct, "Finch").await;
     bots.refuses(&consult, "Finch").await;
-    let gone = "Finch was removed. You can still read its conversations.";
+    let gone = "Finch was removed. You can still read its chats.";
     let ask = json!({ "homeChatId": home, "requestId": "r2", "question": "Again?" });
     bots.client
         .assert_refused(

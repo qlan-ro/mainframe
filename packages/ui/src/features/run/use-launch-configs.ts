@@ -24,6 +24,7 @@ import { useLayoutStore } from '@/store/layout';
 import { buildLaunchScope } from '@/lib/launch-scope';
 import { useTreeSignals } from '@/features/review/use-tree-signals';
 import { isLaunchStatusLive } from './derive-launch-control';
+import { openLaunchPage, withPage } from '@/store/launch-pages';
 import { runTabForConfig } from './run-tab-for-config';
 
 export type LaunchConfigsState = 'loading' | 'ready' | 'failed';
@@ -109,6 +110,7 @@ function syncLaunchStores(
     ),
   );
 
+  for (const [name, page] of Object.entries(statuses.pages ?? {})) openLaunchPage(scope, name, page);
   const preScopeStatuses = preFetchStatuses[scope] ?? {};
   // A daemon that restarted no longer lists what ran before: that is stopped.
   for (const name of new Set([...Object.keys(preScopeStatuses), ...Object.keys(statuses.statuses)])) {
@@ -120,7 +122,7 @@ function syncLaunchStores(
     const config = configs.find((c) => c.name === name);
     const closed = useSandboxStore.getState().closedTabs[scope]?.[name];
     if (restore.tabs && config && isLaunchStatusLive(current) && !tabbed.has(name) && !closed) {
-      useLayoutStore.getState().addRunTab(runTabForConfig(config, scope));
+      useLayoutStore.getState().addRunTab(runTabForConfig(withPage(config, statuses.pages?.[name]), scope));
     }
     if (restore.output) seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
   }

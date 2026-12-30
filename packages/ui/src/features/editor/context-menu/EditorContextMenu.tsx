@@ -6,9 +6,9 @@
  *   Copy reference    — builds `path:line (word)` and writes to clipboard.
  *   Add to message    — adds the selected lines (or the cursor's line) to the
  *                       message being written, as a code annotation (C14).
- *   Quote reference   — quotes `path:line (word)` in the message being written.
  *   Go to definition  — ⌘-click equivalent via providers.getDefinition.
- *   Find All Refs     — calls providers.getReferences + shows the panel.
+ *   Find All Refs     — calls providers.getReferences + shows the panel. Both only
+ *                       in a language with a server.
  *
  * Browser default context menu is suppressed by Radix ContextMenuTrigger.
  * `data-testid="editor-context-menu"` on the trigger wrapper.
@@ -18,7 +18,7 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
-import { Copy, Quote, Code2, Search, MessageSquare, TextQuote } from 'lucide-react';
+import { Copy, Quote, Code2, Search, MessageSquare } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -32,7 +32,6 @@ import type { LspProviders, LspLocation } from '@/lib/lsp';
 import { buildReferenceForCm, writeToClipboard } from '@/lib/editor/copy-reference';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useAddToDraft } from '../../chat/composer/draft-content/use-add-to-draft';
-import { useAppendQuoteSegment } from '../../chat/composer/segments/use-append-quote-segment';
 import { resolveCommentRange } from '../inline-comments/resolve-comment-range';
 import { activeJumpHistory } from '../lsp/navigation';
 import { ReferencesPanel } from '../lsp/references-panel';
@@ -49,7 +48,7 @@ export interface EditorContextMenuProps {
   viewRef: React.RefObject<EditorView | null>;
   /** LSP provider seam. Omit to disable LSP menu items. */
   providers?: LspProviders;
-  /** LSP config (required when providers is set). */
+  /** LSP config (required when providers is set). Absent for a language without a server. */
   lspConfig?: { projectId: string; language: string; lspReady?: boolean };
   /** The editor content (React children passed straight through). */
   children: React.ReactNode;
@@ -95,7 +94,6 @@ function readCursorContext(view: EditorView): CursorContext {
 export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, children }: EditorContextMenuProps) {
   const addToDraft = useAddToDraft();
   const addedNote = useRef(false);
-  const appendQuoteSegment = useAppendQuoteSegment();
   // References panel visibility state.
   const [references, setReferences] = useState<LspLocation[] | null>(null);
   const [refSymbol, setRefSymbol] = useState<string | undefined>(undefined);
@@ -137,13 +135,6 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     const line = doc.lineAt(selection.main.from).number;
     addedNote.current = addToDraft([{ kind: 'code', filePath, ...resolveCommentRange(view.state, line), note: '' }]);
   }, [filePath, viewRef, addToDraft]);
-
-  const handleQuoteReference = useCallback(() => {
-    const ctx = cursorRef.current;
-    if (!ctx) return;
-    // The same `path:line (word)` string the Copy reference command uses.
-    appendQuoteSegment(buildReferenceForCm(filePath, ctx.line, ctx.word));
-  }, [filePath, appendQuoteSegment]);
 
   const handleGoToDefinition = useCallback(async () => {
     const ctx = cursorRef.current;
@@ -237,29 +228,33 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
 
           <ContextMenuSeparator />
 
-          <ContextMenuGroup>
-            <ContextMenuItem
-              data-testid="editor-context-menu-go-to-def"
-              onSelect={() => void handleGoToDefinition()}
-              disabledReason={lspAvailable ? undefined : 'Mainframe can’t follow code in this file yet'}
-            >
-              <Code2 className="text-muted-foreground" />
-              Go to definition
-              <ContextMenuShortcut>⌘Click</ContextMenuShortcut>
-            </ContextMenuItem>
+          {lspConfig && (
+            <>
+              <ContextMenuGroup>
+                <ContextMenuItem
+                  data-testid="editor-context-menu-go-to-def"
+                  onSelect={() => void handleGoToDefinition()}
+                  disabledReason={lspAvailable ? undefined : 'The language server isn’t running'}
+                >
+                  <Code2 className="text-muted-foreground" />
+                  Go to definition
+                  <ContextMenuShortcut>⌘Click</ContextMenuShortcut>
+                </ContextMenuItem>
 
-            <ContextMenuItem
-              data-testid="editor-context-menu-find-refs"
-              onSelect={() => void handleFindReferences()}
-              disabledReason={lspAvailable ? undefined : 'Mainframe can’t follow code in this file yet'}
-            >
-              <Search className="text-muted-foreground" />
-              Find all references
-              <ContextMenuShortcut>⇧F12</ContextMenuShortcut>
-            </ContextMenuItem>
-          </ContextMenuGroup>
+                <ContextMenuItem
+                  data-testid="editor-context-menu-find-refs"
+                  onSelect={() => void handleFindReferences()}
+                  disabledReason={lspAvailable ? undefined : 'The language server isn’t running'}
+                >
+                  <Search className="text-muted-foreground" />
+                  Find all references
+                  <ContextMenuShortcut>⇧F12</ContextMenuShortcut>
+                </ContextMenuItem>
+              </ContextMenuGroup>
 
-          <ContextMenuSeparator />
+              <ContextMenuSeparator />
+            </>
+          )}
 
           <ContextMenuGroup>
             {/* The accent-ink items write into the composer, not the editor. */}
@@ -270,14 +265,6 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
             >
               <MessageSquare className="text-accent-ink" />
               Add to message
-            </ContextMenuItem>
-            <ContextMenuItem
-              data-testid="editor-context-menu-quote-ref"
-              onSelect={handleQuoteReference}
-              className="text-accent-ink"
-            >
-              <TextQuote className="text-accent-ink" />
-              Quote reference
             </ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>

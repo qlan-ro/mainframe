@@ -6,7 +6,7 @@ import type { Account } from '../../cloud/account';
 import { boundProject, refreshCloud, useSharedWork } from '../../cloud/workspace';
 import { issueAssignee } from '../../projects/page/project-tasks';
 import { useSharedLibraries } from '../../projects/page/shared-library';
-import { hasActiveFilters, inProjects, matchesSearch, type TodoFilters } from '../todos-filters';
+import { inProjects, matchesSearch, type TodoFilters } from '../todos-filters';
 
 /** A shared project's issue, as the Tasks page lists it. */
 export interface SharedTask {
@@ -48,10 +48,8 @@ export function useSharedTasks() {
   return { account, tasks, failed: !!work?.failed, move };
 }
 
-/** Shared tasks have no type, priority or label, so a filter on one of those leaves them out. */
 export function filterShared(tasks: readonly SharedTask[], filters: TodoFilters) {
-  if (hasActiveFilters({ ...filters, projects: [], search: '' })) return [];
   return tasks
-    .filter((task) => inProjects(task.projectId, filters) && matchesSearch(task.issue.title, filters))
+    .filter((task) => inProjects(task.projectId, filters) && matchesSearch([task.issue.title, task.assignee], filters))
     .sort((a, b) => b.issue.updatedAt.localeCompare(a.issue.updatedAt));
 }

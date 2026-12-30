@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { worktreeVerdict, type WorktreeVerdict } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
+import {
+  linkedFilesTitle,
+  lostFilesTitle,
+  worktreeVerdict,
+  type WorktreeVerdict,
+} from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { checkArchive } from '../../lib/api';
 import { archiveWarning, useWorktreeArchive } from '../../lib/archive-session';
 import { worktreeLabel } from '../../lib/worktree-label';
@@ -48,6 +53,21 @@ function DeleteCheckbox({ checked, onChange }: { checked: boolean; onChange: (ch
   );
 }
 
+/** `lost` ones are gone for good. */
+function Files({ title, paths, lost = false }: { title: string; paths: string[]; lost?: boolean }) {
+  if (paths.length === 0) return null;
+  return (
+    <View className="gap-1 rounded-mv-md border border-mv-border px-3 py-2">
+      <Text className={`text-mv-14 ${lost ? 'text-mv-amber' : 'text-mv-text'}`}>{title}</Text>
+      {paths.map((path) => (
+        <Text key={path} numberOfLines={1} ellipsizeMode="middle" className="text-mv-13 text-mv-text-2">
+          {path}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof useWorktreeArchive.getState>>) {
   const verdict = useVerdict(chat.id, path);
   const [checked, setChecked] = useState(false);
@@ -61,14 +81,18 @@ function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof us
       <View className="gap-3 px-5">
         {warning !== '' && <Text className="text-mv-14 text-mv-text">{warning}</Text>}
         <Text accessibilityLiveRegion="polite" className="text-mv-14 text-mv-text">
-          {`Worktree “${worktreeLabel({ worktreePath: path })}”${verdict?.safe === false ? ' stays' : ''}. ${verdict?.message ?? 'Checking for unsaved work…'}`}
+          {`Worktree “${worktreeLabel({ worktreePath: path })}”${verdict?.safe === false ? ' stays' : ''}. ${verdict ? [verdict.warning, verdict.message].filter(Boolean).join(' ') : 'Checking for unsaved work…'}`}
         </Text>
+        {verdict && <Files lost title={lostFilesTitle(verdict.lost)} paths={verdict.lost} />}
+        {verdict && (
+          <Files title={linkedFilesTitle(verdict.files.length)} paths={verdict.files.map((file) => file.path)} />
+        )}
         {verdict?.safe && <DeleteCheckbox checked={checked} onChange={setChecked} />}
         <Btn
           kind={remove ? 'danger' : 'primary'}
           onPress={() => {
             close();
-            archive(remove);
+            archive(remove ? verdict.lost : null);
           }}
         >
           {remove ? 'Archive and delete worktree' : 'Archive'}

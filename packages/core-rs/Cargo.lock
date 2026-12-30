@@ -1982,6 +1982,7 @@ dependencies = [
 name = "mainframe-automations"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "chrono-tz",
  "croner",
@@ -1995,6 +1996,7 @@ dependencies = [
  "mainframe-runtime",
  "mainframe-types",
  "nanoid",
+ "percent-encoding",
  "rand 0.10.5",
  "reqwest",
  "rusqlite",
@@ -2286,6 +2288,7 @@ dependencies = [
  "mainframe-services",
  "mainframe-types",
  "nanoid",
+ "percent-encoding",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2402,8 +2405,10 @@ dependencies = [
  "mainframe-types",
  "nanoid",
  "notify",
+ "percent-encoding",
  "rand 0.10.5",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2411,6 +2416,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "zeroize",
 ]
 
 [[package]]

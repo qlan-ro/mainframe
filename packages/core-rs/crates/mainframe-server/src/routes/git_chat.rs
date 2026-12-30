@@ -70,13 +70,17 @@ async fn resolve_chat_ctx(
         Ok(None) => {
             return Err(match chat_worktree_missing(ctx, chat_id).await {
                 Ok(true) => crate::respond::ApiError::new(StatusCode::CONFLICT, "Worktree missing"),
-                Ok(false) => crate::respond::ApiError::new(StatusCode::NOT_FOUND, "Chat not found"),
-                Err(e) => crate::respond::ApiError::internal("Failed to resolve chat path", &e),
+                Ok(false) => {
+                    crate::respond::ApiError::new(StatusCode::NOT_FOUND, "Session not found")
+                }
+                Err(e) => {
+                    crate::respond::ApiError::internal("Couldn’t find the session’s folder", &e)
+                }
             });
         }
         Err(e) => {
             return Err(crate::respond::ApiError::internal(
-                "Failed to resolve chat path",
+                "Couldn’t find the session’s folder",
                 &e,
             ));
         }

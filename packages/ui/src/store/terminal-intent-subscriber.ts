@@ -11,10 +11,13 @@
 import { disposeCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { resolveCwd } from '@/features/terminal/terminal-cwd';
+import { shortPath } from '@/lib/files/short-path';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { errorMessage } from '@/lib/error-message';
 import { getHost } from '@/lib/host';
-import { onSurfaceIntent } from './surface-intents';
+import { mfToast } from '@/lib/toast';
+import { onSurfaceIntent, type SurfaceIntent } from './surface-intents';
 import { useActiveBasesStore } from './active-bases-store';
 import { useLayoutStore } from './layout';
 
@@ -29,7 +32,7 @@ async function cachedHomedir(): Promise<string> {
 export function subscribeToTerminalIntents(): () => void {
   return onSurfaceIntent((intent) => {
     if (intent.type !== 'new-terminal') return;
-    void spawnTerminal(intent.paneId);
+    void spawnTerminal(intent);
   });
 }
 
@@ -40,18 +43,20 @@ function isSameSession(asked: string | null, active: string | null): boolean {
   return !!controller && !!active && controller === chatControllerRegistry.get(active);
 }
 
-async function spawnTerminal(paneId: string | undefined): Promise<void> {
+type NewTerminal = Extract<SurfaceIntent, { type: 'new-terminal' }>;
+
+async function spawnTerminal({ paneId, folder, command }: NewTerminal): Promise<void> {
   try {
     const { bases, scopeKey } = useActiveBasesStore.getState();
     const { worktreePath, projectPath } = bases;
     const daemonId = getActiveDaemon().id;
     const askedFor = useLayoutStore.getState().activeSessionId;
     const homedir = await cachedHomedir();
-    const cwd = resolveCwd({ worktreePath, projectPath, homedir });
+    const cwd = folder ?? resolveCwd({ worktreePath, projectPath, homedir });
 
     // xterm loads with the first terminal, not with the app.
     const { createTerminalSession } = await import('@/features/terminal/create-terminal');
-    const { id, title } = await createTerminalSession({ cwd, cols: 80, rows: 24 });
+    const { id, title } = await createTerminalSession({ cwd, cols: 80, rows: 24, typed: command });
 
     const { activeSessionId } = useLayoutStore.getState();
     if (getActiveDaemon().id !== daemonId || !isSameSession(askedFor, activeSessionId)) {
@@ -69,7 +74,10 @@ async function spawnTerminal(paneId: string | undefined): Promise<void> {
     // live — dispose it (kills the PTY via the disposer) so it doesn't orphan.
     const added = useLayoutStore
       .getState()
-      .addRunTab({ id, kind: 'terminal', title, daemonId, scopeKey: scopeKey ?? undefined }, paneId);
+      .addRunTab(
+        { id, kind: 'terminal', title, daemonId, folder: shortPath(cwd, homedir), scopeKey: scopeKey ?? undefined },
+        paneId,
+      );
     if (added) {
       requestTerminalFocus(id);
     } else {
@@ -77,5 +85,6 @@ async function spawnTerminal(paneId: string | undefined): Promise<void> {
     }
   } catch (err) {
     console.warn('[terminal-intent] failed to spawn terminal', err);
+    mfToast.error('Couldn’t open a terminal', { description: errorMessage(err) });
   }
 }

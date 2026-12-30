@@ -23,9 +23,7 @@ export function ActivitySection({ entries, open }: Props) {
               <>
                 <span className="font-medium">{entry.who}</span>{' '}
                 <span className="text-muted-foreground">{entry.did}</span> {entry.what}{' '}
-                {entry.excerpt && (
-                  <span className="text-muted-foreground @max-[34rem]/overview:hidden">“{entry.excerpt}”</span>
-                )}
+                {entry.excerpt && <span className="text-muted-foreground stacked:hidden">“{entry.excerpt}”</span>}
               </>
             }
             lanes={[{ id: 'time', text: formatCompactTime(entry.at, now), className: 'w-10' }]}

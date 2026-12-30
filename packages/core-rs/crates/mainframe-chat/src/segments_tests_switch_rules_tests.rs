@@ -61,6 +61,7 @@ fn running(recovered: Option<bool>) -> BackgroundActivityTask {
         recovered,
         workflow_name: None,
         run_id: None,
+        server: None,
     }
 }
 
@@ -122,7 +123,7 @@ fn refusals_come_in_table_order_with_their_status_and_copy() {
     );
     chat.parent_chat_id = None;
     let err = check(&chat, Some(&codex(true)), None, 3).unwrap_err();
-    assert_eq!(err.to_string(), "Temporary chats can't switch providers");
+    assert_eq!(err.to_string(), "Temporary sessions can't switch providers");
     chat.temporary = false;
     let err = check(&chat, Some(&codex(true)), None, 3).unwrap_err();
     assert_eq!(
@@ -162,7 +163,7 @@ fn not_found_and_failures_map_to_404_and_500() {
     );
     assert_eq!(
         SwitchError::NotFound("c".into()).to_string(),
-        "Chat c not found"
+        "Session c not found"
     );
     let failures = [
         (

@@ -12,27 +12,26 @@ const fake = vi.hoisted(() => ({
     fetchLaunchStatuses: vi.fn(),
   },
 }));
-const composer = vi.hoisted(() => ({ text: '', focus: vi.fn() }));
-vi.mock('@/features/chat/composer/focus-composer', () => ({ focusVisibleComposer: composer.focus }));
-vi.mock('@/features/chat/composer/thread-composer', () => ({
-  useThreadComposer: () => () => ({
-    getState: () => ({ text: composer.text }),
-    setText: (text: string) => {
-      composer.text = text;
-    },
-  }),
-}));
 vi.mock('@/lib/api/launch', () => fake.api);
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => fake.identity }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { resetConsoleDrawers } from '@/features/run/console-drawer';
-import { ConsolePane } from '@/features/run/ConsolePane';
+import { ConsoleDrawer } from '@/features/run/ConsoleDrawer';
 import { useLayoutStore } from '@/store/layout';
+import { closeLaunchPage, openLaunchPage } from '@/store/launch-pages';
 import { useSandboxStore } from '@/store/sandbox';
 import { LaunchSection } from '../LaunchSection';
 
-const config = (name: string, preview = false) => ({ name, preview, port: null }) as LaunchConfiguration;
+const config = (name: string, preview = false) =>
+  ({
+    name,
+    preview,
+    port: null,
+    url: null,
+    runtimeExecutable: 'pnpm',
+    runtimeArgs: [name],
+  }) satisfies LaunchConfiguration;
 const SCOPE = 'proj-1:/repo';
 const start = fake.api.startLaunchConfig;
 const stop = fake.api.stopLaunchConfig;
@@ -53,7 +52,6 @@ const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.t
 
 beforeEach(() => {
   vi.resetAllMocks();
-  composer.text = '';
   fake.identity = { projectId: 'proj-1', chatId: 'chat-9', noProject: false };
   const configs = [config('dev server'), config('preview-app', true), config('api'), config('worker')];
   fake.api.fetchLaunchConfigs.mockResolvedValue(configs);
@@ -77,7 +75,7 @@ it('lists every configuration in order, with its state and what a click does', a
     'Stop api',
   ]);
   expect(rows[1]).toContainElement(screen.getByTestId(/launch-spinner/));
-  expect(rows[3]).toHaveTextContent('Failed');
+  expect(rows[3]).toHaveTextContent('failed');
   fireEvent.click(row('worker'));
   expect(tabs()).toMatchObject([{ kind: 'console', config: 'worker' }]);
   expect(start).not.toHaveBeenCalled();
@@ -109,7 +107,7 @@ it('opens the console of a live one, and neither stops, starts nor selects it', 
   fireEvent.click(row('api'));
   expect(tabs().map((tab) => tab.config)).toEqual(['api', 'preview-app']);
   // A preview's console is folded under its page until it is asked for.
-  render(<ConsolePane scopeKey={SCOPE} processName="preview-app" variant="drawer" />);
+  render(<ConsoleDrawer scopeKey={SCOPE} processName="preview-app" />);
   expect(screen.getByTestId('run-console-log-area')).toBeInTheDocument();
   expect(start).not.toHaveBeenCalled();
   expect(stop).not.toHaveBeenCalled();
@@ -139,29 +137,21 @@ it('does nothing without a chat, from which the daemon knows the worktree', asyn
   expect(start).not.toHaveBeenCalled();
 });
 
-it('says launch is not available without a project, and asks for nothing', async () => {
+it('stays away without a project, and asks for nothing', () => {
   fake.identity = { chatId: 'chat-9', noProject: true };
   render(<LaunchSection port={31415} />);
-  expect(screen.getByTestId('session-panel-launch-empty')).toHaveTextContent(
-    'Launch isn’t available for a chat with no project.',
-  );
+  expect(screen.queryByRole('region')).toBeNull();
   expect(fake.api.fetchLaunchConfigs).not.toHaveBeenCalled();
   expect(fake.api.fetchLaunchStatuses).not.toHaveBeenCalled();
 });
 
-it.each([
-  ['', '/launch-config'],
-  ['for the api', '/launch-config for the api'],
-  ['/launch-config web', '/launch-config web'],
-])('offers to set up a project that has none, with %j in the composer', async (typed, next) => {
+it('stays away in a project that has no configurations', async () => {
   fake.api.fetchLaunchConfigs.mockResolvedValue([]);
-  composer.text = typed;
   render(<LaunchSection port={31415} />);
-  // Not before the answer is in.
-  expect(screen.queryByText('Set up launch configurations')).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Set up launch configurations' }));
-  expect(composer.text).toBe(next);
-  expect(composer.focus).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('region')).toBeNull();
+  await act(async () => {});
+  expect(fake.api.fetchLaunchConfigs).toHaveBeenCalled();
+  expect(screen.queryByRole('region')).toBeNull();
 });
 
 it('says so when the configurations could not be read, and reads them again', async () => {
@@ -179,7 +169,6 @@ const secondList = () => {
   return () => answer;
 };
 const rowNames = () => screen.queryAllByTestId(/launch-row/).map((el) => el.getAttribute('aria-label'));
-const LOADING = 'session-panel-launch-loading';
 
 it.each([
   ['project', { port: 31415, projectId: 'proj-2', chatId: 'chat-2' }],
@@ -190,8 +179,7 @@ it.each([
   const answer = secondList();
   fake.identity = { ...next, noProject: false };
   view.rerender(<LaunchSection port={port} />);
-  expect(rowNames()).toEqual([]);
-  expect(screen.getByTestId(LOADING)).toBeInTheDocument();
+  expect(screen.queryByRole('region')).toBeNull();
   await act(async () => answer().refuse(new Error('two previews')));
   expect(screen.getByText('Couldn’t load the launches')).toBeInTheDocument();
   expect(rowNames()).toEqual([]);
@@ -210,7 +198,6 @@ async function switchChat(statuses: Record<string, LaunchProcessStatus> = {}) {
 it('keeps the list over a switch to another chat of the project, and starts nothing from it', async () => {
   const answer = await switchChat({ worker: 'running' });
   expect(rowNames()).toHaveLength(4);
-  expect(screen.queryByTestId(LOADING)).toBeNull();
   fireEvent.click(row('api'));
   fireEvent.click(row('worker'));
   fireEvent.click(screen.getByRole('button', { name: 'Stop worker' }));
@@ -232,14 +219,13 @@ it('drops the kept list when the other chat’s could not be read', async () => 
   expect(rowNames()).toEqual([]);
 });
 
-it('says that it loads once the other chat’s list takes long', async () => {
+it('drops the kept list once the other chat’s takes long', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   try {
     await switchChat();
-    expect(screen.queryByTestId(LOADING)).toBeNull();
+    expect(rowNames()).toHaveLength(4);
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByTestId(LOADING)).toBeInTheDocument();
-    expect(rowNames()).toEqual([]);
+    expect(screen.queryByRole('region')).toBeNull();
   } finally {
     vi.useRealTimers();
   }
@@ -264,4 +250,41 @@ it('still lists and stops a live server whose configurations were deleted with i
   fireEvent.click(button);
   await waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'web', 'chat-9'));
   expect(await screen.findByText('Couldn’t load the launches')).toBeInTheDocument();
+});
+
+const script = (title: string, start: boolean, folder?: string): LaunchConfiguration => ({
+  ...config(folder ? `${title} ${folder}` : title),
+  source: { file: 'package.json', title, folder, start },
+});
+
+it('lists what starts something in a project without a launch file, and every script on request', async () => {
+  const service = {
+    ...config('postgres compose.yaml'),
+    source: { file: 'compose.yaml', title: 'postgres', start: true },
+  };
+  const scripts = [script('dev', true, 'apps/web'), script('build', false), script('test', false)];
+  fake.api.fetchLaunchConfigs.mockResolvedValue([...scripts, service]);
+  await renderRows({ test: 'failed' });
+  const names = () => screen.getAllByTestId(/launch-row/).map((each) => each.getAttribute('aria-label'));
+  const short = ['Start dev apps/web', 'Open console of test, failed', 'Start postgres compose.yaml'];
+  expect(names()).toEqual(short);
+  expect(screen.getByText('From package.json and compose.yaml')).toBeInTheDocument();
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'All 3 scripts…' }));
+  expect(names()).toContain('Start build');
+  fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+  expect(names()).toEqual(short);
+});
+
+it('turns the console of a script into its page once it prints an address, and back for the next run', async () => {
+  fake.api.fetchLaunchConfigs.mockResolvedValue([script('dev', true)]);
+  await renderRows();
+  fireEvent.click(row('dev'));
+  await waitFor(() => expect(start).toHaveBeenCalled());
+  report({ dev: 'running' });
+  expect(tabs()).toMatchObject([{ kind: 'console', config: 'dev' }]);
+  act(() => openLaunchPage(SCOPE, 'dev', 5173));
+  expect(tabs()).toMatchObject([{ kind: 'preview', config: 'dev', port: 5173 }]);
+  act(() => closeLaunchPage(SCOPE, 'dev'));
+  expect(tabs()).toMatchObject([{ kind: 'console', config: 'dev' }]);
 });

@@ -76,7 +76,12 @@ it.each<[string, Partial<BackgroundTask>, boolean, number | string]>([
   ['leaves a foreground one to the turn’s own cancel', { foreground: true }, true, 0],
   ['stops a foreground one with no turn around it by the REST kill', { foreground: true }, false, 1],
   ['skips one that ended before the press', { status: 'completed' }, false, 0],
-  ['refuses a recovered one', { recovered: true }, false, 'Recovered tasks cannot be stopped.'],
+  [
+    'refuses a recovered one',
+    { recovered: true },
+    false,
+    'This work started before a restart, so it can’t be stopped here.',
+  ],
 ])('%s', async (_what, over, turnRuns, outcome) => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([listed('a', over)]);
   const stopping = stopAgentTasks('claude', CHAT, ['a'], turnRuns);

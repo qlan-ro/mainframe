@@ -3,6 +3,7 @@ import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { TooltipProvider } from '../tooltip';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '../hover-card';
 /** The two tooltip wrappers: `Hint` around a control, `TruncatedWithTooltip` around a label that may be cut off. */
+import { useRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -160,6 +161,27 @@ it('does not repeat a visible button label', () => {
   );
   fireEvent.focus(screen.getByRole('button'));
   expect(tooltip()).toBeNull();
+});
+
+it.each([
+  ['only the key while the button shows the label', 80, false],
+  ['the label with the key once the button hides it', 0, true],
+])('shows %s', (_case, width, named) => {
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width);
+  const Review = () => {
+    const words = useRef<HTMLSpanElement>(null);
+    return (
+      <Hint label="Review 4 files" shortcut="app.review" visibleLabel={words}>
+        <button>
+          <span ref={words}>Review 4 files</span>
+        </button>
+      </Hint>
+    );
+  };
+  render(<Review />);
+  fireEvent.focus(screen.getByRole('button'));
+  expect(tooltip()?.querySelector('kbd')).toBeInTheDocument();
+  expect(tooltip()?.textContent?.includes('Review 4 files')).toBe(named);
 });
 
 /** Gives every label one width, as a sidebar the person drags does. */

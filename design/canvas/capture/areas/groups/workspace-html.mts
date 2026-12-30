@@ -26,10 +26,10 @@ export const htmlStates: CaptureState[] = [
   },
   {
     id: 'viewer-html-source',
-    caption: '**Open source.** Edit the markup in a separate tab.',
+    caption: '**Source.** Edit the markup in the same tab.',
     crop: [860, 0, 580, 640],
     setup: async ({ page }) => {
-      await page.getByTestId('html-open-source').click();
+      await page.getByTestId('html-source-toggle').click();
       await page.getByTestId('editor-code').waitFor();
       await parkPointer(page);
     },

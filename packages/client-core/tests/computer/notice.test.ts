@@ -28,7 +28,18 @@ it('names what waits on the Mac, not the app in use, while one press needs an ap
 
 it('still says that it stopped for a reason a newer daemon sends', () => {
   const state: ComputerState = { state: 'stopped', reason: 'appFlewAway' as ComputerStopReason };
-  expect(computerNotice(state)).toEqual({ kind: 'ended', text: expect.stringContaining('Computer Use stopped') });
+  expect(computerNotice(state)).toEqual({ kind: 'ended', text: 'The agent lost its app' });
+});
+
+it.each<[ComputerStopReason, string | undefined, string]>([
+  ['screenLocked', 'Pantry', 'The Mac was locked, so the agent lost Pantry'],
+  ['screenLocked', undefined, 'The Mac was locked when it asked for an app'],
+  ['appQuit', 'Pantry', 'Pantry quit, so the agent lost it'],
+  ['person', 'Pantry', 'You pressed Stop, so the agent lost Pantry'],
+  ['person', undefined, 'You pressed Stop when it asked for an app'],
+  ['notAnswered', undefined, 'Nobody answered when it asked for an app'],
+])('says why the agent has no app after %s with %s', (reason, app, text) => {
+  expect(computerNotice({ state: 'stopped', reason, app })).toEqual({ kind: 'ended', text });
 });
 
 it('shows an ending until it is read, and again once the chat had an app since', () => {
@@ -42,6 +53,10 @@ it('shows an ending until it is read, and again once the chat had an app since',
   endings.dismiss('chat', computerNotice(quit));
   endings.saw('chat', undefined);
   expect(shown(quit)).toBe(false);
+  expect(shown(locked)).toBe(true);
+
+  endings.dismiss('chat', computerNotice(locked));
+  endings.undo('chat');
   expect(shown(locked)).toBe(true);
 
   shown({ state: 'waitingForApproval' });

@@ -10,6 +10,8 @@ use crate::routes::automations_test_support::{AutomationsHarness, automations_ct
 
 #[path = "folder_tests.rs"]
 mod folder;
+#[path = "news_tests.rs"]
+mod news;
 #[path = "timeline_tests.rs"]
 mod timeline;
 

@@ -14,8 +14,9 @@ import { useDraftSessionStore } from '../../../store/draft-session';
 import { holdConfigValue, releaseConfigValue } from '../../../store/session-config';
 import { showToast } from '../../../store/toast';
 import { setChatOption } from '../../../lib/acp-session-config';
-import { switchProviderWithConfirm } from '../../../lib/switch-provider';
+import { switchProvider as continueOn } from '../../../lib/switch-provider';
 import { patchChatConfig } from './config-api';
+import { guardUnattended } from './unattended-question';
 import { resolveModel, type CatalogProvider } from './config-data';
 
 export interface ConfigSetterContext {
@@ -110,23 +111,16 @@ function useModelSetters(context: ConfigSetterContext, writes: ReturnType<typeof
     [provider?.id, providers, allSettings, setModel],
   );
   const switchProvider = useCallback(
-    (providerId: string, nextModelId: string) => {
-      const from = providers.find((p) => p.id === chat?.adapterId);
-      const to = providers.find((p) => p.id === providerId);
-      void switchProviderWithConfirm({
-        chatId,
-        fromName: from?.name ?? chat?.adapterId ?? 'The current provider',
-        toAdapterId: providerId,
-        toName: to?.name ?? providerId,
-        model: nextModelId,
-      });
-    },
-    [providers, chat?.adapterId, chatId],
+    (providerId: string, nextModelId: string) => void continueOn(chatId, providerId, nextModelId),
+    [chatId],
   );
   return { setModel, setProvider, switchProvider };
 }
 
-function useTuningSetters({ isDraft, chat }: ConfigSetterContext, { update, send }: ReturnType<typeof useWrites>) {
+function useTuningSetters(
+  { chatId, isDraft, chat }: ConfigSetterContext,
+  { update, send }: ReturnType<typeof useWrites>,
+) {
   const setEffort = useCallback(
     (next: EffortLevel) => {
       const prev = { effort: chat?.effort ?? null, sessionEffort: chat?.sessionEffort };
@@ -139,11 +133,13 @@ function useTuningSetters({ isDraft, chat }: ConfigSetterContext, { update, send
   const setPermission = useCallback(
     (mode: ExecutionMode) => {
       const prev = (chat?.permissionMode ?? 'default') as ExecutionMode;
-      update({ permissionMode: mode });
-      if (isDraft) return;
-      void send(SESSION_CONFIG_IDS.mode, mode, { permissionMode: prev }, 'permission mode');
+      guardUnattended(isDraft ? null : chatId, mode, prev, () => {
+        update({ permissionMode: mode });
+        if (isDraft) return;
+        void send(SESSION_CONFIG_IDS.mode, mode, { permissionMode: prev }, 'permission mode');
+      });
     },
-    [isDraft, chat, update, send],
+    [chatId, isDraft, chat, update, send],
   );
   const setFeature = useCallback(
     (key: FeatureKey, on: boolean) => {

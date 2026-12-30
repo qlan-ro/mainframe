@@ -25,6 +25,23 @@ export function focusVisibleComposer(): void {
   input?.focus();
 }
 
+/** The first answer of a request that can be pressed, else whatever in it takes focus. */
+export function focusAnswerIn(gate: Element | null | undefined): boolean {
+  const target =
+    gate?.querySelector<HTMLElement>('[data-gate-actions] button:not([aria-disabled="true"]):not(:disabled)') ??
+    gate?.querySelector<HTMLElement>('input:not(:disabled), textarea, button');
+  // Without this the browser draws no ring after a press or a ⌘ key.
+  target?.focus({ focusVisible: true });
+  return target != null;
+}
+
+/** ⌘L: the message box, and from there the request above it. */
+export function focusMessageOrRequest(): void {
+  const input = document.activeElement?.closest<HTMLElement>(COMPOSER);
+  const chat = input?.closest('[data-testid="chat-thread"]');
+  if (!focusAnswerIn(chat?.querySelector('[data-chat-gate]'))) focusVisibleComposer();
+}
+
 /**
  * The other direction: Escape from the composer parks focus on the transcript
  * it belongs to. Scoped through the input's own ancestors, so a workspace chat

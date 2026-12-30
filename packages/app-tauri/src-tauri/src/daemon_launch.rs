@@ -63,7 +63,7 @@ impl DaemonSlot {
             return handle.failure();
         }
         match &*self.lock() {
-            Slot::Failed(err) => Some(format!("The daemon cannot start: {err}")),
+            Slot::Failed(err) => Some(format!("Mainframe’s worker on this computer can’t start: {err}")),
             Slot::Pending | Slot::Launched | Slot::Closed => None,
         }
     }
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(slot.status(), "error:no daemon binary");
         assert_eq!(
             slot.failure().as_deref(),
-            Some("The daemon cannot start: no daemon binary")
+            Some("Mainframe’s worker on this computer can’t start: no daemon binary")
         );
         assert!(slot.get().is_none());
     }

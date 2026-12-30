@@ -118,7 +118,7 @@ it('reads the pending interactions again once the connection is back', async () 
   expect(library().interactions).toEqual([INTERACTION]);
 });
 
-it('patches runs and pending interactions from daemon events, without duplicates', async () => {
+it('patches runs and pending interactions from daemon events, without duplicates or notices', async () => {
   useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } } });
   await mount();
 
@@ -133,6 +133,7 @@ it('patches runs and pending interactions from daemon events, without duplicates
   expect(library().interactions).toEqual([INTERACTION]);
   emit({ type: 'automation.interaction.resolved', interactionId: 'int-1', runId: 'run-1' });
   expect(library().interactions).toEqual([]);
+  emit({ ...completed, status: 'succeeded', result: 'ok' } as DaemonEvent);
 
   expect(toasts).toEqual([]);
 });
@@ -157,12 +158,6 @@ it.each<[string, DaemonEvent, unknown[], typeof STAYS | typeof OPENS_RUN]>([
     { ...notification, links: { runId: 'run-1', chatIds: ['chat-1', 'chat-2'] } },
     ['toast', { ...shown, chatId: 'chat-1' }],
     STAYS,
-  ],
-  [
-    'a succeeded run',
-    { ...completed, status: 'succeeded', result: 'ok' } as DaemonEvent,
-    ['success', 'Standup finished', viewRun],
-    OPENS_RUN,
   ],
   [
     'a failed run says why',

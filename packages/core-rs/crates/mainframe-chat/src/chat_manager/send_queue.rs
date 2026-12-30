@@ -80,14 +80,14 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
     ) {
-        let r = QueuedMessageRef {
+        self.push_queued_ref(QueuedMessageRef {
             attempt: None,
             delivery: None,
             pause_reason: None,
             held_by_work: None,
             message_id: message.id.clone(),
             chat_id: chat_id.to_string(),
-            uuid: uuid.clone(),
+            uuid,
             content: content.to_string(),
             attachment_ids: attachment_ids.filter(|a| !a.is_empty()).map(|a| a.to_vec()),
             timestamp: message.timestamp.clone(),
@@ -96,15 +96,19 @@ impl ChatManager {
                 .as_ref()
                 .is_some_and(|md| md.contains_key("steered"))
                 .then_some(true),
-        };
-        self.shared.queued_refs.lock_recover().push(r);
-        self.notify_queue_changed(chat_id);
-        info!(
+        });
+    }
+
+    pub(super) fn push_queued_ref(&self, queued: QueuedMessageRef) {
+        let QueuedMessageRef {
             chat_id,
             uuid,
-            message_id = message.id,
-            "queued message recorded"
-        );
+            message_id,
+            ..
+        } = queued.clone();
+        self.shared.queued_refs.lock_recover().push(queued);
+        self.notify_queue_changed(&chat_id);
+        info!(chat_id, uuid, message_id, "queued message recorded");
     }
 
     /// Rolls back `record_queued_ref`: a steer recorded the ref before

@@ -13,7 +13,7 @@ const requiresUnlock = () => Platform.OS === 'ios' || (Platform.OS === 'android'
 
 export async function registerActions() {
   if (!requiresUnlock()) return;
-  const reject = { identifier: 'reject', buttonTitle: 'Reject', options: { ...options, isDestructive: true } };
+  const reject = { identifier: 'reject', buttonTitle: 'Deny', options: { ...options, isDestructive: true } };
   await Notifications.setNotificationCategoryAsync(REVIEW, [reject]);
   await Notifications.setNotificationCategoryAsync(COMMAND, [
     { identifier: 'allow-once', buttonTitle: 'Allow once', options },
@@ -50,9 +50,8 @@ export function notificationDecision({ categoryIdentifier, data, body }: Content
   };
 }
 
-export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {
-  const decision = notificationDecision(content, action);
-  if (!decision || !requiresUnlock()) throw new Error('Open the session to answer.');
+/** Sends the answer to the worker the notice came from, whichever is in use. */
+export async function sendDecision(decision: NonNullable<ReturnType<typeof notificationDecision>>) {
   const { useServersStore } = await import('../store/servers');
   const { workerClient } = await import('./worker-client');
   const { sentBy } = await import('./open-push');
@@ -60,5 +59,11 @@ export async function replyToRequest(content: Content, action: 'allow-once' | 'r
   if (!server || useServersStore.getState().disconnected.includes(server.id)) throw new Error('Worker unavailable');
   const { http } = await workerClient(server, 8000);
   await createDeviceRequestsApi(http).answer(decision);
-  showToast(action === 'allow-once' ? 'Allowed once' : 'Request rejected');
+}
+
+export async function replyToRequest(content: Content, action: 'allow-once' | 'reject') {
+  const decision = notificationDecision(content, action);
+  if (!decision || !requiresUnlock()) throw new Error('Open the session to answer.');
+  await sendDecision(decision);
+  showToast(action === 'allow-once' ? 'Allowed once' : 'Request denied');
 }

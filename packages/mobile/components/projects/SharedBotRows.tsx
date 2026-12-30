@@ -20,7 +20,7 @@ type BotRow = { entry: SharedProject; bot: SharedBot; worker?: string };
 
 function sessionDetail(entry: SharedProject, session: BotSessionSummary) {
   const mine = session.membershipId === entry.project.membershipId;
-  const kind = session.kind === 'consult' ? 'Consult' : 'Conversation';
+  const kind = session.kind === 'consult' ? 'Consult' : 'Chat';
   return mine
     ? `${kind} · Started by you`
     : `${kind} · Started by ${personName(entry, session.membershipId)} · Read only`;
@@ -28,10 +28,10 @@ function sessionDetail(entry: SharedProject, session: BotSessionSummary) {
 
 function ownDetail(loaded: boolean, own: BotSessionSummary | undefined, offline: boolean) {
   if (!loaded) return { detail: 'Shared bot' };
-  const detail = own ? 'Shared bot · Your conversation' : 'Shared bot · Start your conversation';
+  const detail = own ? 'Shared bot · Your chat' : 'Shared bot · Start your chat';
   if (offline || own?.waiting) return { detail, shortDetail: '' };
   if (own?.running) return { detail, shortDetail: 'Working' };
-  return own ? { detail, shortDetail: 'Your conversation' } : { detail, shortDetail: 'Start conversation' };
+  return own ? { detail, shortDetail: 'Your chat' } : { detail, shortDetail: 'Start chat' };
 }
 
 function otherDetail(entry: SharedProject, session: BotSessionSummary, offline: boolean) {

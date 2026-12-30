@@ -1,10 +1,7 @@
 import { StateRow } from '../shared/StateRow';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
-import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { IssueSession } from '../tasks/shared/IssueSession';
 import { PersonalSession } from '../tasks/PersonalSession';
-import { sessionStatus } from '../sessions/view-model/session-status';
-import { useUnreadStore } from '@/store/unread-store';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
 import { InstructionNotice } from '../cloud/InstructionNotice';
@@ -23,7 +20,6 @@ import { openTasks } from './page/project-tasks';
 import { SessionRows, useProjectSessionGroups } from './page/SessionRows';
 import { TasksSection } from './page/TasksSection';
 import { useProjectPage } from './page/use-project-page';
-import { useStartingTab } from './page/use-starting-tab';
 
 type Page = ReturnType<typeof useProjectPage>;
 
@@ -111,39 +107,22 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
   const work = useSharedWork(project.id);
   const access = useProjectKnowledge(work);
   const page = useProjectPage(project.id, work, directory, conversation);
-  const { needs, todos, issues, artifacts, activity } = page;
+  const { needs, asksBeside, artifacts, activity } = page;
   const openArtifact = useOpenArtifact();
   const openActivity = useOpenActivity(work);
-  const unread = useUnreadStore((s) => s.unread);
-  const attention = page.sessions.some(
-    (s) => s.custom.failedAt || sessionStatus(s.custom) === 'running' || unread.has(s.remoteId ?? s.id),
-  );
-  const decided = useStartingTab(project.id, {
-    found:
-      [...todos.todos, ...(issues ?? [])].filter((t) => t.status !== 'done').length +
-      artifacts.entries.length +
-      needs.length +
-      page.news.length +
-      Number(attention),
-    loading: todos.loading || artifacts.loading,
-    failed: todos.failed || artifacts.failed || !!page.shareFailure,
-  });
-  const slow = useDelayedVisible(!decided);
-  // A project that turns out to be empty goes to Chat, so its empty sections would only flash by.
-  if (!decided && !slow) return null;
   return (
     <OverviewPage label="Project overview" testId="project-overview">
       {access?.value && (
         <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
       )}
-      <NeedsYouSection items={needs} />
+      <NeedsYouSection items={needs} asksBeside={asksBeside} />
       <Tasks projectId={project.id} page={page} />
       <ArtifactsSection
         entries={artifacts.entries.slice(0, FIRST_ROWS)}
         loading={artifacts.loading}
         failed={artifacts.failed}
         retry={artifacts.reload}
-        action={
+        link={
           <SectionLink testId="project-library" onClick={() => void openArtifact({ projectId: project.id })}>
             All artifacts
           </SectionLink>

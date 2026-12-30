@@ -260,8 +260,8 @@ pub struct ChatOrchestration {
     /// Set on a delegated child: the task it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<ChatDelegation>,
-    /// Set on a chat with unfinished delegated tasks: whether any of those
-    /// children, or any unfinished task below them, waits on a permission or
+    /// Set on a chat with unfinished delegated tasks or questions to bots:
+    /// whether any of those children, or any unfinished task below them, waits on a permission or
     /// question gate. Same pattern as `side_chat_waiting`. It spans the whole
     /// subtree because a task chat has no sidebar row of its own: its gate
     /// shows on the top-level chat that delegated it.
@@ -280,6 +280,10 @@ pub struct ChatOrchestration {
     /// can follow live gates. Daemon-internal.
     #[serde(skip)]
     pub active_child_ids: Vec<String>,
+    /// Chats bots answer this chat's questions in, and every unfinished task
+    /// below those: their requests show here too. Daemon-internal.
+    #[serde(skip)]
+    pub asked_child_ids: Vec<String>,
     /// Direct running tasks keep the parent's sidebar status active after its turn ends.
     #[serde(skip)]
     pub has_running_delegated_task: bool,

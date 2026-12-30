@@ -1,6 +1,9 @@
 //! Creating a delegated task: every check, the child chat, the task row, and
 //! the prompt.
 
+use std::sync::Arc;
+
+use mainframe_types::BoxFuture;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
 use super::Input;
@@ -25,7 +28,7 @@ pub(super) enum Created {
 /// both pass every check before either has inserted. The lock is released
 /// before a `wait` call blocks, so it never holds up a sibling delegation.
 pub(super) async fn create(
-    svc: &OrchestrationService,
+    svc: &Arc<OrchestrationService>,
     ctx: &CallCtx,
     input: &Input,
     caller: &ChatView,
@@ -53,15 +56,39 @@ pub(super) async fn create(
     // A Stop during record can finish its sweep before the task is visible.
     check_caller(svc, ctx, &task).await?;
     lend(svc, input, &task).await?;
-    let sent = svc
-        .port
-        .send(&child.id, &task_prompt(caller, &input.task))
-        .await;
+    let prompt = task_prompt(caller, &input.task);
+    if let Some(setup) = svc.port.awaits_setup(&child.id) {
+        tokio::spawn(start_after(setup, Arc::clone(svc), task.clone(), prompt));
+        return Ok(Created::New(task));
+    }
+    let sent = svc.port.send(&child.id, &prompt).await;
     let settled = svc.settle_start(&task, sent).await;
     let active = check_caller(svc, ctx, &task).await;
     let task = settled?;
     active?;
     Ok(Created::New(task))
+}
+
+/// Starts a task whose worktree is still being set up. That can take minutes,
+/// which neither the call nor the tree's lock can wait for.
+async fn start_after(
+    setup: BoxFuture<'static, ()>,
+    svc: Arc<OrchestrationService>,
+    task: DelegatedTask,
+    prompt: String,
+) {
+    setup.await;
+    let started = async {
+        if svc.find_task(&task.id).await?.status.is_terminal() {
+            return Ok(());
+        }
+        let sent = svc.port.send(&task.child_chat_id, &prompt).await;
+        svc.settle_start(&task, sent).await.map(|_| ())
+    };
+    let started: Result<(), ToolError> = started.await;
+    if let Err(err) = started {
+        tracing::warn!(chat_id = task.child_chat_id, task_id = task.id, error = %err, "a delegated task did not start after its setup");
+    }
 }
 
 /// Before the prompt, so the child has the approval from its first call on.

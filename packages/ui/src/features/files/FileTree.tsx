@@ -1,27 +1,23 @@
-import { Hint } from '@/components/ui/hint';
-import { StateRow } from '@/features/shared/StateRow';
-import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import type { WorkingChangeFile } from '@/features/review/use-working-changes';
-import { ChangedFiles, SearchFiles, useFindFile } from './FilesList';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { folderScope } from '@qlan-ro/mainframe-client-core/api/git-types';
-import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
-import { useLayoutStore } from '@/store/layout';
-import { activeFileTab } from '@/store/run-pane-file-tabs';
-import { useActiveBasesStore } from '@/store/active-bases-store';
+import { useEffect, useRef, useState } from 'react';
 import { SidebarHeader } from '@/components/ui/sidebar';
-
-import { FileTreeRowMenu } from './FileTreeRowMenu';
-import { FileTreeNode } from './FileTreeNode';
-import { useFileTreeReveal } from './use-file-tree-reveal';
-import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
+import { useTreeSignals } from '@/features/review/use-tree-signals';
+import type { WorkingChangeFile } from '@/features/review/use-working-changes';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { placeKey } from '@/lib/place-key';
+import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useFileTreeMemory } from '@/store/file-tree-memory';
-import { FileTreeMemoryRoot, usePruneFileTreeListing } from './use-file-tree-memory';
-import { FileTreeScrollContent } from './FileTreeScrollContent';
-import { lastSegment, sortEntries } from './file-tree-utils';
+import { useLayoutStore } from '@/store/layout';
+import { activeFileTab } from '@/store/run-pane-file-tabs';
+import { ChangedFiles } from './ChangedFiles';
+import { FileSearchField } from './FileSearchField';
+import { FileTreeHeader } from './FileTreeHeader';
+import { FileTreeRows } from './FileTreeRows';
+import { FindResults } from './FindResults';
+import { lastSegment } from './file-tree-utils';
+import { FileTreeMemoryRoot } from './use-file-tree-memory';
+import { useFileTreeReveal, type Reveal } from './use-file-tree-reveal';
+import { useFindInFiles } from './use-find-in-files';
+import { useFolderListings } from './use-folder-listings';
 
 interface FileTreeProps {
   port: number;
@@ -48,46 +44,6 @@ export function FileTree(props: FileTreeProps) {
   );
 }
 
-function useFileTreeRows({ port, projectId, chatId, draftFolder }: FileTreeProps) {
-  const [roots, setRoots] = useState<FileTreeEntry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  const { revealPath, listings, onVerifiedRow, refreshListings, clearReveal } = useFileTreeReveal(
-    port,
-    projectId,
-    chatId,
-    draftFolder,
-  );
-  const displayedRoots = listings?.get('.') ?? roots;
-
-  useEffect(() => {
-    let cancelled = false;
-    getFileTree(port, projectId, '.', folderScope(chatId, draftFolder))
-      .then((entries) => {
-        if (!cancelled) setRoots(entries);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        console.warn('[FileTree] failed to load root', projectId, err);
-        setError(err instanceof Error ? err.message : 'The worker didn’t answer');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [port, projectId, chatId, draftFolder, refreshKey]);
-
-  const refresh = useCallback(() => {
-    refreshListings();
-    setRoots(null);
-    setError(null);
-    setRefreshKey((k) => k + 1);
-  }, [refreshListings]);
-
-  usePruneFileTreeListing('.', displayedRoots);
-  return { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal };
-}
-
 function useCollapseFileTree(root: string | undefined, clearReveal: () => void) {
   const clear = useFileTreeMemory((s) => s.clear);
   const [collapseKey, setCollapseKey] = useState(0);
@@ -101,158 +57,91 @@ function useCollapseFileTree(root: string | undefined, clearReveal: () => void) 
   return { collapseAll, collapseKey, scrollReset };
 }
 
+/** The list picked last in this place. The panel goes away and comes back while the person works. */
+function useFileListChoice(place: string) {
+  const remember = useFileTreeMemory((s) => s.choose);
+  const picked = useState(() => useFileTreeMemory.getState().choices[place]);
+  const [choice] = picked;
+  useEffect(() => {
+    if (choice) remember(place, choice);
+  }, [place, choice, remember]);
+  return picked;
+}
+
 type FileTreeViewProps = FileTreeProps & { base?: string; root?: string };
 
 function FileTreeView(props: FileTreeViewProps) {
-  const { port, projectId, chatId, draftFolder, changes = [], base, root } = props;
+  const { chatId, changes = [], refreshChanges, base, root } = props;
   const activeTabPath = useLayoutStore((s) => activeFileTab(s.run)?.path ?? null);
-  const { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal } = useFileTreeRows(props);
-  const { collapseAll, collapseKey, scrollReset } = useCollapseFileTree(root, clearReveal);
+  const folders = useFolderListings(props);
+  const { load, refresh } = folders;
+  useEffect(() => void load('.'), [load]);
+  useTreeSignals({ active: true, reading: false, chatId, refetch: refresh });
+  const { reveal, clearReveal } = useFileTreeReveal(props, activeTabPath, folders.merge);
+  const collapse = useCollapseFileTree(root, clearReveal);
 
   const [query, setQuery] = useState('');
-  const find = useFindFile({ ...props, query: query.trim() });
-  const [choice, choose] = useState<'all' | 'changes'>();
-  const reveal = onVerifiedRow ?? revealPath;
-  const [lastReveal, setLastReveal] = useState({ reveal });
-  if (lastReveal.reveal !== reveal) {
-    setLastReveal({ reveal });
-    if (revealPath) {
-      choose('all');
-      setQuery('');
-    }
+  const [folder, setFolder] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const find = useFindInFiles({ ...props, query: query.trim(), folder });
+  const [choice, choose] = useFileListChoice(placeOf(props));
+  const [seen, setSeen] = useState<Reveal | null>(null);
+  if (reveal?.asked && seen !== reveal) {
+    setSeen(reveal);
+    choose('all');
+    setQuery('');
+    setFolder(null);
   }
-  const changed = changes.length > 0 && (choice === 'changes' || (choice === undefined && !revealPath));
-  const statuses = new Map(changes.map((f) => [f.path, f.status]));
-  const showTree = !changed && !query.trim();
+  const searching = query.trim() !== '';
+  const changed = !folder && changes.length > 0 && choice !== 'all';
+  const visible = !changed && !searching;
+  const refreshAll = () => {
+    refresh();
+    refreshChanges?.();
+  };
   return (
     <div data-testid="file-tree" className="flex min-h-0 flex-1 flex-col">
       <SidebarHeader className="gap-1 p-1.5">
-        <MenuSearchField>
-          <MenuSearchInput
-            type="search"
-            aria-label="Find a file"
-            data-testid="files-find"
-            placeholder="Find a file"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Escape') setQuery('');
-              else if (query.trim()) find.handleKeyDown(event);
-            }}
-          />
-        </MenuSearchField>
-        {!query.trim() && (
+        <FileSearchField
+          ref={searchRef}
+          query={query}
+          setQuery={setQuery}
+          folder={folder}
+          setFolder={setFolder}
+          onListKey={find.handleKeyDown}
+        />
+        {!searching && !folder && (
           <FileTreeHeader
-            label={base ?? projectId}
+            label={base ?? props.projectId}
             count={changes.length}
             changed={changed}
             choose={choose}
-            refresh={() => {
-              refresh();
-              props.refreshChanges?.();
-            }}
-            collapseAll={collapseAll}
+            refresh={refreshAll}
+            collapseAll={collapse.collapseAll}
           />
         )}
       </SidebarHeader>
-      {query.trim() ? (
-        <SearchFiles find={find} />
-      ) : (
-        changed && (
-          <ChangedFiles files={changes} active={activeTabPath} rootName={base ? lastSegment(base) : 'Project folder'} />
-        )
+      {searching && <FindResults find={find} />}
+      {changed && !searching && (
+        <ChangedFiles files={changes} active={activeTabPath} rootName={base ? lastSegment(base) : 'Project folder'} />
       )}
-      <div className={showTree ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-        {!displayedRoots?.length && (
-          <div className="px-3 py-1">
-            {error ? (
-              <StateRow
-                state="failed"
-                message="Couldn’t load files"
-                reason={error}
-                onRetry={refresh}
-                testId="files-retry"
-              />
-            ) : displayedRoots ? (
-              <StateRow state="empty" message="This folder is empty" />
-            ) : (
-              <StateRow state="loading" message="Loading files…" onRetry={refresh} testId="files-retry" />
-            )}
-          </div>
-        )}
-        {displayedRoots && (
-          <SidebarScrollRegion key={collapseKey}>
-            <FileTreeScrollContent scrollReset={scrollReset}>
-              {sortEntries(displayedRoots).map((entry) => (
-                <FileTreeNode
-                  key={entry.path}
-                  statuses={statuses}
-                  entry={entry}
-                  depth={0}
-                  port={port}
-                  projectId={projectId}
-                  chatId={chatId}
-                  draftFolder={draftFolder}
-                  base={base}
-                  revealPath={revealPath}
-                  listings={listings}
-                  onVerifiedRow={onVerifiedRow}
-                  activeFilePath={activeTabPath}
-                />
-              ))}
-            </FileTreeScrollContent>
-          </SidebarScrollRegion>
-        )}
+      <div className={visible ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+        <FileTreeRows
+          key={collapse.collapseKey}
+          folders={folders}
+          changes={changes}
+          base={base}
+          reveal={reveal}
+          visible={visible}
+          activeFilePath={activeTabPath}
+          scrollReset={collapse.scrollReset}
+          onFindInFolder={(path) => {
+            setFolder(path);
+            searchRef.current?.focus();
+          }}
+          onRefresh={refreshAll}
+        />
       </div>
     </div>
-  );
-}
-
-function FileTreeHeader({
-  label,
-  refresh,
-  collapseAll,
-  count,
-  changed,
-  choose,
-}: {
-  label: string;
-  refresh: () => void;
-  collapseAll: () => void;
-  count: number;
-  changed: boolean;
-  choose: (choice: 'all' | 'changes') => void;
-}) {
-  return (
-    <FileTreeRowMenu
-      entry={{ name: '.', path: '.', type: 'directory' }}
-      fullPath={label}
-      onCollapseAll={collapseAll}
-      onRefresh={refresh}
-    >
-      <div data-testid="file-tree-root">
-        <Hint label={lastSegment(label)}>
-          <ToggleGroup
-            type="single"
-            variant="segmented"
-            size="sm"
-            className="w-full"
-            value={changed ? 'changes' : 'all'}
-            onValueChange={(v) => {
-              if (v === 'changes' || v === 'all') choose(v);
-            }}
-            aria-label={`Files of ${lastSegment(label)}`}
-          >
-            <ToggleGroupItem className="h-6 text-xs" value="changes" disabled={!count} data-testid="files-changed">
-              Changed {count}
-            </ToggleGroupItem>
-            <ToggleGroupItem className="h-6 text-xs" value="all" data-testid="files-all">
-              All files
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </Hint>
-      </div>
-    </FileTreeRowMenu>
   );
 }

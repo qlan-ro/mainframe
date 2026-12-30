@@ -21,7 +21,7 @@ describe('summarizeTrigger', () => {
     [
       'curated event: session.finished',
       { id: 't1', kind: 'event', event: 'session.finished' },
-      'When a chat session finishes',
+      'When a session finishes',
     ],
     [
       'curated event: automation.finished',

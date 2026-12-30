@@ -140,6 +140,27 @@ export async function declineRequest(id: string): Promise<void> {
   }
 }
 
+/** Whether the worker stored the change, once its request is over. `answered` alone doesn't say. */
+export async function wasApplied({ request, state }: TrackedRequest): Promise<boolean> {
+  if (state !== 'answered') return state === 'approved';
+  const now = (await credentialsApi.list()).find(({ id }) => id === request.credential?.id);
+  return !!now && Date.parse(now.updatedAt) >= request.createdAt;
+}
+
+/** Resolves once somebody decided the request or it expired. */
+export function whenOver(id: string): Promise<TrackedRequest | null> {
+  return new Promise((resolve) => {
+    const check = ({ items }: Requests) => {
+      const item = items.find(({ request }) => request.id === id);
+      if (item?.state === 'waiting') return;
+      stop();
+      resolve(item ?? null);
+    };
+    const stop = useCredentialRequests.subscribe(check);
+    check(useCredentialRequests.getState());
+  });
+}
+
 export const putOff = (id: string) => update(getActiveDaemon().id, patch(id, { known: true }));
 
 /** What the approval window reports. A closed window decides nothing. */

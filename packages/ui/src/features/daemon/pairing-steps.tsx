@@ -1,19 +1,14 @@
 /**
  * Step bodies and footer rows for the pairing dialog.
- *
- * The code entry is the stock `InputOTP` (six slots, 3+3): it replaces the v1
- * hand-rolled box row and brings paste, caret and slot a11y for free. The
- * value is a plain string — no space-padding sentinel.
  */
-import { REGEXP_ONLY_DIGITS_AND_CHARS } from 'input-otp';
 import { ShieldIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { Input } from '@/components/ui/input';
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
 import { INSECURE_ENDPOINT_MESSAGE } from './endpoint-policy';
-import { NoticeCard, UrlChip, type UrlPhase } from './pairing-shared';
+import { NoticeCard, type UrlPhase } from './pairing-shared';
+import { PairingCodeInput } from './PairingCodeInput';
 
 export interface Step0BodyProps {
   url: string;
@@ -65,7 +60,6 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
 export type Step1Phase = 'idle' | 'confirming' | 'invalid' | 'done' | 'unreachable' | 'storage' | 'insecure';
 
 export interface Step1BodyProps {
-  lockedUrl: string;
   code: string;
   /** Absent for a worker that has a name already. */
   name?: string;
@@ -86,10 +80,7 @@ const PAIR_PROBLEMS: Partial<Record<Step1Phase, { testId: string; text: string }
   },
 };
 
-const OTP_SLOT = 'h-11 w-9 font-mono text-lg font-bold';
-
 export function Step1Body({
-  lockedUrl,
   code,
   name,
   device,
@@ -106,40 +97,23 @@ export function Step1Body({
 
   return (
     <div className="flex flex-col gap-4">
-      <UrlChip url={lockedUrl} />
-
       <div className="flex flex-col gap-1.5">
-        <Label>Pairing code</Label>
-        <InputOTP
-          data-testid="daemon-pair-code"
-          maxLength={6}
-          value={code}
-          onChange={(v) => onCodeChange(v.toUpperCase())}
-          pattern={REGEXP_ONLY_DIGITS_AND_CHARS}
+        <Label htmlFor="daemon-pair-code">Pairing code</Label>
+        <PairingCodeInput
+          id="daemon-pair-code"
+          code={code}
+          invalid={isInvalid}
           disabled={disabled}
-          autoFocus
-        >
-          <InputOTPGroup>
-            {[0, 1, 2].map((i) => (
-              <InputOTPSlot key={i} index={i} aria-invalid={isInvalid} className={OTP_SLOT} />
-            ))}
-          </InputOTPGroup>
-          <InputOTPSeparator className="text-muted-foreground" />
-          <InputOTPGroup>
-            {[3, 4, 5].map((i) => (
-              <InputOTPSlot key={i} index={i} aria-invalid={isInvalid} className={OTP_SLOT} />
-            ))}
-          </InputOTPGroup>
-        </InputOTP>
+          onChange={onCodeChange}
+        />
         {isInvalid ? (
           <div data-testid="daemon-add-error">
             <FieldMessage error="This code didn’t work. Check it, or generate a new one." />
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            On the server, open{' '}
-            <strong className="font-semibold text-foreground">Connections → Generate pairing code</strong> (or{' '}
-            <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
+            On the server, open <strong className="font-semibold text-foreground">Connections → Pair…</strong> (or{' '}
+            <code className="font-mono">mainframe-daemon pair</code>). A code works for 5 minutes.
           </p>
         )}
       </div>

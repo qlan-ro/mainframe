@@ -20,6 +20,7 @@ import remarkGfm from 'remark-gfm';
 import { urlTransform } from '@/features/chat/parts/markdown-url-transform';
 import { fenceOf, MarkdownCodeBlock } from '@/features/chat/parts/markdown-code';
 import { MarkdownAnnotatedBlock } from './MarkdownAnnotatedBlock';
+import { numberBlocks } from './markdown-block-place';
 import { MarkdownNotesProvider, type MarkdownNotesContextValue } from './markdown-notes-context';
 import { PreviewFileContext, PreviewImage, PreviewLink } from './markdown-preview-links';
 
@@ -138,7 +139,12 @@ export function MarkdownPreview({ value, path, notes }: MarkdownPreviewProps) {
   // every block a new component identity and remount an open note's widget.
   const markdownElement = useMemo(
     () => (
-      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} urlTransform={urlTransform} components={documentComponents}>
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        rehypePlugins={[numberBlocks]}
+        urlTransform={urlTransform}
+        components={documentComponents}
+      >
         {value}
       </Markdown>
     ),
@@ -148,7 +154,7 @@ export function MarkdownPreview({ value, path, notes }: MarkdownPreviewProps) {
 
   return (
     <div data-testid="markdown-preview" className="mf-editor-selectable h-full overflow-auto">
-      <div className="px-10 pb-16 pt-[36px]">
+      <div className="pt-1 pr-10 pb-16 pl-4">
         <PreviewFileContext value={path}>
           <MarkdownNotesProvider value={notesContextValue}>{markdownElement}</MarkdownNotesProvider>
         </PreviewFileContext>

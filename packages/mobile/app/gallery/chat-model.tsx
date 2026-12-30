@@ -47,7 +47,7 @@ export const MV_COMPOSER_CONFIG: ComposerConfig = {
   effortLabel: 'High',
   effortLocked: false,
   supportedEfforts: ['low', 'medium', 'high'],
-  effortForModel: (m) => (m.supportedEfforts.length ? { value: 'high', label: 'High', locked: false } : null),
+  effortAdjustable: true,
   permissionMode: 'acceptEdits',
   perm: permDef('acceptEdits'),
   planMode: false,

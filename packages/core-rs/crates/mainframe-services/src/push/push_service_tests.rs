@@ -1,9 +1,8 @@
 use super::*;
+use crate::push::expo_stub::{Received, expo_recorder, expo_stub};
 use serde_json::json;
 use std::sync::Arc;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
 
 fn msg(priority: PushPriority) -> PushMessage {
     PushMessage {
@@ -97,87 +96,10 @@ async fn desktop_activity_suppresses_pushes_until_idle_or_stale() {
     assert_eq!(recipients(&service).len(), 1, "stale report expires");
 }
 
-/// Read one HTTP request and return its JSON body.
-async fn read_request(stream: &mut tokio::net::TcpStream) -> serde_json::Value {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 4096];
-    loop {
-        let n = stream.read(&mut chunk).await.unwrap();
-        assert!(n > 0, "client closed before the body arrived");
-        buf.extend_from_slice(&chunk[..n]);
-        let text = String::from_utf8_lossy(&buf);
-        let Some(header_end) = text.find("\r\n\r\n") else {
-            continue;
-        };
-        let length: usize = text[..header_end]
-            .lines()
-            .find_map(|line| {
-                let (name, value) = line.split_once(':')?;
-                name.eq_ignore_ascii_case("content-length")
-                    .then(|| value.trim().parse().unwrap())
-            })
-            .unwrap();
-        let body = &buf[header_end + 4..];
-        if body.len() >= length {
-            return serde_json::from_slice(&body[..length]).unwrap();
-        }
-    }
-}
-
-/// An Expo stand-in answering one batch: tokens in `dead` get a
-/// `DeviceNotRegistered` ticket, every other token an ok ticket.
-async fn expo_stub(dead: &'static [&'static str]) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.unwrap();
-        let request = read_request(&mut stream).await;
-        let tickets: Vec<serde_json::Value> = request
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|message| {
-                if dead.contains(&message["to"].as_str().unwrap()) {
-                    json!({
-                        "status": "error",
-                        "message": "not a registered push token",
-                        "details": { "error": "DeviceNotRegistered" }
-                    })
-                } else {
-                    json!({ "status": "ok", "id": "ticket" })
-                }
-            })
-            .collect();
-        answer(&mut stream, &tickets).await;
-    });
-    url
-}
-
-async fn answer(stream: &mut tokio::net::TcpStream, tickets: &[serde_json::Value]) {
-    let body = json!({ "data": tickets }).to_string();
-    let response = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(response.as_bytes()).await.unwrap();
-}
-
 /// A service whose desktop is active and holds a push for an answered request
 /// and one for an open request, with the titles Expo receives.
-async fn holding_an_answered_and_an_open_request()
--> (Arc<PushService>, mpsc::UnboundedReceiver<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/", listener.local_addr().unwrap());
-    let (titles, received) = mpsc::unbounded_channel();
-    tokio::spawn(async move {
-        loop {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let request = read_request(&mut stream).await;
-            let title = request[0]["title"].as_str().unwrap().to_string();
-            titles.send(title).unwrap();
-            answer(&mut stream, &[json!({ "status": "ok", "id": "ticket" })]).await;
-        }
-    });
+async fn holding_an_answered_and_an_open_request() -> (Arc<PushService>, Received) {
+    let (url, received) = expo_recorder().await;
     let service = Arc::new(PushService::with_url(url));
     service.register_device("phone", "ExponentPushToken[a]");
     service.set_desktop_active("mac", true);
@@ -202,7 +124,7 @@ async fn an_open_request_reaches_the_phone_once_every_desktop_is_idle() {
 
     service.set_desktop_active("mac", false);
 
-    assert_eq!(received.recv().await.as_deref(), Some("open"));
+    assert_eq!(received.recv().await.unwrap()["title"], "open");
 }
 
 #[tokio::test(start_paused = true)]
@@ -214,7 +136,7 @@ async fn an_open_request_reaches_the_phone_once_the_desktop_report_is_stale() {
     // The request below crosses a real socket, which the paused clock would time out.
     tokio::time::resume();
 
-    assert_eq!(received.recv().await.as_deref(), Some("open"));
+    assert_eq!(received.recv().await.unwrap()["title"], "open");
 }
 
 #[tokio::test]

@@ -140,7 +140,7 @@ it.each([
   expect(button()).toHaveAccessibleName(name);
   const inks = ['text-muted-foreground!', 'text-warning!', 'text-crit!'];
   expect(inks.filter((tone) => button().classList.contains(tone))).toEqual([ink]);
-  expect(screen.queryAllByRole('button', { name: 'Compact conversation' })).toHaveLength(compact ? 1 : 0);
+  expect(screen.queryAllByRole('button', { name: 'Compact' })).toHaveLength(compact ? 1 : 0);
 });
 
 it('opens the labelled card on click and closes it on Escape', async () => {
@@ -183,7 +183,7 @@ it.each<[string, string, string[], boolean]>([
   show({ ...at(97), saved: { adapterId } });
   await open();
 
-  expect(screen.queryAllByRole('button', { name: 'Compact conversation' })).toHaveLength(offered ? 1 : 0);
+  expect(screen.queryAllByRole('button', { name: 'Compact' })).toHaveLength(offered ? 1 : 0);
 });
 
 describe('what fills the window', () => {
@@ -199,13 +199,13 @@ describe('what fills the window', () => {
 
     expect(getContextBreakdown).toHaveBeenCalledExactlyOnceWith(31999, 'chat-1');
     expect(breakdownRows()).toHaveLength(4);
-    expect(screen.getByText('Conversation')).toBeVisible();
+    expect(screen.getByText('Messages')).toBeVisible();
     fireEvent.click(screen.getByTestId('composer-context-overhead'));
     expect(breakdownRows()).toContain('System prompt2.7K0.3%');
     expect(breakdownRows()).toContain('Skills10K1.0%');
     expect(breakdownRows()).toContain('Kept free for compacting33K3.3%');
     expect(breakdownRows()).toContain('Free922.6K92.3%');
-    // The conversation, everything else as one, the free track, then the buffer at the right end.
+    // The messages, everything else as one, the free track, then the buffer at the right end.
     const slices = [...screen.getByTestId('composer-context-breakdown-bar').children] as HTMLElement[];
     expect(slices.map((slice) => slice.style.width)).toEqual(['1.3757%', '3.0692%', '', '3.3%']);
     expect(header()).toHaveTextContent(/^Context4%44.4K \/ 1M tokens$/);
@@ -220,7 +220,7 @@ describe('what fills the window', () => {
     show(turn);
     await open();
 
-    expect(screen.getByRole('button', { name: 'Compact conversation' })).toHaveAccessibleDescription(note);
+    expect(screen.getByRole('button', { name: 'Compact' })).toHaveAccessibleDescription(note);
   });
 
   it.each([
@@ -260,7 +260,7 @@ describe('what fills the window', () => {
     await open();
 
     expect(header()).toHaveTextContent(/^Context0%$/);
-    expect(screen.queryByRole('button', { name: 'Compact conversation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Compact' })).toBeNull();
     expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });

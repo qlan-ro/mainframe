@@ -35,7 +35,6 @@ it.each<[name: string, write: (registry: TagRegistry) => Promise<void>, call: un
     ['updateTag', PORT, 'alpha', { color: 'green' }],
     [{ ...ALPHA, color: 'green' }],
   ],
-  ['delete', (r) => r.remove('alpha'), ['deleteTag', PORT, 'alpha'], []],
   ['refresh', (r) => r.refresh(), undefined, [BETA]],
 ])('shows a %s made in one place everywhere on the same port', async (_name, write, call, after) => {
   api.listTags.mockResolvedValue([ALPHA]);

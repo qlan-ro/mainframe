@@ -1,7 +1,5 @@
 /**
- * TitleBarButton — the title bar's plain icon button. With `on` it is a toggle:
- * no outlined track, just a soft fill and ink icon while lit (W3), so two lit
- * toggles side by side read as two toggles rather than an odd double selection.
+ * TitleBarButton — the title bar's plain icon button. With `on` it is a toggle, blue while lit.
  */
 import type { ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
@@ -44,7 +42,8 @@ export function TitleBarButton({
         size={size}
         className={cn(
           'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground dark:hover:bg-sidebar-accent',
-          on && 'bg-chrome-chip text-foreground hover:bg-chrome-chip dark:hover:bg-chrome-chip',
+          on &&
+            'bg-accent-fill/10 text-accent-ink hover:bg-accent-fill/10 hover:text-accent-ink dark:hover:bg-accent-fill/10',
           className,
         )}
         {...props}

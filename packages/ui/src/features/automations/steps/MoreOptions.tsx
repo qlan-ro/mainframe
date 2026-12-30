@@ -1,12 +1,4 @@
-/**
- * MoreOptions — disclosure wrapper for the rare knobs each step config folds
- * under (ts153 wf2-stepconfig.jsx `WfMore`).
- *
- * ts153's trigger label was `text-[10px] font-semibold uppercase tracking-wide` —
- * exactly the "eyebrow antipattern" the 2026-07-11 typography audit (§4) bans.
- * Approved drift: `text-xs font-medium text-muted-foreground`, sentence
- * case, no uppercase/tracking.
- */
+/** The rare settings of a step, folded under one line whose arrow stands below the step's icon. */
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -26,9 +18,9 @@ export function MoreOptions({ children, testId, label = 'More options' }: MoreOp
         data-testid={testId}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="inline-flex items-center gap-[5px] text-xs font-medium text-muted-foreground hover:text-foreground"
+        className="-ml-7 inline-flex items-center gap-3 rounded-sm text-body text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
       >
-        <ChevronRight size={10} className={cn('transition-transform', open && 'rotate-90')} aria-hidden />
+        <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} aria-hidden />
         {label}
       </button>
       {open && (

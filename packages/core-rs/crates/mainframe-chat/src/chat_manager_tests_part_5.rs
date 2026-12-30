@@ -290,7 +290,7 @@ async fn discard_chat_404s_for_an_unknown_chat() {
     let err = mgr.discard_chat("missing").await.unwrap_err();
     assert_eq!(
         (err.status_kind(), err.to_string()),
-        (StatusKind::NotFound, "Chat not found".to_string())
+        (StatusKind::NotFound, "Session not found".to_string())
     );
 }
 

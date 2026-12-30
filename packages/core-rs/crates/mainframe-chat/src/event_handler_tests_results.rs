@@ -221,3 +221,25 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         assert_eq!(alerts.count(), usize::from(case == "killed"), "{case}");
     }
 }
+
+#[test]
+fn the_phone_hears_of_an_automations_agent_only_once_no_step_waits_for_it() {
+    for (subtype, failed, push) in [
+        ("success", false, "task_complete"),
+        ("error_during_execution", true, "error"),
+    ] {
+        for in_step in [true, false] {
+            let h = Harness::new(cell(ProcessState::Working, None));
+            *h.deps.push.task_complete.lock().unwrap() = true;
+            *h.deps.push.session_error.lock().unwrap() = true;
+            if in_step {
+                h.shared.automation_steps.insert("c1".into(), ());
+            }
+            h.sink("c1").on_result(result(subtype, Some(failed)));
+            let pushes = h.deps.push.pushes().into_iter();
+            let told: Vec<_> = pushes.map(|push| push.push_type).collect();
+            let expected: &[&str] = if in_step { &[] } else { &[push] };
+            assert_eq!(told, expected, "{subtype}, in a step: {in_step}");
+        }
+    }
+}

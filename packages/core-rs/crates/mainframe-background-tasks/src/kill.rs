@@ -33,7 +33,7 @@ pub struct KillOutcome {
 pub enum KillError {
     #[error("task not found")]
     NotFound,
-    #[error("recovered background tasks cannot be stopped")]
+    #[error("this work started before a restart, so it can’t be stopped here")]
     Recovered,
     #[error("{0}")]
     SignalFailed(String),

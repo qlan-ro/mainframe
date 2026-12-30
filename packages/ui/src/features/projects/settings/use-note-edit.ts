@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { requestDiscard } from '@/lib/confirm-discard';
+import { showUnsaved } from '../../shared/unsaved-notice';
 import { peekDraft, putDraft, saveDraft, useInlineDraft } from './inline-drafts';
 import { NoteConflict, type Note } from './use-notes';
 
@@ -22,11 +22,17 @@ export function useNoteEdit(projectId: string, update: (note: Note, text: string
     },
     [key],
   );
-  async function open(note: Note) {
-    if (!unchanged(key)) {
-      const body = 'Your changes to the other note are not saved.';
-      if (!(await requestDiscard({ body, testid: 'discard-confirm' }))) return;
-    }
+  function leaveOther() {
+    const other = peekDraft(key);
+    if (unchanged(key)) return;
+    showUnsaved('The other note wasn’t saved', () => {
+      leaveOther();
+      setClicked(other?.noteId);
+      putDraft(key, other);
+    });
+  }
+  function open(note: Note) {
+    leaveOther();
     setClicked(note.id);
     putDraft(key, { noteId: note.id, text: note.text, base: note.text });
   }

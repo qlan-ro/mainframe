@@ -243,3 +243,16 @@ async fn a_resumed_session_clears_only_a_card_that_shows_its_tasks() {
     );
     assert!(todo_lists_after_resuming(&replaced, &live).await.is_empty());
 }
+
+#[test]
+fn a_read_only_process_has_no_tool_that_changes_anything() {
+    let mut options = spawn_opts(Some(ExecutionMode::Yolo));
+    options.plan_mode = Some(true);
+    options.read_only = true;
+    let (args, _) = build_args(&options, &crate::fork::ResumeTarget::Fresh, false);
+    let tools = args.iter().position(|arg| arg == "--tools").unwrap();
+    assert_eq!(args[tools + 1], "Read,Grep,Glob");
+    assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
+    assert!(!args.iter().any(|arg| arg == "--mcp-config"));
+    assert_ne!(mode_arg(&args), "plan");
+}

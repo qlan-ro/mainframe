@@ -73,7 +73,7 @@ async fn hidden_replies_open_turns_and_queued_prompts_ride_at_the_end() {
         &mut port,
         5,
         "hiddenPromptEvent",
-        json!("Background task finished"),
+        json!("Background work finished"),
     );
     // The hidden-prompt reply opens a turn of its own: the CLI ran one for it.
     let (_, replay) = first(&port, json!({"turns":1})).await;

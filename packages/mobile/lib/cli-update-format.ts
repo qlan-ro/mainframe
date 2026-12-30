@@ -1,4 +1,4 @@
-import type { CliInstallMethod, ProviderCliStatus } from '@qlan-ro/mainframe-types';
+import type { ProviderCliStatus } from '@qlan-ro/mainframe-types';
 
 export function isProviderCliStatus(value: unknown): value is ProviderCliStatus {
   if (typeof value !== 'object' || value === null) return false;
@@ -6,26 +6,33 @@ export function isProviderCliStatus(value: unknown): value is ProviderCliStatus 
   return typeof v.adapterId === 'string' && typeof v.updateAvailable === 'boolean';
 }
 
-const INSTALL_METHOD_LABEL: Record<CliInstallMethod, string> = {
-  homebrew: 'Homebrew',
-  npm: 'npm',
-  pnpm: 'pnpm',
-  bun: 'Bun',
-  native: 'native installer',
-  unknown: 'unknown install',
+const agoWords = (ms: number) => {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  const [count, unit] =
+    minutes < 60
+      ? [minutes, 'minute']
+      : minutes < 1440
+        ? [Math.round(minutes / 60), 'hour']
+        : [Math.round(minutes / 1440), 'day'];
+  return `${count} ${unit}${count === 1 ? '' : 's'} ago`;
 };
 
-export function installMethodLabel(method: CliInstallMethod): string {
-  return INSTALL_METHOD_LABEL[method] ?? INSTALL_METHOD_LABEL.unknown;
+/** What the line under the programs says of them all. */
+export function updatesNote(statuses: ProviderCliStatus[], checking: boolean, now: number): string {
+  if (statuses.some(({ updateAvailable, update }) => updateAvailable || update))
+    return 'Updates run on the worker, not on this phone. Running sessions keep their version until they restart.';
+  const all = statuses.length === 1 ? 'It' : statuses.length === 2 ? 'Both' : 'All';
+  const [is, was] = statuses.length === 1 ? ['is', 'was'] : ['are', 'were'];
+  const known = statuses.every(({ latestVersion, checkFailed }) => latestVersion && !checkFailed);
+  const oldest = Math.min(...statuses.map(({ checkedAt }) => checkedAt ?? NaN));
+  if (checking)
+    return known && oldest
+      ? `${all} ${was} up to date ${agoWords(now - oldest)}. Checking again…`
+      : 'Checking for updates…';
+  return known ? `${all} ${is} up to date.` : 'Couldn’t check for updates.';
 }
 
-/** "Latest 2.2.0" when behind, "Up to date" when a latest is known, else "Latest unknown". */
-export function latestLabel(status: ProviderCliStatus): string {
-  if (status.updateAvailable && status.latestVersion) return `Latest ${status.latestVersion}`;
-  return status.latestVersion ? 'Up to date' : 'Latest unknown';
-}
-
-export const MANUAL_UNKNOWN_LEAD = "Mainframe can't tell how this CLI was installed. Run this in a terminal:";
+export const MANUAL_UNKNOWN_LEAD = "Mainframe can't tell how this program was installed. Run this in a terminal:";
 export const MANUAL_PERMISSION_LEAD =
   'The install looks owned by another user or needs administrator rights. Run this in a terminal instead:';
 export const UPDATE_SUCCEEDED_NOTE =

@@ -78,8 +78,9 @@ impl OrchestrationService {
         let sender = self.port.chat(sender_id).await?;
         let passes =
             sender.is_some_and(|s| check_ceiling(&s.privileges(), &target.privileges()).is_ok());
-        Ok((!passes)
-            .then_some("Its permission mode changed and no longer allows this chat to reach it."))
+        Ok((!passes).then_some(
+            "Its permission mode changed and no longer allows this session to reach it.",
+        ))
     }
 
     /// Reports a dropped queued `Send` back to its sender, as a `Notice`
@@ -114,7 +115,7 @@ fn chat_name(chat: &ChatView) -> String {
     let words = title.replace(['<', '>'], " ");
     let name = words.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
-        "an untitled chat".to_string()
+        "an untitled session".to_string()
     } else {
         format!("“{name}”")
     }

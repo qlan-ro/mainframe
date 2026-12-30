@@ -8,12 +8,12 @@ pub(super) struct QueuePauseOutcome {
     pub(super) save_result: Result<(), SendError>,
 }
 
-/// What lets task results past a pause; a fresh pause clears it.
+/// What lets task results and steers past a pause; a fresh pause clears it.
 #[derive(Default)]
 pub(crate) struct PauseOverrides {
     /// Chats whose pause the user sent a turn past; persisted with the pause.
     pub(super) admits_results: DashSet<String>,
-    /// Task results the user retried past the pause, as `(chat, uuid)`.
+    /// Task results the user retried past the pause, and steers sent during it, as `(chat, uuid)`.
     released: DashSet<(String, String)>,
     /// Counts each chat's pauses, so a retry begun before one cannot pass it.
     epochs: DashMap<String, u64>,
@@ -27,13 +27,13 @@ pub(super) struct SetAsideOverrides {
 }
 
 impl ChatShared {
-    /// Whether a pause, or a Stop on its way, holds the input; `task_result`
-    /// is a task result's uuid.
-    pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: Option<&str>) -> bool {
+    /// Whether a pause, or a Stop on its way, holds the input; `overtaking`
+    /// is the uuid of one that passes the user's queue.
+    pub(super) fn queue_input_paused(&self, chat_id: &str, overtaking: Option<&str>) -> bool {
         self.pending_stops.contains_key(chat_id)
             || self.queue_pauses.get(chat_id).is_some_and(|reason| {
                 let admits = self.pause_overrides.admits_results.contains(chat_id);
-                self.pause_holds(chat_id, &reason, admits, task_result)
+                self.pause_holds(chat_id, &reason, admits, overtaking)
             })
     }
 
@@ -52,9 +52,9 @@ impl ChatShared {
         chat_id: &str,
         reason: &str,
         admits_results: bool,
-        task_result: Option<&str>,
+        overtaking: Option<&str>,
     ) -> bool {
-        let Some(uuid) = task_result else {
+        let Some(uuid) = overtaking else {
             return true;
         };
         reason != "Session ended"
@@ -72,7 +72,7 @@ impl ChatShared {
             .map_or(0, |epoch| *epoch)
     }
 
-    pub(super) fn release_task_result(&self, chat_id: &str, uuid: &str) {
+    pub(super) fn release_past_pause(&self, chat_id: &str, uuid: &str) {
         let key = (chat_id.to_owned(), uuid.to_owned());
         self.pause_overrides.released.insert(key);
     }
@@ -112,7 +112,7 @@ impl ChatShared {
                 .insert(chat_id.to_owned());
         }
         for uuid in overrides.released {
-            self.release_task_result(chat_id, &uuid);
+            self.release_past_pause(chat_id, &uuid);
         }
     }
 

@@ -103,7 +103,7 @@ test.describe('§composer provider availability and session lock', () => {
     // it does not touch the chat's active provider.
     await alternative.click();
     await expect(page.getByTestId('composer-provider-note')).toContainText(
-      'Picking a model switches this chat to Codex. It gets the history with your next message.',
+      'Picking a model switches this session to Codex. It gets the history with your next message.',
     );
     await expect(alternative).toHaveAttribute('aria-selected', 'true');
 

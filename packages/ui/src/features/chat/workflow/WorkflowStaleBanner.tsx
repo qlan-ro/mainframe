@@ -24,7 +24,7 @@ export function WorkflowStaleBanner({ run, now }: { run: ViewRun; now: number })
     >
       <CircleSlash size={12} className="mt-px shrink-0 text-muted-foreground" aria-hidden />
       <p className="text-xs leading-normal text-muted-foreground">
-        The CLI process ended. {stale.length} agent{stale.length === 1 ? ' was' : 's were'} still running in the last
+        Claude Code stopped. {stale.length} agent{stale.length === 1 ? ' was' : 's were'} still running in the last
         snapshot, {gap}s before it stopped — their outcome is unknown.
       </p>
     </div>

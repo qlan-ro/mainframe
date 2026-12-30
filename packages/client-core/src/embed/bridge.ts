@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
 import { SHOW_RUNNING_STEPS_DEFAULT } from '../transcript/running-steps';
+import { EMBED_VERSION, chatId, version, type embedFindState, type embedPageState } from './bars';
+import { embedBotChat, type embedBotAnswer } from './bot-chat';
 import { embedEarlierSends, embedSendKey, embedUnsettledSend, type EmbedUnsettledSend } from './unsettled-send';
 
-export const EMBED_VERSION = 1;
-const version = z.literal(EMBED_VERSION);
+export * from './bars';
+export * from './bot-chat';
 export const embedRequestId = z.string().min(1).max(128);
 
 export function httpUrl(value: string): URL | undefined {
@@ -17,14 +19,13 @@ export function httpUrl(value: string): URL | undefined {
 }
 
 const requestId = embedRequestId;
-const chatId = z.string().regex(/^[a-zA-Z0-9_-]+$/);
 
 export const embedOpenSession = z.object({
   version,
   type: z.literal('open-session'),
   chatId,
   targetChatId: chatId,
-  kind: z.enum(['fork', 'task', 'consult']),
+  kind: z.enum(['fork', 'task', 'consult', 'place']),
 });
 
 export const embedConfig = z.object({
@@ -43,24 +44,6 @@ export const embedConfig = z.object({
   showMentionedFiles: z.boolean().default(false),
 });
 
-/** The chat a shared bot's events name. Its own ids belong to another worker. */
-export const EMBED_BOT_CHAT = 'shared-bot';
-
-/** A shared bot's conversation, in the rows the host read through Cloud. */
-export const embedBotChat = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  running: z.boolean(),
-  rows: z.array(
-    z.object({
-      id: z.string().min(1),
-      role: z.enum(['user', 'assistant', 'tool']),
-      text: z.string(),
-      complete: z.boolean(),
-      stopped: z.boolean().optional(),
-    }),
-  ),
-});
 export const embedBotDisplay = embedConfig.pick({ theme: true, fontScale: true, showRunningSteps: true });
 
 /** The host's viewer preferences, applied to the open page without reloading it. */
@@ -90,6 +73,10 @@ const send = z.object({
   chatId: chatId.optional(),
   text: z.string(),
   images: z.array(image).max(5).optional(),
+  /** The images are on the computer already, in this order. */
+  attachmentIds: z.array(z.string().min(1)).optional(),
+  /** The app is still sending them and says how far they are in `uploads`. */
+  uploading: z.boolean().optional(),
   steer: z.boolean().optional(),
 });
 
@@ -114,6 +101,9 @@ export const embedHeldRows = z.array(
   }),
 );
 
+/** The bot whose chat it is, as the app knows it before the page has read the project's bots. */
+const botName = z.string().min(1).optional();
+
 export const embedCommand = z
   .discriminatedUnion('type', [
     send,
@@ -121,8 +111,15 @@ export const embedCommand = z
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
     z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
-    z.object({ version, requestId, type: z.literal('init'), config: embedConfig, sends: embedEarlierSends }),
-    z.object({ version, requestId, type: z.literal('open-chat'), chatId, sends: embedEarlierSends }),
+    z.object({
+      version,
+      requestId,
+      type: z.literal('init'),
+      config: embedConfig,
+      bot: botName,
+      sends: embedEarlierSends,
+    }),
+    z.object({ version, requestId, type: z.literal('open-chat'), chatId, bot: botName, sends: embedEarlierSends }),
     z.object({
       version,
       requestId,
@@ -156,33 +153,6 @@ type ComposerCommand<T> = T extends {
   ? never
   : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
-
-/** The longest find query the page accepts; native find fields cap their input here. */
-export const FIND_QUERY_MAX_LENGTH = 1000;
-
-export const embedFindCommand = z.object({
-  version,
-  type: z.literal('find'),
-  chatId,
-  action: z.enum(['query', 'next', 'prev', 'close']),
-  query: z.string().max(FIND_QUERY_MAX_LENGTH).optional(),
-  /** A replayed query's 1-based match to land on again, as the page last reported it. */
-  current: z.number().int().min(1).optional(),
-});
-
-export const embedFindState = z.object({
-  version,
-  type: z.literal('find-state'),
-  chatId,
-  available: z.boolean(),
-  open: z.boolean(),
-  query: z.string(),
-  current: z.number().int().min(0),
-  total: z.number().int().min(0),
-  loading: z.boolean(),
-  truncated: z.boolean(),
-  error: z.string().optional(),
-});
 
 export const embedMessageActions = z.object({
   version,
@@ -252,15 +222,28 @@ export const embedRulesRequest = z.object({
   projectId: z.string().min(1),
 });
 
+/** Take back on a message the agent has not read: the phone removes it from the queue and puts it in its message box. */
+export const embedTakeBack = z.object({
+  version,
+  type: z.literal('take-back'),
+  chatId,
+  messageId: z.string().min(1),
+  content: z.string(),
+  attachmentIds: z.array(z.string()).optional(),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedSessionCommands>
   | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedLinkActions>
+  | z.output<typeof embedBotAnswer>
   | z.output<typeof embedOpenSession>
   | z.output<typeof embedRulesRequest>
   | z.output<typeof embedFindState>
+  | z.output<typeof embedPageState>
   | z.output<typeof embedSends>
+  | z.output<typeof embedTakeBack>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | {

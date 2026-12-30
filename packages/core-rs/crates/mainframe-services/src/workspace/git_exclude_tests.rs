@@ -18,6 +18,8 @@ fn repo_with_file(path: &str) -> tempfile::TempDir {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, "x\n").unwrap();
     git(dir.path(), &["init", "-q", "-b", "main"]);
+    // Else the computer's own ignore list decides too.
+    git(dir.path(), &["config", "core.excludesFile", "/dev/null"]);
     git(dir.path(), &["add", "-A"]);
     let identity = ["-c", "user.name=T", "-c", "user.email=t@t.dev"];
     let commit = ["-c", "commit.gpgsign=false", "commit", "-qm", "init"];

@@ -50,9 +50,9 @@ async function identify(worker: PersonalWorker, fetch: ClientFetch): Promise<str
 function notFound(linkId: string, silent: string[]): Error {
   const known = useLabels.getState()[linkId];
   if (known && silent.includes(known))
-    return new Error(`${known} is offline or unreachable. Open the chat when it’s back.`);
-  if (silent.length) return new Error(`${silent.join(' and ')} didn’t answer. If the chat is there, open it later.`);
-  return new Error('Pair the worker that holds this chat with this Mac, then open it again.');
+    return new Error(`${known} is offline or unreachable. Open the session when it’s back.`);
+  if (silent.length) return new Error(`${silent.join(' and ')} didn’t answer. If the session is there, open it later.`);
+  return new Error('Pair the worker that holds this session with this Mac, then open it again.');
 }
 
 function firstMatch<T>(items: T[], test: (item: T) => Promise<boolean>): Promise<T | undefined> {

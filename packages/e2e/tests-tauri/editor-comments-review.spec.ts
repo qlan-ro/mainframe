@@ -107,7 +107,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
   });
 
   test('only added notes count toward the message', async () => {
-    await expect(app.page.getByTestId('message-comments')).toContainText('1 comment in 1 file');
+    await expect(app.page.getByTestId('message-comments')).toHaveText('1 comment');
     await app.page.getByTestId('message-comments').click();
     const added = app.page.getByTestId(/^comment-jump-/);
     await expect(added).toHaveText(/Should this handle negative numbers\?/);
@@ -157,7 +157,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toBeVisible({ timeout: 5_000 });
     await expect(tile).toContainText('review.ts:2');
 
-    await expect(tile.getByTestId('composer-note-input')).toBeFocused();
+    await expect(page.getByTestId('composer-note-input')).toBeFocused();
     await page.getByTestId('composer-note-input').fill('Return early here');
     await page.getByTestId('composer-note-input').press('Enter');
     await expect(tile).toContainText('Return early');
@@ -166,24 +166,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toHaveCount(0);
   });
 
-  test('right-click → Quote reference quotes "path:line (word)" in the message', async () => {
-    const { page } = app;
-    const line2 = page.getByTestId('editor-code').locator('.cm-line').nth(1);
-    await line2.click();
-    await page.keyboard.press('Home');
-    await line2.click({ button: 'right' });
-
-    await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId('editor-context-menu-quote-ref').click();
-
-    const quote = page.getByTestId('composer-quote-preview');
-    await expect(quote).toContainText('review.ts:2 (return)', { timeout: 5_000 });
-
-    await quote.getByTestId('composer-quote-dismiss').click();
-    await expect(quote).toHaveCount(0);
-  });
-
-  test('Go to definition / Find all references are disabled for a file type with no LSP language mapping', async () => {
+  test('Go to definition / Find all references are not offered for a file type with no LSP language mapping', async () => {
     const { page } = app;
     await openInspectorAndFile(app, 'readme.txt');
 
@@ -191,8 +174,8 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await firstLine.click({ button: 'right' });
     await expect(page.getByTestId('editor-context-menu-content')).toBeVisible({ timeout: 5_000 });
 
-    await expect(page.getByTestId('editor-context-menu-go-to-def')).toBeDisabled();
-    await expect(page.getByTestId('editor-context-menu-find-refs')).toBeDisabled();
+    await expect(page.getByTestId('editor-context-menu-go-to-def')).toHaveCount(0);
+    await expect(page.getByTestId('editor-context-menu-find-refs')).toHaveCount(0);
     await page.keyboard.press('Escape');
   });
 

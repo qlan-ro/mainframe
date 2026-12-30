@@ -4,6 +4,7 @@ import { copyText } from '../../../lib/copy';
 import { composerDraftKey, useStoredDraft } from '../../../store/composer-drafts';
 import { useServersStore } from '../../../store/servers';
 import { Btn } from '../../ui/btn';
+import { Drawer } from '../activity/ComposerTray';
 import { QueueTray } from '../composer/QueueTray';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useTranscriptHost } from './TranscriptHost';
@@ -22,18 +23,23 @@ export function ReadOnlyChat({ chatId, note, children }: Props) {
   const current = state.chatId === chatId && !failure;
   return (
     <>
-      {current && (
-        <QueueTray
-          chatId={chatId}
-          rows={state.queueRows}
-          heldRows={state.heldRows}
-          editingId={null}
-          onCopy={(row) => void copyText(row.content)}
-          onRemove={({ messageId }) => {
-            const failed = () => Alert.alert('Could not remove queued message');
-            void request(chatId, { type: 'remove-queued', chatId, messageId }).then((done) => done || failed(), failed);
-          }}
-        />
+      {current && state.queueRows.length + state.heldRows.length > 0 && (
+        <Drawer>
+          <QueueTray
+            chatId={chatId}
+            rows={state.queueRows}
+            heldRows={state.heldRows}
+            editingId={null}
+            onCopy={(row) => void copyText(row.content)}
+            onRemove={({ messageId }) => {
+              const failed = () => Alert.alert('Could not remove queued message');
+              void request(chatId, { type: 'remove-queued', chatId, messageId }).then(
+                (done) => done || failed(),
+                failed,
+              );
+            }}
+          />
+        </Drawer>
       )}
       <ReadOnlyFooter note={note}>
         {text.trim() !== '' && (

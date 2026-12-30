@@ -21,7 +21,7 @@ fn default_only_catalog_keeps_a_pinned_model_separate_from_cli_inheritance() {
     });
     let models = extract_probe_payload(&event).unwrap().models;
     let inherit = models.iter().find(|m| m.id == "default").unwrap();
-    assert_eq!(inherit.label, "Use CLI setting");
+    assert_eq!(inherit.label, "Use Claude Code’s setting");
     let opus = models.iter().find(|m| m.id == "claude-opus-5-5").unwrap();
     assert_eq!(opus.label, "Opus 5.5");
     assert_ne!(opus.is_default, Some(true));
@@ -112,7 +112,7 @@ fn tagline_descriptions_label_models_by_display_name() {
             .map(|m| (m.id.as_str(), m.label.as_str()))
             .collect::<Vec<_>>(),
         [
-            ("default", "Use CLI setting"),
+            ("default", "Use Claude Code’s setting"),
             ("opus", "Opus 5.5"),
             ("fable", "Fable 5.1"),
             ("claude-opus-4-8", "Opus 4.8"),

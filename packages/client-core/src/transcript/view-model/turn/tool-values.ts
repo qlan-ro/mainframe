@@ -133,6 +133,12 @@ export function launchedOnly(part: LaunchFacts): boolean {
   );
 }
 
+/** The call itself says it failed. */
+export const statesFailure = (part: ToolPart): boolean =>
+  part.isError === true ||
+  record(part.result)?.isError === true ||
+  record(part.providerMetadata?.mainframe)?.acpStatus === 'failed';
+
 /** The exit code a command reported. A call that did not fail exited 0; a failed one states its code or stays unknown. */
 export function exitCode(part: ToolPart, failed: boolean): number | undefined {
   const output = resolveResultText(part.result).text;

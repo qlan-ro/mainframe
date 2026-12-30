@@ -110,11 +110,11 @@ it('forgets a copy once the page no longer lists it, also with another chat open
   expect(store().notices).toEqual({});
 });
 
-it('follows a refused steer to the key it was queued under', async () => {
+it('follows a message to the key it goes out under next', async () => {
   const { page, key } = await pageWithSend('sending', []);
-  await report(page, [{ id: key, key: 'queued-instead', state: 'unknown' }]);
+  await report(page, [{ id: key, key: 'next-key', state: 'unknown' }]);
   await page.change({ generation: 'next' });
-  expect(sendAs(KEY, TEXT).key).toBe('queued-instead');
+  expect(sendAs(KEY, TEXT).key).toBe('next-key');
 });
 
 it.each([

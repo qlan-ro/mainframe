@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangleIcon, ZapIcon } from 'lucide-react';
+import { AlertTriangleIcon, FolderGit2, ZapIcon } from 'lucide-react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { StateRow } from '@/features/shared/StateRow';
 import { useChatExtras } from '../runtime/chat-extras';
@@ -24,7 +24,23 @@ export function CompactionPill() {
 
 const CLI_ERROR_RE = /^Unknown (?:command|skill):/i;
 
+/** What went wrong with a new worktree: a sentence, then its reason. */
+const WORKTREE_FAILURE = /^(Couldn’t (?:copy .+?|run .+? in the new worktree)\.) (.+)$/;
+
 function SystemTextMarker({ text }: { text: string }) {
+  const messageId = useMessageId();
+  const [, what, why] = WORKTREE_FAILURE.exec(text) ?? [];
+  if (what)
+    return (
+      <MarkerPill
+        rowKey={`worktree:${messageId}`}
+        testId="chat-worktree-failure"
+        icon={FolderGit2}
+        state="failed"
+        label={what}
+        reason={why}
+      />
+    );
   const isError = CLI_ERROR_RE.test(text);
   return (
     <div

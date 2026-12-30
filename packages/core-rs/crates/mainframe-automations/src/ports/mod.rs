@@ -19,5 +19,5 @@ pub use events::{
     RunSummary, RunTriggerSummary, to_interaction_summary, to_run_summary,
 };
 pub use files::FileGuard;
-pub use notify::{Notification, NotificationLinks, Notifier, NotifyError};
+pub use notify::{FailureNotice, Notification, NotificationLinks, Notifier, NotifyError};
 pub use projects::ProjectRegistry;

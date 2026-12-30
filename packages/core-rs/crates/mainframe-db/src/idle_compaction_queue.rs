@@ -39,6 +39,10 @@ pub struct QueuedInput {
     /// in memory only, so a row that outlived it is refused, never sent bare.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private_context: bool,
+    /// A steer that maintenance or a closing turn kept from the agent: it
+    /// goes out first, and waits for no background agent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steered: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +79,13 @@ impl QueuedInput {
     /// The uuid of a task result, `None` for any other input.
     pub fn task_result_uuid(&self) -> Option<&str> {
         self.task_result_title().map(|_| self.uuid.as_str())
+    }
+
+    /// The uuid of an input that passes the user's queue: a task result or a steer.
+    pub fn overtaking_uuid(&self) -> Option<&str> {
+        self.steered
+            .then_some(self.uuid.as_str())
+            .or_else(|| self.task_result_uuid())
     }
 
     /// The tasks a task result carries; an older row, only the one its text opens with.
@@ -115,9 +126,9 @@ impl QueuedInput {
             chat_id: chat_id.to_owned(),
             uuid: self.uuid.clone(),
             content: self.content.clone(),
-            attachment_ids: self.attachment_ids.clone(),
+            attachment_ids: self.attachment_ids.clone().filter(|ids| !ids.is_empty()),
             timestamp: self.message.timestamp.clone(),
-            steered: None,
+            steered: self.steered.then_some(true),
         }
     }
 

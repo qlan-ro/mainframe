@@ -40,7 +40,7 @@ export const groups: CaptureGroup[] = [
       }),
       menu(
         'add',
-        '**`+`**: attach files, or mention a file or agent (C4).',
+        '**`+`**: attach files, mention a file or agent, or run a command or skill (C4).',
         async ({ page }) => {
           await page.getByTestId('composer-add-menu').click();
         },
@@ -112,6 +112,7 @@ export const groups: CaptureGroup[] = [
           await sendMessage(page, 'Fix the reset');
           await page.getByTestId('chat-composer-cancel').waitFor();
           await page.getByTestId('composer-model-select').hover();
+          await page.getByRole('tooltip').waitFor();
         },
         60,
       ),
@@ -207,7 +208,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'queued',
-        caption: '**3. Queued.** Rows at the top of the card, each with edit and remove (C10).',
+        caption: '**3. Queued.** Numbered rows at the top of the card. Point at one to edit or remove it (C10).',
         crop: around(40),
         setup: async ({ page }) => {
           await page.keyboard.press('Enter');

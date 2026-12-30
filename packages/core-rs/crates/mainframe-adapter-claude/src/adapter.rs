@@ -17,11 +17,12 @@ use mainframe_types::display::ToolCategories;
 use mainframe_types::transcript::TranscriptLocation;
 
 use crate::models::{
-    clamp_fast_to_catalog, claude_models, enrich_with_context_window, merge_older_models,
+    clamp_fast_to_catalog, claude_models, describe_from_catalog, enrich_with_context_window,
+    merge_older_models,
 };
 use crate::plan_mode_handler::ClaudePlanModeHandler;
 use crate::session::ClaudeSession;
-use crate::title_generator::generate_claude_title;
+use crate::title_generator::{generate_claude_title, write_claude_text};
 use crate::transcript::{get_session_jsonl_path, locate_claude_transcript};
 use mainframe_types::paths::encode_claude_project_path;
 

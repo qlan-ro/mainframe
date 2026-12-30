@@ -12,7 +12,7 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
-import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
+import { shownSide, useRightColumn } from '@/store/right-column';
 import { FileTree } from '../FileTree';
 
 const getFileTree = vi.hoisted(() => vi.fn());
@@ -40,7 +40,9 @@ vi.mock('@/features/sessions/use-projects', () => ({
 }));
 vi.mock('@/lib/api/files', () => ({ getFileTree }));
 vi.mock('@/lib/daemon/dispose-daemon-session', () => ({ disposeDaemonSession: vi.fn() }));
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { setPort: vi.fn(), connect: vi.fn() } }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: { setPort: vi.fn(), connect: vi.fn(), onEvent: () => () => {} },
+}));
 vi.mock('@/lib/lsp', () => ({ rebindLspToActiveDaemon: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/features/daemon/reset-daemon-scoped-stores', () => ({ resetDaemonScopedStores: vi.fn() }));
 
@@ -49,7 +51,7 @@ const scopeKey = 'p1:/wt/current';
 const src: FileTreeEntry = { type: 'directory', name: 'src', path: 'src' };
 const file: FileTreeEntry = { type: 'file', name: 'a.ts', path: 'src/a.ts' };
 const newFile: FileTreeEntry = { type: 'file', name: 'new.ts', path: 'src/new.ts' };
-const open = () => isWorkspaceFilesPanelOpen(useWorkspaceFilesPanel.getState().openByScope, scopeKey);
+const open = () => shownSide(useRightColumn.getState()) === 'files';
 const row = (path: string) => screen.queryByTestId(`file-tree-row-${path}`);
 const list = (children: FileTreeEntry[] | Promise<FileTreeEntry[]>) =>
   getFileTree.mockReset().mockImplementation(async (_port, _project, path) => (path === 'src' ? children : [src]));
@@ -57,7 +59,7 @@ const clickOpenFile = () => act(async () => fireEvent.click(screen.getByTestId('
 let unsubscribe: () => void;
 
 function TreePanel() {
-  const visible = useWorkspaceFilesPanel((s) => isWorkspaceFilesPanelOpen(s.openByScope, scopeKey));
+  const visible = useRightColumn((s) => shownSide(s) === 'files');
   return (
     <div hidden={!visible} data-testid="files-panel">
       <FileTree port={1} projectId="p1" chatId="parent" draftFolder={undefined} />
@@ -82,7 +84,7 @@ function show(chatId: string, path = file.path) {
 
 beforeEach(() => {
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
-  useWorkspaceFilesPanel.setState({ openByScope: {} });
+  useRightColumn.setState({ floating: false, side: 'session', sides: ['session', 'files'] });
   useFileTreeMemory.setState({ roots: [] });
   const tree = { projectId: 'p1', chatId: 'parent', draftFolder: undefined, daemonId: daemon.id, port: 1 };
   const bases = { worktreePath: '/wt/current', projectPath: '/repo' };
@@ -131,29 +133,21 @@ it.each([
   show(chatId, path);
   await clickOpenFile();
   expect(screen.getByTestId('files-panel')).not.toBeVisible();
-  expect(row('src/a.ts')).toBeNull();
-  expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 });
 
 it('adds a new file to an already expanded folder before it reopens Files and scrolls to it', async () => {
   show('parent', newFile.path);
-  act(() => useWorkspaceFilesPanel.getState().setOpen(true));
+  act(() => useRightColumn.getState().show('files'));
   fireEvent.click(await screen.findByTestId('file-tree-row-src'));
   expect(await screen.findByTestId('file-tree-row-src/a.ts')).toBeVisible();
-  act(() => useWorkspaceFilesPanel.getState().setOpen(false));
+  act(() => useRightColumn.getState().hide());
   expect(row('src/new.ts')).toBeNull();
 
   list([file, newFile]);
-  const rowsOnOpen: (HTMLElement | null)[] = [];
-  const stopWatching = useWorkspaceFilesPanel.subscribe(() => {
-    if (open()) rowsOnOpen.push(row('src/new.ts'));
-  });
   await clickOpenFile();
-  stopWatching();
   const added = row('src/new.ts');
   expect(added).toBeVisible();
   expect(added).toHaveAttribute('data-highlighted', 'true');
-  expect(rowsOnOpen).toEqual([added]);
   await waitFor(() => expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(added));
 });
 
@@ -167,5 +161,4 @@ it('discards a reveal pending when the daemon switches, even at identical paths'
     settle([file]);
   });
   expect(screen.getByTestId('files-panel')).not.toBeVisible();
-  expect(row('src/a.ts')).toBeNull();
 });

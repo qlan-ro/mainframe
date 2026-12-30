@@ -24,7 +24,7 @@ const showMessage = (message: AgentMessage) => show({ type: 'agent-message', mes
 
 describe('AgentMessageCard', () => {
   it.each([
-    ['launch', 'chat_1', 'Started by another chat'],
+    ['launch', 'chat_1', 'Started by another session'],
     ['task', 'parent_1', 'From Fix the login flow'],
     ['send', 'parent_1', 'From Fix the login flow'],
   ] as const)('draws a %s from %s as an attributed user bubble', (kind, fromChatId, attribution) => {
@@ -59,14 +59,14 @@ describe('AgentMessageCard', () => {
   });
 
   it.each([
-    ['chat_2', 'another chat'],
+    ['chat_2', 'another session'],
     ['c1', 'Review PR 12853'],
-  ])('draws a send dropped on its way to %s as a notice that names the chat, never its id', (fromChatId, name) => {
+  ])('draws a send dropped on its way to %s as a notice that names the session, never its id', (fromChatId, name) => {
     const body = `Your queued message to ${fromChatId} was not delivered: ${fromChatId}'s permission mode changed.`;
     showMessage({ kind: 'dropped', fromChatId, body });
     expect(screen.getByRole('button', { name: `Not delivered to ${name}` })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chat-agent-message-card-m')).toHaveTextContent(
-      "That chat's permission mode changed.",
+      "That session's permission mode changed.",
     );
     expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
@@ -82,7 +82,7 @@ describe('AgentMessageCard', () => {
       ],
     });
     const first = screen.getByTestId('chat-task-result-t1');
-    expect(first).toHaveTextContent('Task result Review PR 12853·completed');
+    expect(first).toHaveTextContent('Sub-agent’s result Review PR 12853·completed');
     expect(screen.queryByText('well')).toBeNull();
     fireEvent.click(first);
     expect(screen.getByText('well').tagName).toBe('STRONG');

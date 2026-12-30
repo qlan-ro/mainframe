@@ -218,7 +218,7 @@ Source: `routes/device.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/device/activity` | Report desktop foreground/background state, gating mobile push notifications | `{ state: "active" \| "idle" }` | `ok_empty` |
+| `POST /api/device/activity` | Report desktop foreground/background state, gating mobile push notifications. Requests and ended sessions wait until every desktop is idle; ended ones then share one notice | `{ state: "active" \| "idle" }` | `ok_empty` |
 
 ### Projects
 
@@ -230,6 +230,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
 | `POST /api/projects` | Register a project by path; a symbolic link is stored as the folder it points to | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
+| `PUT /api/projects/{id}/place` | Pin or hide a project in every device's list; sends `project.changed`. A listed project has `pinnedAt` and `hidden` only while it is pinned or hidden | `{ pinned?, hidden? }`; what isn't given stays | `ok_empty` |
 | `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first, then stops its launches | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 
 ### Files and Filesystem
@@ -250,9 +251,9 @@ guard with a sensitive-path blocklist and a realpath check.
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` or `?folder=` | Resolved absolute path |
 | `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` or `?folder=` | `FsEntry[]` |
-| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?chatId=` or `?folder=` | `FileHit[]` |
+| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?viewable=true` (also pictures and PDFs), `?chatId=` or `?folder=` | `FileHit[]` |
 | `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` or `?folder=` | File paths |
-| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content |
+| `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content. For a file kept from the chat's deleted worktree also `kept: true` and `absolutePath`, where the copy is |
 | `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId?, folder? }` (not a query param — this route takes the path in the body) | `ok_empty` |
 | `GET /api/projects/{id}/search/content` | Full-text content search — ripgrep for a directory scope, a direct read for a single-file scope | `?q=` (min 2 chars, required), `?path=` (scope, required), `?chatId=` or `?folder=`, `?includeIgnored=` | Match list |
 
@@ -268,7 +269,7 @@ the project's folders, or a linked worktree of one.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
+| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed. A file moved without git is listed as deleted and as new, and the new one has the `oldPath` of the deleted one with the same content | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
 | `GET /api/projects/{id}/git/working-stat` | Ahead/behind + dirty-file counts | Stat summary |
 | `GET /api/projects/{id}/git/branch` | Current branch name | Branch name |
 | `GET /api/projects/{id}/git/branch-diffs` | Files the branch changed since its base; empty while a rebase is stopped | `{ branch, baseBranch, mergeBase, files, activeOperation? }` |
@@ -286,6 +287,8 @@ for the raw-error-message `500` this file uses on git failures.
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
+| `POST /api/projects/{id}/git/commit-message` | A message for the uncommitted changes in the style of the last commits, written by the chat's small model from the session. `message` is null without a chat or a change, when the model gave none, when titles by a model are off, or when a stored credential can't be read. Files named like a secret go to the model by name only, and stored credential values are masked | `{ chatId }` |
+| `POST /api/projects/{id}/git/undo-commit` | Take back the newest commit, as `git reset --soft` does: its files stay staged. A first commit leaves its branch empty. `409` when something newer was committed, a merge or rebase is under way, a remote has the commit, it finished a merge, or it is a first commit on no branch | `{ commit }`, the full id |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
 | `POST /api/projects/{id}/git/pull` | Pull | `{ remote?, branch?, localBranch? }` |
@@ -326,7 +329,10 @@ was already at the repo's 300-line file cap.
 Source: `routes/chats.rs`. Canonical types: `Chat`, `ChatMessage` in
 `packages/types/src/chat.ts`; `DisplayMessage` in `display.ts`. Reads route
 through the `ChatManager` facade (enriched with `displayStatus` /
-`isRunning` / `worktreeMissing`). A chat with a side chat also carries
+`isRunning` / `worktreeMissing`). `backgroundActivity` lists what runs apart
+from the turn and keeps `displayStatus` at `working`, except for a server: a
+shell task that listens on a TCP port and runs no tests or build. That one carries
+`server: { command, port }` and leaves an answered chat `idle`. A chat with a side chat also carries
 `sideChatRunning` (its delegated and background work included),
 `sideChatWaiting` and `sideChatUpdatedAt`; each change of the side chat sends
 the parent's `chat.updated` too.
@@ -336,7 +342,9 @@ the parent's `chat.updated` too.
 | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
-| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `GET /api/bookmarks` | The bookmarked turns of every chat, the newest turn first | — | `{ chatId, messageId, excerpt, turnTime }[]` |
+| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses, that holds unsaved work, or that has ignored files found nowhere else which `changedCopies` doesn't name. They are compared after the chat has stopped, so without a body such a worktree stays. The branch goes when its work is in the default branch, also squashed or rebased, or on another local branch. Files the chat links to that git doesn't track are kept with the chat first, and with the sessions above it that pass on an absolute link to them. Finished sub-agents are archived along | `{ changedCopies? }`: the paths from `archive-check` that the person was told go with the worktree | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `linked_files`, `ignored_files`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `GET /api/chats/{id}/archive-check` | What an archive that deletes the worktree would do. Reads origin's default branch once when commits look unmerged | — | `{ path, reason, keepBranch, base, unmerged, unmergedCount, helpers, linkedFiles, changedCopies }`; `reason` says why the worktree has to stay, `null` when it may go. `changedCopies` names the ignored files that the project lacks or has otherwise, without packages, build output and caches, and the linked files that get no copy: secrets, and what isn't a page, PDF or picture in a build folder. A path that ends in `/` is a whole folder. They go with the worktree, and the archive request has to name them |
 | `POST /api/chats/{id}/archive-idle` | Archive a chat that is idle and still what the person saw, checked and archived in one step. The side chat is deleted, the worktree stays | `IdleArchiveRequest`: `{ expectedUpdatedAt, sideChat, keepWorktree }`, all as the person saw them; `sideChat.updatedAt` is the chat's `sideChatUpdatedAt` | `ok_empty`; `409` with the reason, and nothing is archived, when the chat, its side chat or its worktree is no longer the one in the request; when either chat runs, waits for an answer, has delegated or background work, an undelivered result or a queued message, or its queue can't be read; and for an unknown chat |
 | `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
@@ -349,6 +357,7 @@ the parent's `chat.updated` too.
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
 | `POST /api/chats/{id}/html-previews/{previewId}?toolCallId=` | Issue a preview document ticket for the publishing chat and tool call. Returns 400 for invalid IDs and 404 for a missing or mismatched preview. | Standard daemon authentication (bearer token for remote callers). No body. | `{ ticket }` in the API response envelope |
+| `GET /api/chats/{id}/html-previews/{previewId}?toolCallId=` | The page as the agent wrote it, for Copy file and Save to Downloads. Same refusals as the ticket. | Standard daemon authentication. | `{ html }` in the API response envelope, with `Cache-Control: no-store` |
 | `GET /api/html-preview-document/{previewId}?ticket=` | Redeem a ticket for its preview. Returns 404 for a missing, invalid, expired, used or mismatched ticket, or a missing preview. | Single-use ticket valid for 60 seconds. No bearer token required. | Raw `text/html; charset=utf-8` with a sandboxing CSP and `Cache-Control: no-store` |
 
 ### Chats — Commands
@@ -381,6 +390,28 @@ card (missing transcript / missing worktree); each re-emits an enriched
 | `POST /api/chats/{id}/continue-here` | Continue the session in its current (broken) location | `ok_empty` |
 | `POST /api/chats/{id}/continue-in-project-root` | Continue the session from the project root instead of the missing worktree | `ok_empty` |
 
+Source: `routes/chat_continue.rs`. A chat that a usage limit, a restart or a
+refused provider login stopped carries `stoppedBy` until it goes on.
+
+| Method & Path | Purpose | Body | Response |
+|---|---|---|---|
+| `POST /api/chats/{id}/continue` | Send the chat on, then its queued messages. A chat nothing stopped is left alone | None, or `SwitchProviderRequest` to go on with another provider | `ok_empty`; `409` when it can't go on, and the chat says why; `422` for a provider that isn't installed |
+| `POST /api/chats/{id}/wait-for-me` | Whether a chat at its usage limit waits for the person instead of continuing at the reset | `{ wait }` | `ok_empty`; `400` for a missing `wait` |
+
+Source: `routes/chat_unattended.rs`. In Unattended (`permissionMode: "yolo"`) a
+question the agent asks waits ten minutes. The chat's `questionClocks` gives the
+time each open one goes on, by request id. The daemon then answers with the
+options marked `(Recommended)`, or tells the agent to decide itself, and adds the
+question to the chat's `decidedAlone` until the person writes to the chat. It
+never answers a permission, a plan, a form of another program or a secret.
+
+| Method & Path | Purpose | Body | Response |
+|---|---|---|---|
+| `POST /api/chats/{id}/questions/{requestId}/wait` | Stop a question's clock, so it waits for the person | None | `ok_empty`; `404` when it has none |
+| `POST /api/chats/{id}/catch-up` | Where the session stands, written by its small model from the whole chat. Only after a person's press; it doesn't follow the setting for titles | None | `{ done?, open?, decided? }`, or null when nothing could be written; `404` for an unknown chat |
+| `POST /api/chats/{id}/read` | The person saw the chat on one of their devices. Clears `Chat.unreadAt` for all of them, unless the chat ended again after `unreadAt` | `{ unreadAt }`, the mark that device showed | `ok_empty`; `404` for an unknown chat |
+| `POST /api/chats/{id}/decisions/{decisionId}` | Send the agent another answer and take the decision off the list. It joins a running turn, else starts one | `{ answer }` | `ok_empty`; `400` for an empty answer; `404` when it is no longer listed; `409` when it could not be sent |
+
 ### Context and Mentions
 
 Source: `routes/context.rs`.
@@ -403,6 +434,7 @@ Source: `routes/attachments.rs`.
 |---|---|---|---|
 | `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata. Only PNG, JPEG, GIF and WebP get `kind: "image"`; the agent gets the path of every other file |
 | `GET /api/chats/{chatId}/attachments/{attachmentId}` | Serve an attachment's bytes | — | Raw bytes, `Content-Type` from `mediaType` |
+| `DELETE /api/chats/{chatId}/attachments/{attachmentId}` | Remove a file that was uploaded and then taken out of the message box | — | `ok_empty`, also when it is not there; `409` when a message took it, and it stays |
 
 `data` is base64; count/size/media-type limits are enforced server-side (over
 the 30 MB body cap, see [Transport](#transport)).
@@ -458,11 +490,19 @@ Source: `routes/worktree.rs`.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{id}/git/worktrees` | List a project's git worktrees | — | Worktree list |
-| `POST /api/chats/{id}/enable-worktree` | Move a chat onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
+| `POST /api/chats/{id}/enable-worktree` | Move a chat onto a new worktree | `{ baseBranch, branchName, copyFiles?, commands? }`; without the last two it gets what is kept for the project | `ok_empty`, `409` if the chat is mid-turn |
+| `GET /api/chats/{id}/worktree-setup` | The commands the chat's first message waits for | none | `{ status: 'running' \| 'failed', startedAt, output, exitCode? }`, `null` when nothing waits |
+| `POST /api/chats/{id}/worktree-setup/retry` | Run them again after a failure | none | Empty success |
+| `POST /api/chats/{id}/worktree-setup/start` | Let the message go out now; commands that still run go on | none | Empty success |
+| `GET /api/projects/{id}/worktree-setup` | What a new worktree gets: the files Git ignores, ticked per `.worktreeinclude`, and the commands to run | `?chatId=` or `?folder=` | `{ files: { path, copied }[], commands, lockFile }` |
+| `PUT /api/projects/{id}/worktree-setup` | Keep another choice | `{ copyFiles?: string[], commands?: string }`, one command per line | Empty success |
 | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
-| `POST /api/projects/{id}/git/delete-worktree` | Delete a linked worktree of this project and the branch it has checked out. `worktreePath` must resolve to exactly one registered worktree whose own git directory names that path and whose git directory is this project's; a `branchName` that is not its checked-out branch is refused with `409` and nothing is deleted | `{ worktreePath, branchName?, acknowledged? }` | `{ branchKept }`: `true` when the worktree is gone but its branch stayed, because the branch moved after its commits were read, or another checkout has it, is rebasing it or is bisecting it. `400` for a path that is not this project's linked worktree, or that more than one registration resolves to. `409` whose `error` names the work the delete would lose and whose `confirmToken` names those exact staged objects, file contents, commits, branch commit and open sessions, and ignored files by path only (any change gives a new token). The delete goes ahead only when `acknowledged` is that `confirmToken`. It first stops the sessions, tasks, launches and tunnels of every chat in the worktree, then checks the registration and the losses again, and answers `409` without deleting when either changed or a session would not stop or still runs. `confirmToken` is `null` when git could not read the worktree, or when it holds work the token cannot name (repositories or worktrees nested in it, tracked or not, submodules, a paused rebase); then nothing can force the delete. A git failure to remove the worktree answers `409` and deletes nothing |
+| `POST /api/projects/{id}/git/delete-worktree` | Delete a linked worktree of this project and the branch it has checked out. `worktreePath` must resolve to exactly one registered worktree whose own git directory names that path and whose git directory is this project's; a `branchName` that is not its checked-out branch is refused with `409` and nothing is deleted | `{ worktreePath, branchName?, acknowledged? }` | `{ branchKept }`: `true` when the worktree is gone but its branch stayed, because the branch moved after its commits were read, or another checkout has it, is rebasing it or is bisecting it. `400` for a path that is not this project's linked worktree, or that more than one registration resolves to. `409` whose `error` names the work the delete would lose and whose `confirmToken` names those exact staged objects, file contents, commits, branch commit and open sessions, and the ignored files that are nowhere else, by path only (any change gives a new token). The delete goes ahead only when `acknowledged` is that `confirmToken`. It first stops the sessions, tasks, launches and tunnels of every chat in the worktree, then checks the registration and the losses again, and answers `409` without deleting when either changed or a session would not stop or still runs. `confirmToken` is `null` when git could not read the worktree or list its ignored files, or when it holds work the token cannot name (repositories or worktrees nested in it, tracked or not, submodules, a paused rebase); then nothing can force the delete. A git failure to remove the worktree answers `409` and deletes nothing |
+| `GET /api/worktrees/space?fresh=true` | Every linked worktree of every project, largest first, and why each one stays. Reading the folders takes a while, so it runs behind the answer: ask again while `measuring`. An answer is good for ten minutes, with `fresh` for 20 seconds | — | `{ measuring, worktrees }`; `worktrees` is `null` before the first reading and after one that failed, which `fresh` starts again, else `{ path, title, bytes, stays }[]`. `stays` is `null` when the worktree can go, else `{ reason, usedThisWeek }` |
+| `POST /api/worktrees/delete` | Delete one worktree that can go. Everything is checked again first. Ignored files that are nowhere else, linked secrets and built programs among them, make it stay. Its branch stays, and files its sessions link to are kept with them | `{ path }` | Empty. `409` with the reason when it has to stay, `404` when git no longer lists it |
+| `GET /api/disk` | What is left on the disk that holds the data directory | — | `{ freeBytes }` |
 
 ### Worktree Switch Offers
 
@@ -480,7 +520,9 @@ the UI resolves the offer identically.
 ### Background Tasks
 
 Source: `routes/background_tasks.rs`. Backs the per-chat background-task
-panel (long-running bash/agent work started from a session).
+panel (long-running bash/agent work started from a session). A task that
+listens on a TCP port has `port`, which the daemon looks up every 5 to 30
+seconds; a change sends `background_task.updated`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
@@ -497,7 +539,7 @@ discovered on disk.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{projectId}/external-sessions` | Paginated list of discovered external sessions; also kicks off a background disk scan | `?offset=&limit=` (limit capped 0–200) | Page of sessions |
-| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat. It keeps `name` as its title; without one it is titled from `title`, the first prompt | `{ sessionId, adapterId, name?, title?, createdAt?, modifiedAt? }` | Imported chat |
+| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat. It keeps `name` as its title; without one it is titled from `title`, the first prompt. The chat's `importedAt` says when | `{ sessionId, adapterId, name?, title?, createdAt?, modifiedAt? }` | Imported chat |
 
 ### Session Transcripts
 
@@ -557,6 +599,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
+| `GET`, `PUT /api/settings/claude-chats` | How many days after its last use Claude deletes a chat: `cleanupPeriodDays` in Claude’s own `settings.json` on this worker, 30 without it. `36500` stands for always. `GET ?size=true` also measures the chats | `{ keepDays }`, 1 to 36500 | `{ keepDays, bytes }`. `409` when the file is not valid JSON, which leaves it as it was |
 | `GET /api/adapters/{adapterId}/config-conflicts` | Detect conflicting settings between Mainframe and the adapter's own config file (e.g. Claude's `settings.json`) | — | Conflict list |
 | `GET /api/providers/{id}/quota` | Read cached account-wide quota for a provider | — | `ProviderQuota`, or `ok_empty` if none observed yet |
 | `POST /api/providers/{id}/quota/refresh` | Force a live quota refresh | — | `ProviderQuota`, `ok_empty`, or `503` if the quota service isn't wired |
@@ -589,14 +632,15 @@ out-of-palette value fails to parse and 400s.
 ### Launch (Per-Project Process Control)
 
 Source: `routes/launch.rs`. Runs whatever a project's `.mainframe/launch.json`
-declares (dev servers, watchers, ...) as supervised child processes. The
+declares (dev servers, watchers, ...) as supervised child processes, or what its
+`package.json` and compose files offer when it has no such file. The
 config is always read fresh from disk on every call — a client's request body
 is never trusted as the source of truth for what to run.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
-| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` or `?folder=` | Configuration list, `[]` if no `launch.json` |
+| `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` or `?folder=` (worktree-aware; a removed folder still answers if something was launched there) | `{ statuses, tunnelUrls, effectivePath, outputBuffer, pages }` |
+| `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations. Without that file, the scripts of the `package.json` files and the services of the compose file, each with a `source` | `?chatId=` or `?folder=` | Configuration list, `[]` if there is nothing to launch |
 | `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` or `?folder=`, or `?unsentSession=true` with an optional `?folder=` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
 | `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` or `?folder=` | `ok_empty` |
 
@@ -621,10 +665,10 @@ tunnel, kept in its own file).
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified }` |
+| `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified, pairing }`: `pairing` is true while the tunnel belongs to an open pairing |
 | `GET /api/tunnel/config` | Whether a tunnel token is configured, and the last known URL | — | `{ hasToken, url }` |
-| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url }` | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
-| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig }` | `{ saved, saveError? }`; the disabled flag and, with `clearConfig`, the cleared credentials are one atomic write; 500 when `clearConfig` is set and that write fails (the tunnel is already stopped, and the saved config is unchanged) |
+| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url, pairing }`; with `pairing` nothing is saved, and the tunnel closes when nobody pairs or renews the code for six minutes | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
+| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig, pairing }`; `pairing` closes only a tunnel that a pairing opened | `{ saved, saveError? }`; the disabled flag and, with `clearConfig`, the cleared credentials are one atomic write; 500 when `clearConfig` is set and that write fails (the tunnel is already stopped, and the saved config is unchanged) |
 | `GET /api/tunnel/ports` | List active per-port quick tunnels | — | `{ tunnels: [{ port, url, state, scheme, dnsVerified }], daemonPort, httpsOrigins: true }`; `dnsVerified` is `false` after a timed-out DNS check, `null` while starting |
 | `POST /api/tunnel/ports/start` | Start (or join) a quick tunnel for a local port | `{ port, chatId, consumerId?, scheme? }`: `scheme` is `http` (default) or `https`; a `consumerId` holds the tunnel until released, none pins it until a stop | `{ url, port, scheme }`; 409 when the port is already tunnelled over the other scheme; 422 when an `https` dev server's certificate is not trusted by the daemon's machine (checked before launch; cloudflared keeps verifying it); 429 when the tunnel already has 256 holders |
 | `POST /api/tunnel/ports/stop` | Stop a quick tunnel for every consumer | `{ port }` | `ok_empty` |
@@ -649,7 +693,9 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | `POST /api/automations/{id}/webhooks/{triggerId}/register` | Connect a webhook trigger. Stores its HMAC secret the first time, then answers with the same one | — | Webhook credentials |
 | `POST /api/automations/{id}/runs` | Start a run manually | Optional run inputs | `202 Accepted`, run summary |
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
-| `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step |
+| `GET /api/automation-news` | What automations did by themselves since yesterday, and the runs whose agent sessions are open | — | `{ news, waiting }`; one row per automation: failures, then missed runs, then results |
+| `POST /api/automations/{id}/news-seen` | Hide what this automation did so far | — | `ok_empty` |
+| `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step. A failed action step has `sent`: each field as text parts, with `{ empty: { stepId, name } }` for a value that was missing. Stored credential values are masked in `sent`, `error` and the outputs |
 | `GET /api/automation-runs/{id}/output` | Get the whole result of one step | Query `step`: the step reference from the run detail | `{ output }`, or `413` when the result is over 1 MB |
 | `POST /api/automation-runs/{id}/cancel` | Cancel a running run | — | `ok_empty` |
 | `GET /api/automation-interactions` | List pending human-in-the-loop interactions | — | Interaction list |
@@ -750,8 +796,11 @@ the top-level chat's `delegatedWaiting`.
 
 A delegated child's permission push carries `data.chatId` = the nearest
 ancestor that is not itself a task chat (the chat whose `delegate_task` card
-holds the gate) and `data.taskChatId` = the child that asked. Every other
-push carries only its own `chatId`.
+holds the gate) and `data.taskChatId` = the child that asked. A failed
+automation run pushes `data.type` = `automation_failed` with `runId` and
+`automationId`, without a sound and without a `chatId`. Every other push
+carries only its own `chatId`. While an automation step waits for its agent,
+that chat pushes neither its result nor its error.
 
 Cancelling a held message (behind the normal auth layer):
 
@@ -778,7 +827,7 @@ helper signed with it, which the desktop app doesn't ship yet.
 | Method & Path | Purpose | Response |
 |---|---|---|
 | `GET /api/computer` | Whether this computer can have Computer Use and where its helper stands, whatever its chats do | `{ supported, state }`: `supported` only on a person's own Mac; `state` is `{ state, … }` as below, one of `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` or `ready` |
-| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`, and `pressWaiting: true` while one risky button waits for approval), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked` or `processEnded`) or `disconnected`; `404` for an unknown chat |
+| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`, and `pressWaiting: true` while one risky button waits for approval), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked`, `processEnded` or `notAnswered`, and `app`, the name of the app the chat had) or `disconnected`; `404` for an unknown chat |
 | `POST /api/chats/{chatId}/computer/stop` | The person's Stop: end the running action, the open question and the approval, and refuse new requests until the person writes to the chat again, which also ends the `stopped` state | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
 | `GET /api/computer/always-allowed` | The apps the person always allows, in every chat | `AlwaysAllowedApp[]`: `{ entryId, name, bundleId, signer?, mode, allowedAt }`; `503` while Computer Use is off or the helper isn't connected |
 | `DELETE /api/computer/always-allowed/{entryId}` | Take one back. A chat that has the app because of it loses it | The apps that are left, also for an unknown `entryId`; `503` as above |
@@ -889,6 +938,8 @@ reaches everyone.
 | `launch.tunnel` | `projectId`, `effectivePath`, `name`, `url` |
 | `launch.tunnel.failed` | `projectId`, `effectivePath`, `name`, `error` |
 | `launch.port.timeout` | `projectId`, `effectivePath`, `name`, `port` |
+| `worktree.setup` | `chatId`, `setup` (`null` once nothing waits). Sent to every client |
+| `launch.page` | `projectId`, `effectivePath`, `name`, `port`. Sent once per run, when a launch with a `source` prints a local address |
 | `launch.scopeReleased` | `projectId`, `effectivePath` |
 | `sessions.external.count` | `projectId`, `count` |
 | `chat.notification` (connection-global) | `title`, `body`, `level`, `kind?` |
@@ -1234,7 +1285,7 @@ fields, no `turnId` on matches, and every sub-agent step.
 | `session/close` | client → daemon | `{sessionId}` deactivates the session at once, so this connection's later prompts for it get `-32002`, and withdraws every prompt the session holds that is not inserted yet, from every connection: this connection's get `-32800` with `withdrawn: "closed"`, other connections' get `withdrawn: "session_cancel"`. Then, after this connection's earlier requests and the admissions already under way, it stops the turn, delegated children and background tasks, withdraws this connection's open gates with `$/cancel_request {requestId}`, and replies `{}` after the turn's last updates. A withdrawn prompt's `-32800` may come before or after the reply. Other connections' prompts sent after the close wait for the stopped turn to end, then run. Inactive or unknown sessions reply `{}` and change nothing. `-32603` when the session would not stop, or did not stop within fifteen seconds; the session then stays active here with its open gates, so the close can be retried. |
 | `session/set_title` | client → daemon | `{sessionId, title}` renames any session of the adapter, active on the connection or not, and returns `{title}` as stored (trimmed, whitespace collapsed). Every connection where the session is active gets `session_info_update {title}`, the caller's before the reply. A blank title gets `-32602`; an unknown session `-32002`. |
 | `session/delete` | client → daemon | `{sessionId}` stops the session on every connection as `session/close` would, every connection's prompts that are not inserted yet getting `-32800` with `withdrawn: "closed"`, then soft-deletes the chat: it leaves every list and later calls for it get `-32002`, while its row, worktree, branch, attachments and provider transcript stay. Replies `{}`, also for a repeat or an unknown session. A side chat gets `-32602`. `-32603` when the session would not stop; then nothing is deleted and every connection keeps it active, with its open gates. |
-| `session/prompt` | client → daemon | ACP v2 prompt lifecycle. `{sessionId, prompt, idempotencyKey?, _meta?}` replies `{messageId}` once the user message is inserted, the id its `user_message` update carries; a prompt sent while a turn runs is held, in arrival order, until its turn. `text` and `resource_link` blocks only (`-32602` otherwise). `_meta["_mainframe.dev"]` (`PromptSendMeta`) may carry `attachmentIds` from the upload REST route and `delivery`: `hold` (default), `steer` (join the running turn, else hold) or `steer_only` (join it or refuse), advertised in `capabilities.session.prompt._meta["_mainframe.dev"]` (`PromptCapabilitiesMeta`). A first text block starting `/name` runs the listed command of that name; metadata never names a command. A built-in or a skill selection never joins a running turn: `steer` holds it, and `steer_only` refuses it with `-31001` and `neverDelivered: true`, also when no turn runs. Attempts with one `idempotencyKey` (1–255 characters) insert once and share the answer; an error leaves the key unused. Errors: `-32602`, `-32002` (`data.sessionId`) for a session that is not active on this connection, `-32800` before insertion (`data["_mainframe.dev"]`: `PromptCancelled`, `withdrawn`: `session_cancel`, `request_cancel`, `removed`, `closed`, plus `draft` (`PromptDraft`: `content`, `attachmentIds?`, `messageId`, `timestamp`) for a connection that opted into `queuedPrompts` when the withdrawal took the prompt back out of the queue, never for `removed`), `-31001` refused, or unconfirmed when the agent's process ended holding it (`data["_mainframe.dev"]`: `PromptFailure`, `neverDelivered: true` when the agent certainly did not get it), `-32603`. No error leaves the message inserted. |
+| `session/prompt` | client → daemon | ACP v2 prompt lifecycle. `{sessionId, prompt, idempotencyKey?, _meta?}` replies `{messageId}` once the user message is inserted, the id its `user_message` update carries; a prompt sent while a turn runs is held, in arrival order, until its turn. `text` and `resource_link` blocks only (`-32602` otherwise). `_meta["_mainframe.dev"]` (`PromptSendMeta`) may carry `attachmentIds` from the upload REST route and `delivery`: `hold` (default), `steer` (join the running turn, else start one at once, past queued prompts and background agents) or `steer_only` (join it or refuse), advertised in `capabilities.session.prompt._meta["_mainframe.dev"]` (`PromptCapabilitiesMeta`). A first text block starting `/name` runs the listed command of that name; metadata never names a command. A built-in or a skill selection never joins a running turn: `steer` holds it, and `steer_only` refuses it with `-31001` and `neverDelivered: true`, also when no turn runs. Attempts with one `idempotencyKey` (1–255 characters) insert once and share the answer; an error leaves the key unused. Errors: `-32602`, `-32002` (`data.sessionId`) for a session that is not active on this connection, `-32800` before insertion (`data["_mainframe.dev"]`: `PromptCancelled`, `withdrawn`: `session_cancel`, `request_cancel`, `removed`, `closed`, plus `draft` (`PromptDraft`: `content`, `attachmentIds?`, `messageId`, `timestamp`) for a connection that opted into `queuedPrompts` when the withdrawal took the prompt back out of the queue, never for `removed`), `-31001` refused, or unconfirmed when the agent's process ended holding it (`data["_mainframe.dev"]`: `PromptFailure`, `neverDelivered: true` when the agent certainly did not get it), `-32603`. No error leaves the message inserted. |
 | `session/cancel` | client → daemon (notification) | Stop the foreground turn across devices. Pending requests for earlier prompts receive `-32800` with `withdrawn: "session_cancel"`. Inserted prompts keep their replies. If no connection is waiting for a queued prompt, the daemon [keeps it stopped](./guides/acp-facade.md#send-a-prompt) until the user resumes the queue, reclaims the draft by retrying the same key, or removes it. A successful Stop withdraws foreground requests with `$/cancel_request` and leaves listed background work and its requests active. Foreground requests remain answerable if Stop fails. A prompt sent after the cancel, from any connection, waits for the cancelled turn to end, or for the stop to fail, then runs. If Stop fails, the daemon restores the previous pause settings for input queued outside ACP. Ignored for a session that is not active on this connection. A Stop that closed the provider process, or failed while its turn goes on, adds a `warning` notice for the session's connections; a failed one is followed by the turn's current `state_update` (`running` or `requires_action`) and sends no `idle`. |
 | `$/cancel_request` | client → daemon (notification) | `{requestId}` withdraws one held `session/prompt` of this connection: every attempt on its key gets `-32800`. Inserted prompts and unknown ids are ignored. |
 | `session/resume` | client → daemon | Supply the session’s `cwd` from `session/list`. A mismatch returns `-32602`. Unknown sessions and sessions owned by another adapter return `-32002`. Omit `replayFrom` or send `null` for current state only (`itemCount: 0`). For history, use `{type:"start"}`, `{type:"_mainframe.dev/item",itemId}` or a negotiated `{type:"_mainframe.dev/revision",epoch,revision}` cursor. Invalid shapes return `-32602` without replay. The daemon sends requested history, current plans, child and root `replay_complete` markers for history requests, then current state. The reply activates the session and includes `configOptions` and `availableCommands`. Pending requests, any ongoing `compaction_update`, the optional `_mainframe.dev/queue_state` snapshot and buffered live updates follow. For history requests, `_meta["_mainframe.dev"].itemCount` counts the full snapshot. Clients with existing items keep them on an empty snapshot. An unknown or expired cursor triggers a full replay with `fullReplay: true`. Clients that negotiated revision cursors also receive `_meta["_mainframe.dev"].cursor: {epoch, revision}` for the resulting snapshot. |

@@ -1,7 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { daemonWs } from '../../../../lib/daemon/ws-client';
 import { getTunnelStatus, startTunnel, stopTunnel } from '../../../../lib/api/remote-access';
-import type { TunnelSaveOutcome, TunnelStatus } from '../../../../lib/api/remote-access';
+import type {
+  TunnelSaveOutcome,
+  TunnelStartOptions,
+  TunnelStatus,
+  TunnelStopOptions,
+} from '../../../../lib/api/remote-access';
 
 /**
  * UI states derived from the daemon's tunnel:status events and the initial
@@ -26,9 +31,12 @@ export interface UseTunnelStatusResult {
   reload: () => Promise<void>;
   togglingAction: 'start' | 'stop' | null;
   running: boolean;
+  /** Running for the paired devices, not only for a pairing that is open now. */
+  kept: boolean;
   verified: boolean;
-  start: (opts?: { token?: string; url?: string }) => Promise<TunnelActionResult>;
-  stop: (opts?: { clearConfig?: boolean }) => Promise<TunnelActionResult>;
+  refresh: () => Promise<boolean>;
+  start: (opts?: TunnelStartOptions) => Promise<TunnelActionResult>;
+  stop: (opts?: TunnelStopOptions) => Promise<TunnelActionResult>;
   retryVerify: () => Promise<void>;
 }
 
@@ -52,6 +60,7 @@ function deriveStateFromSnapshot(status: TunnelStatus): { uiState: TunnelUiState
 export function useTunnelStatus(port: number): UseTunnelStatusResult {
   const [state, setState] = useState<TunnelUiState>('idle');
   const [url, setUrl] = useState<string | null>(null);
+  const [pairing, setPairing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -60,6 +69,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
   // start()/stop() so that a stale REST snapshot from a pending refresh() is
   // discarded when a newer WS event already advanced the state.
   const genRef = useRef(0);
+  const stops = useRef(0);
 
   const running = state !== 'idle' && state !== 'error';
   const verified = state === 'ready';
@@ -75,6 +85,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
       const { uiState, url: derivedUrl } = deriveStateFromSnapshot(status);
       setUrl(derivedUrl);
       setState(uiState);
+      setPairing(status.pairing);
       return true;
     } catch (err) {
       console.warn('[settings/use-tunnel-status] failed to get tunnel status', err);
@@ -103,15 +114,23 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
       setLoading(false);
       setLoadFailed(false);
       applyWsEvent(e, setState, setUrl, setErrorMsg);
+      // The event doesn't say what the tunnel is for, and another window may have opened it.
+      if (e['state'] === 'ready')
+        getTunnelStatus(port).then(
+          (status) => setPairing(status.pairing),
+          () => undefined,
+        );
     });
-  }, []);
+  }, [port]);
 
   const start = useCallback(
-    async (opts?: { token?: string; url?: string }): Promise<TunnelActionResult> => {
+    async (opts?: TunnelStartOptions): Promise<TunnelActionResult> => {
       setTogglingAction('start');
       genRef.current += 1;
+      const stopped = stops.current;
       try {
         setState('starting');
+        setPairing(opts?.pairing === true);
         setErrorMsg(null);
         const result = await startTunnel(port, opts);
         setUrl(result.url);
@@ -122,25 +141,33 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
       } catch (err) {
         console.warn('[settings/use-tunnel-status] tunnel start failed', err);
         const error = err instanceof Error ? err.message : String(err);
-        setErrorMsg(error);
-        setState('error');
+        if (stops.current === stopped) {
+          setErrorMsg(error);
+          setState('error');
+        }
         return { ok: false, error };
       } finally {
-        setTogglingAction(null);
+        // A stop can begin before the start it ends has answered.
+        setTogglingAction((action) => (action === 'start' ? null : action));
       }
     },
     [port, refresh],
   );
 
   const stop = useCallback(
-    async (opts?: { clearConfig?: boolean }): Promise<TunnelActionResult> => {
+    async (opts?: TunnelStopOptions): Promise<TunnelActionResult> => {
       setTogglingAction('stop');
       genRef.current += 1;
+      stops.current += 1;
       try {
         const outcome = await stopTunnel(port, opts);
-        setState('idle');
-        setUrl(null);
         setErrorMsg(null);
+        if (opts?.pairing) {
+          await refresh();
+        } else {
+          setState('idle');
+          setUrl(null);
+        }
         return { ok: true, ...outcome };
       } catch (err) {
         console.warn('[settings/use-tunnel-status] tunnel stop failed', err);
@@ -151,7 +178,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
         await refresh();
         return { ok: false, error };
       } finally {
-        setTogglingAction(null);
+        setTogglingAction((action) => (action === 'stop' ? null : action));
       }
     },
     [port, refresh],
@@ -171,7 +198,9 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
     reload,
     togglingAction,
     running,
+    kept: running && !pairing,
     verified,
+    refresh,
     start,
     stop,
     retryVerify,

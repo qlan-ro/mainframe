@@ -9,7 +9,7 @@ export function SettingGroup({ title, note, children }: { title: string; note?: 
       <div className="flex flex-col gap-1 [&:not(:has([data-setting-row]))]:hidden">
         <SectionHeader className="p-0">{title}</SectionHeader>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
-        <div className="divide-y divide-border">{children}</div>
+        <div>{children}</div>
       </div>
     </SearchRows.Provider>
   );

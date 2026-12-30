@@ -14,8 +14,11 @@ export type ComputerMode = 'seeOnly' | 'seeAndControl';
 /** `unknown` is one a newer helper needs. */
 export type ComputerPermission = 'screenRecording' | 'accessibility' | 'unknown';
 
-/** After `person`, the chat can't ask again before the person writes to it. */
-export type ComputerStopReason = 'person' | 'appQuit' | 'appReplaced' | 'screenLocked' | 'processEnded';
+/**
+ * After `person`, the chat can't ask again before the person writes to it. After `notAnswered`, a question for an app
+ * ran out.
+ */
+export type ComputerStopReason = 'person' | 'appQuit' | 'appReplaced' | 'screenLocked' | 'processEnded' | 'notAnswered';
 
 export interface ComputerApp {
   name: string;
@@ -51,7 +54,8 @@ export type ComputerState =
   | { state: 'waitingForApproval' }
   /** `pressWaiting`: one risky button waits for its own approval. */
   | { state: 'active'; app: ComputerApp; mode: ComputerMode; pressWaiting?: boolean }
-  | { state: 'stopped'; reason: ComputerStopReason }
+  /** `app` is the name of the app the chat had, if it had one. */
+  | { state: 'stopped'; reason: ComputerStopReason; app?: string }
   /** The helper went away while this chat was using it. */
   | { state: 'disconnected' };
 

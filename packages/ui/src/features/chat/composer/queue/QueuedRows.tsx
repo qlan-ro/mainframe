@@ -12,8 +12,11 @@ import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { queueAction, report } from './queue-action';
 import { drop, REMOVABLE } from '../../outbox/outbox';
+import { KeepBox } from '../../outbox/KeepBox';
 import { useBringBack, useShownRecords } from '../../outbox/use-bring-back';
+import { SetAsideRow } from '../unsent/SetAside';
 import { UNSAVED, UnsentNotices } from '../unsent/UnsentNotices';
+import { queuePause } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { ComposerHint } from '../composer-card-context';
 import { focusVisibleComposer } from '../focus-composer';
@@ -164,9 +167,10 @@ function useQueuedRows(takeBack: TakeBack): QueueRow[] {
     .filter((ref): ref is QueuedMessageRef => ref != null && ref.steered !== true)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const blockedHead = Boolean(queued[0]?.delivery);
-  const resumeIndex = queued.findIndex((row) => row.pauseReason != null);
+  const pauses = queued.map((row) => queuePause(row, extras?.state.chatConfig?.stoppedBy));
+  const resumeIndex = pauses.findIndex((pause) => pause != null);
   return queued.map((row, index) => {
-    const { messageId, content, attachmentIds, delivery, pauseReason, heldByWork, chatId } = row;
+    const { messageId, content, attachmentIds, delivery, heldByWork, chatId } = row;
     const canResume = !blockedHead && !delivery && index === resumeIndex;
     const sendNow = canResume && heldByWork === true;
     return {
@@ -178,7 +182,7 @@ function useQueuedRows(takeBack: TakeBack): QueueRow[] {
         ? DELIVERY_NOTE[delivery]
         : blockedHead
           ? 'Waiting on the message above'
-          : pauseReason && `Paused · ${pauseReason}`,
+          : pauses[index] && `Paused · ${pauses[index]}`,
       failure: delivery ? DELIVERY_FAILURE[delivery] : undefined,
       onMarkSent:
         delivery === 'unconfirmed' && extras
@@ -224,7 +228,7 @@ function useHeldRows(takeBack: TakeBack): QueueRow[] {
   });
 }
 
-const UNCONFIRMED = 'It may already have reached the agent. Check the conversation before sending it again.';
+const UNCONFIRMED = 'It may already have reached the agent. Check the chat before sending it again.';
 
 export function QueuedRows() {
   const takeBack = useBringBack();
@@ -234,7 +238,9 @@ export function QueuedRows() {
   const { stopped } = takeBack;
   return (
     <>
+      <KeepBox />
       <UnsentNotices onEdit={(id) => takeBack.edit(id, 'above')} />
+      <SetAsideRow />
       {stopped > 0 && (
         <p
           role="status"

@@ -22,8 +22,7 @@ pub(super) struct Frame {
 }
 
 fn encode(value: impl Serialize) -> Result<Vec<u8>, ApiError> {
-    serde_json::to_vec(&value)
-        .map_err(|_| ApiError::Conflict("Couldn’t read this conversation.".into()))
+    serde_json::to_vec(&value).map_err(|_| ApiError::Conflict("Couldn’t read this session.".into()))
 }
 
 fn fingerprint(value: impl Serialize) -> Result<String, ApiError> {
@@ -38,7 +37,7 @@ impl Frame {
     pub fn bytes(&self) -> Result<Vec<u8>, ApiError> {
         if !self.fits()? {
             return Err(ApiError::Conflict(
-                "This conversation is too large to share. Start a shorter branch.".into(),
+                "This session is too large to share. Start a shorter branch.".into(),
             ));
         }
         encode(self)
@@ -131,7 +130,7 @@ pub(super) async fn snapshot(
 }
 
 fn unreadable() -> ApiError {
-    ApiError::Unavailable("Couldn’t read this conversation. Try again.".into())
+    ApiError::Unavailable("Couldn’t read this session. Try again.".into())
 }
 
 #[cfg(test)]

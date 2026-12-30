@@ -16,7 +16,7 @@ interface AccountRowProps extends Omit<ComponentProps<typeof Item>, 'title'> {
 export function AccountRow({ icon, title, description, children, className, ...props }: AccountRowProps) {
   return (
     <Item size="sm" className={cn('relative flex-nowrap gap-3 px-0 py-2', className)} {...props}>
-      <ItemMedia variant="icon">{icon}</ItemMedia>
+      <ItemMedia className="[&_svg]:size-4">{icon}</ItemMedia>
       <ItemContent className="min-w-0 gap-0">
         <ItemTitle className="w-full">
           <FadeLabel>{title}</FadeLabel>

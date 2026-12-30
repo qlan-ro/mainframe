@@ -1,11 +1,14 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { setComposerQuote } from '../../../store/composer-quote';
+import { useTakenBack } from '../../../store/taken-back';
 import { receiveSessionLists } from './session-lists';
 import { composerDraftKey, earlierSends } from '../../../store/composer-drafts';
+import { useChatsStore } from '../../../store/chats';
 import { useServersStore } from '../../../store/servers';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { getActiveDaemonTarget } from '../../../lib/auth';
+import { openPushedChat } from '../../../lib/open-push';
 import {
   decodeEmbedEvent,
   emptyTranscriptState,
@@ -28,6 +31,7 @@ export function useTranscriptBridge(
   chatId: string | undefined,
   display: TranscriptDisplay,
   generation: string,
+  bot?: string,
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
@@ -38,6 +42,7 @@ export function useTranscriptBridge(
   const initialized = usePreferenceDelivery(preferences, page, request);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
+    bot,
     display,
     generation,
     request,
@@ -153,9 +158,12 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
   if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
   receiveSessionLists(event, followed);
   if (event.type === 'open-session' && current && event.chatId === chatId && event.targetChatId !== chatId) {
-    router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
+    const listed = useChatsStore.getState().chats.some(({ id }) => id === event.targetChatId);
+    if (event.kind === 'place' && !listed) void openPushedChat(event.targetChatId);
+    else router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
   if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
+  if (event.type === 'take-back' && current && event.chatId === chatId) useTakenBack.setState({ message: event });
   if (event.type === 'open-link' && current && chatId && endpoint.current)
     openEmbedLink(event.url, document, endpoint.current);
   return event;
@@ -163,6 +171,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
 
 type Selection = {
   chatId?: string;
+  bot?: string;
   display: TranscriptDisplay;
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
@@ -170,10 +179,12 @@ type Selection = {
   initialized: (generation: string, preferences: Preferences) => void;
 };
 
-function useChatSelection({ chatId, display, generation, request, setFailure, initialized }: Selection) {
+function useChatSelection({ chatId, bot, display, generation, request, setFailure, initialized }: Selection) {
   const latest = useRef(display);
+  const named = useRef(bot);
   useEffect(() => {
     latest.current = display;
+    named.current = bot;
   });
   const page = useRef(generation);
   const opened = useRef('');
@@ -190,7 +201,18 @@ function useChatSelection({ chatId, display, generation, request, setFailure, in
   useEffect(() => {
     if (!chatId) return;
     let active = true;
-    const selected = { chatId, generation, request, setFailure, initialized, display: latest, page, opened, endpoint };
+    const selected = {
+      chatId,
+      named,
+      generation,
+      request,
+      setFailure,
+      initialized,
+      display: latest,
+      page,
+      opened,
+      endpoint,
+    };
     switching.current = switching.current.then(() => selectChat(selected, () => active));
     return () => {
       active = false;
@@ -200,8 +222,9 @@ function useChatSelection({ chatId, display, generation, request, setFailure, in
   return { endpoint, opened };
 }
 
-type Selected = Omit<Selection, 'chatId' | 'display'> & {
+type Selected = Omit<Selection, 'chatId' | 'bot' | 'display'> & {
   chatId: string;
+  named: { current: string | undefined };
   display: { current: TranscriptDisplay };
   page: { current: string };
   opened: { current: string };
@@ -221,11 +244,12 @@ async function selectChat(selected: Selected, active: () => boolean) {
   if (config) endpoint.current = config.endpoint;
   const display = selected.display.current;
   const earlier = earlierSends(composerDraftKey(useServersStore.getState().activeId, chatId));
-  const sends = earlier.length ? { sends: earlier } : {};
+  const bot = selected.named.current;
+  const carried = { ...(earlier.length && { sends: earlier }), ...(bot && { bot }) };
   const outcome = await request(
     config
-      ? { type: 'init', config: { version: 1, ...config, chatId, ...display }, ...sends }
-      : { type: 'open-chat', chatId, ...sends },
+      ? { type: 'init', config: { version: 1, ...config, chatId, ...display }, ...carried }
+      : { type: 'open-chat', chatId, ...carried },
     active,
   ).catch(() => 'unavailable' as const);
   if (outcome === 'accepted') {
@@ -248,7 +272,7 @@ async function daemonConnection() {
   if (!baseUrl || !token) throw new Error('Pairing required');
   const url = new URL(baseUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.href !== url.origin + '/') {
-    throw new Error('Invalid daemon origin');
+    throw new Error('Invalid worker address');
   }
   return { endpoint: url.origin, token, label: label || undefined };
 }

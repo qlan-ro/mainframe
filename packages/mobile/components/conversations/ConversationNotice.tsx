@@ -12,9 +12,9 @@ interface Props {
 }
 
 /** A link that started the app left nothing to go back to. */
-const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/projects'));
+export const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/projects'));
 
-export function ConversationNotice({ title = 'Conversation', message, action = 'Retry', onAction }: Props) {
+export function ConversationNotice({ title = 'Session', message, action = 'Retry', onAction }: Props) {
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar back title={title} testID="conversation-nav" onBackPress={leave} />

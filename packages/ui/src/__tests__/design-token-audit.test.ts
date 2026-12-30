@@ -37,6 +37,8 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
     'features/sessions/new-thread/welcome-parts.tsx: tracking-[-0.01em]': 1,
     // The stock shortcut treatment of the registry primitive.
     'components/ui/command.tsx: tracking-widest': 1,
+    // A pairing code is read off the screen letter by letter.
+    'features/settings/panes/remote-access/PairingSection.tsx: tracking-widest': 1,
   },
 };
 

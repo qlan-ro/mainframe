@@ -50,6 +50,8 @@ impl ChatsRepository {
           SELECT id FROM chats WHERE id=? AND deleted_at IS NULL
           UNION SELECT c.id FROM tree JOIN chats c ON c.parent_chat_id=tree.id
           WHERE c.deleted_at IS NULL AND c.temporary=0
+          UNION SELECT c.id FROM tree JOIN project_bot_consults r ON r.home_chat_id=tree.id
+            JOIN chats c ON c.id=r.chat_id WHERE c.deleted_at IS NULL
         ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE id IN (SELECT id FROM tree)"
         );
         let mut chats = self.query_chats(&sql, [root])?;

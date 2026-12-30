@@ -81,11 +81,15 @@ async fn inputs_reach_the_provider_and_a_missing_one_refuses_the_send_and_the_mo
     let record = get(&facade, &format!("/api/chats/{chat}")).await;
     assert_eq!(record["data"]["boundProjectPath"], json!(site));
     assert_eq!(record["data"]["inputFolders"], json!([briefs]));
+    assert_eq!(record["data"]["lastWrittenAt"], json!(null));
     assert_move_refused(&facade, &chat).await;
 
     let prompt = json!({ "sessionId": chat, "prompt": [{ "type": "text", "text": "build both" }] });
     let reply = request(&mut ws, 2, "session/prompt", prompt.clone()).await;
     assert!(reply.get("result").is_some(), "{reply}");
+    let record = get(&facade, &format!("/api/chats/{chat}")).await;
+    let wrote_at = record["data"]["lastWrittenAt"].clone();
+    assert!(wrote_at.is_string(), "{record}");
     let sent = adapter.sent()[0].0.clone();
     assert!(sent.starts_with("<mainframe-session-folders>"), "{sent}");
     assert!(
@@ -108,6 +112,35 @@ async fn inputs_reach_the_provider_and_a_missing_one_refuses_the_send_and_the_mo
     assert_eq!(adapter.sent().len(), 1, "no turn reaches the provider");
     let record = get(&facade, &format!("/api/chats/{chat}")).await;
     assert_eq!(record["data"]["missingInputFolders"], json!([briefs]));
+    assert_eq!(record["data"]["lastWrittenAt"], wrote_at);
+}
+
+#[tokio::test]
+async fn a_worktree_session_keeps_its_inputs_and_tells_the_provider_where_it_works() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    let facade = spawn_facade_server(adapter.clone()).await;
+    let dirs: Vec<_> = (0..3).map(|_| tempfile::tempdir().unwrap()).collect();
+    let [site, briefs, tree] = [0, 1, 2].map(|i| dir_string(&dirs[i]));
+    std::fs::write(dirs[2].path().join(".git"), "gitdir: elsewhere").unwrap();
+    let pid = named_project(&facade, &[&site, &briefs]).await;
+    let (mut ws, _) = connect(&facade, json!({})).await;
+    let meta = json!({
+        "projectId": pid, "worktreePath": tree, "branchName": "discounts",
+        "boundProjectPath": site, "inputFolders": [briefs],
+    });
+    let created = request(&mut ws, 1, "session/new", new_session(&tree, meta)).await;
+    let chat = created["result"]["sessionId"].as_str().expect("created");
+    let record = get(&facade, &format!("/api/chats/{chat}")).await;
+    assert_eq!(record["data"]["worktreePath"], json!(tree));
+    assert_eq!(record["data"]["inputFolders"], json!([briefs]));
+
+    let prompt = json!({ "sessionId": chat, "prompt": [{ "type": "text", "text": "go" }] });
+    request(&mut ws, 2, "session/prompt", prompt).await;
+    let sent = adapter.sent()[0].0.clone();
+    assert!(
+        sent.contains(&format!("working folder is {tree};")),
+        "{sent}"
+    );
 }
 
 #[tokio::test]
@@ -140,7 +173,7 @@ async fn session_new_refuses_inputs_that_are_not_distinct_present_linked_folders
             json!({ "projectId": pid, "inputFolders": [gone] }),
         ),
         ("no named project", json!({ "inputFolders": [briefs] })),
-        ("a worktree", wt),
+        ("a worktree of no named folder", wt),
     ];
     let (mut ws, _) = connect(&facade, json!({})).await;
     for (id, (label, meta)) in (1..).zip(cases) {

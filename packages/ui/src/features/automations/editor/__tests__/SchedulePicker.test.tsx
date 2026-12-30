@@ -130,7 +130,7 @@ it('offers only every-N-hours presets that divide a day, and saves the one picke
 
 it('switching on the missed-run policy saves it, under the same label either way', async () => {
   const onChange = setup(DAILY);
-  const missed = () => screen.getByRole('switch', { name: 'If my Mac was off, run when it starts' });
+  const missed = () => screen.getByRole('switch', { name: 'If my Mac was off or asleep, run once when it’s back' });
   expect(missed()).not.toBeChecked();
   await click('onmissed');
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...trigger(DAILY), onMissed: 'run_once' });

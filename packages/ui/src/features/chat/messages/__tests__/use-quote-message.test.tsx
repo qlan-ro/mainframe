@@ -12,7 +12,7 @@ import {
 } from '@assistant-ui/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { useComposerSegments } from '../../composer/segments/segment-store';
+import { draftItemsOf } from '../../composer/draft-content/draft-content-store';
 import { useQuoteMessage } from '../use-quote-message';
 
 vi.mock('../../runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'side' }));
@@ -48,7 +48,7 @@ function QuotePoint() {
   return <button onClick={() => quote('Second option')}>Quote</button>;
 }
 
-it('takes the text typed beside the quoted reply and leaves the main chat’s unsent text alone', () => {
+it('adds the quote to the chat it is in and leaves the typed text of both chats alone', () => {
   render(
     <Main>
       <Side>
@@ -60,8 +60,7 @@ it('takes the text typed beside the quoted reply and leaves the main chat’s un
   fireEvent.change(screen.getByLabelText('Side'), { target: { value: 'about the first' } });
   fireEvent.click(screen.getByText('Quote'));
   expect(screen.getByLabelText('Main')).toHaveValue('unsent in main');
-  expect(screen.getByLabelText('Side')).toHaveValue('');
-  const draft = useComposerSegments.getState().byThread.side!;
-  expect(draft.committed.map(({ text }) => text)).toEqual(['about the first']);
-  expect(draft.liveQuote?.text).toBe('Second option');
+  expect(screen.getByLabelText('Side')).toHaveValue('about the first');
+  expect(draftItemsOf('side')).toEqual([expect.objectContaining({ kind: 'quote', quote: 'Second option' })]);
+  expect(draftItemsOf('main')).toEqual([]);
 });

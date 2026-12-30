@@ -195,9 +195,11 @@ async function checkWrapping(page: Page) {
     width: el.getBoundingClientRect().width,
     clamped: el.querySelector('[data-clamp]') !== null,
     column: el.closest('[data-testid="chat-transcript"]')!.getBoundingClientRect().width,
+    // How far the messages reach past the text, to the message box's edge.
+    outset: parseFloat(getComputedStyle(el).getPropertyValue('--mf-tr-outset')),
   }));
   expect(box.clamped).toBe(false);
-  expect(box.width).toBeLessThanOrEqual(box.column * 0.85 + 1);
+  expect(box.width).toBeLessThanOrEqual((box.column + box.outset) * 0.85 + 1);
   expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth + 1);
 
   await waitForIdle(page, 60_000);

@@ -1,6 +1,5 @@
 use super::*;
 use crate::title_generator::resolve_title_binary;
-use mainframe_services::settings::read_setting;
 impl ChatLifecycleManager {
     /// Generates a title for the chat as it stood at `revision`: a rename
     /// that lands meanwhile wins.
@@ -17,15 +16,7 @@ impl ChatLifecycleManager {
             return;
         };
         let adapter_id = cell.lock_recover().chat.adapter_id.clone();
-        if read_setting(
-            self.shared.deps.settings(),
-            "general",
-            "titleGeneration.disabled",
-        )
-        .await
-        .as_deref()
-            == Some("true")
-        {
+        if !self.shared.small_model_enabled().await {
             debug!(
                 chat_id,
                 adapter_id = %adapter_id,

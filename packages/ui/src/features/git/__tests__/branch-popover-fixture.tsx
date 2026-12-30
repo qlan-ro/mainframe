@@ -4,16 +4,37 @@ import { beforeAll, beforeEach, expect, vi } from 'vitest';
 import type { BranchListResult, Chat } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as api from '@/lib/api/git';
+import type { MfToastOptions } from '@/lib/toast';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { BranchDialogs, BranchPopover, type BranchPopoverProps } from '../BranchPopover';
 import { requestGitConfirm } from '../git-confirm';
 
-const toasts = vi.hoisted(() => [] as string[]);
+const { toasts, options, showing } = vi.hoisted(() => ({
+  toasts: [] as string[],
+  options: [] as MfToastOptions[],
+  showing: new Map<string, string>(),
+}));
 export const raised = toasts;
+/** What came with each of them. */
+export const raisedWith = options;
+/** The notices with an id that still show. */
+export const standing = () => [...showing.values()];
 vi.mock('@/lib/toast', () => {
-  const raise = (kind: string) => (title: string) => toasts.push(`${kind}: ${title}`);
+  const raise =
+    (kind: string) =>
+    (title: string, opts: MfToastOptions = {}) => {
+      toasts.push(`${kind}: ${title}`);
+      options.push(opts);
+      if (opts.id) showing.set(opts.id, title);
+    };
   return {
-    mfToast: { success: raise('success'), error: raise('error'), info: raise('info'), warning: raise('warning') },
+    mfToast: {
+      success: raise('success'),
+      error: raise('error'),
+      info: raise('info'),
+      warning: raise('warning'),
+      dismissIfActive: (id: string) => showing.delete(id),
+    },
   };
 });
 vi.mock('@/lib/api/git');
@@ -64,6 +85,8 @@ beforeEach(() => {
   threads.threadItems = [];
   newSession.mockResolvedValue({ id: 'new' } as Chat);
   raised.length = 0;
+  raisedWith.length = 0;
+  showing.clear();
   git.getGitBranches.mockResolvedValue(BRANCHES);
   git.getGitStatus.mockResolvedValue([]);
   git.getProjectWorktrees.mockResolvedValue([{ path: '/wt/wt-dir', branch: 'topic' }]);

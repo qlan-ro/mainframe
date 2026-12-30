@@ -66,7 +66,7 @@ interface PermissionProps {
 }
 const ACCESS = [
   { id: 'read', label: 'Read only', testId: 'external-clients-access-read' },
-  { id: 'control', label: 'Control chats', testId: 'external-clients-access-control' },
+  { id: 'control', label: 'Control sessions', testId: 'external-clients-access-control' },
 ] as const;
 
 function ClientPermissions({ access, setAccess, mode, setMode, busy }: PermissionProps) {
@@ -197,7 +197,7 @@ function PermissionCeiling({ mode, setMode, busy }: Pick<PermissionProps, 'mode'
           ))}
         </SelectContent>
       </Select>
-      <p className="text-sm text-muted-foreground">Can start, message, stop and configure chats up to this level.</p>
+      <p className="text-sm text-muted-foreground">Can start, message, stop and configure sessions up to this level.</p>
     </div>
   );
 }

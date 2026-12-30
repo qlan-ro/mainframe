@@ -39,7 +39,7 @@ function open(options: { onOpenFork?: () => void; fork?: () => Promise<void> } =
 
 it('goes by the listed title until the conversation opens, and drops it when access ends', () => {
   const { send } = open();
-  const named = (name: string) => screen.getByRole('button', { name: `Switch conversation, now in Garden / ${name}` });
+  const named = (name: string) => screen.getByRole('button', { name: `Switch session, now in Garden / ${name}` });
   expect(named('Pricing copy')).toBeVisible();
   send(makeFrame({ title: 'Pricing copy, final' }));
   expect(named('Pricing copy, final')).toBeVisible();
@@ -62,7 +62,7 @@ it('shows the live conversation without anything that acts on this machine', asy
       ],
     }),
   );
-  expect(screen.getByRole('button', { name: 'Switch conversation, now in Garden / Launch copy' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Switch session, now in Garden / Launch copy' })).toBeVisible();
   expect(screen.getByTestId('chat-header-note')).toHaveTextContent('Shared by James · Read-only');
   expect(screen.getByTestId('shared-session-live')).toBeVisible();
   const conversation = within(screen.getByTestId('shared-transcript'));
@@ -85,13 +85,13 @@ it('keeps every step on its own line when the sharer’s worker does not say whi
   expect(steps.map((row) => row.textContent)).toEqual(['Ran 1 command', 'Ran 1 command']);
 });
 
-const NOT_YET = 'Fork privately. You can fork once the conversation is open';
+const NOT_YET = 'Fork privately. You can fork once the session is open';
 it.each<[FollowStatus, string, string | null]>([
   ['connecting', 'Waiting for James’s worker.', NOT_YET],
   ['offline', 'James’s worker is offline', NOT_YET],
   ['disconnected', 'Can’t reach Mainframe Cloud', NOT_YET],
   ['ended', 'James no longer shares this session with you.', null],
-  ['changed', 'James’s session no longer holds the conversation that was shared with you', null],
+  ['changed', 'James’s session no longer holds the messages that were shared with you', null],
   ['removed', 'You no longer have access', null],
 ])('hides the title and the conversation when %s, and says why', (status, text, fork) => {
   const { send } = open();

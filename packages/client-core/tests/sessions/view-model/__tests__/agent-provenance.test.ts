@@ -66,7 +66,7 @@ it('lists a chat’s delegated children, latest first, each once and waiting whi
 it.each([
   [['a'], '1 message from "A" after this turn'],
   [['a', 'a'], '2 messages from "A" after this turn'],
-  [['a', 'b'], '2 messages from 2 chats after this turn'],
+  [['a', 'b'], '2 messages from 2 sessions after this turn'],
 ])('sums up the messages held from %j', (senders, headline) => {
   const entries = senders.map((fromChatId, index) => ({ entryId: `ob${index}`, fromChatId, preview: 'x' }));
   expect(outboxHeadline(entries, (id) => `"${id.toUpperCase()}"`)).toBe(headline);

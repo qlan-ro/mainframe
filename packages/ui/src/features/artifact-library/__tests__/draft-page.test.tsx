@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { deleteArtifactDraft, editArtifactDraft, getArtifactDraft, listArtifactDrafts } from '@/lib/api/artifacts';
+import { editArtifactDraft, getArtifactDraft, listArtifactDrafts } from '@/lib/api/artifacts';
 import { artifactPreviews } from '@/lib/api/artifact-previews';
 import { ArtifactLibrary } from '../ArtifactLibrary';
 import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
 import { previewWorker } from './preview-fixtures';
+import { storeDeletes } from '../../undo-delete/pending';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 
 beforeEach(() => void render(<ConfirmDialogHost />));
@@ -14,7 +15,6 @@ vi.mock('@/lib/api/artifacts', () => ({
   getArtifactDraft: vi.fn(),
   listArtifactDrafts: vi.fn(),
   editArtifactDraft: vi.fn(),
-  deleteArtifactDraft: vi.fn(),
   importArtifactDraft: vi.fn(),
   markArtifactPublished: vi.fn(),
 }));
@@ -118,22 +118,19 @@ it('keeps only what the running page itself saves, and nothing once that is turn
   expect(worker.saved).toEqual([{ plan: 'team' }]);
 });
 
-it('deletes a draft after a second yes and goes back to the list', async () => {
+it('discards a draft at once and goes back to a list without it', async () => {
   const user = userEvent.setup();
   const draft = makeDraft({ entrypoint: 'brief.md' });
-  vi.mocked(listArtifactDrafts)
-    .mockResolvedValueOnce([makeSummary(draft)])
-    .mockResolvedValue([]);
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
   vi.mocked(getArtifactDraft).mockResolvedValue(draft);
-  vi.mocked(deleteArtifactDraft).mockResolvedValue(undefined);
   render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
   await screen.findByTestId('artifact-library-markdown-preview');
   const menu = within(screen.getByTestId('artifact-bar')).getByRole('button', { name: 'Actions for Launch brief' });
   await user.click(menu);
-  await user.click(await screen.findByRole('menuitem', { name: 'Discard draft…' }));
-  expect(deleteArtifactDraft).not.toHaveBeenCalled();
-  await user.click(await screen.findByRole('button', { name: 'Discard draft' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Discard draft' }));
   await waitFor(() => expect(screen.queryByTestId('artifact-bar')).not.toBeInTheDocument());
-  expect(deleteArtifactDraft).toHaveBeenCalledWith(PROJECT_ID, draft.id);
-  await waitFor(() => expect(screen.queryByTestId('artifact-library-draft-draft-1')).not.toBeInTheDocument());
+  await waitFor(() => expect(listArtifactDrafts).toHaveBeenCalled());
+  expect(screen.queryByTestId('artifact-library-draft-draft-1')).toBeNull();
+  act(() => storeDeletes([]));
+  expect(await screen.findByTestId('artifact-library-draft-draft-1')).toBeVisible();
 });

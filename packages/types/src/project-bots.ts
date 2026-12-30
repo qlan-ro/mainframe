@@ -108,6 +108,8 @@ export interface ConsultRequest extends ProjectContext {
   draft?: ConsultDraft;
   /** One file the member chose for this consult; it reaches that turn only. */
   fileReference?: FileReference;
+  /** Files and pictures the question brings along, under the limits of an upload. */
+  attachments?: { name: string; mediaType: string; data: string }[];
 }
 
 /** The member's answer to a proposal, from the Home it was made in. An approval starts a consult. */

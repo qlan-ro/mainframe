@@ -49,7 +49,7 @@ pub(super) fn definition() -> ToolDef {
 
 fn properties() -> Value {
     json!({
-        "credential": string_schema(NAME_MAX, "The credential's name, from credential_list."),
+        "credential": string_schema(NAME_MAX, "The credential's name, from credential_list or from `@key:Name` in a message."),
         "url": string_schema(URL_MAX, "The full https:// address."),
         "method": { "enum": METHODS, "description": "Default GET." },
         "headers": {
@@ -231,6 +231,12 @@ fn answered(answer: &CredentialAnswer) -> Result<Value, ToolError> {
     result["status"] = json!("answered");
     if answer.body.is_none() {
         result["note"] = json!("The body is not plain text, so it is left out.");
+    }
+    if answer.http_status == 401 {
+        result["note"] = json!(
+            "The service refused the credential. If `auth` is right, say so and end your turn: \
+             Mainframe then offers the user to replace the value, and tells you when to try again."
+        );
     }
     Ok(result)
 }

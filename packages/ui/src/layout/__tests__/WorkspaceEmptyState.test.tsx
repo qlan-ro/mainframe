@@ -16,7 +16,10 @@ const project = vi.hoisted(() => ({
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => project }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => project.recent }));
 
@@ -53,6 +56,7 @@ it('opens what each row names', () => {
   ];
   project.configs = [{ name: 'dev', preview: true }, { name: 'worker' }] as LaunchConfiguration[];
   render(<WorkspaceEmptyState />);
+  expect(screen.queryByText(/^From /)).toBeNull();
   expect(screen.getByText('2 changed files')).toBeInTheDocument();
   for (const [name, intent] of [
     ['open-url', { type: 'open-url-tab' }],
@@ -69,6 +73,15 @@ it('opens what each row names', () => {
     fireEvent.click(row(`launch-${name}`));
     expect(project.handleActivate).toHaveBeenLastCalledWith(expect.objectContaining({ name }));
   }
+});
+
+it('names the files the launches were found in', () => {
+  project.configs = [
+    { name: 'dev', source: { file: 'package.json', title: 'dev', start: true } },
+    { name: 'postgres', source: { file: 'compose.yaml', title: 'postgres', start: true } },
+  ] as LaunchConfiguration[];
+  render(<WorkspaceEmptyState />);
+  expect(screen.getByText('From package.json and compose.yaml')).toBeInTheDocument();
 });
 
 it('marks a live launch config and stops it from its own button', () => {

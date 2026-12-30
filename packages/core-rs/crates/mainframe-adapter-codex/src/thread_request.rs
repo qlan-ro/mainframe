@@ -131,7 +131,7 @@ pub(crate) fn build_thread_request(
 pub(crate) fn thread_request_error(raw: String) -> AdapterError {
     if raw.contains(" is archived") && raw.contains("codex unarchive") {
         return AdapterError::NativeSessionArchived(format!(
-            "This chat's Codex thread is archived in Codex, so it can't continue. \
+            "This session is archived in Codex, so it can't continue. \
              Unarchive it, then send again.\n\nCodex: {raw}"
         ));
     }

@@ -11,13 +11,18 @@ export type ProjectGroup = {
   targets: { worker: Worker; projectId: string }[];
   rows: ProjectRow[];
   shared: SharedProject[];
+  /** When the person pinned it. */
+  pinnedAt?: string;
+  hidden: boolean;
+  /** When a session or a bot of it was last used. 0 when nothing listed was. */
+  usedAt: number;
   /** A worker of this project may have older sessions than the rows show. */
   hasOlder: boolean;
 };
 
 const NOTHING: WorkerListing = { projects: [], bots: {}, sessions: [], hasOlder: false };
 export const PERSONAL = 'personal';
-const OTHER = 'other';
+export const OTHER = 'other';
 const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'session'];
 
 const fold = (name: string) => name.trim().toLocaleLowerCase();
@@ -46,12 +51,21 @@ function byKindThenRecency(a: ProjectRow, b: ProjectRow) {
   return KINDS.indexOf(left.kind) - KINDS.indexOf(right.kind);
 }
 
-/** One list by project across workers: the assistant, then projects by name, then sessions in no project. */
+/** One list by project across workers: the assistant, then what was used last, then sessions in no project. */
 export function projectGroups(workers: Worker[], shared: SharedProject[] = []): ProjectGroup[] {
   const keyOf = groupKeys(workers);
   const groups = new Map<string, ProjectGroup>();
   const group = (key: string, name: string) => {
-    const found: ProjectGroup = groups.get(key) ?? { key, name, targets: [], rows: [], shared: [], hasOlder: false };
+    const found: ProjectGroup = groups.get(key) ?? {
+      key,
+      name,
+      targets: [],
+      rows: [],
+      shared: [],
+      hidden: false,
+      usedAt: 0,
+      hasOlder: false,
+    };
     groups.set(key, found);
     return found;
   };
@@ -59,16 +73,23 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   for (const worker of workers) {
     const { projects, bots, sessions, hasOlder } = worker.listing ?? NOTHING;
     const own = new Map(
-      projects.map(({ id, name, cloudProjectId }) => {
+      projects.map(({ id, name, cloudProjectId, pinnedAt, hidden = false }) => {
         const identity = cloudProjectId ?? id;
         const key = keyById.get(identity) ?? keyOf({ id: identity, name });
         keyById.set(identity, key);
         const target = group(key, name);
+        // A pin on any of its workers counts, and one that shows it is enough to list it.
+        target.pinnedAt ??= pinnedAt;
+        target.hidden = hidden && (target.hidden || target.targets.length === 0);
         target.targets.push({ worker, projectId: id });
         return [id, target];
       }),
     );
     if (hasOlder) own.forEach((project) => (project.hasOlder = true));
+    for (const session of sessions) {
+      const project = own.get(session.projectId);
+      if (project && session.kind === 'session') project.usedAt = Math.max(project.usedAt, session.updatedAt);
+    }
     const conversations = Object.values(bots).flat();
     const listed = new Set(conversations.map(({ chatId }) => chatId));
     for (const conversation of [...conversations, ...sessions.filter(({ chatId }) => !listed.has(chatId))]) {
@@ -83,9 +104,21 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
     group(key, entry.project.name).shared.push(entry);
   }
   const place = ({ key }: ProjectGroup) => (key === PERSONAL ? 0 : key === OTHER ? 2 : 1);
-  const ordered = [...groups.values()].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+  const ordered = [...groups.values()].sort(
+    (a, b) => place(a) - place(b) || b.usedAt - a.usedAt || a.name.localeCompare(b.name),
+  );
   for (const { rows } of ordered) rows.sort(byKindThenRecency);
   return ordered;
+}
+
+/** The assistant, then pinned projects in the order of their pins, then the rest, with the hidden ones apart. */
+export function placedGroups(groups: ProjectGroup[]) {
+  const rank = ({ key, pinnedAt }: ProjectGroup) => (key === PERSONAL ? 0 : pinnedAt ? 1 : 2);
+  const listed = groups.filter(({ hidden }) => !hidden);
+  return {
+    listed: listed.sort((a, b) => rank(a) - rank(b) || (a.pinnedAt ?? '').localeCompare(b.pinnedAt ?? '')),
+    hidden: groups.filter(({ hidden }) => hidden),
+  };
 }
 
 function workerOf(item: ProjectRow | SharedBot) {

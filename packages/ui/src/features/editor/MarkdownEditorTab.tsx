@@ -3,20 +3,18 @@
  * toggle. Source = the CM6 editor (markdown highlighting, editable); Preview =
  * rendered warm-chrome prose of the live buffer value.
  *
- * A single persistent ViewerShell provides the breadcrumb header and status
- * footer in both modes — the toggle sits in the header's `actions` slot so
- * there is no duplicate chrome bar.
+ * One ViewerShell stays through both, so its bar and its line of facts do too.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { useFileTabNotes } from './inline-comments/use-file-notes';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
-import { Segmented } from '@/components/ui/segmented';
-import { SaveStatusChip } from './SaveStatusChip';
-import { textStatus } from '@/features/viewers/viewer-status';
-
-type Mode = 'edit' | 'preview';
+import { FindField } from '@/features/workspace-tab/FindTool';
+import { ViewChoice } from '@/features/workspace-tab/TabButtons';
+import { useDocumentFind } from '@/features/workspace-tab/use-document-find';
+import { EDITOR_COMMENT, EditorFind, Unsaved } from './EditorFind';
+import { textFacts } from '@/features/viewers/viewer-status';
 
 interface MarkdownEditorTabProps {
   value: string;
@@ -26,34 +24,6 @@ interface MarkdownEditorTabProps {
   readOnly?: boolean;
   /** The buffer has edits that are not saved. */
   dirty?: boolean;
-}
-
-/** Count words in markdown source (split on whitespace, filter empty). */
-function countWords(text: string): number {
-  return text.trim() === '' ? 0 : text.trim().split(/\s+/).length;
-}
-
-/** Count non-empty lines. */
-function countLines(text: string): number {
-  return text.split('\n').length;
-}
-
-/** In the shell's header row, not a separate sub-bar. */
-function HeaderActions({ mode, onMode, dirty }: { mode: Mode; onMode: (mode: Mode) => void; dirty: boolean }) {
-  return (
-    <>
-      <SaveStatusChip dirty={dirty} />
-      <Segmented
-        size="sm"
-        value={mode}
-        onChange={onMode}
-        options={[
-          { id: 'preview', label: 'Preview', testId: 'markdown-mode-preview' },
-          { id: 'edit', label: 'Source', testId: 'markdown-mode-edit' },
-        ]}
-      />
-    </>
-  );
 }
 
 export function MarkdownEditorTab({
@@ -66,19 +36,32 @@ export function MarkdownEditorTab({
 }: MarkdownEditorTabProps) {
   // Markdown opens rendered (Preview) by default — like the other special viewers
   // (svg/csv/image/pdf). Switch to Source to edit.
-  const [mode, setMode] = useState<Mode>('preview');
-  const { model, commentsBar, openNote, openNoteId } = useFileTabNotes({ filePath: path, source: value });
+  const [mode, setMode] = useState<'preview' | 'source'>('preview');
+  const [query, setQuery] = useState('');
+  const document = useRef<HTMLDivElement>(null);
+  const find = useDocumentFind(document, mode === 'preview' ? query : '', value);
+  const { model, openNote, openNoteId } = useFileTabNotes({ filePath: path, source: value });
 
+  const source = mode === 'source';
   return (
     <ViewerShell
       path={path}
-      status={textStatus(countWords(value), countLines(value))}
-      actions={<HeaderActions mode={mode} onMode={setMode} dirty={dirty} />}
+      tools={
+        <>
+          <ViewChoice value={mode} onChange={setMode} testId="markdown" />
+          {source ? (
+            <EditorFind />
+          ) : (
+            <FindField testId="markdown" placeholder="Find" value={query} onChange={setQuery} {...find} />
+          )}
+        </>
+      }
+      comment={source ? EDITOR_COMMENT : undefined}
+      facts={[...textFacts(value), dirty && <Unsaved key="unsaved" />]}
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        {commentsBar}
-        <div className="min-h-0 flex-1">
-          {mode === 'edit' ? (
+        <div ref={document} className="min-h-0 flex-1">
+          {source ? (
             <CmEditorWithComments
               value={value}
               language="markdown"

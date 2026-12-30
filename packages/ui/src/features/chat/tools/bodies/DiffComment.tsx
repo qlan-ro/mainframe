@@ -41,7 +41,7 @@ export function DiffComment({ id, path, line, text, open, onText, onOpen, onClos
       {open ? (
         <InlineCommentWidget
           text={text}
-          titled
+          cancel
           lineNumber={number}
           notice="The file may have changed since this edit."
           onTextChange={onText}

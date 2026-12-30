@@ -24,9 +24,9 @@ async fn steer_with_attachment_ids_delivers_image_and_file_prefix() {
     );
 
     let ids = vec!["att-1".to_string()];
-    mgr.steer_with_attachments("c1", "hello", Some(&ids))
-        .await
-        .unwrap();
+    let message = NewMessage::default();
+    let unjoined = mgr.join_turn("c1", "hello", Some(&ids), message);
+    assert!(unjoined.await.unwrap().is_none());
 
     assert_eq!(*session.images_calls.lock().unwrap(), [1]);
     assert_eq!(*session.steer_calls.lock().unwrap(), ["prefix\n\nhello"]);

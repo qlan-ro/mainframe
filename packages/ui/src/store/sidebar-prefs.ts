@@ -4,6 +4,7 @@
  * one list serves them all, and a choice about a project that several workers
  * have is stored under each of its ids.
  */
+import type { ProjectPlace } from '@qlan-ro/mainframe-client-core/api/projects';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { guardedStorage } from '@/lib/guarded-storage';
@@ -19,6 +20,9 @@ interface SidebarPrefsState {
   convertedFilters: readonly string[];
   /** Every id of a project that more than one worker has, by each of them. The first is its oldest place. */
   families: Readonly<Record<string, readonly string[]>>;
+  /** Where each project stands on its worker, as far as this window knows, by `placeKey`. */
+  onWorkers: Readonly<Record<string, Required<ProjectPlace>>>;
+  workerSaid: (places: SidebarPrefsState['onWorkers']) => void;
   /** Takes over which ids are one project, and gives the ones that just joined the same choices. */
   joinProjects: (families: readonly (readonly string[])[]) => void;
   setFolded: (projectId: string, folded: boolean) => void;
@@ -67,6 +71,8 @@ export const useSidebarPrefs = create<SidebarPrefsState>()(
       activityInFolded: true,
       convertedFilters: [],
       families: {},
+      onWorkers: {},
+      workerSaid: (places) => set((s) => ({ onWorkers: { ...s.onWorkers, ...places } })),
       joinProjects: (next) =>
         set((s) => {
           const families = Object.fromEntries(next.flatMap((family) => family.map((id) => [id, family])));
@@ -89,6 +95,9 @@ export const useSidebarPrefs = create<SidebarPrefsState>()(
             folded: Object.fromEntries(Object.entries(s.folded).filter(([id]) => id !== projectId)),
             pinnedProjects: withIds(s.pinnedProjects, [projectId], false),
             hiddenProjects: withIds(s.hiddenProjects, [projectId], false),
+            onWorkers: Object.fromEntries(
+              Object.entries(s.onWorkers).filter(([key]) => !key.endsWith('\n' + projectId)),
+            ),
           };
         }),
       convertProjectFilter: (workerId, filter, projectIds) =>

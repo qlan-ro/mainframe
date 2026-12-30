@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The picker's floating surface: 412 px (320 for permissions alone), its own palette, above the
+ * The picker's floating surface: 412 px (312 for permissions alone), its own palette, above the
  * composer, and never taller than the room Radix measures there. A question opened from inside it (the cache warning, Unattended) takes the focus
  * without closing it, so the menu stays behind the question. Escape first takes back what an
  * element holding it has open (a sweep, an ask, the permissions panel).
@@ -9,6 +9,8 @@
 import type { ComponentProps } from 'react';
 import { PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { useComposerCard } from '../../composer-card-context';
+import { takeReturnToField } from '../open-config-menu';
 
 const insideQuestion = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role=alertdialog],[role=dialog]') != null;
@@ -17,12 +19,20 @@ const holdsEscape = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-holds-escape]') != null;
 
 export function PickerPopover({ className, onEscapeKeyDown, ...props }: ComponentProps<typeof PopoverContent>) {
+  const card = useComposerCard();
   return (
     <PopoverContent
       side="top"
       onEscapeKeyDown={(event) => {
         if (holdsEscape(event.target)) event.preventDefault();
         onEscapeKeyDown?.(event);
+      }}
+      onPointerDownOutside={() => takeReturnToField(card)}
+      onCloseAutoFocus={(event) => {
+        const field = takeReturnToField(card);
+        if (!field) return;
+        event.preventDefault();
+        field.focus();
       }}
       sideOffset={6}
       collisionPadding={8}

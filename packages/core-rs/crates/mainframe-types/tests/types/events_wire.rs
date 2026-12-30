@@ -57,6 +57,7 @@ fn notification(links: Option<NotificationLinks>) -> DaemonEvent {
 
 fn cases() -> Vec<(&'static str, DaemonEvent, Value)> {
     let run = AutomationRunSummary {
+        late: None,
         id: "run_1".into(),
         automation_id: "auto_1".into(),
         status: AutomationRunStatus::Waiting,

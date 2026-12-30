@@ -34,9 +34,14 @@ const h = vi.hoisted(() => {
     client: { threads },
     notify: vi.fn(),
     listChats: vi.fn(),
+    markChatRead: vi.fn(async (_port: number, _id: string, _at: string) => {}),
   };
 });
-vi.mock('@/lib/api/chats', () => ({ listChats: h.listChats, chatExists: vi.fn(async () => true) }));
+vi.mock('@/lib/api/chats', () => ({
+  listChats: h.listChats,
+  markChatRead: h.markChatRead,
+  chatExists: vi.fn(async () => true),
+}));
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: h.ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: h.notify }) }));
 // `use-saved-workspace-prune.test.tsx` has the worker's answer.
@@ -53,11 +58,13 @@ import { useLastSessionStore } from '@/store/last-session';
 import { useLayoutStore } from '@/store/layout';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
+import { useReadMarks } from '../../read-marks';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { useNewThreadSwitchPending } from '../../new-thread/new-thread-switch-pending';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
 import { useSessionListRouter } from '../use-session-list-router';
 
+const focused = vi.spyOn(document, 'hasFocus');
 const DRAFT = '__LOCALID_draft';
 const CHAT = { id: 'c1', status: 'active', displayStatus: 'working', temporary: false } as Chat;
 const TASK = {} as BackgroundTask;
@@ -100,12 +107,14 @@ const opened = () => h.threads.switchToThread.mock.calls.map(([id]) => id as str
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.notify.mockResolvedValue(undefined);
+  h.notify.mockResolvedValue(true);
   h.listChats.mockResolvedValue([]);
   __resetSideChatRegistryForTests();
   viewInTabs();
   switchPending(0);
   useUnreadStore.setState({ unread: new Set() });
+  useReadMarks.setState({}, true);
+  focused.mockReturnValue(true);
   useSidebarPrefs.setState({ hiddenProjects: [] });
   useLastSessionStore.setState({ lastSessionId: null, lastByProject: {} });
   useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
@@ -114,6 +123,7 @@ beforeEach(() => {
 
 export {
   h,
+  focused,
   DRAFT,
   CHAT,
   TASK,

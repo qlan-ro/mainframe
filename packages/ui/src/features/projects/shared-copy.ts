@@ -3,7 +3,8 @@ import { useSyncExternalStore } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import type { KnownCloud } from '../cloud/known';
-import { boundProject, hasLocalBinding, projectAccess, useSharedWork } from '../cloud/workspace';
+import { useCloudView } from '../cloud/view';
+import { boundProject, hasBinding, hasLocalBinding, projectAccess, useSharedWork } from '../cloud/workspace';
 import { listWorkerBindings, subscribeWorkerBindings } from '../sessions/run-on/worker-bindings';
 import type { Origin } from './placement/placement-store';
 
@@ -43,6 +44,14 @@ export function useCopies(projectId: string) {
   'use no memo'; // The bindings are read from localStorage, which the compiler would cache.
   useSyncExternalStore(subscribeWorkerBindings, () => JSON.stringify(listWorkerBindings()));
   return withSources([{ workerId: getActiveDaemon().id, projectId }]);
+}
+
+/** Whether this person shared the project from here once, or anyone did while nobody is signed in. An outage, signing out or lost access don't change it. */
+export function useOnceShared(projectId: string) {
+  'use no memo'; // The bindings are read from localStorage, which the compiler would cache.
+  const view = useCloudView();
+  const person = 'known' in view ? view.known : null;
+  return useCopies(projectId).some((copy) => hasBinding(person, copy.projectId, copy.workerId));
 }
 
 /** `sharedAs` for a project on the active worker. */

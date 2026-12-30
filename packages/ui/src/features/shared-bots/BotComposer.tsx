@@ -63,30 +63,30 @@ export function BotComposer({ draft, botName, readers, busy, send, stop, voice }
       {!sendAloud && (
         <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-audience">
           <UsersIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">{readers} can read this conversation, and so can people added later.</span>
+          <span className="min-w-0">{readers} can read this chat, and so can people added later.</span>
         </p>
       )}
-      <InputGroup className="items-stretch rounded-[16px] border-0 bg-card px-2.5 pt-2.5 pb-2 shadow-card dark:bg-card">
+      <InputGroup className="flex-col items-stretch rounded-[16px] border-0 bg-card px-2 py-1.5 shadow-card dark:bg-card">
         <InputGroupAddon align="block-start" className="block p-0 font-normal empty:hidden">
           <SharedBotVoicePanel voice={voice} />
         </InputGroupAddon>
-        <InputGroupTextarea
-          autoFocus
-          value={text}
-          aria-label={`Message ${botName}`}
-          placeholder={`Message ${botName}`}
-          className="max-h-48 min-h-13 px-1 py-0 text-body"
-          data-testid="shared-bot-input"
-          onChange={(event) => setDraft(draft, event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            press();
-          }}
-        />
-        <InputGroupAddon align="block-end" className="justify-between p-0 text-meta font-normal">
-          <span role="status">{busy ? `${botName} is replying…` : sending ? 'Sending…' : ''}</span>
-          <span className="flex items-center gap-0.5">
+        <div className="flex items-end gap-1">
+          <InputGroupTextarea
+            autoFocus
+            rows={1}
+            value={text}
+            aria-label={`Message ${botName}`}
+            placeholder={`Message ${botName}`}
+            className="field-sizing-content max-h-48 min-h-8 px-2 py-1.5 text-body"
+            data-testid="shared-bot-input"
+            onChange={(event) => setDraft(draft, event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              press();
+            }}
+          />
+          <InputGroupAddon align="inline-end" className="shrink-0 gap-0.5 p-0 pb-0.5">
             <SharedBotVoiceButton voice={voice} />
             <StopShortcut stop={run} />
             {busy ? (
@@ -94,9 +94,12 @@ export function BotComposer({ draft, botName, readers, busy, send, stop, voice }
             ) : (
               <SendButton ready={!blocked} testId="shared-bot-send" />
             )}
-          </span>
-        </InputGroupAddon>
+          </InputGroupAddon>
+        </div>
       </InputGroup>
+      <span role="status" className="sr-only">
+        {busy ? `${botName} is replying…` : sending ? 'Sending…' : ''}
+      </span>
       {error && (
         <Alert variant="fail" data-testid="shared-bot-send-error">
           <AlertDescription>{error}</AlertDescription>

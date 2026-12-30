@@ -45,7 +45,7 @@ function StaysHere({ title, testId, children }: { title: string; testId: string;
 function LeftHere({ stays, filesAtRisk }: LeftBehind) {
   const risk = filesAtRisk && (
     <p className="text-sm" data-testid="hand-off-unsent-files">
-      If you quit Mainframe before the chat arrives, your unsent message loses{' '}
+      If you quit Mainframe before the session arrives, your unsent message loses{' '}
       {filesAtRisk === 'all' ? 'its attachments' : 'some of its attachments'}.
     </p>
   );

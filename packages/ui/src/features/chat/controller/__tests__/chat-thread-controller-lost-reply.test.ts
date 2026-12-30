@@ -56,7 +56,7 @@ it('sends nothing by itself once the session is back, and says the message may b
   const [bubble] = projectChatThreadMessages(ctrl.getState()).slice(-1);
   expect(bubble?.metadata?.custom?.mainframe).toMatchObject({
     deliveryUnknown: true,
-    error: expect.stringContaining('may be in the conversation already'),
+    error: expect.stringContaining('may be in the chat already'),
   });
 });
 

@@ -26,6 +26,7 @@ pub struct FakeState {
     pub bot_reads_fail: bool,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
+    pub steer_queues: bool,
     pub steer_attempts: usize,
     /// Every accepted steer, as `(chat, text)`.
     pub steered: Vec<(String, String)>,
@@ -71,6 +72,8 @@ pub struct FakeState {
     pub queued_tasks: Option<crate::test_tasks::FakeTasks>,
     /// `(chat, task)` results still unsent in a parent's queue, so withdrawable.
     pub unsent_results: Vec<(String, String)>,
+    /// Whether every chat's new worktree is set up, when chats have one.
+    pub setup: Option<tokio::sync::watch::Receiver<bool>>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
     /// Awaited at the start of every withdrawal, as the parent's queue lock is.
@@ -78,6 +81,14 @@ pub struct FakeState {
 }
 
 impl FakeState {
+    pub(crate) fn awaits_setup(&self) -> Option<BoxFuture<'static, ()>> {
+        let mut setup = self.setup.clone()?;
+        let waits = !*setup.borrow();
+        waits.then(|| -> BoxFuture<'static, ()> {
+            Box::pin(async move { drop(setup.wait_for(|done| *done).await) })
+        })
+    }
+
     pub(crate) fn launch(&mut self, request: LaunchRequest) -> ChatView {
         let id = format!("launched{}", self.launched.len() + 1);
         let mut chat = chat_view(&id);
@@ -95,13 +106,13 @@ impl FakeState {
     }
 
     /// Takes `(chat, task)` out of `unsent_results`; `true` when it was there.
-    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<(), PortError> {
+    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<bool, PortError> {
         self.steer_attempts += 1;
         if self.steer_fails {
             return Err(PortError::Internal("steer refused".into()));
         }
         self.steered.push((chat_id.into(), text.into()));
-        Ok(())
+        Ok(self.steer_queues)
     }
 
     /// The task is acknowledged with it, as the daemon's single write does.

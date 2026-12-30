@@ -1,13 +1,13 @@
 import { P, PREFS, TABS, base, closeWorkspace } from './common.mjs';
 
 const sec = (name) => `q('#spanel section[aria-label="${name}"]')`;
-const asec = (name) => `q('[data-testid=session-panel-root] section[aria-label="${name}"]')`;
+const asec = (name) => `q('[data-testid=right-column] section[aria-label="${name}"]')`;
 const SECTIONS = ['Pull requests', 'Plan', 'Activity', 'Launch', 'Memory files', 'Mentioned files', 'Skills', 'Attachments', 'Project tasks'];
 const sections = SECTIONS.map((n) => ({ id: n, p: sec(n), a: asec(n), box: ['', 'y', '', 'height'].map((x) => x), reach: 24 }));
-const docked = "tid('session-panel')";
-const panel = { id: 'panel card', p: "q('#spanel')", a: `${docked} ?? tid('session-panel-overlay')`, only: 'box' };
-const head = { id: 'panel header', p: "q('#spanel .ph')", a: `(${docked} ?? tid('session-panel-overlay')).firstElementChild` };
-const shot = { p: "q('#spanel')", a: `${docked} ?? tid('session-panel-overlay')` };
+const column = "tid('right-column')";
+const panel = { id: 'panel card', p: "q('#spanel')", a: column, only: 'box' };
+const head = { id: 'panel header', p: "q('#spanel .ph')", a: `${column}.firstElementChild` };
+const shot = { p: "q('#spanel')", a: column };
 
 export default {
   id: 'panel',
@@ -24,7 +24,7 @@ export default {
       },
       app: async (page) => {
         await closeWorkspace(page);
-        await P.js("document.querySelector('[data-testid=session-panel]').scrollTop = 9999")(page);
+        await P.js("document.querySelector('[data-testid=session-panel-sections]').scrollTop = 9999")(page);
       },
       pairs: [head],
       shot,
@@ -43,10 +43,10 @@ export default {
       },
       app: async (page) => {
         await closeWorkspace(page);
-        await P.click("tid('session-panel-toggle')")(page);
+        await P.click("tid('right-column-toggle')")(page);
         await P.park(page);
       },
-      pairs: [panel, head, { id: 'scrim', p: "q('#pscrim')", a: "tid('session-panel-scrim')" }],
+      pairs: [panel, head],
       shot: true,
     },
     {
@@ -103,9 +103,9 @@ export default {
       },
       app: async (page) => {
         await closeWorkspace(page);
-        await P.hover(`txt('[data-testid=session-panel] button', 'review-workflow.md')`)(page);
+        await P.hover(`txt('[data-testid=right-column] button', 'review-workflow.md')`)(page);
       },
-      pairs: [{ id: 'hovered row', p: "txt('#spanel button.pr', 'review-workflow.md')", a: "txt('[data-testid=session-panel] button', 'review-workflow.md')" }],
+      pairs: [{ id: 'hovered row', p: "txt('#spanel button.pr', 'review-workflow.md')", a: "txt('[data-testid=right-column] button', 'review-workflow.md')" }],
     },
     {
       id: 'attachments-overflow',
@@ -136,16 +136,6 @@ export default {
         { id: 'sections button, open', p: "q('[data-id=sections]')", a: "tid('session-panel-sections-menu')" },
       ],
       shot: { p: "q('.menu')", a: "q('[role=menu]')" },
-    },
-    {
-      id: 'empty',
-      title: 'Nothing running',
-      ...base,
-      scenario: { act: 'none' },
-      views: ['wide'],
-      proto: P.preset('idle-quiet'),
-      pairs: [sections[2]],
-      shot: { p: sec('Activity'), a: asec('Activity') },
     },
   ].map((state) => ({ ...state, scenario: { ...state.scenario, panelTaskTitles: true } })),
 };

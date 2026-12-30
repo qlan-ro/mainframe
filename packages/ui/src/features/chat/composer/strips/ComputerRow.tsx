@@ -3,7 +3,6 @@ import { FadeLabel } from '@/components/ui/fade-label';
 import { MousePointerClick } from 'lucide-react';
 import { approveText, type ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
 import type { ComputerMode } from '@qlan-ro/mainframe-types';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useChatComputer, type ChatComputer } from '@/features/computer-use/use-computer';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
@@ -11,7 +10,8 @@ import { useWorkerLabel } from '@/features/projects/placement/use-worker-label';
 import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { RowStatus, StopAction } from './ActivityRow';
-import { STRIP_ACTION, STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
+import { StopAction as TextAction, StopRow, useStopRequest } from './StopRow';
+import { STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
 
 const MODES: Record<ComputerMode, string> = { seeOnly: 'see only', seeAndControl: 'see and control' };
 
@@ -27,26 +27,40 @@ function noticeText(notice: ComputerNotice, whose: string): string {
   return approveText(notice.question, whose, notice.app);
 }
 
-function DismissComputer({ dismiss }: Pick<ChatComputer, 'dismiss'>) {
+/** Continue waits until the agent is idle, and leaves the going on to a row that says what else cut it off. */
+function EndedActions({ goOn, dismiss }: Pick<ChatComputer, 'goOn' | 'dismiss'>) {
+  const idle = useChatExtrasSelector((extras) => extras?.state.runState.type === 'idle');
+  const cutOff = useChatExtrasSelector((extras) => !!extras?.state.chatConfig?.stoppedBy);
+  const { busy, run } = useStopRequest();
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      data-testid="composer-computer-dismiss"
-      onClick={dismiss}
-      className={cn(STRIP_ACTION, 'col-span-2 justify-self-end text-ink-secondary')}
-    >
-      Dismiss
-    </Button>
+    <>
+      {idle && !cutOff && (
+        <TextAction
+          testId="composer-computer-continue"
+          busy={busy}
+          main
+          onClick={() => run(goOn(), 'Couldn’t continue')}
+        >
+          Continue
+        </TextAction>
+      )}
+      <TextAction testId="composer-computer-dismiss" busy={false} onClick={dismiss}>
+        Dismiss
+      </TextAction>
+    </>
   );
 }
 
 export function ComputerRow({ chatId, computer }: { chatId: string; computer: ChatComputer }) {
-  const { notice, stop, dismiss } = computer;
+  const { notice, stop } = computer;
   const { whose, worker } = useWhose();
   if (!notice) return null;
-  const ended = notice.kind === 'ended';
+  if (notice.kind === 'ended')
+    return (
+      <StopRow testId="composer-computer" icon={MousePointerClick} line={noticeText(notice, whose)}>
+        <EndedActions {...computer} />
+      </StopRow>
+    );
   return (
     <div
       role="listitem"
@@ -58,29 +72,19 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
       <MousePointerClick aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span
         role="status"
-        className={cn(
-          'min-w-0',
-          notice.kind !== 'active' && 'py-1 text-balance wrap-anywhere',
-          !ended && 'text-foreground',
-        )}
+        className={cn('min-w-0 text-foreground', notice.kind === 'waiting' && 'py-1 text-balance wrap-anywhere')}
       >
         {notice.kind === 'active' ? <FadeLabel>{noticeText(notice, whose)}</FadeLabel> : noticeText(notice, whose)}
       </span>
-      {ended ? (
-        <DismissComputer dismiss={dismiss} />
-      ) : (
-        <>
-          <StopAction
-            title="Computer Use"
-            request={stop}
-            work={JSON.stringify([worker, chatId, 'computer'])}
-            testId="composer-computer-stop"
-          />
-          <RowStatus needsYou={notice.kind === 'waiting'}>
-            {notice.kind === 'waiting' ? 'needs you' : MODES[notice.mode]}
-          </RowStatus>
-        </>
-      )}
+      <StopAction
+        title="Computer Use"
+        request={stop}
+        work={JSON.stringify([worker, chatId, 'computer'])}
+        testId="composer-computer-stop"
+      />
+      <RowStatus needsYou={notice.kind === 'waiting'}>
+        {notice.kind === 'waiting' ? 'needs you' : MODES[notice.mode]}
+      </RowStatus>
     </div>
   );
 }

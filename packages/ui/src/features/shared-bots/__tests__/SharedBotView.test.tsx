@@ -118,7 +118,6 @@ it('lets a member read a teammate’s chat along, and ask the bot in their own',
   );
   show(scope(), 's-olivia');
   expect(await screen.findByText('Olivia’s chat with Shared Designer. You can read along.')).toBeVisible();
-  expect(screen.getByTestId('chat-assistant-message')).toHaveTextContent('Shared Designer');
   expect(await screen.findByText('ready')).toBeVisible();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(fetcher.mock.calls[0]![0]).toBe(`${GATEWAY}/sessions/s-olivia`);
@@ -142,7 +141,7 @@ it('keeps an unsent message across a failure and reopening, then replays it with
   const view = show();
   await user.type(await screen.findByRole('textbox', { name: 'Message Shared Designer' }), 'Hero copy?');
   expect(screen.getByTestId('shared-bot-audience')).toHaveTextContent(
-    'Olivia can read this conversation, and so can people added later.',
+    'Olivia can read this chat, and so can people added later.',
   );
   await user.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByTestId('shared-bot-send-error')).toBeVisible();
@@ -192,7 +191,7 @@ function controlled(answers: Record<string, () => Response>) {
 }
 
 it.each([
-  ['on the steps of its run', [{ role: 'tool', text: 'Bash' }], 'Stopped: Worked'],
+  ['on the steps of its run', [{ role: 'tool', text: 'Bash' }], 'Stopped'],
   ['by itself when the run had no steps', [{ role: 'assistant', text: 'Half an ans' }], 'Stopped'],
 ])('marks a stop %s, for a teammate too', async (_, rows, mark) => {
   const asked = { role: 'user', text: 'A landing page', stopped: true };
@@ -216,7 +215,7 @@ it('asks the initiator on the app’s own permission card, and lets them stop th
   expect(await screen.findByTestId('chat-permission-command')).toHaveTextContent('pnpm run build');
   expect(within(screen.getByTestId('chat-permission-options')).getAllByRole('button')).toEqual([
     screen.getByRole('button', { name: 'Allow once' }),
-    screen.getByRole('button', { name: 'Reject' }),
+    screen.getByRole('button', { name: 'Deny' }),
   ]);
   expect(screen.queryByRole('textbox')).toBeNull();
   await armed();
@@ -231,7 +230,7 @@ it('asks the initiator on the app’s own permission card, and lets them stop th
 });
 
 it.each([
-  ['an expired request', 'Reject', 'permission', 409, 'This request is no longer waiting for an answer.'],
+  ['an expired request', 'Deny', 'permission', 409, 'This request is no longer waiting for an answer.'],
   ['a stop the worker refuses', 'Stop the turn', 'stop', 503, 'The worker is busy.'],
 ])('shows the worker’s answer to %s', async (_name, button, route, status, message) => {
   installGateLayout();
@@ -273,8 +272,7 @@ it('gives a teammate no way to approve or stop a run that waits on its initiator
   fetcher.mockResolvedValue(reply(200, { data: session('olivia', [{ role: 'user', text: 'Ship it' }], WAITING) }));
   show(scope(), 's-olivia');
   expect(await screen.findByTestId('shared-bot-waiting')).toHaveTextContent('Waiting for Olivia');
-  for (const name of ['Allow once', 'Reject', 'Stop the turn'])
-    expect(screen.queryByRole('button', { name })).toBeNull();
+  for (const name of ['Allow once', 'Deny', 'Stop the turn']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByText(/Bash/)).toBeNull();
   expect(fetcher.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });

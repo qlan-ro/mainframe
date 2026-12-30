@@ -57,7 +57,7 @@ export function TriggerTextField({
   value,
   onChange,
   placeholder,
-  minHeight = 36,
+  minHeight = 32,
   testId,
   scope,
   triggers = 'all',
@@ -105,7 +105,7 @@ export function TriggerTextField({
         data-testid={`${testId}-container`}
         className={cn(
           'relative',
-          !bare && 'rounded-md border-[0.5px] border-input bg-card has-[textarea:focus-visible]:focus-line-inset',
+          !bare && 'rounded-md border border-input bg-card has-[textarea:focus-visible]:focus-line-inset',
         )}
         style={{ minHeight }}
       >
@@ -128,14 +128,14 @@ export function TriggerTextField({
             if (caret !== reportedCaret.current) reportCaret(caret);
           }}
           className={cn(
-            'w-full resize-none bg-transparent px-[14px] pr-9 text-sm leading-relaxed',
-            bare ? 'pt-[10px] pb-[4px]' : 'py-[10px]',
+            'w-full resize-none bg-transparent pr-9 text-sm leading-relaxed',
+            bare ? 'pt-2 pb-1 pl-2' : 'py-1.5 pl-2.5',
             mono ? 'font-mono' : 'font-sans',
             'text-foreground outline-none placeholder:text-muted-foreground',
           )}
           {...field.ariaProps}
         />
-        <div className="absolute right-1.5 top-1.5">
+        <div className="absolute top-1 right-1.5">
           <VariablePickerButton
             scope={scope}
             testId={testId}

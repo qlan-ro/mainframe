@@ -2,10 +2,13 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { FieldMessage } from '@/components/ui/field-feedback';
 import { StateRow } from '@/features/shared/StateRow';
 import { useEffect, useRef, useState } from 'react';
+import { useKeptState } from '../shared/kept-forms';
 import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useCloudAccount } from '../cloud/account';
+import { markNoticeRead, useSavedNotices } from '../cloud/notices';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError, formatDateTime, nameOrYou } from './cloud-errors';
 import { useReportUnsent, type Unsent } from './unsent';
@@ -19,6 +22,15 @@ interface IssueCommentsProps {
   self: string;
   onChanged: () => void;
   reportUnsent: (unsent: Unsent) => void;
+}
+
+/** The latest comment Cloud told of: a comment doesn't raise the task's revision. It stays the same once its notice is read. */
+function useCommentNews(issueId: string) {
+  const notices = useSavedNotices(useCloudAccount((s) => s.account?.profile.id));
+  const waiting = notices.find(({ kind, itemId }) => kind === 'comment' && itemId === issueId)?.id;
+  const [last, setLast] = useState(waiting);
+  if (waiting !== undefined && waiting !== last) setLast(waiting);
+  return waiting ?? last;
 }
 
 export function IssueComments({
@@ -35,11 +47,12 @@ export function IssueComments({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useKeptState('comment', () => '');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
+  const news = useCommentNews(issueId);
   useReportUnsent({ changed: draft.trim() !== '', saving: submitting }, reportUnsent);
 
   useEffect(() => {
@@ -50,6 +63,9 @@ export function IssueComments({
         if (!active) return;
         setComments(list);
         setStatus('ready');
+        const profileId = useCloudAccount.getState().account?.profile.id;
+        if (profileId)
+          for (const kind of ['done', 'comment'] as const) markNoticeRead(profileId, { kind, itemId: issueId });
       },
       (err) => {
         if (!active) return;
@@ -61,7 +77,7 @@ export function IssueComments({
       active = false;
       mountedRef.current = false;
     };
-  }, [api, projectId, issueId, revision, attempt]);
+  }, [api, projectId, issueId, revision, attempt, news]);
 
   async function addComment() {
     const trimmed = draft.trim();

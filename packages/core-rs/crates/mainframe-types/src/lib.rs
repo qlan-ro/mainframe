@@ -70,6 +70,7 @@ pub mod shared_file_text;
 pub mod shared_slice;
 pub mod shared_str;
 pub mod skill;
+pub mod stopped;
 pub mod suggestion;
 pub mod sync;
 pub mod tags;
@@ -82,8 +83,10 @@ pub mod tool_call_timing;
 pub mod transcript;
 pub mod transcript_presentation;
 pub mod turn_context;
+pub mod unattended;
 pub mod validation;
 pub mod worktree_offer;
+pub mod worktree_setup;
 
 /// A boxed `Send` future, the return type of the daemon's async trait methods.
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;

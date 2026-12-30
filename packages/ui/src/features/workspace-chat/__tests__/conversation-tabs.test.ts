@@ -27,7 +27,11 @@ const subagent = (toolCallId: string) =>
   openSubagentTab({ chatId: 'main', messageId: 'm-1', title: 'reviewer', toolCallId });
 const workflow = (taskId: string, agentIndex: number) =>
   openWorkflowAgentTab({ chatId: 'main', title: 'reviewer', taskId, agentIndex });
-const agentTab = { kind: 'agent', title: 'reviewer', chatId: 'main' } as const;
+const kept = (open: () => void) => () => {
+  open();
+  layout().keepTab(layout().run!.panes[0]!.active!);
+};
+const agentTab = { kind: 'agent', mode: 'permanent', title: 'reviewer', chatId: 'main' } as const;
 const workflowTab = (taskId: string, agentIndex: number): RunTab => ({
   id: `workflow-agent-${taskId}-${agentIndex}`,
   ...agentTab,
@@ -44,16 +48,16 @@ it.each<[string, (() => unknown)[], RunTab[]]>([
     ],
   ],
   [
-    'sub-agents',
-    [() => subagent('call-1'), () => subagent('call-2')],
+    'kept sub-agents',
+    [kept(() => subagent('call-1')), kept(() => subagent('call-2'))],
     [
       { id: 'agent-call-1', ...agentTab, toolCallId: 'call-1', messageId: 'm-1' },
       { id: 'agent-call-2', ...agentTab, toolCallId: 'call-2', messageId: 'm-1' },
     ],
   ],
   [
-    'workflow agents, by their run and index',
-    [() => workflow('task-1', 0), () => workflow('task-1', 1), () => workflow('task-2', 0)],
+    'kept workflow agents, by their run and index',
+    [kept(() => workflow('task-1', 0)), kept(() => workflow('task-1', 1)), kept(() => workflow('task-2', 0))],
     [workflowTab('task-1', 0), workflowTab('task-1', 1), workflowTab('task-2', 0)],
   ],
 ])('gives each one tab of %s, in front when opened again, and kept through a reload', (_, openers, expected) => {
@@ -65,6 +69,19 @@ it.each<[string, (() => unknown)[], RunTab[]]>([
   expect(layout().run!.panes[0]!.active).toBe(expected[0]!.id);
   const stored = JSON.parse(JSON.stringify(takeConversations(layout().run)));
   expect(restoreConversations(null, stored)?.panes[0]?.tabs).toMatchObject(expected);
+});
+
+it('puts the next agent into the tab of the last one, beside the files, until that tab is kept', () => {
+  subagent('call-1');
+  layout().openFileTab({ kind: 'code', path: 'src/Nav.tsx', title: 'Nav.tsx' }, 'preview');
+  const ids = () => tabs().map((tab) => tab.path ?? tab.id);
+  workflow('task-1', 0);
+  expect(ids()).toEqual(['workflow-agent-task-1-0', 'src/Nav.tsx']);
+  expect(layout().run!.panes[0]!.active).toBe('workflow-agent-task-1-0');
+  layout().keepTab('workflow-agent-task-1-0');
+  subagent('call-2');
+  subagent('call-3');
+  expect(ids()).toEqual(['workflow-agent-task-1-0', 'src/Nav.tsx', 'agent-call-3']);
 });
 
 it('opens no copy of the session beside itself, and another session’s off screen', () => {
@@ -109,7 +126,7 @@ describe('a session beside the conversation', () => {
   it.each([
     ['a session', {}, 'session'],
     ['a fork', { parentChatId: 'main' }, 'fork'],
-    ['a delegated task', { parentChatId: 'main', delegation: { taskId: 't' } }, 'task'],
+    ['a sub-agent', { parentChatId: 'main', delegation: { taskId: 't' } }, 'task'],
   ])('opens %s as one, under its own title and the daemon’s id', (_, custom, role) => {
     // Both were created in this run, so the list still holds them by their local ids.
     const main = { id: '__LOCALID_main', remoteId: 'main' };

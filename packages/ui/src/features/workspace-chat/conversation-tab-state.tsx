@@ -24,6 +24,19 @@ export function useConversationTitle(tab: RunTab): string {
   return useChatTitle(listed) ?? tab.title;
 }
 
+/** The titles the pills of these tabs show: a chat's from the session list, another tab's as given. */
+export function useConversationTitles(tabs: RunTab[], given: string[]): string[] {
+  const titles = useAuiState((s) =>
+    JSON.stringify(
+      tabs.map((tab, index) => {
+        const listed = tab.kind === 'chat' && tab.role !== 'side';
+        return (listed && findByChatId(s.threads.threadItems, tab.chatId ?? '')?.title?.trim()) || given[index];
+      }),
+    ),
+  );
+  return JSON.parse(titles) as string[];
+}
+
 function listedState(items: AssistantState['threads']['threadItems'], tab: RunTab): ConversationState {
   const custom = findByChatId(items, tab.chatId ?? '')?.custom as SessionCustom | undefined;
   if (!custom) return null;
@@ -51,10 +64,7 @@ function Dot({ tabId, state }: { tabId: string; state: ConversationState }) {
       data-state={waiting ? 'waiting' : 'working'}
       role="img"
       aria-label={waiting ? 'Needs you' : 'Running'}
-      className={cn(
-        'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-sidebar',
-        waiting ? 'bg-warning' : 'bg-primary',
-      )}
+      className={cn('absolute -top-0.5 -right-0.5 size-1.5 rounded-full', waiting ? 'bg-warning' : 'bg-primary')}
     />
   );
 }

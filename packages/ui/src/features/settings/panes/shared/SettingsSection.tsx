@@ -20,7 +20,7 @@ export function SettingsSection({ title, titleId, description, testId, action, c
         className={
           search
             ? 'flex flex-col gap-3 [&:not(:has([data-setting-row]))]:hidden'
-            : 'flex flex-col gap-3 border-t border-border py-5 first:border-t-0 first:pt-0'
+            : 'flex flex-col gap-3 py-5 first:pt-0'
         }
         data-testid={testId}
       >

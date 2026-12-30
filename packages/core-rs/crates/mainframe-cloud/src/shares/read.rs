@@ -116,7 +116,7 @@ pub(crate) fn detail(
     if history_changed(tx, access, id)? {
         return Err(ApiError::gone(
             "share_history_changed",
-            "This session no longer holds the conversation that was shared.",
+            "This session no longer holds the messages that were shared.",
         ));
     }
     Ok(ShareDetail {

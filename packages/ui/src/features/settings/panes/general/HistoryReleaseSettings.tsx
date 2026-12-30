@@ -25,7 +25,7 @@ function options(current: number | null): { id: string; label: string; descripti
   }
   return [
     ...minutes.map((m) => ({ id: String(m), label: `After ${minutesLabel(m)}` })),
-    { id: NEVER, label: 'Never', description: 'Chats you have opened stay in memory.' },
+    { id: NEVER, label: 'Never', description: 'Sessions you have opened stay in memory.' },
   ];
 }
 
@@ -56,7 +56,7 @@ export function HistoryReleaseSettings({ port }: { port: number }) {
 
   return (
     <PickerRow
-      label="Free memory of idle chats"
+      label="Free memory of idle sessions"
       description="After this long unused. Reloads when you return."
       options={options(idleMinutes)}
       current={optionId(shown)}

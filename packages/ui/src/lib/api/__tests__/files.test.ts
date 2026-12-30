@@ -89,6 +89,13 @@ describe('file routes', () => {
       data: [],
     },
     {
+      name: 'searchFiles in a folder, pictures included',
+      call: () => files.searchFiles(PORT, ID, 'cart', undefined, { path: 'src', viewable: true, limit: 5 }),
+      url: `${P}/search/files?q=cart&limit=5&path=src&viewable=true`,
+      init: GET,
+      data: [],
+    },
+    {
       name: 'getFileTree at the root',
       call: () => files.getFileTree(PORT, ID),
       url: `${P}/tree?path=.`,
@@ -170,6 +177,13 @@ describe('getFileForView', () => {
     const file = await files.getFileForView(PORT, 'p1', 'link.txt', 'chat-1', { base64 });
     expect(file).toEqual({ content: 'release', external: true });
     expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it('says where the copy of a file from a deleted worktree is', async () => {
+    const absolutePath = '/data/kept-files/chat-1/qa/a.md';
+    fetchMock().mockResolvedValue(ok({ ...content('12 cases'), kept: true, absolutePath }));
+    const file = await files.getFileForView(PORT, 'p1', 'qa/a.md', 'chat-1');
+    expect(file).toEqual({ content: '12 cases', external: true, keptAt: absolutePath });
   });
 
   it.each([

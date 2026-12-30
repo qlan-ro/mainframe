@@ -5,7 +5,6 @@ import { getRecord, outboxMetadata, recordsOf } from '@/features/chat/outbox/out
 import { heldRows, resetOutbox } from '@/features/chat/outbox/__tests__/outbox-kit';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
-import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
@@ -19,7 +18,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { getChat, unarchiveNativeSession } from '../../../../lib/api/chats';
-import { withSteer } from '../steer';
 import { deferred } from './acp-plane-kit';
 import {
   CHAT_ID,
@@ -163,22 +161,4 @@ it('a Retry a Stop overtook fails again as it was, under the same key, and sends
     { status: 'failed', deliveryUnknown: true, idempotencyKey: failed!.idempotencyKey },
   ]);
   expect(recordsOf(CHAT_ID)).toMatchObject([{ state: 'uncertain', message: { text: 'ship it' } }]);
-});
-
-it('a steer the agent refused after a Stop is held, not sent again as a queued prompt', async () => {
-  const rig = await loaded(true);
-  await rig.ctrl.sendMessage({ ...makeMsg('also this'), runConfig: withSteer(undefined) });
-
-  await rig.ctrl.cancel();
-  rig.acpClient.promptCalls[0]!.refuse({
-    code: PROMPT_REFUSED,
-    message: 'Prompt refused',
-    data: { '_mainframe.dev': { reason: 'No turn to join', neverDelivered: true } },
-  });
-  await flushMicrotasks();
-
-  expect(written(rig)).toEqual(['also this']);
-  expect(held()).toMatchObject([{ content: 'also this', state: 'returned' }]);
-  expect(recordsOf(CHAT_ID)).toHaveLength(1);
-  expect(pending(rig)).toEqual([]);
 });

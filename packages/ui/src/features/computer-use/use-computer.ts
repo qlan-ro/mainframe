@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ComputerState } from '@qlan-ro/mainframe-types';
 import { followComputer, type ComputerFollower } from '@qlan-ro/mainframe-client-core/computer/follow';
-import { computerNotice, createReadEndings, type ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
+import {
+  computerNotice,
+  CONTINUE_TEXT,
+  createReadEndings,
+  type ComputerNotice,
+} from '@qlan-ro/mainframe-client-core/computer/notice';
 import { onUserSent } from '@/features/chat/controller/user-sent';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { computerApi } from '@/lib/api/computer';
 import { daemonWs } from '@/lib/daemon/ws-client';
 
@@ -34,6 +40,8 @@ export interface ChatComputer {
   notice: ComputerNotice | null;
   stop: () => Promise<'unconfirmed'>;
   dismiss: () => void;
+  /** Sends the agent on after an ending. It asks for the app again itself. */
+  goOn: () => Promise<void>;
 }
 
 /** What the chat has to say of its Mac app. An ending goes once the person has read it or writes on. */
@@ -61,5 +69,14 @@ export function useChatComputer(chatId: string | undefined): ChatComputer {
       return 'unconfirmed';
     },
     dismiss: () => endings.dismiss(saved ?? '', notice),
+    goOn: async () => {
+      const controller = saved && chatControllerRegistry.get(saved);
+      if (!controller) return;
+      const { outcome } = await controller.sendKeyed(CONTINUE_TEXT, crypto.randomUUID());
+      const sent = await outcome;
+      if (sent.kind === 'inserted') return;
+      endings.undo(saved);
+      throw sent.error;
+    },
   };
 }

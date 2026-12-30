@@ -41,7 +41,7 @@ export function ProviderRow({ adapter, port, local }: RowProps) {
   if (search && !matches(search.query, search.page, name, 'program update version install sign in path'))
     return <SettingsSection title={name}>{form}</SettingsSection>;
   return (
-    <section data-setting-row="" className="border-t py-2 first:border-t-0">
+    <section data-setting-row="" className="py-2">
       <ProgramHeader
         adapter={adapter}
         port={port}
@@ -59,7 +59,7 @@ export function ProviderRow({ adapter, port, local }: RowProps) {
         }}
       />
       {open && (
-        <div className="pl-9.5">
+        <div className="pl-7.5">
           {search ? <SearchRows.Provider value={{ ...search, group: name }}>{form}</SearchRows.Provider> : form}
         </div>
       )}
@@ -88,7 +88,7 @@ export function ProvidersPane({ port }: ProvidersPaneProps) {
 function EachProvider({ plain, children }: { plain: boolean; children: ReactNode }) {
   if (plain) return children;
   return (
-    <section className="border-t pt-5">
+    <section className="pt-5">
       <h3 className="text-label font-medium text-muted-foreground">Each provider</h3>
       <div>{children}</div>
     </section>

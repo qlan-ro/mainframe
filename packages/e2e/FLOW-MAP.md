@@ -25,7 +25,7 @@ the suite — the rows below are the preconditions and edges worth keeping in vi
 | SL7 | Projects fold and hide | P0 | ≥1 project | project-fold-${…}, project-current-${…}, sidebar-view, sidebar-view-project-${…}, sidebar-view-hide-all, sidebar-projects-tally | a project starts folded and lists only pinned sessions and ones that want attention; unfolding survives a restart; hiding a project leaves the open session alone |
 | SL9 | View menu — filter | P1 | ≥1 session | sessions-status-filter-${…}, sessions-tag-filter-${…}, sessions-tag-filter-clear | any selected status plus all selected tags; tag chips appear once a session carries one |
 | SL10 | View menu — order | P1 | ≥2 sessions | sessions-group, sessions-group-${…} | group by project, status or day |
-| SL11 | Tag create / rename / recolor / delete | P1 | tag popover open (from row hover action or context menu) | sessions-tag-popover, sessions-tag-popover-create, sessions-tag-popover-search, sessions-tag-registry-rename, sessions-tag-recolor-panel, sessions-tag-registry-delete, sessions-tag-delete-confirm-ok | create is type + Enter, applies immediately; rename cascades to every row wearing the tag; delete needs the two-step confirm dialog; disallowed names show an inline validation message and suppress create |
+| SL11 | Tag create / rename / recolor / delete | P1 | tag popover open (from row hover action or context menu) | sessions-tag-popover, sessions-tag-popover-create, sessions-tag-popover-search, sessions-tag-registry-rename, sessions-tag-recolor-panel, sessions-tag-registry-delete | create is type + Enter, applies immediately; rename cascades to every row wearing the tag; delete applies at once, with Undo for ten seconds; disallowed names show an inline validation message and suppress create |
 | SL13 | Draft session lifecycle | P0 | new draft opened, not yet sent | sessions-draft-row, sessions-draft-row-title, sessions-draft-row-discard | draft resolves a project without creating a chat; composer config selectors (model/adapter/permission) are usable pre-send; the chat is created on the **first send only**, exactly one; discarding (✕) clears the row and restores the previously active session |
 | SL14 | New-session empty state | P1 | draft with a project | sessions-welcome-where, sessions-welcome-session-${…}, sessions-welcome-task-${…} | names the project and where the session will run, following the pickers; a recent session opens on a click; a task goes under what was typed and replaces nothing |
 | SL15 | Import external sessions | P1 | external CLI sessions exist for the project | sessions-import-dialog, sessions-import-project-${…}, sessions-import-back, sessions-import-load-more, sessions-import-retry | import button is disabled with no external sessions; dialog opens paginated (windowed) and pages in more on scroll-to-end, retiring the sentinel; import does not switch the active chat; a failed fetch shows an error state with retry |
@@ -39,7 +39,7 @@ _Spec: `session-panel.spec.ts` — the sizing and what each section shows._
 
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
-| SP1 | Two display modes | P0 | chat active | session-panel-toggle, session-panel-root, session-panel, session-panel-overlay | beside the transcript where it fits, else floating over it; Escape or a press outside dismisses the floating one |
+| SP1 | Two display modes | P0 | chat active | right-column-toggle, right-column | in its own place where it fits, else slid over the window's edge; Escape or a press outside dismisses the floating one |
 | SP6 | Launch section | P1 | ≥1 launch config | session-panel-launch-row-${…}, session-panel-launch-spinner-${…} | lists every config with a start glyph, no live rows when nothing is running; a live row opens its console and has its own Stop |
 | SP8 | Plan section collapse | P1 | todos exist on the session | session-panel-plan, session-panel-plan-toggle, session-panel-plan-step-${…} | section is hidden until todos exist; expanding reveals steps with the in-progress one showing its `activeForm`; collapsing hides steps but keeps the header and progress bar |
 | SP10 | Attachment tiles | P1 | ≥1 attachment | session-panel-attachment-${…}, session-panel-attachment-grid | image tiles open the lightbox; non-image tiles do not |
@@ -63,7 +63,7 @@ _Specs: `home.spec.ts`, `project-page.spec.ts`, `bots.spec.ts`, `hand-off.spec.t
 | PG1 | Home — Overview and Chat | P0 | app running | sidebar-action-home, sidebar-home-waiting | "N waiting" in the sidebar equals what Home lists as needing you |
 | PG2 | Project page | P0 | ≥1 project | project-row-${…}, chat-header-project-settings | sending from Overview opens the project's Chat; a draft survives switching between the two |
 | PG3 | Coordinator settings | P1 | a project page | chat-header-project-settings, project-settings-bots, bot-row-${…}-open, coordinator-settings | the coordinator’s instructions and memory survive a reload |
-| PG4 | Private bot | P0 | a project | project-view-bots-${…}, project-bots | created from the project, then answers in its own conversation |
+| PG4 | Private bot | P0 | a project | project-bots-${…}, project-bots | created from the project, then answers in its own conversation |
 | PG5 | Hand off | P1 | a session with work in it, a second worker | — | the review names what moves; a refused move says why in plain words |
 
 ## ★ Workspace surface + floating Files panel
@@ -76,7 +76,7 @@ side._
 |---|------|-----|---------------|--------------|---------------|
 | WS1 | Empty vs. populated surface | P0 | workspace surface lit | workspace-surface, workspace-empty-state, workspace-pane-${…} | The title bar keeps + and Files visible when the empty card is showing. |
 | WS2 | Empty-state picker rows | P1 | workspace empty | workspace-picker-open-file, workspace-picker-open-url, workspace-picker-new-terminal, workspace-picker-launch-${…} | launch rows are data-driven, present only when there's something to list |
-| WS3 | Files panel toggle | P0 | workspace surface lit | workspace-files-open, workspace-files-panel | strip button toggles the floating panel; `aria-pressed` mirrors open state; Escape or a pointer outside (portal- and trigger-aware) light-dismisses; hidden, not unmounted, when closed — expanded folders and scroll position survive a dismiss |
+| WS3 | Files side of the right column | P0 | workspace surface lit | right-column-toggle, right-column-files, workspace-files-panel | the column's button shows the side used last; Session and Files switch in its header; Files is there only while the workspace is lit |
 | WS4 | Files panel — no project | P1 | no active project/chat | workspace-files-panel | shows "Open a session to browse its files." instead of a tree |
 | WS5 | File tree browse | P0 | project active | file-tree-row-${…} | expand/collapse lazily fetches children; clicking a file opens it as a workspace editor tab and closes the panel (`onCollapse`) |
 | WS6 | Scope-filtered tabs | P0 | active session has a launch scope (project + worktree) | — | the surface renders only tabs matching the active session's `scopeKey`; a tab opened under another project/worktree does not leak in; legacy tabs predating per-tab scope keys fall back to the first scope with statuses for the active project |
@@ -164,7 +164,7 @@ preconditions that make a row's disabled/hidden state easy to get wrong in a new
 | M7 | Queue while running | P1 | agent running | composer-attachments (queued row) | sending while running queues at the thread tail; editing a queued message and saving (⌘/Ctrl+Enter) updates its content; a second queued message gets FIFO position 2; the queue is consumed by the CLI once the run ends |
 | M8 | @ mention popover | P1 | composer focused | composer-add-mention | typing `@` opens the file-mention popover; picking a directory keeps the token open for drill-down (vs. a file, which closes it); Escape closes without clearing the typed text; ARIA combobox wiring (`aria-controls`) resolves to the portalled listbox |
 | M9 | / skill popover | P1 | composer focused, project has skills | composer-trigger-popover | picking a skill inserts the literal `/skill` token, not a directive chip |
-| M10 | Quote from selection | P1 | assistant text selected | composer-quote-preview, composer-quote-dismiss | selecting text shows a floating selection toolbar; clicking Quote adds a preview pill above the composer; dismissing clears it |
+| M10 | Quote from selection | P1 | assistant text selected | composer-quote-card, composer-draft-item-remove | selecting text shows a floating selection toolbar; clicking Quote adds a preview pill above the composer; dismissing clears it |
 | M11 | Attach / dropzone | P1 | composer not in error state | composer-add-attachment, composer-dropzone, composer-attachment-tile | attaching an image shows a thumbnail; removing clears it; oversize attachments (>5MB) show an error banner |
 
 ## Editor, diff & review
@@ -175,15 +175,15 @@ _Specs: `editor.spec.ts`, `editor-diff.spec.ts`, `editor-comments-review.spec.ts
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
 | ED1 | Diff navigation | P0 | diff open, >1 hunk | diff-next-change, diff-prev-change | both disabled when `changeCount === 0`; scroll a far-apart chunk into view |
-| ED2 | Reveal in tree | P1 | diff tab ready | diff-reveal | `DiffHeader` always receives a `filePath`, so the button mounts as soon as the tab is ready, not after an async resolve |
+| ED2 | Open file | P1 | diff tab ready | diff-open-file | opens the working file from the diff's bar |
 | ED3 | Disk-change banner | P0 | dirty editor file, `file:changed` event | editor-tab-disk-conflict, editor-tab-reload, editor-tab-keep-mine | reload discards local edits; keep-mine preserves them; a non-dirty file reloads silently with no banner |
 | ED4 | Save-error banner | P1 | save fails | editor-tab-save-error | persists until the next successful save or the tab closes |
 | ED5 | Inline comment lifecycle | P0 | editor open | editor-comment-widget, editor-comment-widget-save | Escape closes the comment and keeps typed text. Closing a blank comment removes it |
 | ED6 | Comments across files | P1 | comment added | message-comments | list the comments in the draft, jump to a line or remove its comment |
-| ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context, editor-context-menu-quote-ref | Copy reference writes `path:line (word)`; Add agent context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Quote reference quotes `path:line (word)` in it; Go to definition / Find all references are disabled for file types with no LSP mapping |
+| ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context | Copy reference writes `path:line (word)`; Add agent context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Go to definition / Find all references are not offered for file types with no LSP mapping |
 | ED8 | Review modal — scope switch | P0 | review modal open | review-scope-${…} | Uncommitted / Branch / Session scopes swap the comparison line and file set independently; Session scope under the mock CLI lists no files and reports no totals |
 | ED11 | Review modal — notes | P0 | review modal open, file selected | editor-comment-widget-save, message-comments, review-notes-apart | notes stay on their lines when the modal closes; one message carries them all; a failed send keeps them; a note whose line changed or is gone is listed above the bar |
-| ED9 | Review modal — commit | P0 | review modal open, Uncommitted scope | review-commit-input, review-commit-submit, review-commit-suggestion-${…}, review-commit-unviewed-warning | submit disabled until a message is entered; a suggestion chip prefixes the message; unviewed files are flagged before commit; committing stages and commits every changed file |
+| ED9 | Review modal — commit | P0 | review modal open, Uncommitted scope | review-commit-input, review-commit-submit, review-commit-unviewed-warning | submit disabled until a message is entered; unviewed files are flagged before commit; committing stages and commits every changed file, closes the review and says how many files went in |
 | ED10 | Review modal — viewed toggle | P1 | file selected | review-viewed-toggle, review-viewed-counter | marks the file viewed and advances the header progress counter |
 
 ## Git & worktrees
@@ -219,7 +219,7 @@ dedicated spec file yet._
 | T4 | Status cycle | P0 | ≥1 task | tasks-sidebar-cycle-${…} | open → in progress → done → open on the sidebar row, no dialog needed |
 | T6 | Dependency picker | P1 | edit modal open, ≥1 other task | tasks-dep-input, tasks-dep-opt-${…}, tasks-dep-remove-${…} | adds/removes a dependency; the picker's candidate list excludes the task being edited |
 | T7 | Attachments | P1 | edit modal open | tasks-attach-add, tasks-attach-delete-${…} | add and delete round-trip through the modal |
-| T8 | Filter + sort | P1 | ≥3 tasks | tasks-filter-search, tasks-filter-opt-${…}, tasks-filter-clear | search narrows the list; a filter chip narrows further; Clear resets both; the sort menu's priority-then-number ordering is deterministic |
+| T8 | Filter + sort | P1 | ≥3 tasks | tasks-filter-search, tasks-filter-clear-search | search finds a title, number, type, priority, label or person; its cross clears it; the sort menu's priority-then-number ordering is deterministic |
 | T10 | Delete | P1 | ≥1 task | tasks-card-delete-${…}, tasks-edit-delete | from the board card and from the edit dialog |
 | T11 | GitHub — link / import | P1 | GitHub credential connected | tasks-github-link-dialog, tasks-github-import-dialog, tasks-github-import-issue-${…} | link requires an explicit confirm; import lists candidate issues and supports "import all" |
 | T12 | GitHub — publish | P1 | task not yet linked | tasks-github-publish-dialog, tasks-github-publish-labels | publish dialog carries its own label picker, separate from the task's own labels field |
@@ -236,7 +236,7 @@ describe flows are **gaps**._
 | AU1 | Section routing | P0 | panel open | automations-section-run, -editor, -describe, -details, -library | one body switch with a fixed precedence: run > editor > describe > details > library — e.g. an open run always wins over a pending editor target |
 | AU2 | Library list | P0 | Automations open | automations-library, automations-sidebar-row-${…}, automations-sidebar-new | loading, error with retry, and the list are told apart by the child test id |
 | AU3 | Turn on or off, run, edit | P1 | ≥1 automation | automations-details-toggle, automations-details-run, automations-details-edit | turning one on or off does not open the editor |
-| AU4 | Describe (build-from-prompt) | P1 | library empty, "Build" clicked from the blank state | automations-describe-input, automations-describe-open-editor, automations-describe-retry | reachable only from the empty-library `BlankState`; "Open editor" hands the drafted definition to the step editor |
+| AU4 | Describe (build-from-prompt) | P1 | nothing selected, "Describe it" clicked on the empty page | automations-describe-input, automations-describe-open-editor, automations-describe-retry | off behind `DESCRIBE_ENABLED`, so no build offers it yet; "Open editor" hands the drafted definition to the step editor |
 | AU5 | Step editor | P0 | editor target set | automations-editor-name, automations-editor-save, automations-step-${…}, automations-step-config-${…} | steps are reorderable (`automations-step-grip-${…}`); `automations-editor-issues` lists what is missing, and `automations-editor-issue-${…}` opens that card and focuses its empty part |
 | AU6 | Trigger / condition builder | P1 | editor open | automations-trigger-${…}, automations-if-add-condition-${…}, automations-if-match-all, automations-if-match-any | match-all vs. match-any is a per-branch toggle, not global to the automation |
 | AU7 | Run view | P0 | a run id is active | automations-run-timeline, automations-run-again, automations-run-cancel | timeline renders step-by-step; "Run again" re-invokes with the same inputs; cancel is only available while the run is in-flight |
@@ -251,13 +251,12 @@ _Specs: `viewers.spec.ts`, `preview.spec.ts` — thorough; rows below name the s
 |---|------|-----|---------------|--------------|---------------|
 | V1 | Image viewer zoom | P1 | image file open | viewer-image-zoom-in, viewer-image-zoom-out | opens in Fit mode with zoom controls disabled; switching to 100% enables them |
 | V2 | SVG preview/code toggle | P1 | svg file open | viewer-svg-source | opens in Preview mode by default; Code toggle shows the raw source |
-| V3 | CSV table | P1 | csv file open | viewer-csv-filter, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
+| V3 | CSV table | P1 | csv file open | viewer-csv-find, viewer-csv-find-field, viewer-csv-header-${…} | filter narrows rows and shows an empty-filter row when unmatched; clicking a column header cycles sort asc → desc → off |
 | V4 | Unsupported file | P2 | file type with no viewer | viewer-unsupported, viewer-unsupported-open, viewer-unsupported-reveal | offers open-externally and reveal-in-tree instead of a preview |
-| V5 | Reveal in tree | P1 | any viewer open | viewer-shell-reveal | highlights the open file in the Files panel (see WS5) |
 | P1 | Launch state machine | P0 | launch config exists | preview-body-starting, preview-body-running, preview-body-stopped, preview-body-failed | toolbar controls stay locked through Starting; unlock only once Running; a nonexistent executable reaches Failed, not a silent hang |
-| P2 | Device toggle | P2 | preview running | preview-device-desktop, preview-device-mobile | switches the frame between the desktop and a 390×844 mobile frame |
-| P3 | Inspect | P0 | preview running | preview-toolbar-inspect, preview-inspect-active-indicator | toggles its own active indicator as local UI state — there is no native element pick without a live webview |
-| P4 | Screenshot / region capture | P0 | preview running | preview-toolbar-capture, preview-toolbar-region | both open the annotation popover on completion; both need the native `webview.capture`/region-select bridge to produce a real result |
+| P2 | Phone width | P2 | preview running | preview-device-mobile | one toggle between the full width and at most 390 px |
+| P3 | Comment on the page | P0 | preview running | tab-comment | stays pressed as local UI state — there is no native element pick without a live webview |
+| P4 | Capture | P0 | preview running | tab-capture | a drag takes a part, Enter the whole page; needs the native `webview.capture` bridge to produce a real result |
 | P5 | Stop / restart | P0 | preview running | preview-run-stop, preview-run-restart | Stop returns the body to the stopped CTA and re-locks the toolbar; clicking the stopped-body CTA restarts back to running |
 | P6 | URL bar | P1 | preview running | preview-url-input | normalizes valid input; flags invalid input inline |
 
@@ -289,8 +288,8 @@ are browsed in the session panel's Skills section._
 | SE5 | Providers | P1 | Providers | settings-nav-providers, settings-pane-providers, settings-provider-header-${…} | update in the closed row, session defaults persist, only Claude offers Ask with choices |
 | SE6 | Updates | P2 | General | settings-pane-general, settings-updates-channel-group | installed version and channel appear under Updates |
 | SE7 | Remote Access — named tunnel | P0 | Connections, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
-| SE8 | Remote Access — quick tunnel | P1 | no named config | quick-tunnel-toggle | present and enabled; starting it is out of scope for a mocked-CLI spec |
-| SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | five-minute countdown after tunnel verification, a replacement code invalidates the first |
+| SE8 | Remote Access — quick tunnel | P1 | a paired device, no named config | quick-tunnel-toggle | absent until the first device paired; starting it is out of scope for a mocked-CLI spec |
+| SE9 | Remote Access — pairing | P1 | remote-access tab | pairing-start, pairing-cancel, pairing-code-copy | opens an address by itself, renews the code, and Cancel or leaving closes that address again |
 | SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Show or hide the sidebar |
 | SE11 | Tasks, Automations, Setup Advisor | P0 | app running | sidebar-action-tasks, title-bar-more, title-bar-more-automations, title-bar-more-advisor | each takes over the sidebar until Back |
 | SK1 | Skills in Context | P1 | session panel open | session-panel-skill-${…}, session-panel-skills-manage | the only place that lists a session's skills |
@@ -304,10 +303,10 @@ WS1/WS7 for how a tab of each kind is created._
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
 | RT1 | Terminal tab | P1 | terminal tab active | run-terminal-${…} | PTY instance; only the active tab in a pane is visible, mounted lazily like every other file/process tab |
-| RT2 | Console drawer | P1 | process tab with log output | run-console-drawer-toggle, run-console-clear | clear button hidden when the log is empty (`count === 0` → renders nothing); drawer resize is draggable and its height persists |
+| RT2 | Output of a page | P1 | page tab with output | run-console-drawer-toggle, page-menu, run-console-clear | Clear output and Restart are in the … menu; the drawer’s height is draggable and persists |
 | RT3 | URL tab body states | P1 | url tab active | url-tab-body-loaded, url-tab-body-failed, url-tab-body-invalid, url-tab-body-pending, url-tab-body-rejected, url-tab-body-stopped | a corrupt persisted tab with no URL resolves to the `invalid` state, never a placeholder; retry is available from the failed state |
 | RT4 | URL tab toolbar | P2 | url tab active | url-tab-toolbar | controls that need a process (reload/clear-cache) are hidden rather than disabled — a URL tab has no process behind it |
-| RT5 | URL tab inspect | P2 | url tab active, preview-style inspect available | url-tab-inspect-active-indicator | same local-state toggle pattern as the preview surface's Inspect (see Viewers & preview P3) |
+| RT5 | Comment on a web page | P2 | url tab active | tab-comment | same local pressed state as in a preview (see Viewers & preview P3) |
 
 ## ACP façade (protocol-level)
 

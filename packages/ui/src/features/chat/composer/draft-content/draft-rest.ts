@@ -1,10 +1,8 @@
 /** Everything a draft has besides its text and files. It lives in stores that a worker switch empties or that are keyed by an id of this run. */
 import { chosenFileFor, useFileReferences, type ChosenFile } from '../../file-reference/file-reference-store';
 import { rememberBot, takeBot, type RememberedBot } from '../bot-mention-memory';
-import type { Composition } from '../segments/segment-model';
-import { useComposerSegments } from '../segments/segment-store';
-import { asCommitted } from '../../outbox/restore-draft';
 import { boundOf, boundSummary, NOTHING_BOUND, putBound, takeBound, type BoundContent } from './bound-content';
+import { draftItemsOf, isOwn, useDraftContent, type DraftItem } from './draft-content-store';
 
 /** What belongs to where the draft would run. */
 export interface LocalRest {
@@ -14,24 +12,23 @@ export interface LocalRest {
 }
 
 export interface DraftRest extends LocalRest {
-  readonly composition?: Composition;
+  /** Its quotes and the notes on its files. They go wherever the message goes. */
+  readonly own?: readonly DraftItem[];
 }
 
 export const joinText = (...texts: string[]): string => texts.filter((text) => text !== '').join('\n\n');
 
-export const proseOnly = (composition?: Composition): DraftRest => ({ bound: NOTHING_BOUND, composition });
+export const proseOnly = (own: readonly DraftItem[] = []): DraftRest => ({ bound: NOTHING_BOUND, own });
 
-const isQuoting = (composition?: Composition) =>
-  composition != null &&
-  (composition.committed.some((s) => s.quote != null || s.text !== '') || composition.liveQuote != null);
+export const itemsOf = ({ own = [], bound }: DraftRest = proseOnly()): readonly DraftItem[] => [...own, ...bound.items];
 
 export function isEmptyRest(rest: DraftRest | undefined): boolean {
-  return rest == null || (!isQuoting(rest.composition) && boundSummary(rest.bound) === '' && rest.file == null);
+  return rest == null || (itemsOf(rest).length === 0 && boundSummary(rest.bound) === '' && rest.file == null);
 }
 
 /** What of it can go with the message to another chat, left where it is. */
 export const restOf = (threadId: string): DraftRest => ({
-  composition: useComposerSegments.getState().byThread[threadId],
+  own: draftItemsOf(threadId).filter(isOwn),
   bound: boundOf(threadId),
   file: chosenFileFor(threadId),
 });
@@ -39,7 +36,7 @@ export const restOf = (threadId: string): DraftRest => ({
 /** Takes it out of the stores. */
 export function takeRest(threadId: string): DraftRest {
   const rest: DraftRest = { ...restOf(threadId), bound: takeBound(threadId), bot: takeBot(threadId) };
-  useComposerSegments.getState().clear(threadId);
+  useDraftContent.getState().clear(threadId);
   useFileReferences.getState().clear(threadId);
   return rest;
 }
@@ -56,15 +53,12 @@ interface Prose {
   readonly rest?: DraftRest;
 }
 
-/** One message out of two: the second one's quotes keep their place, so the first one is committed before them. */
+/** One message out of two. */
 export function joinProse(first: Prose, second: Prose): Prose {
-  const { rest } = second;
-  if (!first.rest || !rest) return { text: joinText(first.text, second.text), rest: first.rest ?? rest };
-  const [before, after] = [first.rest.composition, rest.composition];
-  if (!isQuoting(after))
-    return { text: joinText(first.text, second.text), rest: { ...joinLocal(first.rest, rest), composition: before } };
-  const committed = [...asCommitted(before ?? { committed: [], liveQuote: null }, first.text), ...after!.committed];
-  return { text: second.text, rest: { ...joinLocal(first.rest, rest), composition: { ...after!, committed } } };
+  const text = joinText(first.text, second.text);
+  if (!first.rest || !second.rest) return { text, rest: first.rest ?? second.rest };
+  const own = [...(first.rest.own ?? []), ...(second.rest.own ?? [])];
+  return { text, rest: { ...joinLocal(first.rest, second.rest), own } };
 }
 
 function joinLocal(first: LocalRest, second: LocalRest): LocalRest {

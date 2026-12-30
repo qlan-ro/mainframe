@@ -75,7 +75,7 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
               input: { command: 'npm test' },
               suggestions: [],
             },
-            options: [{ optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
+            options: [{ optionId: 'reject', name: 'Deny', kind: 'reject_once' }],
           },
         },
       },

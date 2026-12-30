@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from 'react';
 import type { BotMentionDraft } from './bot-mention-draft';
 import type { TriggerInsertRequest } from '@/components/trigger-engine/use-trigger-field';
+import type { TextRange } from '../send/take-words';
 
 /** What the mounted field does on the card's behalf. */
 export interface ChipFieldActions {
@@ -23,6 +24,10 @@ export interface ChipFieldActions {
   /** The `+` menu's Mention: an `@` at the end, caret after it, menu open. */
   openMention(marker?: string): void;
   focus(): void;
+  /** The selected part of the text, while the field has the keyboard. */
+  selectedRange(): TextRange | undefined;
+  caret(): number | undefined;
+  placeCaret(offset: number): void;
 }
 
 export interface LexicalComposerBridge {
@@ -34,6 +39,10 @@ export interface LexicalComposerBridge {
   insertPick(request: TriggerInsertRequest): boolean;
   openMention(marker?: string): void;
   focus(): void;
+  selectedRange(): TextRange | undefined;
+  /** Where the caret is in the text, also after the keyboard left the field. */
+  caret(): number | undefined;
+  placeCaret(offset: number): void;
   getMaskedText(): string;
   setMaskedText(text: string): void;
   subscribe(listener: () => void): () => void;
@@ -61,6 +70,9 @@ export function createLexicalComposerBridge(botMentions = false): LexicalCompose
     insertPick: (request) => current?.insertPick(request) ?? false,
     openMention: (marker) => current?.openMention(marker),
     focus: () => current?.focus(),
+    selectedRange: () => current?.selectedRange(),
+    caret: () => current?.caret(),
+    placeCaret: (offset) => current?.placeCaret(offset),
     getMaskedText: () => masked,
     setMaskedText(text) {
       if (text === masked) return;

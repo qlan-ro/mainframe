@@ -28,7 +28,7 @@ export function CliUnavailable({ executable, packageRunner }: CliUnavailableProp
         <span className="font-mono text-xs">{packageRunner}</span>
         {where}.
       </p>
-      <p className="text-xs text-muted-foreground">Install the skills CLI to manage skills from here.</p>
+      <p className="text-xs text-muted-foreground">Install the skills program there to manage skills from here.</p>
     </div>
   );
 }

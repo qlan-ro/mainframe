@@ -128,11 +128,11 @@ function sayWaiting(rows: number): void {
 
 function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftDraft): LeftDraft {
   const { rest } = message;
-  const { composition, ...local }: DraftRest = rest ?? proseOnly();
+  const { own, ...local }: DraftRest = rest ?? proseOnly();
   const left: LeftDraft = { local, setup: getDraftConfig(threadId) };
   sayWaiting(carryDraft(threadId, to));
   push(to, {
-    message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? proseOnly()), composition } },
+    message: { ...message, setup: backTo?.setup, rest: { ...(backTo?.local ?? proseOnly()), own } },
     setup: backTo?.setup,
     temporary: wasTemporary(threadId) || temporaryAt(threadId),
     onScreen: true,
@@ -236,7 +236,7 @@ function reopen(threadId: string, draft: WaitingDraft, arriving: boolean): Draft
     setDraftConfig(threadId, { ...current, task: setup.task, taskKey: setup.taskKey });
   }
   sayRemoved(threadId, bound, setup, file);
-  return { ...message, rest: proseOnly(message.rest?.composition) };
+  return { ...message, rest: proseOnly(message.rest?.own) };
 }
 
 export function useDraftCarry(): void {

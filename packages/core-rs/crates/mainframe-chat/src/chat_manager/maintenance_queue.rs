@@ -92,7 +92,7 @@ impl ChatManager {
             let Some(mut input) = self.dispatchable_head(chat_id)? else {
                 return Ok(Drained::Done);
             };
-            if self.held_queue_turn_running(chat_id)
+            if self.turn_holds(chat_id, input.steered)
                 && !self.shared.release_forced(chat_id, &input.uuid)
             {
                 return self.watch_turn_hold(chat_id).map(|()| Drained::Done);
@@ -137,7 +137,7 @@ impl ChatManager {
         if self.shared.maintenance.active(chat_id)
             || self
                 .shared
-                .queue_input_paused(chat_id, input.task_result_uuid())
+                .queue_input_paused(chat_id, input.overtaking_uuid())
             || self.pause_if_read_only(chat_id)?
         {
             return Ok(Some(Drained::Done));

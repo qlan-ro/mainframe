@@ -129,6 +129,7 @@ async fn ask_once(ctx: &AppCtx, chat_id: &str, key: &str, question: &str) -> Res
         route: PromptRoute::Now,
         message_id: Some(message_id),
         turn_context: None,
+        read_only: false,
     };
     manager
         .submit_prompt(chat_id, submission)
@@ -177,7 +178,7 @@ async fn reserve(
         SharedReservation::Conflict => Err(ApiError::Conflict(
             "This requestId was already used for a different message".into(),
         )),
-        SharedReservation::Closed => Err(ApiError::Conflict("This conversation was closed".into())),
+        SharedReservation::Closed => Err(ApiError::Conflict("This chat was closed".into())),
         SharedReservation::Accepted { session_id } => Ok((session_id, None)),
         SharedReservation::Reserved {
             session_id,
@@ -202,7 +203,7 @@ async fn reserve(
 fn check_audience(body: &MessageBody, access: &Access) -> Result<(), ApiError> {
     if access.bot.removed {
         return Err(ApiError::Conflict(format!(
-            "{} was removed. You can still read this conversation.",
+            "{} was removed. You can still read this chat.",
             access.bot.name
         )));
     }
