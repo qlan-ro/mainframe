@@ -205,3 +205,6 @@ async fn archive_check_reports_shared_dirty_and_clean_without_removing() {
     assert!(clean["reason"].is_null());
     assert!(std::path::Path::new(&path).exists());
 }
+
+#[path = "worktree_space_tests.rs"]
+mod space;

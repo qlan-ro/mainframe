@@ -1,4 +1,4 @@
-/** One row above the message box of a chat that was cut off: what stopped it, and how it goes on. */
+/** One row above the message box that says what is wrong, and the buttons that help. */
 import { useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -47,13 +47,14 @@ interface StopRowProps {
   testId: string;
   icon: LucideIcon;
   line: string;
+  warning?: boolean;
   children?: ReactNode;
 }
 
-export function StopRow({ testId, icon: Icon, line, children }: StopRowProps) {
+export function StopRow({ testId, icon: Icon, line, warning, children }: StopRowProps) {
   return (
     <div role="listitem" data-testid={testId} className={cn(STRIP_ROW, 'col-span-full flex flex-wrap gap-x-2')}>
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <Icon aria-hidden className={cn('size-4 shrink-0', warning ? 'text-warning' : 'text-muted-foreground')} />
       <span role="status" className="min-w-40 flex-1 py-1 text-foreground">
         {line}
       </span>

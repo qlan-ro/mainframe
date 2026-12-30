@@ -1,5 +1,6 @@
 //! The files a chat links to that only its worktree has, kept with the chat when the worktree goes.
 use super::*;
+use crate::transcript_presence::reconcile_transcript_presence;
 use mainframe_adapter_api::AdapterError;
 use mainframe_services::workspace::{LinkedFile, keep_files, linked_files};
 use mainframe_types::chat::MessageContent;
@@ -49,14 +50,16 @@ impl ChatManager {
         worktree: &str,
     ) -> Result<Vec<(Chat, Vec<LinkedFile>)>, KeepError> {
         let mut found = Vec::new();
-        for chat in self.shared.chats_of_worktree(worktree).await? {
-            let texts = self
-                .conversation_texts(&chat.id)
-                .await
-                .map_err(|error| {
+        for mut chat in self.shared.chats_of_worktree(worktree).await? {
+            let texts = match self.conversation_texts(&chat.id).await {
+                Ok(texts) => texts,
+                // A transcript the provider deleted shows no links any more.
+                Err(_) if reconcile_transcript_presence(&self.shared, &mut chat).await => continue,
+                Err(error) => {
                     tracing::warn!(chat_id = %chat.id, %error, "could not read the chat before its worktree goes");
-                    KeepError::Unreadable(name(&chat))
-                })?;
+                    return Err(KeepError::Unreadable(name(&chat)));
+                }
+            };
             let files = linked_files(worktree, &texts)
                 .await
                 .map_err(|source| KeepError::Copy {

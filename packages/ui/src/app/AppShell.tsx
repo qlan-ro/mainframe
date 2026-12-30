@@ -24,6 +24,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { KeptFormsOutlet } from '../features/shared/KeptForm';
 import { TasksModalHost } from '../features/tasks/TasksModalHost';
 import { AutomationsHost } from '../features/automations/AutomationsHost';
+import { FreeUpSpaceDialog } from '@/features/disk/FreeUpSpaceDialog';
 import { ArchiveWorktreeDialog } from '@/features/sessions/ArchiveWorktreeDialog';
 import { AutomationsRuntime } from '../features/automations/AutomationsRuntime';
 import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
@@ -244,6 +245,7 @@ function RuntimeBody({ port }: { port: number }) {
       <KeptFormsOutlet />
       <AutomationsHost />
       <ArchiveWorktreeDialog />
+      <FreeUpSpaceDialog />
       {!inProjectWorkspace() && <AutomationsRuntime />}
       <Suspense fallback={null}>
         <Dialogs port={port} />

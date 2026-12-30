@@ -91,6 +91,7 @@ pub struct ChatCtx {
     pub commands: Arc<crate::acp_ws::SessionCommands>,
     /// Serializes opening each bot's conversation and each consult request.
     pub bot_locks: mainframe_runtime::sync::KeyedMutex,
+    pub(crate) worktree_space: crate::routes::worktree::SpaceReport,
 }
 
 impl ChatCtx {
@@ -111,6 +112,7 @@ impl ChatCtx {
             orchestration,
             commands: Arc::default(),
             bot_locks: Default::default(),
+            worktree_space: Default::default(),
         }
     }
 }

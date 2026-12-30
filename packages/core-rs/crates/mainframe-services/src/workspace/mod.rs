@@ -6,6 +6,7 @@ mod branch_ref;
 mod changed_copies;
 mod commit_log;
 mod default_branch;
+mod disk_space;
 mod git_exclude;
 mod ignored;
 mod linked_files;
@@ -20,6 +21,7 @@ pub use changed_copies::changed_copies;
 pub use default_branch::{
     BranchWork, DefaultBranch, LooseCommit, branch_work, default_branch, refresh_default_branch,
 };
+pub use disk_space::{FolderSpace, folder_space, free_space};
 pub use git_exclude::hide_worktree_dir;
 pub use ignored::{
     CopyFailure, INCLUDE_FILE, copy_ignored, default_copies, folder_in_repository, ignored_files,

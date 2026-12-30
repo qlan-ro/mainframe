@@ -28,6 +28,7 @@ mainframe-types = { workspace = true }
 mainframe-git = { workspace = true }
 sha2 = { workspace = true }
 percent-encoding = { workspace = true }
+rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }

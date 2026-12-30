@@ -47,7 +47,7 @@ async fn set_task(ctx: &Arc<AppCtx>, parent: &str, child: &str, status: TaskStat
 }
 
 /// A sub-agent of `parent` in the same worktree.
-async fn helper(ctx: &Arc<AppCtx>, parent: &str, status: TaskStatus) -> String {
+pub(super) async fn helper(ctx: &Arc<AppCtx>, parent: &str, status: TaskStatus) -> String {
     let parent_chat = stored_chat(ctx, parent).await;
     let child = new_chat(ctx, &parent_chat.project_id).await;
     let (id, by) = (child.clone(), parent.to_owned());
