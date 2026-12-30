@@ -239,8 +239,12 @@ jobs:
 
   daemon-tests:
     if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
-    name: 'Daemon: tests'
+    name: 'Daemon: tests (${{ matrix.group }})'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [server, other]
     defaults:
       run:
         working-directory: packages/core-rs
@@ -262,7 +266,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/core-rs
-          key: daemon-tests
+          key: daemon-tests-${{ matrix.group }}
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
@@ -271,7 +275,16 @@ jobs:
           fallback: none
 
       - name: Test
-        run: cargo nextest run --lib --bins --tests --no-fail-fast
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          packages=(mainframe-server mainframe-daemon)
+          if [[ "$GROUP" == server ]]; then
+            selection=("${packages[@]/#/--package=}")
+          else
+            selection=(--workspace "${packages[@]/#/--exclude=}")
+          fi
+          cargo nextest run "${selection[@]}" --lib --bins --tests --no-fail-fast
 
   acp-conformance:
     if: inputs.full || contains(fromJSON(inputs.areas), 'acp-conformance')
