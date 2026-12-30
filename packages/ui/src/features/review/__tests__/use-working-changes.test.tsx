@@ -77,6 +77,12 @@ it('merges the status, the stat and the branch of the chat’s working tree by d
     { path: 'd.ts', status: 'renamed', oldPath: 'old.ts', additions: 0, deletions: 0 },
   ]);
   expect(toChangesSummary(result.current)).toEqual({ fileCount: 4, additions: 10, deletions: 2 });
+  const moved = [
+    { path: 'new/e.ts', status: 'added', oldPath: 'e.ts', additions: 6, deletions: 0 },
+    { path: 'e.ts', status: 'deleted', additions: 0, deletions: 6 },
+  ] as const;
+  const withMove = { files: [...result.current.files, ...moved], totalAdditions: 16, totalDeletions: 8 };
+  expect(toChangesSummary(withMove)).toEqual({ fileCount: 5, additions: 10, deletions: 2 });
   const empty = { files: [], totalAdditions: 0, totalDeletions: 0 };
   expect(toChangesSummary(empty)).toEqual({ fileCount: 0, additions: 0, deletions: 0 });
   for (const read of [git.getGitWorkingTree, git.getWorkingStat, git.getGitBranch]) {

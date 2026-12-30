@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { isGenerated } from './generated-files';
 import { useMovedFiles, type MovedFile } from './use-moved-files';
-import type { ChangeScope, WorkingChanges, WorkingChangeFile } from './use-working-changes';
+import { less, type ChangeScope, type WorkingChanges, type WorkingChangeFile } from './use-working-changes';
 
 export interface ReviewFiles {
   /** The files to read. */
@@ -21,9 +21,6 @@ interface Place {
   draftFolder: string | undefined;
   scope: ChangeScope;
 }
-
-const less = (total: number | undefined, files: WorkingChangeFile[], side: 'additions' | 'deletions') =>
-  total === undefined ? undefined : files.reduce((sum, file) => sum - (file[side] ?? 0), total);
 
 /** Parts the changes into what needs reading and what doesn't: moved and generated files. */
 export function useReviewFiles(changes: WorkingChanges, place: Place): ReviewFiles {

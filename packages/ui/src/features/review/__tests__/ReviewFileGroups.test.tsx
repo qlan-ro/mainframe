@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { byId, click, git, missing, openReview, rows } from './review-panel-fixture';
 
 const deleted = (path: string) => ({ path, status: 'D', version: `${path}-gone` });
-const added = (path: string) => ({ path, status: '??', version: `${path}-new` });
+const added = (path: string, oldPath?: string) => ({ path, status: '??', version: `${path}-new`, oldPath });
 
 /** `contents` holds [before, after] for a path that is asked for with the place it came from. */
 function changes(files: object[], stat: Record<string, [number, number]>, contents: Record<string, [string, string]>) {
@@ -25,9 +25,13 @@ function changes(files: object[], stat: Record<string, [number, number]>, conten
 
 it('folds a moved file into one row at the end that asks for no reading', async () => {
   changes(
-    [deleted('test/aud.json'), added('src/prices/aud.json'), { path: 'src/a.ts', status: 'M', version: 'a-1' }],
+    [
+      deleted('test/aud.json'),
+      added('src/prices/aud.json', 'test/aud.json'),
+      { path: 'src/a.ts', status: 'M', version: 'a-1' },
+    ],
     { 'test/aud.json': [0, 30], 'src/prices/aud.json': [30, 0], 'src/a.ts': [4, 2] },
-    { 'src/prices/aud.json': ['{}', '{}'] },
+    {},
   );
   await openReview();
 
@@ -44,13 +48,16 @@ it('folds a moved file into one row at the end that asks for no reading', async 
 });
 
 it.each([
-  ['its text changed too', { 'src/prices/aud.json': ['{}', '{ "aud": 1 }'] as [string, string] }],
-  ['it is not text', { 'src/prices/aud.json': ['', ''] as [string, string] }],
-])('keeps a file listed as deleted and new when %s', async (_reason, contents) => {
+  ['its text changed too', '{ "aud": 1 }', 2],
+  ['nothing in it did', '{}', 1],
+])('reads a file Git calls renamed to see whether %s', async (_reason, now, left) => {
   changes(
-    [deleted('test/aud.json'), added('src/prices/aud.json')],
-    { 'test/aud.json': [0, 30], 'src/prices/aud.json': [30, 0] },
-    contents,
+    [
+      { path: 'src/prices/aud.json', status: 'R', oldPath: 'test/aud.json', version: 'aud-1' },
+      { path: 'src/a.ts', status: 'M', version: 'a-1' },
+    ],
+    { 'src/prices/aud.json': [1, 1] },
+    { 'src/prices/aud.json': ['{}', now] },
   );
   await openReview();
   await waitFor(() =>
@@ -61,8 +68,7 @@ it.each([
       expect.objectContaining({ oldPath: 'test/aud.json' }),
     ),
   );
-  expect(rows()).toHaveLength(2);
-  missing('review-group-moved');
+  await waitFor(() => expect(rows()).toHaveLength(left));
 });
 
 it('folds generated files at the end, where each still opens its changes', async () => {

@@ -23,6 +23,7 @@ import { errorMessage } from '@/lib/error-message';
 import { gitStatusKind } from '@/lib/git-status-kind';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { gitStatusToFiles, type ReviewFile } from './git-status-to-files';
+import { isPlainMove } from './use-moved-files';
 import { useTreeSignals } from './use-tree-signals';
 
 export type ChangeScope = 'session' | 'uncommitted' | 'branch';
@@ -89,14 +90,24 @@ export interface ChangesSummary {
 
 const EMPTY: ChangesPayload = { files: [], branch: null, baseBranch: null, mergeBase: null };
 
-/** The session panel's Changes row — a count, not a file list. */
+/** `total` without the lines of `files`, which nobody has to read. */
+export const less = (
+  total: number | undefined,
+  files: readonly WorkingChangeFile[],
+  side: 'additions' | 'deletions',
+) => (total === undefined ? undefined : files.reduce((sum, file) => sum - (file[side] ?? 0), total));
+
+/** How much there is to review: a moved file counts once, as in the review itself. */
 export function toChangesSummary(
   changes: Pick<WorkingChanges, 'files' | 'totalAdditions' | 'totalDeletions'>,
 ): ChangesSummary {
+  const moved = changes.files.filter(isPlainMove);
+  const from = new Set(moved.map(({ oldPath }) => oldPath));
+  const gone = changes.files.filter(({ path, status }) => status === 'deleted' && from.has(path));
   return {
-    fileCount: changes.files.length,
-    additions: changes.totalAdditions,
-    deletions: changes.totalDeletions,
+    fileCount: changes.files.length - gone.length,
+    additions: less(changes.totalAdditions, moved, 'additions'),
+    deletions: less(changes.totalDeletions, gone, 'deletions'),
   };
 }
 

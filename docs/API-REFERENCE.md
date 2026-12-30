@@ -269,7 +269,7 @@ the project's folders, or a linked worktree of one.
 
 | Method & Path | Purpose | Response |
 |---|---|---|
-| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
+| `GET /api/projects/{id}/git/status` | Changed files, the operation in progress and `treeState`, an opaque fingerprint of what a commit made now would take. A file's `version` is opaque and differs once its content may have changed. A file moved without git is listed as deleted and as new, and the new one has the `oldPath` of the deleted one with the same content | `{ files: [{ status, path, oldPath?, version }], treeState, activeOperation?: 'merge' \| 'rebase' }` |
 | `GET /api/projects/{id}/git/working-stat` | Ahead/behind + dirty-file counts | Stat summary |
 | `GET /api/projects/{id}/git/branch` | Current branch name | Branch name |
 | `GET /api/projects/{id}/git/branch-diffs` | Files the branch changed since its base; empty while a rebase is stopped | `{ branch, baseBranch, mergeBase, files, activeOperation? }` |
