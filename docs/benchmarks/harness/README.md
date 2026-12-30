@@ -2,7 +2,20 @@
 
 The scripts behind the [27 December 2026 measurements](../2026-12-27-design-build/REPORT.md), with machine paths and chat ids turned into environment variables. Unused Chromium, sub-agent and Node-timed branches were cut from `driver.cjs` and `inpage.js`, and this copy has not been run end to end since. Treat the first run as a check of the harness too.
 
-Both parts run macOS only, start their own daemons inside `sandbox-exec` with outbound TCP denied, and never touch the installed app or `~/.mainframe`. Put binaries, bundles, data and results in a working folder outside the repository, named by `BENCH_DIR`. This repository is public, so never commit that folder.
+The WKWebView and daemon benchmarks run on macOS only, start their own daemons inside `sandbox-exec` with outbound TCP denied, and never touch the installed app or `~/.mainframe`. Put binaries, bundles, data and results in a working folder outside the repository, named by `BENCH_DIR`. This repository is public, so never commit that folder.
+
+## Desktop history retention
+
+This Node probe needs only the workspace dependencies and a local baseline commit. Run it from the repository root.
+
+```sh
+pnpm build:types
+BENCH_BASE=364c3c2a663f7a9f4e8d71419e09d8a6d0a5edb1 pnpm exec vitest run --config docs/benchmarks/harness/ui/history-retention.config.mts
+```
+
+The [probe](ui/history-retention.test.ts) loads the baseline and working versions of `acp-session-plane.ts` with the same dependencies in one worker. Use a trusted commit with a compatible session plane. It alternates order for 12 pairs per size after two warm-up pairs. Set `BENCH_ROUNDS` to change the number of measured pairs.
+
+Each JSON line gives the window size, round, arm, one-minute load average, change in V8 heap bytes since before opening, and count of messages still reachable after closing. The probe checks for zero surviving messages on the current arm. Forced collection makes this a manual check outside the package suite.
 
 ## UI: open, switch, reload, older page
 
