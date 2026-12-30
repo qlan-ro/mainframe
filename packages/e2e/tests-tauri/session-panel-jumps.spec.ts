@@ -1,4 +1,4 @@
-import { expandActivity } from '../helpers/tauri/activity.js';
+import { answerBackgroundTasks, backgroundTask, expandActivity } from '../helpers/tauri/activity.js';
 /**
  * §session-panel — where a click on an Activity row takes you in a long session.
  *
@@ -25,30 +25,12 @@ import { waitConnected } from '../helpers/tauri/wait.js';
 
 const DOCKED = { width: 2100, height: 900 };
 
-/** A task started by this tool call; the fixture's calls are `window-tool-<turn>-<n>`. */
-function task(id: string, kind: 'agent' | 'other', toolUseId: string) {
-  return {
-    id,
-    kind,
-    toolName: kind === 'other' ? 'Monitor' : 'Bash',
-    toolUseId,
-    command: id,
-    description: id,
-    outputPath: null,
-    startedAt: Date.now() - 60_000,
-    endedAt: null,
-    status: 'running',
-    lastOutputLine: null,
-    summary: null,
-    usage: null,
-  };
-}
-
+/** The fixture's tool calls are `window-tool-<turn>-<n>`. */
 const TASKS = [
-  task('earlier-monitor', 'other', 'window-tool-239-1'),
-  task('earlier-agent', 'agent', 'window-tool-239-2'),
-  task('missing-monitor', 'other', 'window-tool-missing'),
-  task('recent-monitor', 'other', 'window-tool-244-1'),
+  backgroundTask('earlier-monitor', 'other', 'window-tool-239-1'),
+  backgroundTask('earlier-agent', 'agent', 'window-tool-239-2'),
+  backgroundTask('missing-monitor', 'other', 'window-tool-missing'),
+  backgroundTask('recent-monitor', 'other', 'window-tool-244-1'),
 ];
 
 test.describe('§session-panel — jumps in a windowed session', () => {
@@ -64,12 +46,7 @@ test.describe('§session-panel — jumps in a windowed session', () => {
       recordingsDir: seed.recordingsDir,
       beforeNavigate: async (page) => {
         await wire.install(page);
-        await page.route(/\/api\/chats\/[^/]+\/background-tasks$/, (route) =>
-          route.fulfill({
-            json: { success: true, data: { tasks: TASKS } },
-            headers: { 'access-control-allow-origin': '*' },
-          }),
-        );
+        await answerBackgroundTasks(page, TASKS);
       },
     });
     await app.page.setViewportSize(DOCKED);
