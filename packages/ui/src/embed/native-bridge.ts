@@ -12,7 +12,7 @@ import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { change, drop, REMOVABLE, useOutbox } from '@/features/chat/outbox/outbox';
 import { heldRecords, shownHeld } from '@/features/chat/outbox/held-rows';
-import { withSendKey, withSteer } from '@/features/chat/controller/steer';
+import { reportPhoneUpload } from '@/features/chat/controller/phone-uploads';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type {
@@ -25,6 +25,7 @@ import type {
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import type { RulesAnswer } from './host-rules';
 import { answeredSends, type Result } from './send-answers';
+import { submitSend } from './submit-send';
 import { SendFollower, type FollowedController } from './unsettled-sends';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
@@ -119,7 +120,7 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
-  return submit(controller, command);
+  return submitSend(controller, command);
 }
 
 function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
@@ -141,39 +142,11 @@ function actOnHeld(command: Extract<EmbedComposerCommand, { type: 'edit-queued' 
   return edited !== undefined;
 }
 
-async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
-  try {
-    await controller.sendMessage(
-      {
-        role: 'user',
-        content: [{ type: 'text', text: command.text }],
-        attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
-          id: String(index),
-          type: 'image',
-          name,
-          contentType: mediaType,
-          status: { type: 'complete' },
-          content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
-        })),
-        createdAt: new Date(),
-        metadata: { custom: {} },
-        parentId: null,
-        sourceId: null,
-        runConfig: withSendKey(command.steer ? withSteer(undefined) : undefined, command.key),
-      },
-      { inTranscript: true },
-    );
-    return true;
-  } catch (error) {
-    if (controller.getState().pendingUserMessages[command.key]?.status !== 'failed') throw error;
-    return 'send_failed' as const;
-  }
-}
-
-/** The app's Find and page bars answer at once: no result, and they never wait behind a send. */
+/** The app's bars and its word on pictures under way get no result, and never wait behind a send. */
 function routeBar(input: unknown, controller: Controller | undefined, { find, page }: BarHandlers) {
   const command = embedBarCommand.safeParse(input).data;
-  if (command && controller?.getState().chatId === command.chatId) {
+  if (command?.type === 'uploads') reportPhoneUpload(command);
+  else if (command && controller?.getState().chatId === command.chatId) {
     if (command.type === 'find') find?.(command);
     else page?.(command);
   }

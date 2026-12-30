@@ -4,7 +4,7 @@ import { Clock, Pause } from 'lucide-react-native';
 import type { embedQueueRows } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { resumeQueuedMessages, sendHeldQueueNow } from '../../../lib/api';
 import { Text } from '../../ui/text';
-import { TRAY_ROW_HEIGHT, TrayDivider, useTrayTheme } from '../activity/ComposerTray';
+import { TRAY_ICON, TRAY_INSET, TRAY_ROW_HEIGHT, useTrayTheme } from '../activity/ComposerTray';
 
 export type QueueRow = ReturnType<typeof embedQueueRows.parse>[number];
 
@@ -35,12 +35,12 @@ export function QueueHeadAction({ chatId, head }: { chatId: string; head: QueueR
       onPress={run}
       style={{
         minHeight: TRAY_ROW_HEIGHT,
-        paddingHorizontal: 12,
+        paddingHorizontal: 8,
         justifyContent: 'center',
         opacity: pending ? 0.4 : 1,
       }}
     >
-      <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>{sendNow ? 'Send now' : 'Resume'}</Text>
+      <Text style={{ color: t.accentInk, fontSize: 15, fontWeight: '600' }}>{sendNow ? 'Send now' : 'Resume'}</Text>
     </Pressable>
   );
 }
@@ -53,15 +53,12 @@ export function QueueLine({ chatId, rows }: { chatId: string; rows: QueueRow[] }
   const Icon = head.pauseReason ? Pause : Clock;
   const label = `${queueCount(rows)}${head.pauseReason ? ' · Paused' : ''}`;
   return (
-    <>
-      <TrayDivider />
-      <View testID="chat-queue-line" className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT }}>
-        <View className="flex-row items-center" style={{ flex: 1, minWidth: 0, gap: 7, paddingLeft: 12 }}>
-          <Icon size={14} color={head.pauseReason ? t.amber : t.text3} />
-          <Text style={{ flex: 1, color: t.text2, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-        </View>
-        <QueueHeadAction chatId={chatId} head={head} />
+    <View testID="chat-queue-line" className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT }}>
+      <View className="min-w-0 flex-1 flex-row items-center gap-2" style={{ paddingLeft: TRAY_INSET }}>
+        <Icon size={TRAY_ICON} color={head.pauseReason ? t.amber : t.text3} />
+        <Text style={{ flex: 1, color: t.text2, fontSize: 15, fontWeight: '600' }}>{label}</Text>
       </View>
-    </>
+      <QueueHeadAction chatId={chatId} head={head} />
+    </View>
   );
 }

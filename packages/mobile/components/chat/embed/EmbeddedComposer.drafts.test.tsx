@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Alert } from 'react-native';
 import { expect, it, vi } from 'vitest';
 import { ApiRequestError } from '../../../lib/api';
-import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { setComposerQuote, useComposerQuoteStore } from '../../../store/composer-quote';
 import { useTakenBack } from '../../../store/taken-back';
 import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { Composer } from '../Composer';
@@ -177,6 +177,23 @@ it('keeps voice controls available when a request replaces the draft', () => {
   render(<EmbeddedComposer chatId="garden" />);
   expect(draftField()).not.toBeVisible();
   expect(screen.getByText('End call')).toBeVisible();
+});
+
+it.each([
+  { name: 'gives the keyboard back to someone who was writing', writing: true },
+  { name: 'leaves the keyboard down for someone who was reading', writing: false },
+])('after a picture is added, $name', async ({ writing }) => {
+  render(<EmbeddedComposer chatId="garden" />);
+  if (writing) act(() => draftField().focus());
+  await attachPhoto(() => draftField().blur());
+  if (writing) await waitFor(() => expect(draftField()).toHaveFocus());
+  else await expect(waitFor(() => expect(draftField()).toHaveFocus(), { timeout: 200 })).rejects.toThrow();
+});
+
+it('brings the keyboard up under a new quote', async () => {
+  render(<EmbeddedComposer chatId="garden" />);
+  act(() => setComposerQuote('The frost came early'));
+  await waitFor(() => expect(draftField()).toHaveFocus());
 });
 
 it.each([

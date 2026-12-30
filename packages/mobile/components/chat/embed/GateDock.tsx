@@ -3,16 +3,22 @@ import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardUp } from '../../../hooks/useKeyboardUp';
 import { Text } from '../../ui/text';
+import { BoxBelow } from '../activity/ComposerTray';
 
 export function GateDock({
   pending,
   focused,
   stop,
+  notes,
+  drawer,
   children,
 }: {
   focused: boolean;
   pending: boolean;
   stop: () => void;
+  notes: ReactNode;
+  /** Stays while the message box is put away. */
+  drawer: ReactNode;
   children: ReactNode;
 }) {
   const [writing, setWriting] = useState(false);
@@ -23,7 +29,9 @@ export function GateDock({
   const hidden = pending && !writing;
   return (
     <>
-      <View style={{ display: hidden ? 'none' : 'flex', flexShrink: 1 }}>{children}</View>
+      <View style={{ display: hidden ? 'none' : 'flex' }}>{notes}</View>
+      <BoxBelow.Provider value={!hidden}>{drawer}</BoxBelow.Provider>
+      <View style={{ display: hidden ? 'none' : 'flex' }}>{children}</View>
       {hidden && !keyboard && (
         <View className="flex-row items-center justify-between px-4" style={{ paddingBottom: bottom }}>
           <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={() => setWriting(true)}>

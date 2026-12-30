@@ -198,6 +198,13 @@ export async function setVoiceMuted(muted: boolean): Promise<void> {
   voiceEngine.setMuted(muted);
 }
 
+/** Says the latest answer from its start. After a call the phone's sound is taken back first; a muted microphone stays muted. */
+export async function hearAnswer(): Promise<void> {
+  if (useVoiceUi.getState().held) await audioRoute.resume();
+  useVoiceUi.setState({ held: null });
+  voiceEngine.repeatAnswer();
+}
+
 export async function talk(): Promise<void> {
   useVoiceUi.setState({ held: null });
   await voiceEngine.record();

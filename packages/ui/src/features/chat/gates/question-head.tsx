@@ -14,7 +14,7 @@ export function QuestionHeadRow({
   children: ReactNode;
 }) {
   return (
-    <div className={cn('flex items-start gap-2.5 px-4 pt-3.5 pb-2.5', counted && 'pr-16')}>
+    <div data-gate-head className={cn('flex items-start gap-2.5 px-4 pt-3.5 pb-2.5', counted && 'pr-16')}>
       <QuestionIcon
         aria-hidden
         data-testid="gate-head-tile"

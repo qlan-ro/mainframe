@@ -6,7 +6,16 @@ import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
-import { composerDraftKey, isDraftSending, isSentAgain, sendAs, useDraftSending } from '../../../store/composer-drafts';
+import {
+  composerDraftKey,
+  isDraftSending,
+  isSentAgain,
+  sendAs,
+  useDraftSending,
+  useStoredDraft,
+} from '../../../store/composer-drafts';
+import { followDraftPictures } from '../../../store/picture-uploads';
+import { sendPictures } from './picture-send';
 import { useProjectsStore } from '../../../store/projects';
 import { useServersStore } from '../../../store/servers';
 import { useTakenBack, type TakenBack } from '../../../store/taken-back';
@@ -34,7 +43,7 @@ function stopFailure() {
 }
 
 function useComposerState({ chatId, chat }: Props) {
-  const { request, state, failure } = useTranscriptHost();
+  const { request, state, failure, tellUploads } = useTranscriptHost();
   const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
@@ -44,6 +53,8 @@ function useComposerState({ chatId, chat }: Props) {
   // An ordinary send is out: an edit would cover its draft and uncover it once the send is done.
   const sendPending = useDraftSending(draftKey);
   useDraftNotice(draftKey);
+  const { images } = useStoredDraft(draftKey);
+  useEffect(() => followDraftPictures(draftKey, chatId, images), [draftKey, chatId, images]);
   const copies = useCopiedDrafts(chatId, sendPending || editing !== null);
   const current = state.chatId === chatId && !failure;
   const [focused, setFocused] = useState(false);
@@ -72,6 +83,7 @@ function useComposerState({ chatId, chat }: Props) {
     setFocused,
     voice,
     issue,
+    tellUploads,
     stop,
   };
 }
@@ -142,6 +154,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
   return (
     <Composer
       shared
+      takesQuotes={current}
       voice={{ button: voice.button, panel: null }}
       onFocusChange={setFocused}
       contextPercent={current ? state.contextPercent : undefined}
@@ -169,7 +182,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
 }
 
 function sendMessage(
-  { editing, issue, chatId, draftKey, voice }: ComposerState,
+  { editing, issue, tellUploads, chatId, draftKey, voice }: ComposerState,
   onWrote?: () => void,
 ): React.ComponentProps<typeof Composer>['onSend'] {
   return async (text, images, steer) => {
@@ -182,13 +195,23 @@ function sendMessage(
     // What voice cannot take, it gives back to this chat's draft.
     if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
     voice.expect(text);
-    await issue({
-      type: 'send',
-      key: sendAs(draftKey, text).key,
-      text,
-      steer,
-      images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
-    });
+    const { key } = sendAs(draftKey, text);
+    const { done, ...pictures } = sendPictures(
+      { chatId, draftKey, key, uris: images.map(({ uri }) => uri) },
+      tellUploads,
+    );
+    try {
+      await issue({
+        type: 'send',
+        key,
+        text,
+        steer,
+        images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
+        ...pictures,
+      });
+    } finally {
+      done();
+    }
   };
 }
 
@@ -217,13 +240,19 @@ export function EmbeddedComposer(props: Props) {
   const { current, voice, focused, state, editing, stop, draftKey } = model;
   return (
     <>
-      <ChatActivity chatId={chatId} writable={current}>
-        {activity}
-        {current && <Queue model={model} />}
-      </ChatActivity>
       {voice.panel}
-      <GateDock focused={focused} pending={current && state.gatePending && !editing} stop={stop}>
-        <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
+      <GateDock
+        focused={focused}
+        pending={current && state.gatePending && !editing}
+        stop={stop}
+        notes={<ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />}
+        drawer={
+          <ChatActivity chatId={chatId} writable={current}>
+            {activity}
+            {current && <Queue model={model} />}
+          </ChatActivity>
+        }
+      >
         <MessageBox model={model} onWrote={onWrote} />
       </GateDock>
     </>

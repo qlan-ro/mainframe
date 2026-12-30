@@ -1,5 +1,5 @@
 import type { Conversation } from './conversation';
-import type { VoicePause } from './hush';
+import type { Hush, VoicePause } from './hush';
 import type { UsageMeter } from './limits';
 import type { VoiceEngineDeps } from './ports';
 import type { VoiceEnd, VoiceNotice } from './conversation';
@@ -14,8 +14,12 @@ export type DriverPhase = 'connecting' | 'lost' | 'paused' | 'speaking' | 'muted
 export interface VoiceDriver {
   readonly phase: DriverPhase;
   readonly microphoneOn: boolean;
+  /** On while the device or the person keeps the voice quiet. */
+  readonly hush: Pick<Hush, 'on'>;
   start(): Promise<void>;
   paragraphs(texts: readonly string[], sentKey: string): void;
+  /** Says an answer from its start, even one that came in silence. The microphone stays as it is. */
+  repeat(texts: readonly string[]): void;
   attention(waiting: boolean): void;
   /** The chat refused a message. Its words are a draft again. */
   notSent(sentKey: string): void;

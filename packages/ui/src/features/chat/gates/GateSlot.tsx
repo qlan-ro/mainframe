@@ -1,9 +1,12 @@
 import { useRef, type ReactNode } from 'react';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { isTouchTranscript } from '../transcript-density';
 import { useWaitingCardRef } from '../messages/bot/waiting-card';
 import { GateGuard } from './GateGuard';
+import { GateHandle, GateLine } from './GateHandle';
 import type { ReplyFn } from './gate-types';
+import { useGateFold } from './use-gate-fold';
 
 /**
  * One gate, one answer: a second press on the same card must not send again.
@@ -62,12 +65,20 @@ interface GateSlotProps {
  * A newly shown gate takes no input for half a second, and only input that began
  * on it (`GateGuard`): the press that answered the last one can't answer it too.
  * Key it by its request.
+ *
+ * On a phone it can be put away to one line (`useGateFold`, styled in `touch-gates.css`).
  */
 export function GateSlot({ question = false, inChat = false, wide = false, children }: GateSlotProps) {
   const waitingRef = useWaitingCardRef();
+  const slot = useRef<HTMLDivElement>(null);
+  const { folded, head, fold, unfold, pull } = useGateFold(slot);
+  const touch = isTouchTranscript() && !inChat;
+  const again = `Show the ${question ? 'question' : 'request'} again`;
   return (
     <div
-      ref={inChat ? waitingRef : undefined}
+      ref={inChat ? waitingRef : slot}
+      {...(touch && pull)}
+      data-gate-folded={folded || undefined}
       data-testid="chat-thread-gate-slot"
       // Where an Activity row that needs you moves focus (`session-panel/activity-source`).
       data-chat-gate
@@ -84,7 +95,20 @@ export function GateSlot({ question = false, inChat = false, wide = false, child
           (question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]'),
       )}
     >
-      <GateGuard>{children}</GateGuard>
+      <GateGuard>
+        {touch ? (
+          <div className="relative">
+            {folded ? (
+              <GateLine label={head ? `${again}: ${head}` : again} onUnfold={unfold} />
+            ) : (
+              <GateHandle onFold={fold} />
+            )}
+            <div inert={folded}>{children}</div>
+          </div>
+        ) : (
+          children
+        )}
+      </GateGuard>
     </div>
   );
 }

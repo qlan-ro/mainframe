@@ -56,7 +56,7 @@ function Picture({ src, name, spot, testId, inGallery }: PictureProps) {
   }, [near, large]);
 
   const measure = (image: HTMLImageElement) => {
-    const full = desktopWidth(image.naturalWidth);
+    const full = desktopWidth(image.naturalWidth, image.naturalHeight);
     setWidth(full);
     setFits(full <= image.clientWidth);
   };

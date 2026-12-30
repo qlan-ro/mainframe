@@ -26,7 +26,7 @@ export class LiveSession implements VoiceDriver {
   private speaking = false;
   private muted = false;
   /** While it is on, replies reach the voice as silent context. */
-  private readonly hush = new Hush();
+  readonly hush = new Hush();
   /** Finished paragraphs that arrived without a connection. */
   private backlog: { readonly text: string; readonly sentKey: string }[] = [];
   /** The words of a request the agent's question overtook, until the last of them are transcribed. */
@@ -85,6 +85,13 @@ export class LiveSession implements VoiceDriver {
       if (this.link) this.append(text, sentKey);
       else this.backlog.push({ text, sentKey });
     }
+    this.touch();
+  }
+
+  repeat(texts: readonly string[]): void {
+    this.silence();
+    this.hush.end();
+    for (const text of texts) this.append(text, '');
     this.touch();
   }
 
@@ -180,6 +187,7 @@ export class LiveSession implements VoiceDriver {
     const { waiting } = this.host.conversation;
     if (event.type === 'heard') {
       requests.heard(event.fragment);
+      this.host.conversation.forgetAnswer();
       // Said before the microphone went off, transcribed after it.
       if (waiting) this.collectLate();
     }

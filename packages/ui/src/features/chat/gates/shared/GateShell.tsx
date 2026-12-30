@@ -104,7 +104,7 @@ export function GateHead({
 }: GateHeadProps) {
   const shownTitle = titleSpelledOut ? title : visibleLine(title);
   return (
-    <ItemHeader className="justify-start gap-2.5 px-4 pt-3 pb-2">
+    <ItemHeader data-gate-head className="justify-start gap-2.5 px-4 pt-3 pb-2">
       <ItemMedia
         variant="icon"
         data-testid="gate-head-tile"

@@ -94,6 +94,12 @@ export class VoiceEngine {
     this.run?.driver.unpause(reason);
   }
 
+  /** Says the latest answer from its start. The microphone stays as it is. */
+  repeatAnswer(): void {
+    const texts = this.run?.conversation.takeAnswer();
+    if (texts) this.run?.driver.repeat(texts);
+  }
+
   /** Cancels the agent's turn. Nothing said aloud does this. */
   async stopWork(): Promise<void> {
     const run = this.run;
@@ -178,6 +184,7 @@ export class VoiceEngine {
     const changed = () => current() && this.publish();
     const conversation = new Conversation(target, {
       paragraphs: (texts, sentKey) => run.driver.paragraphs(texts, sentKey),
+      quiet: () => run.driver.hush.on,
       attention: (waiting) => run.driver.attention(waiting),
       notSent: (sentKey) => run.driver.notSent(sentKey),
       activity: (running) => run.driver.activity(running),
@@ -267,15 +274,15 @@ export class VoiceEngine {
   private publish(): void {
     const run = this.run;
     if (!run) return;
-    const { conversation, driver } = run;
-    const { blocked, failed, ready, mode } = run;
-    const { running, waiting } = conversation;
+    const { conversation, driver, blocked, failed, ready, mode } = run;
+    const { running, waiting, answer } = conversation;
     this.snapshot = {
       phase: phaseOf({ mode, blocked, failed, ready, driver: driver.phase, running, waiting }),
       mode: run.mode,
       targetId: conversation.target.id,
       microphoneOn: driver.microphoneOn,
-      agentRunning: conversation.running,
+      agentRunning: running,
+      answer: running || !answer ? null : answer.unheard ? 'unheard' : 'said',
       audience: conversation.audience,
       unconfirmed: [],
       canRetryRecording: driver instanceof ExactSession && driver.canRetry,

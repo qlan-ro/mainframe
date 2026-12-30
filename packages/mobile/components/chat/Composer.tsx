@@ -2,8 +2,8 @@ import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
 import { useComposerSend } from './composer/useComposerSend';
 import { memo, useState, useRef, useCallback, type ReactNode } from 'react';
-import { View, Keyboard } from 'react-native';
-import { TextInput, type TextInputHandle } from '../ui/text';
+import { View } from 'react-native';
+import type { TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
@@ -15,12 +15,15 @@ import type { QueuedDraft } from './composer/queued-draft';
 import { AttachmentThumbs } from './composer/AttachmentThumbs';
 import { AttachButton } from './composer/AttachButton';
 import { QuotePill } from './composer/QuotePill';
+import { BOX_INSET } from './composer/BoxLine';
+import { EditingBanner } from './composer/EditingBanner';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
 import { useComposerDraft } from './composer/useComposerDraft';
 import { useComposerConfig } from './composer/useComposerConfig';
-import { PasteInputWrapper } from './composer/PasteInputWrapper';
+import { MessageField } from './composer/MessageField';
+import { useKeyboardReturn } from './composer/useKeyboardReturn';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
 import { useDraftSending } from '../../store/composer-drafts';
@@ -40,6 +43,8 @@ interface ComposerProps {
   /** A slash command goes as typed: the server runs one named at the start of the text. */
   onSend: (text: string, images: SelectedImage[], steer?: boolean) => void | Promise<void>;
   shared?: boolean;
+  /** This is the chat on screen: what is quoted there is written about here. */
+  takesQuotes?: boolean;
   canSteer?: boolean;
   contextPercent?: number;
   hasMessages?: boolean;
@@ -70,6 +75,7 @@ interface ComposerProps {
 export const Composer = memo(function Composer({
   onSend,
   shared,
+  takesQuotes,
   canSteer,
   contextPercent,
   hasMessages,
@@ -110,6 +116,7 @@ export const Composer = memo(function Composer({
 
   const config = useComposerConfig(chatId, { queuedCount: queuedCount ?? 0, running: Boolean(isWorking), hasMessages });
 
+  const keyboard = useKeyboardReturn(inputRef, Boolean(takesQuotes));
   const focusInput = useCallback(() => inputRef.current?.focus(), []);
   const edit = useComposerDraft(draftKey, {
     isEditing: Boolean(isEditing),
@@ -127,9 +134,10 @@ export const Composer = memo(function Composer({
 
   const hasContent = text.trim().length > 0 || images.length > 0 || quote !== null;
 
+  const headed = Boolean(isEditing) || images.length > 0 || quote !== null;
   const compact = !focused && !isEditing && !hasContent && text.length === 0;
   const attach = () => {
-    Keyboard.dismiss();
+    keyboard.leave(focused);
     setSheetVisible(true);
   };
 
@@ -151,10 +159,10 @@ export const Composer = memo(function Composer({
     if (hasContent && !sendDisabled) void send(steer);
   };
 
-  const openConfigSheet = useCallback((view: ComposerSheetView) => {
-    Keyboard.dismiss();
+  const openConfigSheet = (view: ComposerSheetView) => {
+    keyboard.leave(focused);
     setActiveSheet(view);
-  }, []);
+  };
 
   return (
     <>
@@ -182,10 +190,17 @@ export const Composer = memo(function Composer({
           >
             {voice?.panel}
 
+            {isEditing ? <EditingBanner onCancel={onEndEdit} /> : null}
+
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
 
             {images.length > 0 ? (
-              <AttachmentThumbs images={images} onPreview={setPreviewIndex} onRemove={removeImage} />
+              <AttachmentThumbs
+                images={images}
+                draftKey={draftKey}
+                onPreview={setPreviewIndex}
+                onRemove={removeImage}
+              />
             ) : null}
 
             <View style={compact ? { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 } : undefined}>
@@ -194,41 +209,23 @@ export const Composer = memo(function Composer({
                 style={
                   compact
                     ? { flex: 1, minWidth: 0 }
-                    : { paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 0 : 7 }
+                    : {
+                        paddingHorizontal: BOX_INSET,
+                        paddingTop: headed ? 2 : shared ? 10 : 11,
+                        paddingBottom: shared ? 0 : 7,
+                      }
                 }
               >
-                <PasteInputWrapper onPaste={isEditing ? undefined : handlePaste}>
-                  <TextInput
-                    ref={inputRef}
-                    testID="composer-input"
-                    accessibilityLabel="Message"
-                    keyboardAppearance={t.name}
-                    style={{
-                      fontSize: shared ? 17 : 16,
-                      lineHeight: 22,
-                      minHeight: compact ? 44 : 22,
-                      maxHeight: compact ? 44 : shared ? 132 : 110,
-                      paddingTop: compact ? 11 : shared ? 0 : 3,
-                      paddingBottom: compact ? 11 : shared ? 0 : 5,
-                      color: t.text,
-                      textAlignVertical: 'top',
-                    }}
-                    placeholder={quote ? 'Add a message…' : replyPlaceholder}
-                    placeholderTextColor={t.text4}
-                    value={text}
-                    onChangeText={setText}
-                    onFocus={() => {
-                      setFocused(true);
-                      onFocusChange?.(true);
-                    }}
-                    onBlur={() => {
-                      setFocused(false);
-                      onFocusChange?.(false);
-                    }}
-                    editable
-                    multiline
-                  />
-                </PasteInputWrapper>
+                <MessageField
+                  ref={inputRef}
+                  {...{ text, setText, shared, compact }}
+                  placeholder={quote ? 'Add a message…' : replyPlaceholder}
+                  onPaste={isEditing ? undefined : handlePaste}
+                  onFocusChange={(on) => {
+                    setFocused(on);
+                    onFocusChange?.(on);
+                  }}
+                />
               </View>
 
               {!compact && !shared && !isEditing && (
@@ -241,7 +238,6 @@ export const Composer = memo(function Composer({
                 hasContent={hasContent}
                 isEditing={!!isEditing}
                 compact={compact}
-                onCancel={onEndEdit}
                 onAttach={attach}
                 onOpenSheet={openConfigSheet}
                 onSend={() => handleSend()}
@@ -259,14 +255,24 @@ export const Composer = memo(function Composer({
         </View>
       </KeyboardDock>
 
-      <ComposerSheets config={config} active={activeSheet} onClose={() => setActiveSheet(null)} />
+      <ComposerSheets
+        config={config}
+        active={activeSheet}
+        onClose={() => {
+          setActiveSheet(null);
+          keyboard.back();
+        }}
+      />
 
       {!isEditing && (
         <AttachmentSheet
           visible={sheetVisible}
-          onClose={() => setSheetVisible(false)}
-          onPickPhoto={pickFromLibrary}
-          onOpenCamera={openCamera}
+          onClose={() => {
+            setSheetVisible(false);
+            keyboard.back();
+          }}
+          onPickPhoto={keyboard.during(pickFromLibrary)}
+          onOpenCamera={keyboard.during(openCamera)}
         />
       )}
 
