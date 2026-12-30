@@ -31,19 +31,17 @@ pub(crate) fn assignments(
         (patch.worktree_path.is_some() || patch.branch_name.is_some()).then_some(&None)
     });
     set.nullable_text("base_branch", base_branch);
-    let mentions = patch.mentions.as_ref().map(serde_json::to_string);
-    set.push("mentions", mentions.transpose()?.map(SqlValue::Text));
+    set.json("mentions", patch.mentions.as_ref())?;
     set.enumeration(
         "process_state",
         patch.process_state.as_ref().map(Option::as_ref),
     )?;
     set.nullable_text("failed_at", patch.failed_at.as_ref());
     set.nullable_text("failure_reason", patch.failure_reason.as_ref());
-    let stopped_by = patch.stopped_by.as_ref();
-    let stopped_by = stopped_by.map(|by| by.as_ref().map(serde_json::to_string).transpose());
+    let stopped_by =
+        (patch.stopped_by.as_ref()).map(|by| by.as_ref().map(serde_json::to_string).transpose());
     set.nullable_text("stopped_by", stopped_by.transpose()?.as_ref());
-    let decided = patch.decided_alone.as_ref().map(serde_json::to_string);
-    set.push("decided_alone", decided.transpose()?.map(SqlValue::Text));
+    set.json("decided_alone", patch.decided_alone.as_ref())?;
     set.nullable_text("last_answer", patch.last_answer.as_ref());
     set.text("last_written_at", patch.last_written_at.as_deref());
     set.text("created_at", patch.created_at.as_deref());
@@ -86,6 +84,16 @@ impl Assignments {
     fn nullable_text(&mut self, column: &'static str, value: Option<&Option<String>>) {
         let value = value.map(|v| v.clone().map_or(SqlValue::Null, SqlValue::Text));
         self.push(column, value);
+    }
+
+    fn json<T: Serialize>(
+        &mut self,
+        column: &'static str,
+        value: Option<&T>,
+    ) -> Result<(), DbError> {
+        let value = value.map(serde_json::to_string).transpose()?;
+        self.push(column, value.map(SqlValue::Text));
+        Ok(())
     }
 
     fn integer(&mut self, column: &'static str, value: Option<i64>) {

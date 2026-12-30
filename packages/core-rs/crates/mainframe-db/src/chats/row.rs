@@ -152,6 +152,7 @@ impl ChatRow {
             stopped_by: JsonCol::or_default("stopped_by", self.stopped_by.take(), None),
             decided_alone: JsonCol::or_default("decided_alone", self.decided_alone.take(), vec![]),
             last_answer: self.last_answer.take(),
+            last_written_at: self.last_written_at.take(),
             process_state: Some(parse_process_state(self.process_state.take())),
             ..Chat::default()
         }
@@ -201,7 +202,6 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             imported_at: self.imported_at,
-            last_written_at: self.last_written_at,
             task_key: self.task_key,
             task_started_at: self.task_started_at,
             side_chat_id: self.side_chat_id,
