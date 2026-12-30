@@ -147,7 +147,9 @@ impl Adapter for ClaudeAdapter {
                 *commands.lock_recover() = result.commands;
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
-                *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
+                *dynamic.lock_recover() = Some(merge_older_models(describe_from_catalog(
+                    clamp_fast_to_catalog(enriched),
+                )));
             }
             *proxy.lock_recover() = crate::cliproxy::probe_catalog().await;
 

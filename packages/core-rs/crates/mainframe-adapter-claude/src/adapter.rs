@@ -17,7 +17,8 @@ use mainframe_types::display::ToolCategories;
 use mainframe_types::transcript::TranscriptLocation;
 
 use crate::models::{
-    clamp_fast_to_catalog, claude_models, enrich_with_context_window, merge_older_models,
+    clamp_fast_to_catalog, claude_models, describe_from_catalog, enrich_with_context_window,
+    merge_older_models,
 };
 use crate::plan_mode_handler::ClaudePlanModeHandler;
 use crate::session::ClaudeSession;

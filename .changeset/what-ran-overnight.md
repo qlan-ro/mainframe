@@ -19,3 +19,5 @@ When an automation fails, your phone gets one silent notice with the step and th
 A file you take out of the message box is also removed from the worker that had it already.
 
 What a session asks about is named from its own folder: “Edit src/app.ts” in place of the whole path.
+
+Each current Claude model says in a few words what it is good for, on one line of the phone’s list.
