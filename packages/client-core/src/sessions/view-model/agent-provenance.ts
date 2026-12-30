@@ -86,10 +86,12 @@ export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: st
   return rows.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export type WaitingAsker = Pick<DelegatedTaskRow, 'taskId' | 'itemId' | 'title' | 'adapterId'> & { bot?: boolean };
+export type WaitingAsker = Pick<DelegatedTaskRow, 'taskId' | 'itemId' | 'title' | 'adapterId' | 'updatedAt'> & {
+  bot?: boolean;
+};
 
 /** The bots a chat asked that now wait for the person. */
-export function waitingBotsOf(items: readonly SessionItem[], askerId: string): WaitingAsker[] {
+function waitingBotsOf(items: readonly SessionItem[], askerId: string): WaitingAsker[] {
   const ids = new Set(items.map(({ id }) => id));
   return items
     .filter(({ id, remoteId, status, custom }) => {
@@ -102,8 +104,37 @@ export function waitingBotsOf(items: readonly SessionItem[], askerId: string): W
       itemId: id,
       title: title.replace(/ consult$/, ''),
       adapterId: custom.adapterId,
+      updatedAt: custom.updatedAt,
       bot: true,
     }));
+}
+
+export interface WaitingTask {
+  row: WaitingAsker;
+  /** The asking task's own ancestor among this chat's tasks, whose row it is in the activity strip. */
+  topTaskId: string;
+  parentTitle: string | undefined;
+  chatId: string;
+}
+
+/** The daemon chat a thread item stands for: a canonical item's own id, else the id a local one adopted. */
+function daemonChatId(items: readonly SessionItem[], itemId: string): string {
+  const item = items.find((candidate) => candidate.id === itemId);
+  return item?.remoteId ?? itemId;
+}
+
+/** The tasks and bots waiting on the user, those below them included. */
+export function waitingTasks(items: readonly SessionItem[], chatId: string, under?: WaitingTask): WaitingTask[] {
+  const tasks: WaitingAsker[] = delegatedTasksOf(items, chatId).filter((row) => row.waiting);
+  return [...tasks, ...waitingBotsOf(items, chatId)].flatMap((row) => {
+    const child: WaitingTask = {
+      row,
+      topTaskId: under?.topTaskId ?? row.taskId,
+      parentTitle: under?.row.title,
+      chatId: daemonChatId(items, row.itemId),
+    };
+    return [child, ...waitingTasks(items, child.chatId, child)];
+  });
 }
 
 /**

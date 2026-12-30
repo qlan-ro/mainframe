@@ -8,7 +8,7 @@ pub trait CredentialWaits: Send + Sync {
     fn waiting_chats(&self) -> HashSet<String>;
     /// Those of [`Self::waiting_chats`] that wait for an approval.
     fn chats_to_approve(&self) -> HashSet<String>;
-    /// The ids of the keys the chat waits for.
+    /// The ids of the keys the chat waits for, those its agent is being told about included.
     fn env_keys_of(&self, chat_id: &str) -> Vec<String>;
     /// The person wrote to the agent instead of filling these in.
     fn withdraw_env_keys(&self, chat_id: &str, ids: &[String]);

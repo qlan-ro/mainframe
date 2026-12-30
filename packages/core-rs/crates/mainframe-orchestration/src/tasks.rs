@@ -211,6 +211,7 @@ impl OrchestrationService {
                 return self.finalize(guard, task, failed_outcome(&messages)).await;
             }
             ChatState::WaitingForPermission => TaskStatus::Waiting,
+            ChatState::Idle if child.awaits_key => TaskStatus::Waiting,
             ChatState::Working => TaskStatus::Running,
             ChatState::Idle => {
                 if let Some(outcome) = self.idle_task_outcome(&child).await? {
@@ -230,7 +231,7 @@ impl OrchestrationService {
             let Some(idle) = fresh.filter(|chat| self.state_of(chat) == ChatState::Idle) else {
                 return Ok(None);
             };
-            waiting = idle.background_work;
+            waiting = idle.background_work || idle.awaits_key;
         }
         let outcome = idle_outcome(&self.port.messages(&child.id).await);
         Ok((!waiting || outcome.status == TaskStatus::Failed).then_some(outcome))

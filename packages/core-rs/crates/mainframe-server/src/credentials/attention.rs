@@ -80,8 +80,7 @@ impl CredentialWaits for CredentialService {
     }
 
     fn env_keys_of(&self, chat_id: &str) -> Vec<String> {
-        let waiting = self.env_keys.of_chat(chat_id);
-        waiting.into_iter().map(|one| one.id).collect()
+        self.env_keys.ids_of(chat_id)
     }
 
     fn withdraw_env_keys(&self, chat_id: &str, ids: &[String]) {

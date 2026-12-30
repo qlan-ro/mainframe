@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { KeyRound } from 'lucide-react-native';
 import type { Chat, EnvKeyRequest } from '@qlan-ro/mainframe-types';
+import { waitingTasks } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { ApiRequestError, fillEnvKey, getEnvKeys, skipEnvKey } from '../../lib/api';
+import { useChatsStore } from '../../store/chats';
 import { activeServer } from '../../store/servers';
 import { showToast } from '../../store/toast';
 import { Btn } from '../ui/btn';
@@ -10,7 +13,7 @@ import { Text } from '../ui/text';
 import { TRAY_ROW_HEIGHT, TrayCard, useTrayTheme } from './activity/ComposerTray';
 
 /** Above the composer of a chat whose program needs a key. What is typed goes to `.env.local` and stays nowhere else. */
-export function EnvKeyStrip({ chat }: { chat: Chat | undefined }) {
+export function EnvKeyStrip({ chat, from }: { chat: Chat | undefined; from?: string }) {
   const [request, setRequest] = useState<EnvKeyRequest>();
   const chatId = chat?.id;
   const waits = chat?.displayStatus === 'waiting';
@@ -27,10 +30,23 @@ export function EnvKeyStrip({ chat }: { chat: Chat | undefined }) {
       current = false;
     };
   }, [chatId, waits, chat?.updatedAt]);
-  return request ? <EnvKeyCard key={request.id} request={request} onDone={() => setRequest(undefined)} /> : null;
+  return request ? (
+    <EnvKeyCard key={request.id} request={request} from={from} onDone={() => setRequest(undefined)} />
+  ) : null;
 }
 
-function EnvKeyCard({ request: { id, name, git }, onDone }: { request: EnvKeyRequest; onDone: () => void }) {
+/** What the tasks and bots of this chat need: their own chats may never be opened. */
+export function TaskEnvKeyStrips({ chatId }: { chatId: string }) {
+  const chats = useChatsStore((s) => s.chats);
+  const waiting = useMemo(() => waitingTasks(chats.map(chatToSessionItem), chatId), [chats, chatId]);
+  return waiting.map((task) => (
+    <EnvKeyStrip key={task.chatId} chat={chats.find(({ id }) => id === task.chatId)} from={task.row.title} />
+  ));
+}
+
+function EnvKeyCard(props: { request: EnvKeyRequest; from?: string; onDone: () => void }) {
+  const { request, from, onDone } = props;
+  const { id, name, git } = request;
   const t = useTrayTheme();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,6 +72,7 @@ function EnvKeyCard({ request: { id, name, git }, onDone }: { request: EnvKeyReq
             Fill in {name}
           </Text>
         </View>
+        {from ? <Text style={{ color: t.text3, fontSize: 13 }}>For {from}</Text> : null}
         <TextInput
           testID="chat-env-key-value"
           accessibilityLabel={name}

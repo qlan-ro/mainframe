@@ -64,6 +64,8 @@ pub struct ChatView {
     /// provider work (a live Codex terminal) the adapter still reports.
     pub background_work: bool,
     pub queued_only: bool,
+    /// A program's key the person has not given yet, or not told the agent of.
+    pub awaits_key: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.

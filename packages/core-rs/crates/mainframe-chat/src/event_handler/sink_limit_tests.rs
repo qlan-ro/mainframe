@@ -59,3 +59,29 @@ async fn every_chat_one_limit_stops_shares_one_push() {
     assert_eq!(pushes.len(), 2);
     assert!(pushes[1].1.starts_with("1 session stopped. "), "{pushes:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_step_the_limit_stops_is_told_by_its_run_and_does_not_go_on_by_itself() {
+    for in_step in [true, false] {
+        let harness = Harness::new(cell(ProcessState::Working, None));
+        *harness.deps.push.session_error.lock_recover() = true;
+        if in_step {
+            harness.shared.automation_steps.insert("c1".into(), ());
+        }
+        let resets_at = now_ms() + HOUR;
+        harness.sink("c1").on_result(at_limit(resets_at));
+
+        let chat = harness.shared.chat_or_db("c1").unwrap();
+        let stopped = StoppedBy::Limit {
+            resets_at: Some(resets_at),
+            waits_for_you: in_step,
+        };
+        assert_eq!(chat.stopped_by, Some(stopped));
+        // The first yield starts the wait, the last one lets the push out.
+        tokio::task::yield_now().await;
+        tokio::time::advance(NOTICE_WAIT).await;
+        tokio::task::yield_now().await;
+        let pushes = harness.deps.push.pushes().len();
+        assert_eq!(pushes, usize::from(!in_step), "in a step: {in_step}");
+    }
+}

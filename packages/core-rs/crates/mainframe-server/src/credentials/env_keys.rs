@@ -23,6 +23,9 @@ pub struct EnvKeyRequest {
     pub name: String,
     /// The folder belongs to a repository, which will ignore the file.
     pub git: bool,
+    /// The person answered and the agent has not heard of it yet: it waits, but not for them.
+    #[serde(skip)]
+    answered: bool,
 }
 
 #[derive(Default)]
@@ -42,16 +45,26 @@ impl EnvKeys {
         waiting.len() != before
     }
 
-    pub(super) fn of_chat(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
+    pub(super) fn ids_of(&self, chat_id: &str) -> Vec<String> {
         let waiting = self.0.lock_recover();
         let of_chat = waiting.iter().filter(|one| one.chat_id == chat_id);
-        of_chat.cloned().collect()
+        of_chat.map(|one| one.id.clone()).collect()
     }
 
-    fn take(&self, id: &str) -> Option<EnvKeyRequest> {
+    fn open_in(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
+        let waiting = self.0.lock_recover();
+        let open = waiting
+            .iter()
+            .filter(|one| one.chat_id == chat_id && !one.answered);
+        open.cloned().collect()
+    }
+
+    fn set_answered(&self, id: &str, answered: bool) -> Option<EnvKeyRequest> {
         let mut waiting = self.0.lock_recover();
-        let at = waiting.iter().position(|one| one.id == id)?;
-        Some(waiting.remove(at))
+        let mut found = waiting.iter_mut();
+        let one = found.find(|one| one.id == id && one.answered != answered)?;
+        one.answered = answered;
+        Some(one.clone())
     }
 }
 
@@ -90,7 +103,9 @@ impl CredentialService {
         let git = mainframe_services::workspace::in_repository(&folder);
         {
             let mut waiting = self.env_keys.0.lock_recover();
-            let of_chat = waiting.iter().filter(|one| one.chat_id == chat_id);
+            let of_chat = waiting
+                .iter()
+                .filter(|one| one.chat_id == chat_id && !one.answered);
             if of_chat.clone().any(|one| one.name == name) {
                 return Ok(());
             }
@@ -102,6 +117,7 @@ impl CredentialService {
                 chat_id: chat_id.to_string(),
                 name: name.to_string(),
                 git,
+                answered: false,
             });
         }
         if let Some(attention) = self.attention.get() {
@@ -111,17 +127,20 @@ impl CredentialService {
     }
 
     pub(crate) fn env_keys(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
-        self.env_keys.of_chat(chat_id)
+        self.env_keys.open_in(chat_id)
     }
 
     /// Writes the key, or goes on without it for `None`. A key that could not
-    /// be written is asked for still.
+    /// be written is asked for still. The chat waits until [`Self::env_key_told`].
     pub(crate) async fn answer_env_key(
         &self,
         id: &str,
         value: Option<&str>,
     ) -> Result<EnvKeyRequest, EnvKeyFailure> {
-        let request = self.env_keys.take(id).ok_or(EnvKeyFailure::NotFound)?;
+        let request = self
+            .env_keys
+            .set_answered(id, true)
+            .ok_or(EnvKeyFailure::NotFound)?;
         if let Some(value) = value {
             let folder = self.folder_of(&request.chat_id).await;
             let written = match folder {
@@ -132,11 +151,17 @@ impl CredentialService {
                 Err(error) => Err(error.into()),
             };
             if let Err(error) = written {
-                self.env_keys.0.lock_recover().insert(0, request);
+                self.env_keys.set_answered(id, false);
                 return Err(error);
             }
         }
-        self.settled(Some(&request.chat_id));
         Ok(request)
+    }
+
+    /// The agent heard of the answer, or can't.
+    pub(crate) fn env_key_told(&self, request: &EnvKeyRequest) {
+        if self.env_keys.withdraw(std::slice::from_ref(&request.id)) {
+            self.settled(Some(&request.chat_id));
+        }
     }
 }

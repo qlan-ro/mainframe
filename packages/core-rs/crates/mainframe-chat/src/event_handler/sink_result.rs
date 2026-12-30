@@ -54,7 +54,7 @@ impl SessionSinkImpl {
         };
         let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
-        let stopped = self.record_failure(&cell, &data, reason, remaining);
+        let stopped = self.record_failure(&cell, &data, reason, (remaining, in_step));
         let limited = matches!(stopped, Some((StoppedBy::Limit { .. }, _)));
         let temporary = cell.lock_recover().chat.temporary;
         let turn = self.turn_result(&data, remaining, reason, text.clone(), temporary);
@@ -67,7 +67,7 @@ impl SessionSinkImpl {
         self.emit_result_state(update, &cell, reason);
         let self_started = !self.emit_turn_duration(&cell);
         match reason {
-            ChatUpdatedReason::Error if limited => self.notify_limit(&cell),
+            ChatUpdatedReason::Error if limited => self.notify_limit(&cell, in_step),
             ChatUpdatedReason::Error => self.notify_turn_error(in_step),
             ChatUpdatedReason::Completed => {
                 self.notify_result_complete(text, cost, (in_step, self_started));

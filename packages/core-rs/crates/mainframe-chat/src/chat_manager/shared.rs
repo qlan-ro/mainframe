@@ -10,6 +10,11 @@ pub(crate) fn is_working(chat: &Chat) -> bool {
     chat.process_state == Some(Some(ProcessState::Working))
 }
 
+/// A server left running is no work: it would keep an answered chat spinning.
+pub(crate) fn background_works(live: &[BackgroundTask]) -> bool {
+    live.iter().any(|task| task.port.is_none())
+}
+
 /// `enrichChat` — set displayStatus/isRunning/backgroundActivity/directory signals.
 /// Mutates in place. `live_tasks` is `tracker.listLive(chat.id)`. `side_chat_waiting`
 /// says whether this chat's side chat waits for the person, `None` without one
@@ -24,12 +29,13 @@ pub(super) fn enrich_chat(
 ) {
     let working = is_working(chat);
     // Live background work broadens the sidebar 'working' state, but never
-    // isRunning — the composer/thread indicator stays main-turn-only. A server
-    // left running is no work: it would keep an answered chat spinning.
-    let background_works = live_tasks.iter().any(|task| task.port.is_none());
+    // isRunning — the composer/thread indicator stays main-turn-only.
     chat.display_status = Some(if has_pending {
         DisplayStatus::Waiting
-    } else if working || background_works || chat.orchestration.has_running_delegated_task {
+    } else if working
+        || background_works(live_tasks)
+        || chat.orchestration.has_running_delegated_task
+    {
         DisplayStatus::Working
     } else {
         DisplayStatus::Idle

@@ -1,5 +1,5 @@
 import { RestoreSession } from '@/features/sessions/RestoreSession';
-import { EnvKeyCards } from '@/features/credentials/EnvKeyCards';
+import { EnvKeyCards, TaskEnvKeyCards } from '@/features/credentials/EnvKeyCards';
 import { RefusedKeys } from '@/features/credentials/RefusedKeys';
 import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useContext } from 'react';
@@ -42,6 +42,7 @@ export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThre
       <>
         <SessionRequests chatId={chatId} />
         <EnvKeyCards chatId={chatId} />
+        <TaskEnvKeyCards chatId={chatId} />
       </>
     );
   if (archived && variant === 'main' && !readOnly) return <RestoreSession key={archived} chatId={archived} />;
@@ -49,6 +50,7 @@ export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThre
     <div className="flex min-h-0 flex-col">
       <SessionRequests chatId={chatId} />
       <EnvKeyCards chatId={chatId} />
+      <TaskEnvKeyCards chatId={chatId} />
       {!readOnly && <RefusedKeys chatId={chatId} />}
       {readOnly ? (
         <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">

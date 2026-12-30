@@ -10,7 +10,8 @@ import { agentRequest, connect, FakeWorker } from './fake-worker';
 const bound = vi.hoisted(() => ({ item: {} as { id: string; remoteId?: string } }));
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
-  useAuiState: (read: (state: object) => unknown) => read({ thread: {}, threadListItem: bound.item }),
+  useAuiState: (read: (state: object) => unknown) =>
+    read({ thread: {}, threads: { threadItems: [] }, threadListItem: bound.item }),
 }));
 
 beforeEach(() => void vi.useFakeTimers());

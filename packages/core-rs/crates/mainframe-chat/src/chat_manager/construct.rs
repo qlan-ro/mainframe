@@ -208,6 +208,13 @@ impl ChatManager {
         let _ = self.shared.credential_waits.set(waits); // First attachment wins.
     }
 
+    /// Whether the chat's agent still waits for a key, or to be told about it.
+    #[must_use]
+    pub fn awaits_env_key(&self, chat_id: &str) -> bool {
+        let waits = self.shared.credential_waits.get();
+        waits.is_some_and(|waits| !waits.env_keys_of(chat_id).is_empty())
+    }
+
     /// A client started or stopped showing the chat: the idle display release
     /// counts it as use.
     pub fn note_viewing(&self, chat_id: &str) {

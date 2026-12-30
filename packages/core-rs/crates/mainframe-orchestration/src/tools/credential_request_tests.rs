@@ -248,12 +248,15 @@ async fn the_list_shows_names_hosts_and_rules() {
 
 #[tokio::test]
 async fn a_program_s_key_is_asked_for_by_name_and_the_call_does_not_wait() {
-    let (svc, ctx, _port, store) = setup();
+    let (svc, ctx, port, store) = setup();
     let ask = |name: &str| Tool::EnvKeyRequest.run(&svc, &ctx, json!({ "name": name }));
     assert_eq!(ask("POSTBOX_KEY").await.unwrap()["status"], "asked");
     for name in ["", "1KEY", "A=B", "A B"] {
         assert_eq!(ask(name).await.unwrap_err().code, ErrorCode::InvalidRequest);
     }
+    port.update("caller", |chat| chat.automation = true);
+    let refused = ask("OTHER_KEY").await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::CredentialUnavailable);
     let asked = [("caller".to_string(), "POSTBOX_KEY".to_string())];
     assert_eq!(store.0.lock_recover().env_keys, asked);
 }

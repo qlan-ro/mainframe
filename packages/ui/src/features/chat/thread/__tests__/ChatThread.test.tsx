@@ -50,7 +50,8 @@ vi.mock('@assistant-ui/react', () => {
     useAui: () => aui,
     useAuiState: (select: (state: unknown) => unknown) => {
       app.use();
-      return select({ thread: { isRunning: false, messages: app.now.messages }, threadListItem: app.now.item });
+      const thread = { isRunning: false, messages: app.now.messages };
+      return select({ thread, threads: { threadItems: [] }, threadListItem: app.now.item });
     },
   };
 });

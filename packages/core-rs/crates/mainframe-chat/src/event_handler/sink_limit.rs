@@ -67,9 +67,9 @@ impl SessionSinkImpl {
         cell: &Mutex<ActiveChat>,
         data: &SessionResult,
         reason: ChatUpdatedReason,
-        remaining: usize,
+        (remaining, in_step): (usize, bool),
     ) -> Option<(StoppedBy, String)> {
-        let stopped = self.record_cut_off(cell, data, reason, remaining);
+        let stopped = self.record_cut_off(cell, data, reason, (remaining, in_step));
         if stopped.is_none() && reason == ChatUpdatedReason::Error {
             self.record_result_error(data);
         }
@@ -83,7 +83,7 @@ impl SessionSinkImpl {
         cell: &Mutex<ActiveChat>,
         data: &SessionResult,
         reason: ChatUpdatedReason,
-        remaining: usize,
+        (remaining, in_step): (usize, bool),
     ) -> Option<(StoppedBy, String)> {
         let cut_off = data.cut_off.as_ref()?;
         if reason != ChatUpdatedReason::Error || remaining > 0 {
@@ -92,7 +92,7 @@ impl SessionSinkImpl {
         let chat = cell.lock_recover().chat.clone();
         let provider = self.provider_name(&chat.adapter_id);
         let (stop, words) = match cut_off {
-            CutOff::Limit { resets_at } => self.limit_stop(&chat, &provider, *resets_at),
+            CutOff::Limit { resets_at } => self.limit_stop(&chat, &provider, *resets_at, in_step),
             CutOff::SignedOut => (StoppedBy::SignedOut, format!("{provider} is signed out.")),
         };
         self.drop_provider_answer(super::failure_text::error_text(data));
@@ -100,15 +100,21 @@ impl SessionSinkImpl {
         Some((stop, words))
     }
 
-    fn limit_stop(&self, chat: &Chat, provider: &str, named: Option<i64>) -> (StoppedBy, String) {
+    fn limit_stop(
+        &self,
+        chat: &Chat,
+        provider: &str,
+        named: Option<i64>,
+        in_step: bool,
+    ) -> (StoppedBy, String) {
         let now = now_ms();
         let resets = &self.shared.limits.resets;
         let known = resets.get(&chat.adapter_id).map(|at| *at);
         let resets_at = named.or(known).filter(|at| *at > now);
         let stop = StoppedBy::Limit {
             resets_at,
-            // The parent has its result already, so the work may be running elsewhere.
-            waits_for_you: chat.is_delegated(),
+            // The parent or the run has its result already, so the work may be running elsewhere.
+            waits_for_you: chat.is_delegated() || in_step,
         };
         (stop, limit_words(provider, resets_at, now))
     }
@@ -126,12 +132,12 @@ impl SessionSinkImpl {
         }
     }
 
-    /// One message for every chat this limit stops.
-    pub(super) fn notify_limit(&self, cell: &Mutex<ActiveChat>) {
+    /// One message for every chat this limit stops. A failed step is told by its run.
+    pub(super) fn notify_limit(&self, cell: &Mutex<ActiveChat>, in_step: bool) {
         self.emit_display();
         let chat = cell.lock_recover().chat.clone();
         let resets_at = chat.stopped_by.as_ref().and_then(StoppedBy::resets_at);
-        if chat.is_delegated() {
+        if in_step || chat.is_delegated() {
             return;
         }
         let first = {

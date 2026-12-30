@@ -12,7 +12,7 @@ import { ComputerStrip } from '../ComputerStrip';
 import { ConnectionLine } from '../ConnectionLine';
 import { NotifyCard } from '../NotifyCard';
 import { CatchUpStrip } from '../CatchUpStrip';
-import { EnvKeyStrip } from '../EnvKeyStrip';
+import { EnvKeyStrip, TaskEnvKeyStrips } from '../EnvKeyStrip';
 import { StoppedStrip } from '../StoppedStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatBot } from '../chat-bot';
@@ -158,6 +158,7 @@ function ChatDock({
         {!readOnly && !stopped && <StoppedStrip chat={chat} />}
         {!readOnly && !stopped && <CatchUpStrip chat={chat} />}
         {!stopped && <EnvKeyStrip chat={chat} />}
+        {!stopped && <TaskEnvKeyStrips chatId={chatId} />}
         <ReadingBar chatId={chatId} />
         <PushedRequestCard
           chatId={chatId}

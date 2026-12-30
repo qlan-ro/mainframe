@@ -72,6 +72,7 @@ impl DaemonOrchestrationPort {
             session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
         });
         let mut view = chat_view(chat, pending, queued);
+        view.awaits_key = self.chats.awaits_env_key(&view.id);
         view.background_work |= provider_busy;
         view.effort = session.and_then(|session| session.effort().applied);
         view

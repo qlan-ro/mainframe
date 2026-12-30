@@ -73,7 +73,7 @@ impl ChatManager {
                 shared::is_working(&active.chat) || active.running_since_ms.is_some()
             }) || self.shared.permissions.lock_recover().has_pending(&id)
                 || self.shared.orchestration.computer_waiting(&id).is_some()
-                || !self.shared.deps.tracker_list_live(&id).is_empty()
+                || shared::background_works(&self.shared.deps.tracker_list_live(&id))
             {
                 busy.insert(id);
             }
@@ -90,9 +90,11 @@ impl ChatManager {
 #[cfg(test)]
 mod tests {
     use super::super::idle_compaction_tests::fixture;
+    use super::super::idle_stop_tests::running_shell;
     use super::super::idle_test_session::IdleTestSession;
     use super::super::maintenance_queue_payload::tests::task;
     use super::super::maintenance_queue_quiescence::tests::{claude, sent};
+    use mainframe_types::background_task::BackgroundTask;
     use mainframe_types::sync::LockExt as _;
     use std::time::Duration;
 
@@ -124,6 +126,19 @@ mod tests {
         sending.await.unwrap();
         manager.drain_scheduled_queue("c").await.unwrap();
         assert_eq!(sent(&session), ["text"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_server_left_running_is_no_working_session() {
+        let (manager, deps, _) = fixture(IdleTestSession::new()).await;
+        for (port, working) in [(Some(3000), 0), (None, 1)] {
+            let task = BackgroundTask {
+                port,
+                ..running_shell()
+            };
+            *deps.emitter.live_tasks.lock_recover() = vec![task];
+            assert_eq!(manager.working_sessions().unwrap().len(), working);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

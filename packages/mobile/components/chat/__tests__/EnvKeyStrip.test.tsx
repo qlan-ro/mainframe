@@ -8,7 +8,8 @@ vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('../../../lib/api', () => ({ ...api, ApiRequestError }));
 
 import { useToastStore } from '../../../store/toast';
-import { EnvKeyStrip } from '../EnvKeyStrip';
+import { useChatsStore } from '../../../store/chats';
+import { EnvKeyStrip, TaskEnvKeyStrips } from '../EnvKeyStrip';
 
 const chat = (displayStatus: Chat['displayStatus']) => ({ id: 'c1', adapterId: 'claude', displayStatus }) as Chat;
 
@@ -41,4 +42,16 @@ it('goes and says that the key is saved when only the agent could not be told', 
   fireEvent.click(screen.getByTestId('chat-env-key-save'));
   await waitFor(() => expect(screen.queryByTestId('chat-env-key')).toBeNull());
   expect(useToastStore.getState().message).toBe(text);
+});
+
+it('takes the key a task of the open session needs, and names the task', async () => {
+  const delegation = { taskId: 't1', role: 'general', status: 'waiting' };
+  const task = { ...chat('waiting'), id: 'c2', title: 'Run the tests', parentChatId: 'c1', delegation } as Chat;
+  useChatsStore.setState({ chats: [{ ...chat('working'), delegatedWaiting: true }, task] });
+  api.getEnvKeys.mockClear();
+  api.getEnvKeys.mockResolvedValue([{ id: 'env-2', chatId: 'c2', name: 'POSTBOX_KEY', git: true }]);
+  render(<TaskEnvKeyStrips chatId="c1" />);
+  const card = await screen.findByTestId('chat-env-key');
+  expect(card.textContent).toContain('Fill in POSTBOX_KEYFor Run the tests');
+  expect(api.getEnvKeys.mock.calls).toEqual([['c2']]);
 });

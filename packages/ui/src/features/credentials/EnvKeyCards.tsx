@@ -16,7 +16,9 @@ import {
   GateCardShell,
   GateHead,
 } from '@/features/chat/gates/shared/GateShell';
+import { useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import { waitingTasks, type WaitingTask } from '@/features/sessions/view-model/agent-provenance';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { credentialsApi } from '@/lib/api/credentials';
 import { workerInSentence } from '@/lib/daemon/local-target';
@@ -24,24 +26,12 @@ import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { problemCode, problemText } from './problems';
 
-/**
- * Asks the worker again whenever a turn starts or ends, or the session's status changes: an answer from the
- * phone, or a message instead of one, does that. The cards stay meanwhile, with what is typed in them.
- */
-function useEnvKeys(chatId: string | null) {
+/** The keys `chatId` waits for, asked for again whenever `again` changes. The cards stay meanwhile, with what is typed in them. */
+function useWaitingKeys(chatId: string | null, again: string | number) {
   const [waiting, setWaiting] = useState<EnvKeyRequest[]>([]);
-  const running = useAuiState((s) => s.thread.isRunning);
-  const status = useAuiState((s) => (s.threadListItem?.custom as SessionCustom | undefined)?.displayStatus);
-  const calls = useAuiState(
-    (s) =>
-      (s.thread.messages ?? []).filter(({ content }) =>
-        content?.some((part) => part.type === 'tool-call' && part.toolName === ENV_KEY_TOOL),
-      ).length,
-  );
-  const asked = calls > 0;
-  useEffect(() => setWaiting([]), [chatId, asked]);
+  useEffect(() => setWaiting([]), [chatId]);
   useEffect(() => {
-    if (!chatId || !calls) return;
+    if (!chatId) return;
     let current = true;
     credentialsApi.envKeys(chatId).then(
       (keys) => current && setWaiting(keys),
@@ -51,17 +41,47 @@ function useEnvKeys(chatId: string | null) {
     return () => {
       current = false;
     };
-  }, [chatId, calls, running, status]);
+  }, [chatId, again]);
   return { waiting, answered: (id: string) => setWaiting((keys) => keys.filter((key) => key.id !== id)) };
 }
 
+/**
+ * Asks the worker again whenever a turn starts or ends, or the session's status changes: an answer from the
+ * phone, or a message instead of one, does that.
+ */
+function useEnvKeys(chatId: string | null) {
+  const running = useAuiState((s) => s.thread.isRunning);
+  const status = useAuiState((s) => (s.threadListItem?.custom as SessionCustom | undefined)?.displayStatus);
+  const calls = useAuiState(
+    (s) =>
+      (s.thread.messages ?? []).filter(({ content }) =>
+        content?.some((part) => part.type === 'tool-call' && part.toolName === ENV_KEY_TOOL),
+      ).length,
+  );
+  return useWaitingKeys(calls ? chatId : null, `${calls} ${running} ${status}`);
+}
+
 export function EnvKeyCards({ chatId }: { chatId: string | null }) {
-  const { waiting, answered } = useEnvKeys(chatId);
+  return <Cards {...useEnvKeys(chatId)} />;
+}
+
+/** What the tasks and bots of this chat need: their own chats may never be opened. */
+export function TaskEnvKeyCards({ chatId }: { chatId: string | null }) {
+  const items = useSessionItems();
+  if (!chatId) return null;
+  return waitingTasks(items, chatId).map((task) => <TaskCards key={task.chatId} {...task} />);
+}
+
+function TaskCards({ chatId, row }: WaitingTask) {
+  return <Cards {...useWaitingKeys(chatId, row.updatedAt)} from={row.title} />;
+}
+
+function Cards({ waiting, answered, from }: ReturnType<typeof useWaitingKeys> & { from?: string }) {
   if (!waiting.length) return null;
   return (
     <div className="mb-2 grid max-h-72 gap-2 overflow-auto p-1">
       {waiting.map((request) => (
-        <EnvKeyCard key={request.id} request={request} onAnswered={() => answered(request.id)} />
+        <EnvKeyCard key={request.id} request={request} from={from} onAnswered={() => answered(request.id)} />
       ))}
     </div>
   );
@@ -96,7 +116,8 @@ function useAnswer(id: string, onAnswered: () => void) {
   };
 }
 
-function EnvKeyCard({ request, onAnswered }: { request: EnvKeyRequest; onAnswered: () => void }) {
+function EnvKeyCard(props: { request: EnvKeyRequest; from?: string; onAnswered: () => void }) {
+  const { request, from, onAnswered } = props;
   const { id, name, git } = request;
   const field = useId();
   const [value, setValue] = useState('');
@@ -108,6 +129,7 @@ function EnvKeyCard({ request, onAnswered }: { request: EnvKeyRequest; onAnswere
         tileClassName="bg-warning-dot/15 text-warning"
         eyebrow="Key needed"
         title={`Fill in ${name}`}
+        subtitle={from && `For ${from}`}
       />
       <form
         id={`${field}-form`}

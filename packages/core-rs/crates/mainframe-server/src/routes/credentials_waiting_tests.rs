@@ -280,6 +280,9 @@ async fn a_delegated_chat_waits_on_its_parent_and_its_push_names_both() {
     let body = push["body"].as_str().unwrap();
     assert!(body.contains("(task of"), "{body}");
     assert!(body.ends_with("in Mainframe on your Mac"), "{body}");
+    desk.world.service.ask_env_key(&child, "KEY").await.unwrap();
+    let body = desk.expo.next().await["body"].to_string();
+    assert!(body.ends_with("\") needs a key\""), "{body}");
 }
 
 #[tokio::test]

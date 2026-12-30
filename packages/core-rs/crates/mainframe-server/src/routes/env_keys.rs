@@ -17,10 +17,10 @@ use mainframe_types::time::now_ms;
 use serde::Deserialize;
 
 use super::credentials::{app_origins_only, body, check_transport, service};
-use crate::credentials::{EnvKeyFailure, EnvKeyRequest};
+use crate::credentials::{CredentialService, EnvKeyFailure, EnvKeyRequest};
 use crate::ctx::AppCtx;
 use crate::middleware::private;
-use crate::respond::{fail_code, ok, ok_empty};
+use crate::respond::{fail, fail_code, ok, ok_empty};
 use crate::routes::body::RequestJson;
 use crate::routes::delegated_tasks::run_to_completion;
 
@@ -64,26 +64,44 @@ async fn list(State(ctx): State<Arc<AppCtx>>, Query(of): Query<OfChat>) -> Respo
 
 /// Tells the agent that it can go on, never what the person typed. The request is
 /// over either way, so a failure says what is left to do.
-async fn go_on(ctx: Arc<AppCtx>, request: EnvKeyRequest, filled: bool) -> Response {
+async fn go_on(ctx: &AppCtx, request: &EnvKeyRequest, filled: bool) -> Response {
+    let text = env_key_continuation(&request.name, filled, now_ms());
+    let chats = &ctx.chat.chat_manager;
+    let Err(error) = chats.send_agent_message(&request.chat_id, &text).await else {
+        return ok_empty();
+    };
+    tracing::warn!(chat_id = request.chat_id, %error, "the agent was not told about the key it asked for");
     let left = if filled {
         "The key is saved in .env.local, but the agent didn’t go on. Tell it to continue.".into()
     } else {
         let name = &request.name;
         format!("The agent didn’t go on. Tell it to continue without {name}.")
     };
-    let sent = run_to_completion(async move {
-        let text = env_key_continuation(&request.name, filled, now_ms());
-        let chats = &ctx.chat.chat_manager;
-        chats.send_agent_message(&request.chat_id, &text).await
-    })
-    .await;
-    let error = match sent {
-        Ok(Ok(())) => return ok_empty(),
-        Ok(Err(error)) => error.to_string(),
-        Err(error) => error.to_string(),
-    };
-    tracing::warn!(%error, "the agent was not told about the key it asked for");
     fail_code(StatusCode::CONFLICT, "agent_not_told", left)
+}
+
+/// Runs to its end when the client leaves: a half-answered request would wait forever.
+async fn answer(
+    ctx: Arc<AppCtx>,
+    service: Arc<CredentialService>,
+    id: String,
+    value: Option<SecretValue>,
+) -> Response {
+    let answered = run_to_completion(async move {
+        let typed = value.as_ref().map(SecretValue::expose);
+        let request = match service.answer_env_key(&id, typed).await {
+            Ok(request) => request,
+            Err(failure) => return refused(failure),
+        };
+        let told = go_on(&ctx, &request, value.is_some()).await;
+        service.env_key_told(&request);
+        told
+    });
+    answered.await.unwrap_or_else(|error| {
+        tracing::error!(%error, "answering a key request failed");
+        let failed = "Could not answer the request";
+        fail(StatusCode::INTERNAL_SERVER_ERROR, failed)
+    })
 }
 
 async fn fill(
@@ -96,24 +114,16 @@ async fn fill(
     let ready = check_transport(peer, &headers)
         .and_then(|()| body(json))
         .and_then(|typed| Ok((service(&ctx)?, typed.value)));
-    let (service, value) = match ready {
-        Ok(ready) => ready,
-        Err(error) => return error.into_response(),
-    };
-    match service.answer_env_key(&id, Some(value.expose())).await {
-        Ok(request) => go_on(ctx, request, true).await,
-        Err(failure) => refused(failure),
+    match ready {
+        Ok((service, value)) => answer(ctx, service, id, Some(value)).await,
+        Err(error) => error.into_response(),
     }
 }
 
 async fn skip(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
-    let service = match service(&ctx) {
-        Ok(service) => service,
-        Err(error) => return error.into_response(),
-    };
-    match service.answer_env_key(&id, None).await {
-        Ok(request) => go_on(ctx, request, false).await,
-        Err(failure) => refused(failure),
+    match service(&ctx) {
+        Ok(service) => answer(ctx, service, id, None).await,
+        Err(error) => error.into_response(),
     }
 }
 

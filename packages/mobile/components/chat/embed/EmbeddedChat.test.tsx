@@ -32,7 +32,7 @@ vi.mock('react-native-teleport', () => ({
   PortalHost: ({ name }: { name: string }) => <div data-testid="transcript-slot" data-host={name} />,
 }));
 vi.mock('../../../store/chats', () => ({
-  useChatsStore: () => undefined,
+  useChatsStore: (select: (state: object) => unknown) => select({ chats: [] }),
 }));
 vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => <p>Open tasks</p> }));
 vi.mock('../../../hooks/useFollowMove', () => ({ useFollowMove: () => undefined }));

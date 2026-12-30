@@ -12,7 +12,7 @@ use super::idle_compaction_tests::fixture;
 use super::idle_test_session::IdleTestSession;
 use crate::test_support::FakeDeps;
 
-fn running_shell() -> BackgroundTask {
+pub(super) fn running_shell() -> BackgroundTask {
     BackgroundTask {
         id: "b1".into(),
         kind: BackgroundWorkKind::Bash,

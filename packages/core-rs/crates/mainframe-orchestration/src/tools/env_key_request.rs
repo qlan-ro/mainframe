@@ -7,11 +7,13 @@ use serde_json::{Value, json};
 
 use super::ToolDef;
 use crate::calls::CallCtx;
-use crate::errors::ToolError;
+use crate::errors::{ErrorCode, ToolError};
 use crate::input::{Validate, check_len, object_schema, parse_args, string_schema};
 use crate::service::OrchestrationService;
 
 const NAME_MAX: usize = 128;
+const AUTOMATION: &str = "An automation run can't wait for a key. Name the missing key in your \
+    answer, so the user can add it to .env.local before the next run.";
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
@@ -58,6 +60,10 @@ pub(super) async fn run(
 ) -> Result<Value, ToolError> {
     let input: Input = parse_args(args)?;
     let caller = svc.active_caller(ctx).await?;
+    // Its run takes the end of this turn for the result, so an answer would come too late.
+    if caller.automation {
+        return Err(ToolError::new(ErrorCode::CredentialUnavailable, AUTOMATION));
+    }
     let store = &svc.stored_credentials;
     store.ask_env_key(&caller.id, &input.name).await?;
     Ok(json!({

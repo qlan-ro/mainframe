@@ -30,6 +30,7 @@ pub fn chat_view(id: &str) -> ChatView {
         working: false,
         background_work: false,
         queued_only: false,
+        awaits_key: false,
         pending_permission: None,
         temporary: false,
         automation: false,

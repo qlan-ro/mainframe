@@ -273,7 +273,7 @@ The log has the chat, the credential's name, the host, the method and the status
 
 ## Keys a program reads
 
-`env_key_request {name}` is for a key that tests or a server read from their environment. It returns at once with `asked`, and the agent ends its turn. The person types the key into one field above the message box, on the Mac or the phone.
+`env_key_request {name}` is for a key that tests or a server read from their environment. It returns at once with `asked`, and the agent ends its turn. The person types the key into one field above the message box, on the Mac or the phone. The field also shows in the session that delegated the task or asked the bot. A delegated task stays open until the turn after the answer. An automation step is refused, because its run would not wait.
 
 | Route | Answer |
 |---|---|
@@ -285,7 +285,7 @@ The daemon writes only `.env.local` in the folder the session works in, resolved
 
 This is weaker than a stored credential: every program and agent that runs as the same user can open the file, and the card says so. The requests live in memory. After a restart the agent has to ask again. A message the person sends in the session ends its requests too, without a word to the agent about them.
 
-Both answers end the request before the agent hears of them. If it can't be told, they fail with `agent_not_told` (409), whose text says that the key is saved and that the person has to tell the agent to go on. Clients then drop the card. After any other refusal of a key the request still waits.
+Both answers take the request off the list before the agent hears of them. The session counts as waiting until it was told. If it can't be told, they fail with `agent_not_told` (409), whose text says that the key is saved and that the person has to tell the agent to go on. Clients then drop the card. After any other refusal of a key the request still waits.
 
 ## Using a value inside the daemon
 

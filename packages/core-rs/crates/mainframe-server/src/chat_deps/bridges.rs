@@ -121,6 +121,7 @@ async fn push_message(db: &Db, msg: PushOut) -> PushMessage {
     let needs = match msg.push_type.as_str() {
         "permission" => Some("needs permission"),
         "credential_request" => Some("needs your approval in Mainframe on your Mac"),
+        "env_key_request" => Some("needs a key"),
         _ => None,
     };
     let delegated = match needs {

@@ -208,3 +208,20 @@ async fn a_message_from_the_person_ends_the_wait_once_the_agent_has_it() {
         .last();
     assert_ne!(told.unwrap()["chat"]["displayStatus"], "waiting");
 }
+
+#[tokio::test]
+async fn an_answered_key_still_counts_until_the_agent_was_told() {
+    let desk = Desk::new().await;
+    desk.asked().await;
+    let (service, chat) = (&desk.world.service, &desk.world.chat);
+    let chats = &desk.client.ctx.chat.chat_manager;
+    let id = service.env_keys(chat)[0].id.clone();
+    let request = service.answer_env_key(&id, None).await.unwrap();
+    assert_eq!(desk.waiting().await, json!([]));
+    assert_eq!(desk.status().await, "waiting");
+    assert!(chats.awaits_env_key(chat));
+
+    service.env_key_told(&request);
+    assert_eq!(desk.status().await, "idle");
+    assert!(!chats.awaits_env_key(chat));
+}

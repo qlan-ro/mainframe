@@ -40,6 +40,7 @@ pub(super) fn chat_view(
         working: turn_running || queued > 0,
         background_work: chat.background_activity.is_some(),
         queued_only: !turn_running && queued > 0,
+        awaits_key: false,
         pending_permission: pending,
         temporary: chat.temporary,
         automation: chat.automation_run_id.is_some() && !delegated,

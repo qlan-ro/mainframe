@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useUniwind } from 'uniwind';
-import { getPendingRequest } from '../../lib/api';
+import { getEnvKeys, getPendingRequest } from '../../lib/api';
 import { peekChat, peekRequest, type SessionPeek } from '../../lib/session-peek';
 import { useChatsStore } from '../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
@@ -11,6 +11,13 @@ import { Text } from '../ui/text';
 
 type Shown = SessionPeek | 'loading' | 'failed';
 
+async function readRequest(chatId: string): Promise<SessionPeek> {
+  const request = await getPendingRequest(chatId);
+  if (request) return peekRequest(request);
+  const [key] = await getEnvKeys(chatId);
+  return { text: key ? [`Fill in ${key.name}`] : [] };
+}
+
 /** What the session waits for comes from its worker; everything else the list already holds. */
 function usePeek(session: SessionRowVM): Shown {
   const chat = useChatsStore((s) => s.chats.find(({ id }) => id === session.id));
@@ -19,8 +26,8 @@ function usePeek(session: SessionRowVM): Shown {
   useEffect(() => {
     if (!asks) return;
     let open = true;
-    getPendingRequest(session.id).then(
-      (request) => open && setAsked(request ? peekRequest(request) : { text: [] }),
+    readRequest(session.id).then(
+      (peek) => open && setAsked(peek),
       () => open && setAsked('failed'),
     );
     return () => void (open = false);
