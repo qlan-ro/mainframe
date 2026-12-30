@@ -105,7 +105,7 @@ test('direct invocation requires the Actions output file', () => {
 
 const testAreas = {
   ui: ['ui'],
-  'client-core': ['ui'],
+  'client-core': ['static'],
   types: ['static'],
   mobile: ['mobile'],
   e2e: ['e2e'],

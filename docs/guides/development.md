@@ -32,6 +32,8 @@ Register a separate `[[test]]` target in the crate's manifest when tests need pr
 
 The pre-commit hook runs the daemon gate whenever a commit touches `packages/core-rs` Rust files, and the daemon job in `pr.yml` runs it on every pull request. A Rust file may have at most 300 lines, excluding test-only code, unless `packages/core-rs/tools/file_length_ratchet.json` lists it. A listed file must measure exactly its entry, and an entry can never grow. When a change grows a listed file, move code into a sibling module; when it shrinks one, lower the entry to the size the gate reports.
 
+Run `pnpm test` to test one package at a time with up to four Vitest workers. The UI suite covers desktop tests. Run `pnpm --filter @qlan-ro/mainframe-client-core test` for shared client behavior. Pass `--maxWorkers=2` to a package test command when sharing a busy machine.
+
 Typecheck affected TypeScript packages after code changes. Prefer focused test files while iterating; large combined UI runs have encountered cross-file `React.act` failures. The types package has no `typecheck` script. A pnpm test run does not cover the Rust workspaces.
 
 New routes, database operations, and core behavior need behavior-focused tests. Preserve coverage thresholds. Report which checks ran and any failures; successful compilation does not establish runtime behavior.
