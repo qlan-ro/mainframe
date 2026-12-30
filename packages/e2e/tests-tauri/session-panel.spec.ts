@@ -94,6 +94,7 @@ import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
 import { dismissOverlayWithEscape } from '../helpers/tauri/session-panel.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { openWork } from '../helpers/tauri/transcript.js';
+import { expectUnpicked, pickProjectFromWelcome } from './sessions-draft-helpers.js';
 import { daemonFetch, fetchRoute } from '../fixtures/daemon.js';
 
 /** Room for the column beside the chat and the workspace, and too little even beside the chat alone. */
@@ -415,7 +416,11 @@ test.describe('§bottom-strip — under the composer', () => {
   test('before the first message: no strip, and only the project’s tasks', async () => {
     const { page } = app;
     await sessionsSidebar(page).newButton().click();
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
+    await expectUnpicked(page);
+    // Without a project there is nothing to show yet, nor a button to show it.
+    await expect(page.getByTestId('right-column')).toHaveCount(0);
+    await expect(page.getByTestId('right-column-toggle')).toHaveCount(0);
+    await pickProjectFromWelcome(page, project.projectId);
     await ensurePanelOpen(page);
     await expect(page.getByTestId('session-panel-card-tasks')).toBeVisible();
     await expect(page.getByTestId('session-panel-section-skills')).toHaveCount(0);
@@ -613,18 +618,16 @@ test.describe('§session-panel — Context section', () => {
 
 // ─── §session-panel — Activity section, a live agent row (task-subagent) ─────
 //
-// task-subagent.0 is now two turns (todo #327): the first delegates to a
-// subagent and completes the turn with the Task tool_use still unresolved, the
-// second's tool_result closes it. That gap is what gives Activity a real
-// "something is running" fixture, mirroring the mainframe-adapter-mock
-// `task_bridge.rs` unit coverage at the daemon level.
+// task-subagent.0 ends its first turn with the sub-agent still at work; its
+// result lands 8 s in, with no turn running. A message sent in between waits
+// for it, as this agent takes none while it works.
 
 test.describe('§session-panel — Activity section (task-subagent)', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
 
   test.beforeAll(async () => {
-    app = await launchTauriApp({ recordingKey: 'task-subagent' });
+    app = await launchTauriApp({ recordingKey: 'task-subagent', mockMaxDelayMs: 8_000 });
     await app.page.setViewportSize(DOCKED);
     project = await createTauriProject(app.page);
     await createTauriChat(app.page, project.projectId, 'acceptEdits');
@@ -650,7 +653,14 @@ test.describe('§session-panel — Activity section (task-subagent)', () => {
     await expect(row).toHaveAccessibleName(/^Agent: .+, running, /);
     await expect(card.locator('[data-testid^="session-panel-activity-task:"]')).toHaveCount(1);
 
-    await sendMessage(page, 'Thanks — what did it find?');
+    await composer(page).type('Thanks — what did it find?');
+    await expect(page.getByTestId('chat-composer-send-running')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(row).toHaveAttribute('data-activity-state', 'running');
+    await expect(page.getByTestId('chat-user-message').filter({ hasText: 'what did it find?' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('chat-assistant-message').last()).toContainText('The subagent found it');
     await waitForIdle(page, 60_000);
 
     // The finished row leaves the running list for the collapsed Earlier group.
