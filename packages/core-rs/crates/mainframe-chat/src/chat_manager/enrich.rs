@@ -98,13 +98,9 @@ impl ChatShared {
         (chat.waiting_reason, chat.waiting_text) = (None, None);
         chat.requires_full_review = None;
         self.show_clocks(chat);
-        let project_path = cache
-            .project_paths
-            .entry(chat.project_id.clone())
-            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
-            .clone();
+        let project_path = self.project_fallback(chat, &mut cache.project_paths);
         if has_pending {
-            self.show_request(chat, project_path.as_deref());
+            self.show_request(chat, project_path);
         }
         // The side chat has no row of its own: what it does shows on its parent.
         let side_id = chat.side_chat_id.as_deref();
@@ -120,13 +116,7 @@ impl ChatShared {
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);
-        enrich_chat(
-            chat,
-            has_pending,
-            &live,
-            project_path.as_deref(),
-            side_chat_waiting,
-        );
+        enrich_chat(chat, has_pending, &live, project_path, side_chat_waiting);
         let queued = cache
             .queued_chats
             .as_ref()
@@ -136,6 +126,20 @@ impl ChatShared {
             .get_or_insert_with(|| self.undecided_chats());
         chat.orchestration.decision_waiting = undecided.contains(&chat.id).then_some(true);
         self.enrich_orchestration(chat, queued, waits);
+    }
+
+    fn project_fallback<'a>(
+        &self,
+        chat: &Chat,
+        paths: &'a mut HashMap<String, Option<String>>,
+    ) -> Option<&'a str> {
+        if chat.worktree_path.is_some() || chat.bound_project_path.is_some() {
+            return None;
+        }
+        paths
+            .entry(chat.project_id.clone())
+            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
+            .as_deref()
     }
 
     /// `delegated_waiting` follows live gates, as `side_chat_waiting` does,
@@ -214,5 +218,45 @@ impl ChatShared {
             _ => {}
         }
         self.deps.emit_event(event);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{FakeDeps, test_chat};
+
+    #[test]
+    fn listing_reads_the_project_path_when_first_needed() {
+        let dir = tempfile::tempdir().unwrap();
+        let present = dir.path().to_str().unwrap();
+        let missing = dir.path().join("gone").to_str().unwrap().to_owned();
+        let deps = FakeDeps::arc();
+        deps.set_project_path(present);
+        let shared = ChatShared::new(deps.clone());
+        let mut cache = shared.enrich_cache();
+
+        let mut worktree = test_chat("worktree");
+        worktree.worktree_path = Some(present.into());
+        shared.enrich_with(&mut worktree, &mut cache);
+        assert_eq!(worktree.worktree_missing, Some(true));
+        assert_eq!(worktree.missing_directory_path.as_deref(), Some(present));
+
+        let mut bound = test_chat("bound");
+        bound.bound_project_path = Some(missing.clone());
+        shared.enrich_with(&mut bound, &mut cache);
+        assert_eq!(bound.worktree_missing, Some(false));
+        assert_eq!(bound.missing_directory_path.as_ref(), Some(&missing));
+
+        deps.set_project_path(&missing);
+        let mut scratch = test_chat("scratch");
+        scratch.scratch_path = Some(present.into());
+        shared.enrich_with(&mut scratch, &mut cache);
+        assert_eq!(scratch.missing_directory_path.as_ref(), Some(&missing));
+
+        deps.set_project_path(present);
+        let mut plain = test_chat("plain");
+        shared.enrich_with(&mut plain, &mut cache);
+        assert_eq!(plain.missing_directory_path, Some(missing));
     }
 }

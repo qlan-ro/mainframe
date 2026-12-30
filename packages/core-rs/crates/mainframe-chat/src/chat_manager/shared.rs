@@ -43,21 +43,15 @@ pub(super) fn enrich_chat(
     chat.is_running = Some(working && !has_pending);
     let activity_tasks: Vec<_> = live_tasks.iter().map(to_activity_task).collect();
     chat.background_activity = derive_background_activity(&activity_tasks);
-    chat.worktree_missing = Some(
-        chat.worktree_path
-            .as_ref()
-            .map(|p| !is_worktree_present(p))
-            .unwrap_or(false),
-    );
     let missing_path = match chat.worktree_path.as_deref() {
-        Some(path) if !is_worktree_present(path) => Some(path),
-        Some(_) => None,
+        Some(path) => (!is_worktree_present(path)).then_some(path),
         None => chat
             .bound_project_path
             .as_deref()
             .or(project_path)
             .filter(|path| !is_directory_present(path)),
     };
+    chat.worktree_missing = Some(chat.worktree_path.is_some() && missing_path.is_some());
     chat.directory_missing = Some(missing_path.is_some());
     chat.missing_directory_path = missing_path.map(str::to_string);
     chat.missing_input_folders =
