@@ -56,7 +56,7 @@ export function GrantList({ grants }: { grants: readonly GrantLine[] }) {
         data-allowed-part="grants"
         data-part-scrolls
         tabIndex={-1}
-        className="scroll-fade-y mt-0.5 max-h-[clamp(5rem,calc(45vh_-_15rem),20rem)] overflow-auto rounded-sm focus-visible:focus-line-inset"
+        className="scroll-fade-y mt-0.5 max-h-[clamp(5rem,calc(45vh_-_13.5rem),20rem)] overflow-auto rounded-sm focus-visible:focus-line-inset"
       >
         {groups.map(({ heading, lines }, index) => {
           const rules = lines.filter((line) => !line.whole);
