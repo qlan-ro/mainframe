@@ -76,6 +76,7 @@ mod project_place;
 pub mod projects;
 mod projects_named;
 pub mod provider_setup;
+pub(crate) mod quit;
 pub mod quota;
 pub(crate) mod recent_folders;
 #[cfg(test)]

@@ -216,7 +216,7 @@ fn credential_routes() -> Router<Arc<AppCtx>> {
 
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
-        .merge(routes::restart::router())
+        .merge(routes::restart::router().merge(routes::quit::router()))
         .route("/health", get(routes::health::get_health))
         .merge(routes::auth::router())
         .merge(routes::device::router())
