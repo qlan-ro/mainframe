@@ -11,11 +11,16 @@ const thread = (id: string, custom: Record<string, unknown>) => ({
   title: id,
   custom: { projectId: 'p', ...custom },
 });
+const credentials = vi.hoisted(() => ({ waiting: [] as unknown[] }));
+vi.mock('../../credentials/requests', () => ({ useWaitingRequests: () => credentials.waiting }));
 const threads = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => threads.items }));
 
 const initial = useAutomationsStore.getState();
-afterEach(() => useAutomationsStore.setState(initial, true));
+afterEach(() => {
+  credentials.waiting = [];
+  useAutomationsStore.setState(initial, true);
+});
 
 it('lists waiting sessions from every project, then automations waiting for an answer', () => {
   threads.items = [
@@ -32,4 +37,17 @@ it('lists waiting sessions from every project, then automations waiting for an a
     ['session', 'side'],
     ['automation', 'form'],
   ]);
+});
+
+it.each<[string, Record<string, unknown>]>([
+  ['a bot it asked', { askedByChatId: 'asker' }],
+  ['its task', { parentChatId: 'asker', delegation: { taskId: 't', role: 'worker', status: 'waiting' } }],
+])('lists a credential once when a session waits only because %s wants it', (_what, custom) => {
+  const asks = (chatId: string) => ({ id: chatId, grant: { chatId } });
+  threads.items = [thread('asker', { delegatedWaiting: true }), thread('answer', { hasPending: true, ...custom })];
+  const kinds = () => renderHook(() => useNeedsYou()).result.current.map(({ kind }) => kind);
+  credentials.waiting = [asks('answer')];
+  expect(kinds()).toEqual(['credential']);
+  credentials.waiting = [asks('elsewhere')];
+  expect(kinds()).toEqual(['session', 'credential']);
 });

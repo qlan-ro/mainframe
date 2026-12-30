@@ -264,8 +264,8 @@ export interface HostBridge {
   shell: {
     openExternal(url: string): Promise<void>;
   };
-  /** A banner of the system, unless Mainframe is in front. A press on it arrives as a `banner` with `opens`. */
-  notify(title: string, body?: string, opens?: Arrivals['banner']): Promise<void>;
+  /** A banner of the system, unless Mainframe is in front. A press on it arrives as a `banner` with `opens`. False when none was shown. */
+  notify(title: string, body?: string, opens?: Arrivals['banner']): Promise<boolean>;
   /** Quits at once, or closes only the window while the agents work on. */
   quit: { now(): Promise<void>; closeWindow(): Promise<void> };
   /** What the system or the shell hands the window. Each is kept until it is taken, once. */

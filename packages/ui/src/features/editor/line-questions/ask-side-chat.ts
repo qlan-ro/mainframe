@@ -1,10 +1,9 @@
 import { errorMessage } from '@/lib/error-message';
-import { openSideChat } from '@/lib/api/chats';
 import { composeMessage, writtenText } from '@/features/chat/composer/draft-content/compose-message';
 import type { DraftCodeNote, DraftQuote } from '@/features/chat/composer/draft-content/draft-content-store';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { mainQuote } from '@/features/side-chat/side-chat-context';
-import { finishDiscarded } from '@/features/side-chat/discard-side-chat';
+import { openFreshSideChat } from '@/features/side-chat/discard-side-chat';
 import { registerSideChat } from '@/features/side-chat/side-chat-ids';
 import { claimFirstOpen } from '@/features/side-chat/side-chat-tab-store';
 import { useLineQuestionsStore, type LineQuestion } from './line-questions-store';
@@ -40,8 +39,7 @@ async function send(
     text: questionText(question, lines, await mainQuote(parentId)),
     key: crypto.randomUUID(),
   };
-  await finishDiscarded(parentId);
-  const { id: sideChatId } = await openSideChat(port, parentId);
+  const { id: sideChatId } = await openFreshSideChat(port, parentId);
   registerSideChat(sideChatId, parentId);
   // The answer shows under the line, so its tab doesn't come up by itself.
   claimFirstOpen(sessionId, sideChatId, parentId);

@@ -115,7 +115,8 @@ function contentAt(threadId: string, composer: Composer) {
   });
 }
 
-function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition): SubmitComposition {
+/** Puts a note that is still open into the message and finds commented lines again before `submit`. */
+export function useCheckedNotes(threadId: string | undefined, submit: SubmitComposition): SubmitComposition {
   const { composer } = useAui();
   const visit = useRef(0);
   const pending = useRef<number | null>(null);

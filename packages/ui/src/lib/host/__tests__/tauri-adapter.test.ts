@@ -90,7 +90,7 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
   [
     'a banner',
     () => host.notify('Studio is offline', '2 agents were working there'),
-    undefined,
+    true,
     ['show_banner', { title: 'Studio is offline', body: '2 agents were working there', opens: null }],
   ],
 ])('%s runs its shell command and returns the answer', async (_name, call, answer, command) => {

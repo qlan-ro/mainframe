@@ -12,16 +12,18 @@ import { isNew, useReadMarks } from '../sessions/read-marks';
 import { useWorkerSessions, type WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
-import { raiseBanner } from './raise-banner';
+import { attentionAt, raiseBanner } from './raise-banner';
 
 export const SHARED_MS = 60_000;
+/** An agent's own notice this shortly before the end already told it. */
+const TOLD_MS = 15_000;
 
 const REQUESTS = { permission: 'toolRequest', question: 'userQuestion', plan: 'planApproval' } as const;
 
 const wants = <G extends keyof NotificationConfig>(group: G, key: keyof NotificationConfig[G]): boolean =>
   useSettingsStore.getState().general.notifications[group][key] === true;
 
-/** What the session waits for. The worker itself tells about a wait without a reason, such as for a key. */
+/** What the session waits for. A wait for a key or a credential is a 'permission' without text. */
 function askOf({ custom }: SessionItem): string | undefined {
   if (sessionStatus(custom) !== 'needs-you') return undefined;
   const { waitingReason: reason, waitingText, hasPending, computerWaiting } = custom;
@@ -49,6 +51,8 @@ function toTell({ workerId, chatId, unreadAt }: Ended) {
   if (!isNew(useReadMarks.getState(), workerId, chatId, unreadAt)) return [];
   const { failedAt, failureReason, outcome } = item.custom;
   const failed = !!failedAt;
+  const toldAt = attentionAt(workerId, chatId);
+  if (!failed && toldAt !== undefined && Math.abs(Date.parse(unreadAt) - toldAt) <= TOLD_MS) return [];
   if (!wants('chat', failed ? 'sessionError' : 'taskComplete')) return [];
   return [{ workerId, chatId, title: titleOf(entry, item), failed, detail: failed ? failureReason : outcome }];
 }
@@ -119,7 +123,8 @@ export function watchSessions(): () => void {
     const end = key + unreadAt;
     if (!unreadAt || Date.parse(unreadAt) < startedAt || seen.has(end)) return;
     seen.add(end);
-    if (attentionSession(workerId, item.id) === item.id) ends.add({ workerId, chatId: item.id, unreadAt });
+    if (attentionSession(workerId, item.id, entry.items, item.custom) === item.id)
+      ends.add({ workerId, chatId: item.id, unreadAt });
   };
 
   const hear = () => {

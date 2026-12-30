@@ -91,7 +91,10 @@ it.each<[name: string, change: () => void, read: () => unknown, expected: unknow
   ],
   [
     'the sessions bots answer in',
-    () => rememberConsults({ workerId: 'w', projectId: 'p', chatId: 'c' }, [{ chatId: 'b' }] as never),
+    () =>
+      rememberConsults({ workerId: 'w', projectId: 'p', chatId: 'c' }, [
+        { chatId: 'b', link: { workerId: 'x' } },
+      ] as never),
     () => Object.values(useConsultChats.getState().asking),
     [{ workerId: 'w', projectId: 'p', chatId: 'c' }],
   ],

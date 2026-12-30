@@ -175,8 +175,8 @@ export async function readFileBase64(path: string): Promise<string | null> {
 }
 
 /** The shell shows no banner while its window is in front. */
-export async function showBanner(...[title, body = '', opens]: Parameters<HostBridge['notify']>): Promise<void> {
-  if (IS_TAURI) await invoke('show_banner', { title, body, opens: opens ?? null });
+export async function showBanner(...[title, body = '', opens]: Parameters<HostBridge['notify']>): Promise<boolean> {
+  return IS_TAURI && invoke<boolean>('show_banner', { title, body, opens: opens ?? null });
 }
 
 export const quit: HostBridge['quit'] = {

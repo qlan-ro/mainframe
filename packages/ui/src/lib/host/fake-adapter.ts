@@ -120,8 +120,8 @@ export class FakeHostBridge implements HostBridge {
     },
   };
 
-  notify(..._banner: Parameters<HostBridge['notify']>): Promise<void> {
-    return Promise.resolve();
+  notify(..._banner: Parameters<HostBridge['notify']>): Promise<boolean> {
+    return Promise.resolve(false);
   }
 
   quit: HostBridge['quit'] = { now: () => Promise.resolve(), closeWindow: () => Promise.resolve() };

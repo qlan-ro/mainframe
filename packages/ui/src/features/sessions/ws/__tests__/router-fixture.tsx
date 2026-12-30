@@ -107,7 +107,7 @@ const opened = () => h.threads.switchToThread.mock.calls.map(([id]) => id as str
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.notify.mockResolvedValue(undefined);
+  h.notify.mockResolvedValue(true);
   h.listChats.mockResolvedValue([]);
   __resetSideChatRegistryForTests();
   viewInTabs();

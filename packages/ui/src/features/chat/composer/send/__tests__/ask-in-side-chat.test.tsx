@@ -8,9 +8,11 @@ import {
   typeInto,
 } from '../../__tests__/composer-field-driver';
 import { Harness } from '../../__tests__/composer-field-harness';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { AppendMessage } from '@assistant-ui/react';
+import { storeDeletes, type PendingDelete } from '@/features/undo-delete/pending';
+import { runners } from '@/features/undo-delete/runners';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { outboxIdOf, recordsOf, useOutbox } from '../../../outbox/outbox';
 import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
@@ -98,6 +100,18 @@ it('keeps the message when the side chat does not open, or when it changed meanw
   expect(fieldText(field)).toBe('Would it work offline?');
   expect(fakes.sent).toEqual([]);
   expect(recordsOf('side')).toEqual([]);
+});
+
+it('sends to a new side chat, not to the one that is being discarded', async () => {
+  let current = 'discarded';
+  fakes.openSideChat.mockImplementation(async () => ({ id: current }));
+  vi.spyOn(runners, 'side-chat').mockImplementation(async () => void (current = 'new'));
+  const field = await write('Why?');
+  const chat = { id: 'd', kind: 'side-chat', worker: 'local', scope: 'thread-1', key: 'discarded', title: 'Side chat' };
+  storeDeletes([{ ...chat, verb: 'Discarded', due: Date.now() + 10_000 } as PendingDelete]);
+  onTestFinished(() => storeDeletes([]));
+  askSide(field);
+  await waitFor(() => expect(fakes.sent.map((sent) => sent.chat)).toEqual(['new']));
 });
 
 it('names it on the arrow, also while nothing runs', async () => {

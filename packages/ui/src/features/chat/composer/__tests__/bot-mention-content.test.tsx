@@ -1,10 +1,12 @@
 /** What else is in the message box when a question goes to a bot. */
-import { beforeEach, expect, it, vi } from 'vitest';
-import { Harness } from './composer-field-harness';
+import { useState } from 'react';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { Harness, toolbar } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AssistantRuntime } from '@assistant-ui/react';
 import { searchFiles } from '@/lib/api/files';
 import { BotMentionProvider } from '../bot-mentions';
+import { PickedNote, pickTarget } from '../draft-content/PickedNote';
 import { useDraftContent } from '../draft-content/draft-content-store';
 import { taskId } from '../draft-content/compose-message';
 import { handoffDraft, takeStash } from '../../runtime/draft-stash';
@@ -90,4 +92,27 @@ it('asks nothing while a file of the draft is missing', async () => {
   send();
   expect(await screen.findByRole('alert')).toHaveTextContent('One of the files couldn’t be read');
   expect(onConsult).not.toHaveBeenCalled();
+});
+
+function OpenPick() {
+  const [open, setOpen] = useState(true);
+  const picked = {
+    item: { kind: 'quote', quote: 'Total: 40', note: '' } as const,
+    place: 'Output',
+    at: { x: 0, y: 0, w: 1, h: 1 },
+    target: pickTarget('thread-1'),
+  };
+  return open && <PickedNote picked={picked} close={() => setOpen(false)} />;
+}
+
+it('takes along what was picked while its note is still open', async () => {
+  const onConsult = vi.fn(async () => {});
+  toolbar.menus = <OpenPick />;
+  onTestFinished(() => void (toolbar.menus = null));
+  await askFinch(onConsult);
+  fireEvent.change(screen.getByTestId('picked-note-input'), { target: { value: 'Off by two' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send', hidden: true }));
+  await waitFor(() => expect(onConsult).toHaveBeenCalledOnce());
+  expect(onConsult).toHaveBeenCalledWith(FINCH.id, expect.stringMatching(/Total: 40[^]*Off by two/));
+  expect(screen.queryByTestId('picked-note-input')).toBeNull();
 });

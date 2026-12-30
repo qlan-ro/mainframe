@@ -1,3 +1,4 @@
+import { openSideChat } from '@/lib/api/chats';
 import { closeChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useLayoutStore } from '@/store/layout';
@@ -23,5 +24,7 @@ export function discardSideChat(chatId: string, parentChatId: string, parentTitl
 }
 
 /** A chat has one side chat, so a new one starts only once the discarded one is gone. */
-export const finishDiscarded = (parentChatId: string): Promise<void> =>
-  finishDeletes(({ kind, scope }) => kind === 'side-chat' && scope === parentChatId);
+export async function openFreshSideChat(port: number, parentChatId: string) {
+  await finishDeletes(({ kind, scope }) => kind === 'side-chat' && scope === parentChatId);
+  return openSideChat(port, parentChatId);
+}

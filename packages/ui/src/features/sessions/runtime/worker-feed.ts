@@ -8,13 +8,14 @@ import { isSideChat, sessionListNeedsReload } from '@qlan-ro/mainframe-client-co
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
 import { isDraftSessionId } from '@/store/layout-persist';
-import { raiseBanner } from '../../banners/raise-banner';
+import { tellAttention } from '../../banners/raise-banner';
 import { recentIds } from '../../recent-chats/recent-chats';
 import { takeProjectChoices } from '../../projects/project-choices';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
 import { chatToSessionItem } from '../view-model/chat-to-thread-custom';
 import { isReplaced, withoutTaskChats } from '../view-model/task-chats';
-import { markOffline, patchWorkerItem, recordWorker, type WorkerBot } from './worker-sessions';
+import { sessionStatus } from '../view-model/session-status';
+import { markOffline, patchWorkerItem, recordWorker, useWorkerSessions, type WorkerBot } from './worker-sessions';
 
 const RECENT = 200;
 const COALESCE_MS = 1500;
@@ -137,7 +138,7 @@ class WorkerFeed {
 
   private onEvent = (event: DaemonEvent) => {
     if (event.type === 'chat.notification' && event.kind === 'attention_request')
-      raiseBanner(event.title, event.body, { workerId: this.workerId, chatId: event.chatId });
+      void tellAttention(this.workerId, event.chatId, event.title, event.body);
     if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
     if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();
@@ -153,9 +154,13 @@ class WorkerFeed {
 
   private patch(chat: Chat): void {
     const next = chatToSessionItem(chat);
-    patchWorkerItem(this.workerId, chat.id, () =>
-      next.status === 'regular' && !isReplaced(next.custom) ? next : null,
-    );
+    const shown = next.status === 'regular' && !isReplaced(next.custom);
+    const waits = sessionStatus(next.custom) === 'needs-you';
+    const items = useWorkerSessions.getState().workers[this.workerId]?.items ?? [];
+    const asker = items.find(({ id }) => id === next.custom.askedByChatId);
+    if (shown && asker && !waits && !items.some(({ id }) => id === chat.id)) return this.reload();
+    const shownWhereAsked = waits && asker?.custom.delegatedWaiting;
+    patchWorkerItem(this.workerId, chat.id, () => (shown && !shownWhereAsked ? next : null));
   }
 }
 
