@@ -11,6 +11,7 @@ import {
 } from '@qlan-ro/mainframe-types';
 import type { SessionCustom, SessionItem } from './chat-to-thread-custom';
 import { isChildOf } from './fork-lineage';
+import { sessionStatus } from './session-status';
 
 const UNTITLED = 'Untitled session';
 
@@ -83,6 +84,26 @@ export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: st
     });
   }
   return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export type WaitingAsker = Pick<DelegatedTaskRow, 'taskId' | 'itemId' | 'title' | 'adapterId'> & { bot?: boolean };
+
+/** The bots a chat asked that now wait for the person. */
+export function waitingBotsOf(items: readonly SessionItem[], askerId: string): WaitingAsker[] {
+  const ids = new Set(items.map(({ id }) => id));
+  return items
+    .filter(({ id, remoteId, status, custom }) => {
+      const copy = remoteId != null && remoteId !== id && ids.has(remoteId);
+      const asked = custom.askedByChatId === askerId && status !== 'archived';
+      return asked && !copy && sessionStatus(custom) === 'needs-you';
+    })
+    .map(({ id, remoteId, title = UNTITLED, custom }) => ({
+      taskId: remoteId ?? id,
+      itemId: id,
+      title: title.replace(/ consult$/, ''),
+      adapterId: custom.adapterId,
+      bot: true,
+    }));
 }
 
 /**

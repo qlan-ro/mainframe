@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Surfaces delegated tasks' requests in their parent chat (G5). A task that
- * waits on the user has its session attached (the same hold a split zone
+ * Surfaces the requests of delegated tasks, and of bots, in the chat that asked
+ * them (G5). One that waits on the user has its session attached (the same hold a split zone
  * takes) for as long as it waits, and its requests join the parent's queue.
  */
 import { useContext, useEffect } from 'react';
@@ -10,7 +10,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
+import { delegatedTasksOf, waitingBotsOf, type WaitingAsker } from '@/features/sessions/view-model/agent-provenance';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useSessionItems } from '../orchestration/use-session-items';
 import { useControllerState } from '../runtime/use-chat-thread-runtime';
@@ -47,7 +47,7 @@ function DelegatedGateProbe({
   const permissions = state.interactions.permissions;
   const mode = state.chatConfig?.permissionMode;
   const clocks = state.chatConfig?.questionClocks;
-  const { taskId, title, adapterId } = row;
+  const { taskId, title, adapterId, bot } = row;
 
   useEffect(() => {
     const entries = Object.values(permissions).filter((entry) => entry != null);
@@ -61,6 +61,7 @@ function DelegatedGateProbe({
       taskId,
       topTaskId,
       title,
+      bot,
       parentTitle,
       adapterId,
       mode,
@@ -68,32 +69,44 @@ function DelegatedGateProbe({
       entries,
       reply: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
     });
-  }, [permissions, controller, parentChatId, chatId, taskId, topTaskId, title, parentTitle, adapterId, mode, clocks]);
+  }, [
+    permissions,
+    controller,
+    parentChatId,
+    chatId,
+    taskId,
+    topTaskId,
+    title,
+    bot,
+    parentTitle,
+    adapterId,
+    mode,
+    clocks,
+  ]);
   useEffect(() => () => useDelegatedGates.getState().clear(parentChatId, taskId), [parentChatId, taskId]);
   return null;
 }
 
 interface WaitingTask {
-  row: DelegatedTaskRow;
+  row: WaitingAsker;
   /** The asking task's own ancestor among this chat's tasks, whose row it is in the activity strip. */
   topTaskId: string;
   parentTitle: string | undefined;
   chatId: string;
 }
 
-/** The tasks waiting on the user, tasks below them included. */
+/** The tasks and bots waiting on the user, those below them included. */
 function waitingTasks(items: readonly SessionItem[], chatId: string, under?: WaitingTask): WaitingTask[] {
-  return delegatedTasksOf(items, chatId)
-    .filter((row) => row.waiting)
-    .flatMap((row) => {
-      const child: WaitingTask = {
-        row,
-        topTaskId: under?.topTaskId ?? row.taskId,
-        parentTitle: under?.row.title,
-        chatId: daemonChatId(items, row.itemId),
-      };
-      return [child, ...waitingTasks(items, child.chatId, child)];
-    });
+  const tasks: WaitingAsker[] = delegatedTasksOf(items, chatId).filter((row) => row.waiting);
+  return [...tasks, ...waitingBotsOf(items, chatId)].flatMap((row) => {
+    const child: WaitingTask = {
+      row,
+      topTaskId: under?.topTaskId ?? row.taskId,
+      parentTitle: under?.row.title,
+      chatId: daemonChatId(items, row.itemId),
+    };
+    return [child, ...waitingTasks(items, child.chatId, child)];
+  });
 }
 
 function DesktopDelegatedGateProbes() {

@@ -2,7 +2,7 @@
 
 /**
  * Every request waiting on the user in this chat (G5): its own, its sub-agents'
- * (they arrive in the same queue) and its delegated tasks'. The requests its
+ * (they arrive in the same queue), its delegated tasks' and those of the bots it asked. The requests its
  * turn waits on come first, oldest first, so work running apart from the turn,
  * such as a background agent or a delegated task, never hides one. The rest
  * follow, oldest first.
@@ -40,7 +40,7 @@ export interface PendingGate {
   /** When the question goes on without an answer (epoch ms). */
   goesOnAt?: number;
   from: GateSource | null;
-  /** A delegated task's: its chat may work in another folder than this one. */
+  /** A delegated task's or a bot's: its chat may work in another folder than this one. */
   elsewhere?: boolean;
 }
 
@@ -68,7 +68,7 @@ function delegatedGates(
     if (gate.parentChatId !== chatId) return [];
     const from: GateSource = {
       name: [
-        `${adapters.find((a) => a.id === gate.adapterId)?.name ?? 'Delegated'} task`,
+        gate.bot ? gate.title : `${adapters.find((a) => a.id === gate.adapterId)?.name ?? 'Delegated'} task`,
         gate.parentTitle && `in “${gate.parentTitle}”`,
       ]
         .filter(Boolean)

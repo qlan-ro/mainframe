@@ -111,6 +111,15 @@ chat_row! {
         open_task_statuses!(),
         ") SELECT group_concat(child, ' ') FROM open_tasks)"
     ),
+    asked_child_ids: Option<String> = concat!(
+        "(WITH RECURSIVE asked(child) AS ( \
+            SELECT r.chat_id FROM project_bot_consults r JOIN chats a ON a.id = r.chat_id \
+              WHERE r.home_chat_id = chats.id AND a.deleted_at IS NULL AND a.status <> 'archived' \
+            UNION SELECT t.child_chat_id FROM delegated_tasks t JOIN asked ON t.parent_chat_id = asked.child \
+              WHERE t.status IN ",
+        open_task_statuses!(),
+        ") SELECT group_concat(child, ' ') FROM asked)"
+    ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
     owed_result: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
@@ -127,6 +136,7 @@ impl ChatRow {
             self.asked_by_chat_id.take(),
             self.delegation.take(),
             self.active_child_ids.take(),
+            self.asked_child_ids.take(),
             self.has_running_delegated_task,
             self.owed_result,
         )

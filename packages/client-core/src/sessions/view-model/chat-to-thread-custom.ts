@@ -58,6 +58,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     servers: chat.backgroundActivity?.tasks.flatMap(({ server }) => server ?? []),
     moved: chat.moved,
     createdByChatId: chat.createdByChatId,
+    askedByChatId: chat.askedByChatId,
     delegation: chat.delegation,
     delegatedWaiting: chat.delegatedWaiting ?? false,
     decisionWaiting: chat.decisionWaiting ?? false,

@@ -4,7 +4,7 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
+import type { DelegatedTaskRow, WaitingAsker } from '@/features/sessions/view-model/agent-provenance';
 
 let mockChatId: string | null;
 vi.mock('@assistant-ui/react', () => ({
@@ -13,8 +13,10 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('../../orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
 let mockRows: Record<string, DelegatedTaskRow[]>;
+let mockBots: Record<string, WaitingAsker[]>;
 vi.mock('@/features/sessions/view-model/agent-provenance', () => ({
   delegatedTasksOf: (_items: unknown, chatId: string) => mockRows[chatId] ?? [],
+  waitingBotsOf: (_items: unknown, chatId: string) => mockBots[chatId] ?? [],
 }));
 const release = vi.fn();
 const holdActive = vi.fn(() => release);
@@ -50,6 +52,7 @@ beforeEach(() => {
   useDelegatedGates.setState({ byTask: {} });
   mockChatId = 'parent';
   mockRows = { parent: [row('t1', 'child')] };
+  mockBots = {};
   mockPermissions = { child: { r1: { requestId: 'r1', askedAt: 1 } } };
 });
 
@@ -103,4 +106,16 @@ it('surfaces a task’s own task in both their zones, and closing one zone leave
   childZone.unmount();
 
   expect(gates()).toMatchObject([gate]);
+});
+
+it('surfaces what a bot asks, and what a task of the bot asks, in the chat that asked the bot', () => {
+  mockRows = { answer: [row('t2', 'grandchild')] };
+  mockBots = { parent: [{ taskId: 'answer', itemId: 'answer', title: 'Finch', bot: true }] };
+  const asks = { r1: { requestId: 'r1', askedAt: 1 } };
+  mockPermissions = { answer: asks, grandchild: asks };
+  render(<DelegatedGateProbes />);
+  expect(gates()).toMatchObject([
+    { parentChatId: 'parent', chatId: 'answer', title: 'Finch', bot: true },
+    { parentChatId: 'parent', chatId: 'grandchild', parentTitle: 'Finch' },
+  ]);
 });

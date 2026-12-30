@@ -52,6 +52,7 @@ pub(crate) fn stored_orchestration(
     asked_by_chat_id: Option<String>,
     delegation: Option<String>,
     active_child_ids: Option<String>,
+    asked_child_ids: Option<String>,
     has_running_delegated_task: bool,
     owed_result: bool,
 ) -> ChatOrchestration {
@@ -62,12 +63,17 @@ pub(crate) fn stored_orchestration(
         delegated_waiting: None,
         decision_waiting: None,
         agent_outbox: None,
-        active_child_ids: active_child_ids
-            .map(|ids| ids.split(' ').map(str::to_string).collect())
-            .unwrap_or_default(),
+        active_child_ids: split_ids(active_child_ids),
+        asked_child_ids: split_ids(asked_child_ids),
         has_running_delegated_task,
         owed_result,
     }
+}
+
+fn split_ids(packed: Option<String>) -> Vec<String> {
+    packed
+        .map(|ids| ids.split(' ').map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 /// `"<task id> <role> <status>"` and when it ended, packed by one subquery. Every

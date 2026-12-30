@@ -1,5 +1,5 @@
 /**
- * The pending requests of a chat's delegated tasks (G5), reported by one
+ * The pending requests of a chat's delegated tasks and bots (G5), reported by one
  * `DelegatedGateProbe` per waiting task and read by `useGateQueue`.
  */
 import { create } from 'zustand';
@@ -16,6 +16,8 @@ export interface DelegatedGate {
   /** The task of THIS chat it runs under (itself, unless a task delegated further). */
   topTaskId: string;
   title: string;
+  /** A bot the chat asked, called by its name. */
+  bot?: boolean;
   /** The task it runs under, when a task delegated further. */
   parentTitle: string | undefined;
   adapterId: string | undefined;

@@ -13,6 +13,14 @@ pub(crate) struct EnrichCache {
     credential_chats: Option<HashSet<String>>,
 }
 
+/// The chat that shows what `chat` waits for: a side chat's parent, or the one that asked a bot.
+fn shows_on(chat: &Chat) -> Option<&str> {
+    if is_side_chat(chat) {
+        return chat.parent_chat_id.as_ref().and_then(Option::as_deref);
+    }
+    chat.orchestration.asked_by_chat_id.as_deref()
+}
+
 impl ChatShared {
     fn show_request(&self, chat: &mut Chat, project_path: Option<&str>) {
         chat.requires_full_review = Some(true);
@@ -132,12 +140,16 @@ impl ChatShared {
 
     /// `delegated_waiting` follows live gates, as `side_chat_waiting` does,
     /// so a permission prompt anywhere in the chat's open task subtree shows
-    /// on it the moment it opens. `None` when the chat has no unfinished
-    /// delegated tasks.
+    /// on it the moment it opens, and so does that of a bot it asked. `None`
+    /// when the chat has neither unfinished delegated tasks nor questions.
     fn enrich_orchestration(&self, chat: &mut Chat, queued: bool, waits: impl Fn(&str) -> bool) {
         let lineage = &mut chat.orchestration;
-        lineage.delegated_waiting = (!lineage.active_child_ids.is_empty())
-            .then(|| lineage.active_child_ids.iter().any(|id| waits(id)));
+        let mut below = lineage
+            .active_child_ids
+            .iter()
+            .chain(&lineage.asked_child_ids)
+            .peekable();
+        lineage.delegated_waiting = below.peek().is_some().then(|| below.any(|id| waits(id)));
         let mut outbox = self.orchestration.agent_outbox(&chat.id);
         if queued && let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
             let stored = self.stored_pause(&chat.id, &queue);
@@ -186,12 +198,12 @@ impl ChatShared {
     }
 
     /// Enrich `chat.updated` / `chat.created`, then emit through the raw
-    /// `onEvent`. An update of a side chat follows one of the parent that carries its state.
+    /// `onEvent`. An update of a side chat, or of a bot's answer, follows one of the chat that
+    /// carries its state.
     pub(crate) fn emit(&self, mut event: DaemonEvent) {
         if let DaemonEvent::ChatUpdated { chat, .. } = &event
-            && is_side_chat(chat)
-            && let Some(parent) = chat.parent_chat_id.as_ref().and_then(Option::as_deref)
-            && let Some(chat) = self.chat_or_db(parent)
+            && let Some(carrier) = shows_on(chat)
+            && let Some(chat) = self.chat_or_db(carrier)
         {
             self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }

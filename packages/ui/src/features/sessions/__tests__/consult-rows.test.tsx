@@ -82,6 +82,18 @@ it.each([
   expect(await screen.findByText(title)).toBeInTheDocument();
 });
 
+it('says that the session that asked needs the person while its bot does, and lists the bot nowhere', async () => {
+  show();
+  const asked = 'Is the total right?';
+  await screen.findByText(asked);
+  await waitFor(() => expect(local.sockets.size).toBeGreaterThan(0));
+  local.chats = local.chats.map((c) => (c.id === 'asked' ? { ...c, delegatedWaiting: true } : c));
+  act(() => local.send({ type: 'chat.updated', chat: local.chats.find((c) => c.id === 'asked')! } as DaemonEvent));
+  push(local, { displayStatus: 'waiting', askedByChatId: 'asked' });
+  await waitFor(() => expect(statusOf(asked)).toBe('needs-you'));
+  expect(screen.queryByText('Reviewer consult')).toBeNull();
+});
+
 it('marks nothing unread while the session that asked is on screen', async () => {
   show();
   fireEvent.click(await screen.findByText('Is the total right?'));
