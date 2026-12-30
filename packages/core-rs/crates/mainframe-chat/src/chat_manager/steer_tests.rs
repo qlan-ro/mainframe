@@ -158,17 +158,47 @@ async fn a_steer_that_meets_the_turns_end_goes_out_once_with_the_turns_result() 
     let (manager, deps, session) = rig(codex()).await;
     submit(&manager, "work", PromptRoute::Hold).await;
     set(&session, InputQuiescence::Busy);
+    *session.turn_quiescence.lock_recover() = InputQuiescence::Busy;
     let ended = AdapterError::DeliveryRejected("turn ended".into());
     *session.steer_failure.lock_recover() = Some(ended);
     submit(&manager, "now", PromptRoute::Steer).await;
     assert_eq!(sent(&session), ["work"]);
 
+    *session.turn_quiescence.lock_recover() = InputQuiescence::Quiet;
     finish_turn(&session, false);
     wait_until_sent(&session, 2).await;
-    settle_tasks().await;
+    manager.drain_scheduled_queue("c").await.unwrap();
 
     assert_eq!(sent(&session), ["work", "now"]);
     assert!(queued(&deps).is_empty());
+}
+
+/// A sub-agent that outlives the turn reports its work, which marks the chat
+/// working again: there is no turn for a steer to join, or to wait for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_steer_waits_for_no_turn_when_only_a_sub_agents_output_marks_the_chat_working() {
+    for (name, held_first) in [("sent now", false), ("held first", true)] {
+        let (manager, deps, session) = rig(codex()).await;
+        submit(&manager, "work", PromptRoute::Hold).await;
+        finish_turn(&session, false);
+        settle_tasks().await;
+        set(&session, InputQuiescence::Busy);
+        session.ready.store(!held_first, Ordering::SeqCst);
+        let sink = session.sink.lock_recover().as_ref().unwrap().clone();
+        sink.on_message(vec![], None);
+        assert!(manager.held_queue_turn_running("c"), "{name}");
+
+        submit(&manager, "older", PromptRoute::Hold).await;
+        let refused = AdapterError::NoActiveTurn("c".into());
+        *session.steer_failure.lock_recover() = Some(refused);
+        submit(&manager, "now", PromptRoute::Steer).await;
+        session.ready.store(true, Ordering::SeqCst);
+
+        wait_until_sent(&session, 2).await;
+        manager.drain_scheduled_queue("c").await.unwrap();
+        assert_eq!(sent(&session), ["work", "now"], "{name}");
+        assert_eq!(queued(&deps), ["older"], "{name}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

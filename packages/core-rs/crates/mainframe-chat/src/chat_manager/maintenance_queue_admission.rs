@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::turn_context::TurnContext;
 
@@ -12,6 +13,16 @@ impl ChatManager {
                 .is_some_and(|session| self.shared.holds_turn_queue(session.adapter_id()))
                 && is_working(&active.chat)
         })
+    }
+
+    /// Whether a running turn holds a message back. A sub-agent that outlives
+    /// the turn marks the chat working too, and a steer does not wait for it.
+    pub(super) fn turn_holds(&self, chat_id: &str, steered: bool) -> bool {
+        self.held_queue_turn_running(chat_id)
+            && !(steered
+                && self
+                    .get_session_for_chat(chat_id)
+                    .is_some_and(|session| session.turn_quiescence() == InputQuiescence::Quiet))
     }
 
     /// Whether the session takes no input at all, a steer included.
@@ -63,7 +74,7 @@ impl ChatManager {
         {
             return Ok(None);
         }
-        let running = self.held_queue_turn_running(chat_id);
+        let running = self.turn_holds(chat_id, message.steered);
         if !running && !self.must_wait(chat_id, message.steered)? {
             return Ok(None);
         }

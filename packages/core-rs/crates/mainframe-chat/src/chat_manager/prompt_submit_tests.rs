@@ -3,6 +3,7 @@ use crate::chat_manager::idle_compaction_tests::fixture;
 use crate::chat_manager::idle_test_session::IdleTestSession;
 use crate::chat_manager::maintenance_queue::wait_tests::finish_turn;
 use crate::chat_surface::ChatSurfaceEvent;
+use mainframe_adapter_api::adapter::InputQuiescence;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -210,6 +211,7 @@ async fn a_steer_that_may_have_arrived_is_never_sent_again() {
     ];
     for (name, failure, resent) in rows {
         let (manager, session) = busy(codex()).await;
+        *session.turn_quiescence.lock_recover() = InputQuiescence::Busy;
         *session.steer_failure.lock_recover() = Some(failure);
         let sent = manager
             .submit_prompt("c", prompt("join", PromptRoute::Steer, Some("m1")))
@@ -220,11 +222,7 @@ async fn a_steer_that_may_have_arrived_is_never_sent_again() {
             resent.then_some(PromptPhase::Held),
             "{name}"
         );
-        assert_eq!(
-            session.sent.lock_recover().len(),
-            1,
-            "{name}: nothing went out as a turn"
-        );
+        assert_eq!(session.sent.lock_recover().len(), 1, "{name}: sent twice");
     }
 }
 
