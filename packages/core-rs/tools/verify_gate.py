@@ -22,6 +22,7 @@ import re
 import sys
 from pathlib import Path
 
+from verify_gate_files import preload, read_source, resolved, rust_files
 from verify_gate_lexer import mask_code
 from arch_tiers import check_document
 from verify_gate_ratchet import check_ratchet
@@ -67,29 +68,36 @@ def is_binary_crate(path: Path) -> bool:
 
 def scan_file(path: Path, test_files: set[Path] | None = None) -> list[str]:
     violations = []
-    text = path.read_text(encoding="utf-8")
+    text = read_source(path)
     raw_lines = text.splitlines()
     masked = mask_code(text)
     masked_lines = masked.splitlines(keepends=True)
     spans = test_spans(masked, text)
     if test_files is None:
         test_files = test_only_files(source_root(path))
-    file_is_test_exempt = is_main_boot(path) or path.resolve() in test_files
+    file_is_test_exempt = is_main_boot(path) or resolved(path) in test_files
     anyhow_exempt = is_binary_crate(path)
+
+    # Whole-file searches rule most patterns out before the per-line pass.
+    forbidden = [
+        (pattern, label) for pattern, label in ALWAYS_FORBIDDEN
+        if label.split()[0] in masked and pattern.search(masked) and not (label == "anyhow" and anyhow_exempt)
+    ]
+    unwraps = [] if file_is_test_exempt else [entry for entry in UNWRAP_EXPECT if entry[0].search(masked)]
+    if not forbidden and not unwraps:
+        return violations
 
     offset = 0
     for idx, code in enumerate(masked_lines):
         source = raw_lines[idx].strip()
 
-        for pattern, label in ALWAYS_FORBIDDEN:
-            if label == "anyhow" and anyhow_exempt:
-                continue
+        for pattern, label in forbidden:
             if pattern.search(code) and not FORBID_DECLARATION.search(code):
                 violations.append(f"{path}:{idx + 1}: forbidden pattern `{label}`: {source}")
 
-        for pattern, label in UNWRAP_EXPECT:
+        for pattern, label in unwraps:
             for match in pattern.finditer(code):
-                if not file_is_test_exempt and not in_test_span(spans, offset + match.start()):
+                if not in_test_span(spans, offset + match.start()):
                     violations.append(f"{path}:{idx + 1}: forbidden pattern `{label}`: {source}")
         offset += len(code)
 
@@ -101,15 +109,16 @@ def main() -> int:
         print("usage: verify_gate.py <crates_dir>", file=sys.stderr)
         return 2
 
-    crates_dir = Path(sys.argv[1])
+    crates_dir = Path(sys.argv[1]).resolve()
     if not crates_dir.is_dir():
         print(f"crates dir not found: {crates_dir}", file=sys.stderr)
         return 2
 
+    preload(crates_dir.parent)
     all_violations = check_integration_sources(crates_dir)
     test_files = test_only_files(crates_dir)
     sleep_allowed = set(json.loads((Path(__file__).parent / "test_sleep_allowlist.json").read_text()))
-    for path in sorted(crates_dir.rglob("*.rs")):
+    for path in rust_files(crates_dir):
         all_violations.extend(scan_file(path, test_files))
         all_violations.extend(scan_conventions(path, test_files, sleep_allowed))
     limits = json.loads((Path(__file__).parent / "file_length_ratchet.json").read_text())
