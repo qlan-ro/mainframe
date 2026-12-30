@@ -174,12 +174,15 @@ The tests need no daemon and no network. `test/support/` holds a minimal RFC 645
 
 ## In CI
 
-The `ACP conformance: schema pin and mock daemon` job in `.github/workflows/suites.yml` runs on every push to `main`. On a pull request it runs when `.github/ci-areas.json` selects the `acp-conformance` area, which happens for changes to `packages/core-rs/`, the quickstart guide or its client, or this directory except for this README. It runs on Node 24 and Ubuntu, and it fails the required checks when any of these steps fails:
+The [test suites](../../.github/workflows/suites.yml) call the [ACP workflow](../../.github/workflows/acp.yml) on every push to `main` and on PRs that select `acp-conformance`. Both jobs use Node 24 on Ubuntu. Either job can fail the required checks.
+
+The harness self-tests run in parallel with the daemon job on full runs and on PRs that select `acp-harness`. Changes to the quickstart guide, its client or this directory except for this README select both jobs. Changes confined to `packages/core-rs/` select only the daemon job.
+
+The daemon job checks the following in order.
 
 1. `verify`: a vendored file differs from the pin, `pin/inventory.json` no longer matches the schema, or a named update lacks a valid example.
-2. The self-tests, only when the `acp-harness` area is selected, which includes the guide, its client and this directory except for this README. They use no daemon.
-3. `cargo build --locked -p mainframe-daemon`, a debug build with its own cache, saved only from `main`. The `Daemon: tests` binary is not reused, because that build turns on test-only features.
-4. `run --enhanced fixtures/enhancements.example.json`, without `--known-failures`: every fixture group in both profiles. Any `fail`, `blocked` or frame that breaks the pinned schema fails the job, and nothing under `baselines/` is consulted. On failure the job uploads the report and each kept root's `daemon.log` and `provider-stub-calls.log` as the `acp-conformance` artifact.
+2. `cargo build --locked -p mainframe-daemon`, a debug build with its own cache, saved only from `main`. The `Daemon: tests` binary is not reused, because that build turns on test-only features.
+3. `run --enhanced fixtures/enhancements.example.json`, without `--known-failures`: every fixture group in both profiles. Any `fail`, `blocked` or frame that breaks the pinned schema fails the job, and nothing under `baselines/` is consulted. On failure the job uploads the report and each kept root's `daemon.log` and `provider-stub-calls.log` as the `acp-conformance` artifact.
 
 CI makes no network request to upstream or to a provider. The daemon replays the fictional recordings behind the stubs, and CI never runs `drift --rev` or `upgrade`. Some things stay manual:
 
