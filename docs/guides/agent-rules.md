@@ -28,6 +28,16 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 - A review reads the diff (`gh pr diff`, `git diff`) and runs only the touched tests. Do not create a worktree, install dependencies or rebuild to read a diff. If touched tests must run, use the PR's existing worktree read-only.
 - Do not wait on CI unless your brief asks. No `gh pr checks --watch` and no polling loops.
 
+## Slow commands
+
+Opening a file can take milliseconds on a Mac with endpoint security, so a command that opens thousands of files is slow even when it does little work. Times below come from such a machine under load.
+
+- Run installed tools with `pnpm exec <tool>`, never `npx <tool>`. `npx` takes about 4 seconds to start and `pnpm exec` about 0.2.
+- Put all the test files you need in one `vitest run`. Three component files took 66 seconds together and about 42 each on their own.
+- Format the crate you changed with `cargo fmt -p <crate>` (1 to 5 seconds), not the whole workspace (20 to 33). The commit hook formats staged Rust files anyway.
+- Run a build or test suite in the foreground and set the tool's timeout to its maximum. With the default, the command moves to the background after two minutes and you end up polling for it.
+- When you must wait for something in the background, loop on its condition (`until grep -q 'test result' run.log; do sleep 2; done`), and stop on failure too. A fixed `sleep 300` waits the full time even when the work ends early.
+
 ## Disk and machine load
 
 Other agents build on the same machine, and each worktree's `packages/core-rs/target` takes 0.5 to 11 GB.
