@@ -59,7 +59,7 @@ export function PersonalItemForm({ items, pick, projects, save, titleRef }: Prop
           submit();
         }}
       >
-        <label className="flex h-7.5 min-w-40 flex-1 cursor-text items-center gap-2.5">
+        <label className="flex h-7.5 min-w-60 flex-1 cursor-text items-center gap-2.5">
           <PlusIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <input
             ref={titleRef}
@@ -77,7 +77,7 @@ export function PersonalItemForm({ items, pick, projects, save, titleRef }: Prop
           />
         </label>
         {title && (
-          <span className="ml-auto flex min-w-0 items-center gap-1">
+          <span className="ml-auto flex h-7.5 min-w-0 items-center gap-1">
             <ProjectSelect
               bare
               projects={projects}
