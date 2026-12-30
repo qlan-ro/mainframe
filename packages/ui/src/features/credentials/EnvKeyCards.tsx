@@ -17,23 +17,30 @@ import {
   GateHead,
 } from '@/features/chat/gates/shared/GateShell';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { credentialsApi } from '@/lib/api/credentials';
 import { workerInSentence } from '@/lib/daemon/local-target';
+import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { problemText } from './problems';
+import { problemCode, problemText } from './problems';
 
-/** Asks the worker again whenever a turn starts or ends: an answer from the phone starts one too. */
+/**
+ * Asks the worker again whenever a turn starts or ends, or the session's status changes: an answer from the
+ * phone, or a message instead of one, does that. The cards stay meanwhile, with what is typed in them.
+ */
 function useEnvKeys(chatId: string | null) {
   const [waiting, setWaiting] = useState<EnvKeyRequest[]>([]);
   const running = useAuiState((s) => s.thread.isRunning);
+  const status = useAuiState((s) => (s.threadListItem?.custom as SessionCustom | undefined)?.displayStatus);
   const calls = useAuiState(
     (s) =>
       (s.thread.messages ?? []).filter(({ content }) =>
         content?.some((part) => part.type === 'tool-call' && part.toolName === ENV_KEY_TOOL),
       ).length,
   );
+  const asked = calls > 0;
+  useEffect(() => setWaiting([]), [chatId, asked]);
   useEffect(() => {
-    setWaiting([]);
     if (!chatId || !calls) return;
     let current = true;
     credentialsApi.envKeys(chatId).then(
@@ -44,7 +51,7 @@ function useEnvKeys(chatId: string | null) {
     return () => {
       current = false;
     };
-  }, [chatId, calls, running]);
+  }, [chatId, calls, running, status]);
   return { waiting, answered: (id: string) => setWaiting((keys) => keys.filter((key) => key.id !== id)) };
 }
 
@@ -72,7 +79,11 @@ function useAnswer(id: string, onAnswered: () => void) {
       await request();
       onAnswered();
     } catch (error) {
-      setProblem(problemText(error, worker));
+      // The request is over; only its agent didn’t hear of it.
+      if (problemCode(error) === 'agent_not_told') {
+        mfToast.error(problemText(error, worker));
+        onAnswered();
+      } else setProblem(problemText(error, worker));
     }
     setBusy(null);
   }

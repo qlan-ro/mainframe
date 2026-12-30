@@ -67,7 +67,7 @@ If Claude exits before echo or no echo arrives in 30 seconds, mark the head Unce
 - Display approval text in full stored order. Keep allowing actions locked until the end has appeared. Recheck if the text grows. Manual confirmation is available only when the scroll region has no client rectangles.
 - Give the read dialog a title, labelled scroll region at least 64 px high and reserved footer. Return focus to Show or the first available answer. If the request disappears, focus the next gate as a whole or the thread.
 - The embed keeps gates in the shared footer. Its native host owns composition.
-- **A key a program needs.** One hidden field, “Save and go on” and “Go on without it”. The card names `.env.local`, says that Git ignores it and that programs and agents on that computer can open it. The chat then says “You filled in NAME in .env.local”, never the value. A refusal stays on the card with its reason and the typed text.
+- **A key a program needs.** One hidden field, “Save and go on” and “Go on without it”. The card names `.env.local`, says that Git ignores it and that programs and agents on that computer can open it. The chat then says “You filled in NAME in .env.local”, never the value. A refusal stays on the card with its reason and the typed text. What is typed also stays while the agent ends its turn or asks for another key. A message sent instead takes the card away. If the key is saved but the agent can’t be told, the card goes and an error toast says both.
 
 ## While a message is written
 

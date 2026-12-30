@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 
+use mainframe_chat::chat_cwd::chat_cwd;
 use mainframe_services::workspace::env_file::{EnvFileError, fill_in};
 use mainframe_types::sync::LockExt as _;
 use serde::Serialize;
@@ -33,12 +34,18 @@ impl EnvKeys {
         waiting.iter().map(|one| one.chat_id.clone()).collect()
     }
 
-    /// Whether any request of the chat waited.
-    pub(super) fn withdraw(&self, chat_id: &str) -> bool {
+    /// Whether any of `ids` waited.
+    pub(super) fn withdraw(&self, ids: &[String]) -> bool {
         let mut waiting = self.0.lock_recover();
         let before = waiting.len();
-        waiting.retain(|one| one.chat_id != chat_id);
+        waiting.retain(|one| !ids.contains(&one.id));
         waiting.len() != before
+    }
+
+    pub(super) fn of_chat(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
+        let waiting = self.0.lock_recover();
+        let of_chat = waiting.iter().filter(|one| one.chat_id == chat_id);
+        of_chat.cloned().collect()
     }
 
     fn take(&self, id: &str) -> Option<EnvKeyRequest> {
@@ -67,7 +74,7 @@ impl CredentialService {
                 return Ok(None);
             };
             let project = db.projects.get(&chat.project_id)?;
-            Ok(chat.worktree_path.or(project.map(|project| project.path)))
+            Ok(chat_cwd(&chat, project.map(|project| project.path)))
         })
         .await
     }
@@ -104,9 +111,7 @@ impl CredentialService {
     }
 
     pub(crate) fn env_keys(&self, chat_id: &str) -> Vec<EnvKeyRequest> {
-        let waiting = self.env_keys.0.lock_recover();
-        let of_chat = waiting.iter().filter(|one| one.chat_id == chat_id);
-        of_chat.cloned().collect()
+        self.env_keys.of_chat(chat_id)
     }
 
     /// Writes the key, or goes on without it for `None`. A key that could not
@@ -127,7 +132,7 @@ impl CredentialService {
                 Err(error) => Err(error.into()),
             };
             if let Err(error) = written {
-                self.env_keys.0.lock_recover().push(request);
+                self.env_keys.0.lock_recover().insert(0, request);
                 return Err(error);
             }
         }

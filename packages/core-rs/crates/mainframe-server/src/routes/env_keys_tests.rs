@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
+use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_orchestration::ports::CredentialUse as _;
 use serde_json::{Value, json};
 
+use crate::chat_test_support::StubAdapter;
 use crate::credentials::test_support::{World, files_containing};
 use crate::ctx::AppCtx;
 use crate::orchestration_deps::DaemonCredentialUse;
@@ -16,6 +18,13 @@ struct Desk {
     world: World,
     client: RouteClient,
     folder: tempfile::TempDir,
+}
+
+async fn store(world: &World, sql: String, values: [String; 2]) {
+    let stored = world
+        .db
+        .call(move |db| Ok::<_, mainframe_db::DbError>(db.connection().execute(&sql, values)?));
+    assert_eq!(stored.await.unwrap(), 1);
 }
 
 impl Desk {
@@ -30,11 +39,8 @@ impl Desk {
             folder.path().to_str().unwrap().to_string(),
             world.project.clone(),
         );
-        let moved = world.db.call(move |db| {
-            let set = "UPDATE projects SET path = ?1 WHERE id = ?2";
-            Ok::<_, mainframe_db::DbError>(db.connection().execute(set, [path, project])?)
-        });
-        moved.await.unwrap();
+        let set = "UPDATE projects SET path = ?1 WHERE id = ?2";
+        store(&world, set.into(), [path, project]).await;
         let ctx = AppCtx::test_builder(world.db.clone(), world.dir.path().to_path_buf())
             .credentials(world.service.clone())
             .build()
@@ -68,6 +74,22 @@ impl Desk {
         format!("/api/env-keys/{}", one["id"].as_str().unwrap())
     }
 
+    async fn person_writes(&self) -> bool {
+        let submission = PromptSubmission {
+            text: "I set it myself".into(),
+            content: Vec::new(),
+            attachment_ids: None,
+            invocation: None,
+            route: PromptRoute::Hold,
+            message_id: None,
+            turn_context: None,
+            read_only: false,
+        };
+        let chats = &self.client.ctx.chat.chat_manager;
+        let sent = chats.submit_prompt(&self.world.chat, submission);
+        sent.await.is_ok()
+    }
+
     async fn waiting(&self) -> Value {
         let route = format!("GET /api/env-keys?chatId={}", self.world.chat);
         self.client.data(&route, "").await
@@ -95,7 +117,13 @@ async fn a_typed_key_reaches_the_file_and_nothing_else() {
         .client
         .send(&format!("POST {route}"), json!({ "value": KEY }))
         .await;
+    // The test daemon has no agent to tell.
+    assert_eq!(answer["code"], "agent_not_told");
     let answer = answer.to_string();
+    assert!(
+        answer.contains("The key is saved in .env.local"),
+        "{answer}"
+    );
     assert!(
         !answer.contains(KEY) && !answer.contains("stays-here"),
         "{answer}"
@@ -132,4 +160,51 @@ async fn a_key_that_cannot_be_saved_is_asked_for_still_and_not_repeated() {
     desk.client.send(&format!("DELETE {route}"), "").await;
     assert_eq!(desk.waiting().await, json!([]));
     assert_eq!(desk.file(), None);
+}
+
+#[tokio::test]
+async fn a_key_goes_into_the_folder_the_session_works_in() {
+    for column in ["bound_project_path", "scratch_path", "worktree_path"] {
+        let desk = Desk::new().await;
+        let own = tempfile::tempdir().unwrap();
+        let path = own.path().to_str().unwrap().to_string();
+        let set = format!("UPDATE chats SET {column} = ?1 WHERE id = ?2");
+        store(&desk.world, set, [path, desk.world.chat.clone()]).await;
+        let tools = DaemonCredentialUse::new(desk.world.service.clone());
+        tools
+            .ask_env_key(&desk.world.chat, "POSTBOX_KEY")
+            .await
+            .unwrap();
+        let waiting = desk.waiting().await;
+        assert_eq!(waiting[0]["git"], false, "{column}");
+
+        let route = format!("POST /api/env-keys/{}", waiting[0]["id"].as_str().unwrap());
+        desk.client.send(&route, json!({ "value": KEY })).await;
+        let written = std::fs::read_to_string(own.path().join(".env.local"));
+        assert_eq!(written.unwrap(), format!("POSTBOX_KEY={KEY}\n"), "{column}");
+        assert_eq!(desk.file(), None, "{column}");
+    }
+}
+
+#[tokio::test]
+async fn a_message_from_the_person_ends_the_wait_once_the_agent_has_it() {
+    let desk = Desk::new().await;
+    desk.asked().await;
+    let ctx = &desk.client.ctx;
+    let working = ctx.chat.chat_manager.working_sessions().unwrap();
+    assert!(working.is_empty(), "a restart would stop {working:?}");
+    assert!(!desk.person_writes().await, "no agent to take it");
+    assert_eq!(desk.waiting().await.as_array().unwrap().len(), 1);
+
+    let agent = StubAdapter::live("claude");
+    ctx.core.adapter_registry.register(agent);
+    let mut events = ctx.core.broadcast.subscribe();
+    assert!(desk.person_writes().await);
+    assert_eq!(desk.waiting().await, json!([]));
+    assert_ne!(desk.status().await, "waiting");
+    let told = std::iter::from_fn(|| events.try_recv().ok())
+        .map(|event| serde_json::to_value(event).unwrap())
+        .filter(|event| event["type"] == "chat.updated")
+        .last();
+    assert_ne!(told.unwrap()["chat"]["displayStatus"], "waiting");
 }

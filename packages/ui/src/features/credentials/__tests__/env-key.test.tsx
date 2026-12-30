@@ -1,5 +1,6 @@
 /** The card for a key a program needs. The key is made up. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseContinue } from '@qlan-ro/mainframe-client-core/transcript/markers/continue-message';
 import { ContinuedOpener } from '@/features/chat/messages/turn/ContinuedOpener';
@@ -36,6 +37,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+afterEach(() => {
+  shown.thread.isRunning = false;
+});
+
 async function card() {
   render(<EnvKeyCards chatId="chat-1" />);
   return (await screen.findByLabelText('POSTBOX_KEY')) as HTMLInputElement;
@@ -63,6 +68,26 @@ it('stays with the reason when the key could not be saved', async () => {
   await act(async () => fireEvent.click(screen.getByTestId('env-key-save')));
   await screen.findByText('Git keeps .env.local in this project.');
   expect(document.body.textContent).not.toContain(KEY);
+});
+
+it('keeps what is typed when the agent’s turn ends and the worker is asked again', async () => {
+  shown.thread.isRunning = true;
+  const { rerender } = render(<EnvKeyCards chatId="chat-1" />);
+  fireEvent.change(await screen.findByLabelText('POSTBOX_KEY'), { target: { value: KEY } });
+  shown.thread.isRunning = false;
+  rerender(<EnvKeyCards chatId="chat-1" />);
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await act(async () => {});
+  expect(screen.getByLabelText('POSTBOX_KEY')).toHaveValue(KEY);
+});
+
+it('goes and says that the key is saved when only the agent could not be told', async () => {
+  fireEvent.change(await card(), { target: { value: KEY } });
+  const error = 'The key is saved in .env.local, but the agent didn’t go on. Tell it to continue.';
+  refusal = { success: false, code: 'agent_not_told', error };
+  await act(async () => fireEvent.click(screen.getByTestId('env-key-save')));
+  expect(screen.queryByRole('region', { name: 'Key needed' })).toBeNull();
+  expect(toast.getToasts().map((one) => 'title' in one && one.title)).toContain(error);
 });
 
 it('goes on without it', async () => {

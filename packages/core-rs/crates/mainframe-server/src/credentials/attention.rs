@@ -68,15 +68,30 @@ impl CredentialService {
 
 impl CredentialWaits for CredentialService {
     fn waiting_chats(&self) -> HashSet<String> {
-        let waiting = self.pending.list(now_ms());
-        let chats = waiting.iter().filter_map(PendingRequest::chat_id);
-        let mut chats: HashSet<_> = chats.map(str::to_string).collect();
+        let mut chats = self.chats_to_approve();
         chats.extend(self.env_keys.chats());
         chats
     }
 
+    fn chats_to_approve(&self) -> HashSet<String> {
+        let waiting = self.pending.list(now_ms());
+        let chats = waiting.iter().filter_map(PendingRequest::chat_id);
+        chats.map(str::to_string).collect()
+    }
+
+    fn env_keys_of(&self, chat_id: &str) -> Vec<String> {
+        let waiting = self.env_keys.of_chat(chat_id);
+        waiting.into_iter().map(|one| one.id).collect()
+    }
+
+    fn withdraw_env_keys(&self, chat_id: &str, ids: &[String]) {
+        if self.env_keys.withdraw(ids) {
+            self.settled(Some(chat_id));
+        }
+    }
+
     fn withdraw_chat(&self, chat_id: &str) {
-        let waited = self.env_keys.withdraw(chat_id);
+        let waited = self.env_keys.withdraw(&self.env_keys_of(chat_id));
         if self.pending.withdraw_chat(chat_id, now_ms()) || waited {
             self.settled(Some(chat_id));
         }

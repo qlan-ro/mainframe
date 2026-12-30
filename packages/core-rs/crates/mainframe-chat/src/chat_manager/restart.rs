@@ -45,7 +45,9 @@ impl ChatManager {
 
     /// What a restart would stop: the working sessions, each by its automation run when it has one.
     pub fn working_sessions(&self) -> Result<HashSet<String>, SendError> {
-        let mut busy = self.shared.credential_chats();
+        // An agent that asked for a key has ended its turn, so nothing runs there.
+        let waits = self.shared.credential_waits.get();
+        let mut busy = waits.map_or_else(HashSet::new, |waits| waits.chats_to_approve());
         let indexed = self.shared.deps.idle_queue_chat_ids()?;
         let active: Vec<_> = self
             .shared

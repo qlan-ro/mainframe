@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { KeyRound } from 'lucide-react-native';
 import type { Chat, EnvKeyRequest } from '@qlan-ro/mainframe-types';
-import { fillEnvKey, getEnvKeys, skipEnvKey } from '../../lib/api';
+import { ApiRequestError, fillEnvKey, getEnvKeys, skipEnvKey } from '../../lib/api';
 import { activeServer } from '../../store/servers';
 import { showToast } from '../../store/toast';
 import { Btn } from '../ui/btn';
@@ -14,8 +14,9 @@ export function EnvKeyStrip({ chat }: { chat: Chat | undefined }) {
   const [request, setRequest] = useState<EnvKeyRequest>();
   const chatId = chat?.id;
   const waits = chat?.displayStatus === 'waiting';
+  useEffect(() => setRequest(undefined), [chatId, waits]);
+  // The card stays while this asks again, with what is typed in it.
   useEffect(() => {
-    setRequest(undefined);
     if (!chatId || !waits) return;
     let current = true;
     getEnvKeys(chatId).then(
@@ -40,6 +41,8 @@ function EnvKeyCard({ request: { id, name, git }, onDone }: { request: EnvKeyReq
       onDone();
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'The key wasn’t saved. Try again.');
+      // The request is over; only its agent didn’t hear of it.
+      if (error instanceof ApiRequestError && error.code === 'agent_not_told') onDone();
     }
     setBusy(false);
   }

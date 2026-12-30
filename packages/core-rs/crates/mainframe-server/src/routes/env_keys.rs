@@ -20,7 +20,7 @@ use super::credentials::{app_origins_only, body, check_transport, service};
 use crate::credentials::{EnvKeyFailure, EnvKeyRequest};
 use crate::ctx::AppCtx;
 use crate::middleware::private;
-use crate::respond::{fail, fail_code, ok, ok_empty};
+use crate::respond::{fail_code, ok, ok_empty};
 use crate::routes::body::RequestJson;
 use crate::routes::delegated_tasks::run_to_completion;
 
@@ -62,22 +62,28 @@ async fn list(State(ctx): State<Arc<AppCtx>>, Query(of): Query<OfChat>) -> Respo
     }
 }
 
-/// Tells the agent that it can go on, never what the person typed.
+/// Tells the agent that it can go on, never what the person typed. The request is
+/// over either way, so a failure says what is left to do.
 async fn go_on(ctx: Arc<AppCtx>, request: EnvKeyRequest, filled: bool) -> Response {
+    let left = if filled {
+        "The key is saved in .env.local, but the agent didn’t go on. Tell it to continue.".into()
+    } else {
+        let name = &request.name;
+        format!("The agent didn’t go on. Tell it to continue without {name}.")
+    };
     let sent = run_to_completion(async move {
         let text = env_key_continuation(&request.name, filled, now_ms());
         let chats = &ctx.chat.chat_manager;
         chats.send_agent_message(&request.chat_id, &text).await
     })
     .await;
-    match sent {
-        Ok(Ok(())) => ok_empty(),
-        Ok(Err(error)) => fail(
-            StatusCode::CONFLICT,
-            format!("The agent didn’t go on. {error}"),
-        ),
-        Err(error) => fail(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
-    }
+    let error = match sent {
+        Ok(Ok(())) => return ok_empty(),
+        Ok(Err(error)) => error.to_string(),
+        Err(error) => error.to_string(),
+    };
+    tracing::warn!(%error, "the agent was not told about the key it asked for");
+    fail_code(StatusCode::CONFLICT, "agent_not_told", left)
 }
 
 async fn fill(

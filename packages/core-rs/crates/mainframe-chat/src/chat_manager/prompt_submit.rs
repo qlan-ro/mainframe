@@ -60,12 +60,19 @@ impl ChatManager {
         self.keep_specialists(chat_id, &mut submission.turn_context);
         // Before the send: the turn it starts may ask at once.
         self.shared.orchestration.person_message(chat_id);
+        let waits = self.shared.credential_waits.get();
+        let env_keys = waits.map_or_else(Vec::new, |waits| waits.env_keys_of(chat_id));
         let id = (submission.message_id.clone()).unwrap_or_else(|| nanoid::nanoid!());
         let mut watch = self.watch(chat_id, &id);
         let sent = self
             .route_prompt(chat_id, &submission, &id, &mut watch)
             .await;
-        match (watch.phase(), sent) {
+        let phase = watch.phase();
+        let admitted = phase == PromptPhase::Inserted || sent.is_ok();
+        if let Some(waits) = waits.filter(|_| admitted) {
+            waits.withdraw_env_keys(chat_id, &env_keys);
+        }
+        match (phase, sent) {
             (PromptPhase::Inserted, _) => Ok(PromptAdmission::Inserted(id)),
             (_, Ok(())) => Ok(PromptAdmission::Held(id, watch)),
             (_, Err(error)) => {
