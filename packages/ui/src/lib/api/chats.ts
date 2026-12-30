@@ -15,6 +15,7 @@ export const {
   continueChat,
   waitForMe,
   markChatRead,
+  catchUp,
   waitForAnswer,
   changeDecision,
   getChat,
