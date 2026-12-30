@@ -183,7 +183,8 @@ impl ChatsRepository {
     ) -> Result<Option<Chat>, DbError> {
         let sql =
             format!("SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE ({condition}) AND {VISIBLE}");
-        let Some(mut chat) = self.query_chats(&sql, params)?.pop() else {
+        let mut stmt = self.db.prepare_cached(&sql)?;
+        let Some(mut chat) = Self::read_chats(stmt.query(params)?)?.pop() else {
             return Ok(None);
         };
         chat.tags = Some(self.chat_tags.list_for_chat(&chat.id)?);
@@ -192,7 +193,10 @@ impl ChatsRepository {
 
     fn query_chats<P: rusqlite::Params>(&self, sql: &str, params: P) -> Result<Vec<Chat>, DbError> {
         let mut stmt = self.db.prepare(sql)?;
-        let mut rows = stmt.query(params)?;
+        Self::read_chats(stmt.query(params)?)
+    }
+
+    fn read_chats(mut rows: rusqlite::Rows<'_>) -> Result<Vec<Chat>, DbError> {
         let mut chats = Vec::new();
         while let Some(row) = rows.next()? {
             chats.push(ChatRow::from_row(row)?.into_chat());
