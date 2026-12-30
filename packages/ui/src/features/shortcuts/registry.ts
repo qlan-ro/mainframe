@@ -127,12 +127,19 @@ export const SHORTCUTS = [
     label: 'Normal chat text',
     group: 'Chat',
   },
-  // The next two act only in the composer's field, which handles the keys
+  // The next three act only in the composer's field, which handles the keys
   // itself; they are listed so the cheat sheet names them.
   {
     id: 'composer.send-other-way',
     chord: { code: 'Enter', alt: true },
     label: 'Queue or steer, whichever Enter doesn’t do',
+    group: 'Chat',
+    fixed: true,
+  },
+  {
+    id: 'composer.ask-side',
+    chord: { code: 'Enter', mod: true, shift: true },
+    label: 'Ask in the side chat, from the message box',
     group: 'Chat',
     fixed: true,
   },

@@ -10,6 +10,9 @@ export function alternateEnterLabel(isMac: boolean): string {
 /** The empty field's placeholder while the turn waits on an open request. */
 export const WAITING_HINT = 'Answer above · Enter sends when the agent finishes';
 
+export const ASK_SIDE = 'Ask in the side chat';
+export const askSideKeys = (isMac: boolean) => (isMac ? '⇧⌘↵' : 'Ctrl+Shift+↵');
+
 export interface Delivery {
   mode: EnterWhileRunning;
   label: string;

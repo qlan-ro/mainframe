@@ -113,10 +113,16 @@ function missing(rows: OutboxRecord[], message: Message) {
   return rows.flatMap((r) => r.lost ?? []).filter((name) => !names.has(name));
 }
 
+/** False while the box is on its way, or lacks a file it came back without. */
+export function canLeaveBox(chat: string, message: Message) {
+  const rows = placedIn(chat);
+  return !rows.some((r) => r.token) && !missing(rows, message).length;
+}
+
 export function submitBox(chat: string, input: NewRecord & { message: Message }) {
   const rows = placedIn(chat);
   input = { ...input, temporary: temporaryAt(chat) };
-  if (rows.some((r) => r.token) || missing(rows, input.message).length) return;
+  if (!canLeaveBox(chat, input.message)) return;
   const [first] = rows;
   if (!first) return add(scope(chat), input);
   const same = rows.length === 1 && !changed(first, input.message);

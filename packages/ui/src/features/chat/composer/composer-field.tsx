@@ -30,6 +30,7 @@ import { useTriggerFieldAria } from './triggers/trigger-field-aria-context';
 import { focusOwningTranscript } from './focus-composer';
 import { CommandArgument } from './triggers/CommandArgument';
 import { ComposerHighlight } from './highlight/ComposerHighlight';
+import type { SendKeys } from './send/send-keys';
 import { createLexicalComposerBridge, type LexicalComposerBridge } from './lexical/lexical-bridge';
 import { LazyComposerLexicalField } from './lexical/lazy-fields';
 
@@ -185,7 +186,7 @@ export function ComposerField({
   /** The textarea's key handler (mid-run Enter, ⇧⇥). */
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   /** The chip field's ↵: it sends through the card, idle or running. */
-  onEnter: (altKey: boolean) => void;
+  onEnter: (event: SendKeys) => void;
   onShiftTab: () => void;
 }) {
   const autoFocus = useContext(ComposerAutofocus);

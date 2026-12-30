@@ -3,7 +3,7 @@
 /** The composer's `+` (C4): attach files, mention a file or agent, or pick a command or skill. */
 import { useRef, useState, type RefObject } from 'react';
 import { AtSignIcon, CornerDownRightIcon, FileTextIcon, PlusIcon, WrenchIcon } from 'lucide-react';
-import { PaperclipIcon } from '@/components/ui/glyphs';
+import { ChatsIcon, PaperclipIcon } from '@/components/ui/glyphs';
 import { ComposerPrimitive, useAui } from '@assistant-ui/react';
 import {
   DropdownMenu,
@@ -18,6 +18,9 @@ import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { asideIn } from '../../outbox/aside';
 import { useShownRecords } from '../../outbox/use-bring-back';
 import { focusVisibleComposer } from '../focus-composer';
+import { isMacPlatform } from '@/features/shortcuts/platform';
+import { ASK_SIDE, askSideKeys } from '../send/delivery-hint';
+import { useCanAskSide } from '../send/use-can-ask-side';
 import { useHasDraft } from '../send/use-submit-composition';
 import { ComposerHint } from '../composer-card-context';
 import { toolbarButton } from '../config-toolbar/toolbar-button';
@@ -56,12 +59,26 @@ function SetAsideItem({ onSelect }: { onSelect: () => void }) {
   );
 }
 
+function AskSideItem({ onSelect }: { onSelect: () => void }) {
+  const canAsk = useCanAskSide();
+  if (!useHasDraft() || !canAsk) return null;
+  return (
+    <DropdownMenuItem data-testid="composer-add-ask-side" onSelect={onSelect}>
+      <ChatsIcon />
+      {ASK_SIDE}
+      <DropdownMenuShortcut>{askSideKeys(isMacPlatform())}</DropdownMenuShortcut>
+    </DropdownMenuItem>
+  );
+}
+
 export function ComposerAddMenu({
   textareaRef,
   onOpenMention,
   onSetAside,
+  onAskSide,
 }: {
   onSetAside?: () => void;
+  onAskSide?: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   /** The chip field opens the menu through its editor instead (`lexical-bridge.ts`). */
   onOpenMention?: (marker?: string) => void;
@@ -151,6 +168,16 @@ export function ComposerAddMenu({
             Run a command or skill…
             <DropdownMenuShortcut>/</DropdownMenuShortcut>
           </DropdownMenuItem>
+          {onAskSide && (
+            <AskSideItem
+              onSelect={() => {
+                afterClose.current = () => {
+                  onAskSide();
+                  focusVisibleComposer();
+                };
+              }}
+            />
+          )}
           {onSetAside && (
             <SetAsideItem
               onSelect={() => {

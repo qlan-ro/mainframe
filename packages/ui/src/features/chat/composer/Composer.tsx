@@ -41,6 +41,7 @@ import { useBotLook } from '../messages/bot/bot-look';
 import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './send/use-submit-composition';
 import { SendControls } from './send/SendControls';
+import { isAskSide, type SendKeys } from './send/send-keys';
 import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
@@ -138,11 +139,12 @@ function ComposerCard({
   // append() → onNew → controller.sendMessage, which queues the message or
   // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
   const sendFromKeyboard = useCallback(
-    (altKey: boolean) => {
+    (keys: SendKeys) => {
       if (!canSend) return;
-      const steer = canSteer && (enterWhileRunning === 'steer') !== altKey;
+      const steer = canSteer && (enterWhileRunning === 'steer') !== keys.altKey;
+      const running = steer ? 'steer' : 'queue';
       try {
-        submit(isRunning ? (steer ? 'steer' : 'queue') : undefined);
+        submit(isAskSide(keys) ? 'side' : isRunning ? running : undefined);
       } catch (err) {
         console.warn('[composer] keyboard send failed', err);
       }
@@ -157,15 +159,20 @@ function ComposerCard({
         toolbarRef.current?.cyclePermission();
         return;
       }
-      if (!isRunning || e.key !== 'Enter' || e.shiftKey) return;
+      if (e.key !== 'Enter' || (!isAskSide(e) && (!isRunning || e.shiftKey))) return;
       e.preventDefault();
-      sendFromKeyboard(e.altKey);
+      sendFromKeyboard(e);
     },
     [isRunning, sendFromKeyboard],
   );
 
   const addMenu = (
-    <ComposerAddMenu textareaRef={textareaRef} onSetAside={setAside} onOpenMention={chipField?.openMention} />
+    <ComposerAddMenu
+      textareaRef={textareaRef}
+      onSetAside={setAside}
+      onAskSide={canSend ? () => submit('side') : undefined}
+      onOpenMention={chipField?.openMention}
+    />
   );
   return (
     <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
