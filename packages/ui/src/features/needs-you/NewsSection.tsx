@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { CloudOff, Eye, FileText, type LucideIcon } from 'lucide-react';
 import { useNow } from '@/lib/use-now';
+import { useAutomationNews } from '../automations/data/use-automation-news';
 import { OverviewList, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import { formatCompactTime } from '../sessions/compact-time';
+import { AutomationNewsList } from './AutomationNewsList';
 import { DismissNotice } from './DismissNotice';
 import { describeNotice, type NoticeItem } from './notices';
 import { useOpenNotice } from './use-open-notice';
@@ -52,12 +54,14 @@ function NewsList({ items, label, inProject = false }: ListProps) {
   );
 }
 
-/** What teammates did that asks nothing of this person, each until it is opened or dismissed. */
-export function NewsSection({ items }: Props) {
-  if (!items.length) return null;
+/** What automations and teammates did that asks nothing of this person, each until it is opened or dismissed. */
+export function HomeActivitySection({ items }: Props) {
+  const automations = useAutomationNews((s) => s.news);
+  if (!items.length && !automations.length) return null;
   return (
-    <OverviewSection title="News" testId="news">
-      <NewsList label="News" items={items} />
+    <OverviewSection title="Activity" testId="news">
+      <AutomationNewsList items={automations} />
+      <NewsList label="From teammates" items={items} />
     </OverviewSection>
   );
 }

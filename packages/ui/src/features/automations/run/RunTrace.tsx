@@ -4,6 +4,7 @@ import { openSessionById } from '@/lib/session-nav';
 import type { AutomationRunSummary, AutomationStep, AutomationTimelineEntry } from '../contract';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
 import { useAskReason } from '../data/use-ask-reason';
+import { lateStart } from '../domain/late';
 import { LoadState } from '../parts/LoadState';
 import { askingChat, RunNodes, stateOf } from './RunNodes';
 import { planGroup } from './run-plan';
@@ -93,8 +94,10 @@ export function RunTrace(props: RunTraceProps) {
         This run couldn't be found.
       </div>
     );
+  const late = lateStart(run);
   return (
     <div data-testid="automations-run-timeline" className="h-full min-h-0 overflow-auto px-4 py-3">
+      {late && <p className="mb-2 text-body">{late}</p>}
       {(timeline == null || error != null) && (
         <LoadState what="this run" error={error} onRetry={reload} testId="automations-run-load" />
       )}

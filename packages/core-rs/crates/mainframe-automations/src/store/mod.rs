@@ -29,7 +29,8 @@ use crate::error::StoreError;
 // Statuses/kinds are the canonical wire enums in `mainframe-types`;
 // the engine keeps its own local names via aliases.
 pub use mainframe_types::automation::{
-    AutomationInteractionStatus as InteractionStatus, AutomationRunStatus as RunStatus,
+    AutomationInteractionStatus as InteractionStatus, AutomationLateStart,
+    AutomationMissReason as MissReason, AutomationRunStatus as RunStatus,
     AutomationStepKind as StepKind, AutomationStepStatus as StepStatus,
     AutomationTriggerKind as RunTriggerKind,
 };
@@ -64,6 +65,8 @@ pub struct RunTriggerContext {
     pub scheduled_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub late: Option<AutomationLateStart>,
 }
 
 impl RunTriggerContext {
@@ -73,6 +76,7 @@ impl RunTriggerContext {
             trigger_id: None,
             scheduled_for: None,
             payload: None,
+            late: None,
         }
     }
 }
@@ -177,6 +181,16 @@ pub struct AutomationRecord {
     pub definition: AutomationDefinition,
     pub created_at: i64,
     pub updated_at: i64,
+    /// The latest time on its schedule that passed without a run.
+    pub missed: Option<MissedRun>,
+    /// Up to when the person has seen what it did.
+    pub news_seen_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MissedRun {
+    pub due_at: i64,
+    pub reason: Option<MissReason>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -171,6 +171,7 @@ impl TriggerRouter {
         };
         for matched in match_event_triggers(&bindings, event, &is_owned) {
             let context = RunTriggerContext {
+                late: None,
                 kind: RunTriggerKind::Event,
                 trigger_id: Some(matched.trigger_id.clone()),
                 scheduled_for: None,

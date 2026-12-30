@@ -317,6 +317,45 @@ export interface AutomationRunSummary {
   startedAt: number;
   finishedAt: number | null;
   error: string | null;
+  /** Set when a scheduled run started after its time. */
+  late?: AutomationLateStart;
+}
+
+/** `asleep`: Mainframe was open, but the computer slept. `off`: Mainframe was not running. */
+export type AutomationMissReason = 'asleep' | 'off';
+
+export interface AutomationLateStart {
+  dueAt: number;
+  reason?: AutomationMissReason;
+}
+
+/** What an automation did by itself since yesterday, until the person opens or dismisses it. */
+export interface AutomationNews {
+  kind: 'failed' | 'missed' | 'done';
+  automationId: string;
+  automationName: string;
+  projectId: string | null;
+  /** When it started, or was due. */
+  at: number;
+  /** Absent when it did not run. */
+  runId?: string;
+  /** The error, or the result in one line. */
+  text?: string;
+  reason?: AutomationMissReason;
+}
+
+/** A run that waits for the sessions its agent steps started. */
+export interface AutomationWaitingAgents {
+  runId: string;
+  automationName: string;
+  projectId: string | null;
+  chatIds: string[];
+}
+
+/** `GET /api/automation-news` */
+export interface AutomationNewsAnswer {
+  news: AutomationNews[];
+  waiting: AutomationWaitingAgents[];
 }
 
 export type AutomationStepStatus = 'running' | 'succeeded' | 'failed' | 'waiting' | 'skipped';

@@ -81,7 +81,7 @@ it('adds a schedule, an event or a webhook, and nothing else', async () => {
   await click('when-add-webhook');
   const added = { id: expect.any(String) };
   expect(triggers()).toEqual([
-    { ...added, kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip' },
+    { ...added, kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'run_once' },
     { ...added, kind: 'webhook', hookId: expect.any(String) },
   ]);
   // The daemon registers the hook id verbatim as a URL segment, so it must not be a placeholder or the trigger id.

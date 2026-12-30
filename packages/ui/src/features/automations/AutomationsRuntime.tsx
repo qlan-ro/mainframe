@@ -10,12 +10,14 @@ import { useEffect } from 'react';
 import { reseedOnReconnect } from '@/app/reseed-on-reconnect';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { useAutomationEvents } from './data/use-automation-events';
+import { useLoadAutomationNews } from './data/use-automation-news';
 import { useAutomationToasts } from './data/use-automation-toasts';
 import { useAutomationsStore } from './data/use-automations-store';
 
 export function AutomationsRuntime(): null {
   const loadInteractions = useAutomationsStore((s) => s.loadInteractions);
   useAutomationToasts();
+  useLoadAutomationNews();
   useAutomationEvents();
   useEffect(() => {
     void loadInteractions();

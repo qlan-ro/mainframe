@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 use crate::domain::AutomationDefinition;
 use crate::error::StoreError;
 
-use mainframe_db::sql_types::query_all;
+use mainframe_db::sql_types::{query_all, query_opt};
 
 use super::run_rows::{
     assert_not_terminal, assert_step_outputs_within_cap, finalize_corrupt_run, get_by_id,
@@ -80,13 +80,6 @@ impl RunStore {
             .await
     }
 
-    pub(crate) async fn fired(&self, id: String, key: String) -> Result<bool, StoreError> {
-        self.db.call(move |conn| Ok(conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM automation_runs WHERE automation_id=?1 AND trigger_dedup_key=?2
-             UNION ALL SELECT 1 FROM retired_triggers WHERE automation_id=?1 AND trigger_dedup_key=?2)",
-            params![id,key], |row| row.get(0))?)).await
-    }
-
     pub async fn get_run(&self, id: &str) -> Result<Option<RunRecord>, StoreError> {
         let id = id.to_string();
         self.db.call(move |conn| get_by_id(conn, &id)).await
@@ -105,6 +98,24 @@ impl RunStore {
                     conn,
                     "SELECT * FROM automation_runs WHERE automation_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2",
                     params![automation_id, limit],
+                )
+            })
+            .await
+    }
+
+    /// The latest run that ended well or badly. One the person stopped tells them nothing.
+    pub(crate) async fn latest_finished(
+        &self,
+        automation_id: &str,
+    ) -> Result<Option<RunRecord>, StoreError> {
+        let automation_id = automation_id.to_string();
+        self.db
+            .call(move |conn| {
+                query_opt(
+                    conn,
+                    "SELECT * FROM automation_runs WHERE automation_id = ?1 AND status IN ('succeeded','failed')
+                     ORDER BY finished_at DESC, rowid DESC LIMIT 1",
+                    [automation_id],
                 )
             })
             .await

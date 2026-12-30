@@ -103,7 +103,7 @@ export function SchedulePicker({ trigger, onChange, errorId, testId }: ScheduleP
           checked={trigger.onMissed === 'run_once'}
           onCheckedChange={(checked) => onChange({ ...trigger, onMissed: checked ? 'run_once' : 'skip' })}
         />
-        <span className="text-xs text-muted-foreground">If my Mac was off, run when it starts</span>
+        <span className="text-xs text-muted-foreground">If my Mac was off or asleep, run once when it’s back</span>
       </label>
     </>
   );

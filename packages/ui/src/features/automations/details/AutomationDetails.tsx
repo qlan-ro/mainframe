@@ -6,6 +6,7 @@ import { useNow } from '@/lib/use-now';
 import { InViewHeader } from '@/lib/view-header';
 import { Zap } from 'lucide-react';
 import type { AutomationRunSummary } from '../contract';
+import { useAutomationNews } from '../data/use-automation-news';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, selectModalLibrary, useAutomationsStore } from '../data/use-automations-store';
 import { runsForAutomation } from '../data/library-cache';
@@ -53,6 +54,11 @@ function useDetails() {
     if (!connectingWebhook && automationId && !selectedRunId && runs[0]) selectRun(runs[0].id);
   }, [automationId, connectingWebhook, selectedRunId, runs, selectRun]);
   const selectedRun = selectedRunId == null ? undefined : runs.find((r) => r.id === selectedRunId);
+  const unseen = useAutomationNews((s) => selectedRunId != null && s.news.some((row) => row.runId === selectedRunId));
+  const markSeen = useAutomationNews((s) => s.markSeen);
+  useEffect(() => {
+    if (unseen && automationId) void markSeen(automationId);
+  }, [unseen, automationId, markSeen]);
 
   return {
     automation,

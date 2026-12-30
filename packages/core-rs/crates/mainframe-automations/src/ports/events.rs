@@ -100,5 +100,6 @@ pub fn to_run_summary(run: &RunRecord) -> RunSummary {
         started_at: run.started_at,
         finished_at: run.finished_at,
         error: run.checkpoint.error.clone(),
+        late: run.checkpoint.trigger.late.clone(),
     }
 }

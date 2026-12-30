@@ -1,0 +1,10 @@
+---
+"@qlan-ro/mainframe-app-tauri": minor
+"@qlan-ro/mainframe-client-core": minor
+"@qlan-ro/mainframe-types": minor
+"@qlan-ro/mainframe-ui": minor
+---
+
+Home says under Activity what automations did since yesterday: first what failed, then what did not run and why, then the results. A row goes once you open or dismiss it. An automation whose agent asks something stands in Needs you.
+
+A new automation runs once when your Mac is back after it was off or asleep, however many times it missed. The run says when it was due and why it is late. Automations you already have keep their setting.

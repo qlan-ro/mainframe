@@ -29,6 +29,7 @@ use crate::triggers::{
 };
 
 mod build;
+mod news;
 mod registration;
 mod runs;
 mod sign_in;
@@ -283,6 +284,8 @@ fn validated(
 mod credentials_accessor_tests;
 #[cfg(test)]
 mod delete_tests;
+#[cfg(test)]
+mod news_tests;
 #[cfg(test)]
 mod registration_tests;
 #[cfg(test)]

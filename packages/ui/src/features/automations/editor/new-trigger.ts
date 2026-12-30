@@ -36,6 +36,11 @@ export function newTrigger(choice: Choice, projectId?: string | null): Automatio
     case 'automation.failed':
       return { id, kind: 'event', event: choice };
     default:
-      return { id, kind: 'schedule', schedule: patternFor(choice === 'schedule' ? 'daily' : choice), onMissed: 'skip' };
+      return {
+        id,
+        kind: 'schedule',
+        schedule: patternFor(choice === 'schedule' ? 'daily' : choice),
+        onMissed: 'run_once',
+      };
   }
 }

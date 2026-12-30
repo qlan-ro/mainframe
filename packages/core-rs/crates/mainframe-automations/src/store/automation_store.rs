@@ -10,7 +10,7 @@ use crate::domain::{AutomationCreateInput, AutomationScope};
 use crate::error::StoreError;
 
 use super::columns::{enum_column, json_column};
-use super::{AutomationDb, AutomationRecord, epoch_ms_now};
+use super::{AutomationDb, AutomationRecord, MissReason, MissedRun, epoch_ms_now, parse_db_enum};
 
 #[derive(Clone)]
 pub struct AutomationStore {
@@ -64,6 +64,57 @@ impl AutomationStore {
                      AND (project_id IS NULL OR project_id IN (SELECT id FROM projects))",
                     [&id],
                 )
+            })
+            .await
+    }
+
+    /// Whether a scheduled time already had its run, or was let go.
+    pub(crate) async fn settled(&self, id: &str, key: &str) -> Result<bool, StoreError> {
+        let (id, key) = (id.to_string(), key.to_string());
+        self.db.call(move |conn| Ok(conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM automation_runs WHERE automation_id=?1 AND trigger_dedup_key=?2
+             UNION ALL SELECT 1 FROM retired_triggers WHERE automation_id=?1 AND trigger_dedup_key=?2)",
+            params![id,key], |row| row.get(0))?)).await
+    }
+
+    /// Scheduled times that will have no run, and what to tell the person about them.
+    pub(crate) async fn let_go(
+        &self,
+        id: &str,
+        keys: Vec<String>,
+        missed: Option<MissedRun>,
+    ) -> Result<(), StoreError> {
+        let id = id.to_string();
+        self.db
+            .call(move |conn| {
+                let tx = conn.transaction()?;
+                for key in keys {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO retired_triggers (automation_id, trigger_dedup_key) VALUES (?1, ?2)",
+                        params![id, key],
+                    )?;
+                }
+                if let Some(missed) = missed {
+                    tx.execute(
+                        "UPDATE automations SET missed_at = ?2, missed_reason = ?3 WHERE id = ?1",
+                        params![id, missed.due_at, missed.reason.map(miss_reason_to_db)],
+                    )?;
+                }
+                Ok(tx.commit()?)
+            })
+            .await
+    }
+
+    /// The person has seen everything this automation did so far.
+    pub(crate) async fn mark_news_seen(&self, id: &str) -> Result<(), StoreError> {
+        let id = id.to_string();
+        self.db
+            .call(move |conn| {
+                let sql = "UPDATE automations SET news_seen_at = ?2 WHERE id = ?1";
+                match conn.execute(sql, params![id, epoch_ms_now()])? {
+                    0 => Err(not_found(&id)),
+                    _ => Ok(()),
+                }
             })
             .await
     }
@@ -180,9 +231,22 @@ impl FromRow for AutomationRecord {
             definition: json_column(row, "definition", "automation definition", &id)?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,
+            missed: missed_run(row, &id)?,
+            news_seen_at: row.get("news_seen_at")?,
             id,
         })
     }
+}
+
+fn missed_run(row: &Row<'_>, id: &str) -> Result<Option<MissedRun>, StoreError> {
+    let Some(due_at) = row.get("missed_at")? else {
+        return Ok(None);
+    };
+    let reason: Option<String> = row.get("missed_reason")?;
+    let reason = reason
+        .map(|raw| parse_db_enum(&raw, "miss reason", id))
+        .transpose()?;
+    Ok(Some(MissedRun { due_at, reason }))
 }
 
 fn get_by_id(conn: &Connection, id: &str) -> Result<Option<AutomationRecord>, StoreError> {
@@ -197,6 +261,13 @@ fn not_found(id: &str) -> StoreError {
     StoreError::NotFound {
         kind: "automation",
         id: id.to_string(),
+    }
+}
+
+fn miss_reason_to_db(reason: MissReason) -> &'static str {
+    match reason {
+        MissReason::Asleep => "asleep",
+        MissReason::Off => "off",
     }
 }
 

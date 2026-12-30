@@ -5,7 +5,7 @@ import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
-import { NewsSection } from '../needs-you/NewsSection';
+import { HomeActivitySection } from '../needs-you/NewsSection';
 import { useNeedsYouOnScreen } from '../needs-you/on-screen';
 import { useNeedsYou } from '../needs-you/use-needs-you';
 import { useNews } from '../needs-you/use-news';
@@ -97,7 +97,7 @@ export function HomeOverview({ conversation }: { conversation: string }) {
   return (
     <OverviewPage label="Home" testId="home-overview">
       {needs.length > 0 && <NeedsYouSection items={needs} acrossProjects />}
-      <NewsSection items={news} />
+      <HomeActivitySection items={news} />
       <Plan key={JSON.stringify(accountId)} accountId={accountId} />
       <RecentArtifacts />
       <SharedProjects />

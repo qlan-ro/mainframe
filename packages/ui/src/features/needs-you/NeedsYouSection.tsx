@@ -28,6 +28,7 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
   bot: UsersIcon,
   automation: Zap,
+  agent: Zap,
   proposal: BotMessageSquare,
   credential: KeyRound,
   review: FileSearch,
@@ -103,7 +104,9 @@ function NeedRow({
   const offline = (i: NeedsYouItem) => i.kind === 'session' && i.elsewhere?.offline;
   const { title: text, ask, project } = describeNeed(item, names);
   const Icon = offline(item) ? CloudOff : ICONS[item.kind];
-  const asWritten = item.kind === 'session' && item.session.custom.waitingReason === 'permission';
+  const asWritten =
+    (item.kind === 'agent' ? item.reason : item.kind === 'session' && item.session.custom.waitingReason) ===
+    'permission';
   const asked = {
     id: 'ask',
     ...askLine(ask, asWritten),
