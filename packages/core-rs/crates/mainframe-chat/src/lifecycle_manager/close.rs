@@ -1,6 +1,6 @@
 use super::*;
 use crate::chat_manager::ArchiveError;
-use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_services::workspace::{AgreedLoss, WorktreeRemoval};
 
 /// The chat as the archive read it before stopping it, for the steps after.
 pub(crate) struct ArchiveStop {
@@ -44,18 +44,18 @@ impl ChatLifecycleManager {
 
     /// Marks the stopped chat archived. The in-memory per-chat state is dropped
     /// afterwards by the facade's `ChatTeardown`. Returns what became of the
-    /// worktree when `delete_worktree` asked for its removal.
+    /// worktree when `delete_worktree` asked for its removal, with what may go along.
     pub(crate) async fn finish_archive_chat(
         &self,
         chat_id: &str,
-        delete_worktree: bool,
+        delete_worktree: Option<AgreedLoss>,
         stop: ArchiveStop,
     ) -> Option<WorktreeRemoval> {
         let ArchiveStop { chat } = stop;
         self.shared.orchestration.revoke(chat_id);
         let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
         let shared = match &worktree_path {
-            Some(path) if delete_worktree => {
+            Some(path) if delete_worktree.is_some() => {
                 self.shared
                     .worktree_used_by_another_chat(chat_id, path)
                     .await
@@ -79,8 +79,8 @@ impl ChatLifecycleManager {
             .await;
 
         let mut removal = None;
-        if delete_worktree
-            && let (Some(chat), Some(project_path)) = (&chat, &project_path)
+        if let (Some(agreed), Some(chat), Some(project_path)) =
+            (&delete_worktree, &chat, &project_path)
             && let Some(wt) = &chat.worktree_path
         {
             let branch = chat.branch_name.as_deref();
@@ -89,7 +89,7 @@ impl ChatLifecycleManager {
                 WorktreeRemoval::InUse
             } else {
                 self.shared
-                    .remove_unshared_worktree(chat_id, project_path, wt, branch)
+                    .remove_unshared_worktree(chat_id, project_path, wt, branch, agreed)
                     .await
             });
         }

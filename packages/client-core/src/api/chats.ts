@@ -1,11 +1,7 @@
 import type { CreateQuery, ClientAbortSignal } from './http-port';
-/**
- * Minimal subset of the daemon chat REST API needed for Phase 1.
- * All routes are unauthenticated when called from localhost (daemon auth middleware
- * isLocalhost() bypass confirmed in packages/core/src/server/middleware/auth.ts).
- */
 import type {
   ArchiveChatResult,
+  ArchiveRequest,
   Chat,
   ChatSegment,
   ClaudeWorkflowAgentFiles,
@@ -202,9 +198,16 @@ function chatDetails(http: ChatHttp) {
 
 function chatArchiving(http: ChatHttp) {
   // The flag is always sent: daemons before the removal guard deleted the worktree when it was absent.
-  async function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<ArchiveChatResult> {
+  // `changedCopies` are the files the person was told go with the worktree. Any other one keeps it.
+  async function archiveChat(
+    port: number,
+    chatId: string,
+    deleteWorktree: boolean,
+    changedCopies: string[] = [],
+  ): Promise<ArchiveChatResult> {
     const url = `${http.apiBase(port)}/api/chats/${chatId}/archive?deleteWorktree=${deleteWorktree}`;
-    const result = await http.request<ArchiveChatResult | undefined>('POST', url);
+    const agreed: ArchiveRequest | undefined = deleteWorktree ? { changedCopies } : undefined;
+    const result = await http.request<ArchiveChatResult | undefined>('POST', url, agreed);
     return { worktree: result?.worktree ?? null };
   }
 

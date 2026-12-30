@@ -1,5 +1,5 @@
 use super::*;
-use mainframe_services::workspace::WorktreeRemoval;
+use mainframe_services::workspace::{AgreedLoss, WorktreeRemoval};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::git::{IdleArchiveRequest, SideChatSeen};
 use mainframe_types::seam_error::SeamError;
@@ -83,13 +83,25 @@ impl ChatManager {
     /// No session starts in the chat or its side chat until this returns. Both
     /// stop their tasks and sessions first: one that will not stop refuses the
     /// archive before anything is torn down. The side chat is then discarded
-    /// before the worktree removal `delete_worktree` may trigger.
+    /// before the worktree removal `delete_worktree` may trigger. No one was asked about its
+    /// ignored files, so one that is nowhere else keeps the worktree.
     pub async fn try_archive_chat(
         &self,
         chat_id: &str,
         delete_worktree: bool,
     ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
-        self.archive_checked(chat_id, delete_worktree, None).await
+        let named = delete_worktree.then_some(&[][..]);
+        self.archive_checked(chat_id, named, None).await
+    }
+
+    /// Archives the chat and deletes its worktree, unless it has ignored files of its own that aren't
+    /// in `named`: those the person was told of.
+    pub async fn archive_chat_and_worktree(
+        &self,
+        chat_id: &str,
+        named: &[String],
+    ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
+        self.archive_checked(chat_id, Some(named), None).await
     }
 
     /// Archives the chat only while it and its side chat are idle and still `seen`. Its worktree stays.
@@ -98,14 +110,14 @@ impl ChatManager {
         chat_id: &str,
         seen: &IdleArchiveRequest,
     ) -> Result<(), ArchiveError> {
-        self.archive_checked(chat_id, false, Some(seen)).await?;
+        self.archive_checked(chat_id, None, Some(seen)).await?;
         Ok(())
     }
 
     async fn archive_checked(
         &self,
         chat_id: &str,
-        delete_worktree: bool,
+        delete_worktree: Option<&[String]>,
         seen: Option<&IdleArchiveRequest>,
     ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
         let refused = || match seen {
@@ -129,10 +141,11 @@ impl ChatManager {
         let written = storage_event!(
             self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, refused()
         );
-        let worktree = self.chat_worktree(chat_id).filter(|_| delete_worktree);
+        let worktree =
+            delete_worktree.and_then(|named| Some((self.chat_worktree(chat_id)?, named)));
         // Asked before its sub-agents are stopped: one that worked until now left its work half done.
         let in_use = match &worktree {
-            Some(path) => self.helper_works_in(path).await,
+            Some((path, _)) => self.helper_works_in(path).await,
             None => false,
         };
         self.end_agent_calls(chat_id).await;
@@ -142,10 +155,10 @@ impl ChatManager {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
         self.archive_finished_helpers(chat_id).await;
-        let kept = self.why_kept(chat_id, worktree.as_deref(), in_use).await;
+        let (goes, kept) = self.goes_or_kept(chat_id, worktree, in_use).await;
         let removal = self
             .lifecycle
-            .finish_archive_chat(chat_id, delete_worktree && kept.is_none(), stopped)
+            .finish_archive_chat(chat_id, goes, stopped)
             .await
             .or(kept);
         self.settle_closed_queue(chat_id, written).await;
@@ -168,7 +181,7 @@ impl ChatManager {
             }
         };
         for helper in helpers {
-            if let Err(error) = Box::pin(self.archive_checked(&helper, false, None)).await {
+            if let Err(error) = Box::pin(self.archive_checked(&helper, None, None)).await {
                 tracing::warn!(chat_id = %helper, %error, "finished sub-agent not archived");
             }
         }
@@ -188,34 +201,33 @@ impl ChatManager {
         }
     }
 
-    async fn why_kept(
+    /// What may go with the worktree, or else why it stays. Neither when nobody asked for its removal.
+    async fn goes_or_kept(
         &self,
         chat_id: &str,
-        worktree: Option<&str>,
+        worktree: Option<(String, &[String])>,
         in_use: bool,
-    ) -> Option<WorktreeRemoval> {
-        let worktree = worktree?;
+    ) -> (Option<AgreedLoss>, Option<WorktreeRemoval>) {
+        let Some((worktree, named)) = worktree else {
+            return (None, None);
+        };
         if in_use {
-            Some(WorktreeRemoval::InUse)
-        } else if self.keep_linked_files(chat_id, worktree).await {
-            None
-        } else {
-            Some(WorktreeRemoval::LinkedFiles)
+            return (None, Some(WorktreeRemoval::InUse));
         }
-    }
-
-    /// Whether the worktree may go: false when a linked file could not be copied out of it.
-    async fn keep_linked_files(&self, chat_id: &str, worktree: &str) -> bool {
-        if tokio::fs::metadata(worktree).await.is_err() {
-            return true;
-        }
-        match self.keep_linked_files_of(worktree).await {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::warn!(chat_id, %error, "keeping the worktree for its linked files");
-                false
+        let mut agreed = AgreedLoss {
+            named: named.to_vec(),
+            ..Default::default()
+        };
+        if tokio::fs::metadata(&worktree).await.is_ok() {
+            match self.keep_linked_files_of(&worktree).await {
+                Ok(linked) => agreed.linked = linked,
+                Err(error) => {
+                    tracing::warn!(chat_id, %error, "keeping the worktree for its linked files");
+                    return (None, Some(WorktreeRemoval::LinkedFiles));
+                }
             }
         }
+        (Some(agreed), None)
     }
 
     async fn stop_archive_side_chat(&self, side: Option<&str>) -> Result<(), ArchiveError> {

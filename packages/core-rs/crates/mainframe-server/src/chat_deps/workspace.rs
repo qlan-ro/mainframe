@@ -107,12 +107,14 @@ impl WorkspacePort for DaemonChatDeps {
         project_path: &'a str,
         worktree_path: &'a str,
         branch_name: Option<&'a str>,
+        agreed: &'a mainframe_services::workspace::AgreedLoss,
     ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         Box::pin(mainframe_services::workspace::remove_worktree_keeping_work(
             project_path,
             worktree_path,
             branch_name,
             mainframe_services::workspace::BranchRule::Saved,
+            agreed,
         ))
     }
     fn stop_launch_processes<'a>(

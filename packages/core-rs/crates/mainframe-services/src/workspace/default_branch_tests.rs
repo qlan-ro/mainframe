@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::super::branch_delete::branch_tip;
-use super::super::safe_remove::{BranchRule, WorktreeRemoval, remove_worktree_keeping_work};
+use super::super::safe_remove::{
+    AgreedLoss, BranchRule, WorktreeRemoval, remove_worktree_keeping_work,
+};
 use super::*;
 
 fn git(cwd: &Path, args: &[&str]) {
@@ -173,7 +175,14 @@ async fn a_merge_on_the_server_counts_once_origin_is_read_and_its_deleted_branch
     let tree = dir.path().join("tree");
     let tree = tree.to_str().unwrap();
     git(&repo, &["worktree", "add", "-q", tree, "feat"]);
-    let kept = remove_worktree_keeping_work(local, tree, Some("feat"), BranchRule::Saved).await;
+    let kept = remove_worktree_keeping_work(
+        local,
+        tree,
+        Some("feat"),
+        BranchRule::Saved,
+        &AgreedLoss::default(),
+    )
+    .await;
     assert_eq!(
         kept,
         WorktreeRemoval::BranchKept,

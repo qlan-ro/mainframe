@@ -197,6 +197,7 @@ impl WorkspacePort for FakeDeps {
         project_path: &'a str,
         worktree_path: &'a str,
         branch_name: Option<&'a str>,
+        _agreed: &'a mainframe_services::workspace::AgreedLoss,
     ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         self.workspace.removed_worktrees.lock_recover().push((
             project_path.to_string(),

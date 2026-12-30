@@ -48,7 +48,7 @@ pub async fn ignored_files(project: &str) -> Result<BTreeMap<String, bool>, GitE
 pub(super) struct Ignored {
     /// As [`ignored_files`] names them, however many there are.
     pub files: BTreeMap<String, bool>,
-    /// Ignored folders with more than [`MAX_IN_FOLDER`] files, which `files` leaves out.
+    /// Ignored folders that `files` leaves out, such as one with more than [`MAX_IN_FOLDER`] files.
     pub crowded: Vec<String>,
 }
 
@@ -158,20 +158,18 @@ fn split(out: &str) -> impl Iterator<Item = String> + '_ {
         .map(str::to_owned)
 }
 
-/// The files of a folder that is ignored as a whole. `None` when it holds many.
+/// The files of a folder that is ignored as a whole. `None` when it holds many, a repository of
+/// its own such as another worktree, or something that can't be read.
 async fn files_in(root: &Path, folder: &str) -> Option<Vec<String>> {
     let mut found = Vec::new();
     let mut waiting = vec![PathBuf::from(folder)];
     while let Some(folder) = waiting.pop() {
-        let Ok(mut entries) = tokio::fs::read_dir(root.join(&folder)).await else {
-            continue;
-        };
+        let mut entries = tokio::fs::read_dir(root.join(&folder)).await.ok()?;
         while let Ok(Some(entry)) = entries.next_entry().await {
             let path = folder.join(entry.file_name());
             // `file_type` does not follow a link.
             match entry.file_type().await {
-                // A repository of its own, such as another worktree.
-                _ if entry.file_name() == ".git" => return Some(Vec::new()),
+                _ if entry.file_name() == ".git" => return None,
                 Ok(kind) if kind.is_dir() && !is_output(&path.to_string_lossy()) => {
                     waiting.push(path);
                 }

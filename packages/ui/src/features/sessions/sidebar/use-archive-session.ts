@@ -16,6 +16,7 @@ import {
   stageDiscard,
   takeArchiveChoice,
   takeDiscard,
+  type ArchiveAnswer,
 } from '../runtime/archive-confirm-bridge';
 
 const discardsStarted = new Set<string>();
@@ -34,7 +35,7 @@ export function useArchiveSession(item: SessionItem): () => void {
       const remoteId = item.remoteId ?? item.id;
       const { worktreePath, temporary } = item.custom;
       if (temporary) return discard(remoteId, aui, item);
-      let choice = { deleteWorktree: false };
+      let choice: ArchiveAnswer = { deleteWorktree: false };
       const busy = archiveStopsWork(item);
       if (worktreePath != null || busy) {
         const answer = await requestWorktreeArchiveChoice(remoteId, worktreePath, undefined, item.title, busy);

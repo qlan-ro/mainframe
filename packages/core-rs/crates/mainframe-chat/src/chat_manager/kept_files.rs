@@ -1,13 +1,9 @@
 //! The files a chat links to that only its worktree has, kept with the chat when the worktree goes.
 use super::*;
 use crate::transcript_presence::reconcile_transcript_presence;
-use mainframe_adapter_api::AdapterError;
 use mainframe_services::workspace::{
-    LinkedFile, files_linked_from_outside, keep_files, linked_files, note_worktree, passed_on_from,
+    LinkedFiles, WorktreePaths, files_linked_from_outside, keep_files, linked_files,
 };
-use mainframe_types::chat::MessageContent;
-use mainframe_types::content::LeafContent;
-use std::path::Path;
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeepError {
@@ -20,11 +16,13 @@ pub enum KeepError {
         chat: String,
         source: std::io::Error,
     },
+    #[error("the worktree’s folder couldn’t be read: {0}")]
+    Worktree(std::io::Error),
 }
 
 struct Linked {
     chat: Chat,
-    files: Vec<LinkedFile>,
+    files: LinkedFiles,
     /// The chat works in the worktree. Otherwise it passes on a link from one that does.
     own: bool,
 }
@@ -32,37 +30,38 @@ struct Linked {
 impl ChatManager {
     /// What the sessions of this worktree, and those that asked for them, link to there and git
     /// doesn't keep, by path.
-    pub async fn linked_files_in(&self, worktree: &str) -> Result<Vec<LinkedFile>, KeepError> {
-        let linked = self.linked_by_chat(worktree).await?;
-        let mut all: Vec<_> = linked.into_iter().flat_map(|linked| linked.files).collect();
-        all.sort();
-        all.dedup();
-        Ok(all)
+    pub async fn linked_files_in(&self, worktree: &str) -> Result<LinkedFiles, KeepError> {
+        let (_, linked) = self.linked_by_chat(worktree).await?;
+        Ok(together(linked))
     }
 
-    /// Copies those files to the chats that link to them. Nothing in the worktree changes.
-    pub async fn keep_linked_files_of(&self, worktree: &str) -> Result<(), KeepError> {
-        for Linked { chat, files, own } in self.linked_by_chat(worktree).await? {
+    /// Copies those files to the chats that link to them, and says which ones got no copy.
+    /// Nothing in the worktree changes.
+    pub async fn keep_linked_files_of(&self, worktree: &str) -> Result<LinkedFiles, KeepError> {
+        let (paths, linked) = self.linked_by_chat(worktree).await?;
+        for Linked { chat, files, own } in linked.iter().filter(|link| !link.files.kept.is_empty())
+        {
             let kept = self.shared.deps.kept_files_dir(&chat.id);
-            let failed = |source| KeepError::Copy {
-                chat: name(&chat),
-                source,
-            };
-            if own {
-                keep_files(worktree, &files, &kept).await.map_err(failed)?;
-                let linked_to = chat.worktree_path.as_deref().unwrap_or(worktree);
-                note_worktree(&kept, linked_to).await.map_err(failed)?;
-            } else {
-                let kept = passed_on_from(&kept, Path::new(worktree));
-                keep_files(worktree, &files, &kept).await.map_err(failed)?;
-            }
+            keep_files(&paths, *own, &files.kept, &kept)
+                .await
+                .map_err(|source| KeepError::Copy {
+                    chat: name(chat),
+                    source,
+                })?;
         }
-        Ok(())
+        Ok(together(linked))
     }
 
-    async fn linked_by_chat(&self, worktree: &str) -> Result<Vec<Linked>, KeepError> {
+    async fn linked_by_chat(
+        &self,
+        worktree: &str,
+    ) -> Result<(WorktreePaths, Vec<Linked>), KeepError> {
         let own = self.shared.chats_of_worktree(worktree).await?;
         let askers = self.shared.askers_of(&own)?;
+        let known = own.iter().filter_map(|chat| chat.worktree_path.clone());
+        let paths = WorktreePaths::of(worktree, known)
+            .await
+            .map_err(KeepError::Worktree)?;
         let own = own.into_iter().map(|chat| (chat, true));
         let mut found = Vec::new();
         for (mut chat, own) in own.chain(askers.into_iter().map(|chat| (chat, false))) {
@@ -76,32 +75,25 @@ impl ChatManager {
                 }
             };
             let files = match own {
-                true => linked_files(worktree, &texts).await,
-                false => files_linked_from_outside(worktree, &texts).await,
+                true => linked_files(&paths, &texts).await,
+                false => files_linked_from_outside(&paths, &texts).await,
             };
             let files = files.map_err(|source| KeepError::Copy {
                 chat: name(&chat),
                 source,
             })?;
-            if !files.is_empty() {
-                found.push(Linked { chat, files, own });
-            }
+            found.push(Linked { chat, files, own });
         }
-        Ok(found)
+        Ok((paths, found))
     }
+}
 
-    async fn conversation_texts(&self, chat_id: &str) -> Result<Vec<String>, AdapterError> {
-        let (messages, _) =
-            mainframe_adapter_api::transcript_lookup::scope_if_needed(self.search_history(chat_id))
-                .await?;
-        let texts = messages.iter().flat_map(|message| &message.content);
-        Ok(texts
-            .filter_map(|content| match content {
-                MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.clone()),
-                _ => None,
-            })
-            .collect())
+fn together(linked: Vec<Linked>) -> LinkedFiles {
+    let mut all = LinkedFiles::default();
+    for Linked { files, .. } in linked {
+        all.add(files);
     }
+    all
 }
 
 fn name(chat: &Chat) -> String {

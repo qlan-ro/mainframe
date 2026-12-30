@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import {
   linkedFilesTitle,
+  lostFilesTitle,
   worktreeVerdict,
   type WorktreeVerdict,
 } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
@@ -12,8 +13,6 @@ import { useChatsStore } from '../../store/chats';
 import { Btn } from '../ui/btn';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { Text } from '../ui/text';
-
-const SHOWN_FILES = 5;
 
 export function ArchiveWorktreeSheet() {
   const request = useWorktreeArchive();
@@ -54,6 +53,23 @@ function DeleteCheckbox({ checked, onChange }: { checked: boolean; onChange: (ch
   );
 }
 
+/** `lost` ones are gone for good. The list scrolls by itself inside the sheet. */
+function Files({ title, paths, lost = false }: { title: string; paths: string[]; lost?: boolean }) {
+  if (paths.length === 0) return null;
+  return (
+    <View className="gap-1 rounded-mv-md border border-mv-border px-3 py-2">
+      <Text className={`text-mv-14 ${lost ? 'text-mv-amber' : 'text-mv-text'}`}>{title}</Text>
+      <ScrollView nestedScrollEnabled style={{ maxHeight: 132, flexGrow: 0 }} contentContainerStyle={{ gap: 4 }}>
+        {paths.map((path) => (
+          <Text key={path} numberOfLines={1} ellipsizeMode="middle" className="text-mv-13 text-mv-text-2">
+            {path}
+          </Text>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
 function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof useWorktreeArchive.getState>>) {
   const verdict = useVerdict(chat.id, path);
   const [checked, setChecked] = useState(false);
@@ -69,25 +85,16 @@ function ArchiveChoice({ chat, path, archive }: NonNullable<ReturnType<typeof us
         <Text accessibilityLiveRegion="polite" className="text-mv-14 text-mv-text">
           {`Worktree “${worktreeLabel({ worktreePath: path })}”${verdict?.safe === false ? ' stays' : ''}. ${verdict ? [verdict.warning, verdict.message].filter(Boolean).join(' ') : 'Checking for unsaved work…'}`}
         </Text>
-        {verdict && verdict.files.length > 0 && (
-          <View className="gap-1 rounded-mv-md border border-mv-border px-3 py-2">
-            <Text className="text-mv-14 text-mv-text">{linkedFilesTitle(verdict.files.length)}</Text>
-            {verdict.files.slice(0, SHOWN_FILES).map(({ path: file }) => (
-              <Text key={file} numberOfLines={1} ellipsizeMode="middle" className="text-mv-13 text-mv-text-2">
-                {file}
-              </Text>
-            ))}
-            {verdict.files.length > SHOWN_FILES && (
-              <Text className="text-mv-13 text-mv-text-2">{`and ${verdict.files.length - SHOWN_FILES} more`}</Text>
-            )}
-          </View>
+        {verdict && <Files lost title={lostFilesTitle(verdict.lost)} paths={verdict.lost} />}
+        {verdict && (
+          <Files title={linkedFilesTitle(verdict.files.length)} paths={verdict.files.map((file) => file.path)} />
         )}
         {verdict?.safe && <DeleteCheckbox checked={checked} onChange={setChecked} />}
         <Btn
           kind={remove ? 'danger' : 'primary'}
           onPress={() => {
             close();
-            archive(remove);
+            archive(remove ? verdict.lost : null);
           }}
         >
           {remove ? 'Archive and delete worktree' : 'Archive'}

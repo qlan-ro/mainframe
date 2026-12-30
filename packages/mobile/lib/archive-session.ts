@@ -14,7 +14,8 @@ import { useChatsStore } from '../store/chats';
 export const useWorktreeArchive = create<{
   chat: Chat;
   path: string;
-  archive: (remove: boolean) => void;
+  /** `lost` are the files the person was told go with the worktree. Null keeps it. */
+  archive: (lost: string[] | null) => void;
 } | null>(() => null);
 
 const stopsWork = (chat: Chat) => archiveStopsWork(chatToSessionItem(chat));
@@ -35,10 +36,10 @@ export function archiveSessionWithConfirm(chat: Chat, close: () => void, leave?:
   const active = () => useServersStore.getState().activeId === server?.id;
   close();
   if (chat.temporary) return confirmDiscard(chat, active, leave);
-  const archive = (remove = false) => {
+  const archive = (lost: string[] | null = null) => {
     if (!server || !active()) return;
     const now = useChatsStore.getState().chats.find(({ id }) => id === chat.id) ?? chat;
-    if (remove || stopsWork(now)) archiveNow(now, remove, active, leave);
+    if (lost || stopsWork(now)) archiveNow(now, lost, active, leave);
     else archiveIdle(server, now, leave?.());
   };
   if (chat.worktreePath) return useWorktreeArchive.setState({ chat, path: chat.worktreePath, archive }, true);
@@ -74,10 +75,10 @@ export function togglePin(id: string) {
 }
 
 /** Stops the session or deletes its worktree, as the person confirmed. Neither comes back, so there is no Undo. */
-function archiveNow(chat: Chat, remove: boolean, active: () => boolean, leave?: () => void) {
+function archiveNow(chat: Chat, lost: string[] | null, active: () => boolean, leave?: () => void) {
   const { updateChat } = useChatsStore.getState();
   updateChat({ id: chat.id, status: 'archived' });
-  void archiveChat(chat.id, remove)
+  void archiveChat(chat.id, lost !== null, lost ?? [])
     .then(({ worktree }) => {
       leave?.();
       const notice = worktreeRemovalNotice(worktree);

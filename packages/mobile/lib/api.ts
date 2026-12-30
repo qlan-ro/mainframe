@@ -60,8 +60,10 @@ export const searchChatText = (ids: string[], query: string, signal: AbortSignal
 
 export const checkArchive = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).checkArchive(0, chatId));
-export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
-  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
+export const archiveChat = (chatId: string, deleteWorktree: boolean, changedCopies: string[]) =>
+  withDaemon((http) =>
+    createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree, changedCopies),
+  );
 
 export const getChat = (chatId: string, assertActiveServer?: () => void) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);

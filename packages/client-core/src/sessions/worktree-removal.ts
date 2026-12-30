@@ -10,6 +10,7 @@ const KEPT: Record<Exclude<WorktreeRemoval, 'removed' | 'branch_kept'>, string> 
   uncommitted_changes: 'It has uncommitted changes.',
   unpushed_commits: 'Its HEAD has commits that no branch, tag or remote holds.',
   linked_files: 'A file the chat links to couldn’t be copied out of it.',
+  ignored_files: 'It has ignored files that are nowhere else and that the question didn’t name.',
   refused: 'Git refused to remove it, or could not confirm that it is clean.',
 };
 
@@ -44,7 +45,10 @@ export interface WorktreeCheck {
   helpers: number;
   /** Files the chat links to that git doesn't keep. They stay with the session. */
   linkedFiles: { path: string; size: number }[];
-  /** Ignored files, like .env, that the project hasn't got or has otherwise. They go with the worktree. */
+  /**
+   * Ignored files, like .env, that the project hasn't got or has otherwise, and linked ones that get
+   * no copy. A folder ends in `/`. They go with the worktree.
+   */
   changedCopies: string[];
 }
 
@@ -54,10 +58,13 @@ export interface WorktreeVerdict {
   /** The commits that aren't in the default branch, in the colour of a warning, before `message`. */
   warning?: string;
   message: string;
+  /** They stay with the session. */
   files: WorktreeCheck['linkedFiles'];
+  /** They go with the worktree and are nowhere else. The archive request sends them back. */
+  lost: string[];
 }
 
-const stays = (message: string): WorktreeVerdict => ({ safe: false, message, files: [] });
+const stays = (message: string): WorktreeVerdict => ({ safe: false, message, files: [], lost: [] });
 
 function unmergedWarning({ base, unmerged, unmergedCount }: WorktreeCheck): string {
   const where = base ? `in ${base}` : 'on another branch';
@@ -75,28 +82,25 @@ function whatGoes({ base, helpers, unmergedCount }: WorktreeCheck): string {
   return `${saved} The branch and ${along} go too.`;
 }
 
-const NAMED_COPIES = 3;
-
-function lostCopies(copies: string[]): string {
-  if (copies.length === 0) return '';
-  const more = copies.length - NAMED_COPIES;
-  const names = copies.slice(0, NAMED_COPIES).join(', ') + (more > 0 ? ` and ${more} more` : '');
-  return ` Its own ${names} ${copies.length === 1 ? 'goes' : 'go'} with it.`;
-}
-
 /** Whether an archive may offer to delete the worktree at `path`. Without a usable answer it may not. */
 export function worktreeVerdict(check: WorktreeCheck | null, path: string): WorktreeVerdict {
   if (check?.path !== path || check.reason === '') return stays('Mainframe couldn’t check it.');
   if (check.reason) return stays(`${check.reason[0]!.toUpperCase()}${check.reason.slice(1)}.`);
-  const lost = lostCopies(check.changedCopies);
-  const files = check.linkedFiles;
-  if (!check.keepBranch) return { safe: true, message: whatGoes(check) + lost, files };
+  const { linkedFiles: files, changedCopies: lost } = check;
+  if (!check.keepBranch) return { safe: true, message: whatGoes(check), files, lost };
   const kept = `The branch stays, so you keep ${check.unmergedCount === 1 ? 'it' : 'them'}.`;
-  return { safe: true, warning: unmergedWarning(check), message: kept + lost, files };
+  return { safe: true, warning: unmergedWarning(check), message: kept, files, lost };
 }
 
 export function linkedFilesTitle(count: number): string {
   return count === 1
     ? '1 file isn’t in git. It stays with the session'
     : `${count} files aren’t in git. They stay with the session`;
+}
+
+export function lostFilesTitle(paths: string[]): string {
+  if (paths.some((path) => path.endsWith('/'))) return 'These ignored files are only here. They go too';
+  return paths.length === 1
+    ? '1 ignored file is only here. It goes too'
+    : `${paths.length} ignored files are only here. They go too`;
 }

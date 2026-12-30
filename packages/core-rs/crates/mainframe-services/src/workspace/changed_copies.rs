@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use mainframe_git::{GitTimeout, exec_git};
 
 use super::ignored::{every_ignored, folder_in_repository, is_env};
-use super::linked_files::LinkedFile;
+use super::linked_files::LinkedFiles;
 
 /// What tools make again by themselves. No work is lost with it.
 const MADE_AGAIN: [&str; 13] = [
@@ -34,17 +34,23 @@ struct Candidates {
     folders: BTreeSet<PathBuf>,
 }
 
-/// By path in the worktree, without `kept`: the worktree's version is nowhere else.
-/// `None` when they can't be listed or read.
+/// By path in the worktree: the version there is nowhere else. Without what the chats keep, and with
+/// what they link to that goes. `None` when they can't be listed or read.
 pub async fn changed_copies(
     project: &str,
     worktree: &str,
-    kept: &[LinkedFile],
+    linked: &LinkedFiles,
 ) -> Option<Vec<String>> {
-    let folder = folder_in_repository(project).await.ok()?;
-    let args = ["rev-parse", "--show-toplevel"];
-    let top = exec_git(&args, project, GitTimeout::Default).await.ok()?;
-    let top = PathBuf::from(top.trim_end_matches('\n'));
+    // A bare repository has no copy of any ignored file.
+    let (top, folder) = match has_checkout(project).await? {
+        true => {
+            let args = ["rev-parse", "--show-toplevel"];
+            let top = exec_git(&args, project, GitTimeout::Default).await.ok()?;
+            let folder = folder_in_repository(project).await.ok()?;
+            (Some(PathBuf::from(top.trim_end_matches('\n'))), folder)
+        }
+        false => (None, PathBuf::new()),
+    };
     let mut found = Candidates::default();
     // Each has a `.worktreeinclude` of its own.
     for folder in BTreeSet::from([PathBuf::new(), folder]) {
@@ -62,14 +68,22 @@ pub async fn changed_copies(
             .folders
             .extend(worth.map(|crowded| folder.join(crowded)));
     }
-    for file in kept {
+    found.files.extend(linked.lost.iter().map(PathBuf::from));
+    for file in &linked.kept {
         found.files.remove(Path::new(&file.path));
     }
     let worktree = PathBuf::from(worktree);
-    tokio::task::spawn_blocking(move || differing(&top, &worktree, found))
+    tokio::task::spawn_blocking(move || differing(top.as_deref(), &worktree, found))
         .await
         .ok()?
         .ok()
+}
+
+/// False for a bare repository. `None` when git can't tell.
+pub async fn has_checkout(project: &str) -> Option<bool> {
+    let args = ["rev-parse", "--is-inside-work-tree"];
+    let answer = exec_git(&args, project, GitTimeout::Default).await.ok()?;
+    Some(answer.trim() == "true")
 }
 
 fn is_made_again(path: &str) -> bool {
@@ -79,26 +93,37 @@ fn is_made_again(path: &str) -> bool {
             .any(|part| part.ends_with("cache") || MADE_AGAIN.contains(&part))
 }
 
-fn differing(project: &Path, worktree: &Path, found: Candidates) -> io::Result<Vec<String>> {
+fn differing(
+    project: Option<&Path>,
+    worktree: &Path,
+    found: Candidates,
+) -> io::Result<Vec<String>> {
     let mut changed = Vec::new();
     for file in found.files {
         let here = worktree.join(&file);
         // A link only points to a file, which is somewhere else or listed itself.
-        if here.symlink_metadata()?.is_file() && !same(&here, &project.join(&file))? {
+        if here.symlink_metadata()?.is_file() && !same(&here, project, &file)? {
             changed.push(file.to_string_lossy().into_owned());
         }
     }
     for folder in found.folders {
-        if has_more(&worktree.join(&folder), &project.join(&folder))? {
+        if has_more(worktree, project, folder.clone())? {
             changed.push(format!("{}/", folder.to_string_lossy()));
         }
     }
     Ok(changed)
 }
 
-fn same(here: &Path, there: &Path) -> io::Result<bool> {
+/// Whether `project` has `file` with the same contents as `here`.
+fn same(here: &Path, project: Option<&Path>, file: &Path) -> io::Result<bool> {
+    let Some(there) = project.map(|project| project.join(file)) else {
+        return Ok(false);
+    };
     // expected: a file made in the worktree has no counterpart
-    if !there.metadata().is_ok_and(|there| there.is_file()) || !same_size(here, there)? {
+    let Some(other) = there.metadata().ok().filter(|other| other.is_file()) else {
+        return Ok(false);
+    };
+    if other.len() != here.metadata()?.len() {
         return Ok(false);
     }
     let (mut here, mut there) = (
@@ -119,25 +144,18 @@ fn same(here: &Path, there: &Path) -> io::Result<bool> {
     }
 }
 
-fn same_size(here: &Path, there: &Path) -> io::Result<bool> {
-    Ok(here.metadata()?.len() == there.metadata()?.len())
-}
-
-/// Whether the worktree's folder has a file that the project's hasn't. Sizes decide: there are many.
-fn has_more(here: &Path, there: &Path) -> io::Result<bool> {
-    let mut waiting = vec![PathBuf::new()];
+/// Whether `folder` has a file in the worktree that the project lacks or has otherwise.
+fn has_more(worktree: &Path, project: Option<&Path>, folder: PathBuf) -> io::Result<bool> {
+    let mut waiting = vec![folder];
     while let Some(folder) = waiting.pop() {
-        for entry in here.join(&folder).read_dir()? {
+        for entry in worktree.join(&folder).read_dir()? {
             let entry = entry?;
             let path = folder.join(entry.file_name());
             let kind = entry.file_type()?;
             if kind.is_dir() {
                 waiting.push(path);
-            } else if kind.is_file() {
-                let other = there.join(&path);
-                if !other.is_file() || !same_size(&here.join(&path), &other)? {
-                    return Ok(true);
-                }
+            } else if kind.is_file() && !same(&worktree.join(&path), project, &path)? {
+                return Ok(true);
             }
         }
     }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { FileText, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,10 +13,12 @@ import { useDialogAnchor } from '@/components/ui/use-dialog-anchor';
 import { rowOf } from './sidebar/row-element';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { cn } from '@/lib/utils';
 import { formatBytes } from '@/features/viewers/viewer-status';
 import { FadeLabel } from '@/components/ui/fade-label';
 import {
   linkedFilesTitle,
+  lostFilesTitle,
   worktreeVerdict,
   type WorktreeVerdict,
 } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
@@ -50,27 +52,36 @@ interface WorktreeProps {
   onChange: (checked: boolean) => void;
 }
 
-const SHOWN_FILES = 5;
+interface FilesProps {
+  testId: string;
+  title: string;
+  files: { path: string; size?: number }[];
+  /** They are gone for good. */
+  lost?: boolean;
+}
 
-function LinkedFiles({ files }: Pick<WorktreeVerdict, 'files'>) {
+function Files({ testId, title, files, lost = false }: FilesProps) {
+  const heading = useId();
   if (files.length === 0) return null;
-  const more = files.length - SHOWN_FILES;
   return (
-    <div
-      data-testid="sessions-archive-linked-files"
-      className="mt-2.5 grid gap-1.5 rounded-lg border px-3 py-2.5 text-body"
-    >
-      <p className="font-medium">{linkedFilesTitle(files.length)}</p>
-      <ul className="grid gap-1.5">
-        {files.slice(0, SHOWN_FILES).map(({ path, size }) => (
+    <div data-testid={testId} className="mt-2.5 rounded-lg border py-2.5 text-body">
+      <p id={heading} className={cn('px-3 pb-1.5 font-medium', lost && 'text-warning')}>
+        {lost && <TriangleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />}
+        {title}
+      </p>
+      <ul
+        tabIndex={0}
+        aria-labelledby={heading}
+        className="grid max-h-34 gap-1.5 overflow-auto px-3 focus-visible:focus-line-inset"
+      >
+        {files.map(({ path, size }) => (
           <li key={path} className="flex min-w-0 items-center gap-2">
             <FileText aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             <FadeLabel className="min-w-0 flex-1">{path}</FadeLabel>
-            <span className="shrink-0 text-muted-foreground">{formatBytes(size)}</span>
+            {size !== undefined && <span className="shrink-0 text-muted-foreground">{formatBytes(size)}</span>}
           </li>
         ))}
       </ul>
-      {more > 0 && <p className="text-muted-foreground">and {more} more</p>}
     </div>
   );
 }
@@ -112,7 +123,17 @@ function Worktree({ path, result, checked, onChange }: WorktreeProps) {
       </label>
       <div className="col-start-2">
         <Verdict result={result} />
-        <LinkedFiles files={result.files} />
+        <Files
+          lost
+          testId="sessions-archive-lost-files"
+          title={lostFilesTitle(result.lost)}
+          files={result.lost.map((path) => ({ path }))}
+        />
+        <Files
+          testId="sessions-archive-linked-files"
+          title={linkedFilesTitle(result.files.length)}
+          files={result.files}
+        />
       </div>
     </div>
   );
@@ -156,7 +177,9 @@ function Question({ pending }: { pending: PendingArchiveRequest }) {
         <Button
           data-testid={remove ? 'sessions-archive-delete-worktree' : 'sessions-archive-keep-worktree'}
           variant={remove || busy ? 'destructive' : 'default'}
-          onClick={() => resolve({ deleteWorktree: remove })}
+          onClick={() =>
+            resolve(remove ? { deleteWorktree: true, changedCopies: result.lost } : { deleteWorktree: false })
+          }
         >
           {remove ? 'Archive and delete worktree' : busy ? 'Stop and archive' : 'Archive'}
         </Button>
