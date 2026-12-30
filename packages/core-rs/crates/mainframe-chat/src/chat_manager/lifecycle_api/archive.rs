@@ -142,13 +142,7 @@ impl ChatManager {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
         self.archive_finished_helpers(chat_id).await;
-        let kept = match &worktree {
-            Some(_) if in_use => Some(WorktreeRemoval::InUse),
-            Some(path) if !self.keep_linked_files(chat_id, path).await => {
-                Some(WorktreeRemoval::LinkedFiles)
-            }
-            _ => None,
-        };
+        let kept = self.why_kept(chat_id, worktree.as_deref(), in_use).await;
         let removal = self
             .lifecycle
             .finish_archive_chat(chat_id, delete_worktree && kept.is_none(), stopped)
@@ -191,6 +185,22 @@ impl ChatManager {
                 .iter()
                 .any(|user| user.helper && !user.finished_helper),
             Err(_) => true,
+        }
+    }
+
+    async fn why_kept(
+        &self,
+        chat_id: &str,
+        worktree: Option<&str>,
+        in_use: bool,
+    ) -> Option<WorktreeRemoval> {
+        let worktree = worktree?;
+        if in_use {
+            Some(WorktreeRemoval::InUse)
+        } else if self.keep_linked_files(chat_id, worktree).await {
+            None
+        } else {
+            Some(WorktreeRemoval::LinkedFiles)
         }
     }
 
