@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { assistant, bash, plainList, prompt, stamps, text, TurnFixture } from '../../turn/__tests__/fixtures';
+import { assistant, bash, plainList, prompt, running, stamps, text, TurnFixture } from '../../turn/__tests__/fixtures';
 import { DelegatedGateSessions } from '../../../gates/delegated-gate-sessions';
 import { GateSlot } from '../../../gates/GateSlot';
 import { TranscriptScrollToBottom } from '../../../thread/TranscriptScrollToBottom';
@@ -110,6 +110,42 @@ it('holds a remark back while the bot works, and does not read it out as it grow
   const heard = screen.getAllByRole('status').map((status) => status.textContent);
   expect(heard).toContain('Thinking');
   expect(heard.join()).not.toContain('Let me look.');
+});
+
+it('keeps a finished answer in sight when a notification wakes the bot, and names each step it takes next', () => {
+  const rootId = `bot-${++roots}`;
+  const view = (messages: ThreadMessage[]) => (
+    <TooltipProvider>
+      <BotLookProvider chatId="c" name="Atlas">
+        <TurnFixture rootId={rootId} messages={messages} isRunning scroll={plainList()} />
+      </BotLookProvider>
+    </TooltipProvider>
+  );
+  const woken = (...content: Parameters<typeof assistant>[0][number][]) =>
+    assistant(content, 'n1', {
+      running: true,
+      custom: { hiddenPromptEvent: 'Tests passed' },
+      stamps: stamps(
+        'n1',
+        content.map(() => 'work'),
+      ),
+    });
+  const step = (id: string, description: string, more = {}) =>
+    bash(id, 'ls', { args: { command: 'ls', description }, ...more });
+  const heard = () => screen.getAllByRole('status').map((status) => status.textContent);
+
+  // The bot runs again and has not said anything yet.
+  const { rerender } = render(view([asked, worked]));
+  expect(screen.getByTestId('bot-answer')).toHaveTextContent('Not yet.');
+  expect(screen.getByTestId('bot-working')).not.toHaveTextContent('Not yet.');
+
+  rerender(view([asked, worked, woken(step('n-1', 'List the logs', running))]));
+  expect(screen.getByTestId('bot-answer')).toHaveTextContent('Not yet.');
+  expect(heard().join()).toContain('List the logs');
+
+  rerender(view([asked, worked, woken(step('n-1', 'List the logs'), step('n-2', 'Read the report', running))]));
+  expect(heard().join()).toContain('Read the report');
+  expect(screen.getByRole('button', { name: 'See 2 steps' })).toBeInTheDocument();
 });
 
 it('keeps a picture the bot sent among its steps', () => {

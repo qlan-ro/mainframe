@@ -1,5 +1,6 @@
 use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    crate::transcript_presentation::observe_system(session, event);
     let subtype = event.get("subtype").and_then(Value::as_str);
     if matches!(subtype, Some("init" | "status")) {
         session.note_reported_bypass(event);

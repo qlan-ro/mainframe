@@ -20,7 +20,7 @@ import { TranscriptScopeProvider, useTranscriptScope } from '../turn/transcript-
 import { useTurnActions, useTurnSelector } from '../turn/turn-context';
 import { useAnsweredRequests, type AnsweredRequest } from './answered-requests';
 import { BotFooter, TurnEnd, useHeldAnswer } from './BotFooter';
-import { botTurns, readsAsAnswer, standsOut, unitsOf } from './bot-turns';
+import { botTurns, readsAsAnswer, standsOut, unitsOf, workingTurn } from './bot-turns';
 import { SessionCard } from './SessionCard';
 
 const NONE: readonly AnsweredRequest[] = [];
@@ -96,7 +96,7 @@ function entryOf(unit: TurnUnit, { running, answers, asking, turnKey }: Shown): 
 
 function BotSliceBody({ slice }: { slice: MessageSlice }) {
   const { turnKey } = slice;
-  const running = useTurnSelector(({ model }) => model.runningKey === turnKey, false);
+  const running = useTurnSelector(({ model }) => workingTurn(model) === turnKey, false);
   const waitingText = useTurnSelector(
     ({ model }) => (model.turns.get(turnKey)?.needsYou ? botTurns(model).get(turnKey)?.lastText?.key : undefined),
     undefined,

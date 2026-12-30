@@ -82,6 +82,10 @@ export function botTurns(model: TurnModel): ReadonlyMap<string, BotTurn> {
   return turns;
 }
 
+/** The turn the bot works in. A finished one stays the last until the next one says something. */
+export const workingTurn = ({ runningKey = '', turns }: TurnModel): string | undefined =>
+  turns.get(runningKey)?.ended === 'finished' ? undefined : runningKey || undefined;
+
 export function unitsOf(slice: {
   work: readonly TurnUnit[];
   markers: readonly TurnUnit[];

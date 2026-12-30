@@ -82,7 +82,7 @@ function Decision({ decided, send }: { decided: DecidedAlone; send: (answer: str
   return (
     <li
       data-testid="chat-decided-row"
-      className={cn('group/decided rounded-md px-2.5 py-1.5', !open && 'hover:bg-muted focus-within:bg-muted')}
+      className={cn('group/decided relative rounded-md px-2.5 py-1.5', !open && 'hover:bg-muted focus-within:bg-muted')}
     >
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
@@ -101,7 +101,7 @@ function Decision({ decided, send }: { decided: DecidedAlone; send: (answer: str
             data-testid="chat-decided-change"
             aria-describedby={labelId}
             onClick={() => setOpen(true)}
-            className="text-accent-ink opacity-0 group-hover/decided:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            className="absolute right-2.5 bottom-1 bg-muted text-accent-ink opacity-0 group-hover/decided:opacity-100 focus-visible:opacity-100 pointer-coarse:static pointer-coarse:bg-transparent pointer-coarse:opacity-100"
           >
             Change
           </Button>

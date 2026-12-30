@@ -117,3 +117,61 @@ async fn a_notification_inside_a_running_turn_keeps_the_turn_and_lands_under_its
         assert_eq!(turn_meta(&turns[1][0])["completes"], ended, "{side}");
     }
 }
+
+/// `entry` as the CLI streams it. A notification that wakes an idle agent has no `user` line.
+fn streamed(entry: &Value) -> Vec<Value> {
+    let Some(summary) = entry["message"]["content"].as_str() else {
+        return vec![entry.clone()];
+    };
+    let (_, summary) = summary.split_once("<summary>").unwrap();
+    let (summary, _) = summary.split_once("</summary>").unwrap();
+    // The CLI gives the event a uuid of its own; it only has to tell one wake from another.
+    let ended = json!({"type": "system", "subtype": "task_notification", "sessionId": SESSION,
+        "uuid": entry["uuid"], "task_id": entry["uuid"], "tool_use_id": "toolu_bg",
+        "status": "completed", "summary": summary});
+    vec![
+        ended,
+        json!({"type": "system", "subtype": "init", "sessionId": SESSION}),
+    ]
+}
+
+#[tokio::test]
+async fn each_notification_that_wakes_an_idle_agent_opens_a_turn_live_as_after_a_reload() {
+    let notified = |id: &str| {
+        json!(format!(
+            "<task-notification><task-id>{id}</task-id><tool-use-id>toolu_bg</tool-use-id><status>completed</status><summary>{id} passed</summary></task-notification>"
+        ))
+    };
+    let call = |id: &str| json!([{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": "ls"}}]);
+    let done = |id: &str| json!([{"type": "tool_result", "tool_use_id": id, "content": "ok"}]);
+    let (assistant, user) = ("assistant", "user");
+    let mut parent = None;
+    let entries: Vec<Value> = [
+        ("u1", user, text("Run the checks."), None),
+        ("a1", assistant, text("Started."), Some("end_turn")),
+        ("tests", user, notified("tests"), None),
+        ("b1", assistant, call("toolu_1"), Some("tool_use")),
+        ("b2", user, done("toolu_1"), None),
+        ("b3", assistant, text("All green."), Some("end_turn")),
+        ("build", user, notified("build"), None),
+        ("c1", assistant, call("toolu_2"), Some("tool_use")),
+        ("c2", user, done("toolu_2"), None),
+        ("c3", assistant, text("Cleaning up."), Some("tool_use")),
+        ("c4", assistant, call("toolu_3"), Some("tool_use")),
+    ]
+    .into_iter()
+    .map(|(id, kind, content, stop)| entry(id, parent.replace(id), kind, content, stop))
+    .collect();
+    let transcript: String = entries.iter().map(|entry| format!("{entry}\n")).collect();
+    let live = claude_runs::run_live(&entries.iter().flat_map(streamed).collect::<Vec<_>>());
+    let history = claude_runs::run_history(SESSION, &transcript, &[]).await;
+    let turns_of = |display| {
+        without_presented_facts(without_live_presentation(stream_turns(
+            display,
+            Level::Full,
+        )))
+    };
+    let (live, history) = (turns_of(&live), turns_of(&history));
+    assert_eq!(live.len(), 3, "the prompt's turn and one per notification");
+    assert_turns_eq(&live, &history, "turns woken by notifications");
+}
