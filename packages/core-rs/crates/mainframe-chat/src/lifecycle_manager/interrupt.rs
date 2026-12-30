@@ -172,10 +172,7 @@ impl ChatLifecycleManager {
             let _claim = claim;
             let deadline = tokio::time::Instant::now() + Duration::from_millis(5000);
             loop {
-                let spawned = {
-                    let g = cell_poll.lock_recover();
-                    g.session.as_ref().is_some_and(|s| s.is_spawned())
-                };
+                let spawned = crate::types::running_session(&cell_poll).is_some();
                 if !spawned || tokio::time::Instant::now() >= deadline {
                     return;
                 }

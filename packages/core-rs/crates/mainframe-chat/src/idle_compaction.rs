@@ -133,7 +133,7 @@ impl IdleCompactor {
         let Some(cell) = self.shared.active(chat_id) else {
             return false;
         };
-        let active = cell.lock_recover();
+        let active = cell.lock_recover().clone();
         self.shared.maintenance.active(chat_id)
             && session.id() == request.session_generation
             && active

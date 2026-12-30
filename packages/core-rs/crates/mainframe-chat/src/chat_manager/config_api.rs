@@ -43,9 +43,8 @@ impl ChatManager {
     /// `None` without one, when the next start resolves it.
     pub fn running_tuning(&self, chat_id: &str) -> Option<ResolvedTuning> {
         let cell = self.get_active(chat_id)?;
-        let active = cell.lock_recover();
-        let live = active.session.as_ref().is_some_and(|s| s.is_spawned());
-        active.tuning.clone().filter(|_| live)
+        crate::types::running_session(&cell)?;
+        cell.lock_recover().tuning.clone()
     }
 
     /// Refuses while the chat or its side chat answers or waits for the user. A
