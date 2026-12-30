@@ -12,11 +12,12 @@ import { SidebarHeader } from '@/components/ui/sidebar';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useStableList } from '@/lib/use-stable-list';
 import { placeIn, useSessionPlaces } from '@/store/session-places';
-import { useSessionFilters } from '@/store/session-filters';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { ProjectSources } from '../projects/ProjectSources';
 import { useUnreadStore } from '@/store/unread-store';
 import { stateOf } from '../projects/project-tree';
 import { matching, statusCounts } from './filter/sidebar-filters';
+import { useAppliedFilters } from './filter/use-applied-filters';
 import { useLinkedChats } from './sidebar/linked-chats';
 import { isSessionUnread } from './view-model/session-unread';
 import { hasSynthetic, tagsInUse } from './filter/tags-in-use';
@@ -74,7 +75,8 @@ export function SessionSidebar() {
   // A reload hands back the same SessionItems for unchanged chats, so the list
   // keeps its identity — and every memo below — when nothing visible moved.
   const allItems = useStableList(useListedSessions(threadItems));
-  const filters = useSessionFilters();
+  const filters = useAppliedFilters();
+  const active = useActiveWorkerId();
   const { projects } = useProjects();
   const unread = useUnreadStore((s) => s.unread);
   const seen = useSeenFailures();
@@ -82,7 +84,15 @@ export function SessionSidebar() {
   const sources = useLinkedChats((s) => s.sources);
   const workers = Object.values(sources).flatMap((source) => source.rows.filter((r) => r.session));
   const counts = statusCounts([...allItems.map(state), ...workers.map((r) => r.state)]);
-  const items = useStableList(matching(allItems, filters, (item) => item, state));
+  const items = useStableList(
+    matching(
+      allItems,
+      filters,
+      (item) => item,
+      state,
+      () => active,
+    ),
+  );
   const sortedProjects = useSidebarProjects(projects, allItems);
   const places = useSessionPlaces((s) => s.places);
   const placeOf = useCallback((item: SessionItem) => placeIn(places, getActiveDaemon().id, item), [places]);

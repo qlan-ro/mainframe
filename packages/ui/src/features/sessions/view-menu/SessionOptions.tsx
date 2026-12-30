@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 import { useSessionFilters } from '@/store/session-filters';
-import { filterNames, statuses, syntheticLabels, type statusCounts } from '../filter/sidebar-filters';
+import { statuses, syntheticLabels, type statusCounts } from '../filter/sidebar-filters';
+import { useSessionsFiltered } from '../filter/use-applied-filters';
 import { TAG_DOT_STYLE } from '../tags/tag-colors';
 import type { TagRegistry } from '../tags/use-tag-registry';
 const groups = [
@@ -127,5 +128,3 @@ export function SessionOptions(tags: TagChoices) {
     </section>
   );
 }
-
-export const useSessionsFiltered = () => useSessionFilters((s) => filterNames(s).length > 0);

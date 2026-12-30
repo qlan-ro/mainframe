@@ -16,6 +16,7 @@ import {
 } from '@/features/sessions/tags/build-tag-cascade';
 import { validateTagName } from '@/features/sessions/tags/validate-tag-name';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
+import { useSessionFilters } from '@/store/session-filters';
 import { deleteWithUndo, finishDeletes } from '../undo-delete/delete-with-undo';
 import { isGone, nameReturned } from '../undo-delete/pending';
 
@@ -67,7 +68,11 @@ export function useTagMutations({
     async (name: string, action: () => Promise<void>) => {
       await finishDeletes(({ kind, worker, key }) => kind === 'tag' && worker === workerId && key === name);
       await action();
-      nameReturned({ kind: 'tag', worker: workerId, key: name });
+      const tag = { kind: 'tag', worker: workerId, key: name } as const;
+      const { selectedTags, toggleTag } = useSessionFilters.getState();
+      // The old tag may still be picked as a filter that no longer applies.
+      if (isGone(tag) && selectedTags.has(name)) toggleTag(name);
+      nameReturned(tag);
     },
     [workerId],
   );

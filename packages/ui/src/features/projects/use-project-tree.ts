@@ -17,7 +17,7 @@ import { placeIn, placeNew, useSessionPlaces, type Placed } from '@/store/sessio
 import { isActive, NO_PROJECT, projectTree, type LinkedTreeRow, type PlaceOf, type ProjectGroup } from './project-tree';
 
 import { matchingWorkers } from '../sessions/filter/sidebar-filters';
-import { useSessionFilters } from '@/store/session-filters';
+import { useAppliedFilters } from '../sessions/filter/use-applied-filters';
 const allOpen = (projects: readonly SidebarProject[]) =>
   Object.fromEntries([...projects.map((p) => p.id), NO_PROJECT].map((id) => [id, false]));
 
@@ -64,7 +64,7 @@ function usePlaceOf(linked: ReadonlyMap<string, readonly LinkedTreeRow[]>): Plac
 }
 
 export function useProjectTree(projects: readonly SidebarProject[], groups: SessionGroupResult[], filtered: boolean) {
-  const filters = useSessionFilters();
+  const filters = useAppliedFilters();
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
   const seen = useSeenFailures();

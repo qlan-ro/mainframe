@@ -1,6 +1,7 @@
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
 import { filterNames } from './filter/sidebar-filters';
+import { useAppliedFilters, useSessionsFiltered } from './filter/use-applied-filters';
 import { useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { FolderPlus, Plus, X } from 'lucide-react';
@@ -23,7 +24,7 @@ import { LoadFailure } from './filter/SidebarEmpty';
 import { useSessionListLoadState } from './runtime/list-load-state';
 import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
 import { SharedProjectRows } from './SharedProjectRows';
-import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
+import type { TagChoices } from './view-menu/SessionOptions';
 import { ViewMenu } from './view-menu/ViewMenu';
 
 /** The height of a parked project name, which a focused row must scroll clear of. */
@@ -155,7 +156,7 @@ function FirstProjectRow({ create }: { create: () => void }) {
 }
 
 function FilterSummary() {
-  const filters = useSessionFilters();
+  const filters = useAppliedFilters();
   const names = filterNames(filters).join(', ');
   return (
     names && (

@@ -14,13 +14,14 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useSessionFilters } from '@/store/session-filters';
 import { filterNames } from '../filter/sidebar-filters';
+import { useAppliedFilters } from '../filter/use-applied-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useOverlaysStore } from '@/store/overlays';
 import { ImportSessionsDialog } from '../ImportSessionsDialog';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { isHere, type SidebarProject } from '../sidebar/sidebar-projects';
 import { ProjectChoices } from './ProjectChoices';
-import { SessionOptions, useSessionsFiltered, type TagChoices } from './SessionOptions';
+import { SessionOptions, type TagChoices } from './SessionOptions';
 
 function ActivitySwitch() {
   const id = useId();
@@ -68,8 +69,8 @@ function DialogRow({ id, icon: Icon, label, disabledReason, open }: DialogRowPro
 
 function Trigger({ projects }: Pick<Props, 'projects'>) {
   const hidden = useSidebarPrefs((s) => projects.filter((p) => s.hiddenProjects.includes(p.id)).length);
-  const filtered = useSessionsFiltered();
-  const names = filterNames(useSessionFilters());
+  const names = filterNames(useAppliedFilters());
+  const filtered = names.length > 0;
   const label = `View: ${projects.length - hidden} of ${projects.length} projects shown${filtered ? ', sessions filtered' : ''}`;
   // Hint wraps the trigger: inside it, the tooltip would swallow the popover's ref and onClick.
   return (
