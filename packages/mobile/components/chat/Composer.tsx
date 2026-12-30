@@ -13,11 +13,10 @@ import { KeyboardDock } from './KeyboardDock';
 import { ImageLightbox } from './ImageLightbox';
 import { ContextPickerList } from './ContextPickerList';
 import type { QueuedDraft } from './composer/queued-draft';
-import { AttachmentThumbs } from './composer/AttachmentThumbs';
 import { AttachButton } from './composer/AttachButton';
-import { QuotePill } from './composer/QuotePill';
+import { BoxHead } from './composer/BoxHead';
+import { useUnsentCard } from './composer/UnsentCard';
 import { BOX_INSET } from './composer/BoxLine';
-import { EditingBanner } from './composer/EditingBanner';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
@@ -135,10 +134,10 @@ export const Composer = memo(function Composer({
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
 
-  const hasContent = text.trim().length > 0 || images.length > 0 || quote !== null;
-
-  const headed = Boolean(isEditing) || images.length > 0 || quote !== null;
-  const compact = !focused && !isEditing && !hasContent && text.length === 0;
+  const { unsent, open: openUnsent, write } = useUnsentCard(draftKey, Boolean(isEditing), setText);
+  const hasContent = !unsent && (text.trim().length > 0 || images.length > 0 || quote !== null);
+  const headed = Boolean(isEditing) || (!unsent && images.length > 0) || quote !== null;
+  const compact = !focused && !isEditing && !hasContent && (unsent !== undefined || text.length === 0);
   const row = compact || bot !== null;
   const attach = () => {
     keyboard.leave(focused);
@@ -160,7 +159,7 @@ export const Composer = memo(function Composer({
     onSend,
   });
   const handleSend = (steer?: boolean) => {
-    if (hasContent && !sendDisabled) void send(steer);
+    if ((hasContent || unsent) && !sendDisabled) void send(steer);
   };
 
   const openConfigSheet = (view: ComposerSheetView) => {
@@ -198,20 +197,18 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
-            {voice?.panel}
-
-            {isEditing ? <EditingBanner onCancel={onEndEdit} /> : null}
-
-            {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
-
-            {images.length > 0 ? (
-              <AttachmentThumbs
-                images={images}
-                draftKey={draftKey}
-                onPreview={setPreviewIndex}
-                onRemove={removeImage}
-              />
-            ) : null}
+            <BoxHead
+              {...{ draftKey, quote, clearQuote, images, unsent, sendDisabled, onEndEdit }}
+              voicePanel={voice?.panel}
+              isEditing={Boolean(isEditing)}
+              onPreview={setPreviewIndex}
+              onRemove={removeImage}
+              onSendUnsent={() => handleSend()}
+              onEditUnsent={() => {
+                openUnsent();
+                focusInput();
+              }}
+            />
 
             <View style={row ? { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 4 } : undefined}>
               {row && !isEditing && <AttachButton touch onAttach={attach} />}
@@ -228,12 +225,15 @@ export const Composer = memo(function Composer({
               >
                 <MessageField
                   ref={inputRef}
-                  {...{ text, setText, shared, compact }}
+                  {...{ shared, compact }}
+                  text={unsent ? '' : text}
+                  setText={write}
                   line={bot !== null}
                   placeholder={quote ? 'Add a message…' : bot ? `Message ${bot}` : replyPlaceholder}
                   onPaste={isEditing ? undefined : handlePaste}
                   onFocusChange={(on) => {
                     setFocused(on);
+                    if (on) openUnsent();
                     onFocusChange?.(on);
                   }}
                 />

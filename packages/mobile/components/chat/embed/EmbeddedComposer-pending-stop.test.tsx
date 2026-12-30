@@ -126,6 +126,7 @@ it('restores Queue and Steer with the draft intact when the pending send fails',
   await view.answerSend(false);
 
   expect(Alert.alert).toHaveBeenCalledExactlyOnceWith('Send failed', 'The transcript could not confirm the command.');
+  fireEvent.click(view.getByRole('button', { name: 'Edit' }));
   expect(draftKept(view)).toBe(true);
   expect(view.getByRole('button', { name: 'Queue message' })).toHaveProperty('disabled', false);
   expect(view.getByRole('button', { name: 'Steer' })).toHaveProperty('disabled', false);
