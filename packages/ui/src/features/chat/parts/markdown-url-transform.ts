@@ -12,6 +12,7 @@
  * `remarkAppLinks` converts bare app-protocol URLs in plain text into clickable
  * links — remark-gfm only autolinks http(s) URLs.
  */
+import { parseSessionLink } from '@qlan-ro/mainframe-client-core/api/session-link';
 import { parseArtifactLink } from '../../published-artifacts/artifact-link';
 import { defaultUrlTransform } from 'react-markdown';
 import type { Root, Text, Link } from 'mdast';
@@ -43,7 +44,7 @@ export function urlTransform(url: string, key?: string): string {
       return url;
     }
   }
-  if (key === 'href' && (parseFileHref(url) !== null || parseArtifactLink(url))) {
+  if (key === 'href' && (parseFileHref(url) !== null || parseArtifactLink(url) || parseSessionLink(url))) {
     return url;
   }
   if (key === 'src' && localImagePath(url) !== null) {

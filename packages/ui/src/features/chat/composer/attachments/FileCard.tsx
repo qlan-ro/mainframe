@@ -9,6 +9,7 @@ import { formatBytes } from '@/features/viewers/viewer-status';
 import { fileExtMeta } from '../../messages/file-ext-colors';
 import { PastedTextPreview } from '../../messages/PastedTextPreview';
 import { PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
+import { originalOf } from '../shrink-picture';
 import { useComposerCard } from '../composer-card-context';
 import { ExtensionLead, RemoveTileButton, ThumbLead } from '../draft-content/DraftTile';
 import { useDraftContent } from '../draft-content/draft-content-store';
@@ -103,6 +104,8 @@ export function FileCard({
   const src = useAttachmentSrc();
   const facts = useFileFacts(isImage, src);
   const status = useFileStatus();
+  const original = originalOf(file);
+  const smaller = original && `Made smaller from ${original.width}×${original.height}, ${formatBytes(original.bytes)}`;
   const note = useNoteOn(threadId, { on: 'file', id, name });
   return (
     <NoteCard
@@ -110,7 +113,8 @@ export function FileCard({
       lead={isImage ? <ThumbLead src={src} /> : <ExtensionLead name={name} />}
       title={name}
       status={status}
-      where={`${name} · ${status?.text ?? facts}`}
+      remark={smaller && 'Made smaller'}
+      where={[`${name} · ${status?.text ?? facts}`, smaller].filter(Boolean).join('\n')}
       preview={
         <div className="space-y-1">
           {isImage && <Picture name={name} src={src} />}
@@ -118,6 +122,7 @@ export function FileCard({
             <PastedText threadId={threadId} file={file} note={note.note} insertAsText={insertAsText} />
           )}
           <p className="px-1 text-meta text-muted-foreground wrap-anywhere">{`${name} · ${facts}`}</p>
+          {smaller && <p className="px-1 text-meta text-muted-foreground">{smaller}</p>}
         </div>
       }
       remove={

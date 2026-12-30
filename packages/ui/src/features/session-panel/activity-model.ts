@@ -13,6 +13,8 @@ export interface ActivitySource {
   /** Absent while the call's message isn't loaded; the jump loads the history that holds it. */
   messageId?: string;
   toolCallId?: string;
+  /** What to go to within the message, when it still says so. */
+  words?: string;
   /** The message nearest the start, for work that names no call. */
   approximate?: boolean;
 }

@@ -34,11 +34,15 @@ import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
 import { BotMentionNotice } from './BotMentionNotice';
+import { useSetAside } from './unsent/SetAside';
+import { useNotesTyping } from './use-notes-typing';
 import { useRecipientAsk } from './use-recipient';
 import { useBotLook } from '../messages/bot/bot-look';
 import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './send/use-submit-composition';
+import { useWordsToTask } from './send/use-words-to-task';
 import { SendControls } from './send/SendControls';
+import { isAskSide, type SendKeys } from './send/send-keys';
 import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
@@ -114,6 +118,8 @@ function ComposerCard({
   const canSend = useIsConnected() && !needsProject;
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
+  const typing = useNotesTyping();
+  const cardBody = useRef<HTMLDivElement>(null);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
   const words = useVoiceField();
@@ -123,7 +129,9 @@ function ComposerCard({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
+  const setAside = useSetAside(cardBody, { textarea: textareaRef, bridge: chipField });
   const { submit, pending, failure } = useSubmitBotMention(chipField, send);
+  useWordsToTask(textareaRef, chipField);
   const cyclePermission = useCallback(() => toolbarRef.current?.cyclePermission(), []);
 
   // Mid-run Enter. The native ComposerPrimitive.Input gates Enter off while
@@ -133,11 +141,12 @@ function ComposerCard({
   // append() → onNew → controller.sendMessage, which queues the message or
   // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
   const sendFromKeyboard = useCallback(
-    (altKey: boolean) => {
+    (keys: SendKeys) => {
       if (!canSend) return;
-      const steer = canSteer && (enterWhileRunning === 'steer') !== altKey;
+      const steer = canSteer && (enterWhileRunning === 'steer') !== keys.altKey;
+      const running = steer ? 'steer' : 'queue';
       try {
-        submit(isRunning ? (steer ? 'steer' : 'queue') : undefined);
+        submit(isAskSide(keys) ? 'side' : isRunning ? running : undefined);
       } catch (err) {
         console.warn('[composer] keyboard send failed', err);
       }
@@ -152,14 +161,21 @@ function ComposerCard({
         toolbarRef.current?.cyclePermission();
         return;
       }
-      if (!isRunning || e.key !== 'Enter' || e.shiftKey) return;
+      if (e.key !== 'Enter' || (!isAskSide(e) && (!isRunning || e.shiftKey))) return;
       e.preventDefault();
-      sendFromKeyboard(e.altKey);
+      sendFromKeyboard(e);
     },
     [isRunning, sendFromKeyboard],
   );
 
-  const addMenu = <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />;
+  const addMenu = (
+    <ComposerAddMenu
+      textareaRef={textareaRef}
+      onSetAside={setAside}
+      onAskSide={canSend ? () => submit('side') : undefined}
+      onOpenMention={chipField?.openMention}
+    />
+  );
   return (
     <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
       <ComposerPrimitive.Root
@@ -183,6 +199,8 @@ function ComposerCard({
       >
         <ComposerPrimitive.AttachmentDropzone asChild>
           <InputGroup
+            {...typing}
+            ref={cardBody}
             data-testid="composer-dropzone"
             showControlFocus={false}
             className={cn(

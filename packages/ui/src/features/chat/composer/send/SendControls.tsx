@@ -9,7 +9,7 @@
  * draft text, so hoisting them would re-render the whole composer on every
  * keystroke.
  */
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { ArrowUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,6 +23,7 @@ import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop } from './use-stop';
 import { useWaitsOnAnswer } from './use-waits-on-answer';
 
+import { SendWays } from './SendWays';
 import { SendButton, ROUND, FILLED, IDLE } from './SendButton';
 import { StopButton, StopShortcut } from './StopButton';
 
@@ -33,18 +34,7 @@ function DeliverButton({ submit, ready, reason }: { submit: SubmitComposition; r
   const canSteer = useCanSteer();
   const ways = deliveries(preferred, canSteer, isMacPlatform());
   return (
-    <ComposerHint
-      label={
-        <span className="grid grid-cols-[1fr_auto] gap-x-5 gap-y-1">
-          {ways.map(({ mode, label, keys }) => (
-            <Fragment key={mode}>
-              <span>{label}</span>
-              <span className="text-right opacity-75">{keys}</span>
-            </Fragment>
-          ))}
-        </span>
-      }
-    >
+    <ComposerHint label={<SendWays ways={ways} side />}>
       <InputGroupButton
         size="sm"
         type="button"
@@ -124,6 +114,7 @@ export function SendControls({
         <SendButton
           ready={ready}
           reason={reason}
+          side={!hasBotMention}
           label={waiting && !hasBotMention ? DELIVERY_LABEL.queue : undefined}
         />
       )}

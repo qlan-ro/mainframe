@@ -89,7 +89,7 @@ export const arm = () => act(() => vi.advanceTimersByTime(GATE_ARM_MS));
 /** Shows a gate, armed. `next` puts another in its place, not armed yet. */
 export function show(front: PendingGate | undefined, more = 0, around = (chat: ReactNode) => chat, inChat = false) {
   const ui = (gate: PendingGate | undefined) => {
-    vi.mocked(useGateQueue).mockReturnValue({ front: gate, more, waitingCalls: new Set() });
+    vi.mocked(useGateQueue).mockReturnValue({ chatId: 'chat-1', front: gate, more, waitingCalls: new Set() });
     return (
       <TooltipProvider>
         {around(

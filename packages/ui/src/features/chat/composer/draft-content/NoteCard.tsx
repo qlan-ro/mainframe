@@ -108,6 +108,8 @@ export interface NoteCardProps extends NoteOpen {
   subject?: string;
   /** In place of the note while the content is not ready. */
   status?: { state: 'processing' | 'error'; text: string };
+  /** What the person should know of it, in place of the invitation to add a note. */
+  remark?: string;
   note: string;
   setNote: (value: string) => void;
   preview: ReactNode;
@@ -115,7 +117,7 @@ export interface NoteCardProps extends NoteOpen {
 }
 
 export function NoteCard(props: NoteCardProps) {
-  const { testId, lead, title, where, subject = title, status, note, setNote, preview, remove } = props;
+  const { testId, lead, title, where, subject = title, status, remark, note, setNote, preview, remove } = props;
   const shown = oneLine(note);
   return (
     <CardPopover
@@ -127,8 +129,8 @@ export function NoteCard(props: NoteCardProps) {
           lead={lead}
           title={title}
           state={status?.state}
-          detail={status?.text ?? (shown || 'Add a note')}
-          invites={!status && !shown}
+          detail={status?.text ?? (shown || remark || 'Add a note')}
+          invites={!status && !shown && !remark}
           full={[where ?? title, note.trim()].filter(Boolean).join(' · ')}
           remove={remove}
         >

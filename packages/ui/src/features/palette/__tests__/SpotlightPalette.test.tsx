@@ -64,6 +64,10 @@ const workIn = (place: { chatId?: string; draftFolder?: string }) =>
 
 const get = (name: string) => screen.getByTestId(`search-palette-${name}`);
 const type = (value: string) => fireEvent.change(get('input'), { target: { value } });
+const answerWith = (hits: object[]) =>
+  request.mockImplementation(async (_: string, url: string) =>
+    url.endsWith('/bookmarks') ? [] : { hits, skipped: 0 },
+  );
 const rows = () => screen.queryAllByTestId(/^search-palette-\w+-row-/).map((row) => row.textContent);
 
 const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
@@ -75,7 +79,7 @@ const openArchived = (chats: object[]) => {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  request.mockResolvedValue({ hits: [], skipped: 0, elapsedMs: 1 });
+  answerWith([]);
   workIn({ chatId: 'c1' });
   const chat = { projectId: 'p', adapterId: 'claude', status: 'active' };
   listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, ...chat })));
@@ -239,11 +243,7 @@ it('gives a matching command first place without a prefix', async () => {
 
 it('opens Find at the last match when a conversation snippet is chosen', async () => {
   const { useFindInChatStore } = await import('@/features/chat/find/find-in-chat-store');
-  request.mockResolvedValue({
-    hits: [{ id: 'c1', role: 'assistant', snippet: 'Retry after a timeout' }],
-    skipped: 0,
-    elapsedMs: 7,
-  });
+  answerWith([{ id: 'c1', role: 'assistant', snippet: 'Retry after a timeout' }]);
   type('timeout');
   const row = await screen.findByTestId(/^search-palette-conversation-row-/);
   expect(row).toHaveTextContent('Claude: Retry after a timeout');

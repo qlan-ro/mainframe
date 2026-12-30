@@ -5,11 +5,14 @@ import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { SelectionToolbar } from '@/components/ui/assistant-ui/quote';
 import { useOpenNewThreadDraft } from '@/features/sessions/new-thread/use-open-new-thread-draft';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { ConversationVisibility } from '../runtime/conversation-visibility';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useAddQuote } from '../composer/draft-content/use-add-to-draft';
 import { quoteSource, sourceAt, selectedMessageId } from './quote-source';
+import { SelectionTask } from './SelectionTask';
 import { useLinkRightClick } from './use-link-right-click';
+import { useRememberCopiedSelection } from './use-remember-copy';
 import { useSelectionInScope } from './use-selection-in-scope';
 
 export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLElement | null> } = {}) {
@@ -19,10 +22,12 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
   const config = useChatExtras()?.state.chatConfig;
   const projectId = config?.projectId;
   const side = useSideChatScope();
+  const port = useKnownDaemonPort();
   const inScope = useSelectionInScope(scopeRef);
   // Switching tabs keeps the selection of the tab that is now hidden.
   const visible = useContext(ConversationVisibility);
   useLinkRightClick();
+  useRememberCopiedSelection();
 
   const handleQuote = () => {
     const text = window.getSelection()?.toString().trim();
@@ -58,6 +63,9 @@ export function ChatSelectionToolbar({ scopeRef }: { scopeRef?: RefObject<HTMLEl
         data-testid="chat-selection-new-session"
         onClick={handleNewSession}
       />
+      {port !== null && projectId && !config?.noProject && (
+        <SelectionTask port={port} projectId={projectId} chatId={config?.id} shown={inScope && visible} />
+      )}
     </SelectionToolbar.Root>
   );
 }

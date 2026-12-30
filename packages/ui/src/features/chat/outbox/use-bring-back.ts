@@ -13,10 +13,8 @@ import { collect, editRecord, takeBack, type BoxHost } from './bring-back';
 import { inOrder } from './collection';
 import { clearPlaced, OutboxSaveError, useRecordsOf } from './outbox';
 import type { OutboxRecord } from './record';
-import { flushBox } from '@/features/sessions/new-thread/unsent-in-chat';
-import { readDraft, subscribeDrafts } from '../runtime/take-drafts';
+import { readDraft } from '../runtime/take-drafts';
 import { useIsDraftOpening } from '@/features/sessions/new-thread/draft-opening';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isDraftSessionId } from '@/store/layout-persist';
 
 /** The records of the conversation on screen: under its chat's id once the draft became one. */
@@ -69,35 +67,6 @@ function useBoxEmptied(chat: string): void {
   }, [hasDraft, chat, threadId]);
 }
 
-function useBoxWriter(chat: string, active: boolean) {
-  useLayoutEffect(() => {
-    if (!active) return;
-    const worker = getActiveDaemon().id;
-    return () => {
-      if (worker === getActiveDaemon().id) flushBox(chat);
-    };
-  }, [active, chat]);
-  const text = useAuiState((s) => (active ? s.composer?.text : null));
-  const files = useAuiState((s) => (active ? s.composer?.attachments : null));
-  useEffect(() => {
-    if (!active) return;
-    const worker = getActiveDaemon().id;
-    let timer: ReturnType<typeof setTimeout>;
-    const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (worker === getActiveDaemon().id) flushBox(chat);
-      }, 120);
-    };
-    schedule();
-    const off = subscribeDrafts(schedule);
-    return () => {
-      clearTimeout(timer);
-      off();
-    };
-  }, [active, chat, text, files]);
-}
-
 function reportEditFailure(error: unknown) {
   console.warn('[outbox] could not bring a message back', error);
   if (error instanceof OutboxSaveError) return mfToast.error(error.message);
@@ -125,10 +94,6 @@ export function useBringBack() {
   const records = useShownRecords();
   const box = useBox(useAui().composer);
   useBoxEmptied(chat);
-  useBoxWriter(
-    chat,
-    records.some((r) => r.state === 'placed' && !r.token && !r.typed),
-  );
   const due = records.filter(({ state }) => state === 'returned' || state === 'asking');
   // One the daemon still lists shows there until its list is new.
   const listed = new Set(Object.values(extras?.queued ?? {}).map(({ messageId }) => messageId));

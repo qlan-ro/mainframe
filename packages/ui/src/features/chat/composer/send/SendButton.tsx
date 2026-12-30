@@ -1,6 +1,7 @@
 import { ArrowUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
+import { SendWays } from './SendWays';
 import { ComposerHint } from '../composer-card-context';
 
 export const ROUND =
@@ -13,16 +14,19 @@ export function SendButton({
   ready,
   reason,
   label = 'Send',
+  side = false,
   testId = 'chat-composer-send',
 }: {
   ready: boolean;
   /** Why it is off. */
   reason?: string;
   label?: string;
+  /** The side chat can take it too. */
+  side?: boolean;
   testId?: string;
 }) {
   return (
-    <ComposerHint label={`${label} ↵`}>
+    <ComposerHint label={<SendWays ways={[{ label, keys: '↵' }]} side={side} />}>
       <InputGroupButton
         size="sm"
         type="submit"

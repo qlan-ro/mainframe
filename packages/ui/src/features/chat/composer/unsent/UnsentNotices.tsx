@@ -19,7 +19,7 @@ import { useChatExtras } from '../../runtime/chat-extras';
 import { focusVisibleComposer } from '../focus-composer';
 import { writtenText } from '../draft-content/compose-message';
 
-function textOf({ draft, message }: OutboxRecord): string {
+export function textOf({ draft, message }: OutboxRecord): string {
   const sent = visibleMessageText(message?.text ?? '');
   if (!draft) return sent;
   const typed = writtenText(draft.text, draft.items.filter(isOwn));
@@ -150,8 +150,8 @@ export function LeftMessages({ chatId }: { chatId: string }) {
 
 export function UnsentNotices({ onEdit }: { onEdit: (id: string) => void }) {
   const extras = useChatExtras();
-  const entries = useShownRecords().filter(({ state, queued, lost }) =>
-    state === 'placed' ? !!lost?.length : !queued && (state === 'failed' || state === 'uncertain'),
+  const entries = useShownRecords().filter(({ state, queued, lost, aside }) =>
+    state === 'placed' ? !!lost?.length && !aside : !queued && (state === 'failed' || state === 'uncertain'),
   );
   if (entries.length === 0) return null;
   return (

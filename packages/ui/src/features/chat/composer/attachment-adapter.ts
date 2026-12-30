@@ -6,8 +6,8 @@
  * Ported from the desktop adapter. The native composer swallows a rejected
  * `add()` (the dropzone only `console.error`s it; the button path doesn't catch
  * at all), so we surface the >5 MB rejection ourselves via `toast.error` before
- * re-throwing — otherwise an oversized drop fails with no user signal. Desktop
- * showed an inline error band; we reuse the app-wide toaster (M1) instead.
+ * re-throwing — otherwise an oversized drop fails with no user signal. A picture
+ * that large is made smaller instead (`shrink-picture.ts`).
  */
 import type {
   Attachment,
@@ -18,6 +18,7 @@ import type {
 } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
+import { openPicture, originalOf, shrinkPicture, withOriginal } from './shrink-picture';
 
 export const FILE_SIZE_LIMIT_MB = 5;
 export const MAX_ATTACHMENT_SIZE = FILE_SIZE_LIMIT_MB * 1024 * 1024;
@@ -88,19 +89,24 @@ export function fileOf({ id, name, contentType, content, file }: Attachment): Fi
   const bytes = Uint8Array.from(atob(m[2]!), (byte) => byte.charCodeAt(0));
   const again = new File([bytes], name, { type: contentType ?? m[1]! });
   read.set(again, m[2]!);
+  withOriginal(again, originalOf(file));
   return withId(again, id);
+}
+
+function refuse(file: File): never {
+  const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
+  mfToast.error(message);
+  throw new Error(message);
 }
 
 export function createAttachmentAdapter() {
   return {
     accept: ACCEPT_ALL,
     async *add({ file }) {
-      if (file.size > MAX_ATTACHMENT_SIZE) {
-        const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
-        mfToast.error(message);
-        throw new Error(message);
-      }
       const isImage = file.type.startsWith('image/');
+      const large = file.size > MAX_ATTACHMENT_SIZE;
+      const picture = large && isImage ? await openPicture(file).catch(() => undefined) : undefined;
+      if (large && !picture) refuse(file);
       const pending = {
         id: idOf(file) ?? crypto.randomUUID(),
         type: isImage ? 'image' : 'document',
@@ -109,9 +115,12 @@ export function createAttachmentAdapter() {
         file,
       };
       yield { ...pending, status: { type: 'running', reason: 'uploading', progress: 0 } } satisfies PendingAttachment;
-      const dataUrl = await readFileAsDataUrl(file);
+      const sent = picture ? await shrinkPicture(picture, file, MAX_ATTACHMENT_SIZE) : file;
+      if (!sent) return refuse(file);
+      const dataUrl = await readFileAsDataUrl(sent);
       yield {
         ...pending,
+        ...(picture && { name: sent.name, contentType: sent.type, file: sent }),
         content: isImage ? [{ type: 'image', image: dataUrl }] : [{ type: 'text', text: dataUrl }],
         status: { type: 'requires-action', reason: 'composer-send' },
       } satisfies PendingAttachment;

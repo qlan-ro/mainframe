@@ -173,7 +173,7 @@ export function purge(gone: (r: OutboxRecord) => boolean) {
   for (const r of all().filter(gone)) leave(r);
 }
 export const purgeChat = (chat: string, place = scope(chat)) => purge((r) => belongs(r, place) && r.chat === chat);
-export const placedIn = (chat: string) => recordsOf(chat).filter((r) => r.state === 'placed' && !r.typed);
+export const placedIn = (chat: string) => recordsOf(chat).filter((r) => r.state === 'placed' && !r.typed && !r.aside);
 export function protectDraft(chat: string) {
   for (const r of recordsOf(chat)) {
     if (r.state !== 'placed' || r.temporary === true) continue;
@@ -251,7 +251,7 @@ export async function adoptOrphans(expire = false) {
         const chat = isDraftSessionId(r.chat) ? NO_DRAFT : r.chat;
         const mine = write({ ...orphaned(r), chat, by: thisWindow() });
         if (mine.unsaved) continue;
-        if (expire && Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
+        if (expire && !r.box && !r.aside && Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
         else {
           remember(mine);
           if (mine.state !== 'asking') consumeAnswer(mine.id);

@@ -20,6 +20,7 @@ import { $createDirectiveNode, $isDirectiveNode } from '@assistant-ui/react-lexi
 import type { Unstable_DirectiveSegment } from '@assistant-ui/react';
 import { detectTrigger } from '@/components/trigger-engine/detect';
 import type { TriggerInsertRequest } from '@/components/trigger-engine/use-trigger-field';
+import type { TextRange } from '../send/take-words';
 import { mentionDraft } from '../triggers/open-mention-trigger';
 import { type ComposerChipFormatter, segmentRange } from './composer-chip-formatter';
 
@@ -51,6 +52,10 @@ export function insertTriggerPick(editor: LexicalEditor, request: TriggerInsertR
     const parts = found.node.splitText(found.start, found.caret);
     const target = found.start === 0 ? parts[0] : parts[1];
     if (!target) return;
+    if (!request.directive) {
+      target.remove();
+      return;
+    }
     if (!request.appendSpace) {
       const text = $createTextNode(request.directive);
       target.replace(text);
@@ -129,6 +134,39 @@ const $pointOffset = (point: PointType) => $offsetOf(point.key, point.type, poin
 
 /** Inside a read or update: where `node` starts in the composer text. */
 export const $nodeOffset = (node: LexicalNode) => $offsetOf(node.getKey(), 'text', 0);
+
+/** Inside a read: where the selection starts and ends in the composer text. */
+export function $selectedRange(): TextRange | undefined {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || selection.isCollapsed()) return undefined;
+  const [start, end] = selection.isBackward()
+    ? [selection.focus, selection.anchor]
+    : [selection.anchor, selection.focus];
+  return { start: $pointOffset(start), end: $pointOffset(end) };
+}
+
+/** Inside a read: the caret's place in the composer text. */
+export function $caretOffset(): number | undefined {
+  const selection = $getSelection();
+  return $isRangeSelection(selection) ? $pointOffset(selection.focus) : undefined;
+}
+
+/** Inside an update: the caret at that place in the composer text, beside a chip that would hold it. */
+export function $placeCaret(offset: number): void {
+  let left = offset;
+  for (const paragraph of $getRoot().getChildren()) {
+    if (!$isElementNode(paragraph)) continue;
+    for (const [index, child] of paragraph.getChildren().entries()) {
+      const length = child.getTextContent().length;
+      if ($isTextNode(child) && !$isDirectiveNode(child) && left <= length) return void child.select(left, left);
+      if (left < length) return void paragraph.select(index, index);
+      left -= length;
+    }
+    if (left === 0) return void paragraph.selectEnd();
+    left -= 1;
+  }
+  $getRoot().selectEnd();
+}
 
 /** Segments as nodes; a `\n` inside a text segment becomes a line break. */
 function $segmentNodes(segments: readonly Unstable_DirectiveSegment[]): LexicalNode[] {

@@ -1,7 +1,7 @@
 /** The sidebar's fixed rows: Home, Tasks and New session, above the projects. */
 import type { ComponentProps, ReactNode } from 'react';
 import { useIndexHintsStore } from '../shortcuts/index-hints';
-import { shortcutAction } from '../shortcuts/action-store';
+import { useTasksModal } from '../tasks/use-tasks-modal';
 import { DraftSessionRow } from './DraftSessionRow';
 import type { DraftRowState } from './sidebar/use-draft-row';
 import { CircleAlert, House, Plus, ListChecks, SquarePen, type LucideIcon } from 'lucide-react';
@@ -108,7 +108,7 @@ export function SidebarNav({ draft, projectName }: { draft?: DraftRowState; proj
               aria-label="Quick task"
               data-testid="sidebar-quick-task"
               showOnHover
-              onClick={() => shortcutAction('app.quick-task')?.(0)}
+              onClick={() => useTasksModal.getState().openQuick()}
             >
               <Plus />
             </SidebarMenuAction>

@@ -10,7 +10,7 @@ import { sessionFolder } from '@/features/sessions/session-folder';
 import { confirmLeavingFolder } from '@/features/shared/confirm-unsaved-files';
 import { useProjectsStore } from '@/store/projects';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
-import { describeGate, type RequestToast } from './RequestToastBody';
+import { describeGate, type RequestToast } from './describe-gate';
 import { gateKind, type GateKind } from './request-model';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';

@@ -1,10 +1,12 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { isTouchTranscript } from '../transcript-density';
 import { useWaitingCardRef } from '../messages/bot/waiting-card';
-import { GateGuard } from './GateGuard';
+import { focusAnswerIn } from '../composer/focus-composer';
+import { GateGuard, useGateArmed } from './GateGuard';
 import { GateHandle, GateLine } from './GateHandle';
+import { pressNumbered } from './use-gate-focus';
 import type { ReplyFn } from './gate-types';
 import { useGateFold } from './use-gate-fold';
 
@@ -34,7 +36,17 @@ interface GateSlotProps {
   /** Whole among the messages, which scroll it. */
   inChat?: boolean;
   wide?: boolean;
+  /** Its Answer was pressed on the line it came as. */
+  takesFocus?: boolean;
   children: ReactNode;
+}
+
+function FocusOnceArmed({ slot }: { slot: RefObject<HTMLDivElement | null> }) {
+  const armed = useGateArmed();
+  useEffect(() => {
+    if (armed) focusAnswerIn(slot.current);
+  }, [armed, slot]);
+  return null;
 }
 
 /**
@@ -68,7 +80,13 @@ interface GateSlotProps {
  *
  * On a phone it can be put away to one line (`useGateFold`, styled in `touch-gates.css`).
  */
-export function GateSlot({ question = false, inChat = false, wide = false, children }: GateSlotProps) {
+export function GateSlot({
+  question = false,
+  inChat = false,
+  wide = false,
+  takesFocus = false,
+  children,
+}: GateSlotProps) {
   const waitingRef = useWaitingCardRef();
   const slot = useRef<HTMLDivElement>(null);
   const { folded, head, fold, unfold, pull } = useGateFold(slot);
@@ -79,6 +97,7 @@ export function GateSlot({ question = false, inChat = false, wide = false, child
       ref={inChat ? waitingRef : slot}
       {...(touch && pull)}
       data-gate-folded={folded || undefined}
+      onKeyDown={folded ? undefined : pressNumbered}
       data-testid="chat-thread-gate-slot"
       // Where an Activity row that needs you moves focus (`session-panel/activity-source`).
       data-chat-gate
@@ -87,6 +106,7 @@ export function GateSlot({ question = false, inChat = false, wide = false, child
       // `ThreadFooter` gives a pending question more room.
       data-gate-kind={question ? 'question' : undefined}
       className={cn(
+        'group/gate',
         inChat
           ? ['mf-bot-request mt-1.5 -ml-(--mf-tr-outset)', !wide && 'max-w-90']
           : '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
@@ -96,6 +116,7 @@ export function GateSlot({ question = false, inChat = false, wide = false, child
       )}
     >
       <GateGuard>
+        {takesFocus && <FocusOnceArmed slot={slot} />}
         {touch ? (
           <div className="relative">
             {folded ? (

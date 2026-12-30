@@ -1,8 +1,12 @@
+import { useState } from 'react';
+import { typedJustNow, useWrittenIn } from '../composer/writing';
 import { DelegatedGateProbes } from './DelegatedGateProbes';
 import { GateCard } from './GateCard';
 import { GateSlot, useReplyOnce } from './GateSlot';
 import type { AnswerListener } from './gate-types';
-import { useGateQueue, type PendingGate } from './use-gate-queue';
+import { RequestLine } from './RequestLine';
+import { useBackToMessage } from './use-gate-focus';
+import { useGateQueue, type GateQueue, type PendingGate } from './use-gate-queue';
 
 /**
  * Renders the single pending gate (permission / question / plan) in the thread's
@@ -23,12 +27,14 @@ interface FrontGateProps {
   gate: PendingGate;
   more: number;
   onAnswered?: AnswerListener;
+  onSent: () => void;
 }
 
-function FrontGate({ gate, more, onAnswered }: FrontGateProps) {
+function FrontGate({ gate, more, onAnswered, onSent }: FrontGateProps) {
   const reply = useReplyOnce(async (...answer) => {
     await gate.reply(...answer);
     onAnswered?.(gate.entry, ...answer);
+    onSent();
   });
   return (
     <GateCard
@@ -48,21 +54,47 @@ function FrontGate({ gate, more, onAnswered }: FrontGateProps) {
   );
 }
 
+/** A request that came in the middle of a message is one line, until Answer is pressed or the message is gone. */
+function useOneLine({ front, chatId = '' }: GateQueue, inChat: boolean) {
+  const written = useWrittenIn((chats) => chats.has(chatId));
+  const [seen, setSeen] = useState<{ key?: string; line: boolean }>({ line: false });
+  const key = front?.key;
+  if (seen.key !== key) {
+    setSeen({ key, line: !inChat && key !== undefined && written && typedJustNow(chatId) });
+  } else if (seen.line && !written) setSeen({ key, line: false });
+  return { line: seen.key === key && seen.line && written, open: () => setSeen({ key, line: false }) };
+}
+
 /** `onAnswered`: the gate stands in the chat itself, which keeps a line of what was answered. */
 export function ChatGateMount({ onAnswered }: { onAnswered?: AnswerListener }) {
-  const { front, more } = useGateQueue();
+  const queue = useGateQueue();
+  const { front, more } = queue;
+  const { line, open } = useOneLine(queue, onAnswered !== undefined);
+  const [asked, setAsked] = useState<string>();
+  const backToMessage = useBackToMessage();
   return (
     <>
       <DelegatedGateProbes />
-      {front && (
+      {front && line && (
+        <RequestLine
+          gate={front}
+          more={more}
+          onAnswer={() => {
+            setAsked(front.key);
+            open();
+          }}
+        />
+      )}
+      {front && !line && (
         // Keyed by request: the next one starts at its top, with nothing chosen, and arms itself.
         <GateSlot
           key={front.key}
+          takesFocus={asked === front.key}
           question={front.entry.request.toolName === 'AskUserQuestion'}
           inChat={onAnswered !== undefined}
           wide={front.entry.request.toolName === 'ExitPlanMode'}
         >
-          <FrontGate gate={front} more={more} onAnswered={onAnswered} />
+          <FrontGate gate={front} more={more} onAnswered={onAnswered} onSent={backToMessage} />
         </GateSlot>
       )}
     </>

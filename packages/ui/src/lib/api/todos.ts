@@ -15,6 +15,7 @@ export const {
   createTodo,
   updateTodo,
   moveTodo,
+  deleteTodo,
   startTodoSession,
   listAttachments,
   getAttachment,

@@ -123,7 +123,7 @@ export function paintDaemonMatch(chatId: string, query: string, match: FindMatch
   };
 }
 
-function paintRanges(name: string, ranges: Range[]) {
+export function paintRanges(name: string, ranges: Range[]) {
   const highlight = CSS.highlights.get(name) ?? new Highlight();
   for (const range of ranges) highlight.add(range);
   CSS.highlights.set(name, highlight);

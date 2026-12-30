@@ -41,6 +41,7 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
           <button
             type="button"
             data-testid="composer-model-select"
+            data-model-control
             aria-disabled={disabled || undefined}
             aria-haspopup="dialog"
             aria-label={[`Provider and model: ${label}`, ...notes.slice(1)].join('. ')}

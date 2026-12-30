@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2325 |
-| Referenced | 615 |
-| Unused | 1710 |
+| Defined | 2330 |
+| Referenced | 613 |
+| Unused | 1717 |
 | Dead selectors | 16 |
 
 ## Dead selectors
@@ -106,7 +106,7 @@ read in both directions._
 | sessions-draft.spec.ts | 18 | 0 |
 | sessions-list.spec.ts | 23 | 0 |
 | sessions-rows.spec.ts | 34 | 0 |
-| sessions-tags.spec.ts | 48 | 0 |
+| sessions-tags.spec.ts | 45 | 0 |
 | sessions.spec.ts | 50 | 0 |
 | settings-providers.spec.ts | 36 | 0 |
 | settings.spec.ts | 30 | 0 |
@@ -117,7 +117,7 @@ read in both directions._
 | spotlight.spec.ts | 38 | 2 |
 | stress-matrix.spec.ts | 12 | 0 |
 | tasks-projects.spec.ts | 18 | 0 |
-| tasks.spec.ts | 164 | 7 |
+| tasks.spec.ts | 161 | 7 |
 | testids.ts | 0 | 0 |
 | title-bar.spec.ts | 19 | 0 |
 | todos.ts | 0 | 0 |
@@ -139,7 +139,7 @@ read in both directions._
 | windowed-history.ts | 0 | 0 |
 | windowed-history.ts | 0 | 0 |
 | workers.ts | 17 | 0 |
-| workspace-chats.spec.ts | 23 | 0 |
+| workspace-chats.spec.ts | 21 | 0 |
 | workspace-surface.spec.ts | 47 | 0 |
 | ws-control.ts | 0 | 0 |
 
@@ -147,11 +147,11 @@ read in both directions._
 
 | Surface | Defined | Unused |
 |---|---|---|
-| chat | 311 | 201 |
-| composer | 153 | 105 |
-| automations | 101 | 90 |
-| artifact | 89 | 89 |
-| project | 104 | 82 |
+| chat | 317 | 207 |
+| composer | 157 | 109 |
+| artifact | 88 | 88 |
+| automations | 98 | 87 |
+| project | 103 | 81 |
 | cloud | 80 | 80 |
 | tasks | 120 | 77 |
 | bot | 70 | 65 |
@@ -162,7 +162,7 @@ read in both directions._
 | settings | 53 | 34 |
 | credentials | 33 | 33 |
 | run | 34 | 32 |
-| sessions | 86 | 30 |
+| sessions | 85 | 30 |
 | workspace | 58 | 29 |
 | hand | 37 | 27 |
 | skills | 27 | 27 |
@@ -180,15 +180,16 @@ read in both directions._
 | cleanup | 11 | 11 |
 | placement | 11 | 11 |
 | consult | 10 | 10 |
+| search | 17 | 10 |
 | coordinator | 10 | 9 |
 | directory | 22 | 9 |
 | git | 40 | 9 |
 | remote | 9 | 9 |
-| search | 16 | 9 |
 | html | 9 | 8 |
 | device | 7 | 7 |
 | image | 9 | 7 |
 | my | 9 | 7 |
+| request | 7 | 7 |
 | sidebar | 25 | 7 |
 | daemon | 21 | 6 |
 | files | 12 | 6 |
@@ -198,7 +199,6 @@ read in both directions._
 | credential | 5 | 5 |
 | embed | 5 | 5 |
 | preview | 15 | 5 |
-| request | 5 | 5 |
 | terminal | 5 | 5 |
 | toast | 5 | 5 |
 | account | 5 | 4 |
@@ -249,7 +249,6 @@ read in both directions._
 | column | 1 | 1 |
 | confirm | 1 | 1 |
 | delete | 1 | 1 |
-| discard | 1 | 1 |
 | fork | 1 | 1 |
 | hide | 1 | 1 |
 | knowledge | 1 | 1 |
@@ -266,7 +265,7 @@ read in both directions._
 | retry | 1 | 1 |
 | saved | 1 | 1 |
 | show | 2 | 1 |
-| side | 5 | 1 |
+| side | 4 | 1 |
 | start | 1 | 1 |
 | step | 1 | 1 |
 | tab | 3 | 1 |

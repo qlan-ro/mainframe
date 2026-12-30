@@ -109,22 +109,33 @@ beforeEach(() => {
   useWorkerSessions.setState({ workers: {} });
 });
 
-it('leaves every message box as it was when the restart is refused, and nothing for later', async () => {
+it('keeps every message on disk while it is written, through a refused restart, until it is cleared', async () => {
   await openDraft(BOX);
   await write('a new session');
   await openSession();
   await write('to the session');
-  const before = box();
-  const refuse = save();
   await settle();
   expect(onDisk()).toContain('a new session');
-  await refuse();
+  expect(onDisk()).toContain('to the session');
+  const before = box();
+  await save()();
   await settle();
   expect(box()).toEqual(before);
-  expect(records()).toEqual([]);
-  expect(onDisk()).not.toMatch(/a new session|to the session|not added yet/);
   await openSession(client.threads.getState().newThreadId);
   expect(box()).toMatchObject({ text: 'a new session', comments: ['a comment'], files: ['notes.txt'] });
+  usePendingNotesStore.setState({ bySession: {} });
+  act(() => useDraftContent.getState().clear(main()));
+  await act(async () => client.composer.reset());
+  await settle();
+  expect(onDisk()).not.toContain('a new session');
+});
+
+it('writes nothing of a temporary chat to disk', async () => {
+  await openDraft(BOX);
+  act(() => patchDraftConfig(main(), { temporary: true }));
+  await type('only for now');
+  await settle();
+  expect(onDisk()).not.toContain('only for now');
 });
 
 it('brings each message back once, with its quotes, comments and the names of its files', async () => {

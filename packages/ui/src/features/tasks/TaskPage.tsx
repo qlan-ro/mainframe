@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { sessionLink, splitSessionSource } from '@qlan-ro/mainframe-client-core/api/session-link';
+import { openSessionPlace } from '@/features/sessions/open-session-place';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { mfToast } from '@/lib/toast';
@@ -28,6 +30,7 @@ interface Props {
 
 export function TaskPage({ port, todo, edit, close, start }: Props) {
   const sessions = useTaskSessions(todo.id);
+  const { text, source } = splitSessionSource(todo.body);
   const project = useProjectsStore((s) => s.projects.find((p) => p.id === todo.project_id)?.name);
   const [busy, setBusy] = useState(false);
   return (
@@ -42,14 +45,34 @@ export function TaskPage({ port, todo, edit, close, start }: Props) {
           <DialogTitle fade>{todo.title}</DialogTitle>
           <DialogDescription className="wrap-anywhere max-h-14 overflow-auto">
             #{todo.number}
-            {project && ' in ' + project}, changed {relativeTime(todo.updated_at)}
+            {project && ' in ' + project}
+            {source ? (
+              <>
+                , added {relativeTime(todo.created_at)} from{' '}
+                <a
+                  href={sessionLink(source)}
+                  className="mf-link"
+                  data-testid="tasks-read-source"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    close();
+                    // A short selection is the title alone.
+                    void openSessionPlace({ ...source, words: text.trim() || todo.title });
+                  }}
+                >
+                  {source.title}
+                </a>
+              </>
+            ) : (
+              <>, changed {relativeTime(todo.updated_at)}</>
+            )}
           </DialogDescription>
         </div>
         <div className="flex flex-col gap-4 min-h-0 overflow-auto">
           <QuickFields port={port} todo={todo} busy={busy} setBusy={setBusy} />
           <div className="text-body space-y-2 wrap-anywhere [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_pre]:overflow-auto [&_code]:bg-muted [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold">
             <ReactMarkdown skipHtml components={{ img: ({ alt }) => <span>{alt}</span> }}>
-              {todo.body}
+              {text}
             </ReactMarkdown>
           </div>
           <Dependencies todo={todo} />

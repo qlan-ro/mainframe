@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { describeGate, RequestGroupBody } from './RequestToastBody';
+import { describeGate } from './describe-gate';
+import { RequestGroupBody, RequestToastBody } from './RequestToastBody';
 import { requestSummary, type RequestKind } from './request-model';
 
 const question = { question: 'Which environment?', options: [{ label: 'Prod' }] };
@@ -52,6 +53,71 @@ it.each([
   const entry = { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request };
   const { actions } = describeGate(entry, vi.fn(), 'chat-1');
   expect(actions.map(({ main, label }) => (main ? `*${label}` : label))).toEqual(labels);
+});
+
+it.each([
+  ['a command', { command: 'pnpm test' }, 'pnpm test', undefined, true],
+  ['its note', { command: 'pnpm test', description: 'Run it' }, 'pnpm test', 'The agent’s note: Run it', true],
+  [
+    '14 lines',
+    { command: Array(14).fill('ls').join('\n') },
+    'ls …',
+    'This command has 14 lines. Open the session to read it all.',
+    false,
+  ],
+  [
+    'one more setting',
+    { command: 'ls', run_in_background: true },
+    'ls',
+    'Open the session for the rest of the request.',
+    false,
+  ],
+])('shows %s, and allows it only when all of it is there', (_what, input, text, note, allows) => {
+  const request = { requestId: 'r', toolName: 'Bash', toolUseId: 't', input, suggestions: [] };
+  const { command, actions } = describeGate(
+    { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request },
+    vi.fn(),
+    'c',
+  );
+  expect(command).toMatchObject({ text });
+  expect(command?.note || undefined).toBe(note);
+  expect(actions.some(({ label }) => label === 'Allow once')).toBe(allows);
+});
+
+it.each([
+  [
+    'a tool that is no shell',
+    'mcp__prod-ssh__exec',
+    { command: 'rm -rf build' },
+    ['mcp__prod-ssh__exec', 'rm -rf build'],
+  ],
+  [
+    'a command with an address',
+    'Bash',
+    { command: 'deploy', url: 'https://prod.example' },
+    ['deploy', 'https://prod.example'],
+  ],
+])('names all that is allowed for %s', (_what, toolName, input, parts) => {
+  const request = { requestId: 'r', toolName, toolUseId: 't', input, suggestions: [] };
+  const entry = { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request };
+  const toast = {
+    ...describeGate(entry, vi.fn(), 'c'),
+    key: 'r',
+    kind: 'gate' as const,
+    chatId: 'c',
+    session: 's',
+    time: 0,
+  };
+  const { container } = render(<RequestToastBody request={toast} />);
+  expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
+  for (const part of parts) expect(container).toHaveTextContent(part);
+});
+
+it('offers no answer to another tool while its description is out of sight', () => {
+  const input = { command: 'restart', description: 'All production servers' };
+  const request = { requestId: 'r', toolName: 'mcp__ops__run', toolUseId: 't', input, suggestions: [] };
+  const { actions } = describeGate({ requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request }, vi.fn(), 'c');
+  expect(actions.map(({ label }) => label)).toEqual(['Open session', 'Reject']);
 });
 
 it('tells apart two files that differ by a space', () => {

@@ -45,6 +45,8 @@ export interface PendingGate {
 }
 
 export interface GateQueue {
+  /** The chat on screen. */
+  chatId?: string;
   /** The oldest request the turn waits on, else the oldest of all. */
   front: PendingGate | undefined;
   /** How many wait behind the front one. */
@@ -133,6 +135,7 @@ export function useGateQueue(): GateQueue {
     ranked.sort((a, b) => Number(a.apart) - Number(b.apart) || a.gate.entry.askedAt - b.gate.entry.askedAt);
     const queue: PendingGate[] = ranked.map(({ gate }) => gate);
     return {
+      chatId,
       front: queue[0],
       more: Math.max(0, queue.length - 1),
       waitingCalls: new Set(own.flatMap(({ agent }) => agent?.toolCallId ?? [])),

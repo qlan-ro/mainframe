@@ -81,7 +81,7 @@ function filesOf(rows: readonly OutboxRecord[], box: DraftStash) {
 /** How many files of the messages to a chat, in its box or in a row, quitting the app takes. */
 export function filesAtRisk(chat: string, box: DraftStash): 'all' | 'some' | undefined {
   const { uploaded, lost } = filesOf(placedIn(chat), box);
-  const rows = recordsOf(chat).filter(({ state }) => state !== 'placed' && state !== 'accepted');
+  const rows = recordsOf(chat).filter(({ state, aside }) => (state !== 'placed' || aside) && state !== 'accepted');
   const isUploaded = ({ message }: OutboxRecord) => (message?.attachmentIds?.length ?? 0) > 0;
   const inMemory = ({ message, draft }: OutboxRecord) => (message?.attachments ?? draft?.attachments ?? []).length > 0;
   const atRisk = lost.length > 0 || box.rest?.file || rows.some((row) => !isUploaded(row) && inMemory(row));
@@ -113,10 +113,16 @@ function missing(rows: OutboxRecord[], message: Message) {
   return rows.flatMap((r) => r.lost ?? []).filter((name) => !names.has(name));
 }
 
+/** False while the box is on its way, or lacks a file it came back without. */
+export function canLeaveBox(chat: string, message: Message) {
+  const rows = placedIn(chat);
+  return !rows.some((r) => r.token) && !missing(rows, message).length;
+}
+
 export function submitBox(chat: string, input: NewRecord & { message: Message }) {
   const rows = placedIn(chat);
   input = { ...input, temporary: temporaryAt(chat) };
-  if (rows.some((r) => r.token) || missing(rows, input.message).length) return;
+  if (!canLeaveBox(chat, input.message)) return;
   const [first] = rows;
   if (!first) return add(scope(chat), input);
   const same = rows.length === 1 && !changed(first, input.message);
@@ -141,7 +147,7 @@ export function submitBox(chat: string, input: NewRecord & { message: Message })
   return again?.id;
 }
 
-function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
+export function recordOf(rows: OutboxRecord[], box: DraftStash, setup?: DraftCfg) {
   const written = draftOf(box);
   const { uploaded, lost, files, ids, cards } = filesOf(rows, box);
   const fileReference = box.rest?.file?.reference;

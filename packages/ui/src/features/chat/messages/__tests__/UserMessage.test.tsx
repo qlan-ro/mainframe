@@ -5,6 +5,7 @@ import type { HTMLAttributes } from 'react';
 import type { Skill } from '@qlan-ro/mainframe-types';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { composeDraft } from '../../composer/draft-content/compose-message';
 import { usePhoneUploads } from '../../controller/phone-uploads';
 import { UserMessage } from '../UserMessage';
 
@@ -14,7 +15,9 @@ const state = vi.hoisted(() => ({
   retry: vi.fn(),
   adapterId: 'claude',
   queued: {},
+  openPlace: vi.fn(),
 }));
+vi.mock('@/features/sessions/open-session-place', () => ({ openSessionPlace: state.openPlace }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (s: unknown) => unknown) =>
     selector({ message: state.message, thread: { messages: [state.message] } }),
@@ -202,6 +205,15 @@ it('keeps the question visible while a long quote folds separately', () => {
   fireEvent.click(screen.getByTestId('chat-sent-quote'));
   expect(screen.getByTestId('chat-sent-quote')).toHaveAttribute('aria-expanded', 'true');
   expect(bubble()).toHaveTextContent('end of quote');
+});
+
+it('names the session a pasted answer was copied in, and goes back to it there', () => {
+  const from = { title: 'Refunds [late] *again*', place: { chatId: 'chat-2', messageId: 'a1' } };
+  show(composeDraft('Tell customers.', {}, [{ id: 'q', kind: 'quote', quote: 'A day late.', note: '', from }]).body);
+  expect(bubble()).toHaveTextContent('Tell customers.');
+  fireEvent.click(screen.getByTestId('chat-sent-quote'));
+  fireEvent.click(screen.getByRole('link', { name: 'Refunds [late] *again*' }));
+  expect(state.openPlace).toHaveBeenCalledExactlyOnceWith(from.place);
 });
 
 it('links file mentions, including quoted names', () => {

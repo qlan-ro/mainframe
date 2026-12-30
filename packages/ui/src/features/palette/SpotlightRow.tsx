@@ -48,7 +48,9 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
     >
       <div>
         <span className="flex min-w-0 items-center gap-2">
-          <FadeLabel className={`flex-1 ${mono ? 'font-mono' : ''}`}>{row.title}</FadeLabel>
+          <FadeLabel className={`flex-1 ${mono ? 'font-mono' : ''}`}>
+            {row.match ? <Snippet text={row.title} term={row.match} /> : row.title}
+          </FadeLabel>
           {row.sub && <FadeLabel className="max-w-[40%] text-meta text-muted-foreground">{row.sub}</FadeLabel>}
           {(row.status || row.tag) && (
             <span

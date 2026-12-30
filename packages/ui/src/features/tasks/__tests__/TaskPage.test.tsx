@@ -8,6 +8,8 @@ import { TaskPage } from '../TaskPage';
 import { useTodosStore } from '../use-todos-store';
 import { useTasksModal } from '../use-tasks-modal';
 
+const openSessionPlace = vi.hoisted(() => vi.fn());
+vi.mock('@/features/sessions/open-session-place', () => ({ openSessionPlace }));
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([{ number: 2, id: 'source', title: 'Collect seeds', status: 'done' }]),
   listAttachments: vi.fn().mockResolvedValue([{ id: 'img', filename: 'plant.png', mimeType: 'image/png' }]),
@@ -70,4 +72,16 @@ it.each([
   await userEvent.click(field);
   await userEvent.click(screen.getByRole('option', { name }));
   expect(updateTodo).toHaveBeenLastCalledWith(31543, 'garden', { status, resolution: null });
+});
+
+it('says which session the task came from and goes back to that message', async () => {
+  const body = 'All of it.\n\nFrom [Refunds \\[late\\]](mainframe://sessions/chat-2?message=a1)';
+  const close = await readTask({ ...todo, body });
+  expect(screen.getByRole('dialog')).toHaveTextContent('All of it.');
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  await userEvent.click(screen.getByRole('link', { name: 'Refunds [late]' }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(openSessionPlace).toHaveBeenCalledWith(
+    expect.objectContaining({ chatId: 'chat-2', messageId: 'a1', words: 'All of it.' }),
+  );
 });

@@ -48,7 +48,9 @@ import { composerOnly, isEmptyDraft } from '../../runtime/draft-stash';
 import { mfToast } from '@/lib/toast';
 import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
 import { useAui, useAuiState } from '@assistant-ui/react';
+import { useLayoutStore } from '@/store/layout';
 import { isDraftSessionId } from '@/store/layout-persist';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
 import { withSteer } from '../../controller/steer';
 import { patchDraftConfig, useDraftConfig } from '@/features/sessions/runtime/draft-config';
@@ -56,22 +58,18 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-on/run-on-handoff';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
-import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from '../attachment-adapter';
-import { itemsOf } from '../draft-content/draft-rest';
+import { isAttachmentUnready, toUploadItems } from '../attachment-adapter';
 import { settlePicks } from '../draft-content/open-picks';
-import type { DraftStash } from '../../runtime/draft-stash';
-import { composeDraft, referenceId, taskId } from '../draft-content/compose-message';
-import { useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
-import { useSessionReferences } from '../sessions/session-reference-store';
+import { useDraftItems } from '../draft-content/draft-content-store';
+import { bringAside } from '../../outbox/aside';
 import { submitBox } from '../../outbox/keep-box';
-import { clearPlaced, getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
-import { useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
-import { refuseReference } from '../../file-reference/submit-guard';
+import { askInSideChat } from './ask-in-side-chat';
+import { emptyComposer, readOutgoing, userMessage, type Composer, type Outgoing } from './outgoing-draft';
+import { useCanAskSide } from './use-can-ask-side';
+import { getRecord, outboxMetadata, setupInBox } from '../../outbox/outbox';
 
-/** `steer` folds the message into the running turn; anything else sends or queues it (C9). */
-export type SubmitComposition = (mode?: EnterWhileRunning) => void;
-
-type Composer = ReturnType<typeof useAui>['composer'];
+/** `steer` folds the message into the running turn, `side` asks the side chat; anything else sends or queues it (C9). */
+export type SubmitComposition = (mode?: EnterWhileRunning | 'side') => void;
 
 function plainNote(threadId: string, composer: Composer) {
   return isEmptyDraft(composerOnly(readDraft(threadId, [{ ...readLiveComposerState(composer), text: '' }])));
@@ -87,20 +85,13 @@ function submitKnowledge(threadId: string, composer: Composer, text: string) {
   });
 }
 
-function keepUnsent(
-  threadId: string,
-  composer: Composer,
-  draft: DraftStash,
-  body: string,
-  files: Parameters<typeof toUploadItems>[0],
-) {
+function keepUnsent(threadId: string, { draft, body, attachments: files, submitted }: Outgoing) {
   const controller = chatControllerRegistry.get(threadId);
   const chat = !isDraftSessionId(threadId) || controller?.hasRemoteId() ? (controller?.getDaemonId() ?? threadId) : '';
   const config = controller?.getState().chatConfig;
   const fileReference = draft.rest?.file?.reference;
-  const { text, attachments } = readLiveComposerState(composer);
   const uploads = toUploadItems(files);
-  if (uploads.length !== (files?.length ?? 0)) return;
+  if (uploads.length !== files.length) return;
   return submitBox(chat || threadId, {
     message: {
       text: body.trim(),
@@ -109,12 +100,7 @@ function keepUnsent(
     },
     ...(!chat && { first: true as const }),
     ...(config && { temporary: config.temporary === true, projectId: config.projectId ?? undefined }),
-    draft: {
-      text,
-      items: itemsOf(draft.rest),
-      attachments: [...attachments],
-      references: draft.rest?.bound.references ?? {},
-    },
+    draft: submitted,
     setup: draft.setup ?? setupInBox(chat || threadId),
   });
 }
@@ -165,47 +151,38 @@ export function useSubmitComposition(): SubmitComposition {
   const connected = useIsConnected();
   const aui = useAui();
   const threadId = useActiveThreadId();
+  const port = useKnownDaemonPort();
+  const canAskSide = useCanAskSide();
+
+  function askSide(id: string) {
+    if (!canAskSide || port === null) return;
+    void askInSideChat({
+      threadId: id,
+      chatId: chatControllerRegistry.get(id)?.getDaemonId() ?? id,
+      sessionId: useLayoutStore.getState().activeSessionId,
+      port,
+      composer: aui.composer,
+      content: () => contentAt(id, aui.composer),
+    });
+  }
 
   return useCheckedNotes(threadId, (mode) => {
     if (!connected || threadId == null || runOnBlocks(threadId)) return;
     const composer = aui.composer;
-    const state = readLiveComposerState(composer);
-    if (state.attachments.some(isAttachmentUnready)) return;
-    const draft = readDraft(threadId, []);
-    const task = draft.setup?.task;
-    const items = itemsOf(draft.rest);
-    if (!task && !state.text.trim() && state.attachments.length === 0 && items.length === 0) return;
-
-    if (isKnowledgeCommand(state.text)) {
-      submitKnowledge(threadId, composer, state.text);
-      return;
-    }
-    const chosen = draft.rest?.file;
-    if (refuseReference(threadId, chosen)) return;
-    const content = composeDraft(state.text, draft.rest?.bound.references ?? {}, items, {
-      files: state.attachments.map(({ id, name, type }) => ({ id, name, image: type === 'image' })),
-      targets: [...(task ? [taskId(task)] : []), ...(chosen ? [referenceId(chosen)] : [])],
-      prompt: task?.prompt,
-    });
-    const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
-    const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
-    const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
-    const unsentId = keepUnsent(threadId, composer, draft, content.body, attachments);
+    const outgoing = readOutgoing(threadId, composer);
+    if (!outgoing) return;
+    const { text } = outgoing.submitted;
+    if (isKnowledgeCommand(text)) return submitKnowledge(threadId, composer, text);
+    if (mode === 'side') return askSide(threadId);
+    const unsentId = keepUnsent(threadId, outgoing);
     if (!unsentId) return;
-    aui.thread.append({
-      role: 'user',
-      content: [{ type: 'text', text: content.body }],
-      attachments,
-      runConfig,
-      metadata: outboxMetadata(unsentId),
-    });
-    if (task) patchDraftConfig(threadId, { task: undefined, taskKey: undefined });
-    clearPlaced(getRecord(unsentId)?.chat ?? threadId);
+    const message = userMessage(outgoing, outboxMetadata(unsentId));
+    aui.thread.append(mode === 'steer' ? { ...message, runConfig: withSteer(message.runConfig) } : message);
+    if (outgoing.task) patchDraftConfig(threadId, { task: undefined, taskKey: undefined });
+    const chat = getRecord(unsentId)?.chat ?? threadId;
     endRunOn(threadId);
-    composer.reset();
-    useDraftContent.getState().clear(threadId);
-    useSessionReferences.getState().clear(threadId);
-    useFileReferences.getState().clear(threadId, chosen);
+    emptyComposer(threadId, composer, outgoing, chat);
+    bringAside(chat);
   });
 }
 

@@ -1,9 +1,11 @@
+import { chordHint } from '@/features/shortcuts/chord-hint';
+import { useKeybindingsStore } from '@/features/shortcuts/keybindings-store';
 import { pathWithin } from '@/lib/files/file-ref';
 import { useWorkingFolder } from '../tools/chat-file-bases';
 import { editsText, EditStats, RequestedEdits } from './RequestedEdits';
 import { editsTitle, requestedEdits, visibleEdits, type RequestedEdit } from './requested-edits';
 import { hasHiddenDetails } from './hidden-details';
-import { requestSummary } from './request-summary';
+import { requestSummary, SHELLS } from './request-summary';
 import { folderWarning, RequestedFolder, requestedFolder } from './RequestedFolder';
 import { useRef, useState } from 'react';
 import { ChevronRight, ShieldIcon, TerminalIcon } from 'lucide-react';
@@ -28,9 +30,6 @@ export type { ReplyFn } from './gate-types';
 /** Marks the block `useShownToEnd` measures; focusable so that the button that showed it can hand focus on. */
 const allowedPart = (id: string) => ({ 'data-allowed-part': id, tabIndex: -1 });
 const ALLOWED_PART = 'rounded-sm focus-visible:focus-line-inset';
-
-/** Shells whose name needs no line of its own beside "Run a command". */
-const SHELLS = new Set(['Bash', 'command_execution']);
 
 /** The tool and its command are shown whole: the gate's slot scrolls them, and the count says how far they go. */
 function ToolRequest({ toolName, command }: { toolName: string; command?: string }) {
@@ -88,6 +87,21 @@ function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void
       Details
       <ChevronRight className={cn('size-3 transition-transform', open && 'rotate-90')} />
     </button>
+  );
+}
+
+/** The key that leads here from the message box; on the request, its answers show their own. */
+function RequestKey() {
+  const chord = useKeybindingsStore(() => chordHint('chat.focus-composer'));
+  if (!chord || document.documentElement.dataset.transcriptDensity === 'touch') return null;
+  return (
+    <kbd
+      aria-hidden
+      data-testid="chat-gate-key"
+      className="rounded-sm border border-input px-1 font-sans text-meta/[18px] text-muted-foreground group-focus-within/gate:hidden"
+    >
+      {chord}
+    </kbd>
   );
 }
 
@@ -208,9 +222,12 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           titleSpelledOut={action != null}
           titleNote={command ? <CommandLines command={command} /> : edits && <EditStats edits={edits} />}
           right={
-            hasHiddenDetails(details, { command, edits }) && (
-              <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
-            )
+            <>
+              {hasHiddenDetails(details, { command, edits }) && (
+                <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+              )}
+              <RequestKey />
+            </>
           }
           titleClassName={action == null && context?.title == null ? 'gate-default-permission-title' : undefined}
         />

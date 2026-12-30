@@ -9,6 +9,8 @@
 import type { ComponentProps } from 'react';
 import { PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { useComposerCard } from '../../composer-card-context';
+import { takeReturnToField } from '../open-config-menu';
 
 const insideQuestion = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role=alertdialog],[role=dialog]') != null;
@@ -17,12 +19,20 @@ const holdsEscape = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-holds-escape]') != null;
 
 export function PickerPopover({ className, onEscapeKeyDown, ...props }: ComponentProps<typeof PopoverContent>) {
+  const card = useComposerCard();
   return (
     <PopoverContent
       side="top"
       onEscapeKeyDown={(event) => {
         if (holdsEscape(event.target)) event.preventDefault();
         onEscapeKeyDown?.(event);
+      }}
+      onPointerDownOutside={() => takeReturnToField(card)}
+      onCloseAutoFocus={(event) => {
+        const field = takeReturnToField(card);
+        if (!field) return;
+        event.preventDefault();
+        field.focus();
       }}
       sideOffset={6}
       collisionPadding={8}

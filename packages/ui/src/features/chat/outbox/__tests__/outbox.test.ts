@@ -58,13 +58,17 @@ it('forgets a removed worker’s messages, on disk too', () => {
 });
 
 it('writes the words and the file ids, and never file bytes, pictures or a referenced file’s text', () => {
+  const from = { title: 'Why refunds show up late', place: { chatId: 'chat-2' } };
   const id = add({
     chat: 'chat-1',
     temporary: false,
     state: 'failed',
     draft: {
       ...draftOf('the words'),
-      items: [{ kind: 'capture', id: 'c', type: 'element', selector: '#a', imageDataUrl: 'PICTURE', note: 'the note' }],
+      items: [
+        { kind: 'capture', id: 'c', type: 'element', selector: '#a', imageDataUrl: 'PICTURE', note: 'the note' },
+        { kind: 'quote', id: 'q', quote: 'A day late.', note: '', from },
+      ],
       attachments: [{ id: 'f', name: 'plan.txt', file: new File(['BYTES'], 'plan.txt'), content: 'BYTES' } as never],
     },
     message: {
@@ -76,7 +80,9 @@ it('writes the words and the file ids, and never file bytes, pictures or a refer
   expect(onDisk()).toContain('the words');
   expect(onDisk()).toContain('the note');
   expect(onDisk()).not.toMatch(/BYTES|PICTURE/);
-  expect(readAll()).toMatchObject([{ id, lost: ['plan.txt', 'secrets.env'] }]);
+  expect(readAll()).toMatchObject([
+    { id, lost: ['plan.txt', 'secrets.env'], draft: { items: [{ id: 'c' }, { quote: 'A day late.', from }] } },
+  ]);
   change(id, ['failed'], ({ message }) => ({ message: { ...message!, attachmentIds: ['up-1'], sendMeta: undefined } }));
   expect(readAll()[0]).toMatchObject({ message: { attachmentIds: ['up-1'] } });
   expect(readAll()[0]!.lost).toBeUndefined();
