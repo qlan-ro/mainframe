@@ -5,6 +5,8 @@ import { generateTheme } from './generate-theme.cjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const exceptions = new Set([
+  // Expo builds the start screen from it, before any theme is loaded.
+  'app.json',
   'desktop-palette.generated.css',
   'theme/desktop-palette.generated.ts',
   'scripts/generate-theme.cjs',
@@ -48,7 +50,8 @@ const toneFiles = new Set([
   'gallery/fixtures.ts',
   'lib/quota-format.ts',
 ]);
-const nativeExports = /^(export const (?:MV_SHADOWS|MV_ADAPTERS|MV_SERVER_TINTS|HEX_BLACK|MV_TOGGLE_TRACK)\b[^;]+;)/gm;
+const nativeExports =
+  /^(export const (?:MV_SHADOWS|MV_ADAPTERS|MV_SERVER_TINTS|HEX_BLACK|BRAND|MV_TOGGLE_TRACK)\b[^;]+;)/gm;
 
 export function hasRawColour(line, file) {
   const hasNamedProperty = [...line.matchAll(propertyColor)].some(([, name]) => cssNames.has(name.toLowerCase()));
