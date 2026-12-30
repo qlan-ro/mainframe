@@ -38,6 +38,7 @@ const colors = {
   green: 'success',
   codeBg: 'mf-code-bg',
   scrim: 'mf-scrim',
+  findTint: 'mf-find-tint',
 };
 
 function declarations(css, selector) {

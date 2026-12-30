@@ -50,7 +50,6 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
       selectedSynthetic: new Set(),
     },
     'recent',
-    '',
     { unread: new Set([parent.id]), now },
   );
   expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
@@ -72,7 +71,7 @@ it('keeps new failures above pinned work until read and sends plans to the whole
     selectedSynthetic: new Set<never>(),
   };
   const list = (seen = new Map<string, string>()) =>
-    mobileSessionGroups(listedMobileSessions([failed, plan], new Set(), seen), [], filters, 'recent', '', { now });
+    mobileSessionGroups(listedMobileSessions([failed, plan], new Set(), seen), [], filters, 'recent', { now });
   expect(list()[0]).toMatchObject({
     label: 'Needs you',
     rows: [
@@ -99,7 +98,7 @@ it('says when a session at its limit continues, and asks for the person only whe
     selectedSynthetic: new Set<never>(),
   };
   const chats = listedMobileSessions([stopped('Goes on', false), stopped('Waits', true)], new Set(), new Map());
-  const groups = mobileSessionGroups(chats, [], all, 'recent', '', { now });
+  const groups = mobileSessionGroups(chats, [], all, 'recent', { now });
   expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
     ['Needs you', ['Waits']],
     ['Today', ['Goes on']],
@@ -119,8 +118,8 @@ it('marks a chat with a proposal or a suggested hand-off like one that asks for 
     selectedSynthetic: new Set<never>(),
   };
   const rows = (statusFilter: StatusFilter) =>
-    mobileSessionGroups(listedMobileSessions(chats), [], { ...all, statusFilter }, 'recent', '', { now }).flatMap(
-      (group) => group.rows.map(({ id, attention }) => [id, attention]),
+    mobileSessionGroups(listedMobileSessions(chats), [], { ...all, statusFilter }, 'recent', { now }).flatMap((group) =>
+      group.rows.map(({ id, attention }) => [id, attention]),
     );
   expect(Object.fromEntries(rows('all'))).toEqual({ Home: true, Asks: true, Quiet: false });
   expect(Object.fromEntries(rows('needs-you'))).toEqual({ Home: true, Asks: true });
@@ -140,7 +139,7 @@ it('leaves out the original of a finished move, and says where an unfinished or 
     selectedSynthetic: new Set<never>(),
   };
   const members = [{ membershipId: 'm1', name: 'Olivia' }] as CloudMember[];
-  const groups = mobileSessionGroups(listedMobileSessions(chats), [], everything, 'recent', '', { members, now });
+  const groups = mobileSessionGroups(listedMobileSessions(chats), [], everything, 'recent', { members, now });
   expect(Object.fromEntries(groups.flatMap(({ rows }) => rows.map(({ id, time }) => [id, time])))).toEqual({
     'Half way': 'Moving',
     'Handed over': 'With Olivia',
@@ -165,7 +164,7 @@ it('names the project of a session whose title is used in another project too', 
     selectedTags: new Set<string>(),
     selectedSynthetic: new Set<never>(),
   };
-  const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', '', { now });
+  const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', { now });
   const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
   expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: 'Orchard', four: 'Orchard' });
 });
@@ -189,7 +188,7 @@ it('names a server left running without calling its session at work', () => {
     selectedTags: new Set<string>(),
     selectedSynthetic: new Set<never>(),
   };
-  const [group] = mobileSessionGroups(listedMobileSessions(chats), [], all, 'recent', '', { now });
+  const [group] = mobileSessionGroups(listedMobileSessions(chats), [], all, 'recent', { now });
   expect(group?.rows.map(({ id, working, stillRuns }) => [id, working, stillRuns])).toEqual([
     ['Answered', false, 'pnpm preview, port 4173'],
     ['Builds', true, undefined],

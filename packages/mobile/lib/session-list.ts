@@ -14,6 +14,7 @@ import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-mode
 import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { SessionRowVM } from '../components/SessionRow';
+import { unsentWord, type UnsentMessage } from './unsent-message';
 
 export function listedMobileSessions(
   chats: Chat[],
@@ -67,62 +68,72 @@ function whereItWent({ to }: MovedTo, members: readonly CloudMember[]): string {
   return name ? `With ${name}` : 'Handed off';
 }
 
-interface ListState {
+export interface ListState {
   unread?: ReadonlySet<string>;
   /** Everyone in the person's shared projects. */
   members?: readonly CloudMember[];
   now?: number;
+  /** Messages that didn't go out, by session. */
+  unsent?: ReadonlyMap<string, UnsentMessage>;
+}
+
+export type ListedSession = ReturnType<typeof listedMobileSessions>[number];
+
+export function sessionRow(
+  { id, title, custom }: ListedSession,
+  project: string | undefined,
+  { unread, members = [], now = Date.now(), unsent }: ListState,
+): SessionRowVM {
+  const status = sessionStatus(custom);
+  const limit = limitStop(custom.stoppedBy, now);
+  const waits = unsent?.get(id);
+  return {
+    id,
+    title: title ?? 'Untitled session',
+    project: custom.noProject ? 'No project' : project,
+    pinned: custom.pinned,
+    failed: status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
+    limit: limit && status === 'idle' ? limitWord(limit, now).replace(/^(at|on) /, 'Continues $1 ') : undefined,
+    stillRuns: custom.servers?.map(({ command, port }) => `${command}, port ${port}`).join(' and ') || undefined,
+    reason: 'reason' in custom ? stateWord(custom.reason) : undefined,
+    answerable:
+      custom.displayStatus === 'waiting' && !custom.delegation && !('fullReview' in custom && custom.fullReview),
+    time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
+    working: status === 'running',
+    attention: status === 'needs-you',
+    unread: unread?.has(id) ?? false,
+    unsent: waits && { word: unsentWord(waits), text: waits.text || 'Pictures' },
+    temporary: custom.temporary,
+  };
+}
+
+/** What the list's filters leave. A session that failed counts as one that needs the person. */
+export function filterSessions(items: ListedSession[], filters: SessionFilters) {
+  const needsYou = filters.statusFilter === 'needs-you';
+  return applySessionFilters(
+    needsYou ? items.filter(needsAttention) : items,
+    needsYou ? { ...filters, statusFilter: 'all' } : filters,
+  );
 }
 
 export function mobileSessionGroups(
-  items: ReturnType<typeof listedMobileSessions>,
+  items: ListedSession[],
   projects: Project[],
   filters: SessionFilters,
   sort: SortMode,
-  search: string,
-  { unread = new Set(), members = [], now = Date.now() }: ListState = {},
+  state: ListState = {},
 ): MobileSessionGroup[] {
   const names = new Map(projects.map((project) => [project.id, project.name]));
-  const query = search.trim().toLowerCase();
-  const candidates = filters.statusFilter === 'needs-you' ? items.filter(needsAttention) : items;
-  const visible = applySessionFilters(
-    candidates,
-    filters.statusFilter === 'needs-you' ? { ...filters, statusFilter: 'all' } : filters,
-  ).filter(
-    ({ title, custom }) =>
-      !query ||
-      [title, custom.adapterId, names.get(custom.projectId), custom.branchName].some((value) =>
-        value?.toLowerCase().includes(query),
-      ),
-  );
+  const visible = filterSessions(items, filters);
   const waiting = visible.filter(needsAttention).sort((a, b) => b.custom.updatedAt - a.custom.updatedAt);
   const rest = visible.filter((item) => !needsAttention(item));
-  const groups = arrangeSessions(rest, sort, now, projects);
+  const groups = arrangeSessions(rest, sort, state.now ?? Date.now(), projects);
   if (waiting.length) groups.unshift({ label: 'Needs you', items: waiting, depths: {} });
   return groups.map(({ label, items, depths }) => ({
     label,
-    rows: items.map(({ id, title, custom }) => {
-      const status = sessionStatus(custom);
-      const limit = limitStop(custom.stoppedBy, now);
-      return {
-        id,
-        title: title ?? 'Untitled session',
-        project: custom.noProject ? 'No project' : names.get(custom.projectId),
-        pinned: custom.pinned,
-        failed:
-          status === 'idle' && (limit ? !limit.byItself : 'unseenFailure' in custom && custom.unseenFailure === true),
-        limit: limit && status === 'idle' ? limitWord(limit, now).replace(/^(at|on) /, 'Continues $1 ') : undefined,
-        stillRuns: custom.servers?.map(({ command, port }) => `${command}, port ${port}`).join(' and ') || undefined,
-        reason: 'reason' in custom ? stateWord(custom.reason) : undefined,
-        answerable:
-          custom.displayStatus === 'waiting' && !custom.delegation && !('fullReview' in custom && custom.fullReview),
-        time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
-        depth: depths[id] ?? 0,
-        working: status === 'running',
-        attention: status === 'needs-you',
-        unread: unread.has(id),
-        temporary: custom.temporary,
-      };
-    }),
+    rows: items.map((item) => ({
+      ...sessionRow(item, names.get(item.custom.projectId), state),
+      depth: depths[item.id] ?? 0,
+    })),
   }));
 }

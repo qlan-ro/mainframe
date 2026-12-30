@@ -51,6 +51,13 @@ export const discardChat = (chatId: string) =>
 
 export const pinChat = (id: string, pinned: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).pinChat(0, id, pinned));
+
+export const getPendingRequest = (id: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getPendingRequest(0, id));
+
+export const searchChatText = (ids: string[], query: string, signal: AbortSignal) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).searchChatText(0, ids, query, signal));
+
 export const checkArchive = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).checkArchive(0, chatId));
 export const archiveChat = (chatId: string, deleteWorktree: boolean) =>

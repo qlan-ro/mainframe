@@ -36,6 +36,7 @@ export interface MVTheme {
   codeBg: string;
   statusLight: boolean;
   scrim: string;
+  findTint: string;
 }
 
 export const MV_LIGHT: MVTheme = {

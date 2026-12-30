@@ -20,6 +20,8 @@ export interface MenuRow {
 }
 
 interface MenuProps {
+  /** What the menu is about, above its rows. */
+  card?: ReactNode;
   visible: boolean;
   onClose: () => void;
   rows: MenuRow[];
@@ -36,7 +38,8 @@ interface MenuProps {
 /** Keeps the panel clear of the status bar and the home indicator when it is anchored near an edge. */
 const MENU_EDGE_MARGIN = 60;
 
-export function Menu({ visible, onClose, rows, width = 250, style, testID = 'menu', anchorPageY, overlay }: MenuProps) {
+export function Menu(props: MenuProps) {
+  const { card, visible, onClose, rows, width = 250, style, testID = 'menu', anchorPageY, overlay } = props;
   const { theme: colorScheme } = useUniwind();
   const shadow = MV_SHADOWS[colorScheme === 'dark' ? 'dark' : 'light'];
   const { height: windowHeight } = useWindowDimensions();
@@ -133,9 +136,14 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
       className="absolute inset-0"
     >
       <View className="absolute inset-0" style={{ backgroundColor: hexAlpha(HEX_BLACK, 0.14) }} />
-      <BlurView intensity={6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
+      <BlurView intensity={card ? 24 : 6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
       {anchored ? (
         <View style={{ position: 'absolute', top, left: 24, right: 24, alignItems: 'flex-end' }}>{panel}</View>
+      ) : card ? (
+        <View className="flex-1 justify-center gap-2.5 px-4">
+          {card}
+          <View className="items-end">{panel}</View>
+        </View>
       ) : (
         <View className="flex-1 items-center justify-center">{panel}</View>
       )}

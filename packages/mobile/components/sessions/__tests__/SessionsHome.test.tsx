@@ -27,7 +27,12 @@ vi.mock('../../SessionRow', () => ({
     return <button onClick={onPress}>{session.title}</button>;
   },
 }));
-vi.mock('../../ui/nav-bar', () => ({ NavBar: () => null }));
+vi.mock('../../ui/nav-bar', () => ({
+  NavBar: () => null,
+  NavBarChrome: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock('expo-router', () => ({ useIsFocused: () => true, usePathname: () => '/' }));
+vi.mock('../SessionPeekCard', () => ({ SessionPeekCard: () => null }));
 vi.mock('../../ui/group', () => ({
   Divider: () => null,
   Group: ({ children }: { children: React.ReactNode }) => children,
@@ -101,11 +106,11 @@ describe('with no rows', () => {
   });
 });
 
-it('stops searching when the search box closes', () => {
+it('keeps the words until Cancel', () => {
   const onSearchChange = vi.fn();
   render(<SessionsHome {...props} search="inv" onSearchChange={onSearchChange} />);
   fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }));
   expect(onSearchChange).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(onSearchChange).toHaveBeenCalledWith('');
 });

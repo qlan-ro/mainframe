@@ -34,6 +34,7 @@
       --color-mv-green: #1d7a46;
       --color-mv-code-bg: rgba(0, 0, 0, 0.06);
       --color-mv-scrim: rgba(0, 0, 0, 0.4);
+      --color-mv-find-tint: rgba(251, 191, 36, 0.32);
     }
     @variant dark {
       --color-mv-accent: #0a84ff;
@@ -68,6 +69,7 @@
       --color-mv-green: #4cc38a;
       --color-mv-code-bg: rgba(255, 255, 255, 0.09);
       --color-mv-scrim: rgba(0, 0, 0, 0.55);
+      --color-mv-find-tint: rgba(251, 191, 36, 0.32);
     }
   }
 }

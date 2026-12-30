@@ -1,6 +1,6 @@
 import { activate, useWorkerStatus, WorkerAction, workerFix } from './WorkerPage';
 import { PhonePermission } from './PushGroup';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
 import { Text } from '../ui/text';
 import Constants from 'expo-constants';
@@ -12,6 +12,7 @@ import { SegmentedControl } from '../ui/segmented';
 import { ServerChip, ConnDot } from '../ui/chips';
 import { STATUS_COPY, statusTone } from '../daemon/status';
 import { AddServerSheet } from '../daemon/AddServerSheet';
+import { useTabPage } from '../../store/tab-scroll';
 import { useSettingsStore } from '../../store/settings';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { useWorkerProjects, type Worker } from '../../hooks/useWorkers';
@@ -155,10 +156,16 @@ function AppearanceGroup() {
 }
 
 export function SettingsScreen() {
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { compact, ...scroll } = useTabPage('settings', () => list.current?.scrollTo({ y: 0 }));
   return (
     <View className="flex-1 bg-mv-window-bg">
-      <NavBar large title="Settings" testID="settings-nav-bar" />
-      <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}>
+      <NavBar large compact={compact} title="Settings" testID="settings-nav-bar" />
+      <ScrollView
+        ref={list}
+        {...scroll}
+        contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
+      >
         <ServersGroup open={(id) => openScreen({ pathname: '/(tabs)/settings/worker/[id]', params: { id } })} />
         <CloudGroup />
         <Group header="This phone">

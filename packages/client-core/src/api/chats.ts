@@ -10,6 +10,7 @@ import type {
   ChatSegment,
   ClaudeWorkflowAgentFiles,
   ClaudeWorkflowRun,
+  ControlRequest,
   ExecutionMode,
   ForkChatRequest,
   IdleArchiveRequest,
@@ -186,6 +187,18 @@ function chatControls(http: ChatHttp) {
   return { resumeChat, trustWorkspace, getToolResultContent };
 }
 
+export interface ChatTextHit {
+  id: string;
+  role: 'user' | 'assistant';
+  snippet: string;
+}
+
+export interface ChatTextAnswer {
+  hits: ChatTextHit[];
+  /** Chats that couldn't be read. */
+  skipped: number;
+}
+
 function chatDetails(http: ChatHttp) {
   /** Pin or unpin a chat (PATCH /api/chats/:id/pinned). */
   const pinChat = (port: number, chatId: string, pinned: boolean): Promise<Chat> =>
@@ -195,7 +208,20 @@ function chatDetails(http: ChatHttp) {
   const getChatSegments = (port: number, chatId: string): Promise<ChatSegment[]> =>
     http.request<ChatSegment[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/segments`);
 
-  return { pinChat, getChatSegments };
+  /** What the chat waits on the person for, or null. */
+  const getPendingRequest = (port: number, chatId: string): Promise<ControlRequest | null> =>
+    http.request<ControlRequest | null>('GET', `${http.apiBase(port)}/api/chats/${chatId}/pending-permission`);
+
+  /** The latest place each of up to 24 chats says `query`, archived ones included. */
+  const searchChatText = (
+    port: number,
+    ids: string[],
+    query: string,
+    signal?: ClientAbortSignal,
+  ): Promise<ChatTextAnswer> =>
+    http.request<ChatTextAnswer>('POST', `${http.apiBase(port)}/api/chats/search/text`, { ids, query }, signal);
+
+  return { pinChat, getChatSegments, getPendingRequest, searchChatText };
 }
 
 function chatArchiving(http: ChatHttp) {
