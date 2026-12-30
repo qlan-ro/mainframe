@@ -87,6 +87,7 @@ chat_row! {
     scratch_path: Option<String> = "scratch_path",
     parent_chat_id: Option<String> = "parent_chat_id",
     imported_at: Option<String> = "imported_at",
+    last_written_at: Option<String> = "last_written_at",
     task_key: Option<String> = "task_key",
     task_started_at: Option<String> = "task_started_at",
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
@@ -200,6 +201,7 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             imported_at: self.imported_at,
+            last_written_at: self.last_written_at,
             task_key: self.task_key,
             task_started_at: self.task_started_at,
             side_chat_id: self.side_chat_id,

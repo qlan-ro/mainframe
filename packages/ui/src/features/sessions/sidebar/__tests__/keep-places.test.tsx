@@ -37,6 +37,12 @@ it('leaves a session in place when its agent works, and lifts the one the person
 
   sending('b');
   expect(order(after)).toEqual(['b', 'a', 'c']);
+
+  const fromPhone = [at('a', 30), at('b', 20), rowItem('c', { updatedAt: 90, lastWrittenAt: Date.now() + 1000 })];
+  rerender({ items: fromPhone });
+  expect(order(fromPhone)).toEqual(['c', 'b', 'a']);
+  sending('a');
+  expect(order(fromPhone)).toEqual(['a', 'c', 'b']);
 });
 
 it('puts a session an agent started beside the one it came from, and lifts a session for its side chat', () => {

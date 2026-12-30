@@ -119,6 +119,8 @@ export interface Chat extends UnattendedQuestions {
   lastAnswer?: string;
   /** When the session was brought in from the terminal: what is older was said there. */
   importedAt?: string;
+  /** When the person last wrote in it or in its side chat, on any device. */
+  lastWrittenAt?: string;
   isRunning?: boolean;
   /** Live background work (agents/bash/workflows) — derived per response, never persisted. */
   backgroundActivity?: BackgroundActivity;

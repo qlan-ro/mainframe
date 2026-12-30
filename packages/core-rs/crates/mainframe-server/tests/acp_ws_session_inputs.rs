@@ -81,11 +81,15 @@ async fn inputs_reach_the_provider_and_a_missing_one_refuses_the_send_and_the_mo
     let record = get(&facade, &format!("/api/chats/{chat}")).await;
     assert_eq!(record["data"]["boundProjectPath"], json!(site));
     assert_eq!(record["data"]["inputFolders"], json!([briefs]));
+    assert_eq!(record["data"]["lastWrittenAt"], json!(null));
     assert_move_refused(&facade, &chat).await;
 
     let prompt = json!({ "sessionId": chat, "prompt": [{ "type": "text", "text": "build both" }] });
     let reply = request(&mut ws, 2, "session/prompt", prompt.clone()).await;
     assert!(reply.get("result").is_some(), "{reply}");
+    let record = get(&facade, &format!("/api/chats/{chat}")).await;
+    let wrote_at = record["data"]["lastWrittenAt"].clone();
+    assert!(wrote_at.is_string(), "{record}");
     let sent = adapter.sent()[0].0.clone();
     assert!(sent.starts_with("<mainframe-session-folders>"), "{sent}");
     assert!(
@@ -108,6 +112,7 @@ async fn inputs_reach_the_provider_and_a_missing_one_refuses_the_send_and_the_mo
     assert_eq!(adapter.sent().len(), 1, "no turn reaches the provider");
     let record = get(&facade, &format!("/api/chats/{chat}")).await;
     assert_eq!(record["data"]["missingInputFolders"], json!([briefs]));
+    assert_eq!(record["data"]["lastWrittenAt"], wrote_at);
 }
 
 #[tokio::test]

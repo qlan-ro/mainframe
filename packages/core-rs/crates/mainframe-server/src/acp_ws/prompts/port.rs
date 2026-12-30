@@ -12,6 +12,7 @@ use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptFailure, PromptRemedy};
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
 use mainframe_types::adapter::InterruptOutcome;
+use mainframe_types::time::now_iso8601;
 
 use super::super::hub::FacadeHub;
 use super::super::turn_end::TurnEnd;
@@ -101,8 +102,9 @@ impl PromptPort for ChatPort {
         submission: PromptSubmission,
     ) -> BoxFuture<'a, Result<PromptAdmission, SendError>> {
         Box::pin(async move {
+            let wrote_at = now_iso8601();
             let admitted = self.manager.submit_prompt(session, submission).await?;
-            self.manager.person_is_back(session);
+            self.manager.person_wrote(session, &wrote_at);
             Ok(admitted)
         })
     }
