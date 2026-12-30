@@ -9,30 +9,62 @@
     --mf-tr-code: color-mix(in srgb, var(--primary-foreground) 18%, var(--accent-fill));
   }
   & [data-testid].mf-tr-time.mf-tr-clock {
-    margin-block: 16px 22px;
+    margin-block: 16px 28px;
     justify-content: center;
     &::before,
     &::after {
       display: none;
     }
   }
-  /* The line under a message shows over the space below it. */
-  & [data-tr-message]:not(:hover, :focus-within) > .mf-tr-footer {
-    pointer-events: none;
+  & .mf-tr-finished {
+    padding-block: 0;
   }
+  & :not([data-tr-message]) > .mf-tr-finished {
+    padding-bottom: 6px;
+  }
+}
+/* The space below a message is its line's own, 2 px clear on both sides, so nothing moves or is covered when it shows. */
+:root:not([data-transcript-density='touch']) [data-bot-look='answers'] {
+  & [data-testid].mf-tr-time.mf-tr-clock {
+    margin-block: 0 22px;
+  }
+  & [data-tr-message] > .mf-tr-footer {
+    height: 20px;
+    &,
+    & > div {
+      gap: 4px;
+    }
+    & > * {
+      line-height: var(--text-meta--line-height);
+    }
+    & > time {
+      padding-inline: 4px;
+    }
+    & > div button {
+      width: 20px;
+      height: 20px;
+    }
+    & :focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  & .mf-bot-footer {
+    margin-block: -4px;
+  }
+  & [data-tr-user] {
+    padding-block: 0 24px;
+    & > .mf-tr-footer {
+      position: absolute;
+      inset: auto 0 2px auto;
+      margin: 0;
+      background: none;
+    }
+  }
+}
+[data-transcript-density='touch'] [data-bot-look='answers'] {
   padding-bottom: 20px;
-  & [data-tr-user],
-  & [data-tr-user='work-below'] {
-    padding-block: 14px 4px;
-  }
-  & [data-tr-user] > .mf-tr-footer {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    z-index: 1;
-    height: 24px;
-    margin: 0;
-    background: var(--background);
+  & [data-tr-user] {
+    padding-block: 8px 10px;
   }
 }
 .mf-bot-bubble {

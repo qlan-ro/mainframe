@@ -10,7 +10,7 @@ import { SeeSteps } from './BotFooter';
 /** `status`: what a screen reader hears, once per step. A remark that is being written would be read again and again. */
 function Line({ words, status = words, turnKey }: { words: string; status?: string; turnKey?: string }) {
   return (
-    <div data-testid="bot-working" className="group/working flex min-h-7 min-w-0 items-center gap-2.5 pt-1.5">
+    <div data-testid="bot-working" className="group/working flex min-h-7 min-w-0 items-center gap-2.5">
       <span aria-hidden className="mf-bot-dots flex shrink-0 gap-1">
         <i />
         <i />

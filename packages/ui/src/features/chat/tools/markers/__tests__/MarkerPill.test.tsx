@@ -4,7 +4,7 @@ import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage }
 import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { EventMarker } from '../EventMarker';
 import { Zap } from 'lucide-react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MarkerPill, type MarkerPillProps } from '../MarkerPill';
 
@@ -44,6 +44,24 @@ it('is no control with nothing to open, spins while it runs and reads failed in 
   unmount();
   show({ state: 'failed' });
   expect(screen.getByTestId('pill')).toHaveClass('text-fail');
+});
+
+it('says a cut-off title in full on keyboard focus, and is no stop when it fits', async () => {
+  const user = userEvent.setup();
+  const target = 'Check every link in the upgrade guide against the published site';
+  const { unmount } = show({ target });
+  await user.tab();
+  expect(document.body).toHaveFocus();
+  unmount();
+
+  const width = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(400);
+  try {
+    show({ target });
+    await user.tab();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(`Used skill ${target}`);
+  } finally {
+    width.mockRestore();
+  }
 });
 
 const worktreePath = '/workspace/sample/.worktrees/format-cleanup';
