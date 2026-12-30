@@ -167,7 +167,7 @@ impl ChatManager {
     /// Broadcast `chat.updated` for a chat whose fields were persisted out-of-band
     /// (e.g. the tuning PATCH or worktree deletion).
     pub fn emit_chat_updated(&self, chat_id: &str) {
-        if let Some(chat) = self.get_chat(chat_id) {
+        if let Some(chat) = self.shared.chat_or_db(chat_id) {
             self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }
     }
