@@ -5,6 +5,8 @@ import { useUniwind } from 'uniwind';
 import { Text } from '../ui/text';
 import { Btn } from '../ui/btn';
 import { Spin } from '../ui/spin';
+import type { Worker } from '../../hooks/useWorkers';
+import { OtherWorkers } from './OtherWorkers';
 import type { Server as ServerModel } from '../../store/servers';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 
@@ -32,30 +34,33 @@ function PanelShell({
   graphic,
   title,
   body,
-  host,
+  more,
   actions,
 }: {
   testID: string;
   graphic: ReactNode;
   title: string;
   body: string;
-  host: ReactNode;
+  /** Between the words and the buttons. */
+  more: ReactNode;
   actions: ReactNode;
 }) {
   return (
-    <View testID={testID} className="w-full max-w-[360px] items-center self-center px-6">
-      <View style={{ width: 60, height: 60 }} className="items-center justify-center">
-        {graphic}
+    <View testID={testID} className="w-full items-center">
+      <View className="w-full max-w-[360px] items-center px-6">
+        <View style={{ width: 60, height: 60 }} className="items-center justify-center">
+          {graphic}
+        </View>
+        <Text
+          accessibilityRole="header"
+          className="mt-[18px] text-center text-mv-20 font-bold -tracking-[0.3px] text-mv-text"
+        >
+          {title}
+        </Text>
+        <Text className="mt-[7px] text-center text-mv-14 leading-5 text-mv-text-2">{body}</Text>
       </View>
-      <Text
-        accessibilityRole="header"
-        className="mt-[18px] text-center text-mv-20 font-bold -tracking-[0.3px] text-mv-text"
-      >
-        {title}
-      </Text>
-      <Text className="mt-[7px] text-center text-mv-14 leading-5 text-mv-text-2">{body}</Text>
-      {host}
-      <View className="mt-6 w-full gap-2.5">{actions}</View>
+      {more}
+      <View className="mt-6 w-full max-w-[360px] gap-2.5 px-6">{actions}</View>
     </View>
   );
 }
@@ -72,16 +77,28 @@ function SwitchServerButton({ onSwitch }: { onSwitch: () => void }) {
   );
 }
 
+const MINUTE = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+export function lastAnswer(at: number | undefined, now = Date.now()): string {
+  if (at === undefined) return '';
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  return `It last answered at ${MINUTE.format(at)}${today ? '' : ` on ${DAY.format(at)}`}.\n`;
+}
+
 export function UnreachablePanel({
   server,
+  answeredAt,
+  others,
   onRetry,
-  onSwitch,
 }: {
   server: ServerModel;
+  answeredAt?: number;
+  others: Worker[];
   onRetry: () => void;
-  onSwitch: () => void;
 }) {
   const { t } = usePalette();
+  const main = others.length === 0;
   return (
     <PanelShell
       testID="daemon-overlays-unreachable"
@@ -93,19 +110,16 @@ export function UnreachablePanel({
           <Server size={24} color={t.amber} />
         </>
       }
-      title={`Can't reach ${server.label}`}
-      body="Retrying over the tunnel. The worker is offline or its tunnel restarted."
-      host={<HostCapsule host={server.host} />}
+      title={`Can’t reach ${server.label}`}
+      body={`${lastAnswer(answeredAt)}Mainframe keeps trying.`}
+      more={<OtherWorkers workers={others} />}
       actions={
-        <>
-          <Btn testID="daemon-overlays-retry" kind="primary" onPress={onRetry}>
-            <View className="flex-row items-center gap-1.5">
-              <RefreshCw size={16} color={MV_LIGHT.onAccent} />
-              <Text className="text-mv-17 font-semibold text-mv-on-accent">Retry now</Text>
-            </View>
-          </Btn>
-          <SwitchServerButton onSwitch={onSwitch} />
-        </>
+        <Btn testID="daemon-overlays-retry" kind={main ? 'primary' : 'secondary'} onPress={onRetry}>
+          <View className="flex-row items-center gap-1.5">
+            <RefreshCw size={16} color={main ? MV_LIGHT.onAccent : t.text} />
+            <Text className={`text-mv-17 font-semibold ${main ? 'text-mv-on-accent' : 'text-mv-text'}`}>Retry now</Text>
+          </View>
+        </Btn>
       }
     />
   );
@@ -127,7 +141,7 @@ export function DisconnectedPanel({
       graphic={<Server size={26} color={t.text3} />}
       title={`${server.label} is disconnected`}
       body="You disconnected it from this phone. It’s still paired."
-      host={<HostCapsule host={server.host} />}
+      more={<HostCapsule host={server.host} />}
       actions={
         <>
           <Btn testID="daemon-overlays-connect" kind="primary" onPress={onConnect}>
@@ -176,7 +190,7 @@ export function NeedsRepairPanel({
       }
       title={`Pair ${server.label} again`}
       body="The worker rejected your access token — it was revoked or expired. Pair again to get a fresh one."
-      host={<HostCapsule host={server.host} badge={badge} />}
+      more={<HostCapsule host={server.host} badge={badge} />}
       actions={
         <>
           <Btn testID="daemon-overlays-repair" kind="primary" onPress={onRepair}>

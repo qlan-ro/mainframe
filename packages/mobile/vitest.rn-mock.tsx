@@ -285,3 +285,5 @@ export const Alert = { alert: (_title: string, _message?: string) => {} };
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
 export const Linking = { openURL: async (_url: string) => undefined, openSettings: async () => undefined };
+
+export const BackHandler = { addEventListener: () => ({ remove() {} }) };

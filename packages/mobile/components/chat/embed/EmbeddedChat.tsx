@@ -9,6 +9,8 @@ import { useUniwind } from 'uniwind';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ComputerStrip } from '../ComputerStrip';
+import { ConnectionLine } from '../ConnectionLine';
+import { NotifyCard } from '../NotifyCard';
 import { StoppedStrip } from '../StoppedStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatBot } from '../chat-bot';
@@ -83,7 +85,12 @@ export function EmbeddedChat({
         )}
         {!page && <ChatQuotaPill adapterId={chat?.adapterId} />}
         <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-        <ChatDock {...{ chatId, chat, readOnly, search, standing }} covered={page !== null} command={find.command} />
+        <ChatDock
+          {...{ chatId, chat, readOnly, search, standing }}
+          covered={page !== null}
+          working={state.chatId === chatId && state.running}
+          command={find.command}
+        />
         {page?.kind === 'agent' && (
           <AgentFooter title={page.title} onStop={page.stop && stop} stopping={page.stop === 'stopping'} />
         )}
@@ -98,12 +105,13 @@ type DockProps = {
   readOnly: boolean;
   /** A page over the transcript has the screen. */
   covered: boolean;
+  working: boolean;
   search: ReturnType<typeof useChatFind>;
   standing: Omit<ReturnType<typeof useChatStanding>, 'shared'>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 };
 
-function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, command }: DockProps) {
+function ChatDock({ chatId, chat, readOnly, covered, working, search, standing: state, command }: DockProps) {
   const { readOnly: stopped, offer, ...standing } = state;
   const computer = useChatComputer(chatId);
   return (
@@ -124,6 +132,7 @@ function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, co
         <ComputerStrip {...computer} />
         {!readOnly && !stopped && <StoppedStrip chat={chat} />}
         <ReadingBar chatId={chatId} />
+        <ConnectionLine />
         {(readOnly || stopped) && <ActiveTasksStrip chatId={chatId} />}
         {readOnly ? (
           <TaskFooter chat={chat} />
@@ -133,6 +142,7 @@ function ChatDock({ chatId, chat, readOnly, covered, search, standing: state, co
           </ReadOnlyChat>
         ) : (
           <>
+            <NotifyCard working={working} />
             {offer && <OfferNote {...offer} />}
             <EmbeddedComposer
               activity={

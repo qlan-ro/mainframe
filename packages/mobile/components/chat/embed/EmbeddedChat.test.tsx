@@ -16,6 +16,7 @@ const { activate, focus, focused, release, retry, host } = vi.hoisted(() => ({
   retry: vi.fn(),
 }));
 
+vi.mock('../NotifyCard', () => ({ NotifyCard: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children, style }: { children: React.ReactNode; style: React.CSSProperties }) => (
     <div style={style}>{children}</div>

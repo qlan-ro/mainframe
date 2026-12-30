@@ -1,7 +1,8 @@
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
-import { ChevronDown } from 'lucide-react-native';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
+import { openWorkerPage, useLostWorker } from '../../hooks/useLostWorker';
 import { useServersStore } from '../../store/servers';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha, serverTint } from '../../theme/tokens';
 import { ConnDot, ServerChip, type ConnStatus } from '../ui/chips';
@@ -23,11 +24,14 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
   const statusOf = useServerStatus();
+  const lost = useLostWorker();
 
   const active = servers.find((s) => s.id === activeId);
   if (!active) return null;
 
   const status = statusOf(active.id);
+  const gone = lost?.loss === 'unreachable';
+  const words = gone ? 'Can’t be reached' : lost?.loss === 'reconnecting' ? 'Reconnecting…' : STATUS_COPY[status];
   const c = serverTint(active.id);
 
   return (
@@ -35,8 +39,8 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={`Worker ${active.label}, ${STATUS_COPY[status]}. Switch worker`}
-        onPress={onPress}
+        accessibilityLabel={`Worker ${active.label}, ${words}${gone ? '' : '. Switch worker'}`}
+        onPress={gone ? openWorkerPage : onPress}
         style={{
           paddingVertical: 10,
           paddingLeft: 11,
@@ -49,8 +53,8 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
         className="flex-row items-center gap-3"
       >
         <ServerChip d={active} size={38} testID={`${testID}-chip`} />
-        <WorkerDetails active={active} status={status} testID={testID} />
-        <ChevronDown size={16} color={t.text3} />
+        <WorkerDetails active={active} status={lost && !gone ? 'connecting' : status} words={words} testID={testID} />
+        {gone ? <ChevronRight size={16} color={t.text3} /> : <ChevronDown size={16} color={t.text3} />}
       </Pressable>
     </View>
   );
@@ -59,10 +63,12 @@ export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: Daem
 function WorkerDetails({
   active,
   status,
+  words,
   testID,
 }: {
   active: { label: string; host: string };
   status: ConnStatus;
+  words: string;
   testID: string;
 }) {
   const { theme } = useUniwind();
@@ -84,7 +90,7 @@ function WorkerDetails({
           style={{ color: statusTone(t, status) }}
           className="shrink-0 text-[12.5px] font-semibold"
         >
-          {STATUS_COPY[status]}
+          {words}
         </Text>
       </View>
       <Text

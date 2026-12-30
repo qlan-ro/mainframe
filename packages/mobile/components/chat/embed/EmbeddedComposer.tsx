@@ -27,6 +27,7 @@ import { Composer } from '../Composer';
 import { ComposerNotes } from '../composer/ComposerNotes';
 import { useDraftNotice } from '../composer/useDraftNotice';
 import { useTranscriptHost } from './TranscriptHost';
+import { useLostWorker } from '../../../hooks/useLostWorker';
 import { useChatVoice } from '../../voice/useChatVoice';
 
 interface Props {
@@ -152,6 +153,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
     setEditing,
     stop,
   } = model;
+  const lost = useLostWorker() !== undefined;
   return (
     <Composer
       shared
@@ -166,7 +168,7 @@ function MessageBox({ model, onWrote }: { model: ComposerState; onWrote?: () => 
       projectId={chat?.projectId}
       projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
       adapterId={chat?.adapterId}
-      sendDisabled={!current || !state.canSend}
+      sendDisabled={!current || !state.canSend || lost}
       isWorking={current && (state.running || state.stopping)}
       isStopping={current && state.stopping}
       canSteer={current && state.running && !state.stopping && supportsSteer}

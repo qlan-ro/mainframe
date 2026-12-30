@@ -28,6 +28,7 @@ export const MousePointerClick = Icon;
 export const Bot = Icon;
 export const ArrowRightLeft = Icon;
 export const Clock = Icon;
+export const CloudOff = Icon;
 export const Pause = Icon;
 export const Pencil = Icon;
 export const MessageSquare = Icon;

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { act, render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { ChevronDown: Icon, Lock: Icon, Server: Icon };
+  return { ChevronDown: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
 });
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn(), removeItem: vi.fn() },
@@ -49,6 +49,7 @@ vi.mock('react-native-reanimated', () => {
 });
 
 import { useServersStore } from '../../../store/servers';
+import { useWorkerPage } from '../../../hooks/useLostWorker';
 import { DaemonSelectorCard } from '../DaemonSelectorCard';
 
 describe('DaemonSelectorCard', () => {
@@ -71,6 +72,24 @@ describe('DaemonSelectorCard', () => {
     useServersStore.setState({ status: { s1: 'needs-repair' } });
     const { getByTestId } = render(<DaemonSelectorCard onPress={vi.fn()} />);
     expect(getByTestId('daemon-selector-status').textContent).toBe('Pair again');
+  });
+
+  it('says that it reconnects, and after ten seconds opens the page about it', () => {
+    vi.useFakeTimers();
+    try {
+      const onPress = vi.fn();
+      const { getByTestId } = render(<DaemonSelectorCard onPress={onPress} />);
+      act(() => void useServersStore.getState().setStatus('s1', 'unreachable'));
+      act(() => vi.advanceTimersByTime(2_000));
+      expect(getByTestId('daemon-selector-status').textContent).toBe('Reconnecting…');
+      act(() => vi.advanceTimersByTime(8_000));
+      expect(getByTestId('daemon-selector-status').textContent).toBe('Can’t be reached');
+      fireEvent.click(getByTestId('daemon-selector'));
+      expect(useWorkerPage.getState().open).toBe(true);
+      expect(onPress).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('calls onPress when tapped', () => {

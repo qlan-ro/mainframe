@@ -19,6 +19,7 @@ import { useWorkerProjects, type Worker } from '../../hooks/useWorkers';
 import { cloudOrigin, useCloudAccount } from '../../lib/cloud/account';
 import { useCloudSignIn } from '../../lib/cloud/sign-in';
 import { openScreen } from '../../lib/open-screen';
+import { useFreshProviderInfo } from '../../hooks/useFreshProviderInfo';
 
 function CloudGroup() {
   const { account, ended } = useCloudAccount();
@@ -156,6 +157,7 @@ function AppearanceGroup() {
 }
 
 export function SettingsScreen() {
+  useFreshProviderInfo();
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const { compact, ...scroll } = useTabPage('settings', () => list.current?.scrollTo({ y: 0 }));
   return (

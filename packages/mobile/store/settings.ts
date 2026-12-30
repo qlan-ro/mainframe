@@ -10,6 +10,9 @@ interface SettingsState {
   appearance: 'system' | 'dark' | 'light';
   showRunningSteps: boolean;
   showMentionedFiles: boolean;
+  /** "Not now" was the answer to whether this phone should notify. Settings still offers it. */
+  notifyLater: boolean;
+  setNotifyLater: () => void;
   setAppearance: (appearance: 'system' | 'dark' | 'light') => void;
   setShowRunningSteps: (shown: boolean) => void;
   setShowMentionedFiles: (shown: boolean) => void;
@@ -26,6 +29,8 @@ export const useSettingsStore = create<SettingsState>()(
       appearance: 'system',
       showRunningSteps: SHOW_RUNNING_STEPS_DEFAULT,
       showMentionedFiles: false,
+      notifyLater: false,
+      setNotifyLater: () => set({ notifyLater: true }),
       setAppearance: (appearance) => set({ appearance }),
       setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
       setShowMentionedFiles: (showMentionedFiles) => set({ showMentionedFiles }),
@@ -42,6 +47,7 @@ export const useSettingsStore = create<SettingsState>()(
           ...current,
           appearance: saved?.appearance ?? current.appearance,
           showRunningSteps: sanitizeShowRunningSteps(saved?.showRunningSteps),
+          notifyLater: saved?.notifyLater === true,
           showMentionedFiles: saved?.showMentionedFiles === true,
         };
       },
