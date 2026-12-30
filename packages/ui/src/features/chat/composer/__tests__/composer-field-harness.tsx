@@ -22,6 +22,12 @@ export const toolbar = { menus: null as ReactNode };
 export const steering = { can: true };
 /** Whether the turn waits on an open request. */
 export const turn = { waiting: false };
+/** Whether background agents work, with or without a turn. */
+export const background = { agents: false };
+const chatState = () => ({
+  runState: turn.waiting ? { type: 'running', waiting: true } : { type: 'idle' },
+  backgroundTasks: background.agents ? { a: { id: 'a', kind: 'agent' } } : {},
+});
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
   ComposerToolbar: ({
     ref,
@@ -57,8 +63,7 @@ vi.mock('../send/use-enter-mode', async () => {
 });
 vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
   isTurnOpen: (await importOriginal<typeof import('../../runtime/chat-extras')>()).isTurnOpen,
-  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select(turn.waiting ? { state: { runState: { type: 'running', waiting: true } } } : undefined),
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select({ state: chatState() }),
   useChatExtras: () => ({
     port: 31415,
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },

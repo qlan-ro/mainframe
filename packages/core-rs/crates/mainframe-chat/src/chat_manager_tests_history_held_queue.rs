@@ -27,6 +27,7 @@ fn held(id: &str) -> mainframe_db::idle_compaction_queue::QueuedInput {
         parked: false,
         grant_epoch: None,
         private_context: false,
+        steered: false,
     }
 }
 

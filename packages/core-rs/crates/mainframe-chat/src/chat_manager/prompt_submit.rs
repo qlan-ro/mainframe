@@ -15,7 +15,7 @@ pub enum PromptRoute {
     Hold,
     /// Starts its own turn now, or is refused.
     Now,
-    /// Joins the running turn, and is held when there is none to join.
+    /// Joins the running turn, or starts one past the queue.
     Steer,
     /// Joins the running turn, or is refused.
     SteerOnly,
@@ -147,28 +147,30 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         let text = submission.text.as_str();
         let attachments = submission.attachment_ids.as_deref();
-        let message = NewMessage {
+        let mut message = NewMessage {
             id: Some(id),
             blocks: Some(&submission.content),
             context: submission.turn_context.as_ref(),
             unheld: submission.route == PromptRoute::Now,
             read_only: submission.read_only,
+            steered: false,
         };
         self.check_read_only(chat_id, submission.read_only)?;
         match (submission.route, &submission.invocation) {
             (PromptRoute::Hold | PromptRoute::Now, _) | (PromptRoute::Steer, Some(_)) => {}
             (PromptRoute::SteerOnly, Some(_)) => return Err(SendError::CommandNotSteerable),
-            (route, None) => {
+            (PromptRoute::SteerOnly, None) => {
                 let delivery = Delivery::Steer(message);
-                match self.steer_with(chat_id, text, attachments, delivery).await {
-                    Ok(()) => return Ok(()),
-                    // Only a steer that never reached the agent may go out again.
-                    Err(error) if route == PromptRoute::SteerOnly || !error.never_delivered() => {
-                        return Err(error);
-                    }
-                    // An exit while it was written may have settled the steer's watch.
-                    Err(_) => *watch = self.watch(chat_id, id),
-                }
+                return self.steer_with(chat_id, text, attachments, delivery).await;
+            }
+            (PromptRoute::Steer, None) => {
+                let joined = self.join_turn(chat_id, text, attachments, message);
+                let Some(unjoined) = joined.await? else {
+                    return Ok(());
+                };
+                message = unjoined;
+                // An exit while it was written may have settled the steer's watch.
+                *watch = self.watch(chat_id, id);
             }
         }
         let invocation = submission.invocation.clone();

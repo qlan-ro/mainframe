@@ -14,21 +14,33 @@ impl ChatManager {
         })
     }
 
+    /// Whether the session takes no input at all, a steer included.
+    pub(super) fn input_gated(&self, chat_id: &str) -> bool {
+        self.shared.maintenance.active(chat_id)
+            || self
+                .get_session_for_chat(chat_id)
+                .is_some_and(|session| !session.ready_for_input())
+    }
+
     /// Whether maintenance owns the chat's input right now, so a message has to
     /// wait its turn behind it.
     pub(super) fn input_reserved(&self, chat_id: &str) -> Result<bool, SendError> {
-        let provider_busy = self
-            .get_session_for_chat(chat_id)
-            .is_some_and(|s| !s.ready_for_input())
-            || !self.provider_quiescent(chat_id);
-        Ok(self.shared.maintenance.active(chat_id)
-            || provider_busy
+        Ok(self.input_gated(chat_id)
+            || !self.provider_quiescent(chat_id)
             || self
                 .shared
                 .deps
                 .idle_queue_list(chat_id)?
                 .iter()
                 .any(|input| self.shared.participates_in_dispatch(chat_id, input)))
+    }
+
+    /// Whether a message has to wait with no turn running.
+    fn must_wait(&self, chat_id: &str, steered: bool) -> Result<bool, SendError> {
+        if steered {
+            return Ok(self.input_gated(chat_id));
+        }
+        self.input_reserved(chat_id)
     }
 
     pub(super) async fn enqueue_when_reserved(
@@ -52,7 +64,7 @@ impl ChatManager {
             return Ok(None);
         }
         let running = self.held_queue_turn_running(chat_id);
-        if !running && !self.input_reserved(chat_id)? {
+        if !running && !self.must_wait(chat_id, message.steered)? {
             return Ok(None);
         }
         if message.unheld {
@@ -125,6 +137,7 @@ impl ChatManager {
         );
         input.grant_epoch = grant_epoch;
         input.private_context = preamble.private;
+        input.steered = typed.steered;
         let message = input.message.clone();
         let uuid = input.uuid.clone();
         self.hold_queued_context(chat_id, &uuid, context.filter(|_| preamble.private));
@@ -132,11 +145,14 @@ impl ChatManager {
             self.shared.queued_contexts.forget(chat_id, &uuid);
             return Err(error.into());
         }
+        if input.steered {
+            self.shared.release_past_pause(chat_id, &uuid);
+        }
         self.shared
             .messages
             .lock_recover()
             .append(chat_id, message.clone());
-        self.record_queued_ref(chat_id, &message, uuid, content, attachment_ids);
+        self.push_queued_ref(input.queued_ref(chat_id));
         self.event_handler.emit_display(chat_id);
         Ok(message.id)
     }

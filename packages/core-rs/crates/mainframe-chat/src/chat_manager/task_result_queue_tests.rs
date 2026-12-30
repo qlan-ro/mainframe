@@ -206,10 +206,11 @@ async fn task_result_waits_for_native_compaction_and_dispatches_once() {
     assert!(manager.shared.maintenance.active("c"));
     let active = manager.shared.active("c").unwrap();
     active.lock_recover().chat.process_state = Some(Some(ProcessState::Working));
-
     let result = "<mainframe-task-result task=\"task\" chat=\"child\" status=\"completed\">\nDone\n</mainframe-task-result>";
     assert!(matches!(
-        manager.steer_message("c", result).await,
+        manager
+            .steer_with("c", result, None, Delivery::InputSteer("result"))
+            .await,
         Err(SendError::NoActiveTurn(_))
     ));
     active.lock_recover().chat.process_state = Some(Some(ProcessState::Idle));

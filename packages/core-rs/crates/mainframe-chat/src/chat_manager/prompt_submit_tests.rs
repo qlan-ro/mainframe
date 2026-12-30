@@ -26,7 +26,7 @@ pub(in crate::chat_manager) fn prompt(
     }
 }
 
-pub(super) fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
+pub(in crate::chat_manager) fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
     manager.shared.messages.lock_recover().prompt_phase("c", id)
 }
 
@@ -173,7 +173,7 @@ async fn removing_withdrawing_editing_or_ending_settles_held_prompts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn steer_only_needs_a_running_turn_and_steer_holds_without_one() {
+async fn steer_only_needs_a_running_turn_and_steer_starts_one() {
     let (manager, _deps, session) = fixture(codex()).await;
     let refused = manager
         .submit_prompt("c", prompt("now", PromptRoute::SteerOnly, Some("m1")))

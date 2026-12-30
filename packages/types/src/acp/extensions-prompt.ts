@@ -11,8 +11,8 @@ export const PROMPT_REFUSED = -31001;
 
 /**
  * How a prompt meets running foreground work. Absent means `hold`. An idle session inserts it right away
- * under every value but `steer_only`. `steer` is held when the agent certainly did not take it;
- * `steer_only` is refused instead, never held.
+ * under every value but `steer_only`. `steer` joins the running turn, or starts one past the queue and
+ * any background agents; `steer_only` is refused when it cannot join one.
  */
 export const PromptDeliverySchema = z.enum(['hold', 'steer', 'steer_only']);
 export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;

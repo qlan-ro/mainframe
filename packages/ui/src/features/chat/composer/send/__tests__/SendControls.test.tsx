@@ -144,7 +144,13 @@ describe('what it shows', () => {
     ['a turn being stopped', { running: true, cancelling: true }, ['(Stopping)']],
     ['a turn being stopped and a draft', { running: true, draft: true, cancelling: true }, ['(Stopping)']],
     ['sub-agents alone', { delegated: TWO_AGENTS }, ['Stop 2 sub-agents']],
-    ['sub-agents alone and a draft', { delegated: TWO_AGENTS, draft: true }, ['Send']],
+    ['delegated chats alone and a draft', { delegated: TWO_AGENTS, draft: true }, ['Send']],
+    [
+      'background agents alone and a draft',
+      { tasks: ['agent'], draft: true },
+      ['Send when the background agents finish'],
+    ],
+    ['background commands alone and a draft', { tasks: ['command'], draft: true }, ['Send']],
     [
       'every sub-agent, but no command or monitor',
       { running: true, tasks: ['agent', 'workflow', 'command', 'monitor'], delegated: TWO_AGENTS.slice(1) },

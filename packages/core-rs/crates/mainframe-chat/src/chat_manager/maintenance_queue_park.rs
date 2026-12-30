@@ -14,7 +14,8 @@ const STOPPED: &str = "Stopped";
 impl ChatShared {
     /// The chat's queued refs, oldest-first (enqueue order): `queue_state`
     /// snapshots render in this order, so it is part of the wire contract. A
-    /// parked row keeps its own reason.
+    /// parked row keeps its own reason. A steer the queue cannot send on is
+    /// shown as an ordinary row, with what the user can do about it.
     pub(crate) fn queued_for_chat(&self, chat_id: &str) -> Vec<QueuedMessageRef> {
         let pause = self
             .queue_pauses
@@ -22,19 +23,35 @@ impl ChatShared {
             .map(|reason| (reason.value().clone(), None))
             .or_else(|| Some((self.surfaced_hold(chat_id)?, Some(true))));
         let (pause, held_by_work) = pause.unzip();
-        self.queued_refs
+        let stuck = |row: &QueuedMessageRef| {
+            row.delivery.is_some()
+                || row.pause_reason.is_some()
+                || (pause.is_some() && self.queue_stores(chat_id, &row.uuid))
+        };
+        let mut rows: Vec<_> = self
+            .queued_refs
             .lock_recover()
             .iter()
             .filter(|r| r.chat_id == chat_id)
             .cloned()
-            .map(|mut row| {
-                if row.pause_reason.is_none() {
-                    row.pause_reason = pause.clone();
-                    row.held_by_work = held_by_work.flatten();
-                }
-                row
-            })
-            .collect()
+            .collect();
+        for row in &mut rows {
+            if row.steered.is_some() && stuck(row) {
+                row.steered = None;
+            }
+            if row.pause_reason.is_none() {
+                row.pause_reason = pause.clone();
+                row.held_by_work = held_by_work.flatten();
+            }
+        }
+        rows
+    }
+
+    /// Whether Mainframe's own queue holds `uuid`, rather than the provider.
+    pub(crate) fn queue_stores(&self, chat_id: &str, uuid: &str) -> bool {
+        self.deps
+            .idle_queue_list(chat_id)
+            .is_ok_and(|rows| rows.iter().any(|row| row.uuid == uuid))
     }
 
     /// The ref of a row restored from the store.

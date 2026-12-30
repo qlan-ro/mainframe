@@ -24,7 +24,7 @@ async fn writes_to_cli_immediately_with_uuid_and_records_queued_ref() {
 }
 
 #[tokio::test]
-async fn steer_folds_into_a_working_turn_and_refuses_an_idle_one() {
+async fn steer_folds_into_a_working_turn_and_starts_one_in_an_idle_chat() {
     let deps = FakeDeps::arc();
     let mgr = ChatManager::new(deps);
     let session = RecSession::new("c1", true, true);
@@ -49,8 +49,9 @@ async fn steer_folds_into_a_working_turn_and_refuses_an_idle_one() {
         working_chat("c2", Some("t"), false),
         idle.clone(),
     );
-    assert!(mgr.steer_message("c2", "x").await.is_err());
+    mgr.steer_message("c2", "x").await.unwrap();
     assert!(idle.steer_calls.lock().unwrap().is_empty());
+    assert_eq!(idle.send_message_calls.lock().unwrap()[0].0, "x");
 }
 
 /// Maintenance (idle compaction) owns the chat's input: a message has to wait
@@ -72,9 +73,10 @@ async fn steer_waits_its_turn_while_maintenance_owns_the_input() {
         .unwrap()
         .insert("c1".into());
 
-    let err = mgr.steer_message("c1", "x").await.unwrap_err();
-    assert!(err.never_delivered(), "the caller may queue it instead");
+    mgr.steer_message("c1", "x").await.unwrap();
     assert!(session.steer_calls.lock().unwrap().is_empty());
+    assert!(session.send_message_calls.lock().unwrap().is_empty());
+    assert_eq!(mgr.get_queued_for_chat("c1")[0].content, "x");
 }
 
 /// A steer that races the turn's own end (Codex rejects `turn/steer` once the

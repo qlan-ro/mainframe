@@ -236,20 +236,6 @@ it('reports a retry that goes through on A while B is open', async () => {
   expect(reported.get('A')).toEqual([]);
 });
 
-it('reports a refused steer under the key it is queued with instead', async () => {
-  acp.emitUpdate('A', { sessionUpdate: 'state_update', state: 'running' });
-  await command({ type: 'send', key: 'first-key', chatId: 'A', text: 'ship it', steer: true });
-  acp.promptCalls[0]!.refuse({
-    code: PROMPT_REFUSED,
-    message: 'Refused',
-    data: { '_mainframe.dev': { reason: 'Busy', neverDelivered: true } },
-  });
-  await flushMicrotasks();
-  const { idempotencyKey } = acp.promptCalls[1]!.request;
-  expect(idempotencyKey).not.toBe('first-key');
-  expect(reported.get('A')).toEqual([{ id: 'first-key', key: idempotencyKey, state: 'sending' }]);
-});
-
 it('answers a send with its message while it is not settled, whether it went out or failed first', async () => {
   const unsettled = (id: string, state: string) => ({ unsettled: { id, key: id, state } });
   const send = { type: 'send', chatId: 'A', text: 'ship it', images: [image] };

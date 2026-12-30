@@ -49,8 +49,9 @@ pub enum PromptDelivery {
     /// Held in arrival order until foreground work ends.
     #[default]
     Hold,
-    /// Folded into running work; held instead when the agent certainly did
-    /// not take it.
+    /// Folded into the running turn, or a turn of its own at once, past the
+    /// queue and any background agents. Held only while the session takes no
+    /// input, or when the agent cannot be steered.
     Steer,
     /// Folded into running work, or refused. Never held.
     SteerOnly,

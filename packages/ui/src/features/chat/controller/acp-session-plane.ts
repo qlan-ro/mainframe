@@ -148,10 +148,6 @@ export class AcpSessionPlane {
     return this.submissions.submit(promptRequest(chatId, text, { ...meta, turnContext }, extensions, key));
   }
 
-  get promptExtensions() {
-    return this.attachment.requireClient().prompts.extensions;
-  }
-
   /** Whether the daemon sends queue snapshots, so a held send shows as a queue row. */
   get showsQueue(): boolean {
     return this.attachment.currentClient?.mainframeCapabilities?.queuedPrompts === true;

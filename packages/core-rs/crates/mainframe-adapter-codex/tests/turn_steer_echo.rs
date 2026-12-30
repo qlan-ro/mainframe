@@ -21,7 +21,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use common::Recorder;
-use mainframe_adapter_api::{AdapterError, AdapterSession};
+use mainframe_adapter_api::AdapterSession;
 use mainframe_adapter_codex::CodexSession;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
@@ -51,11 +51,11 @@ while IFS= read -r line; do
       printf '{{"id":%s,"result":{{"thread":{{"id":"thread_1"}},"model":"gpt-5.5"}}}}\n' "$id" ;;
     turn/start)
       printf '%s' "$client" > "$dir/start-id"
-      printf '{{"id":%s,"result":{{"turn":{{"id":"turn_1","status":"inProgress"}}}}}}\n' "$id"
-      printf '{{"method":"turn/started","params":{{"threadId":"thread_1","turn":{{"id":"turn_1","items":[],"status":"inProgress"}}}}}}\n' ;;
+      printf '{{"id":%s,"result":{{"turn":{{"id":"turn_1","status":"inProgress"}}}}}}\n' "$id" ;;
     turn/steer)
       printf '%s' "$client" > "$dir/steer-id"
       printf '{{"id":%s,"result":{{"turnId":"turn_1"}}}}\n' "$id"
+      printf '{{"method":"turn/started","params":{{"threadId":"thread_1","turn":{{"id":"turn_1","items":[],"status":"inProgress"}}}}}}\n'
       printf '{{"method":"item/completed","params":{{"threadId":"thread_1","turnId":"turn_1","item":{{"type":"userMessage","id":"item_steer","clientId":"%s","content":[{{"type":"text","text":"also check the tests"}}]}}}}}}\n' "$client" ;;
     thread/turns/list)
       start=$(cat "$dir/start-id"); steer=$(cat "$dir/steer-id")
@@ -107,29 +107,6 @@ fn session_in(project: &std::path::Path) -> CodexSession {
     )
 }
 
-/// Steer as soon as the session has seen its turn start.
-async fn steer_when_running(session: &CodexSession, uuid: &str) {
-    let steer = async {
-        loop {
-            let sent = session
-                .steer(
-                    "also check the tests".to_string(),
-                    Vec::new(),
-                    Some(uuid.to_string()),
-                )
-                .await;
-            match sent {
-                Err(AdapterError::NoActiveTurn(_)) => tokio::task::yield_now().await,
-                other => break other,
-            }
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), steer)
-        .await
-        .expect("the turn starts")
-        .expect("the steer is accepted");
-}
-
 /// A steer waits until the model has it, and never past the end of its turn.
 #[test]
 fn a_steer_is_read_with_its_own_echo_or_settles_with_its_turn() {
@@ -156,6 +133,17 @@ fn a_steer_is_read_with_its_own_echo_or_settles_with_its_turn() {
     assert_eq!(notify("turn/completed", end), ["second", "first"]);
 }
 
+async fn wait_for_a_read_prompt(rec: &Recorder) {
+    let read = async {
+        while rec.0.lock().unwrap().read_prompts.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), read)
+        .await
+        .expect("the echo says the steer was read");
+}
+
 #[tokio::test]
 async fn a_steered_prompt_keeps_the_daemons_id_through_the_echo() {
     let bin = tempfile::tempdir().unwrap();
@@ -179,15 +167,16 @@ async fn a_steered_prompt_keeps_the_daemons_id_through_the_echo() {
         )
         .await
         .unwrap();
-    steer_when_running(&session, "daemon-steer").await;
-    let read = async {
-        while rec.0.lock().unwrap().read_prompts.is_empty() {
-            tokio::task::yield_now().await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), read)
+    // Before the app-server announces the turn: the answer to `turn/start` named it.
+    session
+        .steer(
+            "also check the tests".to_string(),
+            Vec::new(),
+            Some("daemon-steer".into()),
+        )
         .await
-        .expect("the echo says the steer was read");
+        .expect("the turn just started takes the steer");
+    wait_for_a_read_prompt(&rec).await;
     assert_eq!(rec.0.lock().unwrap().read_prompts, ["daemon-steer"]);
 
     let capture = fs::read_to_string(bin.path().join("capture.jsonl")).unwrap();

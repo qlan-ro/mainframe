@@ -25,6 +25,7 @@ function fixture(chatId: string, ready: boolean) {
     messages: ready ? [{}] : [],
     loadState: { type: ready ? 'ready' : 'loading' },
     runState: { type: 'running' },
+    backgroundTasks: {},
     interactions: { queued: {}, permissions: { fixture: {} } },
     chatConfig: { status: ready ? 'active' : 'archived' },
   };
@@ -67,6 +68,16 @@ it('tells Pocket when a queued message needs a fresh submission after a restart'
   controller.state.interactions.queued = { m1: row };
   controller.subscribeState.mock.calls[0]![0]();
   expect(publish.mock.lastCall![0].queueRows).toMatchObject([row]);
+});
+
+it('tells Pocket when background agents work, which a background command is not', async () => {
+  const controller = await openReadyChat();
+  const show = (kind: string) => {
+    controller.state.backgroundTasks = { t1: { id: 't1', kind } };
+    controller.subscribeState.mock.calls[0]![0]();
+    return publish.mock.lastCall![0].agentsWork;
+  };
+  expect([show('agent'), show('command'), show('workflow')]).toEqual([true, false, true]);
 });
 
 it('validates commands before and after init, reports the run state and follows the open chat', async () => {

@@ -44,6 +44,7 @@ import { useWordsToTask } from './send/use-words-to-task';
 import { SendControls } from './send/SendControls';
 import { isAskSide, type SendKeys } from './send/send-keys';
 import { runningHint, WAITING_HINT } from './send/delivery-hint';
+import { useBusyWith } from './send/use-busy-with';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
@@ -66,19 +67,19 @@ function RecipientAskProvider({ children }: { children: ReactNode }) {
 const SECOND_CARD = 'rounded-tile bg-foreground/5 focus-within:bg-card';
 const SECOND_TOOLBAR = '[&_button]:h-6 [&_button]:text-xs [&_button[data-size^=icon]]:w-6 [&_button.rounded-full]:w-6';
 
-/** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
+/** What an empty field says (C7). While the agent works it is the only place the delivery choice shows (C9). */
 function usePlaceholder(side: boolean): string {
-  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const busy = useBusyWith();
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
   const canSteer = useCanSteer();
   const waiting = useWaitsOnAnswer();
   const ask = useContext(RecipientAsk);
-  if (side && !waiting && !isRunning)
+  if (side && !waiting && !busy)
     return started ? 'Reply in the side chat…' : 'Ask on the side, @ to mention, / for actions';
   if (waiting && !ask) return WAITING_HINT;
   if (ask) return ask;
-  if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
+  if (busy) return runningHint(enter, canSteer, isMacPlatform(), busy);
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
@@ -113,15 +114,16 @@ function ComposerCard({
   const second = useContext(SecondChat);
   // One line that grows. A workspace tab has no name to keep the model and permissions behind.
   const line = useBotLook() !== null && !second;
-  const isRunning = useAuiState((s) => s.thread.isRunning);
   const threadId = useActiveThreadId();
   const canSend = useIsConnected() && !needsProject;
   const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const typing = useNotesTyping();
   const cardBody = useRef<HTMLDivElement>(null);
-  const enterWhileRunning = useEnterMode();
-  const canSteer = useCanSteer();
+  const preferred = useEnterMode();
+  const waiting = useWaitsOnAnswer();
+  // A turn that waits on an answer reads nothing until it has it.
+  const canSteer = useCanSteer() && !waiting;
   const words = useVoiceField();
   const dictation = useDictationButtons();
   const voice = variant !== 'side' && words;
@@ -134,24 +136,25 @@ function ComposerCard({
   useWordsToTask(textareaRef, chipField);
   const cyclePermission = useCallback(() => toolbarRef.current?.cyclePermission(), []);
 
-  // Mid-run Enter. The native ComposerPrimitive.Input gates Enter off while
-  // running unless `thread.capabilities.queue` is set — and that is false for
-  // us because we use the daemon-backed queue, not assistant-ui's own. So the
-  // key is handled here: submit() ignores isRunning and routes through
-  // append() → onNew → controller.sendMessage, which queues the message or
-  // folds it into the turn. ⌥↵ does the other of the two (C9), unless the agent only queues.
+  // Enter. The native ComposerPrimitive.Input gates it off while running
+  // unless `thread.capabilities.queue` is set — and that is false for us
+  // because we use the daemon-backed queue, not assistant-ui's own. So the key
+  // is handled here: submit() routes through append() → onNew →
+  // controller.sendMessage, which queues the message or hands it to the agent
+  // at once. ⌥↵ does the other of the two (C9), unless the agent only queues.
+  // The mode goes along with nothing running too: Codex sub-agents that
+  // outlive their turn hold a queued message, and this window may not know.
   const sendFromKeyboard = useCallback(
     (keys: SendKeys) => {
       if (!canSend) return;
-      const steer = canSteer && (enterWhileRunning === 'steer') !== keys.altKey;
-      const running = steer ? 'steer' : 'queue';
+      const steer = canSteer && (preferred === 'steer') !== keys.altKey;
       try {
-        submit(isAskSide(keys) ? 'side' : isRunning ? running : undefined);
+        submit(isAskSide(keys) ? 'side' : steer ? 'steer' : 'queue');
       } catch (err) {
         console.warn('[composer] keyboard send failed', err);
       }
     },
-    [isRunning, submit, enterWhileRunning, canSteer, canSend],
+    [submit, preferred, canSteer, canSend],
   );
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -161,11 +164,11 @@ function ComposerCard({
         toolbarRef.current?.cyclePermission();
         return;
       }
-      if (e.key !== 'Enter' || (!isAskSide(e) && (!isRunning || e.shiftKey))) return;
+      if (e.key !== 'Enter' || (e.shiftKey && !isAskSide(e))) return;
       e.preventDefault();
       sendFromKeyboard(e);
     },
-    [isRunning, sendFromKeyboard],
+    [sendFromKeyboard],
   );
 
   const addMenu = (
@@ -188,7 +191,7 @@ function ComposerCard({
           // (which calls composer.send()) with ours via checkForDefaultPrevented,
           // so dropping this preventDefault double-sends every Enter.
           e.preventDefault();
-          if (canSend) submit();
+          if (canSend) submit(canSteer ? preferred : 'queue');
         }}
         className={cn(
           'relative z-1 min-h-0 min-w-0 overflow-y-auto transition-colors',

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * What Enter does while a turn runs (C9): the user's setting, unless the
+ * What Enter does while the agent works (C9): the user's setting, unless the
  * chat's agent cannot take a message mid-turn, when both choices queue.
  */
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';

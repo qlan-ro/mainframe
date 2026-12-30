@@ -1,6 +1,5 @@
 import type { AppendMessage } from '@assistant-ui/react';
 import type { PromptSendMeta } from '@qlan-ro/mainframe-types';
-import type { PromptExtensions } from '@qlan-ro/mainframe-client-core';
 import type { PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import {
   acceptWorktreeOffer as postAcceptWorktreeOffer,
@@ -30,7 +29,6 @@ export interface ChatActionHost {
   beginSend(): SendAttempt;
   /** The daemon answered `attempt`, in or not: its run settles against the daemon's own state. */
   settleAnswered(attempt: SendAttempt, uncertain?: boolean): void;
-  promptExtensions(): PromptExtensions;
   /** Whether a send held behind a running turn shows as a queue row. */
   showsQueue(): boolean;
   /** The send `clientId` was inserted as `messageId`. */
@@ -91,7 +89,7 @@ export async function sendChatMessage(
 /** A new send's record. A command mid-turn is held like any other send. */
 function outgoing(host: ChatActionHost, message: AppendMessage, { text, uploadItems }: SendInput, bubble: boolean) {
   const running = host.getState().runState.type === 'running';
-  const sendMeta = sendMetaOf(message, running && !matchCommandInvocation(text));
+  const sendMeta = sendMetaOf(message, !matchCommandInvocation(text));
   const chat = host.getState().chatConfig;
   const place = scope(host.getDaemonId(), host.getPort());
   const fields = {
