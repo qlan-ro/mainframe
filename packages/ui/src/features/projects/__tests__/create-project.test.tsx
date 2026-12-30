@@ -166,7 +166,7 @@ it('keeps what was typed on an Escape meant for the folder picker over it', () =
 
 it('asks to update a paired worker that is too old to create a project by name', async () => {
   act(() => setActiveDaemon({ ...local, id: 'studio-server', label: 'Studio' }));
-  const refusal = 'The daemon rejected this request (HTTP 405).';
+  const refusal = 'The worker rejected this request (HTTP 405).';
   vi.mocked(createNamedProject).mockRejectedValue(new ApiRequestError(refusal, [], 405));
   show([northwind]);
   fireEvent.click(screen.getByTestId('project-add'));

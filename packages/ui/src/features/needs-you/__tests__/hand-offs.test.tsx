@@ -82,10 +82,10 @@ async function start(cloud: ReturnType<typeof fakeCloud>, routes: Routes, chat?:
 it('opens an offered chat where the person can decline it, and doesn’t list what they sent', async () => {
   const cloud = fakeCloud([inbound(), offerOf({ id: 'sent' })]);
   await start(cloud, {});
-  expect(await row('offer')).toHaveTextContent(`${TITLE}Olivia handed you this chatNorth`);
+  expect(await row('offer')).toHaveTextContent(`${TITLE}Olivia handed you this sessionNorth`);
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
   press(TITLE);
-  expect(await screen.findByRole('dialog')).toHaveTextContent('Olivia handed you this chat');
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Olivia handed you this session');
   press('Decline');
   await nothing();
   expect(screen.queryByRole('dialog')).toBeNull();

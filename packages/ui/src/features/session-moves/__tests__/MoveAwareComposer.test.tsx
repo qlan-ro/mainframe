@@ -42,7 +42,7 @@ describe('MoveAwareComposer', () => {
     request.mockResolvedValue({ ...link, workerId });
     render(<MoveAwareComposer variant="main" readOnly={false} />);
     expect(await screen.findByText(/Continued on another worker · This original is read-only/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Open chat/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Open session/ })).toBeTruthy();
     expect(screen.queryByTestId('composer')).toBeNull();
   });
 
@@ -74,8 +74,8 @@ describe('while the app moves the chat', () => {
 
   it.each([
     [{ kind: 'moving', phase: 'stage' }, /^Moving to Studio\. Copying.* Keep Mainframe open until it’s done\.$/, true],
-    [{ kind: 'moving', phase: 'commit' }, /^Moving to Studio\. Handing the chat over…$/, false],
-    [{ kind: 'checking' }, /^Checking whether the chat moved to Studio…$/, false],
+    [{ kind: 'moving', phase: 'commit' }, /^Moving to Studio\. Handing the session over…$/, false],
+    [{ kind: 'checking' }, /^Checking whether the session moved to Studio…$/, false],
     [{ kind: 'arriving', waiting: true }, /^Moved to Studio\. It opens there once Studio answers\.$/, false],
   ] as [Move['state'], RegExp, boolean][])('in %j a line takes the place of the message box', (state, text, stops) => {
     show(state);
@@ -101,7 +101,7 @@ describe('while the app moves the chat', () => {
     request.mockResolvedValue({ ...link, workerId: `worker:${'c'.repeat(32)}` });
     show({ kind: 'held', problem: { title: 'The files changed after the move.', detail: '' } });
     expect(await screen.findByTestId('session-moved-note')).toHaveTextContent('The files changed after the move.');
-    expect(screen.getByRole('button', { name: 'Open chat' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open session' })).toBeVisible();
     expect(screen.queryByTestId('composer')).toBeNull();
   });
 });

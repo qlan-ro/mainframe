@@ -115,6 +115,6 @@ export function outboxHeadline(entries: readonly AgentOutboxEntry[], titleOf: (c
   const senders = new Set(entries.map((e) => e.fromChatId));
   const messages = `${entries.length} ${entries.length === 1 ? 'message' : 'messages'}`;
   const first = entries[0];
-  const from = senders.size === 1 && first != null ? titleOf(first.fromChatId) : `${senders.size} chats`;
+  const from = senders.size === 1 && first != null ? titleOf(first.fromChatId) : `${senders.size} sessions`;
   return `${messages} from ${from} after this turn`;
 }

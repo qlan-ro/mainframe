@@ -192,7 +192,7 @@ export function App() {
           open={showStartupCard}
           testId="app-waiting-daemon"
           title="Starting up…"
-          subtitle={failure ?? 'Connecting to the daemon. This only takes a moment.'}
+          subtitle={failure ?? 'Connecting to the worker. This only takes a moment.'}
         />
         {painted && (
           <Suspense fallback={null}>

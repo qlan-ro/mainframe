@@ -22,7 +22,8 @@ const byId = (name: string, id = 'claude') => screen.getByTestId(`settings-${id}
 const openModels = () => fireEvent.click(byId('model-dropdown-trigger'));
 
 function show({
-  id = 'claude',
+  id = 'claude' as string,
+  name = id as string,
   config = undefined as object | undefined,
   models = [opus, ...proxy] as object[],
   autoMode = undefined as unknown,
@@ -30,7 +31,7 @@ function show({
   useSettingsStore.setState({ selectedProvider: id, providers: { [id]: config as ProviderConfig } });
   const adapter = {
     id,
-    name: id,
+    name,
     installed: true,
     capabilities: { planMode: true, autoMode },
     models,
@@ -206,8 +207,8 @@ it.each([
 });
 
 it('separates the CLI’s own model from an explicit one, through to a new draft', () => {
-  const inherit = { id: 'default', label: 'Use CLI setting', isDefault: true };
-  const adapter = show({ models: [inherit, { id: 'claude-opus-5-5', label: 'Opus 5.5' }] });
+  const inherit = { id: 'default', label: 'Use Claude Code’s setting', isDefault: true };
+  const adapter = show({ name: 'Claude Code', models: [inherit, { id: 'claude-opus-5-5', label: 'Opus 5.5' }] });
   openModels();
   expect(screen.getAllByTestId('composer-model-select-option-default')).toHaveLength(1);
   fireEvent.click(screen.getByTestId('composer-model-select-option-claude-opus-5-5'));
@@ -215,7 +216,7 @@ it('separates the CLI’s own model from an explicit one, through to a new draft
   expect(resolveDraftDefaults('p1', adapter, stored()).model).toBe('claude-opus-5-5');
   fireEvent.click(screen.getByTestId('composer-model-select-option-default'));
   expect(save).toHaveBeenLastCalledWith(31415, 'claude', { defaultModel: '' });
-  expect(byId('model-dropdown-trigger')).toHaveTextContent('Use CLI setting');
+  expect(byId('model-dropdown-trigger')).toHaveTextContent('Use Claude Code’s setting');
 });
 
 it('shows one readable context choice while preserving the saved provider alias', () => {

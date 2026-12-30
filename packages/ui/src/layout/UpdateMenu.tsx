@@ -132,7 +132,7 @@ function CliRow({ cli, name, error, report }: CliRowProps) {
         <Download />
       )}
       <span className="min-w-0 flex-1">
-        <FadeLabel>{name} CLI</FadeLabel>
+        <FadeLabel>{name}</FadeLabel>
         <FadeLabel className={cn('text-xs', !running && (failed || error) ? 'text-fail' : 'text-muted-foreground')}>
           {detail}
         </FadeLabel>

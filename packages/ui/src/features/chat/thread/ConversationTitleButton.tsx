@@ -24,7 +24,7 @@ export function ConversationTitleButton({
     <Button
       variant="ghost"
       data-testid="chat-header-title"
-      aria-label={`Switch conversation, now in ${projectName ? `${projectName} / ` : ''}${name}`}
+      aria-label={`Switch session, now in ${projectName ? `${projectName} / ` : ''}${name}`}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => setOpen(true)}

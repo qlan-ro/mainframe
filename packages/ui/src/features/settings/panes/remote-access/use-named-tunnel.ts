@@ -89,12 +89,12 @@ export function useStartStop(
     if (tunnel.kept) {
       const result = await tunnel.stop();
       if (result.ok && !result.saved) {
-        setSaveError(notSavedMessage('Stopped, but it will start again when the daemon restarts', result.saveError));
+        setSaveError(notSavedMessage('Stopped, but it will start again when the worker restarts', result.saveError));
       }
     } else if (savedUrl) {
       const result = await tunnel.start();
       if (result.ok && !result.saved) {
-        setSaveError(notSavedMessage('Started, but it won’t start again when the daemon restarts', result.saveError));
+        setSaveError(notSavedMessage('Started, but it won’t start again when the worker restarts', result.saveError));
       }
     }
   }, [tunnel, savedUrl, setSaveError]);

@@ -20,7 +20,7 @@ import { useTabBodyFocus } from './tab-focus';
 
 function Body({ tab, active }: { tab: RunTab; active: boolean }) {
   // A corrupt persisted tab says so rather than mounting a chat on `undefined`.
-  if (!tab.chatId) return <p className="p-4 text-sm text-muted-foreground">{tab.title}: no chat to show</p>;
+  if (!tab.chatId) return <p className="p-4 text-sm text-muted-foreground">{tab.title}: nothing to show</p>;
   if (tab.kind === 'agent' && tab.workflowAgent) {
     return (
       <WorkflowAgentTabBody

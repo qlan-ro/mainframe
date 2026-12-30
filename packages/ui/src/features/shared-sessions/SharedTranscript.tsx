@@ -95,7 +95,7 @@ const Row = memo(function Row({ role, text, complete, sender }: SharedRow & { se
 
 export function SharedTranscript({ rows, sender }: { rows: readonly SharedRow[]; sender: string }) {
   return (
-    <ol aria-label="Conversation" data-testid="shared-transcript" className="flex flex-col gap-4">
+    <ol aria-label="Messages" data-testid="shared-transcript" className="flex flex-col gap-4">
       {groups(rows).map((group) => {
         const row = group[0]!;
         return (

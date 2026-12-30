@@ -34,28 +34,28 @@ export const SHORTCUTS = [
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Back to the previous chat',
+    label: 'Back to the previous session',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
-    label: 'Forward to the next chat',
+    label: 'Forward to the next session',
     group: 'Sessions',
     modalYielding: true,
   },
   {
     id: 'sessions.open-beside',
     chord: { code: 'Backslash', mod: true, shift: true },
-    label: 'Open the previous chat beside this one',
+    label: 'Open the previous session beside this one',
     group: 'Sessions',
     editorYielding: true,
   },
   {
     id: 'sessions.close-beside',
     chord: { code: 'Backslash', mod: true },
-    label: 'Close the chat beside this one',
+    label: 'Close the session beside this one',
     group: 'Sessions',
   },
   {

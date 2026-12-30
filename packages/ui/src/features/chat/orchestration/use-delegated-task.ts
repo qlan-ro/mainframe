@@ -91,6 +91,6 @@ export function useDelegatedTask({ unit, part }: Pick<ToolRowProps, 'unit' | 'pa
   const running = status === 'running';
   const timing = parsed ? taskTiming(parsed, child?.custom.delegation, facts.timing, task, running) : facts.timing;
   const duration = useStepDuration({ timing, running });
-  const title = child?.title ?? parsed?.title ?? (facts.target || 'Task');
+  const title = child?.title ?? parsed?.title ?? (facts.target || 'Sub-agent');
   return { facts, parsed, child, needsYou, openChild, native, result, task, status, title, duration };
 }

@@ -232,7 +232,7 @@ describe('setup advisor report validation', () => {
   ])('names the offending path for %s', async (_what, data, path) => {
     reply({ success: true, data });
     await expect(getAutomationRecommendations('proj-1')).rejects.toThrow(
-      `The daemon returned a report this app can't read (at ${path}).`,
+      `The worker returned a report this app can't read (at ${path}).`,
     );
   });
 

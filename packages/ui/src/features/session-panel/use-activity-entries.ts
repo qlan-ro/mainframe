@@ -16,6 +16,7 @@ import { agentsAwaiting, anchorEntries } from './activity-anchor';
 import { type ActivityEntry, delegatedEntries, markNeedsYou, scheduledEntries, taskEntries } from './activity-model';
 import { transcriptTools } from './activity-tools';
 import { useNow } from './background-activity-view';
+import { useAdaptersStore } from '@/store/adapters';
 
 function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTask>>): BackgroundTask[] {
   return Object.values(liveTasks ?? {}).map((live) => ({
@@ -57,7 +58,7 @@ function reconcileTasks(snapshot: ActivityTaskSnapshot | undefined, liveTasks: P
 /** A move ends what the agent scheduled in the original. */
 function endedByMove(entry: ActivityEntry): ActivityEntry {
   if (entry.state !== 'scheduled') return entry;
-  return { ...entry, state: 'stopped', outcome: 'stopped when the chat moved' };
+  return { ...entry, state: 'stopped', outcome: 'stopped when the session moved' };
 }
 
 interface EntryInputs {
@@ -68,16 +69,17 @@ interface EntryInputs {
   readonly permissions: NonNullable<ReturnType<typeof useChatExtras>>['permissions'] | undefined;
   readonly hasMore: boolean | undefined;
   readonly moved: boolean;
+  readonly adapters: ReturnType<typeof useAdaptersStore.getState>['byId'];
 }
 
 function buildEntries(inputs: EntryInputs): ActivityEntry[] {
-  const { messages, loaded, liveTasks, delegated, permissions, hasMore, moved } = inputs;
+  const { messages, loaded, liveTasks, delegated, permissions, hasMore, moved, adapters } = inputs;
   const tools = transcriptTools(messages);
   const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
   return anchorEntries(
     [
       ...markNeedsYou(taskEntries(reconcileTasks(loaded, liveTasks), tools), agentsAwaiting(messages, pending)),
-      ...delegatedEntries(delegated, tools),
+      ...delegatedEntries(delegated, tools, adapters),
       ...(moved ? scheduledEntries(tools).map(endedByMove) : scheduledEntries(tools)),
     ],
     messages,
@@ -119,6 +121,7 @@ export function useActivityEntries() {
   const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
   const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
   const moved = chatId !== undefined && findSession(sessionItems, chatId)?.custom.moved !== undefined;
+  const adapters = useAdaptersStore((s) => s.byId);
   const now = useNow(true);
 
   useEffect(() => {
@@ -132,8 +135,8 @@ export function useActivityEntries() {
 
   const snapshot = loaded?.chatId === chatId ? loaded : undefined;
   const entries = useMemo(
-    () => sharedEntries({ messages, loaded: snapshot, liveTasks, delegated, permissions, hasMore, moved }),
-    [messages, snapshot, liveTasks, delegated, permissions, hasMore, moved],
+    () => sharedEntries({ messages, loaded: snapshot, liveTasks, delegated, permissions, hasMore, moved, adapters }),
+    [messages, snapshot, liveTasks, delegated, permissions, hasMore, moved, adapters],
   );
 
   return {

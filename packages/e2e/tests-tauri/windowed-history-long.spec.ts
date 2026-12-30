@@ -122,7 +122,7 @@ test('an older daemon sends the whole transcript and Find explains why search is
     await page.keyboard.press('ControlOrMeta+f');
     await page.getByTestId('thread-find-input').fill('ancient landmark');
     const bar = page.getByTestId('find-bar');
-    await expect(bar.getByRole('alert')).toHaveText('Search needs a newer daemon');
+    await expect(bar.getByRole('alert')).toHaveText('Update Mainframe on the worker to search here');
     await expect(bar).toContainText('No results in messages');
     await expect(bar.getByTestId('thread-find-next')).toBeDisabled();
     expect(wire.pageRequests).toBe(0);

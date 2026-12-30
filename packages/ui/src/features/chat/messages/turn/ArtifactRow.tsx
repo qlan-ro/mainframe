@@ -66,7 +66,7 @@ export function ArtifactRow({ unit, part, turnKey }: ToolRowProps) {
       {showText ? (
         <ResultBlock part={part} failed={failed} testId="artifact-card-result" />
       ) : status === 'success' && !call.url ? (
-        <BodyNote>The CLI reported no address for it.</BodyNote>
+        <BodyNote>Claude Code reported no address for it.</BodyNote>
       ) : undefined}
     </RowDisclosure>
   );

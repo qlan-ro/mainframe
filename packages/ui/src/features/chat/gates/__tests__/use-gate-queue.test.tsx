@@ -157,7 +157,7 @@ it('a request without a tool call comes from no sub-agent', () => {
   expect(queue().current.front!.from).toBeNull();
 });
 
-it('queues this chat’s delegated requests behind the turn’s own, and names their task', () => {
+it('queues this chat’s delegated requests behind the turn’s own, and names the sub-agent', () => {
   const taskReply = vi.fn();
   const task: DelegatedGate = {
     parentChatId: 'chat-1',
@@ -189,12 +189,12 @@ it('queues this chat’s delegated requests behind the turn’s own, and names t
   });
   expect(front!.reply).toBe(taskReply);
   expect(more).toBe(0);
-  expect(front!.from).toMatchObject({ name: 'Delegated task', title: 'Fix the build' });
+  expect(front!.from).toMatchObject({ name: 'Sub-agent', title: 'Fix the build' });
   // Its row is the one of the task this chat started.
   const rows = ['t1', 't2'].map((taskId) => ({ delegated: { taskId } }) as never);
   expect(rows.map(front!.from!.matches)).toEqual([true, false]);
 
   const capabilities = { planMode: false };
   act(() => seedAdapters([{ id: 'codex', name: 'Codex', description: '', installed: true, models: [], capabilities }]));
-  expect(result.current.front!.from!.name).toBe('Codex task');
+  expect(result.current.front!.from!.name).toBe('Codex sub-agent');
 });

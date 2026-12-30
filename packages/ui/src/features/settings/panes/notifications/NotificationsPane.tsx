@@ -10,8 +10,8 @@ function PushNotifications({ port }: { port: number }) {
       note="A banner on this computer while another app is in front. A push to your phone while you are away."
     >
       <ToggleRow
-        label="Task complete"
-        description="A task finished."
+        label="Session finished"
+        description="A session has a new answer."
         {...useNotification(port, 'chat', 'taskComplete')}
         testId="settings-notify-task-complete-toggle"
       />
@@ -36,8 +36,8 @@ function AppOnlyNotifications({ port }: { port: number }) {
   return (
     <SettingGroup title="Only in Mainframe">
       <ToggleRow
-        label="Delegated chat results"
-        description="Show a toast when a delegated chat fails or stops. Delivery problems still appear."
+        label="Sub-agent results"
+        description="Show a toast when a sub-agent fails or stops. Delivery problems still appear."
         checked={delegatedChatResults}
         onChange={setDelegatedChatResults}
         testId="settings-notify-delegated-chat-results-toggle"

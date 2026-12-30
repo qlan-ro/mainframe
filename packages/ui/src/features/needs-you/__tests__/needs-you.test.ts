@@ -121,7 +121,7 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   [
     'a chat a member offers',
     handOffs({ offers: [offered()] }),
-    [['Fix the checkout total', 'Olivia handed you this chat', 'Northwind']],
+    [['Fix the checkout total', 'Olivia handed you this session', 'Northwind']],
   ],
   [
     'a take-over that was not finished',

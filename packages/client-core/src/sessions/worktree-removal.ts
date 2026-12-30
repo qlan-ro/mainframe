@@ -9,7 +9,7 @@ const KEPT: Record<Exclude<WorktreeRemoval, 'removed' | 'branch_kept'>, string> 
   in_use: 'A session still runs in it.',
   uncommitted_changes: 'It has uncommitted changes.',
   unpushed_commits: 'Its HEAD has commits that no branch, tag or remote holds.',
-  linked_files: 'A file the chat links to couldn’t be copied out of it.',
+  linked_files: 'A file the session links to couldn’t be copied out of it.',
   ignored_files: 'It has ignored files that are nowhere else and that the question didn’t name.',
   refused: 'Git refused to remove it, or could not confirm that it is clean.',
 };

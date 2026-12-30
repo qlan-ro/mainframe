@@ -32,7 +32,7 @@ function Body({ port, sessions, settle }: { port: number; sessions: RestartedSes
     settle();
     if (failed)
       mfToast.error(failed === 1 ? 'One session couldn’t continue' : `${failed} sessions couldn’t continue`, {
-        description: failed === 1 ? 'Its chat says why.' : 'Their chats say why.',
+        description: failed === 1 ? 'Open it to see why.' : 'Open them to see why.',
       });
   };
   return (

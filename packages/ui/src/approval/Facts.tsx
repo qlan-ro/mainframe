@@ -66,7 +66,7 @@ export function Facts({ view }: { view: ApprovalView }) {
               <span>In every session: all projects and bots, on these sites, until you remove it in Settings.</span>
             </>
           ) : (
-            durationText(grant.duration, grant.granteeName)
+            durationText(grant.duration, grant.grantee.kind === 'bot' ? grant.granteeName : undefined)
           )}
         </Fact>
       )}

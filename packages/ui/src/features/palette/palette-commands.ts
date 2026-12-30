@@ -115,7 +115,7 @@ export function getPaletteCommands(projectId?: string, vendorSessionId?: string)
           mfToast.info('No active scroll trace', {
             description: hasScrollTraceOwner()
               ? 'To turn on diagnostics, open ⌘K, then type >scroll.'
-              : 'Open a chat transcript to record a scroll trace.',
+              : 'Open a session to record a scroll trace.',
           });
       },
     },

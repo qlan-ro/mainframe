@@ -128,12 +128,11 @@ export function TaskEditModal({
         resizeKey="tasks-sidebar-edit"
         className="flex max-h-[85vh] flex-col sm:max-w-lg"
         onInteractOutside={keepOpen}
+        {...(todo && { 'aria-describedby': undefined })}
       >
         <DialogHeader>
           <DialogTitle>{todo ? `Edit task #${todo.number}` : 'New task'}</DialogTitle>
-          <DialogDescription>
-            {todo ? 'Update this task and save when you are done.' : `Goes to ${projectName}. Only you see this task.`}
-          </DialogDescription>
+          {!todo && <DialogDescription>{`Goes to ${projectName}. Only you see this task.`}</DialogDescription>}
         </DialogHeader>
 
         <form onSubmit={form.submit} className="flex min-h-0 flex-1 flex-col gap-4">
@@ -145,7 +144,6 @@ export function TaskEditModal({
                 data-testid="tasks-edit-title"
                 value={fields.title}
                 onChange={(e) => set('title')(e.target.value)}
-                placeholder="Task title"
                 autoFocus
                 required
                 lead
@@ -184,7 +182,6 @@ export function TaskEditModal({
                   value={fields.body}
                   onChange={(e) => set('body')(e.target.value)}
                   onPaste={(e) => void form.attachPasted(e)}
-                  placeholder="Describe the task…"
                   className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
                 />
               </div>

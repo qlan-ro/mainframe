@@ -32,7 +32,7 @@ export function NotifyConfig({ step, onChange, tokens, testId }: NotifyConfigPro
         testId={`${testId}-message`}
       />
       <span className="text-xs text-muted-foreground">
-        Links to the run and any chat it created are added automatically.
+        Links to the run and any session it created are added automatically.
       </span>
     </div>
   );

@@ -25,7 +25,7 @@ function ReadAlong() {
     >
       <EyeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-40 flex-1 wrap-anywhere">
-        {bot.removedAt ? `The project owner removed ${bot.name}. You can still read this conversation.` : asked}
+        {bot.removedAt ? `The project owner removed ${bot.name}. You can still read this chat.` : asked}
       </p>
       {!bot.removedAt && (
         <Button size="sm" data-testid="shared-bot-ask" className="max-w-full" onClick={ask}>

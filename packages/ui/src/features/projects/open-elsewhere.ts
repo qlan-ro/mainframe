@@ -43,7 +43,7 @@ export function useOpenProjectHome() {
     } catch (error) {
       if (!isCurrent()) return;
       endOpening();
-      mfToast.error('Couldn’t open conversation', {
+      mfToast.error('Couldn’t open the chat', {
         description: error instanceof Error ? error.message : undefined,
       });
     }

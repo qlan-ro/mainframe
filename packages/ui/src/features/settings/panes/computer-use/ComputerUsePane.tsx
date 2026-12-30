@@ -25,12 +25,12 @@ const AWAY: ComputerState['state'][] = ['off', 'helperMissing', 'helperIncompati
 
 const pictures = (receiver: string | undefined) =>
   receiver
-    ? `Pictures of the app’s window go to ${receiver} and stay in the transcript of the chat it works in. Its report goes to the provider of the chat that asked.`
-    : 'Pictures of the app’s window go to the chat’s provider and stay in its transcript.';
+    ? `Pictures of the app’s window go to ${receiver} and stay in the transcript of the session it works in. Its report goes to the provider of the session that asked.`
+    : 'Pictures of the app’s window go to the session’s provider and stay in its transcript.';
 
 const MODEL_FACTS = [
-  'If you change the model, running chats follow when their session next starts.',
-  'Temporary and side chats always use their own model.',
+  'If you change the model, running sessions follow when their agent next starts.',
+  'Temporary sessions and side chats always use their own model.',
 ];
 
 const FACTS = [

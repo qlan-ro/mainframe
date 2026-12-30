@@ -46,7 +46,7 @@ describe('once the chat has messages', () => {
       expect(dialog()).toContainElement(document.activeElement as HTMLElement);
       expect(dialog()).toHaveTextContent(`Change ${row.noun} for this session?`);
       expect(dialog()).toHaveTextContent(
-        `Changing model or reasoning effort will invalidate cached context, so your next message re-sends the conversation${row.size} as new input, contributing to your usage or cost.`,
+        `Changing model or reasoning effort will invalidate cached context, so your next message re-sends the session${row.size} as new input, contributing to your usage or cost.`,
       );
     } else
       expect(dialog()).toHaveTextContent(

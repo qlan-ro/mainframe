@@ -114,7 +114,7 @@ it.each([
 
 it.each([
   ['archived', () => getChat.mockResolvedValue({ status: 'archived', title: 'Old one' }), 'Old one (archived)'],
-  ['deleted', () => getChat.mockRejectedValue(new ApiRequestError('not found', [], 404)), 'a deleted chat'],
+  ['deleted', () => getChat.mockRejectedValue(new ApiRequestError('not found', [], 404)), 'a deleted session'],
 ])('names an %s parent without a link, asking the daemon once for all its forks', async (_state, answer, name) => {
   answer();
   const { line, link } = await openCard({ known: false, listed: false });

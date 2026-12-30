@@ -254,7 +254,7 @@ export class ChatConfigReconciler {
     const version = ++this.configVersion;
     const chat = current ? response : await getChat(this.host.getPort(), chatId);
     if (!matches() || this.configVersion !== version) return;
-    if (!usable(chat)) throw new Error('Couldn’t reload the chat configuration');
+    if (!usable(chat)) throw new Error('Couldn’t reload the session’s settings');
     this.host.dispatch({ type: 'chat.config.updated', chat });
   }
 }

@@ -54,7 +54,7 @@ export function TakeOverReview({ arrived, facts, taken, busy, failed, finish, cl
           Not now
         </Button>
         <Button busy={busy} onClick={finish} data-testid="take-over-finish">
-          {failed && !busy ? 'Try again' : taken ? 'Open chat' : 'Take over'}
+          {failed && !busy ? 'Try again' : taken ? 'Open session' : 'Take over'}
         </Button>
       </DialogFooter>
     </>

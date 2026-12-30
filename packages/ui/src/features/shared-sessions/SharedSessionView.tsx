@@ -30,7 +30,7 @@ function ForkAction({ follow }: { follow: Follow }) {
   const { frame, forking, canFork, writing } = follow;
   let reason: string | undefined;
   if (forking) reason = 'Forking…';
-  else if (!frame) reason = 'You can fork once the conversation is open';
+  else if (!frame) reason = 'You can fork once the session is open';
   else if (!canFork) reason = 'You can fork once the first reply is finished';
   return (
     <ActionIcon
@@ -111,7 +111,7 @@ function Conversation({ frame, follow, owner }: { frame: SharedFrame; follow: Fo
       {...useStayAtEnd(frame)}
       tabIndex={0}
       role="region"
-      aria-label="Shared conversation"
+      aria-label="Shared session"
       style={{ [TRANSCRIPT_WIDTH_VAR]: `${width}px` } as CSSProperties}
       className="min-h-0 flex-1 overflow-auto focus-visible:focus-line-inset"
     >

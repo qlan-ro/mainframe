@@ -87,7 +87,7 @@ export function NewBotDialog({ id, template, close }: Props) {
       >
         <DialogHeader>
           <DialogTitle>New bot</DialogTitle>
-          {!audience && <DialogDescription>Only you can see this bot and its conversations.</DialogDescription>}
+          {!audience && <DialogDescription>Only you can see this bot and its chats.</DialogDescription>}
         </DialogHeader>
         {bot.everyone && <CloudAway />}
         <form

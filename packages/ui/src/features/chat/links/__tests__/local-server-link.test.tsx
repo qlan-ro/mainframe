@@ -165,7 +165,7 @@ describe('a click', () => {
     act(() => void vi.advanceTimersByTime(0));
     expect(f.openExternal.mock.calls).toEqual([[TUNNELLED]]);
     expect(f.success.mock.calls).toEqual([
-      ['Tunnel open — anyone with this link can reach port 5173 on the daemon machine', { id: 'port-tunnel-5173' }],
+      ['Tunnel open — anyone with this link can reach port 5173 on the worker', { id: 'port-tunnel-5173' }],
     ]);
   });
 

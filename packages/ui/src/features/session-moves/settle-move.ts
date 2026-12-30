@@ -138,7 +138,7 @@ export const choiceOf = ({ deviceId, projectId, adapterId, leftOut }: MoveRecord
 export const failMove = (record: MoveRecord, problem: Problem, suggestion?: Suggestion) =>
   updateMove(record, { kind: 'failed', problem, again: { ...choiceOf(record), suggestion } });
 
-const CUT_SHORT: Problem = { title: 'The connection dropped before the chat moved.', detail: '' };
+const CUT_SHORT: Problem = { title: 'The connection dropped before the session moved.', detail: '' };
 
 /** A source that refuses to answer for a move it was never asked to commit can't commit it any more either. */
 async function verdictOn(record: MoveRecord): Promise<Verdict> {

@@ -9,7 +9,7 @@ import { setupMessage } from './setup-steps';
 const sections = [
   ['mcp', 'MCP servers', 'Connect Claude to tools and services.'],
   ['hooks', 'Hooks', 'Run a command before or after Claude uses a tool.'],
-  ['subagents', 'Subagents', 'Give a specialist its own instructions.'],
+  ['subagents', 'Sub-agents', 'Give a specialist its own instructions.'],
   ['plugins', 'Plugins', 'Add tools and commands to Claude Code.'],
 ] as const;
 const THIN_NOTE = 'We detected only a few signals here, so the list is short.';

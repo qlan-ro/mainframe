@@ -61,7 +61,7 @@ export function ProviderModel({ adapter, config, errors, onChange }: Props) {
             data-testid={'settings-' + adapter.id + '-model-dropdown-trigger'}
           >
             <FadeLabel>
-              {model?.label ?? 'Use CLI setting'}{' '}
+              {model?.label ?? `Use ${adapter.name}’s setting`}{' '}
               {config.defaultEffort && (
                 <span className="text-muted-foreground">{EFFORT_META[config.defaultEffort].label}</span>
               )}

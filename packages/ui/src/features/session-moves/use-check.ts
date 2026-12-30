@@ -10,7 +10,7 @@ import { describeProblem, type Problem } from './review-rules';
 import { requireWorker, sourceMoves } from './status';
 
 const CHANGED: Problem = {
-  title: 'The chat changed while you looked',
+  title: 'The session changed while you looked',
   detail: 'This is how it is now. Look again, then confirm.',
 };
 
@@ -68,7 +68,7 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
       acceptedOffers.set(offerId, { chatId, workerId, prepared });
       if (prepared.state === 'blocked') {
         if (prepared.by === 'busy')
-          return { title: 'The chat is busy again', detail: `Try again ${busyUntil(prepared)}.` };
+          return { title: 'The session is busy again', detail: `Try again ${busyUntil(prepared)}.` };
         if (prepared.by !== 'review') return holdUpProblem(prepared);
         await read();
         return CHANGED;

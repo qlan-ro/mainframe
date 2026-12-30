@@ -84,9 +84,9 @@ it.each([
   ['the task until the call returns', {}, undefined, `unknown|${ARGS.task}|`],
   [
     'why the call was refused',
-    { result: 'Too many delegated tasks for this chat.', isError: true },
+    { result: 'Too many sub-agents for this chat.', isError: true },
     undefined,
-    `failed|${ARGS.task}|Too many delegated tasks for this chat.`,
+    `failed|${ARGS.task}|Too many sub-agents for this chat.`,
   ],
 ])('shows %s once opened', async (_what, props, marker, body) => {
   f.delivered = marker;

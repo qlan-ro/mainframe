@@ -77,7 +77,7 @@ describe('ActivitySection — Stop', () => {
     expect(stopping).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(stopping);
     expect(stops.cancels()).toHaveLength(1);
-    expect(rowOf('agent')).toHaveAccessibleName('Agent: agent, stopping');
+    expect(rowOf('agent')).toHaveAccessibleName('Sub-agent: agent, stopping');
     expect(rowOf('agent')).toHaveTextContent('stopping');
     await menuOf('agent');
     expect(screen.getByRole('menuitem', { name: 'Stop' })).toHaveAttribute('aria-disabled', 'true');

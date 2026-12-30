@@ -72,8 +72,8 @@ function Missing({ chatId }: { chatId: string }) {
   const aui = useAui();
   const { loaded, failed } = useSessionListLoadState();
   const overdue = useOverdue(loaded && !failed);
-  if (overdue) return <Notice chatId={chatId} text="This chat is no longer here." />;
-  if (!failed) return <Notice chatId={chatId} text="Opening the chat…" />;
+  if (overdue) return <Notice chatId={chatId} text="This session is no longer here." />;
+  if (!failed) return <Notice chatId={chatId} text="Opening the session…" />;
   return (
     <Notice chatId={chatId} text="The session list could not be loaded.">
       <Button
@@ -157,10 +157,10 @@ function ThreadMenu({ tab, chatId, itemId, controller }: ThreadActionsProps) {
   const save = (
     <ConversationExportButton
       menuItem={menuItem}
-      label="Export chat as Markdown"
+      label="Export session as Markdown"
       testId="workspace-chat-export"
       load={() => exportConversation(controller)}
-      name="chat"
+      name="session"
     />
   );
   if (session) return <SessionTabMenu tabId={tab.id} item={session} first={promote} last={save} />;

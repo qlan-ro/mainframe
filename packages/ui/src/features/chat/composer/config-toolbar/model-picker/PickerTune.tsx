@@ -10,8 +10,8 @@ import { FAVOURITES, type PickerView } from './use-picker-view';
 
 const chatNote = (locked: boolean) => (provider?: string) =>
   locked
-    ? `Picking a model switches this chat to ${provider}. It gets the history with your next message.`
-    : `Picking a model starts this chat with ${provider}.`;
+    ? `Picking a model switches this session to ${provider}. It gets the history with your next message.`
+    : `Picking a model starts this session with ${provider}.`;
 
 function PickNote({ children }: { children?: string }) {
   return (
@@ -33,6 +33,6 @@ export function PickerTune({ props, view, busy }: { props: ModelPickerProps; vie
     return <PickNote>{(props.note ?? chatNote(props.locked))(shown.name)}</PickNote>;
   }
   if (!tuned) return <PickNote>{props.note?.()}</PickNote>;
-  const provider = view.sources.find((source) => source.id === view.activeId)?.name ?? 'The CLI';
+  const provider = view.sources.find((source) => source.id === view.activeId)?.name ?? 'The provider';
   return <EffortSection props={props} model={tuned} provider={provider} busy={busy} />;
 }

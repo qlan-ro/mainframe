@@ -126,7 +126,7 @@ describe('a session beside the conversation', () => {
   it.each([
     ['a session', {}, 'session'],
     ['a fork', { parentChatId: 'main' }, 'fork'],
-    ['a delegated task', { parentChatId: 'main', delegation: { taskId: 't' } }, 'task'],
+    ['a sub-agent', { parentChatId: 'main', delegation: { taskId: 't' } }, 'task'],
   ])('opens %s as one, under its own title and the daemon’s id', (_, custom, role) => {
     // Both were created in this run, so the list still holds them by their local ids.
     const main = { id: '__LOCALID_main', remoteId: 'main' };

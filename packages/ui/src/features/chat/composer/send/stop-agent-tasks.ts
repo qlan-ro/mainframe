@@ -30,6 +30,8 @@ function stopOne(adapterId: string | undefined, chatId: string, task: Background
   const stop = taskStop(adapterId, chatId, task);
   if (stop) return stop();
   const title = task.description || task.command || 'A sub-agent';
-  const reason = task.recovered ? 'Recovered tasks cannot be stopped.' : `“${title}” can no longer be stopped here.`;
+  const reason = task.recovered
+    ? 'This work started before a restart, so it can’t be stopped here.'
+    : `“${title}” can no longer be stopped here.`;
   return Promise.reject(new Error(reason));
 }

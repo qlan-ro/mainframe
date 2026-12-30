@@ -29,7 +29,7 @@ function tellFailures(failed: readonly HeldFailure[]) {
   const one = failed.length === 1;
   mfToast({
     type: 'warning',
-    title: one ? first.session : `${failed.length} tasks failed`,
+    title: one ? first.session : `${failed.length} sub-agents failed`,
     description: one ? 'Failed' : failed.map(({ session }) => session).join(', '),
     chatId: one ? first.chatId : undefined,
   });

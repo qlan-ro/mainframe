@@ -37,10 +37,10 @@ function earlierOffer(sent: ChatOffer | undefined) {
 
 /** What handing off means for the chat, which has to be in view before the button is pressed. */
 function intro(target: Target | undefined): string {
-  if (!target) return 'Continue this chat on another of your workers, or give it to someone in the project.';
+  if (!target) return 'Continue this session on another of your workers, or give it to someone in the project.';
   if (target.kind === 'member')
-    return `${target.member.name} gets the whole conversation, including anything private quoted in it. What you do here until they accept goes along too. Once they take over, you keep a read-only entry that says who has it, and any sharing stops.`;
-  return `The chat continues in a fresh worktree on ${workerInSentence(target.worker.label)}. Your lists show it there from then on, and any sharing stops.`;
+    return `${target.member.name} gets the whole session, including anything private quoted in it. What you do here until they accept goes along too. Once they take over, you keep a read-only entry that says who has it, and any sharing stops.`;
+  return `The session continues in a fresh worktree on ${workerInSentence(target.worker.label)}. Your lists show it there from then on, and any sharing stops.`;
 }
 
 function Checking({ again }: { again: () => void }) {

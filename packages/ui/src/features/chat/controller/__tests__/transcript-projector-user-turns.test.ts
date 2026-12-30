@@ -156,7 +156,7 @@ it('shows an image the daemon keeps as a file as a file from the start', () => {
   expect(turn!.attachments).toMatchObject([{ name: 'logo.svg', type: 'file', contentType: 'image/svg+xml' }]);
 });
 
-const NOT_AUTHORIZED = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
+const NOT_AUTHORIZED = 'Mainframe no longer accepts this window. Quit Mainframe, open it and send again.';
 const httpError = (status: number) => Object.assign(new Error('raw'), { status });
 const refusal = (failure: object) => ({
   code: -32002,
@@ -169,9 +169,9 @@ const ARCHIVED = 'This chat’s Codex thread is archived in Codex.';
 it.each<[string, unknown, string, { remedy?: string }?]>([
   ['a 401', httpError(401), NOT_AUTHORIZED],
   ['a 403', httpError(403), NOT_AUTHORIZED],
-  ['a 413', httpError(413), 'The attachment is too large. The daemon accepts files up to 5MB.'],
+  ['a 413', httpError(413), 'The attachment is too large. A file can have up to 5 MB.'],
   ['the composer’s own size check', new Error(TOO_LARGE), TOO_LARGE],
-  ['no network', new TypeError('Failed to fetch'), 'The daemon is unreachable. Check the connection, then send again.'],
+  ['no network', new TypeError('Failed to fetch'), 'Mainframe doesn’t answer. Send again in a moment.'],
   ['any other error', new Error('boom'), 'boom'],
   ['no error at all', undefined, 'Failed to send'],
   [

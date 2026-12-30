@@ -17,7 +17,7 @@ function Notice({ state, worker }: { state: SessionState; worker: string }) {
   if (state.status === 'lost')
     return (
       <Alert variant="fail" data-testid="shared-bot-lost">
-        <AlertTitle>Conversation unavailable</AlertTitle>
+        <AlertTitle>Chat unavailable</AlertTitle>
         <AlertDescription>{state.message}</AlertDescription>
       </Alert>
     );
@@ -32,8 +32,8 @@ function Notice({ state, worker }: { state: SessionState; worker: string }) {
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-foreground">Waiting for the bot’s worker</p>
           <p className="text-muted-foreground">
-            The conversation is hidden until the worker answers and access is checked again. If this bot has never
-            answered, whoever runs {worker} has to start the bot’s service there.
+            The chat is hidden until the worker answers and access is checked again. If this bot has never answered,
+            whoever runs {worker} has to start the bot’s service there.
           </p>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
   const owner = session?.membershipId ?? reader;
   return (
     <section
-      aria-label={`Conversation with ${bot.name}`}
+      aria-label={`Chat with ${bot.name}`}
       data-testid="shared-bot-view"
       {...conversationProps(`shared-bot:${sessionId ?? bot.id}`)}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"

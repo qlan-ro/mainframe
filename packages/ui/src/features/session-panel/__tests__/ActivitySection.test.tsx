@@ -36,8 +36,8 @@ describe('ActivitySection', () => {
     const names = () =>
       [...document.querySelectorAll('[data-activity-row]')].map((el) => el.getAttribute('aria-label'));
     const ongoing = [
-      'Agent: asking, needs you',
-      'Delegated task: line, queued',
+      'Sub-agent: asking, needs you',
+      'Sub-agent: line, queued',
       'Background command: build, running, 5m',
       'Scheduled: soon, in 20m',
       'Scheduled: overdue, due',
@@ -54,9 +54,9 @@ describe('ActivitySection', () => {
     fireEvent.click(screen.getByRole('button', { name: /3 agents/ }));
     expect(names()).toEqual([
       ...ongoing,
-      expect.stringMatching(/^Agent: done, \d+h/),
-      'Agent: broken, failed',
-      'Agent: quit, stopped',
+      expect.stringMatching(/^Sub-agent: done, \d+h/),
+      'Sub-agent: broken, failed',
+      'Sub-agent: quit, stopped',
       'Scheduled: gone, removed',
     ]);
     expect(within(rowOf('broken')).getByText('failed')).toHaveClass('text-fail');
@@ -119,7 +119,7 @@ describe('ActivitySection — row clicks', () => {
     expect(state.jump.mock.calls).toEqual(kinds.map(() => ['chat-1', source, expect.any(Function)]));
   });
 
-  it('opens a sub-agent’s work and a delegated task’s chat in the workspace', () => {
+  it('opens a sub-agent’s work and a sub-agent’s chat in the workspace', () => {
     renderSection(
       row('agent', { source, task }),
       row('early', { source: { toolCallId: 'call-0' }, task }),
@@ -209,7 +209,7 @@ describe('ActivitySection — a jump that waits for history', () => {
     expect(state.toast.error).not.toHaveBeenCalled();
   });
 
-  it('gives way to an agent’s transcript, a delegated task’s chat and a request', async () => {
+  it('gives way to an agent’s transcript, a sub-agent’s chat and a request', async () => {
     const others = [
       row('agent', { source, task }),
       row('child', { kind: 'delegated', delegated }),

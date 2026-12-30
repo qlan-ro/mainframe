@@ -24,21 +24,21 @@ describe('forkAvailability', () => {
   it('reason 1: no fork capability names the adapter, checked before session presence', () => {
     expect(forkAvailability({ ...BASE, capabilityFork: false, vendorSessionId: undefined })).toEqual({
       enabled: false,
-      reason: "Forking isn't available for Codex chats yet",
+      reason: "Forking isn't available for Codex sessions yet",
     });
   });
 
   it('a temporary chat cannot be forked, checked before session presence (todo #346)', () => {
     expect(forkAvailability({ ...BASE, temporary: true, vendorSessionId: undefined })).toEqual({
       enabled: false,
-      reason: "Temporary chats can't be forked",
+      reason: "Temporary sessions can't be forked",
     });
   });
 
   it('a chat with no project cannot be forked (todo #346)', () => {
     expect(forkAvailability({ ...BASE, noProject: true })).toEqual({
       enabled: false,
-      reason: "Chats with no project can't be forked",
+      reason: "Sessions with no project can't be forked",
     });
   });
 
@@ -52,14 +52,14 @@ describe('forkAvailability', () => {
   it('reason 3: transcript missing on disk', () => {
     expect(forkAvailability({ ...BASE, transcriptMissing: true })).toEqual({
       enabled: false,
-      reason: "This chat's transcript is missing",
+      reason: "This session's transcript is missing",
     });
   });
 
   it('reason 4: working directory missing', () => {
     expect(forkAvailability({ ...BASE, directoryMissing: true })).toEqual({
       enabled: false,
-      reason: "This chat's folder is missing",
+      reason: "This session's folder is missing",
     });
   });
 
@@ -80,7 +80,7 @@ describe('forkAvailability', () => {
   it('checks order 1 before order 5: no capability wins over a running turn', () => {
     expect(forkAvailability({ ...BASE, capabilityFork: false, isRunning: true })).toEqual({
       enabled: false,
-      reason: "Forking isn't available for Codex chats yet",
+      reason: "Forking isn't available for Codex sessions yet",
     });
   });
 

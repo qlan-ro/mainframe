@@ -47,7 +47,7 @@ async function ask({ port, chatId, answerKey }: UnusedChat) {
 export function CatchUpRow(unused: UnusedChat) {
   const { line, answerKey } = unused;
   const { step, points } = useAnswers((s) => s[answerKey]) ?? {};
-  const lines = { asking: 'Reading the whole chat…', failed: 'Couldn’t catch you up', shown: 'Where this stands' };
+  const lines = { asking: 'Reading the whole session…', failed: 'Couldn’t catch you up', shown: 'Where this stands' };
   const show = (next: 'shown' | 'hidden') => useAnswers.setState({ [answerKey]: { step: next, points } });
   return (
     <>

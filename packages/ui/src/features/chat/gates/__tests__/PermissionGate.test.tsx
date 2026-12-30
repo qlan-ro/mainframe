@@ -18,9 +18,9 @@ it('shows what a request of the session itself asks to run, with its details clo
 });
 
 it.each([
-  ['in the order the request gives', 'comfortable', [OPTIONS[2]!, OPTIONS[0]!], ['Reject', 'Allow once']],
+  ['in the order the request gives', 'comfortable', [OPTIONS[2]!, OPTIONS[0]!], ['Deny', 'Allow once']],
   ['and no others', 'comfortable', [], []],
-  ['with the lasting one last on a touch screen', 'touch', OPTIONS, ['Allow once', 'Reject', 'Always allow']],
+  ['with the lasting one last on a touch screen', 'touch', OPTIONS, ['Allow once', 'Deny', 'Always allow']],
 ])('offers the answers %s', (_how, density, options, names) => {
   document.documentElement.dataset.transcriptDensity = density;
   onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);

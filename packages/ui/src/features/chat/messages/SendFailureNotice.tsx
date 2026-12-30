@@ -35,7 +35,7 @@ export function SendFailureNotice({ error, clientId, remedy, deliveryUnknown }: 
           {deliveryUnknown ? 'Not confirmed' : 'Failed to send'}
         </span>
         {canResend && remedy === 'unarchive_native_session' && (
-          <Hint label="Unarchives this chat in the provider, then sends again">
+          <Hint label="Unarchives this session in the provider, then sends again">
             <Button
               size="xs"
               variant="outline"

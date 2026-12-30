@@ -59,12 +59,12 @@ it.each([null, {}])('shows nothing for a healthy chat (%j)', (chat) => {
 });
 
 const WORKTREE = { worktreeMissing: true, worktreePath: '/repo/.worktrees/feat-x' };
-const IN_WORKTREE = ['Recreate worktree', 'Continue in project root', 'Delete chat'];
+const IN_WORKTREE = ['Recreate worktree', 'Continue in project folder', 'Archive'];
 it.each<[string[], Partial<Chat>, string[], string]>([
   [
     ['Transcript deleted'],
     { transcriptMissing: true },
-    ['Continue here', 'Delete chat'],
+    ['Continue here', 'Archive'],
     'continue here with a fresh session',
   ],
   [['Worktree deleted'], WORKTREE, IN_WORKTREE, '/repo/.worktrees/feat-x'],
@@ -76,10 +76,10 @@ it.each<[string[], Partial<Chat>, string[], string]>([
   ],
   [['Worktree deleted'], { ...WORKTREE, directoryMissing: true }, IN_WORKTREE, '/repo/.worktrees/feat-x'],
   [
-    ['Project directory missing'],
+    ['Project folder missing'],
     { directoryMissing: true, missingDirectoryPath: '/gone/proj' },
-    ['Delete chat'],
-    '/gone/proj',
+    ['Archive'],
+    '/gone/proj is gone. Mainframe kept this session',
   ],
 ])('names what is gone (%s) and offers only what can still be done', (titles, chat, expected, text) => {
   show(chat);
@@ -105,16 +105,16 @@ it.each([
 });
 
 it.each([
-  [30, 'Claude deletes a chat 30 days after its last use.', true],
-  [365, 'Claude deletes a chat 1 year after its last use.', true],
-  [36_500, 'Claude deleted this chat before it was told to keep them.', false],
+  [30, 'Claude deletes a session 30 days after its last use.', true],
+  [365, 'Claude deletes a session 1 year after its last use.', true],
+  [36_500, 'Claude deleted this session before it was told to keep them.', false],
 ])(
   'says why Claude’s chat is gone at %i days, and leads to the choice while it helps',
   async (keepDays, why, leads) => {
     readClaudeChats.mockResolvedValue({ keepDays, bytes: null });
     show({ adapterId: 'claude', transcriptMissing: true });
     expect(await screen.findByText(why, { exact: false })).toHaveTextContent('you can continue here');
-    expect(actions()).toEqual(['Continue here', ...(leads ? ['Keep chats longer'] : []), 'Delete chat']);
+    expect(actions()).toEqual(['Continue here', ...(leads ? ['Keep sessions longer'] : []), 'Archive']);
     if (!leads) return;
     await press('keep-longer');
     expect(useSettingsStore.getState().activeTab).toBe('history');
@@ -122,16 +122,17 @@ it.each([
   },
 );
 
-it('shows why a worktree could not be recreated, and leaves the project root', async () => {
+it('shows why a worktree could not be recreated, and leaves the project folder', async () => {
   vi.mocked(api.recreateChatWorktree).mockRejectedValue(new Error('Branch "feat-x" no longer exists'));
   show(WORKTREE);
   await press('recreate-worktree');
   expect(screen.getByTestId('chat-degraded-error')).toHaveTextContent('Branch "feat-x" no longer exists');
-  expect(actions()).toEqual(['Continue in project root', 'Delete chat']);
+  expect(actions()).toEqual(['Continue in project folder', 'Archive']);
 });
 
 it('discards a temporary chat through the thread list, which drops its row too (#346)', async () => {
   show({ transcriptMissing: true, temporary: true, title: 'Notes' });
+  expect(actions()).toEqual(['Continue here', 'Discard']);
   await press('delete');
   expect(useConfirmBridge.getState().pending).toMatchObject({ title: 'Discard this session?', name: 'Notes' });
   expect(app.deleteItem).not.toHaveBeenCalled();
@@ -145,6 +146,7 @@ it('discards a temporary chat through the thread list, which drops its row too (
 it('discards a side chat itself: inside its scope the thread list item is still the parent’s (#344)', async () => {
   app.sideChat = { parentChatId: 'chat-9', sideChatId: 'side-9' };
   show({ id: 'side-9', transcriptMissing: true, temporary: true });
+  expect(actions()).toEqual(['Continue here', 'Discard']);
   await press('delete');
   expect(app.discardSideChat).toHaveBeenCalledExactlyOnceWith('side-9', 'chat-9');
   expect(app.deleteItem).not.toHaveBeenCalled();

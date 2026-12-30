@@ -242,7 +242,7 @@ async function asked(
     if (!now || !act.current()) return;
     if (verdict.kind === 'sent' || now.answer === 'sent') {
       accept(id, act.token);
-      mfToast.info('This message was already sent', { description: 'It is part of the conversation now.' });
+      mfToast.info('This message was already sent', { description: 'It is in the chat now.' });
     } else if (verdict.kind !== 'back' && verdict.answered && now.answer === 'removed') {
       consumeAnswer(id, act.token);
     } else if (

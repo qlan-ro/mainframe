@@ -78,7 +78,7 @@ function usePlan({ request, sourceId, client, choice: { target, choice }, leftOu
   return useChecked<Planned>(place && JSON.stringify([scope, leftOut]), scope, async () => {
     requireWorker(sourceId);
     if (target?.kind === 'member') return { kind: 'member', plan: await read(target.member, leftOut) };
-    if (target?.kind !== 'worker' || !client || !landing) throw new Error('Choose where the chat goes.');
+    if (target?.kind !== 'worker' || !client || !landing) throw new Error('Choose where the session goes.');
     const { projectId, adapterId } = landing;
     const source = await workerLink(sourceMoves(), getActiveDaemon().label);
     requireWorker(sourceId);

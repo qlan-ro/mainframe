@@ -110,7 +110,7 @@ it('asks for a permission in the chat, sends the answer once, and gives the card
   const reject = async () => {
     // The card takes no press for half a second.
     await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
-    await userEvent.dblClick(screen.getByRole('button', { name: 'Reject' }));
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Deny' }));
   };
   const answers = () => publish.mock.calls.filter(([event]) => event.type === 'bot-answer');
   await reject();

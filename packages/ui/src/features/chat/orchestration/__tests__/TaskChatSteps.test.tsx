@@ -1,5 +1,5 @@
 /**
- * A delegated task's steps inside its row, over the real `useTaskChat`: the
+ * A sub-agent's steps inside its row, over the real `useTaskChat`: the
  * child's controller is faked at the registry, as the row finds it.
  */
 import { Profiler, type ReactNode } from 'react';
@@ -81,11 +81,11 @@ function show(state: Partial<ChatThreadState>, props?: Partial<TaskChatStepsProp
   );
 }
 const NOTE = 'chat-tool-delegate-task-empty-task_kid';
-const FAILED = 'Couldn’t load the task’s chat · The worker didn’t send it';
+const FAILED = 'Couldn’t load the sub-agent’s steps · The worker didn’t send it';
 const BOOM = { type: 'error', error: new Error('boom') } as const;
 
 it.each<[string, ChatThreadState['loadState'], Messages, string]>([
-  ['it loads', { type: 'loading' }, [], 'Loading the task’s chat…'],
+  ['it loads', { type: 'loading' }, [], 'Loading the sub-agent’s steps…'],
   ['it could not be loaded', BOOM, [], FAILED],
   ['it could not be loaded again, over the messages it has', BOOM, [user('Held')], FAILED],
   ['it has no messages', { type: 'ready' }, [], 'No messages yet.'],
@@ -127,7 +127,7 @@ it.each([
   [
     'another agent',
     `<mainframe-agent-message from="peer" kind="send">${BRIEF}</mainframe-agent-message>`,
-    ['From another chat'],
+    ['From another session'],
   ],
 ])('keeps the parent’s brief, clamped, once its message left the window and %s repeats it', async (_who, again, by) => {
   const earlier = Array.from({ length: 24 }, (_, i) => assistant([text(`step ${i}`)], `a${i}`));

@@ -37,20 +37,20 @@ it('keeps one notice usable through failures that answer at once, and clears it 
 
   await act(() => setChatPinned({ port: 1, chatId: 'chat-1', pinned: true, refresh }));
   await settle();
-  expect(screen.getByText('Couldn’t pin the chat')).toBeInTheDocument();
+  expect(screen.getByText('Couldn’t pin the session')).toBeInTheDocument();
 
   await press('Try again');
-  expect(screen.getByText('Couldn’t pin the chat')).toBeInTheDocument();
+  expect(screen.getByText('Couldn’t pin the session')).toBeInTheDocument();
 
   await press('Try again');
-  expect(screen.queryByText('Couldn’t pin the chat')).toBeNull();
-  expect(screen.getByText('Chat pinned')).toBeInTheDocument();
+  expect(screen.queryByText('Couldn’t pin the session')).toBeNull();
+  expect(screen.getByText('Session pinned')).toBeInTheDocument();
 
   await press('Refresh');
-  expect(screen.getByText('Chat pinned')).toBeInTheDocument();
+  expect(screen.getByText('Session pinned')).toBeInTheDocument();
 
   await press('Refresh');
-  expect(screen.queryByText('Chat pinned')).toBeNull();
+  expect(screen.queryByText('Session pinned')).toBeNull();
   expect(pinChat).toHaveBeenCalledTimes(3);
   expect(refresh).toHaveBeenCalledTimes(3);
 });

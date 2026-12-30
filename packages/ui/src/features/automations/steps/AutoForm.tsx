@@ -25,6 +25,9 @@ import type { ActionFieldSchema, ActionParamsSchema } from './action-fields';
 import { singlePart } from './action-fields';
 import { FieldRow } from './FieldRow';
 
+/** The stored value stays; only its words change. */
+const optionLabel = (option: string) => (option === 'project root' ? 'project folder' : option);
+
 export interface AutoFormProps {
   schema: ActionParamsSchema;
   params: Record<string, ChipText>;
@@ -80,7 +83,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                   value={singlePart(value) || (options[0] ?? null)}
                   onChange={(option) => set(field.key, [option])}
                   testId={fieldTestId}
-                  options={options.map((id) => ({ id, label: id, testId: `${fieldTestId}-option-${id}` }))}
+                  options={options.map((id) => ({ id, label: optionLabel(id), testId: `${fieldTestId}-option-${id}` }))}
                 />
               </FieldRow>
             );
@@ -99,7 +102,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 <SelectContent>
                   {options.map((option) => (
                     <SelectItem key={option} value={option} data-testid={`${fieldTestId}-option-${option}`}>
-                      {option}
+                      {optionLabel(option)}
                     </SelectItem>
                   ))}
                 </SelectContent>

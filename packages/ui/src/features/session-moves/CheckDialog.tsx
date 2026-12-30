@@ -34,7 +34,7 @@ function NothingToShow({
   return (
     <>
       {busy && (
-        <StateRow state="loading" message="Reading the chat…" onRetry={look} testId="hand-off-check-reading-retry" />
+        <StateRow state="loading" message="Reading the session…" onRetry={look} testId="hand-off-check-reading-retry" />
       )}
       <DialogFooter>
         <Button variant="outline" onClick={close} data-testid="hand-off-check-close">
@@ -66,8 +66,8 @@ export function CheckDialog({ request, close }: { request: CheckRequest; close: 
           <DialogTitle fade>Check “{offer.title}”</DialogTitle>
           <DialogDescription>
             {ended
-              ? 'This offer is over. The chat is still yours.'
-              : `${to} accepted this chat. Look at what is new before it goes. From then on it takes no messages here.`}
+              ? 'This offer is over. The session is still yours.'
+              : `${to} accepted this session. Look at what is new before it goes. From then on it takes no messages here.`}
           </DialogDescription>
         </DialogHeader>
         {!ended && <ProblemAlert problem={error} />}

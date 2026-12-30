@@ -166,7 +166,7 @@ function Question({ pending }: { pending: PendingArchiveRequest }) {
         <DialogDescription>
           {busy
             ? 'It hasn’t finished. Archiving stops it, and everything it runs in the background.'
-            : 'The conversation stays in Archived sessions.'}
+            : 'You find it in Archived sessions.'}
         </DialogDescription>
       </DialogHeader>
       {worktreePath && <Worktree path={worktreePath} result={result} checked={checked} onChange={set} />}

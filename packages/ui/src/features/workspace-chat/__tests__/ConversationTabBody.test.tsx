@@ -77,7 +77,7 @@ it('keeps its content while another tab is in front, out of reach', () => {
 });
 
 it.each([
-  [{ ...fork, chatId: undefined }, 'Fork: no chat to show'],
+  [{ ...fork, chatId: undefined }, 'Fork: nothing to show'],
   [{ ...agent, toolCallId: undefined }, 'Agent: no agent to show'],
 ])('says so for a corrupt remembered tab', (tab, text) => {
   render(<ConversationTabBody tab={tab} active />);

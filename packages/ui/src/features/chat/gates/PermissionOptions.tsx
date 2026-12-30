@@ -100,6 +100,16 @@ function ShowRest({ part, onShow }: { part: AllowedPart; onShow: () => void }) {
   );
 }
 
+const LABELS: Record<string, string> = {
+  'accept:Accept': 'Allow once',
+  'acceptForSession:Accept for session': 'Allow for this session',
+  'decline:Decline': 'Deny',
+};
+
+/** Providers and older workers name the refusal “Reject”. */
+const answerLabel = ({ optionId, name, kind }: PermissionOption) =>
+  kind === 'reject_once' && name === 'Reject' ? 'Deny' : (LABELS[`${optionId}:${name}`] ?? name);
+
 function PermissionAnswer({
   option,
   grants,
@@ -121,13 +131,7 @@ function PermissionAnswer({
       disabledReason={reason}
       onClick={() => onSelect(option)}
     >
-      {(
-        {
-          'accept:Accept': 'Allow once',
-          'acceptForSession:Accept for session': 'Allow for this session',
-          'decline:Decline': 'Reject',
-        } as Record<string, string>
-      )[`${option.optionId}:${option.name}`] ?? option.name}
+      {answerLabel(option)}
       {option.kind === 'allow_always' && <SavedBadge grants={grants} />}
     </Button>
   );

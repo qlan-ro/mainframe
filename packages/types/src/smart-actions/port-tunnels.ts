@@ -52,7 +52,7 @@ export function schemeMismatchReason(port: number, running: OriginScheme, reques
 
 /** Shown instead of starting an HTTPS tunnel on a daemon that predates `scheme`. */
 export const HTTPS_ORIGINS_UNSUPPORTED =
-  'This daemon can’t tunnel HTTPS dev servers. Update Mainframe on the daemon’s machine, or serve the app over HTTP.';
+  'This worker can’t tunnel HTTPS dev servers. Update Mainframe on it, or serve the app over HTTP.';
 
 /**
  * Privileged ports stay unreachable: one authenticated call would otherwise

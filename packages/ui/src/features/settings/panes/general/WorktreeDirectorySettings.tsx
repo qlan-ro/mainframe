@@ -59,7 +59,7 @@ export function WorktreeDirectorySettings({ port }: { port: number }) {
             type="text"
             aria-labelledby="worktree-directory"
             disabled={busy}
-            help="Relative path where worktrees are created inside project roots."
+            help="Relative path where worktrees are created inside project folders."
             error={saveError ? `Not saved. ${saveError}` : undefined}
             data-testid="settings-worktree-dir-input"
             value={displayDir}

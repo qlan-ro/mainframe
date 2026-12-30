@@ -55,7 +55,7 @@ it('says who will be able to read earlier conversations before the owner lets th
   expect(readers()).toBeNull();
   await userEvent.click(screen.getByTestId('shared-bot-audience-project'));
   expect(readers()).toHaveTextContent(
-    'Olivia will be able to read every conversation with Designer, including the earlier ones.',
+    'Olivia will be able to read every chat with Designer, including the earlier ones.',
   );
   await userEvent.click(screen.getByTestId('shared-bot-audience-selected'));
   expect(readers()).toBeNull();
@@ -98,7 +98,7 @@ it('removes a shared bot once the owner has seen its latest state', async () => 
   await userEvent.click(within(row).getByTestId('bot-row-shared-open'));
   await userEvent.click(await screen.findByTestId('bot-menu-shared'));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove…' }));
-  expect(screen.getByTestId('shared-bot-remove')).toHaveTextContent('can still read its conversations');
+  expect(screen.getByTestId('shared-bot-remove')).toHaveTextContent('can still read its chats');
   await userEvent.click(screen.getByTestId('shared-bot-remove-confirm'));
   expect(await screen.findByText(/Designer was changed just now/)).toBeVisible();
   expect(cloud.bot.removedAt).toBeNull();

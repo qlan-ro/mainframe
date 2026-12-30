@@ -308,6 +308,6 @@ describe('createProject outcomes', () => {
     reply({ success: false, error: 'path must be absolute' }, 400);
     await expect(createProject(PORT, 'relative/path')).rejects.toThrow('path must be absolute');
     reply(undefined, 500).mockResolvedValue({ ok: false, status: 500, json: () => Promise.reject(new Error('x')) });
-    await expect(createProject(PORT, '/p')).rejects.toThrow('The daemon failed to handle this request (HTTP 500).');
+    await expect(createProject(PORT, '/p')).rejects.toThrow('The worker failed to handle this request (HTTP 500).');
   });
 });

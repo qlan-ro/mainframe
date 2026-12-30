@@ -13,7 +13,7 @@ const labels = {
   bookmark: 'Bookmarks',
   project: 'Projects',
   bot: 'Bots',
-  conversation: 'In conversations',
+  conversation: 'In sessions',
   file: 'Files',
   change: 'Changed',
   command: 'Commands',

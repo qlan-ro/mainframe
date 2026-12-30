@@ -245,7 +245,7 @@ describe('the provider strip', () => {
   // In the daemon's refusal order.
   it.each<[string, Partial<Chat>, number, string]>([
     ['a side chat', { temporary: true, parentChatId: 'p1' }, 0, "Side chats keep their parent's provider"],
-    ['a temporary chat', { temporary: true }, 0, "Temporary chats can't switch providers"],
+    ['a temporary chat', { temporary: true }, 0, "Temporary sessions can't switch providers"],
     ['a waiting chat', { displayStatus: 'waiting' }, 2, 'Wait for the current turn to finish or interrupt it'],
     ['a working chat', { processState: 'working' }, 0, 'Wait for the current turn to finish or interrupt it'],
     ['queued messages', {}, 1, 'Send or cancel queued messages before switching providers'],

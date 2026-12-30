@@ -190,7 +190,7 @@ describe('parentLineageText', () => {
   });
 
   it('matches the Sidebar section for a deleted parent', () => {
-    expect(parentLineageText({ kind: 'deleted' })).toBe('Forked from a deleted chat');
+    expect(parentLineageText({ kind: 'deleted' })).toBe('Forked from a deleted session');
   });
 });
 

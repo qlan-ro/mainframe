@@ -16,7 +16,7 @@ async function open({ to, chatId }: Arrival, change: DaemonSwitch) {
   try {
     await showOn(to, await there.target(), chatId, change);
   } catch (error) {
-    mfToast.error('Couldn’t open the chat', { description: describeProblem(error).title });
+    mfToast.error('Couldn’t open the session', { description: describeProblem(error).title });
   } finally {
     there.close();
   }
@@ -28,7 +28,7 @@ function announce(arrival: Arrival, change: DaemonSwitch) {
   if (nextStep)
     return mfToast.error('The agent didn’t get its next step. Send it yourself.', { description: nextStep, action });
   if (isWatched(from.workerId, from.chatId)) return;
-  mfToast.success(`${title ? `“${title}”` : 'Your chat'} moved to ${workerInSentence(to.label)}`, { action });
+  mfToast.success(`${title ? `“${title}”` : 'Your session'} moved to ${workerInSentence(to.label)}`, { action });
 }
 
 export function MoveRunner() {

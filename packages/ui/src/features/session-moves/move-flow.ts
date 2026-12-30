@@ -74,7 +74,7 @@ export class MoveRefused extends Error {
   override name = 'MoveRefused';
 }
 
-const CHANGED = 'The chat changed while it was read. Try again.';
+const CHANGED = 'The session changed while it was read. Try again.';
 const sameLink = (a: MoveLink | null | undefined, b: MoveLink) =>
   !!a &&
   a.moveId === b.moveId &&

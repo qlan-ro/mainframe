@@ -24,8 +24,8 @@ export function BotScope({ personal, change, worker, disabled }: Props) {
       </div>
       <p className="text-meta text-muted-foreground">
         {personal
-          ? `All your projects on ${workerInSentence(worker)} use these settings. Each has its own private conversation.`
-          : `Your private conversation stays on ${workerInSentence(worker)}.`}
+          ? `All your projects on ${workerInSentence(worker)} use these settings. Each has its own private chat.`
+          : `Your private chat stays on ${workerInSentence(worker)}.`}
       </p>
     </div>
   );

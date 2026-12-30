@@ -7,13 +7,13 @@ import { PickerRow } from '../shared/PickerRow';
 import { SettingRow } from '../shared/SettingRow';
 import { keptAlways, keptFor } from './claude-chats';
 
-const LABEL = 'Keep Claude’s chats';
+const LABEL = 'Keep Claude’s sessions';
 export const CLAUDE_CHATS_KEYWORDS = `${LABEL} transcript retention delete 30 days 1 year always cleanup`;
 
 const OFFERED = [
   { id: '30', label: '30 days', description: 'Claude’s own rule.' },
-  { id: '365', label: '1 year', description: 'Old chats stay within reach, then go.' },
-  { id: String(CLAUDE_CHATS_ALWAYS), label: 'Always', description: 'No chat goes by itself.' },
+  { id: '365', label: '1 year', description: 'Old sessions stay within reach, then go.' },
+  { id: String(CLAUDE_CHATS_ALWAYS), label: 'Always', description: 'No session goes by itself.' },
 ];
 
 /** The three choices, and the number of days the person wrote into Claude's settings themselves. */
@@ -43,8 +43,8 @@ function useClaudeChats(port: number) {
 }
 
 function ruleFor(days: number) {
-  if (days === 0) return 'The number in Claude’s settings isn’t valid. Choose how long to keep chats.';
-  return keptAlways(days) ? 'No chat goes by itself.' : `A chat goes ${keptFor(days)} after its last use.`;
+  if (days === 0) return 'The number in Claude’s settings isn’t valid. Choose how long to keep sessions.';
+  return keptAlways(days) ? 'No session goes by itself.' : `A session goes ${keptFor(days)} after its last use.`;
 }
 
 export function ClaudeChatsSettings({ port }: { port: number }) {

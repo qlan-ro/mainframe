@@ -140,7 +140,7 @@ it('doesn’t call a sender offline who only has yet to send', async () => {
   cloud.state.unbound = true;
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-waiting')).toHaveTextContent(
-    'Waiting for Olivia’s worker to send the chat',
+    'Waiting for Olivia’s worker to send the session',
   );
 });
 
@@ -219,7 +219,7 @@ it('opens nothing here when another of the person’s workers took the chat firs
   await screen.findByTestId('take-over-review');
   cloud.state.offers = [inbound({ status: 'completed', completedKey: 'another worker' })];
   press('Take over');
-  expect(await screen.findByText(/You took this chat over on another of your workers/)).toBeVisible();
+  expect(await screen.findByText(/You took this session over on another of your workers/)).toBeVisible();
   expect(screen.queryByTestId('take-over-review')).toBeNull();
   await waitFor(() => expect(steps('worker discard')).toHaveLength(1));
   expect(steps('worker activate')).toEqual([]);
@@ -228,7 +228,7 @@ it('opens nothing here when another of the person’s workers took the chat firs
 it('drops the copy when the sender takes the chat back during the transfer', async () => {
   const mine = recipientWorker({ arrives: { state: 'receiving' } as never });
   const { cloud, steps } = await copy(mine);
-  expect(await screen.findByText(/Copying the conversation and files to this Mac/)).toBeVisible();
+  expect(await screen.findByText(/Copying the session and its files to this Mac/)).toBeVisible();
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
   expect(await screen.findByText('Olivia withdrew this offer.')).toBeVisible();
@@ -261,7 +261,7 @@ it('shows files that changed after the look once more before it opens the chat',
   expect(await screen.findByText('The files changed since you looked')).toBeVisible();
   expect(screen.getByTestId('take-over-review')).toHaveTextContent('src/edited.ts');
   mine.state.changed = false;
-  press('Open chat');
+  press('Open session');
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(steps('cloud complete')).toHaveLength(1);
 });

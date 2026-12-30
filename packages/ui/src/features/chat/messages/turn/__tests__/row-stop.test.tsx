@@ -1,4 +1,4 @@
-/** Stop in an agent's and a delegated task's row (T1c): for what its tab and the panel can stop, and that only. */
+/** Stop in an agent's and a sub-agent's row (T1c): for what its tab and the panel can stop, and that only. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -82,7 +82,7 @@ async function show(given: Scene = {}) {
   await act(async () => new Promise((resolve) => setTimeout(resolve)));
   return view;
 }
-/** A delegated task's row, its chat in the session list as `status` says. */
+/** A sub-agent's row, its chat in the session list as `status` says. */
 function showTask(status: string | undefined, custom: object = {}, delegation: object = {}) {
   const task = { taskId: taskId(), role: 'review', status, ...delegation };
   const all = { adapterId: 'codex', parentChatId: 'chat-fixture', delegation: task, hasPending: false, ...custom };
@@ -201,21 +201,18 @@ it.each<[string, Scene, number]>([
   expect(stops()).toHaveLength(offered);
 });
 
-it.each(['running', 'waiting', 'queued'])(
-  'stops a %s delegated task by its own route, in one request',
-  async (status) => {
-    await showTask(status);
-    const taskStop = () => screen.getByTestId(`chat-tool-delegate-task-stop-${taskId()}`);
-    expect(stops()).toEqual([taskStop()]);
-    expect(taskStop()).toHaveAccessibleName('Stop Race review');
-    vi.mocked(cancelDelegatedTask).mockReturnValue(new Promise(() => undefined));
-    fireEvent.click(taskStop());
-    fireEvent.click(taskStop());
-    expect(vi.mocked(cancelDelegatedTask).mock.calls).toEqual([['chat-fixture', taskId()]]);
-    foldTwice();
-    expect(taskStop()).toHaveAccessibleName('Stopping Race review');
-  },
-);
+it.each(['running', 'waiting', 'queued'])('stops a %s sub-agent by its own route, in one request', async (status) => {
+  await showTask(status);
+  const taskStop = () => screen.getByTestId(`chat-tool-delegate-task-stop-${taskId()}`);
+  expect(stops()).toEqual([taskStop()]);
+  expect(taskStop()).toHaveAccessibleName('Stop Race review');
+  vi.mocked(cancelDelegatedTask).mockReturnValue(new Promise(() => undefined));
+  fireEvent.click(taskStop());
+  fireEvent.click(taskStop());
+  expect(vi.mocked(cancelDelegatedTask).mock.calls).toEqual([['chat-fixture', taskId()]]);
+  foldTwice();
+  expect(taskStop()).toHaveAccessibleName('Stopping Race review');
+});
 
 it.each<[string, Parameters<typeof showTask>]>([
   ['completed', ['completed']],
@@ -226,7 +223,7 @@ it.each<[string, Parameters<typeof showTask>]>([
   ['another task of the same chat', ['running', {}, { taskId: 'next' }]],
   ['of no known parent', ['running', { parentChatId: undefined }]],
   ['not listed', [undefined]],
-])('is not offered for a delegated task that is %s', async (_what, given) => {
+])('is not offered for a sub-agent that is %s', async (_what, given) => {
   await showTask(...given);
   expect(screen.getByTestId('chat-tool-delegate-task-card')).toBeInTheDocument();
   expect(stops()).toEqual([]);

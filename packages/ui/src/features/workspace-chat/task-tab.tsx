@@ -11,6 +11,7 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { hasPendingGate } from '@/features/side-chat/use-side-chat-controller';
+import { subAgentName } from '@/lib/sub-agent-name';
 import { AgentStatusLabel, type AgentStatus } from './ConversationFooter';
 import { useProviderName } from './ModelFact';
 import { useChatBranch } from './use-chat-branch';
@@ -42,9 +43,9 @@ export function TaskStatusLabel({ chatId, status, timing }: TaskStatusLabelProps
 
 type TaskChat = Pick<SessionCustom, 'adapterId' | 'branchName' | 'worktreePath' | 'projectId'>;
 
-/** What kind of chat it is, who works in it and on which branch. */
+/** Whose sub-agent it is and on which branch it works. */
 export function useTaskFacts(chat: TaskChat | null | undefined): (string | undefined)[] {
-  return ['Delegated task', useProviderName(chat?.adapterId), useChatBranch(chat), 'read-only'];
+  return [subAgentName(useProviderName(chat?.adapterId)), useChatBranch(chat), 'read-only'];
 }
 
 /** A task going again after its end has no start of its own, so it gets no time. */

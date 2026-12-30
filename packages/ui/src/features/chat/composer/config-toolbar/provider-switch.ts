@@ -9,7 +9,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 /** Why the non-active provider tiles are disabled, or null when switching is open. */
 export function providerSwitchBlockedReason(chat: Chat, queuedCount: number, fromName: string): string | null {
   if (chat.temporary && chat.parentChatId) return "Side chats keep their parent's provider";
-  if (chat.temporary) return "Temporary chats can't switch providers";
+  if (chat.temporary) return "Temporary sessions can't switch providers";
   if (chat.processState === 'working' || chat.displayStatus === 'waiting') {
     return 'Wait for the current turn to finish or interrupt it';
   }

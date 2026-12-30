@@ -215,7 +215,7 @@ it('names the chat when only one chat can use a credential', async () => {
   expect(await screen.findByTestId('credentials-row-cred-1')).toHaveTextContent('Used by “Fix login”');
   await choose('grants');
   const row = await screen.findByTestId('credentials-grant-grant-1');
-  expect(row).toHaveTextContent('“Fix login”Read only. A chat in the project Website');
+  expect(row).toHaveTextContent('“Fix login”Read only. A session in the project Website');
 });
 
 it.each<[string, Partial<CredentialStatus>, boolean]>([

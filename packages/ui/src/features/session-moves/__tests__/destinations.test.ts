@@ -50,7 +50,7 @@ describe('move link destinations', () => {
   });
 
   it.each([
-    ['a worker no live pairing answers for', `worker:${'c'.repeat(32)}`, /Pair the worker that holds this chat/],
+    ['a worker no live pairing answers for', `worker:${'c'.repeat(32)}`, /Pair the worker that holds this session/],
     ['a legacy This Mac link', 'local', /saved before Mainframe could tell which worker holds it/],
     ['a legacy pairing id link', 'new-pairing', /saved before Mainframe could tell which worker holds it/],
   ])('refuses %s instead of guessing', async (_case, workerId, refusal) => {

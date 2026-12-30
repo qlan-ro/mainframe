@@ -33,7 +33,7 @@ function HandoffChoice({ value, onChange }: { value: HandoffMode; onChange: (mod
         value={value}
         onChange={onChange}
       />
-      <span>Only this message goes to the project. Your conversation stays private.</span>
+      <span>Only this message goes to the project. Your chat stays private.</span>
     </div>
   );
 }

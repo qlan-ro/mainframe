@@ -41,7 +41,7 @@ export function InviteAccess({ project, first, children }: InviteAccessProps) {
       <p className="text-meta text-muted-foreground">
         {first
           ? `${project.name} moves to Mainframe Cloud, which keeps its members and shared work. Your folders and files stay where they are. You can’t move it back later.`
-          : 'New members can use the workers you opened to everyone in the project, and read the shared bot conversations on them. You give access to any other worker yourself.'}
+          : 'New members can use the workers you opened to everyone in the project, and read the shared bots’ chats on them. You give access to any other worker yourself.'}
       </p>
     </>
   );

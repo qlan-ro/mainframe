@@ -49,7 +49,7 @@ export function PrivateBots() {
         <SearchItem words="Private bots Default worker">
           <WorkerSelect
             label="Default worker"
-            note="For new private bots. Existing conversations stay where they are."
+            note="For new private bots. Existing chats stay where they are."
             testId="placement-default-worker"
             choices={choices}
             value={fallback}

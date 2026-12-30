@@ -94,7 +94,7 @@ it.each([
 it.each([
   ['an agent', 'chat-row-agent', agent(running), 'code-reviewer'],
   [
-    'a delegated task',
+    'a sub-agent',
     'chat-tool-delegate-task-card',
     tool({ toolCallId: 'task', toolName: 'mcp__mainframe__delegate_task', args: { task: 'x' }, ...running }),
     'Delegated',

@@ -18,7 +18,7 @@ interface World {
   ready?: boolean;
   cancelling?: boolean;
   adapterId?: string;
-  /** Background tasks, by kind. */
+  /** Background works, by kind. */
   tasks?: string[];
   delegated?: { taskId: string; status: string; resumedState?: string }[];
 }
@@ -158,7 +158,7 @@ describe('what it shows', () => {
     ],
     ['one sub-agent', { running: true, tasks: ['agent'] }, ['Stop the turn and 1 sub-agent']],
     [
-      'delegated tasks that finished, or were resumed as chats',
+      'sub-agents that finished, or were resumed as chats',
       {
         running: true,
         delegated: [
