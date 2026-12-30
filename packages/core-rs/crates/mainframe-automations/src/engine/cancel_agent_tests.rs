@@ -1,8 +1,11 @@
-//! Cancelling a run whose agent chat is still starting.
+//! A chat whose run was cancelled, or could not record it, while it was starting.
 
 use std::time::Duration;
 
 use mainframe_runtime::test_support::poll_until;
+use serde_json::json;
+
+use crate::store::RunStatus;
 
 use super::agent_test_support::agent_rig;
 use super::test_support::{FakePorts, ask_agent_step, definition, manual};
@@ -36,4 +39,27 @@ async fn a_chat_still_starting_when_its_run_is_cancelled_is_stopped() {
         .await
         .unwrap();
     assert!(rig.port.watch_calls.lock().unwrap().is_empty());
+}
+
+/// Without its chat on the checkpoint, nothing would ever wake the step.
+#[tokio::test]
+async fn a_chat_the_run_could_not_record_is_stopped_and_fails_the_step() {
+    let rig = agent_rig(FakePorts::default()).await;
+    let reject_park = "CREATE TRIGGER reject_park BEFORE UPDATE ON automation_runs
+        WHEN NEW.checkpoint LIKE '%chat-1%'
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END";
+    let refuse = rig.h.db.call(|conn| Ok(conn.execute_batch(reject_park)?));
+    refuse.await.unwrap();
+
+    let run = rig
+        .run(vec![ask_agent_step("agent-1", false)], json!({}))
+        .await;
+
+    assert_eq!(run.status, RunStatus::Failed);
+    let error = run.checkpoint.error.unwrap();
+    assert!(error.contains("disk full"), "{error}");
+    let stopped = rig.port.wait_for_cancel("chat-1");
+    tokio::time::timeout(Duration::from_secs(10), stopped)
+        .await
+        .unwrap();
 }

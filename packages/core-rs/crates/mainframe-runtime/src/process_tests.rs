@@ -88,6 +88,34 @@ async fn a_group_run_cut_short_takes_its_background_jobs_with_it() {
     gone.await.expect("the background job outlived the run");
 }
 
+/// Dropping the runtime drops the task that owns the run, before it can kill anything itself.
+#[cfg(unix)]
+#[test]
+fn a_group_run_dropped_with_its_runtime_takes_its_background_jobs_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let mut command = script("sleep 60 & echo $! > \"$PID_FILE\"; wait");
+    command.env("PID_FILE", &pid_file);
+    let (limit, step) = (Duration::from_secs(10), Duration::from_millis(5));
+    let mut job = None;
+
+    let daemon = tokio::runtime::Runtime::new().unwrap();
+    daemon.spawn(run_captured_group(command, None, usize::MAX));
+    let started = crate::test_support::poll_until(limit, step, async || {
+        let written = std::fs::read_to_string(&pid_file).unwrap_or_default();
+        job = written.trim().parse::<u32>().ok();
+        job.is_some()
+    });
+    daemon.block_on(started).unwrap();
+    drop(daemon);
+
+    let job = job.unwrap();
+    let after = tokio::runtime::Runtime::new().unwrap();
+    let gone = crate::test_support::poll_until(limit, step, async || !is_alive(job));
+    let gone = after.block_on(gone);
+    gone.expect("the background job outlived the daemon");
+}
+
 #[tokio::test]
 async fn cancellation_kills_and_reaps_child() {
     let dir = tempfile::tempdir().unwrap();

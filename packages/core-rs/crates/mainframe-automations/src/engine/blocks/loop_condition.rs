@@ -9,6 +9,10 @@ pub(super) async fn loop_continues(
     frame: &WalkFrame,
     index: u32,
 ) -> Result<(bool, AutomationCheckpoint), StoreError> {
+    let pass_frame = frame.pass(index as usize);
+    if pass_frame.has_started(&block.steps, &current) {
+        return Ok((true, current));
+    }
     let keep_going = match index.checked_sub(1) {
         None => {
             let scope = build_scope(&current, frame, ctx.clock.clone());
@@ -23,7 +27,6 @@ pub(super) async fn loop_continues(
             wants_another_pass(block, &scope)
         }
     };
-    let pass_frame = frame.pass(index as usize);
     settle_condition(
         ctx,
         &block.id,

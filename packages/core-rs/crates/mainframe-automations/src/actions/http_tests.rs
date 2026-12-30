@@ -126,14 +126,14 @@ fn exchanges(server: &str) -> Vec<Value> {
             "outcome": "Notion add row failed (401, credential 'notion'): unauthorized"
         }),
         json!({
-            "name": "ado posts a JSON patch to one escaped project, with the PAT as basic auth",
+            "name": "ado posts a JSON patch, with the PAT as basic auth, to a project that is escaped once",
             "action": "ado.create_item",
             "label": "ado", "creds": {"kind": "token", "token": "ado-pat"},
             "params": {
-                "org": "my-org", "project": "A/B #1?", "type": "Task", "title": "Fix the flaky test",
+                "org": "My%20Org", "project": "A/B%20#1?", "type": "Task", "title": "Fix the flaky test",
                 "description": "details"
             },
-            "target": "POST /my-org/A%2FB%20%231%3F/_apis/wit/workitems/$Task?api-version=7.1",
+            "target": "POST /My%20Org/A%2FB%20%231%3F/_apis/wit/workitems/$Task?api-version=7.1",
             "headers": {
                 "authorization": "Basic OmFkby1wYXQ=", "content-type": "application/json-patch+json"
             },

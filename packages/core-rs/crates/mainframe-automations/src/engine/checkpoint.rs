@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::domain::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, token::outer_item};
+use crate::domain::{
+    Step, TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, find_step_by_id, token::outer_item,
+};
 use crate::ports::Clock;
 use crate::store::{AutomationCheckpoint, RunTriggerKind};
 use crate::tokens::{Scope, TokenValue};
@@ -46,6 +48,14 @@ impl WalkFrame {
             ref_suffix: format!("{}#{index}", self.ref_suffix),
             current_items: self.current_items.clone(),
         }
+    }
+
+    /// Whether anything in `body` already left an entry in this frame.
+    pub(crate) fn has_started(&self, body: &[Step], checkpoint: &AutomationCheckpoint) -> bool {
+        checkpoint.steps.iter().any(|(step_ref, entry)| {
+            is_within(split_ref(step_ref).1, &self.ref_suffix)
+                && find_step_by_id(body, &entry.step_id).is_some()
+        })
     }
 }
 
@@ -109,10 +119,17 @@ fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckp
 
 /// The plain step id a checkpoint ref is visible under in this frame, if any.
 fn visible_plain_id<'r>(step_ref: &'r str, ref_suffix: &str) -> Option<&'r str> {
-    let (plain_id, entry_suffix) = match step_ref.find('#') {
-        Some(at) => step_ref.split_at(at),
-        None => (step_ref, ""),
-    };
-    let deeper = ref_suffix.strip_prefix(entry_suffix)?;
-    (deeper.is_empty() || deeper.starts_with('#')).then_some(plain_id)
+    let (plain_id, entry_suffix) = split_ref(step_ref);
+    is_within(ref_suffix, entry_suffix).then_some(plain_id)
+}
+
+fn split_ref(step_ref: &str) -> (&str, &str) {
+    step_ref.split_at(step_ref.find('#').unwrap_or(step_ref.len()))
+}
+
+/// Whether the frame `inner` is `outer` or nested in it.
+fn is_within(inner: &str, outer: &str) -> bool {
+    inner
+        .strip_prefix(outer)
+        .is_some_and(|deeper| deeper.is_empty() || deeper.starts_with('#'))
 }

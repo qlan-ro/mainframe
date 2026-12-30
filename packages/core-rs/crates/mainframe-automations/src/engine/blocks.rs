@@ -1,7 +1,8 @@
 //! If/Repeat block execution. Blocks never write a checkpoint entry under their
 //! own id — only leaf verbs do — so re-entering one on resume is always safe:
-//! the nested walk short-circuits on already-terminal steps, and a condition
-//! that reads the clock keeps its first answer (`settle_condition`).
+//! the nested walk short-circuits on already-terminal steps, an arm or a pass
+//! that already started is taken again (`WalkFrame::has_started`), and a
+//! condition that reads the clock keeps its first answer (`settle_condition`).
 
 use crate::domain::{IfBlock, LoopBlock, LoopMode, MAX_REPEAT_ITEMS, RepeatBlock, RetryBlock};
 use crate::error::StoreError;
@@ -20,6 +21,11 @@ pub(crate) async fn run_if(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
+    for arm in [&block.then, &block.otherwise] {
+        if frame.has_started(arm, &checkpoint) {
+            return walk_frame(arm, checkpoint, ctx, frame.clone()).await;
+        }
+    }
     let matched = {
         let scope = build_scope(&checkpoint, frame, ctx.clock.clone());
         evaluate(&block.conditions, block.match_mode, &scope)

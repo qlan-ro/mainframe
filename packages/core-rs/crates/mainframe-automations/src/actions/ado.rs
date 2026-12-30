@@ -5,6 +5,7 @@
 //! REST API — "patch" here is the body format, not the HTTP verb.
 
 use mainframe_types::BoxFuture;
+use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -119,13 +120,16 @@ pub(crate) fn create_item_manifest() -> ActionManifest {
 }
 
 /// The user-authored parts go in as whole path segments, so a `/`, `?` or `#`
-/// in one of them cannot reshape the endpoint.
+/// in one of them cannot reshape the endpoint. A saved step can hold an
+/// organization or project copied from a URL, already encoded.
 fn create_item_url(base: &str, input: &CreateItemInput) -> Option<reqwest::Url> {
     let mut url = reqwest::Url::parse(base).ok()?;
+    let org = percent_decode_str(&input.org).decode_utf8_lossy();
+    let project = percent_decode_str(&input.project).decode_utf8_lossy();
     let item_type = format!("${}", input.item_type);
     url.path_segments_mut().ok()?.pop_if_empty().extend([
-        input.org.as_str(),
-        &input.project,
+        org.as_ref(),
+        &project,
         "_apis",
         "wit",
         "workitems",

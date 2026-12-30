@@ -107,7 +107,12 @@ impl AgentVerb {
             if self.remove_wait(&chat_id) {
                 self.spawn_chat_cancel(chat_id);
             }
-            return StepOutcome::Wait { wake_at: None };
+            return match err {
+                StoreError::TerminalRun { .. } => StepOutcome::Wait { wake_at: None },
+                err => StepOutcome::Failed {
+                    error: err.to_string(),
+                },
+            };
         }
         self.spawn_watch(chat_id);
         StepOutcome::Wait { wake_at }
