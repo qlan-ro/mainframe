@@ -28,6 +28,8 @@ export interface ProviderConfig {
   /** Model the CLI uses for its own background calls on a CLIProxyAPI session,
    *  whose catalog has no Haiku to fall back on. Empty = pick from the catalog. */
   cliproxySmallFastModel?: string;
+  /** Set by the daemon once CLIProxyAPI offered models on this worker. */
+  cliproxyEverRan?: 'true';
 }
 
 /**
@@ -38,7 +40,13 @@ export interface ProviderConfig {
  */
 export type ProviderConfigUpdate = Omit<
   Partial<ProviderConfig>,
-  'defaultEffort' | 'defaultFast' | 'defaultUltracode' | 'defaultAdaptiveThinking' | 'personality' | 'reasoningSummary'
+  | 'cliproxyEverRan'
+  | 'defaultEffort'
+  | 'defaultFast'
+  | 'defaultUltracode'
+  | 'defaultAdaptiveThinking'
+  | 'personality'
+  | 'reasoningSummary'
 > & {
   defaultEffort?: EffortLevel | '';
   defaultFast?: 'true' | 'false' | '';

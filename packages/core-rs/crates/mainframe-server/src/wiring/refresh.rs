@@ -3,6 +3,7 @@ use mainframe_adapter_api::{
     BoxFuture, RefreshDeps, RunResult, Runner,
     resolve_executable::{ResolvedExecutable, ResolverDeps, resolve_adapter_executable},
 };
+use mainframe_types::adapter::model_endpoint;
 use mainframe_types::events::DaemonEvent;
 use std::time::Duration;
 use tokio::sync::broadcast;
@@ -26,8 +27,27 @@ impl RefreshDeps for DaemonRefreshDeps {
     }
 
     fn emit_event(&self, event: DaemonEvent) {
+        if let DaemonEvent::AdapterModelsUpdated {
+            adapter_id, models, ..
+        } = &event
+            && models
+                .iter()
+                .any(|m| model_endpoint(&m.id) == Some("cliproxy"))
+        {
+            remember_cliproxy(self.db.clone(), format!("{adapter_id}.cliproxyEverRan"));
+        }
         let _ = self.broadcast.send(event);
     }
+}
+
+/// Settings show the part about CLIProxyAPI from its first run on, also after it stopped.
+fn remember_cliproxy(db: Db, key: String) {
+    tokio::spawn(async move {
+        let saved = db.call(move |db| db.settings.set("provider", &key, "true"));
+        if let Err(error) = saved.await {
+            tracing::warn!(%error, "remembering that CLIProxyAPI ran failed");
+        }
+    });
 }
 
 pub(crate) async fn resolve_adapter_path(

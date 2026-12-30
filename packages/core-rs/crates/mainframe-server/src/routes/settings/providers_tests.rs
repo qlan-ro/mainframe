@@ -122,3 +122,41 @@ async fn every_provider_is_probed_at_the_same_time() {
         assert_eq!(adapter.version.as_deref(), Some("1.2.3"), "{}", adapter.id);
     }
 }
+
+#[tokio::test]
+async fn a_worker_remembers_that_the_proxy_ran_after_it_stopped() {
+    let ctx = AppCtx::test_ctx();
+    let deps = DaemonRefreshDeps {
+        db: ctx.core.db.clone(),
+        broadcast: ctx.core.broadcast.clone(),
+        resolved_path: ctx.core.resolved_path.clone(),
+    };
+    let client = RouteClient::start(Arc::clone(&ctx)).await;
+    let catalog = |id: &str| -> DaemonEvent {
+        serde_json::from_value(json!({
+            "type": "adapter.models.updated", "adapterId": "claude", "modelsRevision": 1,
+            "models": [{ "id": id, "label": id }],
+        }))
+        .unwrap()
+    };
+    let ever_ran = async || {
+        let (_, body) = client.send("GET /api/settings/providers", json!({})).await;
+        body["data"]["claude"]["cliproxyEverRan"].clone()
+    };
+
+    mainframe_adapter_api::RefreshDeps::emit_event(&deps, catalog("opus"));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(ever_ran().await, Value::Null);
+
+    mainframe_adapter_api::RefreshDeps::emit_event(&deps, catalog("cliproxy/kimi-k3"));
+    let remembered = async {
+        while ever_ran().await != "true" {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), remembered)
+        .await
+        .unwrap();
+    mainframe_adapter_api::RefreshDeps::emit_event(&deps, catalog("opus"));
+    assert_eq!(ever_ran().await, "true");
+}

@@ -30,6 +30,7 @@ export function DefaultProvider({ port }: { port: number }) {
       });
   }
 
+  if (choices.length < 2) return null;
   return (
     <PickerRow
       label="Provider"
