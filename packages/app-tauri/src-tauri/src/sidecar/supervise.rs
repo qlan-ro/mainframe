@@ -49,7 +49,7 @@ impl DaemonHandle {
                             started = Instant::now();
                             continue;
                         }
-                        Err(error) => format!("The daemon cannot start: {error}"),
+                        Err(error) => format!("Mainframe’s worker on this computer can’t start: {error}"),
                     },
                 };
                 tracing::error!(%failure, "daemon sidecar is down");
@@ -68,9 +68,9 @@ fn exit_reason(status: ExitStatus, port: u16) -> String {
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .is_err_and(|error| error.kind() == ErrorKind::AddrInUse);
     if taken {
-        format!("Another program is using port {port}. The daemon starts once that port is free.")
+        format!("Another program is using port {port}. Mainframe starts once that port is free.")
     } else {
-        "The daemon stopped unexpectedly. Starting it again.".to_string()
+        "Mainframe’s worker stopped unexpectedly. Starting it again.".to_string()
     }
 }
 
