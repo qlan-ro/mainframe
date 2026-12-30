@@ -1,6 +1,7 @@
 import type { ContinueMessage } from '@qlan-ro/mainframe-client-core/transcript/markers/continue-message';
-import { Clock, RotateCw } from 'lucide-react';
+import { Clock, KeyRound, RotateCw } from 'lucide-react';
 import { formatClock } from '@/lib/format-clock';
+import { MarkerPill } from '../../tools/markers/MarkerPill';
 import { Checkpoint } from '../Checkpoint';
 
 const AFTER = { limit: 'after the limit', restart: 'after a restart', 'sign-in': 'after you signed in' };
@@ -8,6 +9,15 @@ const AFTER = { limit: 'after the limit', restart: 'after a restart', 'sign-in':
 /** Where a chat went on after a limit, a restart or a sign-in. After a restart, also what the agent was told. */
 export function ContinuedOpener({ message }: { message: ContinueMessage }) {
   if (message.after === 'switch') return null;
+  if (message.after === 'key')
+    return (
+      <MarkerPill
+        rowKey={`key-${message.at}`}
+        testId="chat-key-replaced"
+        icon={KeyRound}
+        label={`You replaced “${message.key}”`}
+      />
+    );
   const restart = message.after === 'restart';
   const Icon = message.after === 'limit' ? Clock : RotateCw;
   return (

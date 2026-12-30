@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, Path, Request, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{delete, get, post, put};
@@ -23,8 +23,9 @@ use crate::credentials::{
 use crate::ctx::AppCtx;
 use crate::local_app::is_app;
 use crate::middleware::private;
-use crate::respond::{ok, ok_empty};
+use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::RequestJson;
+use crate::routes::delegated_tasks::run_to_completion;
 
 type Answer = Result<Response, CredentialFailure>;
 
@@ -53,6 +54,26 @@ async fn list(State(ctx): State<Arc<AppCtx>>) -> Answer {
 
 async fn status(State(ctx): State<Arc<AppCtx>>) -> Answer {
     Ok(ok(service(&ctx)?.status().await?))
+}
+
+/// The chat's agent tries again with a value the person just replaced. The
+/// daemon writes the message, so a caller names only a credential it lists.
+async fn retry(State(ctx): State<Arc<AppCtx>>, Path((id, chat)): Path<(String, String)>) -> Answer {
+    let listed = service(&ctx)?.list().await?;
+    let found = listed
+        .into_iter()
+        .find(|one| one.id == id && one.purpose == CredentialPurpose::Agent)
+        .ok_or(CredentialFailure::NotFound)?;
+    let sent = run_to_completion(async move {
+        let chats = &ctx.chat.chat_manager;
+        chats.retry_replaced_key(&chat, &found.name).await
+    })
+    .await;
+    Ok(match sent {
+        Ok(Ok(())) => ok_empty(),
+        Ok(Err(error)) => fail(StatusCode::CONFLICT, error.to_string()),
+        Err(error) => fail(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    })
 }
 
 #[derive(Deserialize)]
@@ -192,6 +213,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         )
         .route("/api/credentials/requests/{id}/approve", post(approve))
         .route("/api/credentials/{id}", delete(remove))
+        .route("/api/credentials/{id}/retry/{chat}", post(retry))
         .route("/api/credentials/{id}/grants", get(grants))
         .route("/api/credentials/{id}/grants/{grant}", delete(remove_grant))
         .layer(from_fn(app_origins_only))

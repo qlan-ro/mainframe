@@ -7,6 +7,7 @@ import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { printedText, resolveResultText, resultImages } from '../../tools/shared/result';
 import { commandWords } from './command-words';
 import { computerWords } from './computer-row';
+import { credentialWords } from './credential-row';
 import { toolKind, type ToolKind } from './tool-kind';
 import {
   agentName,
@@ -194,8 +195,8 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
-  const computer = computerWords(part, status);
-  const words = computer ?? described;
+  const own = computerWords(part, status) ?? credentialWords(part, status);
+  const words = own ?? described;
   const verb = words?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
   return {
     kind,
@@ -204,7 +205,7 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
     verb,
     ...(words && { target: words.target, mono: false, where: undefined }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: computer?.receipt ?? receipt(part, kind, status, verb),
+    receipt: own?.receipt ?? receipt(part, kind, status, verb),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

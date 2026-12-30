@@ -1,10 +1,10 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
 import type { LexicalComposerBridge } from '@/features/chat/composer/lexical/lexical-bridge';
 import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
 import { keyToken } from '../key-token';
-import { useCredentialRequests } from '../requests';
+import { useCredentialRequests, wasApplied } from '../requests';
 import { holdKey, letGoOfKey, useHeldKeys } from './held-keys';
 
 interface Field {
@@ -34,16 +34,25 @@ function useInsert({ textarea, bridge }: Field) {
 export function usePastedKey(threadId: string | undefined, field: Field) {
   const held = useHeldKeys((s) => (threadId === undefined ? undefined : s.byThread[threadId]));
   const insert = useInsert(field);
+  const latest = useRef(insert);
+  latest.current = insert;
   const asked = useCredentialRequests(({ items }) => items.find(({ request }) => request.id === held?.requestId));
-  const saved = asked?.state === 'approved' ? asked.request.credential?.name : undefined;
-  const over = !!asked && asked.state !== 'approved' && asked.state !== 'waiting';
   useEffect(() => {
-    if (!threadId || !held) return;
-    if (saved !== undefined) {
-      letGoOfKey(threadId);
-      insert(`${keyToken(saved)} `);
-    } else if (over) holdKey(threadId, { text: held.text });
-  });
+    if (!threadId || !held || !asked || asked.state === 'waiting') return;
+    let current = true;
+    const saved = asked.request.credential?.name ?? '';
+    void wasApplied(asked)
+      .catch(() => false)
+      .then((applied) => {
+        if (!current) return;
+        if (!applied) return holdKey(threadId, { text: held.text });
+        letGoOfKey(threadId);
+        latest.current(`${keyToken(saved)} `);
+      });
+    return () => {
+      current = false;
+    };
+  }, [threadId, held, asked]);
   if (!threadId || !held) return null;
   return {
     requestId: held.requestId,

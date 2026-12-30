@@ -1,4 +1,5 @@
 import { computerStatus } from './computer-row';
+import { credentialStatus } from './credential-row';
 import { isChildWork } from './tool-kind';
 import type { ToolPart, ToolStatus, TurnUnit } from './types';
 import { record } from './values';
@@ -14,7 +15,7 @@ export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<st
   const lifecycle = mainframe?.acpStatus;
   if (approval?.resolution || lifecycle === 'cancelled') return 'stopped';
   if (part.isError === true || record(part.result)?.isError === true || lifecycle === 'failed') return 'failed';
-  const ended = computerStatus(part);
+  const ended = computerStatus(part) ?? credentialStatus(part);
   if (ended) return ended;
   if (lifecycle === 'completed') return 'success';
   // ACP reads paused and any status it does not know as still in progress.

@@ -1,4 +1,5 @@
 import { RestoreSession } from '@/features/sessions/RestoreSession';
+import { RefusedKeys } from '@/features/credentials/RefusedKeys';
 import { SessionRequests } from '@/features/credentials/SessionRequests';
 import { useContext } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -40,6 +41,7 @@ export function DesktopThreadComposer({ variant, readOnly }: { variant: ChatThre
   return (
     <div className="flex min-h-0 flex-col">
       <SessionRequests chatId={chatId} />
+      {!readOnly && <RefusedKeys chatId={chatId} />}
       {readOnly ? (
         <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
           Delegated task transcript · read-only

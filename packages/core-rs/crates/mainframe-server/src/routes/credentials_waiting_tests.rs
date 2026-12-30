@@ -281,3 +281,17 @@ async fn a_delegated_chat_waits_on_its_parent_and_its_push_names_both() {
     assert!(body.contains("(task of"), "{body}");
     assert!(body.ends_with("in Mainframe on your Mac"), "{body}");
 }
+
+#[tokio::test]
+async fn only_an_agent_credential_can_be_tried_again() {
+    let desk = Desk::new().await;
+    let chat = desk.world.chat.clone();
+    let id = desk.world.service.list().await.unwrap()[0].id.clone();
+    for (id, code) in [("nope", "credential_not_found"), (id.as_str(), "")] {
+        let route = format!("POST /api/credentials/{id}/retry/{chat}");
+        let (status, body) = desk.client.send(&route, "").await;
+        // The test daemon has no agent to start, so a known credential gets as far as that.
+        assert_eq!(body["code"].as_str().unwrap_or_default(), code, "{body}");
+        assert!(!status.is_success(), "{body}");
+    }
+}

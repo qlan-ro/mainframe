@@ -267,6 +267,8 @@ A server can still return the value in a form nobody recognizes. The approved ho
 
 An agent can also guess. It sees whether a text was removed, so if a server repeats what the agent sends, the agent can try values until one is replaced. That finds a value of a few characters and no longer one. Use generated keys, not short passwords.
 
+**A refused value.** An answer of 401 tells the agent to say so and end its turn. The desktop app then offers to replace the value through the normal `replace_value` approval, and afterwards calls `POST /api/credentials/{id}/retry/{chat}`. The daemon sends the idle chat one message that asks for one more attempt. Nothing retries by itself after that: a second refusal needs the person again.
+
 The log has the chat, the credential's name, the host, the method and the status. It never has the path, the query, the headers or the body.
 
 ## Using a value inside the daemon

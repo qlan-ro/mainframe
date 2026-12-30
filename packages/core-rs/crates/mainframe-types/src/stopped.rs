@@ -104,6 +104,20 @@ pub fn switched_continuation(at: i64) -> String {
     )
 }
 
+/// The message that has an agent use a credential again whose value a service
+/// refused and the person replaced. One attempt, so two refusals never loop.
+#[must_use]
+pub fn replaced_key_continuation(name: &str, at: i64) -> String {
+    let words = format!(
+        "The user replaced the value of the credential “{name}”. Make the request it was refused \
+         for once more. If it is refused again, stop and say so."
+    );
+    let key = name.replace('"', "&quot;");
+    format!(
+        "<mainframe-continue after=\"key\" at=\"{at}\" by=\"person\" key=\"{key}\">\n{words}\n</mainframe-continue>"
+    )
+}
+
 fn continue_message(after: &str, at: i64, by_itself: bool, words: &str) -> String {
     let by = if by_itself { "itself" } else { "person" };
     format!(

@@ -31,6 +31,8 @@ export function createCredentialsApi(
       http.request<CredentialRequest>('POST', `${root()}/requests`, { change, value }),
     decline: (id: string) => http.requestEmpty('DELETE', requestUrl(id)),
     remove: (id: string) => http.requestEmpty('DELETE', one(id)),
+    /** The chat's agent makes the request again that the old value was refused for. */
+    retry: (id: string, chatId: string) => http.requestEmpty('POST', `${one(id)}/retry/${encodeURIComponent(chatId)}`),
     grants: (id: string) => http.request<CredentialGrant[]>('GET', `${one(id)}/grants`),
     removeGrant: (id: string, grant: string) =>
       http.requestEmpty('DELETE', `${one(id)}/grants/${encodeURIComponent(grant)}`),
