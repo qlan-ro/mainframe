@@ -257,7 +257,7 @@ it('sends one chosen file with a private consult only, never to a shared bot', a
       bots={[{ ...FINCH, shared }]}
       onConsult={onConsult}
       onSharedConsult={onConsult}
-      fileReferences
+      takesContent
     >
       <Harness />
     </BotMentionProvider>

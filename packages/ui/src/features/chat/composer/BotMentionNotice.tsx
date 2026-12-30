@@ -119,7 +119,7 @@ export function BotMentionNotice({
             : 'Choose the shared bot again to check who can read your question.'}
         </p>
       )}
-      {target && mentions?.note && <p data-testid="bot-mention-note">{mentions.note}</p>}
+      {selected && mentions?.note && <p data-testid="bot-mention-note">{mentions.note(selected)}</p>}
       {target && !target.shared && draft.targets.length === 1 && (
         <>
           {mentions?.choice}

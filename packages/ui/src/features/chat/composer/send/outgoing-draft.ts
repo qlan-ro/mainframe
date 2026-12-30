@@ -51,7 +51,12 @@ export const userMessage = ({ body, attachments, runConfig }: Outgoing, metadata
   metadata,
 });
 
-export function emptyComposer(threadId: string, composer: Composer, { chosen }: Outgoing, chat = threadId): void {
+export function emptyComposer(
+  threadId: string,
+  composer: Composer,
+  { chosen }: Pick<Outgoing, 'chosen'>,
+  chat = threadId,
+): void {
   clearPlaced(chat);
   composer.reset();
   useDraftContent.getState().clear(threadId);

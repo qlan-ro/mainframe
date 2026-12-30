@@ -1,12 +1,17 @@
 import { workerInSentence } from '@/lib/daemon/local-target';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Bot, Square, Users } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { ArrowUpRight, Bot, Paperclip, Square, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { FromAnotherWorker } from '../../chat/links/another-worker';
 import { Prose } from '../../chat/messages/turn/Prose';
 import { UserBubble } from '../../chat/messages/UserBubble';
+import { UserText } from '../../chat/messages/UserMessage';
+import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
+import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { useChatController } from '../../sessions/runtime/use-chat-controller';
 import type { ConsultLink } from '../placement/consult-links';
 import { useRemoteAnswer } from '../placement/remote-answer';
 import { workerLabel } from '../placement/worker-client';
@@ -35,14 +40,35 @@ function useSeen() {
   return { ref, seen };
 }
 
-function Question({ name, text }: { name: string; text: string }) {
+function Question({ name, text, children }: { name: string; text: string; children?: ReactNode }) {
+  const at = <span className="font-medium">@{name}</span>;
+  const shown = visibleMessageText(text);
   return (
-    <div className="-mr-(--mf-tr-outset) flex min-w-0 flex-col">
+    <div className="-mr-(--mf-tr-outset) flex min-w-0 flex-col items-end gap-1">
       <UserBubble>
-        <span className="font-medium">@{name}</span> <span className="whitespace-pre-wrap">{text}</span>
+        {/^> /m.test(shown) ? (
+          <UserText text={shown} lead={at} />
+        ) : (
+          <>
+            {at} <span className="whitespace-pre-wrap">{shown}</span>
+          </>
+        )}
       </UserBubble>
+      {children}
     </div>
   );
+}
+
+/** The files that went along, as the bot's own session has them. */
+function SentFiles({ chatId }: { chatId: string }) {
+  const { messages } = useControllerState(useChatController(chatId, useDaemonPort()));
+  const files = messages.find(({ role }) => role === 'user')?.attachments ?? [];
+  return files.map(({ id, name }) => (
+    <p key={id} className="flex max-w-[85%] items-center gap-1 text-meta text-muted-foreground">
+      <Paperclip className="size-3 shrink-0" aria-hidden />
+      <FadeLabel>{name}</FadeLabel>
+    </p>
+  ));
 }
 
 function Credit({ consult, onOpen }: { consult: ConsultRow; onOpen: () => void }) {
@@ -96,7 +122,7 @@ function Answer({ result, stop, stopId }: { result: ConsultResult; stop?: () => 
 }
 
 function LocalAnswer({ chatId }: { chatId: string }) {
-  const { result, running, stop } = useLocalResult(chatId);
+  const { result, running, stop } = useLocalResult(chatId, 'Waits for your answer below');
   return <Answer result={result} stop={running ? stop : undefined} stopId={chatId} />;
 }
 
@@ -149,7 +175,9 @@ export function BotExchange({ consult }: { consult: ConsultRow }) {
       data-testid={`bot-exchange-${chatId}`}
       className="flex min-w-0 flex-col gap-3"
     >
-      <Question name={name} text={consult.question || shared.result.question || ''} />
+      <Question name={name} text={consult.question || shared.result.question || ''}>
+        {seen && !consult.shared && !link && <SentFiles chatId={chatId} />}
+      </Question>
       <div className="min-w-0">
         <Credit consult={consult} onOpen={() => open(consult)} />
         {shared.source}

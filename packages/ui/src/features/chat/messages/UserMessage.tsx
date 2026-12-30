@@ -87,7 +87,7 @@ function SlashPill({ kind, name }: SlashPillProps) {
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
 
-function UserText({ text, lead }: { text: string; lead?: ReactNode }) {
+export function UserText({ text, lead }: { text: string; lead?: ReactNode }) {
   const markdown = (
     <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={userMarkdownComponents}>
       {text}

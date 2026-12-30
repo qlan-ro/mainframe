@@ -101,4 +101,8 @@ plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.
 
 Reuse the inline mention picker for bots. Show a people icon and Shared on a shared chip, and identify the readers before Send. Revalidate the selected bot and audience when restoring a draft. Keep an unverified question unsent. Send a selected request once, without an approval dialog. Reserve Approve once and Decline for a coordinator’s proposals.
 
+A private bot on this worker works in the session’s folder. One line above the buttons names the folder and its changed files, and says that the bot asks before it changes anything. What the message box holds goes along: quotes, notes, files and references. There is no control to attach something to a bot. A shared bot or one on another worker gets only the question, so the box refuses to send anything else to it.
+
+A bot’s permission request stands above the message box of the session that asked, with the bot’s name, like a delegated task’s. The exchange says “Waits for your answer below”. It counts once, for the session.
+
 On a new draft, show Run on when another worker is available. If a folder or checkout needs a choice, put the comparison above the composer. Hold Send until the choice is complete. Show the selected worker and folders after the first message.

@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
-use crate::respond::{fail, ok, ok_empty};
+use crate::respond::{ApiError, fail, ok, ok_empty};
 
 /// 5 MB — `MAX_ATTACHMENT_SIZE_BYTES`.
 const MAX_ATTACHMENT_SIZE_BYTES: usize = 5 * 1024 * 1024;
@@ -32,9 +32,9 @@ struct UploadAttachmentsBody {
     attachments: Vec<UploadAttachmentItem>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct UploadAttachmentItem {
+pub(super) struct UploadAttachmentItem {
     name: String,
     media_type: String,
     data: String,
@@ -82,6 +82,24 @@ fn log_upload(chat_id: &str, count: usize, total_bytes: usize, outcome: &str) {
     } else {
         tracing::warn!(chat_id, count, total_bytes, outcome, "attachment upload");
     }
+}
+
+/// Stores what a question to a bot brings along, under the same limits as an upload.
+pub(super) async fn save_files(
+    ctx: &AppCtx,
+    chat_id: &str,
+    files: Vec<UploadAttachmentItem>,
+) -> Result<Vec<String>, ApiError> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let files = prepare(files).map_err(|reason| ApiError::BadRequest(reason.into()))?;
+    let store = &ctx.services.attachments;
+    let saved = store
+        .save(chat_id, files)
+        .await
+        .map_err(|error| ApiError::internal("Failed to save attachments", error))?;
+    Ok(saved.into_iter().map(|file| file.id).collect())
 }
 
 /// `POST /api/chats/:id/attachments`.

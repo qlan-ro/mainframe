@@ -16,9 +16,9 @@ pub struct WorktreeUser {
     pub dir: String,
     /// `dir` resolved, which is the spool prefix of its background tasks.
     pub resolved_dir: String,
-    /// A sub-agent's session, which no list shows.
+    /// A sub-agent's session, or a bot's answer: no list shows it.
     pub helper: bool,
-    /// A sub-agent's session whose task ended and that has nothing left to do.
+    /// A helper whose task ended and that has nothing left to do.
     /// It needs no folder, so it never keeps a worktree.
     pub finished_helper: bool,
 }
@@ -65,7 +65,7 @@ impl ChatShared {
             };
             if dir == path || real.starts_with(&root) {
                 users.push(WorktreeUser {
-                    helper: chat.is_delegated(),
+                    helper: is_helper(&chat),
                     finished_helper: self.is_finished_helper(&chat)?,
                     chat_id: chat.id,
                     project_id: chat.project_id,
@@ -79,10 +79,11 @@ impl ChatShared {
     }
 
     fn is_finished_helper(&self, chat: &Chat) -> Result<bool, SeamError> {
-        let task = chat.orchestration.delegation.as_ref();
-        Ok(chat.is_delegated()
-            && task.is_some_and(|task| task.status.is_terminal())
-            && self.open_work(chat)?.is_none())
+        let ended = match &chat.orchestration.delegation {
+            Some(task) => chat.is_delegated() && task.status.is_terminal(),
+            None => chat.orchestration.asked_by_chat_id.is_some(),
+        };
+        Ok(ended && self.open_work(chat)?.is_none())
     }
 
     /// The finished helpers below `chat_id`, deepest first. Nothing below a helper that still works counts.
@@ -142,6 +143,10 @@ impl ChatShared {
         }
         Ok(found)
     }
+}
+
+fn is_helper(chat: &Chat) -> bool {
+    chat.is_delegated() || chat.orchestration.asked_by_chat_id.is_some()
 }
 
 async fn resolved(path: &str) -> PathBuf {

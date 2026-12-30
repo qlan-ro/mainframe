@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import type { ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import { useAui, useAuiState } from '@assistant-ui/react';
+import { useAui, useAuiState, type Attachment } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
 import { emitUserSent } from '../controller/user-sent';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
@@ -15,6 +15,11 @@ import { watchPlace } from '@/features/sessions/new-thread/draft-place';
 import { readDraft } from '../runtime/take-drafts';
 import { bringAside } from '../outbox/aside';
 import { composerOnly, isEmptyDraft } from '../runtime/draft-stash';
+import type { UploadAttachmentItem } from '@/lib/api/attachments';
+import { isAttachmentUnready, toCompleteAttachment, toUploadItems } from './attachment-adapter';
+import { composeDraft, referenceId } from './draft-content/compose-message';
+import { itemsOf } from './draft-content/draft-rest';
+import { emptyComposer } from './send/outgoing-draft';
 import type { BotMentionDraft } from './lexical/bot-mention-draft';
 import type { LexicalComposerBridge } from './lexical/lexical-bridge';
 import { readLiveComposerState } from './read-live-composer-state';
@@ -22,12 +27,33 @@ import { chosenFileFor, useFileReferences } from '../file-reference/file-referen
 import { referenceRefusal } from '../file-reference/submit-guard';
 import type { SubmitComposition } from './send/use-submit-composition';
 
+type LiveAttachments = readonly Attachment[];
+
 const ONLY_A_QUESTION = 'Remove attachments, quotes, notes and references before you ask a bot.';
+
+/** The question with the quotes, notes and files beside it, as a message to a session carries them. */
+function readQuestion(threadId: string, question: string, attachments: LiveAttachments) {
+  const { rest } = readDraft(threadId, []);
+  const items = itemsOf(rest);
+  const files = attachments.map(({ id, name, type }) => ({ id, name, image: type === 'image' }));
+  const composed = composeDraft(question, rest?.bound.references ?? {}, items, {
+    files,
+    targets: rest?.file ? [referenceId(rest.file)] : [],
+  });
+  const all = [...composed.attachments, ...attachments.map(toCompleteAttachment)];
+  return {
+    text: composed.body.trim(),
+    uploads: toUploadItems(all),
+    complete: toUploadItems(all).length === all.length,
+  };
+}
 
 function hasExtraContent(threadId: string) {
   const draft = composerOnly(readDraft(threadId, []));
   return !isEmptyDraft({ ...draft, rest: draft.rest && { ...draft.rest, file: undefined } });
 }
+
+const itemsAt = (threadId: string) => JSON.stringify(itemsOf(readDraft(threadId, []).rest));
 
 function hasReferences(draft: BotMentionDraft) {
   return (
@@ -50,6 +76,7 @@ async function sendQuestion(
   question: string,
   choice?: ConsultDraftChoice,
   file?: FileReference,
+  uploads: UploadAttachmentItem[] = [],
 ) {
   const draft = choice && {
     id: choice.id,
@@ -57,7 +84,8 @@ async function sendQuestion(
     projectId: choice.projectId,
     revision: choice.revision,
   };
-  if (file) await mentions.onConsult(botId, question, draft, file);
+  if (uploads.length) await mentions.onConsult(botId, question, draft, file, uploads);
+  else if (file) await mentions.onConsult(botId, question, draft, file);
   else if (draft) await mentions.onConsult(botId, question, draft);
   else await mentions.onConsult(botId, question);
   if (choice) mentions.select();
@@ -92,12 +120,15 @@ function useConsult(bridge: LexicalComposerBridge | null) {
   return { pending, busy: () => pendingRef.current, run };
 }
 
-function consultTarget(mentions: Mentions, draft: BotMentionDraft, threadId: string, attachments: number) {
+function consultTarget(mentions: Mentions, draft: BotMentionDraft, threadId: string, attachments: LiveAttachments) {
   const target = draft.targets[0];
   const bot = target && mentions.bots.find(({ id }) => id === target.id);
   if (!bot || bot.shared !== target?.shared || draft.targets.length !== 1)
     return 'Remove the bot mention and choose an available bot again.';
-  if (attachments || hasExtraContent(threadId) || hasReferences(draft)) return ONLY_A_QUESTION;
+  const takesContent = mentions.takesContent && !bot.shared && !bot.worker;
+  const hasMore = attachments.length > 0 || hasExtraContent(threadId) || hasReferences(draft);
+  if (hasMore && !takesContent) return ONLY_A_QUESTION;
+  if (attachments.some(isAttachmentUnready)) return 'Wait until the file is read, or remove it.';
   if (!draft.question) return 'Add a question for the bot.';
   const selected = mentions.selection;
   const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
@@ -106,12 +137,13 @@ function consultTarget(mentions: Mentions, draft: BotMentionDraft, threadId: str
   if (bot.shared && choice) return 'Remove private drafts before asking a shared bot.';
   if (choice?.cloud) return 'Cloud drafts cannot be sent to a private bot.';
   const chosen = chosenFileFor(threadId);
-  if (chosen && (bot.shared || !mentions.fileReferences))
-    return 'Remove the file reference: it goes only to a private bot.';
+  if (chosen && !takesContent) return 'Remove the file reference: it goes only to a private bot on this worker.';
   const refusal = chosen && referenceRefusal(threadId, chosen);
   if (refusal) return refusal;
 
-  return { bot, sharedSend, chosen, choice };
+  const { complete, ...question } = readQuestion(threadId, draft.question, attachments);
+  if (!complete) return 'One of the files couldn’t be read. Remove it.';
+  return { bot, sharedSend, chosen, choice, question };
 }
 
 function confirmOrdinary(threadId: string | undefined, text: string) {
@@ -143,21 +175,24 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     const state = readLiveComposerState(composer);
     if (state.text !== draft.text) return;
     if (!threadId) return reject(ONLY_A_QUESTION);
-    const target = consultTarget(mentions, draft, threadId, state.attachments.length);
+    const target = consultTarget(mentions, draft, threadId, state.attachments);
     if (typeof target === 'string') return reject(target);
-    const { bot, sharedSend, choice, chosen } = target;
+    const { bot, sharedSend, choice, chosen, question } = target;
 
     const here = watchPlace(threadId);
+    const items = itemsAt(threadId);
     setFailure(null);
     const consult = async () => {
       if (sharedSend) await sharedSend(bot.id, draft.question);
-      else await sendQuestion(mentions, bot.id, draft.question, choice, chosen?.reference);
+      else await sendQuestion(mentions, bot.id, question.text, choice, chosen?.reference, question.uploads);
       if (!here()) return;
       emitUserSent([threadId]);
       if (chosen) useFileReferences.getState().clear(threadId, chosen);
-      if (bridge?.getBotDraft() === draft && readLiveComposerState(composer).text === state.text) {
+      const now = readLiveComposerState(composer);
+      const sentAll = now.attachments.length === state.attachments.length && itemsAt(threadId) === items;
+      if (bridge?.getBotDraft() === draft && now.text === state.text && sentAll) {
         forgetBot(threadId);
-        composer.setText('');
+        emptyComposer(threadId, aui.composer, { chosen }, chatControllerRegistry.get(threadId)?.getDaemonId());
         bringAside(chatControllerRegistry.get(threadId)?.getDaemonId() ?? threadId);
       }
     };
