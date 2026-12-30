@@ -381,7 +381,7 @@ sup > [data-footnote-ref] {
 }
 
 /* The number that presses an answer, while the request has the keyboard. */
-html:not([data-transcript-density='touch']) [data-chat-gate]:focus-within [data-gate-actions] {
+html:not([data-transcript-density='touch']) [data-chat-gate][data-gate-keys] [data-gate-actions] {
   counter-reset: gate-answer;
 
   & > button:not([data-gate-show-rest]) {

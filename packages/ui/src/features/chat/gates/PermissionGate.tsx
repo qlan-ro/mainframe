@@ -98,7 +98,7 @@ function RequestKey() {
     <kbd
       aria-hidden
       data-testid="chat-gate-key"
-      className="rounded-sm border border-input px-1 font-sans text-meta/[18px] text-muted-foreground group-focus-within/gate:hidden"
+      className="rounded-sm border border-input px-1 font-sans text-meta/[18px] text-muted-foreground group-data-gate-keys/gate:hidden"
     >
       {chord}
     </kbd>
