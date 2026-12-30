@@ -84,16 +84,25 @@ fn log_upload(chat_id: &str, count: usize, total_bytes: usize, outcome: &str) {
     }
 }
 
-/// Stores what a question to a bot brings along, under the same limits as an upload.
+/// Holds what a question to a bot brings along to the limits of an upload.
+pub(super) fn check_files(
+    files: Vec<UploadAttachmentItem>,
+) -> Result<Vec<StoredAttachment>, ApiError> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    prepare(files).map_err(|reason| ApiError::BadRequest(reason.into()))
+}
+
+/// Stores checked files for a chat and returns their ids.
 pub(super) async fn save_files(
     ctx: &AppCtx,
     chat_id: &str,
-    files: Vec<UploadAttachmentItem>,
+    files: Vec<StoredAttachment>,
 ) -> Result<Vec<String>, ApiError> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
-    let files = prepare(files).map_err(|reason| ApiError::BadRequest(reason.into()))?;
     let store = &ctx.services.attachments;
     let saved = store
         .save(chat_id, files)

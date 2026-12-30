@@ -76,6 +76,23 @@ async fn a_bot_works_in_the_folder_of_the_session_and_gets_its_files_but_not_its
 }
 
 #[tokio::test]
+async fn too_many_files_are_refused_before_the_bot_gets_a_chat() {
+    let bots = Bots::start("bots-too-many-files").await;
+    let (finch, session) = (bots.finch().await, bots.session().await);
+    let before = bots.chat_count().await;
+    let route = format!("POST {}/{finch}/consult", bots.base);
+    let file = json!({ "name": "brief.txt", "mediaType": "text/plain", "data": "bGF1bmNo" });
+    let ask = json!({
+        "homeChatId": session, "requestId": "r1", "question": "Can it ship?",
+        "attachments": vec![file; 11]
+    });
+    let (status, error) = bots.client.send(&route, ask).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"], "Between 1 and 10 attachments required");
+    assert_eq!(bots.chat_count().await, before);
+}
+
+#[tokio::test]
 async fn what_a_bot_asks_waits_in_the_session_that_asked_it() {
     let bots = Bots::start("bots-ask-back").await;
     let (finch, session) = (bots.finch().await, bots.session().await);

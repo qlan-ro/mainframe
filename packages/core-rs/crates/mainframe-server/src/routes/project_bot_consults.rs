@@ -18,7 +18,7 @@ use serde_json::json;
 use super::{create_chat, current, in_project, provider, require_bot};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
-use crate::routes::attachments::{UploadAttachmentItem, save_files};
+use crate::routes::attachments::{UploadAttachmentItem, check_files, save_files};
 use crate::routes::body::RequestJson;
 
 const MAX_REQUEST_ID: usize = 200;
@@ -210,6 +210,28 @@ async fn accept(ctx: &AppCtx, chat: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Makes the consult's own chat and binds it to the request.
+async fn open_chat(
+    ctx: &AppCtx,
+    project: &str,
+    bot: ProjectBot,
+    body: &ConsultBody,
+) -> Result<String, ApiError> {
+    let provider = provider(ctx, &bot, None, None).await?;
+    let title = format!("{} consult", bot.name);
+    let place = beside(ctx, project, provider, &body.home_chat_id)?;
+    let chat_id = create_chat(ctx, place, &title).await?.id;
+    let (bot, request, chat) = (bot.id, body.request_id.clone(), chat_id.clone());
+    ctx.core
+        .db
+        .call(move |db| db.project_bots.bind_consult(&bot, &request, &chat))
+        .await?;
+    for id in [&chat_id, &body.home_chat_id] {
+        ctx.chat.chat_manager.refresh_agent_lineage(id);
+    }
+    Ok(chat_id)
+}
+
 /// Starts `body`'s consult once, in its own chat, and returns that chat.
 /// A repeated request id returns the same chat without asking again.
 async fn start_consult(
@@ -222,6 +244,7 @@ async fn start_consult(
     let _consulting = ctx.chat.bot_locks.acquire(&key).await;
     let bot = require_bot(ctx, project, bot_id).await?;
     check_consult(body, &bot)?;
+    let files = check_files(body.attachments.clone().unwrap_or_default())?;
     require_origin(ctx, project, &body.home_chat_id).await?;
     let mut text = None;
     if !was_reserved(ctx, &bot, body).await? {
@@ -240,26 +263,13 @@ async fn start_consult(
         ConsultReservation::Reserved { chat_id: Some(id) } => id,
         ConsultReservation::Reserved { chat_id: None } => {
             draft_once(&mut text, ctx, project, body).await?;
-            let provider = provider(ctx, &bot, None, None).await?;
-            let title = format!("{} consult", bot.name);
-            let place = beside(ctx, project, provider, &body.home_chat_id)?;
-            let chat_id = create_chat(ctx, place, &title).await?.id;
-            let (bot, request, chat) = (bot.id, body.request_id.clone(), chat_id.clone());
-            ctx.core
-                .db
-                .call(move |db| db.project_bots.bind_consult(&bot, &request, &chat))
-                .await?;
-            for id in [&chat_id, &body.home_chat_id] {
-                ctx.chat.chat_manager.refresh_agent_lineage(id);
-            }
-            chat_id
+            open_chat(ctx, project, bot, body).await?
         }
     };
     require_origin(ctx, project, &body.home_chat_id).await?;
     let key = format!("bot-consult:{}", body.request_id);
     if !was_asked(ctx, &chat_id, &key).await? {
         let text = draft_once(&mut text, ctx, project, body).await?;
-        let files = body.attachments.clone().unwrap_or_default();
         let files = save_files(ctx, &chat_id, files).await?;
         let context = body.turn_context();
         ask_with_files(ctx, &chat_id, &key, text, context, files).await?;
