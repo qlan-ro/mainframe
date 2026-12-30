@@ -8,7 +8,7 @@ import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-cor
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import type { WorktreeCheck } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
-import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
+import { createProjectsApi, type ProjectPlace } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
@@ -148,6 +148,7 @@ export interface WorkerApi {
   /** The AI providers it knows, installed or not. */
   adapters(): Promise<AdapterInfo[]>;
   projects(): Promise<Project[]>;
+  setProjectPlace(projectId: string, place: ProjectPlace): Promise<void>;
   projectFolders(projectId: string): Promise<string[]>;
   recentFolders(): Promise<RecentFoldersResponse>;
   folders: Pick<ReturnType<typeof createFilesApi>, 'openFolder'>;
@@ -226,6 +227,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       call(http.request<RecentFoldersResponse>('GET', `${http.apiBase()}/api/filesystem/recent-folders`)),
     folders: createFilesApi(http, browserQuery),
     projects: () => call(projects.getProjects(0)),
+    setProjectPlace: (projectId, place) => call(projects.setProjectPlace(0, projectId, place)),
     projectFolders: (projectId) => call(projects.getProjectFolders(0, projectId)),
     clones: createSessionMovesApi(http, 0),
     createProject: (name, folders = []) => change(projects.createNamedProject(0, name, folders)),

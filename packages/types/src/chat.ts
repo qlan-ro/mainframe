@@ -249,6 +249,10 @@ export interface Project {
   available?: boolean;
   /** Whether `path` is the top level of a Git checkout. Derived like `available`. */
   git?: boolean;
+  /** When the person pinned it. Absent on one that isn't pinned. */
+  pinnedAt?: string;
+  /** The person keeps it out of the project lists. */
+  hidden?: boolean;
 }
 
 export interface ChatMessage {

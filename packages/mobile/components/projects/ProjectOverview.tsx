@@ -2,7 +2,6 @@ import { Children, Fragment, useEffect, useState, useCallback, type ReactNode } 
 import { Pressable } from 'react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { PERSONAL, placedGroups, projectWorker, type ProjectGroup, type ProjectRow } from '../../lib/project-groups';
-import { useProjectPlaces } from '../../store/project-places';
 import { useSharedSessions } from '../../hooks/useSharedBots';
 import type { SharedProject } from '../../lib/shared-bots/directory';
 import { Divider, Group } from '../ui/group';
@@ -75,7 +74,7 @@ function useActiveBots() {
 
 export function ProjectOverview({ groups, select }: { groups: ProjectGroup[]; select: (key: string) => void }) {
   const { shared, report } = useActiveBots();
-  const { listed, hidden } = placedGroups(groups, useProjectPlaces());
+  const { listed, hidden } = placedGroups(groups);
   const summary = (g: ProjectGroup) => <ProjectSummary key={g.key} {...{ shared, select }} group={g} />;
   return (
     <>
@@ -133,7 +132,7 @@ function Hidden({ count, waiting, children }: { count: number; waiting: number; 
   const needs = waiting > 0 && `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`;
   return (
     <>
-      <Group header="Hidden on this phone" testID="projects-hidden">
+      <Group header="Hidden on your Mac" testID="projects-hidden">
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}

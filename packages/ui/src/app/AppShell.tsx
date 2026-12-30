@@ -48,6 +48,7 @@ import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-act
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
+import { useProjectChoices } from '../features/projects/project-choices';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
 import { useSessionNavigator } from '../features/side-chat/use-session-navigator';
 import { ChatsSurface } from './ChatsSurface';
@@ -170,6 +171,7 @@ function ShellRuntime({ port }: { port: number }) {
   useReturnToChatsOnActivate();
   useColumnGuests();
   useWorkerIndex();
+  useProjectChoices(port);
   useCoordinatorSync();
   useArrivingDraft();
 

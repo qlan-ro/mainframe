@@ -7,10 +7,16 @@ import { describeHttpFailure } from './http-failure';
 import type { createHttpClient } from './http';
 import type { ClientFetch } from './http-port';
 
+/** Whether the person pinned or hid a project. What isn't given stays. */
+export type ProjectPlace = { pinned?: boolean; hidden?: boolean };
+
 type CloudLink = { cloudProjectId: string | null };
 
 export function createProjectsApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'authHeaders' | 'request' | 'requestNoContent'>,
+  http: Pick<
+    ReturnType<typeof createHttpClient>,
+    'apiBase' | 'authHeaders' | 'request' | 'requestEmpty' | 'requestNoContent'
+  >,
   fetchRaw: ClientFetch,
 ) {
   const getProjects = (port: number): Promise<Project[]> =>
@@ -87,6 +93,8 @@ export function createProjectsApi(
     getProjects,
     renameProject: (port: number, id: string, name: string) =>
       http.request<null>('PUT', `${http.apiBase(port)}/api/projects/${encodeURIComponent(id)}/name`, { name }),
+    setProjectPlace: (port: number, id: string, place: ProjectPlace) =>
+      http.requestEmpty('PUT', `${http.apiBase(port)}/api/projects/${encodeURIComponent(id)}/place`, place),
     removeProject,
     createProject,
     createNamedProject,

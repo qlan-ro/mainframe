@@ -26,6 +26,7 @@ impl DaemonEvent {
             Self::ProviderCliUpdated { .. } | Self::ProviderSetupUpdated { .. } => None,
             Self::ConnectionReady { .. }
             | Self::ChatCreated { .. }
+            | Self::ProjectChanged { .. }
             | Self::ChatUpdated { .. }
             | Self::DelegatedTaskUpdated { .. }
             | Self::ProcessReady { .. }
@@ -44,7 +45,7 @@ impl DaemonEvent {
             | Self::ArtifactPublished { .. }
             | Self::TunnelStatus { .. }
             | Self::FileChanged { .. }
-            | Self::SubscribeFileAck { .. }
+            | Self::SubscribeFileAck(_)
             | Self::AutomationRunUpdated { .. }
             | Self::AutomationInteractionCreated { .. }
             | Self::AutomationInteractionResolved { .. }

@@ -15,6 +15,7 @@ const eventDisposition = {
   'chat.created': 'native',
   'chat.updated': 'native',
   'chat.bookmarks_changed': 'embed',
+  'project.changed': 'none',
   'computer.updated': 'native',
   'chat.ended': 'native',
   'chat.offloaded': 'native',

@@ -68,6 +68,7 @@ pub(crate) mod project_bot_skills;
 pub mod project_bots;
 mod project_cloud_link;
 pub(crate) mod project_folders;
+mod project_place;
 pub mod projects;
 mod projects_named;
 pub mod provider_setup;

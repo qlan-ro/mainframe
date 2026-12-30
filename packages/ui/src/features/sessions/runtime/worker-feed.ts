@@ -16,6 +16,7 @@ import { getHost } from '@/lib/host';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { recentIds } from '../../recent-chats/recent-chats';
 import { attentionSession } from '../../projects/consults/consult-chats';
+import { takeProjectChoices } from '../../projects/project-choices';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
 import { chatToSessionItem, type SessionItem } from '../view-model/chat-to-thread-custom';
 import { isReplaced, withoutTaskChats } from '../view-model/task-chats';
@@ -140,6 +141,7 @@ class WorkerFeed {
   private async read(): Promise<void> {
     const api = await workerApi(this.workerId);
     const kept = recentIds(this.workerId).filter((id) => !isDraftSessionId(id));
+    const asked = performance.now();
     const [chats, projects] = await Promise.all([api.sessions.list(RECENT, kept), api.projects()]);
     if (this.stopped) return;
     if (!this.bots || chats.some((chat) => !this.known.has(chat.id)))
@@ -151,6 +153,7 @@ class WorkerFeed {
     const seen = this.known;
     this.known = new Set(chats.map((chat) => chat.id));
     const items = listed(chats);
+    takeProjectChoices(this.workerId, projects, asked);
     const held = useWorkerSessions.getState().workers[this.workerId];
     const unread = held?.unread ?? [];
     const ids = new Set(items.map((item) => item.id));
@@ -179,6 +182,7 @@ class WorkerFeed {
     const attention = chatId && attentionSession(this.workerId, chatId);
     if (attention) markWorkerUnread(this.workerId, attention);
     if (event.type === 'chat.notification' && event.kind === 'attention_request') raiseBanner(event);
+    if (event.type === 'project.changed') return this.reload();
     if (!sessionListNeedsReload(event)) return;
     if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();
     this.patch(event.chat);
