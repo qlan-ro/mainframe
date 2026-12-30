@@ -77,7 +77,11 @@ export function ChatPane() {
             label: 'When the agent finishes',
             description: 'Wait for the agent to finish. ' + alternate + ' adds to the running turn.',
           },
-          { id: 'steer', label: 'Send now', description: 'Add to the running turn. ' + alternate + ' waits instead.' },
+          {
+            id: 'steer',
+            label: 'Send now',
+            description: 'Goes to the agent right away. ' + alternate + ' waits instead.',
+          },
         ]}
         onSelect={useUiPrefs.getState().setEnterWhileRunning}
       />
