@@ -8,7 +8,7 @@ if [ "$branch" = "main" ] || echo "$branch" | grep -q "^release/" || echo "$bran
 fi
 
 # Check for pending changesets against main
-if ! npx changeset status --since=origin/main > /dev/null 2>&1; then
+if ! changeset status --since=origin/main > /dev/null 2>&1; then
   echo ""
   echo "⚠ No changeset found. Run one of:"
   echo "  pnpm changeset          # for changes that need a changelog entry"

@@ -6,7 +6,7 @@
 # task runs. Tasks (eslint/prettier/rustfmt) still run and still revert on
 # failure (--no-revert is not set); only the extra stash-based safety net
 # is skipped.
-npx lint-staged --no-stash
+lint-staged --no-stash
 
 # The core-rs gate (forbidden patterns and the file-length ratchet in
 # packages/core-rs/tools/file_length_ratchet.json) also runs in the daemon
