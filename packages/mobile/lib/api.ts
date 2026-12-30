@@ -163,6 +163,9 @@ export const uploadAttachments = (
   assertActiveServer?: () => void,
 ) => withDaemon((http) => createAttachmentsApi(http).saveAttachments(0, chatId, attachments), assertActiveServer);
 
+export const removeAttachment = (chatId: string, attachmentId: string, assertActiveServer?: () => void) =>
+  withDaemon((http) => createAttachmentsApi(http).removeAttachment(0, chatId, attachmentId), assertActiveServer);
+
 export const getQueuedAttachment = (chatId: string, attachmentId: string) =>
   withDaemon((http) => createAttachmentsApi(http).getAttachment(0, chatId, attachmentId));
 

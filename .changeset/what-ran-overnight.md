@@ -15,3 +15,7 @@ Create opens the new automation, which offers Try it now. The run starts with wh
 A failed step shows what it sent or ran, with the values of that run filled in. A missing value is marked “empty” and names the step it should have come from. Stored tokens never appear there.
 
 When an automation fails, your phone gets one silent notice with the step and the reason, and no “Task Complete” from the agent inside it. A tap opens the run with its steps, where you can run it again or stop it.
+
+A file you take out of the message box is also removed from the worker that had it already.
+
+What a session asks about is named from its own folder: “Edit src/app.ts” in place of the whole path.

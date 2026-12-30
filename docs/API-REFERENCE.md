@@ -430,6 +430,7 @@ Source: `routes/attachments.rs`.
 |---|---|---|---|
 | `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata. Only PNG, JPEG, GIF and WebP get `kind: "image"`; the agent gets the path of every other file |
 | `GET /api/chats/{chatId}/attachments/{attachmentId}` | Serve an attachment's bytes | — | Raw bytes, `Content-Type` from `mediaType` |
+| `DELETE /api/chats/{chatId}/attachments/{attachmentId}` | Remove a file that was uploaded and then taken out of the message box | — | `ok_empty`, also when it is not there; `409` when a message took it, and it stays |
 
 `data` is base64; count/size/media-type limits are enforced server-side (over
 the 30 MB body cap, see [Transport](#transport)).

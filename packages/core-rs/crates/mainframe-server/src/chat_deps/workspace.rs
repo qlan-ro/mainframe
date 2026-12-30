@@ -62,6 +62,7 @@ impl WorkspacePort for DaemonChatDeps {
         attachment_ids: &'a [String],
     ) -> BoxFuture<'a, ProcessedAttachments> {
         Box::pin(async move {
+            self.attachments.mark_sent(chat_id, attachment_ids).await;
             let mut fetched = Vec::with_capacity(attachment_ids.len());
             let mut ids = Vec::with_capacity(attachment_ids.len());
             for id in attachment_ids {

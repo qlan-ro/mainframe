@@ -19,7 +19,9 @@ interface BoxFile {
 }
 
 /** The daemon's copy of a file that came back into the box with a message. */
-function uploadsIn(rows: readonly OutboxRecord[]): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
+export function uploadsIn(
+  rows: readonly OutboxRecord[],
+): (file: BoxFile) => { id: string; file: UploadedFile } | undefined {
   const known = rows.flatMap(({ message, fileNames }) => {
     const { attachments = [], attachmentIds = [] } = message ?? {};
     if (attachments.length === attachmentIds.length)

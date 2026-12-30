@@ -18,7 +18,7 @@ const remove = vi.fn();
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({}),
   useAuiState: (selector: (s: unknown) => unknown) =>
-    selector({ attachment, composer: { attachments: [attachment] }, threadListItem: { id: 't1' } }),
+    selector({ attachment, composer: { attachments: [attachment] }, threadListItem: { id: 't1' }, thread: {} }),
   ComposerPrimitive: {
     Attachments: ({ children }: { children: (of: object) => React.ReactNode }) => <>{children({ attachment })}</>,
   },
