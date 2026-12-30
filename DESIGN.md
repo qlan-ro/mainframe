@@ -635,7 +635,7 @@ Use Permission, Question or Plan in amber when work needs someone, as an icon in
 
 A settings switch responds to clicks on its description and the space around it. Selecting text or using a link leaves the switch alone.
 
-Search hidden workspace tabs by title or path when more than eight are in the menu. A rejected push stays in the sync row with the branch name and reason until retry or dismissal. When git answers after the branch menu was closed or another session was opened, a toast names the branch and the reason. Review expands any folded block that overlaps a comment, including blocks between its endpoints.
+Search hidden workspace tabs by title or path when more than eight are in the menu. A rejected push stays in the sync row with the branch name and reason until retry or dismissal. When git answers after the branch menu was closed or another session was opened, a toast names the branch and the reason. A push, pull, branch switch or launch that fails again replaces its toast, and one that works takes it away. Review expands any folded block that overlaps a comment, including blocks between its endpoints.
 
 Use a short error title and a plain reason beneath it. Keep raw output behind Details.
 

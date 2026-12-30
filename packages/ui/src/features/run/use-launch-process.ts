@@ -3,6 +3,7 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { errorMessage } from '@/lib/error-message';
+import { failureNotice } from '@/lib/failure-notice';
 import { mfToast } from '@/lib/toast';
 
 /**
@@ -21,12 +22,14 @@ export function useLaunchProcess(config: string | undefined, project?: string) {
       mfToast.error(`Couldn’t ${verb} the server`, { description: 'Choose a project first.' });
       return;
     }
+    const failed = failureNotice('launch', projectId, scope, config);
     try {
       if (verb === 'restart') await stopLaunchConfig(port, projectId, config, scope);
       await startLaunchConfig(port, projectId, config, scope);
+      failed.clear();
     } catch (error) {
       console.warn(`[launch] ${verb} failed`, error);
-      mfToast.error(`Failed to ${verb} "${config}": ${errorMessage(error)}`);
+      mfToast.error(`Failed to ${verb} "${config}": ${errorMessage(error)}`, { id: failed.id });
     }
   }
   return { start: () => run('start'), restart: () => run('restart') };
