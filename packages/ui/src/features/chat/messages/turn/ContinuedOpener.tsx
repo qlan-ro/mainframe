@@ -17,7 +17,15 @@ export function ContinuedOpener({ message }: { message: ContinueMessage }) {
         testId="chat-env-key"
         icon={KeyRound}
         label={after === 'env' ? 'You filled in' : 'You went on without'}
-        target={after === 'env' ? `${key} in .env.local` : key}
+        target={
+          after === 'env' ? (
+            <>
+              {key} <span className="font-sans">in</span> .env.local
+            </>
+          ) : (
+            key
+          )
+        }
         mono
       />
     );
