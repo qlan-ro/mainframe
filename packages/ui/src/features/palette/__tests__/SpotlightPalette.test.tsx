@@ -3,6 +3,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { StoreApi } from 'zustand';
 import { useOverlaysStore } from '@/store/overlays';
 
+const openSessionPlace = vi.hoisted(() => vi.fn());
+vi.mock('@/features/sessions/open-session-place', async (original) => ({
+  ...(await original<object>()),
+  openSessionPlace,
+}));
+
 const { getGitStatus, listChats, searchFiles, emit, switchToThread, openBot, lsp } = vi.hoisted(() => ({
   getGitStatus: vi.fn(),
   listChats: vi.fn(),
@@ -64,6 +70,12 @@ const workIn = (place: { chatId?: string; draftFolder?: string }) =>
 
 const get = (name: string) => screen.getByTestId(`search-palette-${name}`);
 const type = (value: string) => fireEvent.change(get('input'), { target: { value } });
+/** What the worker answers: the bookmarks of each session, and one page of text matches. */
+const answerWith = (hits: object[], bookmarks: Record<string, object[]> = {}) =>
+  request.mockImplementation(async (_method: string, url: string) => {
+    const chat = /chats\/([^/]+)\/bookmarks$/.exec(url)?.[1];
+    return chat ? (bookmarks[chat] ?? []) : { hits, skipped: 0, elapsedMs: 1 };
+  });
 const rows = () => screen.queryAllByTestId(/^search-palette-\w+-row-/).map((row) => row.textContent);
 
 const open = () => act(() => useOverlaysStore.getState().setPaletteOpen(true));
@@ -75,7 +87,7 @@ const openArchived = (chats: object[]) => {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  request.mockResolvedValue({ hits: [], skipped: 0, elapsedMs: 1 });
+  answerWith([]);
   workIn({ chatId: 'c1' });
   const chat = { projectId: 'p', adapterId: 'claude', status: 'active' };
   listChats.mockResolvedValue(threadItems.map(({ id, title }) => ({ id, title, ...chat })));
@@ -239,11 +251,7 @@ it('gives a matching command first place without a prefix', async () => {
 
 it('opens Find at the last match when a conversation snippet is chosen', async () => {
   const { useFindInChatStore } = await import('@/features/chat/find/find-in-chat-store');
-  request.mockResolvedValue({
-    hits: [{ id: 'c1', role: 'assistant', snippet: 'Retry after a timeout' }],
-    skipped: 0,
-    elapsedMs: 7,
-  });
+  answerWith([{ id: 'c1', role: 'assistant', snippet: 'Retry after a timeout' }]);
   type('timeout');
   const row = await screen.findByTestId(/^search-palette-conversation-row-/);
   expect(row).toHaveTextContent('Claude: Retry after a timeout');
@@ -253,6 +261,28 @@ it('opens Find at the last match when a conversation snippet is chosen', async (
     isOpen: true,
     pendingPosition: Number.MAX_SAFE_INTEGER,
   });
+});
+
+it('finds bookmarks of every session below the session names, lists all for "bookmarks", and opens the message', async () => {
+  const at = (month: number, day: number) => new Date(new Date().getFullYear(), month, day).getTime();
+  const saved: Record<string, object[]> = {
+    b1: [{ messageId: 'm1', excerpt: 'Why two retries and build?', turnTime: at(0, 10) }],
+    b3: [{ messageId: 'm3', excerpt: 'What does CORS cache?', turnTime: at(0, 2) }],
+  };
+  answerWith([], saved);
+  listChats.mockResolvedValue([
+    { id: 'b1', title: 'Build palette', projectId: 'p', status: 'active' },
+    { id: 'b3', title: 'Scratch', projectId: 'mainframe-no-project', noProject: true, status: 'active' },
+  ]);
+  type('build');
+  const row = await screen.findByTestId('search-palette-bookmark-row-m1');
+  expect(row).toHaveTextContent('Why two retries and build?AlphaJan 10');
+  expect(rows().slice(0, 2)).toEqual(['Build paletteAlpha', row.textContent]);
+
+  type('bookmarks');
+  await waitFor(() => expect(rows().slice(0, 2)).toEqual([row.textContent, 'What does CORS cache?No projectJan 2']));
+  fireEvent.click(get('bookmark-row-m3'));
+  expect(openSessionPlace).toHaveBeenCalledExactlyOnceWith({ chatId: 'b3', messageId: 'm3' });
 });
 
 it('shows only archived sessions and filters them by project', async () => {

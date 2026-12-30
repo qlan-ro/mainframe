@@ -6,6 +6,8 @@ import { useFilesStore } from '@/store/files';
 import { parseQuery, type ParsedQuery } from './palette-modes';
 import { useSpotlightResults, useFileResults } from './use-spotlight-results';
 import { PaletteList } from './PaletteList';
+import { useAllBookmarks } from '../turn-bookmarks/use-all-bookmarks';
+import { bookmarkRows } from './bookmark-rows';
 import { useConversations, conversationRows } from './use-conversations';
 import { PendingPick, usePendingPick, useConversationPick } from './use-conversation-pick';
 import { useAui } from '@assistant-ui/react';
@@ -59,8 +61,15 @@ function SearchBody(props: BodyProps) {
     () => new Map(destinations.projects.map((p) => [p.id, p.name])),
     [destinations.projects],
   );
+  const searches = term.length > 1;
+  const chatIds = useMemo(
+    () => (searches ? history?.rows?.map((session) => session.remoteId ?? session.id) : undefined),
+    [searches, history?.rows],
+  );
+  const bookmarks = useAllBookmarks(port, chatIds, revision);
   const results = useSpotlightResults({
     parsed,
+    bookmarks: bookmarkRows(bookmarks.rows, { term, sessions, projects: projectNames }),
     port,
     ...identity,
     vendorSessionId: threadItemsToSessionItems(threadItems).find((s) => (s.remoteId ?? s.id) === identity.chatId)
@@ -78,7 +87,9 @@ function SearchBody(props: BodyProps) {
   const conversation = useConversations(archived ? '' : term, history?.rows, revision);
   const pick = useConversationPick(showChat);
   const rows = [...results.rows, ...conversationRows(conversation.matches, { term, projects: projectNames }, pick)];
-  const reason = history?.failed ? 'The worker didn’t answer' : conversation.notices.join(' ');
+  const reason = history?.failed
+    ? 'The worker didn’t answer'
+    : [...conversation.notices, ...(bookmarks.failed ? ['Some bookmarks couldn’t be read.'] : [])].join(' ');
   const notice = reason ? (
     <div className="px-3">
       <StateRow
@@ -96,7 +107,7 @@ function SearchBody(props: BodyProps) {
       {...results}
       notice={notice}
       rows={rows}
-      loading={results.loading || conversation.busy || (archived && !history)}
+      loading={results.loading || conversation.busy || bookmarks.busy || (archived && !history)}
     />
   );
 }

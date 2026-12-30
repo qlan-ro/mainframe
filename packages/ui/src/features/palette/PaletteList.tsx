@@ -9,6 +9,7 @@ import type { SpotlightRow } from './use-spotlight-results';
 
 const labels = {
   session: 'Sessions',
+  bookmark: 'Bookmarks',
   project: 'Projects',
   bot: 'Bots',
   conversation: 'In conversations',
