@@ -21,7 +21,10 @@ vi.mock('@/features/chat/orchestration/use-task-chat', () => ({
     world: {},
   }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
   useChatController: () => ({ getState: () => chat.state, subscribeState: () => () => undefined }),
 }));
