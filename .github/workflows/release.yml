@@ -353,8 +353,7 @@ jobs:
     # Assemble the release as a DRAFT as long as the daemon built — the daemon tarballs back
     # `mainframe update` and must never be blocked by a Tauri build failure. `always()` overrides
     # the default "skip if any need failed". build-app-tauri uploads its own dmg/updater assets
-    # straight to this tag's draft release via tauri-action, so download-artifact below only ever
-    # picks up the daemon tarballs. It stays a draft here regardless of e2e; `publish-release`
+    # straight to this tag's draft release via tauri-action. The draft stays private until `publish-release`
     # promotes it to published only when the e2e gate is green.
     if: ${{ always() && needs.build-daemon.result == 'success' }}
     runs-on: ubuntu-latest
@@ -363,6 +362,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: daemon-*
           path: artifacts
           merge-multiple: true
 
