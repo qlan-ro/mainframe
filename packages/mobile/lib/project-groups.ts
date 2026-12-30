@@ -11,13 +11,15 @@ export type ProjectGroup = {
   targets: { worker: Worker; projectId: string }[];
   rows: ProjectRow[];
   shared: SharedProject[];
+  /** When a session or a bot of it was last used. 0 when nothing listed was. */
+  usedAt: number;
   /** A worker of this project may have older sessions than the rows show. */
   hasOlder: boolean;
 };
 
 const NOTHING: WorkerListing = { projects: [], bots: {}, sessions: [], hasOlder: false };
 export const PERSONAL = 'personal';
-const OTHER = 'other';
+export const OTHER = 'other';
 const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'session'];
 
 const fold = (name: string) => name.trim().toLocaleLowerCase();
@@ -46,12 +48,20 @@ function byKindThenRecency(a: ProjectRow, b: ProjectRow) {
   return KINDS.indexOf(left.kind) - KINDS.indexOf(right.kind);
 }
 
-/** One list by project across workers: the assistant, then projects by name, then sessions in no project. */
+/** One list by project across workers: the assistant, then what was used last, then sessions in no project. */
 export function projectGroups(workers: Worker[], shared: SharedProject[] = []): ProjectGroup[] {
   const keyOf = groupKeys(workers);
   const groups = new Map<string, ProjectGroup>();
   const group = (key: string, name: string) => {
-    const found: ProjectGroup = groups.get(key) ?? { key, name, targets: [], rows: [], shared: [], hasOlder: false };
+    const found: ProjectGroup = groups.get(key) ?? {
+      key,
+      name,
+      targets: [],
+      rows: [],
+      shared: [],
+      usedAt: 0,
+      hasOlder: false,
+    };
     groups.set(key, found);
     return found;
   };
@@ -69,6 +79,10 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
       }),
     );
     if (hasOlder) own.forEach((project) => (project.hasOlder = true));
+    for (const session of sessions) {
+      const project = own.get(session.projectId);
+      if (project && session.kind === 'session') project.usedAt = Math.max(project.usedAt, session.updatedAt);
+    }
     const conversations = Object.values(bots).flat();
     const listed = new Set(conversations.map(({ chatId }) => chatId));
     for (const conversation of [...conversations, ...sessions.filter(({ chatId }) => !listed.has(chatId))]) {
@@ -83,9 +97,21 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
     group(key, entry.project.name).shared.push(entry);
   }
   const place = ({ key }: ProjectGroup) => (key === PERSONAL ? 0 : key === OTHER ? 2 : 1);
-  const ordered = [...groups.values()].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+  const ordered = [...groups.values()].sort(
+    (a, b) => place(a) - place(b) || b.usedAt - a.usedAt || a.name.localeCompare(b.name),
+  );
   for (const { rows } of ordered) rows.sort(byKindThenRecency);
   return ordered;
+}
+
+/** The assistant, then pinned projects, then the rest, with the hidden ones apart. */
+export function placedGroups(groups: ProjectGroup[], { pinned, hidden }: { pinned: string[]; hidden: string[] }) {
+  const listed = groups.filter(({ key }) => !hidden.includes(key));
+  const rank = ({ key }: ProjectGroup) => (key === PERSONAL ? 0 : pinned.includes(key) ? 1 : 2);
+  return {
+    listed: listed.sort((a, b) => rank(a) - rank(b)),
+    hidden: groups.filter(({ key }) => hidden.includes(key)),
+  };
 }
 
 function workerOf(item: ProjectRow | SharedBot) {
