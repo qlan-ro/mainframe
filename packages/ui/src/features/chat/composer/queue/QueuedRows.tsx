@@ -12,6 +12,7 @@ import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { queueAction, report } from './queue-action';
 import { drop, REMOVABLE } from '../../outbox/outbox';
+import { KeepBox } from '../../outbox/KeepBox';
 import { useBringBack, useShownRecords } from '../../outbox/use-bring-back';
 import { UNSAVED, UnsentNotices } from '../unsent/UnsentNotices';
 import { queuePause } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-stop';
@@ -236,6 +237,7 @@ export function QueuedRows() {
   const { stopped } = takeBack;
   return (
     <>
+      <KeepBox />
       <UnsentNotices onEdit={(id) => takeBack.edit(id, 'above')} />
       {stopped > 0 && (
         <p

@@ -251,7 +251,7 @@ export async function adoptOrphans(expire = false) {
         const chat = isDraftSessionId(r.chat) ? NO_DRAFT : r.chat;
         const mine = write({ ...orphaned(r), chat, by: thisWindow() });
         if (mine.unsaved) continue;
-        if (expire && Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
+        if (expire && !r.box && Date.now() - r.at > KEPT_MS && erase(r.id)) expired++;
         else {
           remember(mine);
           if (mine.state !== 'asking') consumeAnswer(mine.id);
