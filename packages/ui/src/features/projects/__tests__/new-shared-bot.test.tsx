@@ -11,7 +11,6 @@ import {
 import { signOutOfCloud, useCloudAccount } from '@/features/cloud/account';
 import { bindLocalProject, refreshCloud } from '@/features/cloud/workspace';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { bot, directory, fake } from './home-harness';
@@ -174,8 +173,6 @@ it.each([
   expect(await screen.findByText(reason)).toBeVisible();
   expect(await everyone('a project worker')).toBeDisabled();
   await userEvent.click(screen.getByRole('button', { name: 'Open Workers' }));
-  expect(close).not.toHaveBeenCalled();
-  act(() => useConfirmBridge.getState().resolve(true));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   await waitFor(() => expect(useProjectSettings.getState()).toMatchObject({ projectId: 'p', tab: 'workers' }));
   expect(fake.open).toHaveBeenLastCalledWith('home', expect.any(Function));

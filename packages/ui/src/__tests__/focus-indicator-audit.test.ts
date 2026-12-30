@@ -121,6 +121,7 @@ const EXEMPT: Record<string, Exemption> = {
   },
   'features/files/directory-picker/PathCrumbInput.tsx': { count: 1, shownBy: 'the path bar’s line' },
   'features/my-work/PersonalItemEdit.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
+  'features/my-work/PersonalItemForm.tsx': { count: 1, shownBy: 'the row’s line while its field is focused' },
   'features/projects/ProjectHeader.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
   'features/projects/page/OverviewRow.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
   'features/projects/settings/NoteList.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
@@ -181,6 +182,7 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
     'features/chat/composer/composer-field.tsx',
     // In the composer card, which draws the line.
     'features/my-work/PersonalItemEdit.tsx',
+    'features/my-work/PersonalItemForm.tsx',
     'features/session-panel/TasksSection.tsx',
     'features/tasks/BoardEntry.tsx',
     'features/tasks/QuickTaskLines.tsx',

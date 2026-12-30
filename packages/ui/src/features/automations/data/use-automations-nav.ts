@@ -8,6 +8,7 @@ import type { DraftState } from '../editor/draft';
 import { showUnsaved } from '../../shared/unsaved-notice';
 import { editorOnScreen } from './editor-on-screen';
 import { useIntroducedWorkers } from './introduced-workers';
+import { isSaving, leftWhileSaving } from './running-saves';
 
 /**
  * `draft` lets Describe-it's "Open in editor" hand its canned draft straight
@@ -175,7 +176,13 @@ function leave(
   const screen = editorOnScreen();
   const editor = screen && screen.target === state.editorTarget ? screen : state.parkedEditor;
   set({ ...next, editorDirty: false, parkedEditor: null });
-  if (editor) showUnsaved(`${nameOf(editor)} wasn’t saved`, () => reopen(editor));
+  if (!editor) return;
+  if (isSaving(editor.target)) leftWhileSaving.keep(editor);
+  else noteUnsaved(editor);
+}
+
+export function noteUnsaved(editor: ParkedEditor): void {
+  showUnsaved(`${nameOf(editor)} wasn’t saved`, () => reopen(editor));
 }
 
 const nameOf = ({ target, opened }: ParkedEditor) =>

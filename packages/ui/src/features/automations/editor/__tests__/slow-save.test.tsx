@@ -1,7 +1,9 @@
 /** A save the worker takes its time over: what is typed meanwhile is kept, wherever the person went. */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { Toaster } from '@/components/ui/sonner';
 import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
@@ -11,8 +13,6 @@ import { click } from './recipe-harness';
 
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({}) }));
-vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn(async () => true) }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 const NOTIFY: AutomationStep = { id: 'n1', kind: 'notify', message: ['hi'] };
 const HOOK = { id: 'hook', kind: 'webhook' } as unknown as AutomationCreateInput['definition']['triggers'][number];
@@ -24,10 +24,12 @@ async function write(text: string) {
   if (!screen.queryByTestId('automations-step-config-n1-message')) await click('automations-step-setup-n1');
   await userEvent.type(screen.getByTestId('automations-step-config-n1-message'), text);
 }
-const saves: { id?: string; input: AutomationCreateInput; answer: () => Promise<void> }[] = [];
+const saves: { id?: string; input: AutomationCreateInput; answer: () => Promise<void>; fail: () => Promise<void> }[] =
+  [];
 
 beforeEach(() => {
   saves.length = 0;
+  toast.dismiss();
   nav().closeEditor();
   useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, webhooksToConnect: {} });
   useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
@@ -37,9 +39,10 @@ beforeEach(() => {
 function openSlow(steps?: AutomationStep[]) {
   open(steps);
   const slow = (id: string | undefined, input: AutomationCreateInput) =>
-    new Promise<AutomationSummary>((resolve) => {
+    new Promise<AutomationSummary>((resolve, reject) => {
       const stored = { ...input, id: id ?? 'made', enabled: true, createdAt: 0, updatedAt: 0 } as AutomationSummary;
-      saves.push({ id, input, answer: () => act(async () => resolve(stored)) });
+      const fail = () => act(async () => reject(new Error('The disk is full')));
+      saves.push({ id, input, answer: () => act(async () => resolve(stored)), fail });
     });
   const { gateway } = useAutomationsStore.getState();
   useAutomationsStore.setState({
@@ -129,4 +132,23 @@ it('leaves another editor opened during the save alone', async () => {
   await userEvent.type(request, 'Weekly digest');
   await saves[0]!.answer();
   expect(request).toHaveValue('Weekly digest');
+});
+
+it.each([
+  ['nothing when it was stored', '', 'answer', false],
+  ['that later changes weren’t saved', '?', 'answer', true],
+  ['that it wasn’t saved when that failed', '', 'fail', true],
+] as const)('says of an editor left during its save %s', async (_, typed, end, noticed) => {
+  render(<Toaster />);
+  openSlow([NOTIFY]);
+  await userEvent.type(field('name'), '!');
+  await click('automations-editor-save');
+  if (typed) await userEvent.type(field('name'), typed);
+  act(() => nav().cancelEditor());
+  await saves[0]![end]();
+  if (!noticed) return expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
+  await userEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+  cleanup();
+  render(<AutomationEditor />);
+  expect(screen.getByTestId<HTMLInputElement>('automations-editor-name').value.endsWith(`!${typed}`)).toBe(true);
 });

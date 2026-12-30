@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../../cloud/account';
 import { refreshCloud } from '../../../cloud/workspace';
-import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { confirmWorkerBinding } from '../../../sessions/run-on/worker-bindings';
 import { useProjectSettings } from '../../project-settings-store';
@@ -243,8 +242,6 @@ it('keeps an unsaved bot edit and an unsent note through an outage', async () =>
     expect(screen.getByLabelText<HTMLTextAreaElement>('Instructions').value).toMatch(/ Use blue\.$/);
     await lose(false);
     fireEvent.keyDown(screen.getByLabelText('Instructions'), { key: 'Escape' });
-    expect(useConfirmBridge.getState().pending?.body).toMatch(/^Your changes to .* are not saved\.$/);
-    act(() => useConfirmBridge.getState().resolve(true));
     await screen.findByTestId('bot-row-iris');
   }
 
