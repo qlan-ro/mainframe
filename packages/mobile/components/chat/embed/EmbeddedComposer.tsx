@@ -28,6 +28,7 @@ import { ComposerNotes } from '../composer/ComposerNotes';
 import { useDraftNotice } from '../composer/useDraftNotice';
 import { useTranscriptHost } from './TranscriptHost';
 import { useLostWorker } from '../../../hooks/useLostWorker';
+import { stillAsks, usePushedRequest } from '../../../store/pushed-request';
 import { useChatVoice } from '../../voice/useChatVoice';
 
 interface Props {
@@ -243,13 +244,14 @@ export function EmbeddedComposer(props: Props) {
   const { current, voice, focused, state, editing, stop, draftKey } = model;
   // A bot's request stands in the chat itself, over a message box that stays.
   const inChat = useContext(ChatBot) !== null;
+  const asked = usePushedRequest((s) => s.request?.chatId === chatId && stillAsks(s.request));
   return (
     <>
       {voice.panel}
       <GateDock
         focused={focused}
-        pending={!inChat && current && state.gatePending && !editing}
-        stop={stop}
+        pending={!inChat && ((current && state.gatePending) || asked) && !editing}
+        stop={current ? stop : undefined}
         notes={<ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />}
         drawer={
           <ChatActivity chatId={chatId} writable={current}>

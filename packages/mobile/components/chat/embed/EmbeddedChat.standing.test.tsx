@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
 }));
 const cloud = vi.hoisted(() => ({ account: null as object | null, request: vi.fn() }));
 const followed = vi.hoisted(() => vi.fn(async (_moved: object, _open: () => boolean) => {}));
+vi.mock('./PushedRequestCard', () => ({ PushedRequestCard: () => null }));
 vi.mock('../NotifyCard', () => ({ NotifyCard: () => null }));
 vi.mock('../../../lib/open-push', () => ({ followMove: followed }));
 const page = vi.hoisted(() => ({ queueRows: [] as object[], request: vi.fn(async () => true) }));

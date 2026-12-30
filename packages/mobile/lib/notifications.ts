@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { useChatsStore } from '../store/chats';
 import { activeServer } from '../store/servers';
 import { openPushedChat } from './open-push';
+import { rememberNotice } from './pushed-request';
 import { pushTargetChatId, pushWorkerId } from './push-target';
 
 /** Whether the push is about the chat on screen. Another worker can have a copy of it under the same id. */
@@ -38,8 +39,10 @@ export function setupNotificationHandlers(): () => void {
     const { data } = request.content;
     const chatId = pushTargetChatId(data);
     if (!chatId) return;
-    const show = () =>
-      openPushedChat(chatId, pushWorkerId(data)).catch(() => console.warn('[push] Could not open the chat'));
+    const show = () => {
+      rememberNotice(request.content);
+      return openPushedChat(chatId, pushWorkerId(data)).catch(() => console.warn('[push] Could not open the chat'));
+    };
     if (actionIdentifier === 'allow-once' || actionIdentifier === 'reject') {
       void replyToRequest(request.content, actionIdentifier).catch(show);
     } else void show();
