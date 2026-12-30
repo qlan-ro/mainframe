@@ -204,8 +204,8 @@ async fn load_saved(store: &impl TunnelConfigStore) -> Option<store::StoredTunne
 /// flag (`None` when it cannot be read) brings back when the daemon starts.
 fn clear_failure(kept_enabled: Option<bool>, error: &ConfigError) -> String {
     let restart = match kept_enabled {
-        Some(true) => ", so the tunnel will start again with the daemon",
-        Some(false) => "; the tunnel stays off when the daemon starts",
+        Some(true) => ", so the tunnel will start again with the worker",
+        Some(false) => "; the tunnel stays off when the worker starts",
         None => "",
     };
     format!(

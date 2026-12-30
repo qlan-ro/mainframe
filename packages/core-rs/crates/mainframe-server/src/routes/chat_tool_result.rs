@@ -49,7 +49,7 @@ pub(super) async fn tool_result(
         .call(move |db| db.segments.layout(&id))
         .await
         .map_err(|error| ApiError::internal("get chat sessions", &error))?;
-    let mut missing = "No session file for chat";
+    let mut missing = "The session’s history file is missing";
     for native in layout.natives_newest_first() {
         let Some(path) = transcript_path(&ctx, &chat, native).await? else {
             continue;

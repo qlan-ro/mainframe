@@ -180,7 +180,7 @@ async fn a_clear_that_fails_answers_with_an_error_and_changes_nothing() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         body["error"],
-        "The tunnel stopped, but its saved configuration could not be cleared and was kept, so the tunnel will start again with the daemon: config I/O error: read-only file system"
+        "The tunnel stopped, but its saved configuration could not be cleared and was kept, so the tunnel will start again with the worker: config I/O error: read-only file system"
     );
     // Restart: the persisted settings still enable the named tunnel with its
     // credentials, never a quick tunnel without them.
@@ -214,7 +214,7 @@ async fn a_failed_clear_of_a_tunnel_saved_as_off_says_it_stays_off() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         body["error"],
-        "The tunnel stopped, but its saved configuration could not be cleared and was kept; the tunnel stays off when the daemon starts: config I/O error: read-only file system"
+        "The tunnel stopped, but its saved configuration could not be cleared and was kept; the tunnel stays off when the worker starts: config I/O error: read-only file system"
     );
 }
 

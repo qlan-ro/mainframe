@@ -107,7 +107,7 @@ impl SessionSinkImpl {
             move || {
                 shared.emit(DaemonEvent::ChatNotification {
                     chat_id,
-                    title: "Task Complete".to_string(),
+                    title: "Session finished".to_string(),
                     body,
                     level: ChatNotificationLevel::Success,
                     kind: Some(ChatNotificationKind::TaskComplete),

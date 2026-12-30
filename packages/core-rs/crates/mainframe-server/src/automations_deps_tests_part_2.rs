@@ -202,7 +202,7 @@ fn busy_chat() -> Arc<FakeChatPort> {
     })
 }
 
-const UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
+const UNWATCHED: &str = "the agent’s session stopped while Mainframe wasn’t watching it, such as during a restart; its result is unknown";
 
 #[tokio::test]
 async fn reattached_watch_on_a_chat_that_is_not_running_settles() {

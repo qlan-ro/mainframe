@@ -152,7 +152,7 @@ pub(super) fn task_group_item(
     let title = task_args
         .get("description")
         .and_then(Value::as_str)
-        .unwrap_or("Subagent task")
+        .unwrap_or("Sub-agent")
         .to_string();
     EncodedItem::ToolCall {
         id: format!("tool:{agent_id}"),

@@ -251,7 +251,7 @@ async fn connection_global_event_reaches_unsubscribed_client() {
             .broadcast
             .send(mainframe_types::events::DaemonEvent::ChatNotification {
                 chat_id: "background-chat".into(),
-                title: "Task Complete".into(),
+                title: "Session finished".into(),
                 body: "done".into(),
                 level: mainframe_types::events::ChatNotificationLevel::Success,
                 kind: Some(mainframe_types::events::ChatNotificationKind::TaskComplete),

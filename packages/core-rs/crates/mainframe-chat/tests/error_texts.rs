@@ -32,8 +32,8 @@ fn lifecycle_errors() {
     use LifecycleError as E;
     let not_found = |e: NotFound| E::NotFound(e);
     assert_eq!(
-        wire(&not_found(NotFound::new("Chat", "c1"))),
-        pair(StatusKind::NotFound, "Chat c1 not found")
+        wire(&not_found(NotFound::new("Session", "c1"))),
+        pair(StatusKind::NotFound, "Session c1 not found")
     );
     assert_eq!(
         wire(&not_found(NotFound::unnamed("Project"))),
@@ -45,7 +45,7 @@ fn lifecycle_errors() {
     );
     assert_eq!(
         wire(&E::NotLoaded("c1".into())),
-        pair(StatusKind::Internal, "Chat c1 not found after load")
+        pair(StatusKind::Internal, "Session c1 not found after load")
     );
     assert_eq!(
         wire(&E::WorktreeMissing("/w".into())),
@@ -73,8 +73,8 @@ fn lifecycle_errors() {
 #[test]
 fn config_errors() {
     assert_eq!(
-        wire(&ConfigError::from(NotFound::new("Chat", "c1"))),
-        pair(StatusKind::NotFound, "Chat c1 not found")
+        wire(&ConfigError::from(NotFound::new("Session", "c1"))),
+        pair(StatusKind::NotFound, "Session c1 not found")
     );
     assert_eq!(
         wire(&ConfigError::Refused(
@@ -97,7 +97,7 @@ fn config_errors() {
         wire(&ConfigError::TranscriptMoveFailed(moved.into())),
         pair(
             StatusKind::Internal,
-            "Moving the session's history into the worktree failed. The chat kept its previous binding; some history files may have moved."
+            "Moving the session's history into the worktree failed. The session stays in its previous folder; some history files may have moved."
         )
     );
     assert_eq!(
@@ -128,9 +128,9 @@ fn offer_errors() {
     );
     assert_eq!(
         wire(&OfferError::from(ConfigError::from(NotFound::new(
-            "Chat", "c1"
+            "Session", "c1"
         )))),
-        pair(StatusKind::NotFound, "Chat c1 not found")
+        pair(StatusKind::NotFound, "Session c1 not found")
     );
 }
 
@@ -139,7 +139,7 @@ fn recovery_errors() {
     use DegradedRecoveryError as E;
     assert_eq!(
         wire(&E::ChatNotFound("c1".into())),
-        pair(StatusKind::NotFound, "Chat c1 not found")
+        pair(StatusKind::NotFound, "Session c1 not found")
     );
     assert_eq!(
         wire(&E::ProjectNotFound("p1".into())),
@@ -147,13 +147,13 @@ fn recovery_errors() {
     );
     assert_eq!(
         wire(&E::NoWorktree),
-        pair(StatusKind::BadRequest, "Chat has no worktree")
+        pair(StatusKind::BadRequest, "This session has no worktree")
     );
     assert_eq!(
         wire(&E::BranchGone("feat".into())),
         pair(
             StatusKind::Conflict,
-            "Branch \"feat\" no longer exists — continue in the project root instead"
+            "Branch \"feat\" no longer exists — continue in the project folder instead"
         )
     );
 }
@@ -161,8 +161,8 @@ fn recovery_errors() {
 #[test]
 fn manager_errors() {
     assert_eq!(
-        wire(&DiscardError::from(NotFound::unnamed("Chat"))),
-        pair(StatusKind::NotFound, "Chat not found")
+        wire(&DiscardError::from(NotFound::unnamed("Session"))),
+        pair(StatusKind::NotFound, "Session not found")
     );
     assert_eq!(
         wire(&RemoveProjectError::ScratchProject),
@@ -203,7 +203,7 @@ fn send_and_permission_texts() {
     }
     assert_eq!(
         PermissionError::NoSession("c1".into()).to_string(),
-        "No session for chat c1"
+        "This session isn’t running, so it can’t take the answer (c1)"
     );
     assert_eq!(
         PermissionError::ManagerUnavailable.to_string(),

@@ -66,7 +66,7 @@ async fn require_assistant(ctx: &AppCtx, home: &str) -> Result<(), ApiError> {
         .await?;
     if !current {
         return Err(ApiError::Conflict(
-            "Reopen the current personal assistant conversation.".into(),
+            "Reopen the current chat with your personal assistant.".into(),
         ));
     }
     Ok(())

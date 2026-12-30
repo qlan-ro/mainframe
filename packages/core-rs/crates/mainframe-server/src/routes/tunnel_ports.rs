@@ -84,7 +84,7 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, 
     }
     if body.port == ctx.core.port {
         return Err(ApiError::BadRequest(
-            "Cannot tunnel the daemon's own port".into(),
+            "This is Mainframe’s own port, which can’t be tunnelled".into(),
         ));
     }
     if body
@@ -237,7 +237,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             bytes.as_ref(),
-            br#"{"error":"Chat not found","success":false}"#
+            br#"{"error":"Session not found","success":false}"#
         );
     }
 }

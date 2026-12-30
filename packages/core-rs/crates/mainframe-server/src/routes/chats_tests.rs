@@ -152,7 +152,8 @@ async fn a_tool_result_is_read_from_the_transcript_the_adapter_locates_and_remem
 #[tokio::test]
 async fn a_tool_result_without_a_transcript_is_missing_and_stores_no_path() {
     let (client, id) = tool_client(StubAdapter::new("codex", false)).await;
-    let route = format!("GET /api/chats/{id}/tool-result/tool_1 | | No session file for chat");
+    let route =
+        format!("GET /api/chats/{id}/tool-result/tool_1 | | The session’s history file is missing");
     client.assert_refused(404, &route).await;
     assert_eq!(stored_transcript(&client, &id).await, None);
 }

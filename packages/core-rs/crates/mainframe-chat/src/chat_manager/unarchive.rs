@@ -8,11 +8,11 @@ use mainframe_types::http_status::{HttpStatus, StatusKind};
 /// `POST /api/chats/{id}/native-session/unarchive` failures.
 #[derive(Debug, thiserror::Error)]
 pub enum UnarchiveNativeSessionError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     NotFound(String),
     /// The chat never started a provider session, so there is nothing to
     /// unarchive.
-    #[error("This chat has no provider session to unarchive")]
+    #[error("This session has no provider session to unarchive")]
     NoNativeSession,
     #[error(transparent)]
     Adapter(#[from] AdapterError),

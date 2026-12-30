@@ -76,7 +76,7 @@ pub fn offered_options(request: &ControlRequest) -> Vec<PermissionOption> {
     }
     match &request.options {
         Some(options) if !options.is_empty() => options.clone(),
-        Some(_) => vec![reject_option("Reject")],
+        Some(_) => vec![reject_option("Deny")],
         None => claude_default_options(request),
     }
 }
@@ -127,7 +127,7 @@ fn claude_default_options(request: &ControlRequest) -> Vec<PermissionOption> {
             meta: None,
         });
     }
-    options.push(reject_option("Reject"));
+    options.push(reject_option("Deny"));
     options
 }
 

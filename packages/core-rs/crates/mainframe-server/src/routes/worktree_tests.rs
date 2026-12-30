@@ -32,7 +32,7 @@ async fn enable_on_an_unknown_chat_is_404() {
     .await;
     let (status, body) = read(resp).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "Chat ghost not found");
+    assert_eq!(body["error"], "Session ghost not found");
 }
 
 /// Intentional change: forking an unknown chat into a worktree answered
@@ -48,7 +48,7 @@ async fn fork_of_an_unknown_chat_is_404() {
     .await;
     let (status, body) = read(resp).await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "Chat ghost not found");
+    assert_eq!(body["error"], "Session ghost not found");
 }
 
 #[tokio::test]

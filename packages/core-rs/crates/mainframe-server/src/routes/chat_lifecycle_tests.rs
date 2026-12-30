@@ -20,9 +20,9 @@ async fn a_create_without_one_valid_home_is_refused_and_writes_no_row() {
         POST /api/chats | {"adapterId":"claude"} | exactly one of projectId or noProject is required
         POST /api/chats | {"projectId":"p","noProject":true,"adapterId":"claude"} | exactly one of projectId or noProject is required
         POST /api/chats | {"projectId":"p","adapterId":"claude","worktreePath":"/wt"} | worktreePath and branchName must be provided together
-        POST /api/chats | {"noProject":true,"adapterId":"claude","worktreePath":"/wt","branchName":"b"} | a non-project chat cannot have a worktree
+        POST /api/chats | {"noProject":true,"adapterId":"claude","worktreePath":"/wt","branchName":"b"} | a session without a project cannot have a worktree
         POST /api/chats | {"projectId":"p","adapterId":"claude","boundProjectPath":""} | boundProjectPath must not be empty
-        POST /api/chats | {"noProject":true,"adapterId":"claude","boundProjectPath":"/a"} | a non-project chat cannot bind a project folder
+        POST /api/chats | {"noProject":true,"adapterId":"claude","boundProjectPath":"/a"} | a session without a project cannot use a project folder
         POST /api/chats | {"projectId":"p","adapterId":"claude","worktreePath":"/wt","branchName":"b","boundProjectPath":"/a"} | boundProjectPath and worktreePath cannot be combined
         POST /api/chats | {"projectId":"p","adapterId":"claude","requestId":" "} | requestId must have 1 to 128 characters
     "#;
@@ -80,10 +80,10 @@ async fn temporary_chats_can_only_be_discarded_and_kept_chats_cannot() {
     let side = client.data(&side_route, "").await;
     for id in [&temporary.id, side["id"].as_str().unwrap()] {
         let refusals = format!(
-            r#"PATCH /api/chats/{id}/pinned | {{"pinned":true}} | cannot pin a temporary chat
-            PUT /api/chats/{id}/tags | {{"tags":["x"]}} | cannot tag a temporary chat
-            POST /api/chats/{id}/archive | | cannot archive a temporary chat
-            POST /api/chats/{id}/unarchive | | cannot unarchive a temporary chat"#
+            r#"PATCH /api/chats/{id}/pinned | {{"pinned":true}} | cannot pin a temporary session
+            PUT /api/chats/{id}/tags | {{"tags":["x"]}} | cannot tag a temporary session
+            POST /api/chats/{id}/archive | | cannot archive a temporary session
+            POST /api/chats/{id}/unarchive | | cannot unarchive a temporary session"#
         );
         client.assert_refused(409, &refusals).await;
     }
@@ -93,7 +93,7 @@ async fn temporary_chats_can_only_be_discarded_and_kept_chats_cannot() {
         true
     );
     let kept = format!(
-        "POST /api/chats/{}/discard | | chat is not temporary",
+        "POST /api/chats/{}/discard | | the session is not temporary",
         kept.id
     );
     client.assert_refused(409, &kept).await;
@@ -105,7 +105,7 @@ async fn temporary_chats_can_only_be_discarded_and_kept_chats_cannot() {
     let discard = format!("POST /api/chats/{}/discard", temporary.id);
     client.data(&discard, "").await;
     assert!(!scratch.exists(), "the scratch directory must be removed");
-    let gone = format!("GET /api/chats/{} | | Chat not found", temporary.id);
+    let gone = format!("GET /api/chats/{} | | Session not found", temporary.id);
     client.assert_refused(404, &gone).await;
     let remaining = rows(&client.ctx).await;
     assert!(remaining.iter().all(|row| row.id != temporary.id));
@@ -159,7 +159,7 @@ async fn an_archived_chat_cannot_open_a_side_chat() {
     let archive = format!("POST /api/chats/{}/archive?deleteWorktree=false", chat.id);
     client.data(&archive, "").await;
     let refused = format!(
-        "POST /api/chats/{}/side-chat | | Archived chats can't open a side chat",
+        "POST /api/chats/{}/side-chat | | Archived sessions can't open a side chat",
         chat.id
     );
     client.assert_refused(409, &refused).await;

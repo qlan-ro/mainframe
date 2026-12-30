@@ -264,7 +264,7 @@ impl ChatShared {
         drop(errors);
         self.emit(DaemonEvent::Error {
             chat_id: chat_id.map(str::to_owned),
-            error: "Chat storage operation failed".into(),
+            error: "Mainframe couldn’t save or read this session".into(),
         });
     }
 }

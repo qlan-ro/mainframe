@@ -167,6 +167,6 @@ async fn settle(
     });
     settled.await.unwrap_or_else(|error| {
         tracing::error!(%error, "preparing a hand-off stopped");
-        Err(conflict("Couldn’t prepare this chat. Try again."))
+        Err(conflict("Couldn’t prepare this session. Try again."))
     })
 }

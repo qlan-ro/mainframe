@@ -50,7 +50,7 @@ async fn retry(
             tracing::error!(chat_id, error = %err, "task result retry failed");
             fail(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Could not retry the task result",
+                "Couldn’t deliver the sub-agent’s result",
             )
         }
     }
@@ -64,11 +64,17 @@ async fn retry_entry(ctx: Arc<AppCtx>, chat_id: String, entry_id: String) -> Res
     let chats = &ctx.chat.chat_manager;
     match chats.retry_task_result(&chat_id, &entry_id, held).await {
         Ok(Some(true)) => ok_empty(),
-        Ok(Some(false)) => fail(StatusCode::CONFLICT, "Task result is still queued"),
-        Ok(None) => fail(StatusCode::NOT_FOUND, "No such pending task result"),
+        Ok(Some(false)) => fail(
+            StatusCode::CONFLICT,
+            "The sub-agent’s result is still queued",
+        ),
+        Ok(None) => fail(
+            StatusCode::NOT_FOUND,
+            "This sub-agent’s result is no longer waiting",
+        ),
         Err(mainframe_chat::chat_manager::SendError::NotRunning(_)) => fail(
             StatusCode::SERVICE_UNAVAILABLE,
-            "The chat could not start; the task result stays queued",
+            "The session could not start; the sub-agent’s result stays queued",
         ),
         Err(err) => crate::respond::fail_internal(
             format!("task result retry failed chat_id={chat_id}"),
@@ -142,7 +148,7 @@ mod tests {
         orchestration.reconcile_boot().await;
         let entry = orchestration.agent_outbox(&parent).remove(0).entry_id;
         let route = format!("POST /api/chats/{parent}/agent-outbox/{entry}");
-        let queued = format!("{route} | | Task result is still queued");
+        let queued = format!("{route} | | The sub-agent’s result is still queued");
         client.assert_refused(409, &queued).await;
 
         set_status(&client.ctx, &parent, ChatStatus::Active).await;
@@ -154,13 +160,13 @@ mod tests {
         let (queued, task) = queued_result(&client.ctx, &parent).await;
         assert_eq!(task, TaskDelivery::Queued);
         let unstartable = format!(
-            "POST /api/chats/{parent}/agent-outbox/{queued} | | The chat \
-             could not start; the task result stays queued"
+            "POST /api/chats/{parent}/agent-outbox/{queued} | | The session \
+             could not start; the sub-agent’s result stays queued"
         );
         client.assert_refused(503, &unstartable).await;
         assert_eq!(queued_result(&client.ctx, &parent).await, (queued, task));
         let missing = format!(
-            "POST /api/chats/{parent}/agent-outbox/missing | | No such pending task result"
+            "POST /api/chats/{parent}/agent-outbox/missing | | This sub-agent’s result is no longer waiting"
         );
         client.assert_refused(404, &missing).await;
     }

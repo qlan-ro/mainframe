@@ -5,8 +5,8 @@
 
 use serde_json::Value;
 
-pub(crate) const STREAM_HEADLINE: &str = "OpenAI kept dropping the response and Codex gave up retrying. If this keeps happening in this chat, start a new chat or switch provider.";
-pub(crate) const GENERIC_HEADLINE: &str = "Codex hit an error and could not finish this turn. If this keeps happening in this chat, start a new chat or switch provider.";
+pub(crate) const STREAM_HEADLINE: &str = "OpenAI kept dropping the response and Codex gave up retrying. If this keeps happening in this session, start a new session or switch provider.";
+pub(crate) const GENERIC_HEADLINE: &str = "Codex hit an error and could not finish this turn. If this keeps happening in this session, start a new session or switch provider.";
 /// Codex's own text for `serverOverloaded`.
 pub(crate) const CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
 

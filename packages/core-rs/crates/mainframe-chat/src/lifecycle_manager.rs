@@ -64,7 +64,7 @@ pub enum LifecycleError {
     #[error(transparent)]
     NotFound(#[from] NotFound),
     /// `load_chat` ran but left no active cell behind.
-    #[error("Chat {0} not found after load")]
+    #[error("Session {0} not found after load")]
     NotLoaded(String),
     #[error("Worktree directory does not exist: {0}")]
     WorktreeMissing(String),
@@ -217,7 +217,7 @@ impl ChatLifecycleManager {
     ) -> Result<String, LifecycleError> {
         let source_chat = self
             .chat_or_db(chat_id)
-            .ok_or_else(|| NotFound::new("Chat", chat_id))?;
+            .ok_or_else(|| NotFound::new("Session", chat_id))?;
         let project_path = self
             .shared
             .deps

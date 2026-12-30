@@ -264,7 +264,7 @@ async fn proxy_window_change_preserves_live_temporary_context() {
             &(session as Arc<dyn AdapterSession>)
         ));
         assert!(
-            matches!(result, Err(ConfigError::Refused(msg)) if msg.contains("new chat")),
+            matches!(result, Err(ConfigError::Refused(msg)) if msg.contains("new session")),
             "{case}"
         );
     }

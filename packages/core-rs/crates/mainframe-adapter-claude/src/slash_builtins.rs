@@ -6,7 +6,7 @@ use mainframe_types::command::ProviderCommand;
 const BUILTINS: &[(&str, &str, Option<&str>)] = &[
     (
         "compact",
-        "Free up context by summarizing the conversation so far",
+        "Free up context by summarizing the session so far",
         Some("optional custom summarization instructions"),
     ),
     ("context", "Show current context usage", None),

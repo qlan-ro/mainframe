@@ -18,7 +18,7 @@ pub(crate) const MAX_ANCESTORS: usize = 16;
 /// What a delegated child's push says and where it leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DelegatedPush {
-    /// `"<child>" (task of "<parent>") <needs>`.
+    /// `"<child>" (sub-agent of "<parent>") <needs>`.
     pub body: String,
     /// The nearest ancestor that is not itself a task chat: the chat the
     /// push opens, whose card holds the gate.
@@ -87,7 +87,7 @@ fn body(child: &Chat, parent: Option<&str>, needs: &str) -> String {
             .to_string()
     };
     let how = match child.orchestration.delegation {
-        Some(_) => "task of",
+        Some(_) => "sub-agent of",
         None => "asked in",
     };
     format!(

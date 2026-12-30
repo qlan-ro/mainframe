@@ -75,7 +75,7 @@ fn wrong_home() -> ApiError {
 
 fn cannot_ask() -> ApiError {
     ApiError::Conflict(
-        "An archived, temporary or moved chat can’t ask a bot. Ask from another chat in this project."
+        "An archived, temporary or moved session can’t ask a bot. Ask from another session in this project."
             .into(),
     )
 }

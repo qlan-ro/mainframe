@@ -191,7 +191,7 @@ pub(super) async fn capture_reviewed(
     let found = capture(ctx, id, &check.advert, leave_out, None).await?;
     let fingerprint = &found.prepared.payload.manifest.fingerprint;
     if found.updated_at != check.updated_at || *fingerprint != check.fingerprint {
-        let error = conflict("The chat changed since you reviewed it. Review it again.");
+        let error = conflict("The session changed since you reviewed it. Review it again.");
         return Err(held(HoldUp::Review)(error));
     }
     Ok(found)

@@ -99,14 +99,14 @@ pub(crate) fn map_outcome(
     let stdout = strip_ansi(&outcome.stdout);
     if !outcome.started {
         return Err(cli_error(
-            "skills CLI failed to start",
+            "the skills program failed to start",
             &failure_text(&outcome),
             None,
         ));
     }
     if outcome.timed_out {
         return Err(cli_error(
-            "skills CLI timed out",
+            "the skills program timed out",
             &failure_text(&outcome),
             None,
         ));
@@ -117,7 +117,7 @@ pub(crate) fn map_outcome(
         ),
         Some(0) => Ok(stdout),
         other => Err(cli_error(
-            "skills CLI exited with a nonzero status",
+            "the skills program failed",
             &failure_text(&outcome),
             other,
         )),

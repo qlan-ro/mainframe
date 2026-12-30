@@ -68,7 +68,7 @@ fn context_length_code_wins_over_its_400_status() {
     let raw = r#"{"type":"error","status":400,"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Too long."}}"#;
     assert!(
         explain(raw.to_string(), no_subscription_lookup, Utc::now())
-            .starts_with("The conversation no longer fits the model's context window.")
+            .starts_with("The session no longer fits the model's context window.")
     );
 }
 

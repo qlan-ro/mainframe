@@ -59,13 +59,13 @@ async fn branches_start_together_and_the_lowest_failed_one_decides_once_all_sett
             (
                 (1, Err(boom)),
                 Ok(AgentOutcome::Errored),
-                Some("agent chat error"),
+                Some("the agent’s session failed"),
                 [Failed, Failed],
             ),
             (
                 (0, Ok(AgentOutcome::Interrupted)),
                 Ok(done()),
-                Some("agent chat interrupted"),
+                Some("the agent’s session was interrupted"),
                 [Failed, Succeeded],
             ),
             ((0, Ok(done())), Ok(done()), None, [Succeeded, Succeeded]),

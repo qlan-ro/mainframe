@@ -141,14 +141,14 @@ async fn the_way_a_chat_ends_decides_the_step_and_whether_the_run_goes_on() {
         case(
             "errored",
             vec![AgentOutcome::Errored],
-            Err("agent chat error"),
+            Err("the agent’s session failed"),
         ),
         Case {
             keep_going: true,
             ..case(
                 "interrupted with keepGoing",
                 vec![AgentOutcome::Interrupted],
-                Err("agent chat interrupted"),
+                Err("the agent’s session was interrupted"),
             )
         },
         expecting(

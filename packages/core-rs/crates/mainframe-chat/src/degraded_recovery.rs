@@ -23,15 +23,15 @@ use mainframe_types::sync::LockExt as _;
 pub enum DegradedRecoveryError {
     #[error(transparent)]
     Store(#[from] mainframe_types::seam_error::SeamError),
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     ChatNotFound(String),
-    #[error("Chat has no worktree")]
+    #[error("This session has no worktree")]
     NoWorktree,
-    #[error("Chat has no worktree to recreate")]
+    #[error("This session has no worktree to recreate")]
     NoWorktreeToRecreate,
     #[error("Project {0} not found")]
     ProjectNotFound(String),
-    #[error("Branch \"{0}\" no longer exists — continue in the project root instead")]
+    #[error("Branch \"{0}\" no longer exists — continue in the project folder instead")]
     BranchGone(String),
     #[error("Finish or stop the side chat's response and answer any open request first")]
     SideChatBusy,

@@ -126,7 +126,7 @@ impl SendError {
 /// Error surfaced by `trust_workspace` (its message crosses the wire).
 #[derive(Debug, thiserror::Error)]
 pub enum TrustWorkspaceError {
-    #[error("Chat {0} not found")]
+    #[error("Session {0} not found")]
     ChatNotFound(String),
     #[error("Project {0} not found")]
     ProjectNotFound(String),
@@ -172,7 +172,7 @@ pub enum DiscardError {
     #[error(transparent)]
     ScratchDir(#[from] SeamError),
     /// The chat's session did not stop, so its state and row were kept.
-    #[error("The session of this chat did not stop, so it was not discarded. Try again. ({0})")]
+    #[error("The session did not stop, so it was not discarded. Try again. ({0})")]
     SessionWouldNotStop(#[source] AdapterError),
 }
 
@@ -200,7 +200,7 @@ pub enum ArchiveError {
     Unchecked(#[source] mainframe_types::seam_error::SeamError),
     /// Its background tasks were already stopped, and stay stopped.
     #[error(
-        "The session of chat {chat_id} did not stop, so nothing was archived. Its background tasks were stopped. Try again. ({source})"
+        "The session did not stop, so nothing was archived. Its background work was stopped. Try again. ({source})"
     )]
     SessionWouldNotStop {
         chat_id: String,
@@ -246,7 +246,7 @@ pub enum DeleteError {
     SideChat,
     /// Its background tasks were stopped, and stay stopped.
     #[error(
-        "The session of chat {chat_id} did not stop, so it was not deleted. Its background tasks were stopped. Try again. ({source})"
+        "The session did not stop, so it was not deleted. Its background work was stopped. Try again. ({source})"
     )]
     SessionWouldNotStop {
         chat_id: String,

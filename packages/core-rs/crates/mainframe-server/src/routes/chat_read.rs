@@ -28,7 +28,7 @@ async fn read(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: Byte
     if ctx.chat.chat_manager.mark_read(&id, &request.unread_at) {
         return ok_empty();
     }
-    fail(StatusCode::NOT_FOUND, "Chat not found")
+    fail(StatusCode::NOT_FOUND, "Session not found")
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {

@@ -12,8 +12,8 @@ use common::Recorder;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use serde_json::{Value, json};
 
-const STREAM_HEADLINE: &str = "OpenAI kept dropping the response and Codex gave up retrying. If this keeps happening in this chat, start a new chat or switch provider.";
-const GENERIC_HEADLINE: &str = "Codex hit an error and could not finish this turn. If this keeps happening in this chat, start a new chat or switch provider.";
+const STREAM_HEADLINE: &str = "OpenAI kept dropping the response and Codex gave up retrying. If this keeps happening in this session, start a new session or switch provider.";
+const GENERIC_HEADLINE: &str = "Codex hit an error and could not finish this turn. If this keeps happening in this session, start a new session or switch provider.";
 const CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
 const STREAM_TEXT: &str =
     "stream disconnected before completion: stream closed before response.completed";

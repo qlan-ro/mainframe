@@ -37,6 +37,6 @@ async fn a_chat_whose_folder_was_deleted_keeps_its_context() {
         assert_eq!(context["mentions"][0]["name"], "a.rs");
     }
     client
-        .assert_refused(404, "GET /api/chats/unknown/context | | Chat not found")
+        .assert_refused(404, "GET /api/chats/unknown/context | | Session not found")
         .await;
 }

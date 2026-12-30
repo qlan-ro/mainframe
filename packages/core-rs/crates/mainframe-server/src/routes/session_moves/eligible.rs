@@ -7,7 +7,7 @@ use mainframe_db::{DatabaseManager, DbError, session_moves, shared_bots};
 use mainframe_orchestration::ports::BotKind;
 use mainframe_types::chat::{Chat, ChatStatus};
 
-const BOT: &str = "Bot conversations stay on their worker.";
+const BOT: &str = "Bot chats stay on their worker.";
 
 pub(crate) fn bot_kind(db: &DatabaseManager, chat_id: &str) -> Result<Option<BotKind>, DbError> {
     if shared_bots::turn_instructions(db.connection(), chat_id)?.is_some() {
@@ -50,7 +50,7 @@ fn unsupported(chat: &Chat) -> Option<&'static str> {
     }
     let delegation = chat.orchestration.delegation.as_ref();
     if delegation.is_some_and(|task| !task.status.is_terminal()) {
-        return Some("This delegated task hasn’t finished. Move its session once it has.");
+        return Some("This sub-agent hasn’t finished. Move its session once it has.");
     }
     let has_inputs = chat.input_folders.as_ref().is_some_and(|i| !i.is_empty());
     has_inputs.then_some(

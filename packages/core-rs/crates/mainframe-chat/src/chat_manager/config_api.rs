@@ -31,7 +31,7 @@ impl ChatManager {
         // Rebuild an offloaded cell before the edit: a chat opened in the UI
         // but left unsent past the idle threshold has no registry cell, and
         // `ChatConfigManager::require_active_chat` would otherwise fail with
-        // "Chat {id} not found". `load_chat` skips (and touches) when the cell
+        // "Session {id} not found". `load_chat` skips (and touches) when the cell
         // already exists, and waits out any in-flight offload when it does not,
         // so this is a no-op for the common case.
         self.lifecycle.load_chat(chat_id).await;

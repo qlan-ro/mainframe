@@ -18,7 +18,7 @@ use crate::db::Db;
 
 use super::chat_port::AgentChatPort;
 
-const STOPPED_UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
+const STOPPED_UNWATCHED: &str = "the agent’s session stopped while Mainframe wasn’t watching it, such as during a restart; its result is unknown";
 
 pub struct DaemonAgentPort {
     chats: Arc<dyn AgentChatPort>,
@@ -118,7 +118,7 @@ impl DaemonAgentPort {
                     }
                 }
                 Err(broadcast::error::RecvError::Closed) => {
-                    return Err(AgentPortError("daemon event stream closed".to_string()));
+                    return Err(AgentPortError("Mainframe is shutting down".to_string()));
                 }
             }
         }
@@ -154,7 +154,7 @@ impl DaemonAgentPort {
             .insert(chat_id.to_owned(), cancelled.clone());
         let waited = tokio::select! {
             biased;
-            () = cancelled.notified() => Err(AgentPortError("agent chat stopped".to_string())),
+            () = cancelled.notified() => Err(AgentPortError("the agent’s session was stopped".to_string())),
             () = self.chats.restart_over() => Ok(()),
         };
         self.waiting.lock_recover().remove(chat_id);

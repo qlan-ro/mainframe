@@ -63,7 +63,7 @@ fn every_error_has_its_contract_status_and_names_its_reason() {
     for (error, toast) in [
         (
             Unsupported(codex()),
-            "Forking isn't available for Codex chats yet",
+            "Forking isn't available for Codex sessions yet",
         ),
         (UnavailableWithReason("old CLI".into()), "old CLI"),
         (NothingToForkYet, "Nothing to fork yet"),

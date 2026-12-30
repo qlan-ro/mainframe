@@ -100,11 +100,11 @@ impl Exchange {
         let answer = match &self.answer {
             Ok(answer) => format!("{bot} (project bot) answered:\n\n{}", answer.text),
             Err(Missing::Unfinished) => {
-                format!("{bot} (project bot) had not finished answering when this chat moved.")
+                format!("{bot} (project bot) had not finished answering when this session moved.")
             }
             Err(Missing::Unavailable) => {
                 format!(
-                    "The answer of {bot} (project bot) was no longer available when this chat moved."
+                    "The answer of {bot} (project bot) was no longer available when this session moved."
                 )
             }
         };

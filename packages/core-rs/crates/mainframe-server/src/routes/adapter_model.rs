@@ -77,7 +77,10 @@ pub(super) async fn cli_defaults(
                 Err(error) => return error.into_response(),
             };
             if query.project_id.is_some_and(|id| id != chat.project_id) {
-                return fail(StatusCode::BAD_REQUEST, "Chat does not match project");
+                return fail(
+                    StatusCode::BAD_REQUEST,
+                    "The session is not in this project",
+                );
             }
             chat_defaults(&ctx, &adapter_id, &chat).await
         }
@@ -98,7 +101,7 @@ pub(super) async fn cli_defaults(
         Some(defaults) => ok(defaults),
         None => fail(
             StatusCode::BAD_GATEWAY,
-            "Could not read the CLI configuration",
+            "Couldn’t read the provider’s own settings",
         ),
     }
 }
@@ -156,7 +159,7 @@ async fn observed_model(
     if chat.adapter_id != adapter_id || project_id.is_some_and(|id| id != chat.project_id) {
         return fail(
             StatusCode::BAD_REQUEST,
-            "Chat does not match adapter and project",
+            "The session does not match this provider and project",
         );
     }
     let Some(session) = manager
