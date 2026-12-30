@@ -90,7 +90,7 @@ function SessionRowInner({
   // cursor rather than at the host's default (0,0).
   const menuPoint = useRef<{ x: number; y: number } | null>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
-  const meta = useSessionMetaCard(rowRef);
+  const meta = useSessionMetaCard(rowRef, isRenaming);
   const { onOpenParent } = lineage;
   const openParent =
     onOpenParent &&

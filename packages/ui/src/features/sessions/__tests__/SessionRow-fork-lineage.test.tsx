@@ -168,17 +168,17 @@ it('opens again on hover after a mouse click closed it', async () => {
   expect(await screen.findByTestId('sessions-meta-card')).toBeTruthy();
 });
 
-it('leaves Tab to the rename input', async () => {
+it('stays closed while the name is being edited, and leaves Tab to the input', async () => {
   const { user, trigger } = await openCard();
   fireEvent.contextMenu(trigger);
   await user.click(await screen.findByTestId('sessions-ctx-rename'));
   const input = await screen.findByTestId('sessions-rename-input');
   pointTo(trigger);
   await user.hover(trigger);
-  const link = await screen.findByTestId('sessions-meta-card-open-parent');
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(card()).toBeNull();
   expect(input).toHaveFocus();
 
   await user.tab();
-  expect(link).not.toHaveFocus();
   expect(screen.queryByTestId('sessions-rename-input')).toBeNull();
 });

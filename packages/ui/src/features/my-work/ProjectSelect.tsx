@@ -29,7 +29,7 @@ export function ProjectSelect({ projects, projectId, changeProject, testId, bare
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className={bare ? 'w-max min-w-(--radix-select-trigger-width) max-w-72' : undefined}>
+      <SelectContent>
         <SelectItem value="null">No project</SelectItem>
         {unavailable && <SelectItem value={JSON.stringify(projectId)}>Unavailable project</SelectItem>}
         {projects.map((project) => (

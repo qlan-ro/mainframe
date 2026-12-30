@@ -30,7 +30,7 @@ export function FieldMenu<T extends string>({
         {icon}
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="w-max min-w-(--radix-select-trigger-width)">
+      <SelectContent>
         {options.map((option) => (
           <SelectItem data-testid={testId + '-' + option} key={option} value={option}>
             {names[option]}
