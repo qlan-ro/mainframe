@@ -294,7 +294,7 @@ mod tree;
 use tree::tree;
 
 mod search;
-use search::{FileHit, file_hit};
+use search::{FileHit, RANKS, file_hit};
 #[cfg(test)]
 #[path = "files_tests.rs"]
 mod tests;

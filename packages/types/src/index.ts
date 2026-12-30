@@ -14,6 +14,7 @@ export * from './recent-folder.js';
 export * from './credential.js';
 export * from './device.js';
 export * from './chat.js';
+export * from './catch-up.js';
 export * from './private-fork.js';
 export * from './chat-share.js';
 export * from './project-bots.js';

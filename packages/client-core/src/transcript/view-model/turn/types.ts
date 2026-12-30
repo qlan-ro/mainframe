@@ -102,7 +102,13 @@ export interface Turn extends PartEvidence {
   /** Failed steps a later step of the same tool and target made good. */
   readonly retried: readonly string[];
   /** Step outcomes in reverse call order, including children whose status can change. */
-  readonly settledSteps: readonly { id: string; succeeded: boolean; failed: boolean }[];
+  readonly settledSteps: readonly {
+    id: string;
+    succeeded: boolean;
+    failed: boolean;
+    /** Failed tests that didn't pass since: another step's success says nothing about them. */
+    stands?: boolean;
+  }[];
   readonly children: readonly TurnChild[];
   readonly drafts?: readonly TurnDraft[];
   /** Keys of the work units, for the fold's interaction guard. */

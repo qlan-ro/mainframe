@@ -57,9 +57,7 @@ impl SessionSinkImpl {
         let stopped = self.record_failure(&cell, &data, reason, remaining);
         let limited = matches!(stopped, Some((StoppedBy::Limit { .. }, _)));
         let temporary = cell.lock_recover().chat.temporary;
-        let kept = reason == ChatUpdatedReason::Completed && !temporary;
-        let answer = if kept { text.clone() } else { None };
-        let turn = self.turn_result(&data, remaining, reason, answer, temporary);
+        let turn = self.turn_result(&data, remaining, reason, text.clone(), temporary);
         let turn = stopped.into_iter().fold(turn, stopped_by);
         let (update, cost) = self.persist_result(&cell, turn, source);
         self.deliver_handoff();
@@ -67,11 +65,13 @@ impl SessionSinkImpl {
             reason == ChatUpdatedReason::Completed && data.subtype.as_deref() == Some("success");
         self.complete_run(&cell, completed);
         self.emit_result_state(update, &cell, reason);
-        self.emit_turn_duration(&cell);
+        let self_started = !self.emit_turn_duration(&cell);
         match reason {
             ChatUpdatedReason::Error if limited => self.notify_limit(&cell),
             ChatUpdatedReason::Error => self.notify_turn_error(in_step),
-            ChatUpdatedReason::Completed => self.notify_result_complete(text, cost, in_step),
+            ChatUpdatedReason::Completed => {
+                self.notify_result_complete(text, cost, (in_step, self_started));
+            }
             ChatUpdatedReason::Interrupted => {}
         }
         if held_queue {
@@ -134,7 +134,7 @@ impl SessionSinkImpl {
         data: &SessionResult,
         remaining: usize,
         reason: ChatUpdatedReason,
-        last_answer: Option<String>,
+        answer: Option<String>,
         temporary: bool,
     ) -> TurnResult {
         let (first_message_id, last_message_id) = self.turn_message_ids();
@@ -154,7 +154,8 @@ impl SessionSinkImpl {
             } else {
                 ProcessState::Idle
             },
-            last_answer,
+            last_answer: answer.filter(|_| reason == ChatUpdatedReason::Completed && !temporary),
+            unread: reason != ChatUpdatedReason::Interrupted && remaining == 0,
             failed_at: failed.then(now_iso8601),
             failure_reason: (failed && !temporary).then(|| failure_reason(error_text(data))),
             stopped_by: None,
@@ -200,6 +201,10 @@ impl SessionSinkImpl {
         chat.failure_reason = turn.failure_reason;
         chat.stopped_by = turn.stopped_by;
         chat.last_answer = turn.last_answer;
+        chat.outcome = None;
+        if turn.unread {
+            chat.unread_at = Some(turn.updated_at.clone());
+        }
         chat.updated_at = turn.updated_at;
         if let Some(totals) = totals {
             chat.total_cost = totals.total_cost;
@@ -266,7 +271,8 @@ impl SessionSinkImpl {
             },
         });
     }
-    fn emit_turn_duration(&self, cell: &Arc<Mutex<ActiveChat>>) {
+    /// Returns whether the turn has a start: one the provider began by itself has none.
+    fn emit_turn_duration(&self, cell: &Arc<Mutex<ActiveChat>>) -> bool {
         let turn_started_at = cell.lock_recover().turn_started_at.take();
         if let Some(started) = turn_started_at {
             let turn_duration_ms = now_ms() - started;
@@ -278,5 +284,6 @@ impl SessionSinkImpl {
             let timing = self.transient(ChatMessageType::System, Vec::new(), Some(md));
             self.append_and_display(timing);
         }
+        turn_started_at.is_some()
     }
 }

@@ -24,6 +24,7 @@ macro_rules! argv {
 mod branches;
 mod commit;
 mod commit_all;
+mod commit_material;
 mod moves;
 mod operation;
 mod operation_branches;
@@ -35,6 +36,7 @@ mod sync;
 mod tree_state;
 mod undo_commit;
 
+pub use commit_material::CommitMaterial;
 pub use tree_state::{ListedFile, WorkingTree};
 
 #[cfg(test)]

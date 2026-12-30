@@ -25,8 +25,8 @@ it('marks an unread session as the sidebar does', () => {
   );
   const state = () => screen.getByTestId('sessions-row-status');
   expect(state()).toHaveAttribute('data-status', 'idle');
-  act(() => useUnreadStore.getState().markUnread('c2'));
+  act(() => useUnreadStore.setState({ unread: new Set(['c2']) }));
   expect(state()).toHaveTextContent('Unread');
-  act(() => useUnreadStore.getState().clearUnread('c2'));
+  act(() => useUnreadStore.setState({ unread: new Set() }));
   expect(state()).toHaveAttribute('data-status', 'idle');
 });

@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use super::basename;
-use crate::fs_utils::has_binary_extension;
+use crate::fs_utils::{has_binary_extension, is_viewable};
 
 #[derive(Serialize)]
 pub(super) struct FileHit {
@@ -11,8 +11,12 @@ pub(super) struct FileHit {
     entry_type: &'static str,
 }
 
-pub(super) fn file_hit(rel: &str, query: &str) -> Option<(usize, FileHit)> {
-    if has_binary_extension(rel) {
+pub(super) const RANKS: usize = 12;
+
+/// `viewable` lets in the pictures and PDFs, each after the text files that match as well.
+pub(super) fn file_hit(rel: &str, query: &str, viewable: bool) -> Option<(usize, FileHit)> {
+    let picture = is_viewable(rel);
+    if has_binary_extension(rel) && !(viewable && picture) {
         return None;
     }
     let rel_lower = rel.to_lowercase();
@@ -37,7 +41,7 @@ pub(super) fn file_hit(rel: &str, query: &str) -> Option<(usize, FileHit)> {
         return None;
     };
     Some((
-        rank,
+        rank * 2 + usize::from(picture),
         FileHit {
             name,
             path: rel.to_string(),

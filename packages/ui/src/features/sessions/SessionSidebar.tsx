@@ -1,4 +1,4 @@
-import { unseenFailure, useSeenFailures } from './seen-failures';
+import { unseenFailure, useReadMarks } from './read-marks';
 /**
  * The sidebar's Chats view: the fixed rows and the projects, fed by the daemon's
  * thread list. `layout/AppSidebar` owns the `Sidebar` shell and the footer.
@@ -79,8 +79,8 @@ export function SessionSidebar() {
   const active = useActiveWorkerId();
   const { projects } = useProjects();
   const unread = useUnreadStore((s) => s.unread);
-  const seen = useSeenFailures();
-  const state = (item: SessionItem) => stateOf(item, unseenFailure(seen, item) || isSessionUnread(item, unread));
+  const marks = useReadMarks();
+  const state = (item: SessionItem) => stateOf(item, unseenFailure(marks, item) || isSessionUnread(item, unread));
   const sources = useLinkedChats((s) => s.sources);
   const workers = Object.values(sources).flatMap((source) => source.rows.filter((r) => r.session));
   const counts = statusCounts([...allItems.map(state), ...workers.map((r) => r.state)]);

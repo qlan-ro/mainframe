@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use mainframe_adapter_api::{AdapterError, finalize_title};
+use mainframe_adapter_api::{AdapterError, finalize_title, title_prompt};
 use tokio::process::Command;
 
 const TITLE_TIMEOUT_MS: u64 = 30_000;
@@ -14,17 +14,23 @@ pub(crate) async fn generate_codex_title(
     binary: &str,
     path: &str,
 ) -> Result<Option<String>, AdapterError> {
-    let message: String = content.chars().take(500).collect();
-    let prompt = format!(
-        "Generate a short title (2-5 words) for a coding chat that starts with this message.\nRules: Title case. No quotes. No punctuation. Be specific about the task.\nExamples: Auth Refactor, Fix Login Bug, Add Dark Mode Toggle, Optimize DB Queries\n\nMessage: {message}\n\nTitle:"
-    );
+    let text = write_codex_text(&title_prompt(content), binary, path).await?;
+    Ok(finalize_title(&text.unwrap_or_default()))
+}
+
+/// The same call for any other short text.
+pub(crate) async fn write_codex_text(
+    prompt: &str,
+    binary: &str,
+    path: &str,
+) -> Result<Option<String>, AdapterError> {
     // Run from a scratch dir, never the chat's project: `codex` reads AGENTS.md from
     // its cwd, which would bill a whole project preamble against a 5-word title.
     let cwd = std::env::temp_dir();
 
     let mut command = Command::new(binary);
     command
-        .args(title_args(&prompt, &cwd.to_string_lossy()))
+        .args(title_args(prompt, &cwd.to_string_lossy()))
         .env("PATH", path)
         .env("NO_COLOR", "1");
 
@@ -51,7 +57,8 @@ pub(crate) async fn generate_codex_title(
         });
     }
 
-    Ok(finalize_title(&String::from_utf8_lossy(&output.stdout)))
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok((!text.is_empty()).then_some(text))
 }
 
 /// `codex exec` args for a throwaway title run. `stdout` is the final message

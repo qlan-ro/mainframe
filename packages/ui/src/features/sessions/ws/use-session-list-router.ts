@@ -1,4 +1,3 @@
-import { markFailuresSeen } from '../seen-failures';
 /**
  * useSessionListRouter — React glue around SessionListRouter (Task 7.3).
  *
@@ -7,15 +6,12 @@ import { markFailuresSeen } from '../seen-failures';
  *
  *   chat.created / chat.ended           → read that chat again
  *   chat.updated                        → update the matching row
- *   chat.notification / permission(notify) → unread.markUnread()
  *   chat.notification (attention_request)  → host.notify() (OS banner)
  *   socket (re)connected                → threads.reload() (what moved while
- *                                          it was down was never sent), and
- *                                          unread.markUnread() for what ended or
- *                                          began to wait; a boot connect waits
- *                                          for the list to load
+ *                                          it was down was never sent); a boot
+ *                                          connect waits for the list to load
  *
- * On every active-thread change it also: clears the active chat's unread, adopts
+ * On every active-thread change it also: adopts
  * the freshly created remote session when the first send strands the selection
  * on the local draft (todo #210), and falls back to the most-recently-updated
  * non-archived thread (desktop parity, preferring the projects the sidebar
@@ -38,11 +34,7 @@ import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '../../../lib/daemon/ws-client';
 import { getHost } from '../../../lib/host';
-import { useUnreadStore } from '../../../store/unread-store';
 import { useMountedConversations } from '../../workspace-chat/mounted-conversations';
-import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
-import { attentionSession } from '../../projects/consults/consult-chats';
-import { useIsConnected } from '../../../app/ConnectionStatusContext';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
@@ -59,6 +51,7 @@ import { useGhostChatPrune } from './use-ghost-chat-prune';
 import { useOutboxUpkeep } from './use-outbox-upkeep';
 import { useSavedWorkspacePrune } from './use-saved-workspace-prune';
 import { useBootAutoSelect } from './use-boot-auto-select';
+import { useReadState } from '../use-read-state';
 
 /** Persist the newly-active session (boot restore + per-project + workspace layout). */
 function rememberActiveSession(active: SessionItem | undefined): void {
@@ -79,19 +72,6 @@ function showArchived(chatId: string, lastActive: { current: string | null }): v
   if (useLayoutStore.getState().activeSessionId !== chatId) useLayoutStore.getState().setActiveSession(chatId);
 }
 
-/** Opening a chat reads it, except while its worker is offline: then it is read once the worker is back. */
-function useReadWhileViewed(items: readonly SessionItem[], mainThreadId: string | null, inTabs: ReadonlySet<string>) {
-  const connected = useIsConnected();
-  const remoteId = items.find((item) => item.id === mainThreadId)?.remoteId;
-  useEffect(() => {
-    if (!connected) return;
-    const { clearUnread } = useUnreadStore.getState();
-    const viewed = new Set([...(remoteId && mainThreadId ? [mainThreadId, remoteId] : []), ...inTabs]);
-    for (const id of viewed) clearUnread(id);
-    markFailuresSeen(items, viewed);
-  }, [connected, mainThreadId, remoteId, inTabs, items]);
-}
-
 export function useSessionListRouter(): void {
   // First: the boot selection below yields to a draft brought from another daemon.
   useDraftCarry();
@@ -108,21 +88,15 @@ export function useSessionListRouter(): void {
   // selections below must yield to it rather than race and cancel it.
   const newThreadSwitchPending = useIsNewThreadSwitchPending();
 
-  // Keep a ref so the router callback (created once in the [threads] effect) can
-  // read the current active thread id without closing over a stale value.
-  // A chat showing in a workspace tab counts as viewed too: it joins the
-  // suppression set and clears its dot. A tab behind another badges normally.
+  // A chat showing in a workspace tab counts as viewed too. One behind another tab does not.
   const viewedInTabs = useMountedConversations((s) => s.viewed);
   // The open session is not in view while a guest has its column.
   const viewedId = useColumnGuest() ? null : mainThreadId;
-  const activeChatIdsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const active = viewedId == null ? undefined : items.find((t) => t.id === viewedId);
-    activeChatIdsRef.current = new Set(
-      [viewedId ?? undefined, active?.id, active?.remoteId, ...viewedInTabs].filter((id): id is string => id != null),
-    );
+  const viewed = useMemo(() => {
+    const open = items.find((t) => t.id === viewedId)?.remoteId;
+    return new Set([...(open ? [open] : []), ...viewedInTabs]);
   }, [items, viewedId, viewedInTabs]);
-  useReadWhileViewed(items, viewedId, viewedInTabs);
+  useReadState(items, viewed, port);
   useKeepPlaces(items);
 
   const flushUpdates = useRef<(() => void) | null>(null);
@@ -130,15 +104,7 @@ export function useSessionListRouter(): void {
   // Static WS → list wiring; created once, disposed on unmount.
   useEffect(() => {
     const reloads = fullReloads(threads);
-    const markUnread = (id: string) => {
-      // Skip marking unread when the notification is for the active thread —
-      // the active-thread effect already clears unread on focus, so marking
-      // it here would leave a stale dot until the next thread switch.
-      if (activeChatIdsRef.current.has(id)) return;
-      const session = attentionSession(getActiveDaemon().id, id);
-      if (session && !activeChatIdsRef.current.has(session)) useUnreadStore.getState().markUnread(session);
-    };
-    const updates = sessionUpdates(threads, port, reloads.run, markUnread);
+    const updates = sessionUpdates(threads, port, reloads.run);
     const takeBackNamedRead = lendNamedRead(updates.named);
     flushUpdates.current = updates.flush;
     const router = createSessionListRouter(daemonWs, {
@@ -147,10 +113,7 @@ export function useSessionListRouter(): void {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
       },
-      onMarkUnread: markUnread,
-      // Deliberately outside the active-thread guard onMarkUnread uses: Claude
-      // asked for the user's attention, and the user may be looking at another
-      // app entirely even when this session is the one on screen.
+      // Also for the session on screen: the person may be looking at another app.
       onOsNotify: (title, body) => {
         void getHost()
           .notify(title, body)

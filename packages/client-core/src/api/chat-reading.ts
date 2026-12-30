@@ -1,4 +1,4 @@
-import type { ControlRequest } from '@qlan-ro/mainframe-types';
+import type { CatchUp, ControlRequest } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 import type { ClientAbortSignal } from './http-port';
 
@@ -29,5 +29,9 @@ export function chatReading(http: Pick<ReturnType<typeof createHttpClient>, 'api
   ): Promise<ChatTextAnswer> =>
     http.request<ChatTextAnswer>('POST', `${http.apiBase(port)}/api/chats/search/text`, { ids, query }, signal);
 
-  return { getPendingRequest, searchChatText };
+  /** Where the chat stands, written by a small model from all of it. Null when nothing could be written. */
+  const catchUp = (port: number, chatId: string): Promise<CatchUp | null> =>
+    http.request<CatchUp | null>('POST', `${http.apiBase(port)}/api/chats/${chatId}/catch-up`);
+
+  return { getPendingRequest, searchChatText, catchUp };
 }

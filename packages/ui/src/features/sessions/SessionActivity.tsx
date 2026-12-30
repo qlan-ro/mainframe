@@ -61,13 +61,13 @@ function activityOf({ custom, unread }: Props, now: number): Activity {
       when: ago(Date.parse(custom.failedAt)),
       said: custom.failureReason,
     };
-  if (!unread) return { word: `Last active ${ago(custom.updatedAt)}`, said: custom.lastAnswer };
+  if (!unread) return { word: `Last active ${ago(custom.updatedAt)}`, said: custom.outcome ?? custom.lastAnswer };
   return {
     icon: <span aria-hidden className="mx-[3px] size-2 rounded-full bg-accent-fill" />,
     word: 'New answer',
     tone: 'text-popover-foreground',
     when: ago(custom.updatedAt),
-    said: custom.lastAnswer,
+    said: custom.outcome ?? custom.lastAnswer,
   };
 }
 

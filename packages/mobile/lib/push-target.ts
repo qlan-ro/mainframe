@@ -16,6 +16,10 @@ export function pushTargetRunId(data: Record<string, unknown> | null | undefined
   return pushTargetChatId(data) === null && typeof run === 'string' && run.length > 0 ? run : null;
 }
 
+/** Several sessions ended while the person left their computer: the list shows them. */
+export const isAboutSessions = (data: Record<string, unknown> | null | undefined): boolean =>
+  data?.type === 'sessions_ended';
+
 /** The worker that sent the push. An older one doesn't say. */
 export function pushWorkerId(data: Record<string, unknown> | null | undefined): string | undefined {
   const worker = data?.workerId;

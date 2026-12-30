@@ -20,7 +20,7 @@ const { getFileTree, emit, copy, reveal, daemon } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api/files', () => ({
   getFileTree,
-  searchFiles: async (...[, , , , , folder = '']: (string | undefined)[]) =>
+  searchFiles: async (...[, , , , { path: folder = '' } = {}]: [number, string, string, string?, { path?: string }?]) =>
     ['docs/index.ts', 'src/index.ts']
       .filter((path) => path.startsWith(folder))
       .map((path) => ({ name: 'index.ts', path })),

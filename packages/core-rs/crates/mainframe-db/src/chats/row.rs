@@ -71,6 +71,7 @@ chat_row! {
     stopped_by: Option<String> = "stopped_by",
     decided_alone: Option<String> = "decided_alone",
     last_answer: Option<String> = "last_answer",
+    outcome: Option<String> = "outcome",
     process_state: Option<String> = "process_state",
     transcript_missing: Option<i64> = "transcript_missing",
     todos: Option<String> = "todos",
@@ -88,6 +89,7 @@ chat_row! {
     parent_chat_id: Option<String> = "parent_chat_id",
     imported_at: Option<String> = "imported_at",
     last_written_at: Option<String> = "last_written_at",
+    unread_at: Option<String> = "unread_at",
     task_key: Option<String> = "task_key",
     task_started_at: Option<String> = "task_started_at",
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
@@ -152,7 +154,9 @@ impl ChatRow {
             stopped_by: JsonCol::or_default("stopped_by", self.stopped_by.take(), None),
             decided_alone: JsonCol::or_default("decided_alone", self.decided_alone.take(), vec![]),
             last_answer: self.last_answer.take(),
+            outcome: self.outcome.take(),
             last_written_at: self.last_written_at.take(),
+            unread_at: self.unread_at.take(),
             process_state: Some(parse_process_state(self.process_state.take())),
             ..Chat::default()
         }

@@ -22,6 +22,7 @@ import { useGateQueue } from '../../gates/use-gate-queue';
 import { ComposerHint } from '../composer-card-context';
 import { stripItems, stripSummary, type StripItem } from './activity-strip-model';
 import { ItemRow } from './ActivityRow';
+import { CatchUpRow, useUnusedChat } from './CatchUpRow';
 import { ComputerRow } from './ComputerRow';
 import { DiskRow } from './DiskRow';
 import { StoppedRow, useStoppedChat } from './StoppedRow';
@@ -88,6 +89,8 @@ export function ActivityStrip() {
   const lowDisk = useLowDisk();
   const stalled = useTurnStalled();
   const gates = useGateQueue();
+  const quiet = useUnusedChat();
+  const unused = gates.front == null ? quiet : null;
   const collapsed = useUiPrefs((s) => s.activityStripCollapsed);
   const setCollapsed = useUiPrefs((s) => s.setActivityStripCollapsed);
   // The request whose strip the user unfolded: the next one starts folded again.
@@ -101,7 +104,8 @@ export function ActivityStrip() {
   const all = (inPanel ? [] : stripItems(entries, gates.waitingCalls)).filter(
     ({ entry }) => front?.from == null || !front.from.matches(entry),
   );
-  if (chatId == null || (!stalled && !lowDisk && !stopped && !computer.notice && all.length === 0)) return null;
+  if (chatId == null || (!stalled && !lowDisk && !stopped && !unused && !computer.notice && all.length === 0))
+    return null;
   const stalledLabel = stalled && (
     <span className="shrink-0 text-warning" data-testid="composer-activity-stalled">
       No activity from Codex for 10 min
@@ -158,6 +162,7 @@ export function ActivityStrip() {
       >
         {lowDisk && <DiskRow {...lowDisk} />}
         {stopped && <StoppedRow {...stopped} />}
+        {unused && <CatchUpRow {...unused} />}
         <ComputerRow chatId={chatId} computer={computer} />
         {shown.map((item, index) => (
           <ItemRow

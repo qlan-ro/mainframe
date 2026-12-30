@@ -47,11 +47,16 @@ it('keeps every step of the turn in place when it ends on a failure, and folds i
   expect(row('a1')).toBeNull();
 });
 
+const tests = (id: string, counts: string) =>
+  bash(id, 'pnpm test 2>&1 | tail -5', { result: `      Tests  ${counts} (128)` });
+
 it.each([
   ['a later step worked', [bad('a1'), ok('a2')], [false]],
   ['no step failed', [ok('a1'), ok('a2')], [false]],
   ['the last step was denied, not failed', [ok('a1'), bash('a2', 'rm', denied)], [false]],
   ['the last step failed', [ok('a1'), bad('a2')], [true]],
+  ['its tests failed, then another step worked', [tests('a1', '2 failed | 126 passed'), ok('a2')], [true]],
+  ['the same tests passed later', [tests('a1', '2 failed | 126 passed'), tests('a2', '128 passed'), ok('a3')], [false]],
 ])('decides by how the turn ended: %s', (_what, steps, open) => {
   const { update } = show(working('a', ...steps), { scroll: plainList() });
   update(turn('a', ...steps));

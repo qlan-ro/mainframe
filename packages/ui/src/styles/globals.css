@@ -6,6 +6,15 @@
 @source "../";
 
 @custom-variant dark (&:is(.dark *));
+/* An Overview row in two lines: on a narrow page, or because its second lane is a sentence. */
+@custom-variant stacked {
+  @container overview (max-width: 34rem) {
+    @slot;
+  }
+  &:where([data-stacked], [data-stacked] *) {
+    @slot;
+  }
+}
 
 :root {
   --accent-fill: #0063cc;

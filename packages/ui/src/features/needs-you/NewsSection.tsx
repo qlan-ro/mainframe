@@ -4,7 +4,9 @@ import { useNow } from '@/lib/use-now';
 import { useAutomationNews } from '../automations/data/use-automation-news';
 import { OverviewList, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
+import { EndedSessions } from '../projects/page/SessionRows';
 import { formatCompactTime } from '../sessions/compact-time';
+import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { AutomationNewsList } from './AutomationNewsList';
 import { DismissNotice } from './DismissNotice';
 import { describeNotice, type NoticeItem } from './notices';
@@ -14,6 +16,11 @@ const ICONS: Record<NoticeItem['kind'], LucideIcon> = { shared: Eye, published: 
 
 interface Props {
   items: readonly NoticeItem[];
+}
+
+interface HomeProps extends Props {
+  /** The sessions that ended and wait to be opened. */
+  ended: readonly SessionItem[];
 }
 
 interface ListProps extends Props {
@@ -54,14 +61,17 @@ function NewsList({ items, label, inProject = false }: ListProps) {
   );
 }
 
-/** What automations and teammates did that asks nothing of this person, each until it is opened or dismissed. */
-export function HomeActivitySection({ items }: Props) {
+const counted = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? '' : 's'}` : undefined);
+
+/** What sessions, automations and teammates did that asks nothing of this person, each until it is opened or dismissed. */
+export function HomeActivitySection({ items, ended }: HomeProps) {
   const automations = useAutomationNews((s) => s.news);
-  if (!items.length && !automations.length) return null;
-  const { length } = automations;
-  const detail = length > 0 ? `${length} ${length === 1 ? 'automation' : 'automations'}` : undefined;
+  if (!items.length && !automations.length && !ended.length) return null;
+  const sessions = counted(ended.length, 'session');
+  const detail = [sessions && `${sessions} not opened yet`, counted(automations.length, 'automation')];
   return (
-    <OverviewSection title="Activity" testId="news" detail={detail}>
+    <OverviewSection title="Activity" testId="news" detail={detail.filter(Boolean).join(' · ') || undefined}>
+      <EndedSessions sessions={ended} />
       <AutomationNewsList items={automations} />
       <NewsList label="From teammates" items={items} />
     </OverviewSection>

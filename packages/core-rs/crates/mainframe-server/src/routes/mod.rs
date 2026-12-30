@@ -21,6 +21,7 @@ pub(crate) mod automations_test_support;
 pub mod background_tasks;
 pub(crate) mod branch_sources;
 pub mod bundle_previews;
+pub mod catch_up;
 #[cfg(test)]
 mod chat_actions_tests;
 pub mod chat_commands;
@@ -31,6 +32,7 @@ pub mod chat_fork;
 #[cfg(test)]
 mod chat_lifecycle_tests;
 pub mod chat_native_session;
+pub mod chat_read;
 pub mod chat_recovery;
 pub mod chat_side_chat;
 pub mod chat_switch;

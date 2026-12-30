@@ -10,7 +10,7 @@ related_targets: ['src/layout/AppSidebar.tsx']
 Keep the virtualised list scannable by project and status.
 
 - Start with 100 recent sessions plus pins, restored tabs, active tasks and their parents. Load older sessions extends the list by 100. Search and Archived sessions look beyond the loaded rows.
-- Keep each session on one line. Show Pin and Archive on hover or focus. Keep activity visible and show Failed until read. Lead the card with the request or the last answer, including for sessions on other workers.
+- Keep each session on one line. Show Pin and Archive on hover or focus. Keep activity visible and show Failed until read. Lead the card with the request, or with one sentence on what came out, or the start of the last answer when there is none, including for sessions on other workers.
 - Tell project, session and fork apart by size: 14 px names, 13 px sessions, 12 px grey forks. A thin line runs along the sessions of an open project, and another joins a fork to its parent.
 - Colour marks only what wants the person: unread, needs you and failed. A working session has a small grey spinner. A session that holds an unsent message shows a pencil in place of the time.
 - Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.

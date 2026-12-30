@@ -181,11 +181,13 @@ impl ChatManager {
         if failure.is_some() {
             chat.failed_at = Some(now_iso8601());
             chat.failure_reason = failure;
+            chat.unread_at = chat.failed_at.clone();
         }
         let patch = ChatPatch {
             stopped_by: Some(chat.stopped_by.clone()),
             failed_at: Some(chat.failed_at.clone()),
             failure_reason: Some(chat.failure_reason.clone()),
+            unread_at: Some(chat.unread_at.clone()),
             ..Default::default()
         };
         if let Some(cell) = self.get_active(chat_id) {
@@ -193,6 +195,7 @@ impl ChatManager {
             live.stopped_by = chat.stopped_by.clone();
             live.failed_at = chat.failed_at.clone();
             live.failure_reason = chat.failure_reason.clone();
+            live.unread_at = chat.unread_at.clone();
         }
         self.shared
             .prepare_live_update(chat_id, &patch)

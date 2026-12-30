@@ -43,7 +43,7 @@ export function FileRow({
 }
 
 /**
- * Debounced project file search. Returns [] for queries shorter than `minLength`
+ * Debounced project file search, pictures and PDFs included. Returns [] for queries shorter than `minLength`
  * chars (default 2; Files mode passes 1 for single-keystroke search).
  */
 export function useFileSearch(
@@ -55,6 +55,7 @@ export function useFileSearch(
   minLength = 2,
 ) {
   const place = placeKey(port, projectId, chatId, draftFolder);
-  const search = (text: string) => searchFiles(port, projectId!, text, folderScope(chatId, draftFolder));
+  const search = (text: string) =>
+    searchFiles(port, projectId!, text, folderScope(chatId, draftFolder), { viewable: true });
   return useSearchAnswer(search, { place, query, minLength, enabled: Boolean(projectId) });
 }

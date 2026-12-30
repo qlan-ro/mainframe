@@ -1,4 +1,4 @@
-import { useSeenFailures } from '../../store/seen-failures';
+import { useReadMarks } from '../../store/read-marks';
 import { useChatsStore } from '../../store/chats';
 import { useServersStore } from '../../store/servers';
 import { useArchiving, withoutArchiving } from '../../lib/idle-archive';
@@ -10,12 +10,12 @@ import { unfoldTabs, useTabScroll, type TabKey } from '../../store/tab-scroll';
 import { TabBar } from '../../components/ui/tab-bar';
 
 function AppTabBar() {
-  const seen = useSeenFailures();
+  const marks = useReadMarks();
   const server = useServersStore((s) => s.activeId);
   const archiving = useArchiving();
   const count = useChatsStore(
     (s) =>
-      listedMobileSessions(withoutArchiving(s.chats, server, archiving), s.listedAutomationIds, seen).filter(
+      listedMobileSessions(withoutArchiving(s.chats, server, archiving), s.listedAutomationIds, marks).filter(
         needsAttention,
       ).length,
   );

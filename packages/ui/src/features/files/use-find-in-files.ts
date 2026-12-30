@@ -37,7 +37,7 @@ function onePerLine(hits: SearchContentResult[]): SearchContentResult[] {
 export function useFindInFiles({ port, projectId, chatId, draftFolder, query, folder }: FindProps) {
   const place = JSON.stringify([placeKey(port, projectId, chatId, draftFolder), folder]);
   const scope = folderScope(chatId, draftFolder);
-  const names = useSearchAnswer((text) => searchFiles(port, projectId, text, scope, undefined, folder ?? undefined), {
+  const names = useSearchAnswer((text) => searchFiles(port, projectId, text, scope, { path: folder ?? undefined }), {
     place,
     query,
     minLength: 1,

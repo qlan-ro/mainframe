@@ -4,7 +4,9 @@
 
 use std::sync::{Arc, OnceLock};
 
-use mainframe_automations::credentials::{CredentialStore, SecureCredentialStore};
+use mainframe_automations::credentials::{
+    CredentialError, CredentialStore, SecretMask, SecureCredentialStore,
+};
 use mainframe_db::credentials::{self as records, CredentialRecord};
 use mainframe_db::{DatabaseManager, DbError, credential_grants};
 use mainframe_types::credential::{
@@ -115,6 +117,11 @@ impl CredentialService {
             self.store.clone(),
             self.db.clone(),
         ))
+    }
+
+    /// Takes every stored value out of a text that leaves this computer or is kept.
+    pub(crate) async fn mask(&self) -> Result<SecretMask, CredentialError> {
+        SecretMask::of_store(self.store.as_ref()).await
     }
 
     async fn query<T: Send + 'static>(

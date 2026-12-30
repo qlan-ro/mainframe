@@ -27,9 +27,7 @@ const at = (coordinatorRevision: number) => ({ ...listing(atlas), coordinatorRev
 const linkStudio = () =>
   localStorage.setItem('mf:project-link:' + JSON.stringify(['studio', 'u2', 'north', 'mem-olivia']), 'sp');
 const studioIs = (online: boolean) =>
-  act(() =>
-    useWorkerSessions.setState({ workers: { studio: { items: [], projects: [], bots: {}, unread: [], online } } }),
-  );
+  act(() => useWorkerSessions.setState({ workers: { studio: { items: [], projects: [], bots: {}, online } } }));
 
 /** Stores the revision, as a worker does. */
 function applying({ worker, path, body }: Sent) {

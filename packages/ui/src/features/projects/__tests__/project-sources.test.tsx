@@ -22,7 +22,6 @@ const lastSeen = (items: SessionItem[], ...bots: string[]) =>
     items,
     projects,
     bots: Object.fromEntries(bots.map((id) => [id, { name: id, coordinator: true }])),
-    unread: [],
   });
 const show = () =>
   render(

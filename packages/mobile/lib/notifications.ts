@@ -2,9 +2,9 @@ import { registerActions, replyToRequest } from './request-actions';
 import * as Notifications from 'expo-notifications';
 import { useChatsStore } from '../store/chats';
 import { activeServer } from '../store/servers';
-import { openPushedChat, openPushedRun } from './open-push';
+import { openPushedChat, openPushedRun, openPushedSessions } from './open-push';
 import { rememberNotice } from './pushed-request';
-import { pushTargetChatId, pushTargetRunId, pushWorkerId } from './push-target';
+import { isAboutSessions, pushTargetChatId, pushTargetRunId, pushWorkerId } from './push-target';
 
 /** Whether the push is about the chat on screen. Another worker can have a copy of it under the same id. */
 function isOnScreen(data: Record<string, unknown> | null | undefined): boolean {
@@ -40,6 +40,8 @@ export function setupNotificationHandlers(): () => void {
     const chatId = pushTargetChatId(data);
     const runId = pushTargetRunId(data);
     if (runId) void openPushedRun(runId, pushWorkerId(data)).catch(() => console.warn('[push] Could not open the run'));
+    if (isAboutSessions(data))
+      void openPushedSessions(pushWorkerId(data)).catch(() => console.warn('[push] Could not open the sessions'));
     if (!chatId) return;
     const show = () => {
       rememberNotice(request.content);

@@ -14,7 +14,7 @@ impl ChatsRepository {
     pub fn reset_working_to_idle(&self, at: i64) -> Result<i64, DbError> {
         let stopped_by = serde_json::to_string(&StoppedBy::Restart { at })?;
         let changes = self.db.execute(
-            "UPDATE chats SET process_state = 'idle', failed_at = ?1, failure_reason = ?2,
+            "UPDATE chats SET process_state = 'idle', failed_at = ?1, unread_at = ?1, failure_reason = ?2,
                  stopped_by = CASE WHEN automation_run_id IS NULL AND temporary = 0
                      AND (parent_chat_id IS NULL OR parent_chat_id IS NOT created_by_chat_id)
                      THEN ?3 END

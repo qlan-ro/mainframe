@@ -41,7 +41,7 @@ async function loadWindow(worker?: typeof WORKSPACE) {
   if (worker) setActiveDaemon({ ...worker, token: 't' });
   const { useWorkerSessions } = await import('@/features/sessions/runtime/worker-sessions');
   const items = [{ id: 'chat', custom: { temporary: false } } as SessionItem];
-  const list = { online: true, items, projects: [], bots: {}, unread: [] };
+  const list = { online: true, items, projects: [], bots: {} };
   useWorkerSessions.setState({ workers: { [getActiveDaemon().id]: list } });
   const { useAppUpdate } = await import('@/store/app-update');
   useAppUpdate.setState({ status: { state: 'downloaded', version: '2.0' } });

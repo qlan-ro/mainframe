@@ -18,6 +18,7 @@ export const {
   getWorkingDiff,
   getWorkingStat,
   gitCommit,
+  gitWriteCommitMessage,
   gitUndoCommit,
   gitContinueRebase,
   getGitBranch,

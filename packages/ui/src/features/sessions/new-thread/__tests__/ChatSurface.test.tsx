@@ -141,7 +141,7 @@ it.each<[string, string[], () => void]>([
     () => {
       fake.projects = [];
       const projects = [{ id: 'p2', name: 'Docs', path: '/docs' } as Project];
-      recordWorker('studio', { items: [], projects, bots: {}, unread: [] });
+      recordWorker('studio', { items: [], projects, bots: {} });
     },
   ],
   [

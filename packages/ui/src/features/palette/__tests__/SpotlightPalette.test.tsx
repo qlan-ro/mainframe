@@ -66,7 +66,7 @@ const get = (name: string) => screen.getByTestId(`search-palette-${name}`);
 const type = (value: string) => fireEvent.change(get('input'), { target: { value } });
 const answerWith = (hits: object[]) =>
   request.mockImplementation(async (_: string, url: string) =>
-    url.endsWith('/bookmarks') ? [] : { hits, skipped: 0 },
+    /\/(bookmarks|artifact-drafts)/.test(url) ? [] : { hits, skipped: 0 },
   );
 const rows = () => screen.queryAllByTestId(/^search-palette-\w+-row-/).map((row) => row.textContent);
 
@@ -137,7 +137,7 @@ it('searches files by default, says so while it waits, and lists what the daemon
   type(' zzz ');
   expect(screen.queryByTestId('search-palette-mode-chip')).toBeNull();
   expect(await screen.findByTestId('search-palette-loading')).toBeInTheDocument();
-  await waitFor(() => expect(searchFiles).toHaveBeenCalledExactlyOnceWith(1, 'p', 'zzz', 'c1'));
+  await waitFor(() => expect(searchFiles).toHaveBeenCalledExactlyOnceWith(1, 'p', 'zzz', 'c1', { viewable: true }));
   await act(async () => found([]));
   expect(await screen.findByTestId('search-palette-empty')).toHaveTextContent('No matches');
 

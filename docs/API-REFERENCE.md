@@ -218,7 +218,7 @@ Source: `routes/device.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/device/activity` | Report desktop foreground/background state, gating mobile push notifications | `{ state: "active" \| "idle" }` | `ok_empty` |
+| `POST /api/device/activity` | Report desktop foreground/background state, gating mobile push notifications. Requests and ended sessions wait until every desktop is idle; ended ones then share one notice | `{ state: "active" \| "idle" }` | `ok_empty` |
 
 ### Projects
 
@@ -251,7 +251,7 @@ guard with a sensitive-path blocklist and a realpath check.
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` or `?folder=` | Resolved absolute path |
 | `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` or `?folder=` | `FsEntry[]` |
-| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?chatId=` or `?folder=` | `FileHit[]` |
+| `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?path=` (only inside this folder), `?viewable=true` (also pictures and PDFs), `?chatId=` or `?folder=` | `FileHit[]` |
 | `GET /api/projects/{id}/files-list` | Flat file listing | `?limit=` (default/cap 5000), `?chatId=` or `?folder=` | File paths |
 | `GET /api/projects/{id}/files` | Read a file's content | `?path=` (required), `?encoding=base64`, `?chatId=` or `?folder=` | File content. For a file kept from the chat's deleted worktree also `kept: true` and `absolutePath`, where the copy is |
 | `PUT /api/projects/{id}/files` | Write a file's content | JSON body `{ path, content, chatId?, folder? }` (not a query param — this route takes the path in the body) | `ok_empty` |
@@ -287,6 +287,7 @@ for the raw-error-message `500` this file uses on git failures.
 | `GET /api/projects/{id}/git/branches` | List branches | — |
 | `POST /api/projects/{id}/git/checkout` | Checkout a branch | `{ branch }` |
 | `POST /api/projects/{id}/git/commit` | Commit exactly the files `git/status` lists. `409` when they no longer match `treeState`, or while a rebase is in progress | `{ message, treeState }` |
+| `POST /api/projects/{id}/git/commit-message` | A message for the uncommitted changes in the style of the last commits, written by the chat's small model from the session. `message` is null without a chat or a change, when the model gave none, when titles by a model are off, or when a stored credential can't be read. Files named like a secret go to the model by name only, and stored credential values are masked | `{ chatId }` |
 | `POST /api/projects/{id}/git/undo-commit` | Take back the newest commit, as `git reset --soft` does: its files stay staged. A first commit leaves its branch empty. `409` when something newer was committed, a merge or rebase is under way, a remote has the commit, it finished a merge, or it is a first commit on no branch | `{ commit }`, the full id |
 | `POST /api/projects/{id}/git/branch` | Create a branch | `{ name, startPoint? }` |
 | `POST /api/projects/{id}/git/fetch` | Fetch from a remote | `{ remote? }` |
@@ -407,6 +408,8 @@ never answers a permission, a plan, a form of another program or a secret.
 | Method & Path | Purpose | Body | Response |
 |---|---|---|---|
 | `POST /api/chats/{id}/questions/{requestId}/wait` | Stop a question's clock, so it waits for the person | None | `ok_empty`; `404` when it has none |
+| `POST /api/chats/{id}/catch-up` | Where the session stands, written by its small model from the whole chat. Only after a person's press; it doesn't follow the setting for titles | None | `{ done?, open?, decided? }`, or null when nothing could be written; `404` for an unknown chat |
+| `POST /api/chats/{id}/read` | The person saw the chat on one of their devices. Clears `Chat.unreadAt` for all of them, unless the chat ended again after `unreadAt` | `{ unreadAt }`, the mark that device showed | `ok_empty`; `404` for an unknown chat |
 | `POST /api/chats/{id}/decisions/{decisionId}` | Send the agent another answer and take the decision off the list. It joins a running turn, else starts one | `{ answer }` | `ok_empty`; `400` for an empty answer; `404` when it is no longer listed; `409` when it could not be sent |
 
 ### Context and Mentions

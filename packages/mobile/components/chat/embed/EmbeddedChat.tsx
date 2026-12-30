@@ -11,6 +11,7 @@ import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ComputerStrip } from '../ComputerStrip';
 import { ConnectionLine } from '../ConnectionLine';
 import { NotifyCard } from '../NotifyCard';
+import { CatchUpStrip } from '../CatchUpStrip';
 import { StoppedStrip } from '../StoppedStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatBot } from '../chat-bot';
@@ -136,6 +137,7 @@ function ChatDock({ chatId, chat, readOnly, covered, transcript, search, standin
       <View style={search.searching || covered ? styles.hidden : styles.dockBody}>
         <ComputerStrip {...computer} />
         {!readOnly && !stopped && <StoppedStrip chat={chat} />}
+        {!readOnly && !stopped && <CatchUpStrip chat={chat} />}
         <ReadingBar chatId={chatId} />
         <PushedRequestCard
           chatId={chatId}

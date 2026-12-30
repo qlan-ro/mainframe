@@ -14,6 +14,7 @@ fn turn(cost: Option<f64>) -> TurnResult {
         failed_at: None,
         failure_reason: None,
         stopped_by: None,
+        unread: false,
         last_answer: Some("Checks passed".into()),
         pending_init: None,
         reported_cost: cost,

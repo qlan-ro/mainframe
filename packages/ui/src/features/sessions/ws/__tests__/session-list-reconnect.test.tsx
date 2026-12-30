@@ -133,7 +133,7 @@ it.each([
   await waitFor(() => expect(useOutbox.getState().records).toEqual([]));
 });
 
-it('marks what ended or began to wait while the socket was down, but not the open session', async () => {
+it('marks what ended while the socket was down, but not the open session', async () => {
   useUnreadStore.setState({ unread: new Set() });
   const others = [
     { ...RUNNING, id: 'chat-b', title: 'Beta' },
@@ -149,13 +149,13 @@ it('marks what ended or began to wait while the socket was down, but not the ope
   act(() => setConnected(false));
   const [beta, gamma, delta] = others;
   listChats.mockResolvedValue([
-    ENDED,
-    { ...beta, displayStatus: 'idle', isRunning: false, updatedAt: '2026-10-01T00:05:00.000Z' },
+    { ...ENDED, unreadAt: '2026-10-01T00:05:00.000Z' },
+    { ...beta, displayStatus: 'idle', isRunning: false, unreadAt: '2026-10-01T00:05:00.000Z' },
     { ...gamma, displayStatus: 'waiting', isRunning: false },
     { ...delta, pinned: true },
   ]);
   act(() => setConnected(true));
-  await waitFor(() => expect([...useUnreadStore.getState().unread]).toEqual(['chat-b', 'chat-c']));
+  await waitFor(() => expect([...useUnreadStore.getState().unread]).toEqual(['chat-b']));
 });
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

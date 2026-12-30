@@ -7,6 +7,7 @@ import { parseQuery, type ParsedQuery } from './palette-modes';
 import { useSpotlightResults, useFileResults } from './use-spotlight-results';
 import { PaletteList } from './PaletteList';
 import { useAllBookmarks } from '../turn-bookmarks/use-all-bookmarks';
+import { useArtifactRows } from './use-artifact-rows';
 import { bookmarkRows } from './bookmark-rows';
 import { useConversations, conversationRows } from './use-conversations';
 import { PendingPick, usePendingPick, useConversationPick } from './use-conversation-pick';
@@ -62,8 +63,10 @@ function SearchBody(props: BodyProps) {
     [destinations.projects],
   );
   const bookmarks = useAllBookmarks(port, term.length > 1, revision);
+  const artifacts = useArtifactRows(term, destinations.projects);
   const results = useSpotlightResults({
     parsed,
+    artifacts: artifacts.rows,
     bookmarks: bookmarkRows(bookmarks.rows, { term, sessions, projects: projectNames }),
     port,
     ...identity,
@@ -82,16 +85,21 @@ function SearchBody(props: BodyProps) {
   const conversation = useConversations(archived ? '' : term, history?.rows, revision);
   const pick = useConversationPick(showChat);
   const rows = [...results.rows, ...conversationRows(conversation.matches, { term, projects: projectNames }, pick)];
-  const reason = history?.failed
-    ? 'The worker didn’t answer'
-    : [...conversation.notices, ...(bookmarks.failed ? ['The bookmarks couldn’t be read.'] : [])].join(' ');
+  const unread = [
+    ...(bookmarks.failed ? ['The bookmarks couldn’t be read.'] : []),
+    ...(artifacts.failed ? ['The artifacts couldn’t be read.'] : []),
+  ];
+  const reason = history?.failed ? 'The worker didn’t answer' : [...conversation.notices, ...unread].join(' ');
   const notice = reason ? (
     <div className="px-3">
       <StateRow
         state="failed"
         message={history?.failed ? 'Couldn’t load the sessions' : 'Couldn’t search every session'}
         reason={reason}
-        onRetry={() => retry((r) => r + 1)}
+        onRetry={() => {
+          retry((r) => r + 1);
+          artifacts.retry();
+        }}
         testId="search-palette-retry-sessions"
       />
     </div>
@@ -102,7 +110,7 @@ function SearchBody(props: BodyProps) {
       {...results}
       notice={notice}
       rows={rows}
-      loading={results.loading || conversation.busy || bookmarks.busy || (archived && !history)}
+      loading={results.loading || conversation.busy || artifacts.busy || bookmarks.busy || (archived && !history)}
     />
   );
 }
@@ -150,7 +158,7 @@ export function SpotlightPalette() {
           if (!visible) close();
         }}
         title="Search"
-        description="Search sessions, projects, bots, files, symbols and commands"
+        description="Search sessions, artifacts, projects, bots, files, symbols and commands"
         className="sm:max-w-xl"
       >
         <PaletteBody picker={picker} archived={scope === 'archived'} onClose={close} />

@@ -9,7 +9,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-use super::Credentials;
+use super::{CredentialError, CredentialStore, Credentials};
 
 pub(crate) const MASK: &str = "••••••";
 /// A cut reply can end in the first characters of a value. Shorter ones say nothing.
@@ -21,11 +21,24 @@ const ENCODED: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'~');
 
 /// Every form the stored values can take in a text. No `Debug`: it holds them in the clear.
-pub(crate) struct SecretMask {
+pub struct SecretMask {
     forms: Vec<Zeroizing<String>>,
 }
 
 impl SecretMask {
+    /// For everything `store` holds. An error when one value cannot be read.
+    pub async fn of_store(store: &dyn CredentialStore) -> Result<Self, CredentialError> {
+        let mut stored = Vec::new();
+        for label in store.labels().await {
+            stored.extend(store.get(&label).await?);
+        }
+        Ok(Self::new(&stored))
+    }
+
+    pub fn is_in(&self, text: &str) -> bool {
+        self.forms.iter().any(|form| text.contains(form.as_str()))
+    }
+
     pub(crate) fn new<'c>(credentials: impl IntoIterator<Item = &'c Credentials>) -> Self {
         let mut forms: Vec<Zeroizing<String>> = Vec::new();
         for creds in credentials {
@@ -38,7 +51,7 @@ impl SecretMask {
         Self { forms }
     }
 
-    pub(crate) fn text(&self, text: &str) -> String {
+    pub fn text(&self, text: &str) -> String {
         let mut out = String::new();
         let mut cursor = 0;
         for range in self.ranges(text) {

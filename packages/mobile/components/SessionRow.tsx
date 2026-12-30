@@ -24,6 +24,8 @@ export interface SessionRowVM {
   attention?: boolean;
   reason?: string;
   failed?: boolean;
+  /** Why it failed, in one plain line. */
+  failureReason?: string;
   /** What a session at its usage limit says instead of its state. */
   limit?: string;
   /** The servers its agent left running. */
@@ -65,9 +67,11 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
   const id = testID ?? `session-row-${session.id}`;
 
   const state = rowState(session, t);
+  const why = session.failed && state?.word === 'Failed' ? session.failureReason : undefined;
   const detail = session.unsent
     ? session.unsent.text
     : [
+        why,
         session.project ?? 'No project',
         session.stillRuns && !session.working && !session.attention ? `Still runs ${session.stillRuns}` : null,
       ]
@@ -161,7 +165,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, onA
                     {state.word}
                   </Text>
                 ) : null}
-                {state && detail ? ' · ' : ''}
+                {state && detail ? (why ? '  ' : ' · ') : ''}
                 {detail}
               </Text>
             </View>

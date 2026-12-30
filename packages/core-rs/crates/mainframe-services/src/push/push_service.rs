@@ -84,6 +84,7 @@ struct Inner {
     /// The computers someone is at, each with the timer that ends its report.
     active_desktops: HashMap<String, Option<JoinHandle<()>>>,
     held: Vec<HeldPush>,
+    ended: Vec<HeldEnd>,
     previews: HashMap<String, std::collections::VecDeque<String>>,
 }
 
@@ -117,6 +118,7 @@ impl PushService {
                 devices: HashMap::new(),
                 active_desktops: HashMap::new(),
                 held: Vec::new(),
+                ended: Vec::new(),
                 previews: HashMap::new(),
             }),
             rt: Handle::try_current().ok(),
@@ -260,6 +262,11 @@ pub use request_text::request_text;
 mod desktop_activity;
 use desktop_activity::HeldPush;
 pub use desktop_activity::StillWaiting;
+
+#[path = "ended_sessions.rs"]
+mod ended_sessions;
+pub use ended_sessions::EndedSession;
+use ended_sessions::HeldEnd;
 
 #[cfg(test)]
 #[path = "push_service_tests.rs"]

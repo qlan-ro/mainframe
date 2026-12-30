@@ -74,7 +74,7 @@ it.each([
   await waitFor(() => expect(worker.sockets.size).toBeGreaterThan(0));
   expect(screen.queryByText(title)).toBeNull();
 
-  push(worker, { displayStatus: 'idle' }, 'completed');
+  push(worker, { displayStatus: 'idle', unreadAt: '2026-12-30T12:50:00.000Z' }, 'completed');
   await waitFor(() => expect(statusOf(asked)).toBe('unread'));
   expect(screen.queryByText(title)).toBeNull();
 
@@ -86,7 +86,7 @@ it('marks nothing unread while the session that asked is on screen', async () =>
   show();
   fireEvent.click(await screen.findByText('Is the total right?'));
   await waitFor(() => expect(screen.getByTestId('on-screen').textContent).toBe('local/asked'));
-  push(local, { displayStatus: 'idle' }, 'completed');
+  push(local, { displayStatus: 'idle', unreadAt: '2026-12-30T12:50:00.000Z' }, 'completed');
   expect([...useUnreadStore.getState().unread]).toEqual([]);
   expect(screen.queryByText('Reviewer consult')).toBeNull();
 });

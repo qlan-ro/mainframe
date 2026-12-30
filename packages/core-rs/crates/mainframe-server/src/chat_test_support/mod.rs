@@ -27,10 +27,14 @@ mod live;
 mod paged;
 mod skills;
 mod stop;
+mod writer;
+mod written;
 pub(crate) use live::LiveStub;
 pub(crate) use paged::StubHistory;
 pub(crate) use skills::StubSkills;
 pub(crate) use stop::CODEX_STOP_WAIT;
+pub(crate) use writer::StubWriter;
+pub(crate) use written::written_chat;
 
 pub(crate) use app_ctx::build_test_context;
 
@@ -60,6 +64,7 @@ pub(crate) struct StubAdapter {
     /// The `codex_home` each chat's session was created with.
     pub(crate) codex_homes: Arc<std::sync::Mutex<CodexHomes>>,
     pub(crate) skills: Option<Arc<StubSkills>>,
+    pub(crate) writer: Arc<StubWriter>,
 }
 
 pub(crate) type CodexHomes = std::collections::HashMap<String, Option<std::path::PathBuf>>;
@@ -79,6 +84,7 @@ impl StubAdapter {
             pager: None,
             codex_homes: Arc::default(),
             skills: None,
+            writer: Arc::default(),
         })
     }
 
@@ -96,6 +102,7 @@ impl StubAdapter {
             pager: None,
             codex_homes: Arc::default(),
             skills: None,
+            writer: Arc::default(),
         })
     }
 }

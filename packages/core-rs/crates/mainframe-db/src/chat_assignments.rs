@@ -5,6 +5,20 @@ use mainframe_types::chat_patch::ChatPatch;
 use rusqlite::types::Value as SqlValue;
 use serde::Serialize;
 
+/// How the last run ended.
+fn last_run(set: &mut Assignments, patch: &ChatPatch) -> Result<(), DbError> {
+    set.nullable_text("failed_at", patch.failed_at.as_ref());
+    set.nullable_text("failure_reason", patch.failure_reason.as_ref());
+    let stopped_by =
+        (patch.stopped_by.as_ref()).map(|by| by.as_ref().map(serde_json::to_string).transpose());
+    set.nullable_text("stopped_by", stopped_by.transpose()?.as_ref());
+    set.json("decided_alone", patch.decided_alone.as_ref())?;
+    set.nullable_text("last_answer", patch.last_answer.as_ref());
+    set.nullable_text("outcome", patch.outcome.as_ref());
+    set.nullable_text("unread_at", patch.unread_at.as_ref());
+    Ok(())
+}
+
 /// The column of every field `patch` sets, with its value at the same index.
 /// A `Some(None)` field writes NULL.
 pub(crate) fn assignments(
@@ -36,13 +50,7 @@ pub(crate) fn assignments(
         "process_state",
         patch.process_state.as_ref().map(Option::as_ref),
     )?;
-    set.nullable_text("failed_at", patch.failed_at.as_ref());
-    set.nullable_text("failure_reason", patch.failure_reason.as_ref());
-    let stopped_by =
-        (patch.stopped_by.as_ref()).map(|by| by.as_ref().map(serde_json::to_string).transpose());
-    set.nullable_text("stopped_by", stopped_by.transpose()?.as_ref());
-    set.json("decided_alone", patch.decided_alone.as_ref())?;
-    set.nullable_text("last_answer", patch.last_answer.as_ref());
+    last_run(&mut set, patch)?;
     set.text("last_written_at", patch.last_written_at.as_deref());
     set.text("created_at", patch.created_at.as_deref());
     set.text("updated_at", patch.updated_at.as_deref());

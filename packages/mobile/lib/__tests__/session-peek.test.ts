@@ -28,4 +28,5 @@ it('says why a failed session stopped, not what it answered before', () => {
   const chat = { lastAnswer: 'Done.', failedAt: '2026-12-07', failureReason: 'Lost its connection' } as Chat;
   expect(peekChat(chat, true)).toEqual({ text: ['Lost its connection'] });
   expect(peekChat(chat, false)).toEqual({ text: ['Done.'] });
+  expect(peekChat({ ...chat, outcome: 'Fixed.' }, false)).toEqual({ text: ['Fixed.'] });
 });

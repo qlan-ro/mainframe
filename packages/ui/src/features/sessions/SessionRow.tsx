@@ -1,4 +1,4 @@
-import { unseenFailure, useSeenFailures } from './seen-failures';
+import { unseenFailure, useReadMarks } from './read-marks';
 /**
  * One session in the sidebar list.
  *
@@ -76,7 +76,7 @@ function SessionRowInner({
   // A session showing in the workspace gets the dimmed selection tint — the
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
-  const failed = useSeenFailures((seen) => unseenFailure(seen, item));
+  const failed = useReadMarks((marks) => unseenFailure(marks, item));
   const unread = useUnreadStore(
     (s) => failed || isSessionUnread(item, s.unread) || !!(custom.sideChatId && s.unread.has(custom.sideChatId)),
   );

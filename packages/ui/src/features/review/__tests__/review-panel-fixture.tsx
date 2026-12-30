@@ -12,6 +12,9 @@ const fakes = vi.hoisted(() => ({
     getBranchDiffs: vi.fn(),
     getWorkingDiff: vi.fn(),
     gitCommit: vi.fn(),
+    gitWriteCommitMessage: vi.fn(),
+    gitPush: vi.fn(),
+    listGitHubRemotes: vi.fn(),
     gitContinueRebase: vi.fn(),
   },
   files: { getSessionFiles: vi.fn(), getSessionDiff: vi.fn() },
@@ -71,6 +74,7 @@ beforeEach(() => {
   git.getGitWorkingTree.mockResolvedValue({ files: changed, treeState: 'tree-1' });
   const stat = { path: 'src/a.ts', additions: 18, deletions: 7 };
   git.getWorkingStat.mockResolvedValue({ files: [stat], totalAdditions: 18, totalDeletions: 7 });
+  git.gitWriteCommitMessage.mockResolvedValue(null);
   git.getGitBranch.mockResolvedValue({ branch: 'feat/x' });
   git.getWorkingDiff.mockResolvedValue({ original: 'old', modified: 'new', diff: '', source: 'git' });
 });

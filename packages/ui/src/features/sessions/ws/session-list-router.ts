@@ -11,25 +11,19 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  *   only a read makes a live-detected PR visible. The event is subscriber-
  *   gated — it arrives only for the chat the user has open — so background
  *   sessions keep relying on the daemon's rescan when their chat is loaded.
- * chat.notification / waiting-or-terminal chat.updated → markUnread. A gate
- *   raised on any chat arrives as chat.updated with displayStatus 'waiting'
- *   (the daemon re-broadcasts the enriched chat on every gate raise), so the
- *   badge needs no dedicated permission frame; gate resolution likewise
- *   re-carries displayStatus via chat.updated. A chat.notification
- *   carrying kind 'attention_request' (Claude's PushNotification tool)
- *   additionally raises an OS notification via onOsNotify; the other kinds
- *   keep their unread-only behavior.
+ * chat.notification of kind 'attention_request' (Claude's PushNotification
+ *   tool) → an OS notification via onOsNotify.
  * background_task.started / .updated / .ended → read again. A background-only
  *   window (only a subagent running, no foreground turn) never emits
  *   chat.updated, so without this the sidebar badge freezes at idle even
  *   though the daemon's displayStatus is already "working" (D1).
  *
- * The class is dependency-injected (onChatsNamed / onChatUpdated / onMarkUnread) so
+ * The class is dependency-injected (onChatsNamed / onChatUpdated) so
  * it is testable with no React or zustand. useSessionListRouter (a sibling hook)
- * wires it to the live runtime, unread store, and daemon WS — call it once under
+ * wires it to the live runtime and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
-import { chatsNamedBy, sessionAttentionId, isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import { chatsNamedBy } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { forgetChat, threadsOf } from '../new-thread/unsent-in-chat';
 import { chatExists } from '@/lib/api/chats';
@@ -38,13 +32,11 @@ import { scope } from '@/features/chat/outbox/outbox';
 import { useLayoutStore } from '@/store/layout';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
-import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
 
 export interface SessionListRouterDeps {
   /** These chats changed, or are gone. */
   onChatsNamed: (ids: string[]) => void;
 
-  onMarkUnread: (chatId: string) => void;
   onChatUpdated: (chat: Chat) => void;
   /**
    * OS-notification handler for attention requests. Fires once per connected
@@ -97,13 +89,10 @@ export class SessionListRouter {
           releaseSubagentHistory(event.chat.id);
         }
         this.deps.onChatUpdated(event.chat);
-        if (isSideChat(event.chat) && event.reason === 'completed') this.deps.onMarkUnread(event.chat.id);
-        else this.markAttention(event);
         return;
 
       case 'chat.notification':
         if (event.kind === 'attention_request') this.deps.onOsNotify?.(event.title, event.body);
-        this.markAttention(event);
         return;
 
       default: {
@@ -111,11 +100,6 @@ export class SessionListRouter {
         if (ids.length > 0) this.deps.onChatsNamed(ids);
       }
     }
-  }
-
-  private markAttention(event: DaemonEvent): void {
-    const id = sessionAttentionId(event, isRegisteredSideChatId);
-    if (id) this.deps.onMarkUnread(id);
   }
 
   dispose(): void {

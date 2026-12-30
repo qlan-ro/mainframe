@@ -26,7 +26,7 @@ function chat(id: string, extra: Partial<Chat> = {}): Chat {
 }
 
 it('keeps desktop membership, grouping and fork order for a scoped mobile list', () => {
-  const parent = chat('Orchard plan', { pinned: true, delegatedWaiting: true });
+  const parent = chat('Orchard plan', { pinned: true, delegatedWaiting: true, unreadAt: '2026-12-07T12:00:00Z' });
   const archived = chat('Retired plan', { status: 'archived' });
   const chats = [
     parent,
@@ -50,7 +50,7 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
       selectedSynthetic: new Set(),
     },
     'recent',
-    { unread: new Set([parent.id]), now },
+    { now },
   );
   expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
     ['Needs you', [parent.id]],
@@ -62,7 +62,7 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
 });
 
 it('keeps new failures above pinned work until read and sends plans to the whole session', () => {
-  const failed = { ...chat('Tests'), failedAt: '2026-12-07T12:00:00Z' };
+  const failed = { ...chat('Tests'), failedAt: '2026-12-07T12:00:00Z', unreadAt: '2026-12-07T12:00:00Z' };
   const plan = { ...chat('Plan', { displayStatus: 'waiting' }), waitingReason: 'plan' as const };
   const filters = {
     filterProjectIds: new Set<string>(),
@@ -89,6 +89,7 @@ it('says when a session at its limit continues, and asks for the person only whe
   const stopped = (id: string, waitsForYou: boolean) =>
     chat(id, {
       failedAt: '2026-12-07T12:00:00Z',
+      unreadAt: '2026-12-07T12:00:00Z',
       stoppedBy: { by: 'limit', resetsAt: now + 3_600_000, waitsForYou },
     });
   const all = {

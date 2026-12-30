@@ -126,6 +126,7 @@ const FULL_ROW: &[(&str, &str, &str, &str)] = &[
         r#"[{"answers":[],"at":5,"id":"r-0","options":[],"question":"Which?"}]"#,
     ),
     ("last_answer", "'done'", "lastAnswer", r#""done""#),
+    ("outcome", "'Now 286 kB.'", "outcome", r#""Now 286 kB.""#),
     ("transcript_missing", "1", "transcriptMissing", "true"),
     ("pinned", "1", "pinned", "true"),
     ("effort", "'high'", "effort", r#""high""#),
