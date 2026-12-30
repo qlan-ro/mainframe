@@ -24,6 +24,7 @@ What was measured, what was tried, and what worked. Read it before speed work, s
 | 27 Dec | Is the design build as fast as `main`? | `35c27052e`, `d025db33a`, `8e1c3060c` | Switching matches, reload 40 ms slower, older page 16 ms faster | [UI report](2026-12-27-design-build/REPORT.md) |
 | 27 Dec | Daemon cost of the design build | `30c1816bb`, `a79c197bb` | Tool-call turns 2.2 to 2.9 times fewer instructions | [daemon report](2026-12-27-design-build/DAEMON.md) |
 | 28 Dec | What does keeping the last two chats ready gain once it works properly? | `394afe26f`, #1389 | Switch back 140 to 101 ms by mouse, 128 to 106 by keyboard; away 8 to 34 ms slower | Not merged. [report](2026-12-28-keep-chats/REPORT.md) |
+| 30 Dec | What stays in memory after leaving older messages? | `364c3c2a6`, `2c01b7b91` | The session retained 0 of 501 detached messages, down from 501 | [Desktop history report](2026-12-30-history-retention/REPORT.md) |
 
 ## Tried and rejected, or not proven
 
@@ -65,6 +66,10 @@ Numbers come from the PR or the run that measured it.
 | Daemon work per tool call (design build) | 2.2 to 2.9 times fewer instructions | #1386 |
 
 Also shipped before these runs, to keep streaming smooth: client identity caches (#761), replay previews and compressed batches (#762), history snapshot for cold opens (#763).
+
+## Under review
+
+- Release the desktop converter when a history window closes. In the [synthetic test](2026-12-30-history-retention/REPORT.md), a 501-message window left 4.985 MiB less on the V8 heap.
 
 ## Open ideas, not built
 
