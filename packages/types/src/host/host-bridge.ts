@@ -257,6 +257,8 @@ export interface HostBridge {
     openPath(path: string): Promise<void>;
     /** Save an exported text as a new file in the Downloads folder. */
     saveDownload(name: string, content: string): Promise<void>;
+    /** Put a text on the clipboard as a file. Works on a Mac only. */
+    copyFile(name: string, content: string): Promise<void>;
   };
   shell: {
     openExternal(url: string): Promise<void>;

@@ -159,6 +159,11 @@ export async function saveDownload(name: string, content: string): Promise<void>
   await invoke<void>('save_download', { name, content });
 }
 
+/** Puts a text on the clipboard as a file. */
+export async function copyFile(name: string, content: string): Promise<void> {
+  await invoke<void>('copy_file', { name, content });
+}
+
 /**
  * Reads a binary file from disk and returns its contents as a base64 string.
  * Path must be under the user home directory.

@@ -52,6 +52,12 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     undefined,
     ['save_download', { name: 'chat-1.md', content: '# Plan' }],
   ],
+  [
+    'fs.copyFile',
+    () => host.fs.copyFile('Plan.html', '<h1>Plan</h1>'),
+    undefined,
+    ['copy_file', { name: 'Plan.html', content: '<h1>Plan</h1>' }],
+  ],
   ['daemon.port', () => host.daemon.port(), 31500, ['get_daemon_port']],
   ['daemon.failure', () => host.daemon.failure(), 'Port taken', ['get_daemon_failure']],
   ['daemon.owns', () => host.daemon.owns(4242), false, ['owns_daemon', { pid: 4242 }]],

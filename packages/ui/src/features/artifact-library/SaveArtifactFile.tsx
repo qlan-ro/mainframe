@@ -1,7 +1,6 @@
-import { Download } from 'lucide-react';
 import type { CloudArtifactBundle } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { artifactPage } from '@/features/page-file/one-page';
-import { SaveToDownloads } from '@/features/page-file/SaveToDownloads';
+import { PageFileItems } from '@/features/page-file/PageFileItems';
 import type { DecodedDraftFile } from './draft-files';
 
 export interface ArtifactFile {
@@ -27,11 +26,11 @@ function toSave({ title, bundle, file, edited }: ArtifactFile) {
 
 export function SaveArtifactFile({ testId, ...artifact }: ArtifactFile & { testId: string }) {
   return (
-    <SaveToDownloads
+    <PageFileItems
       page={toSave(artifact)}
-      reason="Only pages and text files can be saved"
+      reason="Only pages and text files can be copied or saved"
       testId={testId}
-      icon={<Download />}
+      icons
     />
   );
 }

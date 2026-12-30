@@ -16,7 +16,7 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { useNativeFileAction } from '@/features/viewers/viewer-file-path';
 import { textFacts } from '@/features/viewers/viewer-status';
 import { reportPage } from '@/features/page-file/one-page';
-import { SaveToDownloads } from '@/features/page-file/SaveToDownloads';
+import { PageFileItems } from '@/features/page-file/PageFileItems';
 import { TabTool, ViewChoice } from '@/features/workspace-tab/TabButtons';
 import { desktopPreviewHtml } from './workspace-html-styles';
 import { WorkspaceDocument } from './WorkspaceDocument';
@@ -135,7 +135,7 @@ function HtmlDocument({ tab, path, view, inSource }: HtmlDocumentProps) {
         }}
         capture={{ off: SEALED_PICTURE }}
         menuItems={
-          <SaveToDownloads
+          <PageFileItems
             testId="html-save"
             page={'document' in state ? savedAs(path, state.document) : undefined}
             reason="The page hasn’t loaded"
