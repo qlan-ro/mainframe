@@ -8,9 +8,12 @@ import { deleteWithUndo, finishDeletes, resumeDeletes } from '../delete-with-und
 import { STORAGE_KEY, storeDeletes, useDeletes, useIsDeleted } from '../pending';
 
 const paired = vi.hoisted(() => vi.fn());
-vi.mock('@/features/daemon/use-daemon-registry', async (original) => ({
-  ...(await original<typeof import('@/features/daemon/use-daemon-registry')>()),
+const list = vi.hoisted(() => ({ loaded: true, load: vi.fn() }));
+vi.mock('@/features/daemon/use-daemon-registry', () => ({
   daemonTarget: paired,
+  peekRemoteDaemons: () => [],
+  remoteDaemonsLoaded: () => list.loaded,
+  reloadRemoteDaemons: list.load,
 }));
 
 const first = getActiveDaemon();
@@ -18,6 +21,8 @@ const request = vi.fn();
 const answer = (status: number, body = '') => new Response(status === 204 ? null : body, { status });
 const TASK = { kind: 'task', scope: 'p1', key: 't1', title: 'Water the figs', verb: 'Deleted' } as const;
 const calls = () => request.mock.calls.map(([url, init]) => `${init.method} ${url}`);
+const ATTIC = { ...first, id: 'attic', kind: 'remote', baseUrl: 'http://attic.test', token: 'x' } as DaemonTarget;
+const DELETED_THERE = 'DELETE http://attic.test/api/plugins/todos/todos/t1';
 const DELETED = `DELETE ${first.baseUrl}/api/plugins/todos/todos/t1`;
 
 function List() {
@@ -42,6 +47,7 @@ beforeEach(() => {
     request.mockReset().mockImplementation(async () => answer(204)),
   );
   localStorage.clear();
+  list.loaded = true;
   openWindow();
   render(
     <>
@@ -86,13 +92,12 @@ it('never deletes what Undo brought back, also when the window closes right afte
 });
 
 it('deletes on the worker it was on, after a switch to another one', async () => {
-  const attic = { ...first, id: 'attic', kind: 'remote', baseUrl: 'http://attic.test', token: 'x' } as DaemonTarget;
-  setActiveDaemon(attic);
+  setActiveDaemon(ATTIC);
   act(() => deleteWithUndo({ ...TASK, worker: 'attic' }));
   setActiveDaemon(first);
-  paired.mockResolvedValue(attic);
+  paired.mockResolvedValue(ATTIC);
   await wait(11_000);
-  expect(calls()).toEqual(['DELETE http://attic.test/api/plugins/todos/todos/t1']);
+  expect(calls()).toEqual([DELETED_THERE]);
 });
 
 it('brings it back with the reason when the worker refuses', async () => {
@@ -126,4 +131,50 @@ it('deletes as the window closes, and the next window finishes what was cut off'
   await wait(16_000);
   expect(calls()).toEqual([DELETED, DELETED]);
   expect(localStorage.getItem(STORAGE_KEY)).toBe('[]');
+});
+
+/** The window closed on a deletion on another worker, and the request never got there. */
+function leaveOneOnAttic() {
+  stop();
+  storeDeletes([{ ...TASK, id: 'left', worker: 'attic', due: Date.now() - 60_000 }]);
+  act(openWindow);
+}
+
+it.each([
+  ['does not answer yet', () => void request.mockRejectedValueOnce(new TypeError('Load failed'))],
+  ['has no SSH connection yet', () => void paired.mockRejectedValueOnce({ code: 'ssh', message: 'Timed out' })],
+  [
+    'is not in the list of workers yet',
+    () => {
+      list.loaded = false;
+      list.load.mockResolvedValueOnce(undefined).mockImplementation(async () => void (list.loaded = true));
+    },
+  ],
+])('keeps what an earlier window deleted hidden while its worker %s, then deletes it', async (_why, prepare) => {
+  paired.mockResolvedValue(ATTIC);
+  prepare();
+  leaveOneOnAttic();
+  await wait(1_000);
+  expect(localStorage.getItem(STORAGE_KEY)).toContain('t1');
+  request.mockClear();
+  await wait(31_000);
+  expect(calls()).toEqual([DELETED_THERE]);
+  expect(localStorage.getItem(STORAGE_KEY)).toBe('[]');
+  expect(screen.queryByText(/Couldn’t delete/)).toBeNull();
+});
+
+it('brings back what an earlier window deleted when its worker refuses', async () => {
+  paired.mockResolvedValue(ATTIC);
+  request.mockResolvedValue(answer(500, JSON.stringify({ success: false, error: 'The database is locked' })));
+  leaveOneOnAttic();
+  await wait(1_000);
+  expect(await screen.findByText('Couldn’t delete “Water the figs”')).toBeInTheDocument();
+  expect(localStorage.getItem(STORAGE_KEY)).toBe('[]');
+});
+
+it('makes nothing of the same name while the old one can’t be deleted yet', async () => {
+  paired.mockResolvedValue(ATTIC);
+  request.mockRejectedValueOnce(new TypeError('Load failed'));
+  leaveOneOnAttic();
+  await expect(finishDeletes(({ key }) => key === 't1')).rejects.toThrow('“Water the figs” isn’t deleted yet.');
 });

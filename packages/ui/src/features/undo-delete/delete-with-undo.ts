@@ -9,7 +9,7 @@
 import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { isDeleted, STORAGE_KEY, storeDeletes, storedDeletes, useDeletes, type PendingDelete } from './pending';
-import { NotYet, runners } from './runners';
+import { NotYet, runners, unanswered } from './runners';
 
 export const UNDO_MS = 10_000;
 const RETRY_MS = 30_000;
@@ -43,7 +43,8 @@ function take(id: string): PendingDelete | undefined {
   return item;
 }
 
-async function run(item: PendingDelete): Promise<void> {
+/** One left by an earlier window waits for its worker: the person no longer watches it. */
+async function run(item: PendingDelete, left: boolean): Promise<void> {
   try {
     await runners[item.kind](item);
     storeDeletes(
@@ -53,7 +54,7 @@ async function run(item: PendingDelete): Promise<void> {
   } catch (error) {
     // A closing window cuts the request off: the next start finishes it.
     if (closing) return;
-    if (error instanceof NotYet) return schedule(item.id, RETRY_MS);
+    if (error instanceof NotYet || (left && unanswered(error))) return schedule(item.id, RETRY_MS);
     take(item.id);
     mfToast.error(`${FAILED[item.verb]} ${quoted(item.title)}`, { description: errorMessage(error) });
   }
@@ -64,10 +65,11 @@ function finish(id: string): Promise<void> {
   if (under) return under;
   clearTimeout(timers.get(id));
   timers.delete(id);
-  if (own.delete(id)) mfToast.dismiss(id);
+  const left = !own.delete(id);
+  if (!left) mfToast.dismiss(id);
   const item = storedDeletes().find((row) => row.id === id);
   if (!item) return Promise.resolve();
-  const request = run(item).finally(() => running.delete(id));
+  const request = run(item, left).finally(() => running.delete(id));
   running.set(id, request);
   return request;
 }
@@ -97,13 +99,15 @@ export function showUndo(
   mfToast.success(`${verb} ${quoted(title)}`, { ...options, action: { label: 'Undo', onClick: undo } });
 }
 
-/** Ends the wait for what is about to be made anew, such as a tag of the same name. */
+/** Ends the wait for what is about to be made anew, such as a tag of the same name. Rejects while one can't be deleted yet. */
 export async function finishDeletes(matches: (item: PendingDelete) => boolean): Promise<void> {
   await Promise.all(
     storedDeletes()
       .filter(matches)
       .map(({ id }) => finish(id)),
   );
+  const waiting = storedDeletes().find(matches);
+  if (waiting) throw new Error(`${quoted(waiting.title)} isn’t deleted yet. Try again in a moment.`);
 }
 
 function waitForAll(): void {
